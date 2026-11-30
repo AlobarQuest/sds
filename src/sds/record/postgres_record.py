@@ -34,7 +34,7 @@ class PostgresRecord:
                 connection.execute(insert(ENTRIES).values(row_of(entry)))
         except (SQLAlchemyError, UnicodeError) as error:
             # The database's own message can repeat the row.
-            raise NotAddedError(f"{about(entry)}, wasn't added: {_why(error)}") from None
+            raise NotAddedError(f"{about(entry)}, isn't known to be added: {_why(error)}") from None
 
 
 def lock_on(work: str) -> Function:

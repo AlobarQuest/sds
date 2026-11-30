@@ -26,7 +26,7 @@ class RefusedReplyError(RecordError):
 
 
 class NotAddedError(RecordError):
-    """The database refused the entry, or couldn't be reached."""
+    """The database refused the entry, or gave no answer. Adding it again is safe either way."""
 
 
 class NotACopyError(RecordError):
