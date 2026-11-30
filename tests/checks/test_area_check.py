@@ -10,13 +10,13 @@ from sds.checks.run_check import run_check
 
 @pytest.fixture
 def tree(tmp_path):
-    package = tmp_path / "src" / "sds"
+    source = tmp_path / "src" / "sds"
     for area in AREAS:
-        directory = package / area.directory
+        directory = source / area.directory
         directory.mkdir(parents=True)
         statement = f'"""{area.name}.\n\nTakes in: a.\n\nGives out:\nb.\n"""\n'
         (directory / "__init__.py").write_text(statement)
-    (package / "__init__.py").write_text('"""The package."""\n')
+    (source / "__init__.py").write_text('"""The source."""\n')
     return tmp_path
 
 
@@ -69,8 +69,8 @@ def test_a_linked_directory_is_not_a_way_around(tree):
     assert "linked is outside every area" in answer(tree).reason
 
 
-def test_code_in_the_packages_own_file_is_failed(tree):
-    write(tree, "src/sds/__init__.py", '"""The package."""\nx = 1\n')
+def test_code_in_the_sources_own_file_is_failed(tree):
+    write(tree, "src/sds/__init__.py", '"""The source."""\nx = 1\n')
     assert answer(tree).answer is Answer.FAILED
 
 

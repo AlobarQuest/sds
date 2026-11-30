@@ -1,0 +1,123 @@
+{
+  "generated": "By sds.checks.word_list_generator, from the model. Never edited by hand.",
+  "model_sha256": "9710cd2d7e35c3e93a879be45f31a46d4ebb8cf316b3bde27e01fac111be2a40",
+  "sds_hq_commit": "9c5ba9305331d99288f2e0d48db824c97627a045",
+  "words_sha256": "30ad28a60768e430571d8a12cc4145a3425cab5825f6cc392d43e509943595e8",
+  "words": [
+    {
+      "word": "cell",
+      "sense": "",
+      "use": "instance"
+    },
+    {
+      "word": "connecting a member",
+      "sense": "",
+      "use": "onboarding"
+    },
+    {
+      "word": "offering",
+      "sense": "",
+      "use": "feature"
+    },
+    {
+      "word": "operator",
+      "sense": "",
+      "use": "the Warden"
+    },
+    {
+      "word": "standing answer",
+      "sense": "",
+      "use": "a directive, a house rule, or a setting"
+    },
+    {
+      "word": "standing rule",
+      "sense": "",
+      "use": "a directive, a house rule, or a setting"
+    },
+    {
+      "word": "package",
+      "sense": "",
+      "use": "proposal; its history is the record"
+    },
+    {
+      "word": "intent package",
+      "sense": "",
+      "use": "proposal; its history is the record"
+    },
+    {
+      "word": "lineage",
+      "sense": "",
+      "use": "proposal; its history is the record"
+    },
+    {
+      "word": "revision",
+      "sense": "",
+      "use": "proposal version"
+    },
+    {
+      "word": "unit",
+      "sense": "",
+      "use": "task"
+    },
+    {
+      "word": "work unit",
+      "sense": "",
+      "use": "task"
+    },
+    {
+      "word": "dispatch",
+      "sense": "",
+      "use": "launch"
+    },
+    {
+      "word": "lease",
+      "sense": "",
+      "use": "claim (its expiry)"
+    },
+    {
+      "word": "credential registry",
+      "sense": "",
+      "use": "secret inventory; the copy is the secret store module's job"
+    },
+    {
+      "word": "keeper",
+      "sense": "",
+      "use": "secret inventory; the copy is the secret store module's job"
+    },
+    {
+      "word": "actor role",
+      "sense": "",
+      "use": "who acted: a person (the client or the Warden), a model, or a module"
+    },
+    {
+      "word": "human-operator",
+      "sense": "",
+      "use": "who acted: a person (the client or the Warden), a model, or a module"
+    },
+    {
+      "word": "carry",
+      "sense": "",
+      "use": "Intake (the \"someone asked\" door)"
+    },
+    {
+      "word": "work carrier",
+      "sense": "",
+      "use": "Intake (the \"someone asked\" door)"
+    },
+    {
+      "word": "package intake",
+      "sense": "",
+      "use": "Intake (the \"someone asked\" door)"
+    },
+    {
+      "word": "status ledger",
+      "sense": "",
+      "use": "the record"
+    },
+    {
+      "word": "retire",
+      "sense": "a record",
+      "use": "close (work)"
+    }
+  ]
+}

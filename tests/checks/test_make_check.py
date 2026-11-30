@@ -12,9 +12,12 @@ from pathlib import Path
 
 import pytest
 
+from sds.checks.word_exceptions import EXCEPTIONS
+from sds.checks.word_list import LIST, read_list
+
 ROOT = Path(__file__).parents[2]
 LEFT_OUT = Path(__file__).relative_to(ROOT)
-NAMES = ("lint", "format", "types", "tests", "areas")
+NAMES = ("lint", "format", "types", "tests", "areas", "words")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
 MAKE_ERROR = re.compile(
@@ -239,7 +242,7 @@ def test_zero_tests_collected_is_couldnt_check(copy):
 
 
 def test_a_check_that_raises_an_error_is_couldnt_check(copy):
-    # Ruff and Pyright pass over this directory. The area check walks it, and can't read it.
+    # Ruff and Pyright pass over this directory. Two checks walk it, and can't read it.
     closed = copy / ".nox"
     closed.mkdir()
     closed.chmod(0)
@@ -247,8 +250,89 @@ def test_a_check_that_raises_an_error_is_couldnt_check(copy):
         checked = Checked(copy)
     finally:
         closed.chmod(0o755)
-    checked.assert_answers(3, COULDNT, areas=COULDNT)
-    assert "PermissionError" in checked.line("areas")
+    checked.assert_answers(3, COULDNT, areas=COULDNT, words=COULDNT)
+    for name in ("areas", "words"):
+        assert "PermissionError" in checked.line(name)
+
+
+def listed_word(use):
+    """A listed word. It's looked up, because this file is examined and can't hold one."""
+    return next(word.word for word in read_list(ROOT).words if word.use == use)
+
+
+LISTED = listed_word("launch")
+PART = "src/sds/verify/part.py"
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "place"),
+    [
+        (PART, f"the_{LISTED}_count = 1\n", f"{PART}:1"),
+        (PART, f"x = 1  # {LISTED.title()} it.\n", f"{PART}:1"),
+        (PART, f'"""A part.\n\nIt {LISTED}es.\n"""\n', f"{PART}:3"),
+        (PART, f'x = "a\\n{LISTED}"\n', f"{PART}:1"),
+        (f"src/sds/verify/{LISTED}.py", "x = 1\n", f"the name src/sds/verify/{LISTED}.py"),
+        (f"src/sds/verify/{LISTED}/part.py", "x = 1\n", f"the name src/sds/verify/{LISTED}"),
+        ("docs/notes.md", f"# Notes\n\nThe {LISTED.upper()}.\n", "docs/notes.md:3"),
+        ("src/sds/verify/part.unknown", f"{LISTED}\n", "src/sds/verify/part.unknown:1"),
+    ],
+    ids=["identifier", "comment", "docstring", "string", "file", "directory", "document", "other"],
+)
+def test_a_listed_word_is_failed_and_named(copy, path, text, place):
+    (copy / path).parent.mkdir(parents=True, exist_ok=True)
+    (copy / path).write_text(text)
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", words="failed")
+    assert f'{place} says "{LISTED}"; use: launch' in checked.line("words")
+
+
+def test_a_word_that_only_holds_a_listed_one_is_passed(copy):
+    assert "release".endswith(listed_word("claim (its expiry)"))
+    (copy / "docs" / "notes.md").write_text("Release and releases\n")
+    Checked(copy).assert_answers(0, "passed")
+
+
+def write_exception(copy, file, phrase):
+    entry = f'[[exception]]\nfile = "{file}"\nphrase = "{phrase}"\nreason = "a proof"\n'
+    (copy / EXCEPTIONS).write_text(entry)
+
+
+def test_an_exception_excuses_its_phrase(copy):
+    (copy / "docs" / "notes.md").write_text(f"Set `{LISTED} = 1`.\n")
+    write_exception(copy, "docs/notes.md", f"{LISTED} = 1")
+    Checked(copy).assert_answers(0, "passed")
+
+
+def test_a_dead_exception_is_failed(copy):
+    write_exception(copy, "docs/notes.md", f"{LISTED} = 1")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", words="failed")
+    assert "the exception for docs/notes.md excuses nothing" in checked.line("words")
+
+
+@pytest.mark.parametrize("text", [None, "", '{"words": []}\n'])
+def test_a_missing_or_empty_list_of_words_is_couldnt_check(copy, text):
+    (copy / LIST).unlink()
+    if text is not None:
+        (copy / LIST).write_text(text)
+    checked = Checked(copy)
+    # The tests fail too, because one of them reads the list.
+    checked.assert_answers(1, "failed", words=COULDNT, tests="failed")
+    assert LIST.name in checked.line("words")
+
+
+def test_a_file_that_cant_be_opened_is_couldnt_check(copy):
+    path = copy / "docs" / "notes.md"
+    path.write_text("a\n")
+    path.chmod(0)
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, words=COULDNT)
+    assert "docs/notes.md" in checked.line("words")
+
+
+def test_a_file_that_isnt_text_is_couldnt_check(copy):
+    (copy / "docs" / "notes.md").write_bytes(b"\xff")
+    Checked(copy).assert_answers(3, COULDNT, words=COULDNT)
 
 
 @pytest.mark.parametrize("runner", ["raise RuntimeError\n", "", "import sys\n\nsys.exit(0)\n"])
