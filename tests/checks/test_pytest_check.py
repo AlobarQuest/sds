@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from sds.checks.pytest_check import check_tests
+from sds.checks.recorded_failures import LIST
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 
@@ -18,9 +19,13 @@ def answer(tmp_path, monkeypatch):
     (tmp_path / ".venv").symlink_to(Path(sys.prefix))
     (tmp_path / "pyproject.toml").write_text('[tool.pytest.ini_options]\ntestpaths = ["tests"]\n')
     (tmp_path / "tests").mkdir()
+    (tmp_path / LIST).parent.mkdir(parents=True)
+    (tmp_path / LIST).write_text("")
 
-    def run(text, options="", name="test_one.py"):
+    def run(text, options="", name="test_one.py", listed=""):
+        (tmp_path / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "tests" / name).write_text(text)
+        (tmp_path / LIST).write_text(listed)
         monkeypatch.setenv("PYTEST_ADDOPTS", options)
         return run_check("tests", lambda: check_tests(tmp_path))
 
@@ -30,7 +35,8 @@ def answer(tmp_path, monkeypatch):
 def test_passing_tests_are_counted(answer):
     result = answer(GOOD)
     assert result.answer is Answer.PASSED
-    assert result.examined == "1 tests collected: tests/test_one.py 1"
+    assert result.examined == "1 tests collected, 1 passed: tests/test_one.py 1"
+    assert result.notes == ("recorded failures: 0 failed",)
 
 
 @pytest.mark.parametrize(
@@ -112,3 +118,96 @@ def test_a_hook_that_drops_a_test_is_couldnt_check(answer):
 def test_a_test_file_under_a_name_pytest_passes_over_is_couldnt_check(answer):
     answer(GOOD, name="misnamed.py")
     assert "tests/misnamed.py" in answer(GOOD).reason
+
+
+RULE_FILE = "verify/test_rule_5.py"
+RULE_TEST = "tests/verify/test_rule_5.py::test_rule_5_bad"
+LISTED = f'[[failure]]\ntest = "{RULE_TEST}"\nfinding = "ORCH-070"\n'
+FAILS = "def test_rule_5_bad():\n    assert False\n"
+PASSES = "def test_rule_5_bad():\n    pass\n"
+BROKEN_FIXTURE = IMPORT + "@pytest.fixture\ndef a():\n    yield\n    1 / 0\n\n"
+
+
+def test_a_listed_test_that_fails_is_a_recorded_failure(answer):
+    result = answer(GOOD + FAILS, name=RULE_FILE, listed=LISTED)
+    assert result.answer is Answer.PASSED
+    assert result.examined.startswith("2 tests collected, 1 passed:")
+    assert result.notes == (
+        "recorded failures: 1 failed",
+        f"  {RULE_TEST}: fixed by finding ORCH-070",
+    )
+
+
+def test_an_unlisted_failing_rule_test_is_failed(answer):
+    result = answer(GOOD + FAILS, name=RULE_FILE)
+    assert result.answer is Answer.FAILED
+    assert result.notes == ("recorded failures: 0 failed",)
+
+
+@pytest.mark.parametrize(
+    ("text", "answer_is", "reason"),
+    [
+        (PASSES, Answer.FAILED, "passed; take it off " + str(LIST)),
+        (IMPORT + "@pytest.mark.xfail\n" + FAILS, Answer.FAILED, "marked as an expected failure"),
+        (IMPORT + "@pytest.mark.xfail(strict=True)\n" + PASSES, Answer.FAILED, "marked as an"),
+        (IMPORT + "@pytest.mark.xfail(raises=KeyError)\n" + FAILS, Answer.FAILED, "marked as an"),
+        (
+            IMPORT + "def test_rule_5_bad(request):\n"
+            "    request.applymarker(pytest.mark.xfail(strict=True))\n",
+            Answer.FAILED,
+            "marked as an",
+        ),
+        (IMPORT + "@pytest.mark.skip\n" + FAILS, Answer.COULDNT_CHECK, "was skipped"),
+        (
+            IMPORT + "@pytest.fixture\ndef a():\n    1 / 0\n\n"
+            "def test_rule_5_bad(a):\n    assert False\n",
+            Answer.COULDNT_CHECK,
+            "had an error in setup",
+        ),
+        (
+            BROKEN_FIXTURE + "def test_rule_5_bad(a):\n    pass\n",
+            Answer.COULDNT_CHECK,
+            "had an error in teardown",
+        ),
+        (
+            BROKEN_FIXTURE + "def test_rule_5_bad(a):\n    assert False\n",
+            Answer.COULDNT_CHECK,
+            "had an error in teardown",
+        ),
+        ("def test_rule_5_other():\n    assert False\n", Answer.FAILED, "wasn't collected"),
+        ("import no_such_module\n" + FAILS, Answer.COULDNT_CHECK, "wasn't collected"),
+    ],
+    ids=[
+        "passes",
+        "expected failure",
+        "strict pass",
+        "other exception",
+        "mark added in the test",
+        "skipped",
+        "setup error",
+        "teardown error",
+        "failure and teardown error",
+        "not there",
+        "collection error",
+    ],
+)
+def test_a_listed_test_that_isnt_a_clean_failure_blocks(answer, text, answer_is, reason):
+    result = answer(GOOD + text, name=RULE_FILE, listed=LISTED)
+    assert result.answer is answer_is
+    assert f"{RULE_TEST} " in result.reason
+    assert reason in result.reason
+    assert result.notes in ((), ("recorded failures: 0 failed",))
+
+
+@pytest.mark.parametrize("options", ["--runxfail", "-o xfail_strict=true", "-p no:skipping"])
+def test_an_option_cannot_make_a_marked_test_a_recorded_failure(answer, options):
+    marked = IMPORT + "@pytest.mark.xfail\n" + FAILS
+    result = answer(GOOD + marked, options, name=RULE_FILE, listed=LISTED)
+    assert result.answer is Answer.FAILED
+    assert "marked as an expected failure" in result.reason
+
+
+def test_a_list_it_cant_read_is_couldnt_check(answer):
+    result = answer(GOOD + FAILS, name=RULE_FILE, listed="[[failure]\n")
+    assert result.answer is Answer.COULDNT_CHECK
+    assert str(LIST) in result.reason

@@ -23,6 +23,11 @@ the code here. Pending work is in `PROJECT.md`.
   to `src/sds/checks/word_exceptions.toml` only where a tool requires the word. Never edit
   `src/sds/checks/word_list.json` by hand; `README.md` gives the command that writes it.
 - A test can't hold a listed word either. Use a made-up list, or look the word up in the list.
+- A rule's test is named `tests/<area>/test_rule_<n>.py::test_rule_<n>_<what it proves>`. One that
+  can't pass yet goes on `src/sds/checks/recorded_failures.toml`, with the finding or the Phase 2
+  step that fixes it; never skip it or mark it. Add an entry only for a test that needs a later area
+  or a later step, and take it off in the change that makes it pass. `README.md` says how a listed
+  test is judged.
 - Compare a result's `answer` with `is`. Reading a result as true or false raises an error.
 - The `Makefile` and the workflow are owned here. Don't replace them with code-standards' templates,
   which have steps that skip.

@@ -1,0 +1,7 @@
+# Rule tests that can't pass yet. README.md says when an entry is added and when it's taken off.
+#
+# [[failure]]
+# test = "tests/<area>/test_rule_<n>.py::test_rule_<n>_<what it proves>"
+# finding = "<the finding's id>"
+#
+# A Phase 2 step fixes it in place of a finding: step = <number>, and area = "<the area's name>".

@@ -27,6 +27,15 @@ class Report:
         if report.outcome != "passed":
             self.collection_errors[report.nodeid] = report.longreprtext
 
+    @pytest.hookimpl(trylast=True)
+    def pytest_runtest_teardown(self, item: pytest.Item) -> None:
+        """A strict pass or an unexpected exception under the mark is reported as a plain failure.
+
+        The mark is read after the test ran, so a mark the test added counts too.
+        """
+        if any(item.iter_markers("xfail")):
+            self.outcomes.setdefault(item.nodeid, []).append("expected failure")
+
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         self.outcomes.setdefault(report.nodeid, []).append(_outcome(report))
         if report.outcome == "failed":

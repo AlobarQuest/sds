@@ -18,13 +18,15 @@ class Found:
     """What a check found.
 
     `count` is how many things it examined, and `things` names them. `problems` are what is wrong.
-    `unchecked` is what it meant to examine and couldn't.
+    `unchecked` is what it meant to examine and couldn't. `notes` are lines printed after the
+    answer, whatever it is.
     """
 
     count: int
     things: str
     problems: tuple[str, ...] = ()
     unchecked: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
 
 def run_check(name: str, check: Callable[[], Found]) -> Result:
@@ -44,9 +46,10 @@ def _answer(name: str, found: Found) -> Result:
     examined = f"{found.count} {found.things}"
     reason = "; ".join(found.problems + found.unchecked)
     if found.problems:
-        return Result(name, Answer.FAILED, reason, examined)
+        return Result(name, Answer.FAILED, reason, examined, found.notes)
     if found.unchecked:
-        return Result(name, Answer.COULDNT_CHECK, reason, examined)
+        return Result(name, Answer.COULDNT_CHECK, reason, examined, found.notes)
     if found.count <= 0:
-        return Result(name, Answer.COULDNT_CHECK, f"examined no {found.things}", examined)
-    return Result(name, Answer.PASSED, examined=examined)
+        reason = f"examined no {found.things}"
+        return Result(name, Answer.COULDNT_CHECK, reason, examined, found.notes)
+    return Result(name, Answer.PASSED, examined=examined, notes=found.notes)

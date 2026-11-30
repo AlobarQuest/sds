@@ -17,12 +17,16 @@ class Answer(Enum):
 
 @dataclass(frozen=True)
 class Result:
-    """One check's answer. `examined` says what the check looked at."""
+    """One check's answer. `examined` says what the check looked at.
+
+    `notes` are lines printed after the answer. They never change it.
+    """
 
     check: str
     answer: Answer
     reason: str = ""
     examined: str = ""
+    notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.answer, Answer):

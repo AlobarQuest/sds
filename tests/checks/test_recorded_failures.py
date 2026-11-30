@@ -1,0 +1,100 @@
+"""Reading the list of recorded failures, and refusing each entry it can't hold."""
+
+import pytest
+
+from sds.checks.recorded_failures import LIST, read_recorded_failures
+from sds.checks.run_check import CouldntCheckError
+
+TEST = "tests/verify/test_rule_5.py::test_rule_5_work_goes_one_way"
+
+
+@pytest.fixture
+def read(tmp_path):
+    def run(text):
+        (tmp_path / LIST).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / LIST).write_text(text)
+        return read_recorded_failures(tmp_path)
+
+    return run
+
+
+def entry(test=TEST, **fixes):
+    lines = [f'test = "{test}"'] + [f"{key} = {value!r}" for key, value in fixes.items()]
+    return "[[failure]]\n" + "\n".join(lines).replace("'", '"') + "\n"
+
+
+@pytest.mark.parametrize("text", ["", "# No test is recorded as failing.\n"])
+def test_an_empty_list_is_valid(read, text):
+    assert read(text) == {}
+
+
+def test_an_entry_names_what_fixes_its_test(read):
+    text = entry(finding="ORCH-070") + entry(f"{TEST}_too", step=4, area="Verify")
+    assert read(text) == {TEST: "finding ORCH-070", f"{TEST}_too": "step 4, at Verify"}
+
+
+def test_a_parametrized_case_is_one_test(read):
+    assert read(entry(f"{TEST}[intake-a b]", finding="ORCH-070")) == {
+        f"{TEST}[intake-a b]": "finding ORCH-070"
+    }
+
+
+def test_a_missing_list_is_couldnt_check(tmp_path):
+    with pytest.raises(CouldntCheckError, match="recorded_failures.toml can't be read"):
+        read_recorded_failures(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("[[failure]\n", "isn't a list of recorded failures"),
+        ('other = "a"\n', "it holds \\['other'\\]"),
+        ("failure = 1\n", "failure is a list of entries"),
+        ("failure = [1]\n", "entry 1 isn't a table"),
+        ('[[failure]]\nfinding = "ORCH-070"\n', "entry 1 has no test"),
+        (entry(), f"{TEST} names nothing that fixes it"),
+        (entry(finding=""), f"{TEST} has an empty finding"),
+        (entry(test=""), "entry 1 has an empty test"),
+        (entry(test=" "), "entry 1 has an empty test"),
+        (entry(finding="ORCH-070", reason="a"), f"{TEST} has an unknown key: reason"),
+        (entry(finding="ORCH-070", step=4, area="Verify"), f"{TEST} names a finding and a step"),
+        (entry(step=4), f"{TEST} names a step without its area"),
+        (entry(area="Verify"), f"{TEST} names an area without its step"),
+        (entry(finding="orch-070"), f"{TEST} names orch-070, which isn't a finding's id"),
+        (entry(finding="ORCH-070\nX"), "isn't a finding's id"),
+        (entry(finding=70), f"{TEST} has a finding that isn't text"),
+        (entry(step=7, area="Verify"), f"{TEST} names step 7; Phase 2's steps are 1 to 6"),
+        (entry(step="4", area="Verify"), f"{TEST} names step 4; Phase 2's steps are 1 to 6"),
+        (entry(step=4, area="verify"), f"{TEST} names verify, which isn't an area"),
+        (entry(finding="ORCH-070") * 2, f"{TEST} is listed twice"),
+    ],
+)
+def test_a_list_it_cant_hold_is_couldnt_check_and_named(read, text, reason):
+    with pytest.raises(CouldntCheckError, match=reason):
+        read(text)
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        "tests/verify/test_rule_5.py",
+        "tests/verify/",
+        "tests/verify/test_rule_5.py::test_rule_5_*",
+        "tests/verify/test_rule_5.py::test_rule_5_",
+        "tests/verify/test_rule_5.py::test_rule_5_a::b",
+        "tests/verify/test_part.py::test_part",
+        "tests/verify/test_rule_5.py::test_part",
+        "tests/verify/test_rule_5.py::test_rule_6_a",
+        "tests/verify/test_rule_38.py::test_rule_38_a",
+        "tests/verify/test_rule_0.py::test_rule_0_a",
+        "tests/verify/test_rule_05.py::test_rule_05_a",
+        "tests/nowhere/test_rule_5.py::test_rule_5_a",
+        "tests/verify/deeper/test_rule_5.py::test_rule_5_a",
+        "src/sds/verify/test_rule_5.py::test_rule_5_a",
+        "tests/verify/test_rule_5.py::Test::test_rule_5_a",
+        " tests/verify/test_rule_5.py::test_rule_5_a",
+    ],
+)
+def test_an_entry_for_anything_but_one_rule_test_is_refused_by_name(read, test):
+    with pytest.raises(CouldntCheckError, match="isn't one rule's test"):
+        read(entry(test, finding="ORCH-070"))
