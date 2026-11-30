@@ -397,10 +397,9 @@ def write_list(copy, test=RULE_TEST, fix=FINDING):
 
 
 def counts(checked):
-    collected, passed = re.match(
-        r"passed \((\d+) tests collected, (\d+) passed", checked.line("tests")
-    ).groups()
-    return int(collected), int(passed)
+    match = re.match(r"passed \((\d+) tests collected, (\d+) passed", checked.line("tests"))
+    assert match, checked.line("tests")
+    return int(match[1]), int(match[2])
 
 
 @pytest.mark.parametrize(

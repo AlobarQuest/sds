@@ -20,9 +20,10 @@ STEPS = range(1, 7)
 # The orchestrator's contract names a rule's test this way: the number in the file and the name.
 RULE_TEST = re.compile(
     r"tests/(?P<area>\w+)/test_rule_(?P<file>[1-9]\d*)\.py"
-    r"::test_rule_(?P<name>[1-9]\d*)_\w+(?:\[[^\n]+\])?"
+    r"::test_rule_(?P<name>[1-9]\d*)_\w+(?:\[[^\n]+\])?",
+    re.ASCII,
 )
-FINDING = re.compile(r"[A-Z]+-\d+")
+FINDING = re.compile(r"[A-Z]+-\d+", re.ASCII)
 KEYS = {"test", "finding", "step", "area"}
 
 

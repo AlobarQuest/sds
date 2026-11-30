@@ -88,6 +88,7 @@ def test_a_list_it_cant_hold_is_couldnt_check_and_named(read, text, reason):
         "tests/verify/test_rule_38.py::test_rule_38_a",
         "tests/verify/test_rule_0.py::test_rule_0_a",
         "tests/verify/test_rule_05.py::test_rule_05_a",
+        "tests/verify/test_rule_\u0665.py::test_rule_\u0665_a",
         "tests/nowhere/test_rule_5.py::test_rule_5_a",
         "tests/verify/deeper/test_rule_5.py::test_rule_5_a",
         "src/sds/verify/test_rule_5.py::test_rule_5_a",
