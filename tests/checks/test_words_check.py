@@ -214,6 +214,16 @@ def test_an_exception_for_the_bare_word_is_refused(tree, phrase):
     assert "the exception for part.py" in result(tree).reason
 
 
+def test_a_phrase_with_overlapping_listed_phrases_isnt_bare(tree):
+    phrases = (Word("blue teapot", "", "kettle"), Word("teapot lid", "", "cover"))
+    write(tree, LIST, render(WordList("a" * 64, "b" * 40, phrases)))
+    write(tree, "part.py", "blue teapot lid: x\n")
+    write(tree, EXCEPTIONS, entry("part.py", "blue teapot lid: x"))
+    assert result(tree).answer is Answer.PASSED
+    write(tree, EXCEPTIONS, entry("part.py", "blue teapot lid"))
+    assert "has to hold more than the word" in result(tree).reason
+
+
 @pytest.mark.parametrize(
     "text",
     [

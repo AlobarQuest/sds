@@ -50,9 +50,12 @@ class _Search:
 
     def is_bare(self, entry: WordException) -> bool:
         """A phrase with nothing but listed words in it covers every use in its file."""
-        rest = entry.phrase
-        for match in reversed(find_words(entry.phrase, self.words)):
-            rest = rest[: match.start] + rest[match.end :]
+        listed = {
+            place
+            for match in find_words(entry.phrase, self.words)
+            for place in range(match.start, match.end)
+        }
+        rest = [c for place, c in enumerate(entry.phrase) if place not in listed]
         return not any(character.isalnum() for character in rest)
 
     def dead_exceptions(self, unread: set[str]) -> list[str]:
