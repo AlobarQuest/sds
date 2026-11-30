@@ -1,0 +1,290 @@
+"""Drive the real `make check` in copies of this tree.
+
+A copy leaves out this file. If it didn't, `make check` in the copy would copy and run itself
+without end.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[2]
+LEFT_OUT = Path(__file__).relative_to(ROOT)
+NAMES = ("lint", "format", "types", "tests", "areas")
+COULDNT = "couldn't check"
+# Make's own line. Some versions name the file and line, and a nested Make gives its level.
+MAKE_ERROR = re.compile(
+    r"^make(?:\[\d+\])?: \*\*\* \[(?:Makefile:\d+: )?check\] Error (\d+)$", re.M
+)
+CALLERS = ("GIT_", "MAKE", "MFLAGS", "PYTEST_", "PYTHON", "UV_PROJECT", "VIRTUAL_ENV")
+
+
+def clean_environment():
+    kept = {name: value for name, value in os.environ.items() if not name.startswith(CALLERS)}
+    folders = kept["PATH"].split(os.pathsep)
+    outer = str(ROOT / ".venv" / "bin")
+    return kept | {"PATH": os.pathsep.join(folder for folder in folders if folder != outer)}
+
+
+def run(*command, cwd, **environment):
+    return subprocess.run(
+        command,
+        cwd=cwd,
+        env=clean_environment() | environment,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+
+
+def must(*command, cwd, **environment):
+    done = run(*command, cwd=cwd, **environment)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout.strip()
+
+
+def archive_tree(scratch):
+    """Archive the tree as it is, with new files. The index and its objects stay in the scratch."""
+    objects = scratch / "objects"
+    objects.mkdir()
+    real = Path(must("git", "rev-parse", "--git-path", "objects", cwd=ROOT))
+    git = {
+        "GIT_INDEX_FILE": str(scratch / "index"),
+        "GIT_OBJECT_DIRECTORY": str(objects),
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(ROOT / real),
+    }
+    must("git", "read-tree", "HEAD", cwd=ROOT, **git)
+    must("git", "add", "--all", cwd=ROOT, **git)
+    tree = must("git", "write-tree", cwd=ROOT, **git)
+    archive = scratch / "tree.tar"
+    left_out = f":(exclude){LEFT_OUT.as_posix()}"
+    must("git", "archive", f"--output={archive}", tree, "--", ".", left_out, cwd=ROOT, **git)
+    return archive
+
+
+@pytest.fixture(scope="module")
+def archive(tmp_path_factory):
+    return archive_tree(tmp_path_factory.mktemp("archive"))
+
+
+@pytest.fixture
+def copy(archive, tmp_path):
+    root = tmp_path / "copy"
+    root.mkdir()
+    must("tar", "-x", "-f", str(archive), "-C", str(root), cwd=root)
+    must("uv", "sync", "--frozen", "--quiet", cwd=root)
+    yield root
+    shutil.rmtree(root)
+
+
+class Checked:
+    def __init__(self, root, **environment):
+        done = run("make", "check", cwd=root, **environment)
+        # A person reads these with `pytest -s`, and pytest shows them when a proof fails.
+        print(done.stdout + done.stderr)
+        self.make_code = done.returncode
+        self.lines = done.stdout.splitlines()
+        self.recipe_code = self._recipe_code(done.stderr)
+
+    def _recipe_code(self, stderr):
+        if self.make_code == 0:
+            return 0
+        errors = MAKE_ERROR.findall(stderr)
+        assert len(errors) == 1, stderr
+        return int(errors[0])
+
+    def line(self, name):
+        (line,) = [line for line in self.lines if line.startswith(f"{name}: ")]
+        return line.removeprefix(f"{name}: ")
+
+    def answers(self):
+        pattern = re.compile(r"passed|failed|couldn't check")
+        found = {}
+        for name in NAMES:
+            match = pattern.match(self.line(name))
+            assert match, self.lines
+            found[name] = match[0]
+        return found
+
+    def assert_answers(self, recipe_code, combined, **others):
+        assert self.answers() == dict.fromkeys(NAMES, "passed") | others
+        self.assert_combined(recipe_code, combined)
+
+    def assert_combined(self, recipe_code, combined):
+        assert self.lines[-1].startswith(f"all checks: {combined}")
+        assert self.recipe_code == recipe_code
+        assert (self.make_code == 0) is (recipe_code == 0)
+
+
+def test_the_clean_tree_is_passed(copy):
+    checked = Checked(copy)
+    checked.assert_answers(0, "passed")
+    assert re.match(r"passed \([1-9]\d* tests collected", checked.line("tests"))
+
+
+def test_lint_is_failed(copy):
+    (copy / "src/sds/verify/part.py").write_text("import os\n")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", lint="failed")
+    assert "F401" in checked.line("lint")
+
+
+def test_format_is_failed(copy):
+    (copy / "src/sds/verify/part.py").write_text("x = [1,2]\n")
+    Checked(copy).assert_answers(1, "failed", format="failed")
+
+
+def test_types_is_failed(copy):
+    (copy / "src/sds/verify/part.py").write_text('x: int = "one"\n')
+    Checked(copy).assert_answers(1, "failed", types="failed")
+
+
+def write_test(copy, text):
+    path = copy / "tests" / "verify" / "test_part.py"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+
+
+def test_a_failing_test_is_failed(copy):
+    write_test(copy, "def test_bad():\n    assert 1 == 2\n")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", tests="failed")
+    assert "test_bad" in checked.line("tests")
+
+
+def test_a_file_outside_the_areas_is_failed(copy):
+    (copy / "scripts").mkdir()
+    (copy / "scripts" / "part.py").write_text("x = 1\n")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", areas="failed")
+    assert "scripts/part.py" in checked.line("areas")
+
+
+def test_an_expected_failure_is_failed_and_named(copy):
+    mark = "import pytest\n\n\n@pytest.mark.xfail\n"
+    write_test(copy, mark + "def test_bad():\n    assert 1 == 2\n")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", tests="failed")
+    assert "test_bad" in checked.line("tests")
+
+
+def test_a_skipped_test_is_couldnt_check_and_named(copy):
+    write_test(copy, "import pytest\n\n\n@pytest.mark.skip\ndef test_bad():\n    pass\n")
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert "test_bad" in checked.line("tests")
+
+
+def test_no_venv_is_couldnt_check(copy):
+    shutil.rmtree(copy / ".venv")
+    checked = Checked(copy)
+    checked.assert_combined(3, COULDNT)
+    assert "no .venv" in checked.lines[-1]
+    assert not (copy / ".venv").exists()
+
+
+@pytest.mark.parametrize(
+    ("tool", "names"),
+    [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
+)
+def test_a_missing_tool_is_couldnt_check(copy, tool, names):
+    (copy / ".venv" / "bin" / tool).unlink()
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+    for name in names:
+        assert f"{tool} is missing" in checked.line(name)
+
+
+@pytest.mark.parametrize(
+    ("tool", "names"),
+    [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
+)
+def test_a_tool_that_cannot_start_is_couldnt_check(copy, tool, names):
+    path = copy / ".venv" / "bin" / tool
+    # uv can hard-link a tool to its cache, so writing into the file would break every .venv.
+    path.unlink()
+    path.write_text("#!/no/such/interpreter\n")
+    path.chmod(0o755)
+    Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+
+
+def test_a_file_that_pyright_passes_over_is_couldnt_check(copy):
+    part = copy / "src/sds/verify/node_modules/part.py"
+    part.parent.mkdir()
+    part.write_text("x = 1\n")
+    Checked(copy).assert_answers(3, COULDNT, types=COULDNT)
+
+
+@pytest.mark.parametrize("force", ["", "force-exclude = true\n"])
+def test_a_setting_cannot_leave_a_file_out_of_lint_or_format(copy, force):
+    settings = copy / "pyproject.toml"
+    excluded = '\nexclude = ["part.py"]\n'
+    text = settings.read_text().replace("[tool.ruff]\n", f"[tool.ruff]\n{force}")
+    text = text.replace("[tool.ruff.lint]\n", f"[tool.ruff.lint]{excluded}")
+    settings.write_text(text + f"\n[tool.ruff.format]{excluded}")
+    (copy / "src/sds/verify/part.py").write_text("import os\nx = [1,2]\n")
+    Checked(copy).assert_answers(1, "failed", lint="failed", format="failed")
+
+
+def test_zero_tests_collected_is_couldnt_check(copy):
+    shutil.rmtree(copy / "tests")
+    (copy / "tests").mkdir()
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert "0 tests collected" in checked.line("tests")
+
+
+def test_a_check_that_raises_an_error_is_couldnt_check(copy):
+    # Ruff and Pyright pass over this directory. The area check walks it, and can't read it.
+    closed = copy / ".nox"
+    closed.mkdir()
+    closed.chmod(0)
+    try:
+        checked = Checked(copy)
+    finally:
+        closed.chmod(0o755)
+    checked.assert_answers(3, COULDNT, areas=COULDNT)
+    assert "PermissionError" in checked.line("areas")
+
+
+@pytest.mark.parametrize("runner", ["raise RuntimeError\n", "", "import sys\n\nsys.exit(0)\n"])
+def test_a_runner_that_stops_is_couldnt_check(copy, runner):
+    (copy / "src/sds/checks/own_checks.py").write_text(runner)
+    checked = Checked(copy)
+    checked.assert_combined(3, COULDNT)
+    assert "the runner stopped with exit code" in checked.lines[-1]
+
+
+@pytest.mark.parametrize("option", ["--ignore=tests/checks/test_result.py", "-k combine"])
+def test_a_filter_from_the_caller_is_couldnt_check(copy, option):
+    checked = Checked(copy, PYTEST_ADDOPTS=option)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+
+
+def test_a_venv_from_another_checkout_is_couldnt_check(copy):
+    shutil.rmtree(copy / ".venv")
+    (copy / ".venv").symlink_to(ROOT / ".venv")
+    Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(NAMES, COULDNT))
+
+
+def test_making_a_copy_leaves_the_worktree_unchanged(tmp_path):
+    def state():
+        index = Path(must("git", "rev-parse", "--git-path", "index", cwd=ROOT))
+        status = run("git", "--no-optional-locks", "status", "--porcelain", "--ignored", cwd=ROOT)
+        assert status.returncode == 0, status.stderr
+        return status.stdout, (ROOT / index).read_bytes()
+
+    before = state()
+    archive_tree(tmp_path)
+    assert state() == before
+
+
+def test_a_copy_leaves_out_only_the_proofs(archive):
+    in_copy = set(must("tar", "-t", "-f", str(archive), cwd=ROOT).splitlines())
+    listed = must("git", "ls-files", "--cached", "--others", "--exclude-standard", cwd=ROOT)
+    on_disk = {path for path in listed.splitlines() if (ROOT / path).exists()}
+    assert on_disk - in_copy == {LEFT_OUT.as_posix()}

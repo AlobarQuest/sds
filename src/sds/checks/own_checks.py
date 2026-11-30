@@ -1,0 +1,54 @@
+"""Run this repository's own checks, print each answer, and exit with the combined one.
+
+The exit codes are private to this file and the Makefile, which turns them into 0, 1, and 3. Python
+exits 0 or 1 on its own, so neither can mean an answer here.
+"""
+
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import sds
+from sds.checks.area_check import check_areas
+from sds.checks.pytest_check import check_tests
+from sds.checks.result import Answer, Result, combine
+from sds.checks.run_check import CouldntCheckError, Found, run_check
+from sds.checks.static_checks import check_format, check_lint, check_types
+
+CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
+    ("lint", check_lint),
+    ("format", check_format),
+    ("types", check_types),
+    ("tests", check_tests),
+    ("areas", check_areas),
+)
+EXIT_CODES = {Answer.PASSED: 40, Answer.FAILED: 41, Answer.COULDNT_CHECK: 43}
+
+
+def check_package(root: Path) -> None:
+    """A .venv from another checkout runs that checkout's checks."""
+    if not Path(sds.__file__ or "").is_relative_to(root):
+        raise CouldntCheckError(f"the .venv holds another copy of sds: {sds.__file__}")
+
+
+def _run(root: Path, name: str, check: Callable[[Path], Found]) -> Result:
+    def in_this_tree() -> Found:
+        check_package(root)
+        return check(root)
+
+    return run_check(name, in_this_tree)
+
+
+def main() -> int:
+    root = Path.cwd().resolve()
+    results = []
+    for name, check in CHECKS:
+        results.append(_run(root, name, check))
+        print(results[-1], flush=True)
+    combined = combine("all checks", results)
+    print(combined, flush=True)
+    return EXIT_CODES[combined.answer]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

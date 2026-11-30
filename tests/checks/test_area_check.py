@@ -1,0 +1,104 @@
+import os
+
+import pytest
+
+from sds.checks.area_check import check_areas
+from sds.checks.areas import AREAS
+from sds.checks.result import Answer
+from sds.checks.run_check import run_check
+
+
+@pytest.fixture
+def tree(tmp_path):
+    package = tmp_path / "src" / "sds"
+    for area in AREAS:
+        directory = package / area.directory
+        directory.mkdir(parents=True)
+        statement = f'"""{area.name}.\n\nTakes in: a.\n\nGives out:\nb.\n"""\n'
+        (directory / "__init__.py").write_text(statement)
+    (package / "__init__.py").write_text('"""The package."""\n')
+    return tmp_path
+
+
+def write(tree, path, text="x = 1\n"):
+    (tree / path).parent.mkdir(parents=True, exist_ok=True)
+    (tree / path).write_text(text)
+
+
+def answer(tree):
+    return run_check("areas", lambda: check_areas(tree))
+
+
+def test_a_tree_with_only_areas_is_passed(tree):
+    write(tree, "src/sds/verify/deep/part.py")
+    write(tree, "tests/verify/test_part.py")
+    write(tree, "README.md")
+    write(tree, "Makefile")
+    write(tree, ".venv/lib/tool.py")
+    assert answer(tree).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tool.py",
+        "scripts/tool.sh",
+        "scripts/Makefile",
+        "docs/example.py",
+        "src/sds/loose.py",
+        "src/sds/landlord/part.py",
+        "src/other/part.py",
+        "src/sds/verify.py",
+        "tests/conftest.py",
+        "tests/other/test_part.py",
+        "web/page.html",
+        "no_suffix",
+        "src/sds/.venv/part.py",
+        "src/sds/__pycache__/part.py",
+    ],
+)
+def test_a_file_outside_the_areas_is_failed_and_named(tree, path):
+    write(tree, path)
+    assert answer(tree).answer is Answer.FAILED
+    assert path in answer(tree).reason
+
+
+def test_a_linked_directory_is_not_a_way_around(tree):
+    write(tree, ".venv/hidden/part.py")
+    os.symlink(tree / ".venv" / "hidden", tree / "linked")
+    assert "linked is outside every area" in answer(tree).reason
+
+
+def test_code_in_the_packages_own_file_is_failed(tree):
+    write(tree, "src/sds/__init__.py", '"""The package."""\nx = 1\n')
+    assert answer(tree).answer is Answer.FAILED
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "",
+        '"""Verify."""\n',
+        '"""Verify.\n\nTakes in: a.\n"""\n',
+        '"""Verify.\n\nTakes in:\n\nGives out: b.\n"""\n',
+        '"""Check.\n\nTakes in: a.\n\nGives out: b.\n"""\n',
+    ],
+)
+def test_an_area_without_its_statement_is_failed(tree, statement):
+    write(tree, "src/sds/verify/__init__.py", statement)
+    assert answer(tree).answer is Answer.FAILED
+
+
+def test_a_missing_area_is_failed(tree):
+    (tree / "src/sds/verify/__init__.py").unlink()
+    assert "Verify has no statement" in answer(tree).reason
+
+
+def test_a_directory_that_cannot_be_read_is_couldnt_check(tree):
+    closed = tree / "closed"
+    closed.mkdir()
+    closed.chmod(0)
+    try:
+        assert answer(tree).answer is Answer.COULDNT_CHECK
+    finally:
+        closed.chmod(0o755)

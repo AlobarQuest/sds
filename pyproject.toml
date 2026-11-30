@@ -1,0 +1,36 @@
+[build-system]
+requires = ["uv_build==0.10.9"]
+build-backend = "uv_build"
+
+[project]
+name = "sds"
+version = "0.1.0"
+description = "SDS: everything an instance runs"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.5"]
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+# Ruff formats Python blocks in Markdown. Documents are the record, not code (code-standards ADR-0009).
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B", "C90"]
+
+[tool.pyright]
+typeCheckingMode = "basic"
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "**/alembic", "**/migrations", "**/build", "**/dist"]
