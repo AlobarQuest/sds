@@ -4,7 +4,7 @@ Outcome: done
 
 Worker: W-359. Handoff: `p2-s4-words-check`. PR: [AlobarQuest/sds pull request 3](https://github.com/AlobarQuest/sds/pull/3), not merged.
 
-- **The list** is generated from the model at sds-hq `9c5ba9305331d99288f2e0d48db824c97627a045`, SHA-256 `9710cd2d7e35c3e93a879be45f31a46d4ebb8cf316b3bde27e01fac111be2a40`. It holds 22 words and phrases from 15 rows.
+- **The list** is generated from the model at sds-hq `9c5ba9305331d99288f2e0d48db824c97627a045`, SHA-256 `9710cd2d7e35c3e93a879be45f31a46d4ebb8cf316b3bde27e01fac111be2a40`. It holds 23 words and phrases from 15 rows.
 - **The exceptions list is empty.** Everything here could be reworded.
 - **Collected tests:** 134 before, 350 after.
 - **CI:** [run 46524061419](https://github.com/AlobarQuest/sds/actions/runs/46524061419), on the last commit that changes code, ends `all checks: passed` with 350 tests collected. The commit that adds this report changes nothing else.
@@ -34,7 +34,7 @@ Each word or phrase is matched whole, in any case, with the plural of its last w
 
 | Row | What the check can't hold fully |
 |---|---|
-| cell, offering, operator, lineage, keeper | Nothing beyond the general limits. Every sense fails, so Python's `operator` module needs an exception |
+| cell, offering, operator | Nothing beyond the general limits. Every sense fails, so Python's `operator` module needs an exception |
 | connecting a member | Other forms ("connect a member", "connected member") and a word between ("connecting each member") |
 | standing answer, standing rule | A word between, and the words in another order |
 | package, intent package, lineage | Every sense of "package" fails, so the second term adds only a clearer name |
@@ -77,7 +77,7 @@ General limits:
 
 ## Self-review
 
-The longest new module is 112 lines or fewer, and each has one job. The tests were written and run before the code; they first failed on missing modules. So I used mutations to show that individual tests can fail. No rule's test is written. No dependency is added. `src/sds/orchestrator/` and `tests/orchestrator/` aren't touched.
+The longest new module is 105 lines, and each has one job. The tests were written and run before the code; they first failed on missing modules. So I used mutations to show that individual tests can fail. No rule's test is written. No dependency is added. `src/sds/orchestrator/` and `tests/orchestrator/` aren't touched.
 
 ## Concerns
 
