@@ -12,7 +12,7 @@ from sds.checks.result import Result
 from sds.checks.run_check import Found, run_check
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall, Reply
-from sds.orchestrator.entries import Called, ConflictError, Entry, Replied, StageLine
+from sds.orchestrator.entries import Called, ConflictError, Entry, Moved, Replied, StageLine
 from sds.orchestrator.record import Record
 from sds.record.errors import RefusedReplyError, UnknownKindError
 from sds.record.rows import is_same_entry
@@ -23,8 +23,8 @@ WORDS = "words of a refused reply"
 
 
 @dataclass(frozen=True, kw_only=True)
-class _Unknown(Entry):
-    by_whom = frozenset({ActorKind.INSTANCE})
+class _Unknown(Moved):
+    """A kind the orchestrator doesn't have, though it's made from one that it has."""
 
 
 def check_record(record: Record, work: str) -> Result:

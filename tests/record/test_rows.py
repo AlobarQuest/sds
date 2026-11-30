@@ -7,7 +7,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import sds.orchestrator.entries
-from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import Call, Reply
 from sds.orchestrator.entries import (
     Accepted,
@@ -123,8 +122,8 @@ def test_a_time_that_would_not_come_back_is_refused(record, work, at):
 
 
 @dataclass(frozen=True, kw_only=True)
-class Another(Entry):
-    by_whom = frozenset({ActorKind.INSTANCE})
+class Another(Moved):
+    pass
 
 
 @dataclass(frozen=True, kw_only=True)
