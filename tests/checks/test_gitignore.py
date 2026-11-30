@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from sds.checks.area_check import PACKAGE, TESTS
+from sds.checks.area_check import SOURCE, TESTS
 from sds.checks.areas import AREAS
 
 ROOT = Path(__file__).parents[2]
 PROBES = [
     home / area.directory / name
     for area in AREAS
-    for home in (PACKAGE, TESTS)
+    for home in (SOURCE, TESTS)
     for name in ("__init__.py", "part.py", "deep/part.py")
 ]
 
@@ -30,7 +30,7 @@ def ignored(repository, paths):
 
 def test_no_area_is_ignored(tmp_path):
     # Copied with its place in the tree, so an ignore file inside an area counts too.
-    below = [path for home in (PACKAGE, TESTS) for path in (ROOT / home).rglob(".gitignore")]
+    below = [path for home in (SOURCE, TESTS) for path in (ROOT / home).rglob(".gitignore")]
     for path in [ROOT / ".gitignore", *below]:
         target = tmp_path / path.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)

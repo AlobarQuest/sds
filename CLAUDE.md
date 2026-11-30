@@ -19,6 +19,10 @@ the code here. Pending work is in `PROJECT.md`.
   pytest collects nothing from gives couldn't check.
 - A check returns a `Found` to `sds.checks.run_check.run_check`, which works out the answer. A check
   doesn't build its own result.
+- The words check fails on a word the model lists as one not to use. Reword first. Add an exception
+  to `src/sds/checks/word_exceptions.toml` only where a tool requires the word. Never edit
+  `src/sds/checks/word_list.json` by hand; `README.md` gives the command that writes it.
+- A test can't hold a listed word either. Use a made-up list, or look the word up in the list.
 - Compare a result's `answer` with `is`. Reading a result as true or false raises an error.
 - The `Makefile` and the workflow are owned here. Don't replace them with code-standards' templates,
   which have steps that skip.

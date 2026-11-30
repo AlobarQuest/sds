@@ -17,12 +17,12 @@ class CouldntCheckError(Exception):
 class Found:
     """What a check found.
 
-    `count` is how many things it examined, and `unit` names them. `problems` are what is wrong.
+    `count` is how many things it examined, and `things` names them. `problems` are what is wrong.
     `unchecked` is what it meant to examine and couldn't.
     """
 
     count: int
-    unit: str
+    things: str
     problems: tuple[str, ...] = ()
     unchecked: tuple[str, ...] = ()
 
@@ -41,12 +41,12 @@ def run_check(name: str, check: Callable[[], Found]) -> Result:
 def _answer(name: str, found: Found) -> Result:
     if not isinstance(found, Found):
         raise CouldntCheckError(f"the check returned {found!r}, which isn't what a check returns")
-    examined = f"{found.count} {found.unit}"
+    examined = f"{found.count} {found.things}"
     reason = "; ".join(found.problems + found.unchecked)
     if found.problems:
         return Result(name, Answer.FAILED, reason, examined)
     if found.unchecked:
         return Result(name, Answer.COULDNT_CHECK, reason, examined)
     if found.count <= 0:
-        return Result(name, Answer.COULDNT_CHECK, f"examined no {found.unit}", examined)
+        return Result(name, Answer.COULDNT_CHECK, f"examined no {found.things}", examined)
     return Result(name, Answer.PASSED, examined=examined)

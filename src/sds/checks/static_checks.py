@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from sds.checks.area_check import PACKAGE, TESTS
+from sds.checks.area_check import SOURCE, TESTS
 from sds.checks.run_check import Found
 from sds.checks.tool import run_tool
 
@@ -68,7 +68,7 @@ def _type_problem(root: Path, error: dict) -> str:
 
 def _python_files(root: Path) -> set[Path]:
     """Every Python file in the areas, whatever a tool's own settings pass over."""
-    homes = (root / PACKAGE, root / TESTS)
+    homes = (root / SOURCE, root / TESTS)
     paths = [path for home in homes for path in home.rglob("*") if path.suffix in SUFFIXES]
     return {path.relative_to(root) for path in paths}
 
