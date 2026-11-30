@@ -21,7 +21,7 @@ def test_rule_11_there_are_five_kinds_of_actor():
     ]
 
 
-@pytest.mark.parametrize("kind", ["the Warden", "operator", "", None, 1])
+@pytest.mark.parametrize("kind", ["the Warden", "a person", "", None, 1])
 def test_rule_11_nothing_else_is_an_actor(kind):
     with pytest.raises(ValueError, match="kind of actor"):
         Actor(kind, "someone")
