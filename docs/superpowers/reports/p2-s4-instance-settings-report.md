@@ -15,7 +15,7 @@ Everything is in `src/sds/instance/`: pure Python and the standard library. It h
 | Point | Where | What it does |
 |---|---|---|
 | 1. Declaring | `kinds.py`, `declarations.py`, `setting_names.py` | An area makes one object for each setting: name, meaning, kind, and limit. `Declarations` is given them all, and refuses a name that's declared twice. Nothing is registered by an import |
-| 2. Narrowing | `kinds.py` | Five kinds: `WholeNumber`, `WholeNumberOrNone`, `Members`, `Switch`, `SecretName`. Every limit is a required argument. `Declarations` takes these exact kinds only |
+| 2. Narrowing | `kinds.py` | Five kinds: `WholeNumber`, `WholeNumberOrNone`, `Choices`, `Switch`, `SecretName`. Every limit is a required argument. `Declarations` takes these exact kinds only |
 | 3. No default | `settings.py` | A missing setting refuses. No function has a default for a value or a path |
 | 4. At start | `configuration_file.py`, `settings.py` | `read_settings(path, declarations)` gives back `Settings`, or raises `SettingsRefusedError` with every problem |
 | 5. No secrets | `kinds.py` | No kind holds free text. `SecretName` is one of the names its declaration lists |
@@ -25,12 +25,12 @@ The area's `__init__.py` statement is more exact. No other area's statement chan
 
 ## The rule tests, and what each leaves
 
-Commit `dc9d95b` holds the rule tests, before any code. Afterward I changed them in three ways: lint and type fixes; one test renamed and widened into `test_settings.py`; and the made-up kind's overridden method, whose name had to match the code. No test is skipped, marked, or failing.
+Commit `dc9d95b` holds the rule tests, before any code. Afterward I changed them in four ways: lint and type fixes; the kind for a set renamed, because "member" has one meaning in the glossary; one test renamed and widened into `test_settings.py`; and the made-up kind's overridden method, whose name had to match the code. No test is skipped, marked, or failing.
 
 | Rule | What the tests here hold | What's left, and for which area |
 |---|---|---|
-| 20 | Every way that a file or a setting is bad refuses, and the bad settings are named in one answer. Good settings are all given back | That an instance calls `read_settings` before it does anything else, and stops on a refusal: the instance, when it has a start (step 6). No test for it could pass, so I wrote none |
-| 32 | A value inside its limit is accepted and one outside refuses, for every kind. Zero and none only where the declaration says so. A declaration that doesn't say its limit is refused. What can't be read refuses | That the code which uses a setting treats its limit as the most it allows, and that a limit in a declaration matches its house rule: each area that declares a setting. That a Warden's limit on a directive narrows it: members and directives. That no setting overrides the stop: rule 35, the instance |
+| 20 | Every way that a file or a setting is bad refuses, and the bad settings are named in one answer. Good settings are all given back | That an instance calls `read_settings` before it does anything else, and stops on a refusal: the instance, when it has a start (step 6). No test for it can pass yet, so these aren't written: `test_rule_20_an_instance_reads_its_settings_before_anything_else`, `test_rule_20_an_instance_does_not_start_on_a_refusal` |
+| 32 | A value inside its limit is accepted and one outside refuses, for every kind. Zero and none only where the declaration says so. A declaration that doesn't say its limit is refused. What can't be read refuses | That the code which uses a setting treats its limit as the most it allows, and that a limit in a declaration matches its house rule: each area that declares a setting. That a Warden's limit on a directive narrows it: members and directives. That no setting overrides the stop: rule 35, the instance. Not written: `test_rule_32_a_house_rules_setting_is_within_the_house_rule`, `test_rule_32_the_wardens_limit_narrows_a_directive`, `test_rule_32_no_setting_turns_off_the_stop` |
 
 ## Version 1
 
@@ -58,7 +58,7 @@ Version 1's lessons that shaped this: switches on when missing (ORC-058), option
 
 1. **A number says both ends.** With one end open, a very large or very small value widens. An area with no natural end has to pick one. The handoff's example reads "highest or lowest", so this is stricter.
 2. **Zero is separate from the range.** `zero_allowed` says whether it's accepted. Limits that hold zero without saying so are refused.
-3. **None** is the text `none` for a number (TOML has no such value) and an empty list for members. `WholeNumberOrNone` is its own kind, so code that uses a plain number never handles none.
+3. **None** is the text `none` for a number (TOML has no such value) and an empty list for choices. `WholeNumberOrNone` is its own kind, so code that uses a plain number never handles none.
 4. **No kind for free text, a fraction, a time of day, or one choice from several.** Text and fractions can't say how they narrow as simply, and nothing needs the others yet. A time of day can be minutes after midnight, as a whole number. An area that needs another kind adds it to `KINDS`.
 5. **A switch** is true (leave what the code allows) or false (turn it off).
 6. **A secret's name is one of a listed set,** in the form of a setting's name. So a secret's value put there is refused, and the store's own identifiers aren't settled here.
@@ -72,7 +72,7 @@ Version 1's lessons that shaped this: switches on when missing (ORC-058), option
 
 ## Proofs
 
-Twenty-four mutations, each made in place and restored, with bytecode caching off. (My first run had caching on, and stale bytecode made its later lines wrong. These are from the second run.) Every one is caught: 23 by failing tests, and one by a hang, a pipe that's opened. The five the handoff names:
+Twenty-four mutations, each made in place and restored, with bytecode caching off. (My first run had caching on, and stale bytecode made its later lines wrong. These are from the second run.) Every one is caught: 23 by failing tests, and one by a hang, a pipe that's opened. In `make check` that hang ends as couldn't check at the time limit, and not as a failed test. The five the handoff names:
 
 | Mutation | Failing tests of 343, and the first |
 |---|---|
@@ -106,7 +106,7 @@ Other checks:
 1. **Both ends of a number** (choice 1) bind every area that declares one. The Warden might want one-ended limits.
 2. **"Zero or none".** The model doesn't say how none differs from zero. I kept both.
 3. **A changed setting** takes effect at the next start only, because settings are read once. The model doesn't say when a change takes effect.
-4. **The words "kind", "limit", "declaration", and "members of a set"** are used in their ordinary sense. `Members` (a set's members) is close to the glossary's "member" (a project SDS manages). The handoff uses "a set's members". Renaming it is one class name.
+4. **The words "kind", "limit", "declaration", and "choices"** are used in their ordinary sense. None is in the glossary.
 5. **The recorded form** is a contract the record's piece has to meet: a name, and the value as the file holds it.
 6. **Roads `input-validation` and `feature-flags`** are unpaved, as the handoff says. No other concern lacked a standard.
 

@@ -6,8 +6,8 @@ import pytest
 
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import (
+    Choices,
     DeclarationRefusedError,
-    Members,
     SecretName,
     Switch,
     WholeNumber,
@@ -22,9 +22,9 @@ def number(kind: Any = WholeNumber, **changes: Any):
     return kind(name="limit", meaning="How many.", **said)
 
 
-def members(**changes: Any):
+def choices(**changes: Any):
     said = {"allowed": frozenset({"a", "b"}), "none_allowed": False} | changes
-    return Members(name="letters", meaning="Which letters.", **said)
+    return Choices(name="letters", meaning="Which letters.", **said)
 
 
 @pytest.mark.parametrize("kind", NUMBERS)
@@ -65,21 +65,21 @@ def test_rule_32_none_is_accepted_only_where_the_declaration_says_so(read, refus
 
 
 @pytest.mark.parametrize(("value", "given"), [('["a"]', {"a"}), ('["b", "a"]', {"a", "b"})])
-def test_rule_32_allowed_members_are_accepted(read, value, given):
-    setting = members()
+def test_rule_32_allowed_choices_are_accepted(read, value, given):
+    setting = choices()
     assert read(f"letters = {value}", setting).value_of(setting) == given
 
 
 @pytest.mark.parametrize("value", ['["c"]', '["a", "c"]', '["A"]', '["a "]', '[""]'])
-def test_rule_32_a_member_that_is_not_allowed_refuses(refused, value):
-    (problem,) = refused(f"letters = {value}", members())
+def test_rule_32_a_choice_that_is_not_allowed_refuses(refused, value):
+    (problem,) = refused(f"letters = {value}", choices())
     assert problem.startswith("letters: it's outside what the code allows")
 
 
-def test_rule_32_no_members_is_accepted_only_where_the_declaration_says_so(read, refused):
-    allows = members(none_allowed=True)
+def test_rule_32_no_choices_is_accepted_only_where_the_declaration_says_so(read, refused):
+    allows = choices(none_allowed=True)
     assert read("letters = []", allows).value_of(allows) == frozenset()
-    assert refused("letters = []", members())
+    assert refused("letters = []", choices())
 
 
 def test_rule_32_a_switch_leaves_what_the_code_allows_or_turns_it_off(read):
@@ -130,17 +130,17 @@ def test_rule_32_no_limit_is_assumed_for_a_number(kind, left_out):
         {"none_allowed": None},
     ],
 )
-def test_rule_32_members_that_do_not_say_what_is_allowed_are_refused(missing_limit):
+def test_rule_32_choices_that_do_not_say_what_is_allowed_are_refused(missing_limit):
     with pytest.raises(DeclarationRefusedError, match="letters"):
-        members(**missing_limit)
+        choices(**missing_limit)
 
 
 @pytest.mark.parametrize("left_out", ["allowed", "none_allowed"])
-def test_rule_32_no_limit_is_assumed_for_members(left_out):
+def test_rule_32_no_limit_is_assumed_for_choices(left_out):
     said = {"allowed": frozenset({"a"}), "none_allowed": False}
     del said[left_out]
     with pytest.raises(TypeError, match=left_out):
-        Members(name="letters", meaning="Which letters.", **said)
+        Choices(name="letters", meaning="Which letters.", **said)
 
 
 @pytest.mark.parametrize("allowed", [None, frozenset(), {"first"}, "first", frozenset({1})])

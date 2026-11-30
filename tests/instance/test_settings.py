@@ -5,14 +5,14 @@ import traceback
 import pytest
 
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import Members, SecretName, Switch, WholeNumber, WholeNumberOrNone
+from sds.instance.kinds import Choices, SecretName, Switch, WholeNumber, WholeNumberOrNone
 from sds.instance.settings import SettingsRefusedError, read_settings
 
 HIDDEN = "hidden-9f3a"
 RANGE = {"lowest": 1, "highest": 5, "zero_allowed": False}
 LIMIT = WholeNumber(name="limit", meaning="How many.", **RANGE)
 HOLD = WholeNumberOrNone(name="hold", meaning="How long.", **RANGE)
-DAYS = Members(name="days", meaning="Which.", allowed=frozenset({"mon"}), none_allowed=True)
+DAYS = Choices(name="days", meaning="Which.", allowed=frozenset({"mon"}), none_allowed=True)
 RESTARTS = Switch(name="restarts", meaning="Whether.")
 LOGIN = SecretName(name="login", meaning="Which.", allowed=frozenset({"first"}))
 ALL = (LIMIT, HOLD, DAYS, RESTARTS, LOGIN)
@@ -63,9 +63,9 @@ def test_a_name_that_cannot_be_a_settings_name_is_given_by_its_line(refused):
     assert problems == ("line 2: what it names can't be a setting's name",)
 
 
-def test_a_member_that_is_there_twice_refuses(refused):
+def test_a_choice_that_is_there_twice_refuses(refused):
     assert refused('days = ["mon", "mon"]', DAYS) == (
-        "days: it isn't a list that has each member once",
+        "days: it isn't a list that has each choice once",
     )
 
 
@@ -134,7 +134,7 @@ def test_settings_cannot_be_changed(read):
     assert settings.value_of(LIMIT) == 2
 
 
-def test_given_members_cannot_be_changed(read):
+def test_given_choices_cannot_be_changed(read):
     assert type(read('days = ["mon"]', DAYS).value_of(DAYS)) is frozenset
 
 

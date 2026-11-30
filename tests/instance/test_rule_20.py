@@ -3,7 +3,7 @@
 import pytest
 
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import Members, SecretName, Switch, WholeNumber, WholeNumberOrNone
+from sds.instance.kinds import Choices, SecretName, Switch, WholeNumber, WholeNumberOrNone
 from sds.instance.settings import SettingsRefusedError, read_settings
 
 LIMIT = WholeNumber(
@@ -12,7 +12,7 @@ LIMIT = WholeNumber(
 HOLD = WholeNumberOrNone(
     name="hold", meaning="How many hours.", lowest=1, highest=9, zero_allowed=False
 )
-DAYS = Members(
+DAYS = Choices(
     name="days", meaning="On which days.", allowed=frozenset({"mon", "tue"}), none_allowed=False
 )
 RESTARTS = Switch(name="restarts", meaning="Whether it restarts.")

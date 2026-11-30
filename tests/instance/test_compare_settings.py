@@ -4,13 +4,13 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.instance.compare_settings import compare_settings
-from sds.instance.kinds import Members, Switch, WholeNumber, WholeNumberOrNone
+from sds.instance.kinds import Choices, Switch, WholeNumber, WholeNumberOrNone
 
 HIDDEN = "hidden-9f3a"
 RANGE = {"lowest": 1, "highest": 5, "zero_allowed": True}
 LIMIT = WholeNumber(name="limit", meaning="How many.", **RANGE)
 HOLD = WholeNumberOrNone(name="hold", meaning="How long.", **RANGE)
-DAYS = Members(name="days", meaning="Which.", allowed=frozenset({"mon", "tue"}), none_allowed=True)
+DAYS = Choices(name="days", meaning="Which.", allowed=frozenset({"mon", "tue"}), none_allowed=True)
 RESTARTS = Switch(name="restarts", meaning="Whether.")
 RECORDED = {"limit": 1, "hold": "none", "days": ["tue", "mon"], "restarts": False}
 

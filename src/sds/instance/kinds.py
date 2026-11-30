@@ -113,26 +113,26 @@ class WholeNumberOrNone(_Range[int | None]):
 
 
 @dataclass(frozen=True, kw_only=True)
-class Members(Setting[frozenset[str]]):
-    """Some of the members the code allows. A file says so with a list, which is empty for none."""
+class Choices(Setting[frozenset[str]]):
+    """Some of the choices the code allows. A file says so with a list, which is empty for none."""
 
     allowed: frozenset[str]
     none_allowed: bool
 
     def _declaration_problem(self) -> str | None:
-        if not _is_members(self.allowed) or not all(member.strip() for member in self.allowed):
-            return "it doesn't say which members are allowed"
+        if not _is_texts(self.allowed) or not all(choice.strip() for choice in self.allowed):
+            return "it doesn't say which choices are allowed"
         if type(self.none_allowed) is not bool:
             return "it doesn't say whether none is allowed"
         return None
 
     def typed(self, value: object) -> frozenset[str]:
-        if type(value) is not list or not all(type(member) is str for member in value):
+        if type(value) is not list or not all(type(choice) is str for choice in value):
             raise WrongTypeError("it isn't a list of text")
-        members = frozenset(value)
-        if len(members) != len(value):
-            raise WrongTypeError("it isn't a list that has each member once")
-        return members
+        choices = frozenset(value)
+        if len(choices) != len(value):
+            raise WrongTypeError("it isn't a list that has each choice once")
+        return choices
 
     def allows(self, value: frozenset[str]) -> bool:
         if not value:
@@ -172,7 +172,7 @@ class SecretName(Setting[str]):
     allowed: frozenset[str]
 
     def _declaration_problem(self) -> str | None:
-        if not _is_members(self.allowed) or not all(is_a_name(name) for name in self.allowed):
+        if not _is_texts(self.allowed) or not all(is_a_name(name) for name in self.allowed):
             return "it doesn't say which secrets it can name, in lowercase words and underscores"
         return None
 
@@ -189,10 +189,10 @@ class SecretName(Setting[str]):
         return f"one of {', '.join(sorted(self.allowed))}"
 
 
-def _is_members(allowed: object) -> bool:
+def _is_texts(allowed: object) -> bool:
     if type(allowed) is not frozenset or not allowed:
         return False
-    return all(type(member) is str for member in allowed)
+    return all(type(text) is str for text in allowed)
 
 
-KINDS = (WholeNumber, WholeNumberOrNone, Members, Switch, SecretName)
+KINDS = (WholeNumber, WholeNumberOrNone, Choices, Switch, SecretName)
