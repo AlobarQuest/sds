@@ -6,7 +6,7 @@ Worker: W-358. Handoff: `p2-s4-orchestrator-contract`. PR: [AlobarQuest/sds pull
 
 - **CI:** [run 46520778712](https://github.com/AlobarQuest/sds/actions/runs/46520778712), on `722e539`, ends `all checks: passed`. The commits after it change this report only.
 - **Tests collected:** 134 before, 861 after. The 727 added tests are all in `tests/orchestrator/`.
-- **Stop points:** none reached. Each case the model doesn't state is a refusal by name, not a design.
+- **Stop points:** none reached. Each case the model doesn't state is refused by name, except one: what accepts work that the client didn't ask for. There I applied rules 5 and 10 as written, so the work waits (concern 1).
 
 ## What I built
 
@@ -33,7 +33,7 @@ The commit `4186af3` holds the rule tests, before any code.
 | Rule | What the tests here hold | What's left, and for which area |
 |---|---|---|
 | 4 | Work that stands nowhere can only go to Intake | That nothing starts work another way: Intake |
-| 5 | Over every stage, outcome, acceptance, and round: work goes to the following stage, or a failed round goes to Make. Decide is entered once. Release waits for an acceptance of this round, after Verify's line, by a person at the client | How the client accepts, tied to a login and a fingerprint: Verify and Release (rules 10, 27, and 31) |
+| 5 | Over every stage, outcome, acceptance, and round: work goes to the following stage, or a failed round goes to Make. Decide is entered once. Release waits for an acceptance of this round, after Verify's line, by a person at the client. (That last part is rule 10's wording, not rule 5's: a ruling on who accepts changes it without weakening rule 5) | How the client accepts, tied to a login and a fingerprint: Verify and Release (rules 10, 27, and 31) |
 | 6 | Every stage has a line. An empty line is refused. A round that fails at Make gets a line at Verify | Whether a line is true: each stage |
 | 11 | No entry without one of the five kinds. Only the instance moves, stops, or ends a stage. A reply from the wrong kind of actor stops the work | Proving who an actor is: identity and secrets. Storing it: the record |
 | 21 | A limit for each stage; work past it answers that it is. Every step can be repeated from every point in the record | Sending the alert: the alert path. Asking on a timer: the instance. Calling a module twice without harm: each module |
@@ -60,7 +60,12 @@ No rule's test is skipped, marked, or failing (D-92). The "what's left" column n
 11. **A stage or station that raises** raises an error that names it. Nothing is added, and the call can be placed again.
 12. **The instance's stop is asked about the stage the work is at,** so a move into a stopped stage happens, and then nothing there runs.
 
+13. **A held step isn't an alert,** even when the stop can't be read. The work shows as past its limit later, and the step's reason says why at once. The Warden may want an unreadable stop to be an alert itself.
+
 ### Cases refused by name
+
+Acceptance isn't one of these: work with no acceptance waits (concern 1).
+
 
 - A failure at Intake, Propose, Decide, Release, or Watch and report. A client who refuses is among these.
 - Make or Release done when Decide decided nothing. Make's candidate isn't live then, but for Release this is found after it acted.
@@ -77,7 +82,7 @@ No rule's test is skipped, marked, or failing (D-92). The "what's left" column n
 | ARCH-002 (ORC-074) | Not ruled out here. This contract holds no credential and no claim. Left: identity and secrets, and the landlord. Question 2 stays open |
 | ORCH-010 and ORCH-019 (found while reading, P3) | ORCH-010: where work stands is read again at each step. ORCH-019: claims aren't built |
 
-ORC-089's lesson, that a limit has to cover every wait, is in rule 21's tests. ORC-090's (one writer, one event, safe repeat) is in the conveyor. Detail rules 7, 28, and 122 are about claims, requeues, and rotation; nothing here uses them.
+ORC-089's lesson, that a limit has to cover every wait, is in rule 21's tests. ORC-090's (one writer, one event, safe repeat) is in the conveyor. I read only the index rows for detail rules 7, 28, and 122, so I don't say what this contract does about them. Whoever builds claims has to.
 
 ## Proofs
 
@@ -102,7 +107,7 @@ Other checks:
 
 ## Files changed
 
-`src/sds/orchestrator/` (15 files: `__init__`, `actors`, `budget`, `calls`, `conformance`, `conveyor`, `entries`, `limits`, `next_move`, `place`, `record`, `stage_contract`, `stages`, `stations`, `stop`), `tests/orchestrator/` (14 files with `conftest.py`), and this report.
+`src/sds/orchestrator/` (15 files: `__init__`, `actors`, `budget`, `calls`, `conformance`, `conveyor`, `entries`, `limits`, `next_move`, `place`, `record`, `stage_contract`, `stages`, `stations`, `stop`), `tests/orchestrator/` (15 files with `conftest.py`), and this report.
 
 ## Self-review
 
@@ -114,7 +119,7 @@ The longest module is `conveyor.py`, at about 250 lines. `stage_contract.py` and
 
 ## Concerns
 
-1. **Acceptance for work the client didn't ask for.** Rule 5 gates Release without exception, and rule 10 names the client. So work under a directive or a house rule (a nightly backup, a restart, a security patch), and a reported fact with nothing to accept, waits at Verify for a person at the client, then answers that it's past its limit. The Warden needs to say what accepts those before Release is built. This is the first thing to settle.
+1. **Acceptance for work the client didn't ask for.** Rule 5 gates Release without exception, and rule 10 names the client. So work under a directive or a house rule (a nightly backup, a restart, a security patch), and a reported fact with nothing to accept, waits at Verify for a person at the client, then answers that it's past its limit. The Warden needs to say what accepts those before Release is built. The history (`plan/review/MODEL.md`) says "For work the client must see first, Release doesn't start until the client accepts the result". The model has no such qualifier, so the contract has none. This is the first thing to settle.
 2. **A failure outside Make and Verify,** and what follows a stop. The model says SDS and the Warden may retry failed work, and doesn't say where it goes. The case is refused by name.
 3. **Rule 37 and model calls outside Make** have no budget. The model uses inference at other stages.
 4. **The lane part of rule 35** isn't in this contract: the conveyor asks by stage, because no lane exists.
@@ -161,4 +166,5 @@ Where this repository's `CLAUDE.md` touches a rule, it doesn't disagree with any
 | Infra Brain 211 | The PR is against `main` |
 | Infra Brain 2, 591, 592, 593 | No secret, `.env`, or token |
 | code-standards `STANDARDS.md` | Followed. No `noqa` or `type: ignore` |
+| Code Brain 8, 9, 11, 238; Infra Brain 1, 3 to 6, 212, 1032 | Not applicable, as the handoff says |
 | Roads `idempotency`, `background-jobs`, `versioning` | Unpaved, as the handoff says |
