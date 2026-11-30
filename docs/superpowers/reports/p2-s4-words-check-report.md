@@ -6,8 +6,8 @@ Worker: W-359. Handoff: `p2-s4-words-check`. PR: [AlobarQuest/sds pull request 3
 
 - **The list** is generated from the model at sds-hq `9c5ba9305331d99288f2e0d48db824c97627a045`, SHA-256 `9710cd2d7e35c3e93a879be45f31a46d4ebb8cf316b3bde27e01fac111be2a40`. It holds 23 words and phrases from 15 rows.
 - **The exceptions list is empty.** Everything here could be reworded.
-- **Collected tests:** 134 before, 350 after.
-- **CI:** [run 46524061419](https://github.com/AlobarQuest/sds/actions/runs/46524061419), on the last commit that changes code, ends `all checks: passed` with 350 tests collected. The commit that adds this report changes nothing else.
+- **Collected tests:** 134 before, 351 after, so 217 are added. `main` gained the orchestrator's contract while this ran, so the merged branch collects 1,078.
+- **CI:** [run 46529753429](https://github.com/AlobarQuest/sds/actions/runs/46529753429), on `c37fc78` (the merge of `main`), is green. The later commit changes only this report. An earlier run, [46528094944](https://github.com/AlobarQuest/sds/actions/runs/46528094944), shows the 1,078 tests and `all checks: passed` in its log.
 
 ## What I built
 
@@ -50,17 +50,17 @@ Each word or phrase is matched whole, in any case, with the plural of its last w
 
 General limits:
 
-- A phrase split by a comma, a bracket, a number, a full stop before a space, or a blank line isn't matched.
+- What can join a phrase: spaces, underscores, hyphens, quotes, backquotes, backslashes, the marks `*`, `#`, `>`, `/`, and `+`, a full stop with no space after it, one line break, and an article. Anything else ends the phrase (a comma, a colon, an equals sign, a bracket, a number, a blank line), so it isn't matched. Two names with such a mark between them are matched, such as a product of two names.
 - A listed word run together with another in one case ("unitcount") isn't matched. Matching it makes "release" fail. A letter of a format code joined to a word (`%sunit`) is the same.
 - A word that code builds at run time, or that's written in escapes, isn't matched.
 - Commit messages, branch names, and pull requests aren't files, so they aren't examined.
 
 ## Tests and checks
 
-- `make check`, locally and in CI: every answer passed; `words: passed (49 files)`.
+- `make check`, locally and in CI: every answer passed; `words: passed (49 files)` before the merge, and 78 files after it.
 - 16 proofs were added to `test_make_check.py`, which went from 28 to 44. They drive the real `make check` in copies: a listed word in an identifier, a comment, a docstring, a string, a file name, a directory name, a document, and an unknown kind of file; a word that only holds a listed one; a live exception; a dead exception; a missing list, an empty file, and a list with no words; a file that can't be opened; and one that isn't text. The proof of the clean tree includes `words`.
 - With no list, or an empty one, `words` is couldn't check, and the combined answer is failed. A test that reads the list fails there too. The proofs assert both.
-- Mutations, each restored afterwards. Each made a test fail. These are six of the 15:
+- I made 15 mutations of the check and restored each one. Each made a test fail. These are six of them:
 
 | Mutation | Test that failed |
 |---|---|
@@ -71,9 +71,17 @@ General limits:
 | Names aren't examined | `test_a_word_in_a_name_is_failed_once` |
 | The model isn't compared with its commit | `test_a_model_that_differs_from_its_commit_is_refused` |
 
-- `/code-review`: six findings. Fixed: a phrase matched across a sentence's punctuation, a slow scan (12 s for a 2 MB file; a comparable 2.1 MB text takes 1.7 s), and an uncaught error for a model that isn't text. Documented in `README.md`: every sense, verb forms, and how an exception's values are written. Kept: the generator has to run from the root.
+- `/code-review`, twice. The first run's six findings: I fixed a phrase matched across a sentence's punctuation, a slow scan (12 s for a 2 MB file; a comparable 2.1 MB text takes 1.7 s), and an uncaught error for a model that isn't text. `README.md` states the others that are by design: every sense, verb forms, and how an exception's values are written. The generator still has to run from the root. The second run, on the rewritten matcher, confirmed one bug: an exception phrase with overlapping listed phrases was called bare. It's fixed, with a test that failed first. Nothing has reviewed that last fix. Its other six findings I kept: operators between two names, verb forms, the walk of untracked files, the strict form of an entry, the generator's plain write, and concern 11.
 - `code-standards risk`: normal, so I didn't run `vendor-review`.
 - Security scanner: 0 BLOCK, 0 WARN, 1 INFO. `uv lock --check` passes.
+
+## Files changed
+
+- **Added in `src/sds/checks/`:** `tree.py`, `word_list.py`, `word_list_generator.py`, `word_list.json`, `word_matches.py`, `word_exceptions.py`, `word_exceptions.toml`, `words_check.py`
+- **Changed in `src/sds/checks/`:** `area_check.py`, `own_checks.py`, `pytest_check.py`, `run_check.py`, `static_checks.py`
+- **Added in `tests/checks/`:** `test_word_list.py`, `test_word_matches.py`, `test_words_check.py`
+- **Changed in `tests/checks/`:** `test_area_check.py`, `test_gitignore.py`, `test_make_check.py`
+- **Changed documents:** `README.md`, `CLAUDE.md`, and this report, which is added
 
 ## Self-review
 
@@ -82,7 +90,7 @@ The longest new module is 105 lines, and each has one job. The tests were writte
 ## Concerns
 
 1. **Verb forms.** "Retired" and "dispatched" are common in version 1. The handoff says whole words and the plural, so they pass. HQ can widen that by adding forms to the model's table.
-2. **The orchestrator branch** (`origin/hq/p2-s4-orchestrator-contract`, PR 2, not merged). I ran the check on its 34 files under `orchestrator/`: no listed word. Its `Found(...)` calls are positional, so the rename doesn't break them. I didn't run the whole `make check` on the two branches together.
+2. **The orchestrator's contract** (PR 2) merged to `main` while this ran. I merged `main`, because a rebase needs a force push. No listed word is in `src/sds/orchestrator/` or `tests/orchestrator/`, and its `Found(...)` calls are positional, so the rename to `Found.things` doesn't break them.
 3. **A bare name.** A tool that requires a file or directory named exactly a listed word, or a key with nothing around it, can't have an exception. That refusal keeps an entry from covering a whole file.
 4. **A one-line file** can be covered by an entry whose phrase is its whole line. A reviewer has to see that.
 5. **`dist` and the other root tool directories** are passed over because the areas check's walk does so. A file forced into git there isn't examined by either check. That predates this change.
@@ -90,6 +98,9 @@ The longest new module is 105 lines, and each has one job. The tests were writte
 7. **Standards coverage.** The section covered everything this task touched.
 8. **The guard hook** refused one command of mine: the generator test's throwaway commits skipped git hooks. I removed the flag and didn't work around the guard.
 9. **Pull request text and commit messages** name the old identifiers, which hold listed words. They aren't examined.
+10. **Files that aren't text.** An image, a font, or a compressed fixture gives `words` couldn't check, and no exception can cover it. That follows the handoff ("a file it can't read gives couldn't check"). HQ has to decide what happens if version 1's code brings one.
+11. **Proofs tied to the model's wording.** `test_make_check.py` finds its words by their replacement text ("launch" and "claim (its expiry)"). If a regenerated list changes "launch", that file can't be collected and the tests check says so.
+12. **Local files.** The check walks the tree, not git's list, so an untracked file that isn't text gives couldn't check on that machine.
 
 This repository's `CLAUDE.md` doesn't disagree with any rule.
 
