@@ -1,0 +1,25 @@
+# sds
+
+This repository is everything an SDS instance runs. Read the model before you change anything:
+`~/Projects/sds-hq/plan/MODEL-FOR-AGENTS.md`, in the sds-hq repository. Its rules and words outrank
+the code here. Pending work is in `PROJECT.md`.
+
+## Commands
+
+- `uv sync --frozen` creates `.venv`.
+- `make check` runs every check, and must end with `all checks: passed`. `README.md` describes its
+  answers and exit codes.
+- `make fix` applies Ruff's fixes and formatting.
+
+## How this repository works
+
+- Every file of code sits in `src/sds/<area>/` or `tests/<area>/`. The areas check refuses anything
+  else. Put a `conftest.py` in an area's test directory, not at the root of `tests/`.
+- Every Python file under `tests/` holds tests, except `conftest.py` and `__init__.py`. A file that
+  pytest collects nothing from gives couldn't check.
+- A check returns a `Found` to `sds.checks.run_check.run_check`, which works out the answer. A check
+  doesn't build its own result.
+- Compare a result's `answer` with `is`. Reading a result as true or false raises an error.
+- The `Makefile` and the workflow are owned here. Don't replace them with code-standards' templates,
+  which have steps that skip.
+- Coding standards are in `~/Developer/code-standards/STANDARDS.md`.

@@ -1,0 +1,52 @@
+"""Run one check. A check reports what it found, and the answer is worked out here.
+
+A check's code never says "passed". An error, a wrong return, or nothing examined can't become one.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from sds.checks.result import Answer, Result
+
+
+class CouldntCheckError(Exception):
+    """Raised inside a check that can't get its answer. The message is the reason."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """What a check found.
+
+    `count` is how many things it examined, and `unit` names them. `problems` are what is wrong.
+    `unchecked` is what it meant to examine and couldn't.
+    """
+
+    count: int
+    unit: str
+    problems: tuple[str, ...] = ()
+    unchecked: tuple[str, ...] = ()
+
+
+def run_check(name: str, check: Callable[[], Found]) -> Result:
+    try:
+        found = check()
+        return _answer(name, found)
+    except CouldntCheckError as error:
+        return Result(name, Answer.COULDNT_CHECK, str(error) or "the check gave no reason")
+    except (Exception, SystemExit) as error:
+        # SystemExit too: code inside a check that exits with 0 must not end the run as a success.
+        return Result(name, Answer.COULDNT_CHECK, f"{type(error).__name__}: {error}")
+
+
+def _answer(name: str, found: Found) -> Result:
+    if not isinstance(found, Found):
+        raise CouldntCheckError(f"the check returned {found!r}, which isn't what a check returns")
+    examined = f"{found.count} {found.unit}"
+    reason = "; ".join(found.problems + found.unchecked)
+    if found.problems:
+        return Result(name, Answer.FAILED, reason, examined)
+    if found.unchecked:
+        return Result(name, Answer.COULDNT_CHECK, reason, examined)
+    if found.count <= 0:
+        return Result(name, Answer.COULDNT_CHECK, f"examined no {found.unit}", examined)
+    return Result(name, Answer.PASSED, examined=examined)
