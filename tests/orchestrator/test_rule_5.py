@@ -1,0 +1,111 @@
+"""Rule 5: the flow runs one way. Acceptance gates Release; nothing returns to Decide."""
+
+from dataclasses import replace
+from itertools import product
+
+import pytest
+
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Accepted, Outcome
+from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
+from sds.orchestrator.place import Place
+from sds.orchestrator.stages import Stage
+
+ORDER = list(Stage)
+
+
+def place_at(flow, stage, **changes):
+    place = Place(
+        work=flow.work,
+        stage=stage,
+        round=1,
+        arrived_at=flow.start,
+        decided=Outcome.DONE,
+        made=Outcome.DONE,
+        accepted=True,
+    )
+    return replace(place, **changes)
+
+
+def answer(place, outcome, budget):
+    try:
+        return next_move(place, outcome, budget)
+    except UnstatedCaseError as error:
+        return error
+
+
+@pytest.mark.parametrize(
+    ("stage", "outcome", "accepted", "round"),
+    list(product(Stage, Outcome, (True, False), (1, 2, 3))),
+)
+def test_rule_5_only_a_failed_round_goes_back_and_only_to_make(
+    flow, stage, outcome, accepted, round
+):
+    place = place_at(flow, stage, accepted=accepted, round=round)
+    then = answer(place, outcome, flow.budget)
+    if not isinstance(then, MoveTo):
+        assert isinstance(then, Wait | Stop | Finish | UnstatedCaseError)
+        return
+    if ORDER.index(then.stage) == ORDER.index(stage) + 1:
+        assert then.round == round
+        return
+    assert (then.stage, then.round) == (Stage.MAKE, round + 1)
+    assert stage in (Stage.MAKE, Stage.VERIFY)
+    assert outcome is Outcome.FAILED
+
+
+@pytest.mark.parametrize(("stage", "outcome"), list(product(Stage, Outcome)))
+def test_rule_5_nothing_returns_to_decide(flow, stage, outcome):
+    then = answer(place_at(flow, stage), outcome, flow.budget)
+    to_decide = isinstance(then, MoveTo) and then.stage is Stage.DECIDE
+    assert to_decide is (
+        stage is Stage.PROPOSE and outcome in (Outcome.DONE, Outcome.NOTHING_NEEDED)
+    )
+
+
+def test_rule_5_work_visits_decide_once_whatever_fails_later(flow):
+    flow.stages[Stage.VERIFY].always(Outcome.FAILED)
+    flow.run_accepted()
+    assert [stage for stage, _ in flow.visits()].count(Stage.DECIDE) == 1
+
+
+def test_rule_5_work_waits_before_release_until_it_is_accepted(flow):
+    step = flow.run()
+    assert step.kind is StepKind.WAITING
+    assert "acceptance" in step.reason
+    assert flow.visits()[-1] == (Stage.VERIFY, 1)
+    assert flow.stages[Stage.RELEASE].given == []
+
+    flow.accept()
+    flow.run()
+    assert (Stage.RELEASE, 1) in flow.visits()
+
+
+def test_rule_5_the_acceptance_of_another_round_does_not_count(flow):
+    flow.run_to(Stage.VERIFY)
+    verify = flow.stages[Stage.VERIFY]
+    verify.always(Outcome.FAILED)
+    flow.step()
+    flow.accept(round=1)
+    verify.always(Outcome.DONE)
+    assert flow.run().kind is StepKind.WAITING
+    assert flow.visits()[-1] == (Stage.VERIFY, 2)
+
+
+def test_rule_5_an_acceptance_before_verify_is_done_does_not_count(flow):
+    flow.run_to(Stage.MAKE)
+    flow.accept(round=1)
+    assert flow.run().kind is StepKind.WAITING
+    assert flow.visits()[-1] == (Stage.VERIFY, 1)
+
+
+@pytest.mark.parametrize("actor", ["warden", "instance", "module_actor", "model_actor"])
+def test_rule_5_only_a_person_at_the_client_accepts(flow, actor):
+    with pytest.raises(ValueError, match="can't be by"):
+        Accepted(
+            work=flow.work,
+            stage=Stage.RELEASE,
+            round=1,
+            by=getattr(flow, actor),
+            at=flow.start,
+        )

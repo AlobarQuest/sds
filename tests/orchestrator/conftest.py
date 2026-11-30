@@ -1,0 +1,165 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.budget import Budget
+from sds.orchestrator.calls import Reply
+from sds.orchestrator.conveyor import Orchestrator, StepKind
+from sds.orchestrator.entries import Accepted, Moved, Outcome, StageLine, is_repeat
+from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.stage_contract import Returned
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stations import Stations
+from sds.orchestrator.stop import Switch
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+GOING_ON = {StepKind.MOVED, StepKind.RAN, StepKind.REPLIED}
+
+
+class InMemoryRecord:
+    def __init__(self):
+        self.kept = []
+
+    def entries(self, work):
+        return tuple(entry for entry in self.kept if entry.work == work)
+
+    def add(self, entry):
+        if not is_repeat(self.kept, entry):
+            self.kept.append(entry)
+
+
+class ScriptedStage:
+    """Gives back what `script` says, or done."""
+
+    def __init__(self, stage):
+        self.stage = stage
+        self.given = []
+        self.script = lambda given: Returned(Outcome.DONE, f"{stage.value} was done")
+
+    def run(self, given):
+        self.given.append(given)
+        return self.script(given)
+
+    def always(self, outcome):
+        self.script = lambda given: Returned(outcome, f"{self.stage.value}: {outcome.value}")
+
+    def calls_then_done(self, call):
+        """Calls once in each round, and is done when there's a reply."""
+
+        def script(given):
+            if any(entry.key.name == call.name for entry in given.replies()):
+                return Returned(Outcome.DONE, "done after the call")
+            return Returned(Outcome.CALL, "a station is called", call=call)
+
+        self.script = script
+
+
+class ScriptedStation:
+    def __init__(self, by):
+        self.placed = []
+        self.by = by
+        self.script = lambda placed: Reply(by=self.by, data="a reply")
+
+    def call(self, placed):
+        self.placed.append(placed)
+        return self.script(placed)
+
+
+class ScriptedStop:
+    def __init__(self):
+        self.asked = []
+        self.script = lambda stage: Switch.CLEAR
+
+    def ask(self, stage):
+        self.asked.append(stage)
+        return self.script(stage)
+
+
+class Flow:
+    """One orchestrator with a piece of work, and everything around it scripted."""
+
+    work = "work-1"
+    start = START
+    client = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
+    warden = Actor(ActorKind.WARDEN, "the Warden")
+    instance = Actor(ActorKind.INSTANCE, "instance-1")
+    model_actor = Actor(ActorKind.MODEL, "model-1")
+    module_actor = Actor(ActorKind.MODULE, "module-1")
+
+    def __init__(self):
+        self.record = InMemoryRecord()
+        self.stages = {stage: ScriptedStage(stage) for stage in Stage}
+        self.stop = ScriptedStop()
+        self.person = ScriptedStation(self.client)
+        self.model = ScriptedStation(self.model_actor)
+        self.module = ScriptedStation(self.module_actor)
+        self.modules = {"module-1": self.module}
+        self.budget = Budget(attempts=3, cost=100)
+        self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
+        self.now = START
+
+    @property
+    def orchestrator(self):
+        return Orchestrator(
+            instance=self.instance,
+            record=self.record,
+            stages=self.stages,
+            stations=Stations(person=self.person, model=self.model, modules=self.modules),
+            stop=self.stop,
+            budget=self.budget,
+            limits=self.limits,
+        )
+
+    def step(self):
+        return self.orchestrator.step(self.work, self.now)
+
+    def run(self):
+        for _ in range(200):
+            step = self.step()
+            if step.kind not in GOING_ON:
+                return step
+        raise AssertionError("the work never stopped moving")
+
+    def run_to(self, stage):
+        """Step until the work is at the stage, and the stage hasn't run."""
+        for _ in range(200):
+            if self.visits() and self.visits()[-1][0] is stage:
+                return
+            step = self.step()
+            if step.kind is StepKind.WAITING:
+                self.accept()
+        raise AssertionError(f"the work never reached {stage}")
+
+    def run_accepted(self):
+        """Run to the end, with the client accepting whatever waits for acceptance."""
+        step = self.run()
+        while step.kind is StepKind.WAITING:
+            self.accept()
+            step = self.run()
+        return step
+
+    def accept(self, round=None, by=None):
+        self.record.add(
+            Accepted(
+                work=self.work,
+                stage=Stage.RELEASE,
+                round=round or self.visits()[-1][1],
+                by=by or self.client,
+                at=self.now,
+            )
+        )
+
+    def of(self, kind):
+        return [entry for entry in self.record.kept if type(entry) is kind]
+
+    def visits(self):
+        return [(entry.stage, entry.round) for entry in self.of(Moved)]
+
+    def lines(self):
+        return [(entry.stage, entry.round, entry.outcome) for entry in self.of(StageLine)]
+
+
+@pytest.fixture
+def flow():
+    return Flow()

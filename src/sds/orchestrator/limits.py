@@ -1,0 +1,48 @@
+"""How long work may wait at each stage. Every stage has a limit, and there's no default."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sds.orchestrator.entries import check_time
+from sds.orchestrator.place import Place
+from sds.orchestrator.stages import Stage
+
+
+@dataclass(frozen=True)
+class PastLimit:
+    """The work has been at the stage for longer than its limit. It's an alert."""
+
+    work: str
+    stage: Stage
+    since: datetime
+    limit: timedelta
+
+
+class TimeLimits:
+    def __init__(self, limits: Mapping[Stage, timedelta]) -> None:
+        for stage in limits:
+            if not isinstance(stage, Stage):
+                raise ValueError(f"a limit for something that isn't a stage: {stage!r}")
+        for stage in Stage:
+            limit = limits.get(stage)
+            if not isinstance(limit, timedelta) or limit <= timedelta(0):
+                raise ValueError(f"{stage.value} has no usable time limit: {limit!r}")
+        self._limits = dict(limits)
+
+    def of(self, stage: Stage) -> timedelta:
+        return self._limits[stage]
+
+    def past(self, place: Place, now: datetime) -> PastLimit | None:
+        """None while the wait is within the limit, or when the work is finished.
+
+        Stopped work isn't finished, so it's still past its limit. A time before the arrival raises:
+        it can't be answered, and None means that all is well.
+        """
+        check_time(now)
+        if now < place.arrived_at:
+            raise ValueError(f"{now} is before {place.work} arrived at {place.stage.value}")
+        limit = self.of(place.stage)
+        if place.finished or now - place.arrived_at <= limit:
+            return None
+        return PastLimit(place.work, place.stage, place.arrived_at, limit)
