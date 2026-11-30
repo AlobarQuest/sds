@@ -1,5 +1,6 @@
 """Run one of this repository's tools from its own .venv, with a time limit."""
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -58,5 +59,7 @@ def run_tool(root: Path, tool: str, *arguments: str, seconds: int) -> Output:
 
 def _stop(process: subprocess.Popen[str]) -> None:
     """Stop the tool and what it started, which would otherwise hold its pipes open."""
-    os.killpg(process.pid, signal.SIGKILL)
+    # The group is gone if the tool ended first, and then there is nothing to stop.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
     process.communicate()

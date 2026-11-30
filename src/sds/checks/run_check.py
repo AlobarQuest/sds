@@ -32,7 +32,7 @@ def run_check(name: str, check: Callable[[], Found]) -> Result:
         found = check()
         return _answer(name, found)
     except CouldntCheckError as error:
-        return Result(name, Answer.COULDNT_CHECK, str(error) or "the check gave no reason")
+        return Result(name, Answer.COULDNT_CHECK, str(error).strip() or "the check gave no reason")
     except (Exception, SystemExit) as error:
         # SystemExit too: code inside a check that exits with 0 must not end the run as a success.
         return Result(name, Answer.COULDNT_CHECK, f"{type(error).__name__}: {error}")

@@ -32,6 +32,7 @@ def test_an_empty_input_is_couldnt_check():
     [
         CouldntCheckError("why"),
         CouldntCheckError(),
+        CouldntCheckError(" "),
         RuntimeError("why"),
         FileNotFoundError("tool"),
         TimeoutError(),

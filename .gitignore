@@ -11,6 +11,9 @@ __pycache__/
 
 # Secret files
 .env
+.env.*
+.envrc
 *.env
 *.key
 *.password
+.pypirc

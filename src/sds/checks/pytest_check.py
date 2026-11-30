@@ -26,7 +26,7 @@ def check_tests(root: Path) -> Found:
 
 
 def _read(root: Path, output: Output, report: dict) -> Found:
-    collected: list[str] = report["collected"]
+    collected: list[str] = list(dict.fromkeys(report["collected"]))
     outcomes: dict[str, list[str]] = report["outcomes"]
     if not collected and not report["collection_errors"]:
         raise CouldntCheckError("0 tests collected")
@@ -36,7 +36,7 @@ def _read(root: Path, output: Output, report: dict) -> Found:
         for name, detail in report["collection_errors"].items()
     ]
     unchecked += [f"no test in {path} was collected" for path in _left_out(root, collected)]
-    for test in dict.fromkeys(collected):
+    for test in collected:
         detail = report["details"].get(test, "")
         if problem := _problem(outcomes.get(test, [])):
             problems.append(f"{test} {problem}\n{detail}".rstrip())
