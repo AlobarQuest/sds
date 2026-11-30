@@ -61,7 +61,9 @@ class Unread:
 class Known:
     """What's known of one member. Each part is read whole, or `Unread`.
 
-    `house_rule_kinds` gives, for each house rule's number, the kinds of change it covers.
+    `house_rule_kinds` gives, for each house rule's number, the kinds of change it covers. A
+    directive or a house rule turned off for any other member means the part was read wrong, so
+    the answer is couldn't check, even where this member's own directive would cover the act.
     """
 
     directives: object

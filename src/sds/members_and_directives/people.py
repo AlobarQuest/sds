@@ -38,11 +38,11 @@ class Portfolio:
     def __init__(self, client: Client, members: Iterable[Member]) -> None:
         if not isinstance(client, Client):
             raise ValueError("a portfolio belongs to a client")
-        held = frozenset(members)
-        for member in held:
+        given = list(members)
+        for member in given:
             if not isinstance(member, Member):
                 raise ValueError("a portfolio holds only members")
             if member.client != client:
                 raise ValueError(f"{member.name} is another client's member")
         self.client = client
-        self.members = held
+        self.members = frozenset(given)

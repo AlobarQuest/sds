@@ -33,7 +33,7 @@ def test_a_portfolio_belongs_to_a_client(member, owner):
         Portfolio(owner, [member])
 
 
-@pytest.mark.parametrize("item", ["app-a", None])
+@pytest.mark.parametrize("item", ["app-a", None, ["app-a"]])
 def test_a_portfolio_holds_only_members(client, item):
     with pytest.raises(ValueError, match="member"):
         Portfolio(client, [item])

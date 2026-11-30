@@ -19,7 +19,7 @@ class Declared[T: Named]:
             self._by_name[each.name] = each
 
     def named(self, name: str) -> T:
-        if name not in self._by_name:
+        if not isinstance(name, str) or name not in self._by_name:
             raise ValueError(f"no {self._what} named {name!r} is declared")
         return self._by_name[name]
 

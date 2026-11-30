@@ -21,6 +21,12 @@ def test_a_declared_name_is_found(kinds, restart):
     assert kinds.named("test restart") == restart
 
 
+@pytest.mark.parametrize("name", [["test restart"], None])
+def test_what_is_not_a_name_is_refused(kinds, name):
+    with pytest.raises(ValueError, match="no kind of change named"):
+        kinds.named(name)
+
+
 def test_a_name_not_declared_is_refused_by_name(kinds):
     with pytest.raises(ValueError, match="no kind of change named 'test deploy' is declared"):
         kinds.named("test deploy")
