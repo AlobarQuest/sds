@@ -14,6 +14,7 @@ from sds.checks.pytest_check import check_tests
 from sds.checks.result import Answer, Result, combine
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.checks.static_checks import check_format, check_lint, check_types
+from sds.checks.words_check import check_words
 
 CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("lint", check_lint),
@@ -21,11 +22,12 @@ CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("types", check_types),
     ("tests", check_tests),
     ("areas", check_areas),
+    ("words", check_words),
 )
 EXIT_CODES = {Answer.PASSED: 40, Answer.FAILED: 41, Answer.COULDNT_CHECK: 43}
 
 
-def check_package(root: Path) -> None:
+def check_import(root: Path) -> None:
     """A .venv from another checkout runs that checkout's checks."""
     if not Path(sds.__file__ or "").is_relative_to(root):
         raise CouldntCheckError(f"the .venv holds another copy of sds: {sds.__file__}")
@@ -33,7 +35,7 @@ def check_package(root: Path) -> None:
 
 def _run(root: Path, name: str, check: Callable[[Path], Found]) -> Result:
     def in_this_tree() -> Found:
-        check_package(root)
+        check_import(root)
         return check(root)
 
     return run_check(name, in_this_tree)

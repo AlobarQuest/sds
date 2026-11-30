@@ -68,8 +68,8 @@ def _left_out(root: Path, collected: list[str]) -> list[Path]:
     """Test files that pytest collected nothing from, because of a filter or a setting."""
     with_tests = {test.split("::")[0] for test in collected}
     in_tests = [p for p in (root / "tests").rglob("*.py") if p.name not in NOT_TEST_FILES]
-    in_package = [*(root / "src").rglob("test_*.py"), *(root / "src").rglob("*_test.py")]
-    paths = sorted(path.relative_to(root) for path in in_tests + in_package)
+    in_source = [*(root / "src").rglob("test_*.py"), *(root / "src").rglob("*_test.py")]
+    paths = sorted(path.relative_to(root) for path in in_tests + in_source)
     return [path for path in paths if path.as_posix() not in with_tests]
 
 
