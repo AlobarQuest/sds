@@ -5,24 +5,22 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from sds.record.samples import every_kind
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 import sds
 from sds.orchestrator.actors import ActorKind
+from sds.record.samples import every_kind
 
 LISTED = text(
     "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'entries_by_kind_is_known'"
 )
 
 
-def state(error):
-    return error.value.orig.sqlstate
-
-
 @pytest.mark.parametrize("missing", ["by_kind", "by_name"])
-def test_rule_11_the_database_refuses_a_row_without_its_actor(database, insert, work, missing):
+def test_rule_11_the_database_refuses_a_row_without_its_actor(
+    state, database, insert, work, missing
+):
     for role in ("running", "owner"):
         with pytest.raises(DBAPIError) as refused, database.engine(role).begin() as connection:
             insert(connection, work, **{missing: None})
@@ -41,7 +39,7 @@ def test_rule_11_the_database_refuses_a_row_without_its_actor(database, insert, 
         {"by_name": " \t\n"},
     ],
 )
-def test_rule_11_the_database_refuses_a_wrong_actor(database, insert, work, wrong):
+def test_rule_11_the_database_refuses_a_wrong_actor(state, database, insert, work, wrong):
     with pytest.raises(DBAPIError) as refused, database.engine("running").begin() as connection:
         insert(connection, work, **wrong)
     assert state(refused) == "23514"

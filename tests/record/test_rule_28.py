@@ -3,12 +3,12 @@
 from dataclasses import replace
 
 import pytest
-import sds.record.postgres_record
-from sds.record.samples import every_kind
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+import sds.record.postgres_record
 from sds.orchestrator.entries import ConflictError, Entry, Stopped
+from sds.record.samples import every_kind
 
 CHANGES = (
     "UPDATE record.entries SET by_name = 'x' WHERE work = :work",
@@ -38,12 +38,12 @@ def test_rule_28_the_database_refuses_to_change_or_remove(database, record, work
 
 
 @pytest.mark.parametrize("statement", CHANGES)
-def test_rule_28_the_owner_is_refused_by_the_trigger(database, record, work, statement):
+def test_rule_28_the_owner_is_refused_by_the_trigger(state, database, record, work, statement):
     add_all(record, work)
     values = {"work": work} if ":work" in statement else {}
     with pytest.raises(DBAPIError) as refused, database.engine("owner").begin() as connection:
         connection.execute(text(statement), values)
-    assert refused.value.orig.sqlstate == "23000"
+    assert state(refused) == "23000"
     assert "only added to" in str(refused.value.orig)
 
 

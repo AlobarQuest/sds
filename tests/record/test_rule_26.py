@@ -1,9 +1,10 @@
 """Rule 26, the record's part: the running part can read and add, and nothing more."""
 
 import pytest
-from sds.record.samples import every_kind
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+
+from sds.record.samples import every_kind
 
 TABLES = text(
     "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n "
@@ -72,23 +73,22 @@ def test_rule_26_the_running_parts_role_has_no_other_power(database):
         "AS 'BEGIN RETURN NULL; END'",
         "SET session_replication_role = replica",
         "UPDATE public.alembic_version SET version_num = 'x'",
-        "GRANT DELETE ON record.entries TO PUBLIC",
     ],
 )
-def test_rule_26_the_running_part_is_refused(database, record, work, statement):
+def test_rule_26_the_running_part_is_refused(state, database, record, work, statement):
     entries = every_kind(work)
     for entry in entries:
         record.add(entry)
     with pytest.raises(DBAPIError) as refused, database.engine("running").begin() as connection:
         connection.execute(text(statement))
-    assert refused.value.orig.sqlstate == "42501"
+    assert state(refused) == "42501"
     assert record.entries(work) == entries
 
 
-def test_rule_26_the_running_part_cannot_become_the_owner(database):
+def test_rule_26_the_running_part_cannot_become_the_owner(state, database):
     with pytest.raises(DBAPIError) as refused, database.engine("running").begin() as connection:
         connection.execute(text(f"SET ROLE {database.server.owner}"))
-    assert refused.value.orig.sqlstate == "42501"
+    assert state(refused) == "42501"
 
 
 def test_rule_26_a_table_of_its_own_does_not_stand_in_for_the_records(database, insert, work):

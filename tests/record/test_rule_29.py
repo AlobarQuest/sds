@@ -26,8 +26,8 @@ def upgrade():
     for statement in {statements!r}:
         op.execute(statement)
 """
-OPEN = "ALTER TABLE record.entries DISABLE TRIGGER USER"
-CLOSE = "ALTER TABLE record.entries ENABLE ALWAYS TRIGGER USER"
+OPEN = "ALTER TABLE record.entries DISABLE TRIGGER refuse_change"
+CLOSE = "ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change"
 LAST = "work = 'work-b' AND number = (SELECT max(number) FROM record.entries WHERE work = 'work-b')"
 
 

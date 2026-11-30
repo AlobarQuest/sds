@@ -12,13 +12,14 @@ import time
 from contextlib import contextmanager
 
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
 from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
 from sds.record.migrate import migrate
 from sds.record.postgres_record import PostgresRecord
 from sds.record.samples import every_kind
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 
 VARIABLE = "SDS_TEST_DATABASE"
 TEST_NAME = re.compile(r"sds_test(_[a-z0-9_]+)?")
@@ -27,6 +28,7 @@ WAIT_SECONDS = 20
 
 def read_test_address(environment):
     """No message here repeats the address, because it can hold a password."""
+    __tracebackhide__ = True  # pytest shows a frame's arguments, and this one's is the environment
     if not environment.get(VARIABLE):
         raise RuntimeError(f"{VARIABLE} isn't set; it's the address of a PostgreSQL test database")
     url = make_url(environment[VARIABLE])
@@ -161,6 +163,12 @@ def work():
     return f"work-{secrets.token_hex(6)}"
 
 
+@pytest.fixture
+def state():
+    """PostgreSQL's own code for why it refused."""
+    return lambda refused: getattr(refused.value.orig, "sqlstate", None)
+
+
 ROW = {
     "kind": "Moved",
     "stage": "Intake",
@@ -231,7 +239,8 @@ class Threads:
 
     def _held(self):
         statement = text(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = :name AND wait_event_type = 'Lock'"
+            "SELECT count(*) FROM pg_stat_activity "
+            "WHERE datname = :name AND wait_event_type = 'Lock'"
         )
         with self.database.server.engine.connect() as connection:
             return connection.execute(statement, {"name": self.database.name}).scalar_one()

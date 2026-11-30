@@ -43,7 +43,7 @@ def test_rule_21_a_different_entry_at_the_same_key_is_refused(record, work, kind
     entries = every_kind(work)
     for entry in entries:
         record.add(entry)
-    (first,) = [entry for entry in entries if type(entry) is kind]
+    first = next(entry for entry in entries if type(entry) is kind)
     with pytest.raises(ConflictError):
         record.add(replace(first, **change))
     assert record.entries(work) == entries
