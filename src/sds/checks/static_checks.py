@@ -21,21 +21,19 @@ def check_format(root: Path) -> Found:
 
 
 def _ruff(root: Path, *command: str) -> Found:
-    shown = run_tool(root, "ruff", "check", "--show-files", ".", seconds=SECONDS)
-    if shown.code != 0:
-        raise shown.unexpected("ruff")
-    seen = {_relative(root, line) for line in shown.stdout.splitlines()}
-    python = {path for path in seen if path.suffix in SUFFIXES}
-    passed_over = sorted(_python_files(root) - python)
-    output = run_tool(root, "ruff", *command, "--output-format=json", ".", seconds=SECONDS)
+    # A file given by name is examined whatever Ruff's own settings exclude.
+    files = sorted(str(path) for path in _python_files(root))
+    if not files:
+        return Found(0, PYTHON_FILES)
+    options = ("--no-force-exclude", "--output-format=json")
+    output = run_tool(root, "ruff", *command, *options, "--", *files, seconds=SECONDS)
     try:
         problems = tuple(_ruff_problem(root, finding) for finding in json.loads(output.stdout))
     except (ValueError, KeyError, TypeError) as error:
         raise output.unexpected("ruff") from error
     if output.code != (1 if problems else 0):
         raise output.unexpected("ruff")
-    unchecked = tuple(f"ruff passed over {path}" for path in passed_over)
-    return Found(len(python), PYTHON_FILES, problems, unchecked)
+    return Found(len(files), PYTHON_FILES, problems)
 
 
 def _ruff_problem(root: Path, finding: dict) -> str:
@@ -69,7 +67,7 @@ def _type_problem(root: Path, error: dict) -> str:
 
 
 def _python_files(root: Path) -> set[Path]:
-    """The areas' files. A tool's own settings can pass over one of them without a word."""
+    """Every Python file in the areas, whatever a tool's own settings pass over."""
     homes = (root / PACKAGE, root / TESTS)
     paths = [path for home in homes for path in home.rglob("*") if path.suffix in SUFFIXES]
     return {path.relative_to(root) for path in paths}

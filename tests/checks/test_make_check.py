@@ -212,14 +212,22 @@ def test_a_tool_that_cannot_start_is_couldnt_check(copy, tool, names):
     Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
 
 
-def test_a_file_the_tools_pass_over_is_couldnt_check(copy):
+def test_a_file_that_pyright_passes_over_is_couldnt_check(copy):
     part = copy / "src/sds/verify/node_modules/part.py"
     part.parent.mkdir()
     part.write_text("x = 1\n")
-    names = ("lint", "format", "types")
-    checked = Checked(copy)
-    checked.assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
-    assert "src/sds/verify/node_modules/part.py" in checked.line("lint")
+    Checked(copy).assert_answers(3, COULDNT, types=COULDNT)
+
+
+@pytest.mark.parametrize("force", ["", "force-exclude = true\n"])
+def test_a_setting_cannot_leave_a_file_out_of_lint_or_format(copy, force):
+    settings = copy / "pyproject.toml"
+    excluded = '\nexclude = ["part.py"]\n'
+    text = settings.read_text().replace("[tool.ruff]\n", f"[tool.ruff]\n{force}")
+    text = text.replace("[tool.ruff.lint]\n", f"[tool.ruff.lint]{excluded}")
+    settings.write_text(text + f"\n[tool.ruff.format]{excluded}")
+    (copy / "src/sds/verify/part.py").write_text("import os\nx = [1,2]\n")
+    Checked(copy).assert_answers(1, "failed", lint="failed", format="failed")
 
 
 def test_zero_tests_collected_is_couldnt_check(copy):

@@ -9,6 +9,9 @@ from sds.checks.static_checks import check_format, check_lint, check_types
 
 @pytest.fixture
 def stub(tmp_path):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "part.py").touch()
+
     def make(tool, code, stdout=""):
         path = tmp_path / ".venv" / "bin" / tool
         path.parent.mkdir(parents=True)
@@ -29,9 +32,12 @@ def test_a_tool_with_no_report_is_couldnt_check(stub, check, tool, code):
     assert run_check("a", lambda: check(root)).answer is Answer.COULDNT_CHECK
 
 
-def test_format_with_no_files_is_couldnt_check(stub):
-    root = stub("ruff", 0, "warning: No Python files found under the given path(s)")
-    assert run_check("a", lambda: check_format(root)).answer is Answer.COULDNT_CHECK
+@pytest.mark.parametrize("check", [check_lint, check_format])
+def test_ruff_with_no_files_is_couldnt_check(stub, check):
+    root = stub("ruff", 0, "[]")
+    assert run_check("a", lambda: check(root)).answer is Answer.PASSED
+    (root / "tests" / "part.py").unlink()
+    assert run_check("a", lambda: check(root)).answer is Answer.COULDNT_CHECK
 
 
 def test_types_with_no_files_is_couldnt_check(stub):
