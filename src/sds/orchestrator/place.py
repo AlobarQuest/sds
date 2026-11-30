@@ -1,0 +1,130 @@
+"""Where a piece of work stands, read from its record and from nothing else."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from sds.orchestrator.calls import ModelCall
+from sds.orchestrator.entries import (
+    Accepted,
+    Called,
+    Entry,
+    Moved,
+    Outcome,
+    Replied,
+    StageLine,
+    Stopped,
+)
+from sds.orchestrator.stages import LAST, Stage
+
+
+@dataclass(frozen=True, kw_only=True)
+class Place:
+    """`made` is Make's outcome in this round. `unanswered` is a call with no reply.
+
+    `model_calls` and `cost` are what models have used at Make, over the whole work.
+    """
+
+    work: str
+    stage: Stage
+    round: int
+    arrived_at: datetime
+    line: StageLine | None = None
+    unanswered: Called | None = None
+    stopped: Stopped | None = None
+    decided: Outcome | None = None
+    made: Outcome | None = None
+    accepted: bool = False
+    model_calls: int = 0
+    cost: int = 0
+
+    @property
+    def finished(self) -> bool:
+        if self.stage is not LAST or self.line is None:
+            return False
+        return self.line.outcome in (Outcome.DONE, Outcome.NOTHING_NEEDED)
+
+
+def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
+    """None when the work hasn't entered the flow."""
+    if any(entry.work != work for entry in entries):
+        raise ValueError(f"the record gave entries about work that isn't {work}")
+    arrivals = [entry for entry in entries if isinstance(entry, Moved)]
+    if not arrivals:
+        return None
+    arrival = arrivals[-1]
+    stage, round = arrival.stage, arrival.round
+    return Place(
+        work=work,
+        stage=stage,
+        round=round,
+        arrived_at=arrival.at,
+        line=_line(entries, stage, round),
+        unanswered=_unanswered(entries, stage, round),
+        stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
+        decided=_outcome(entries, Stage.DECIDE, 1),
+        made=_outcome(entries, Stage.MAKE, round),
+        accepted=_accepted(entries, round),
+        model_calls=_model_calls(entries),
+        cost=_cost(entries),
+    )
+
+
+def _line(entries: Sequence[Entry], stage: Stage, round: int) -> StageLine | None:
+    for entry in entries:
+        if isinstance(entry, StageLine) and (entry.stage, entry.round) == (stage, round):
+            return entry
+    return None
+
+
+def _outcome(entries: Sequence[Entry], stage: Stage, round: int) -> Outcome | None:
+    line = _line(entries, stage, round)
+    return line.outcome if line else None
+
+
+def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | None:
+    here = [entry for entry in entries if (entry.stage, entry.round) == (stage, round)]
+    answered = {entry.name for entry in here if isinstance(entry, Replied)}
+    for entry in here:
+        if isinstance(entry, Called) and entry.name not in answered:
+            return entry
+    return None
+
+
+def _accepted(entries: Sequence[Entry], round: int) -> bool:
+    """An acceptance counts for its own round, and only once Verify has its line."""
+    verified = False
+    for entry in entries:
+        if entry.round != round:
+            continue
+        if isinstance(entry, StageLine) and entry.stage is Stage.VERIFY:
+            verified = True
+        if isinstance(entry, Accepted) and verified:
+            return True
+    return False
+
+
+def _model_calls(entries: Sequence[Entry]) -> int:
+    return sum(
+        isinstance(entry, Called)
+        and entry.stage is Stage.MAKE
+        and isinstance(entry.call, ModelCall)
+        for entry in entries
+    )
+
+
+def _cost(entries: Sequence[Entry]) -> int:
+    names = {
+        (entry.round, entry.name)
+        for entry in entries
+        if isinstance(entry, Called)
+        and entry.stage is Stage.MAKE
+        and isinstance(entry.call, ModelCall)
+    }
+    return sum(
+        entry.reply.cost
+        for entry in entries
+        if isinstance(entry, Replied)
+        and entry.stage is Stage.MAKE
+        and (entry.round, entry.name) in names
+    )

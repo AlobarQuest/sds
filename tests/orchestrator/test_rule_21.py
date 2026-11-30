@@ -4,11 +4,21 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from sds.orchestrator.calls import ModuleCall, PersonCall
 from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.calls import ModuleCall, PersonCall
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import ConflictError, Outcome, StageLine, Stopped
+from sds.orchestrator.entries import (
+    Accepted,
+    Called,
+    ConflictError,
+    Moved,
+    Outcome,
+    Replied,
+    StageLine,
+    Stopped,
+)
 from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 
 HOUR = timedelta(hours=1)
@@ -40,9 +50,7 @@ def test_rule_21_the_wait_is_measured_from_when_the_work_arrived(flow):
 
 
 def test_rule_21_trying_again_does_not_restart_the_clock(flow):
-    flow.stages[Stage.INTAKE].calls_then_done(
-        PersonCall(name="a", ask="?", of=ActorKind.WARDEN)
-    )
+    flow.stages[Stage.INTAKE].calls_then_done(PersonCall(name="a", ask="?", of=ActorKind.WARDEN))
     flow.person.script = lambda placed: None
     flow.run()
     flow.now = flow.start + 2 * HOUR
@@ -95,43 +103,33 @@ def test_rule_21_every_refusal_and_stop_is_an_alert(flow):
 
 
 def test_rule_21_every_step_can_be_run_again_and_adds_nothing_twice(flow):
-    """Replay from every point the record passed through: each gives the same record."""
-    flow.stages[Stage.INTAKE].script = lambda given: _intake(given, flow)
+    """Go back to each point the record passed through: the work ends with the same record."""
+    flow.stages[Stage.INTAKE].script = lambda given: Returned(Outcome.DONE, "a", names=("thing",))
     flow.stages[Stage.PROPOSE].calls_then_done(
-        ModuleCall(
-            name="b", ask="?", module="module-1", may_act_on=("thing",), may_delete=("thing",)
-        )
+        ModuleCall(name="b", ask="?", module="module-1", may_act_on=("thing",))
     )
-    failures = iter([Outcome.FAILED])
-    flow.stages[Stage.VERIFY].script = lambda given: _verify(given)
+    flow.stages[Stage.VERIFY].script = lambda given: Returned(
+        Outcome.FAILED if given.round == 1 else Outcome.DONE, f"round {given.round}"
+    )
     flow.run_accepted()
     whole = list(flow.record.kept)
-    assert len(whole) > 20
-    assert next(failures) is Outcome.FAILED
-    accepted_at = next(i for i, entry in enumerate(whole) if type(entry).__name__ == "Accepted")
+    assert {type(entry) for entry in whole} == {Moved, StageLine, Called, Replied, Accepted}
     for length in range(len(whole)):
         flow.record.kept = whole[:length]
         flow.now = flow.start + timedelta(minutes=length)
         flow.run_accepted()
-        assert _without_acceptance(flow.record.kept) == _without_acceptance(whole)
-        assert len(flow.record.kept) == len(whole), accepted_at
+        assert flow.record.kept == whole
 
 
-def _intake(given, flow):
-    from sds.orchestrator.stage_contract import Returned
-
-    return Returned(Outcome.DONE, "asked", names=("thing",))
-
-
-def _verify(given):
-    from sds.orchestrator.stage_contract import Returned
-
-    outcome = Outcome.FAILED if given.round == 1 else Outcome.DONE
-    return Returned(outcome, f"round {given.round}")
-
-
-def _without_acceptance(entries):
-    return [entry for entry in entries if type(entry).__name__ != "Accepted"]
+@pytest.mark.parametrize("failing", [Stage.MAKE, Stage.VERIFY])
+def test_rule_21_the_steps_of_a_stop_can_be_run_again_too(flow, failing):
+    flow.stages[failing].always(Outcome.FAILED)
+    flow.run()
+    whole = list(flow.record.kept)
+    for length in range(len(whole)):
+        flow.record.kept = whole[:length]
+        flow.run()
+        assert flow.record.kept == whole
 
 
 def test_rule_21_a_call_that_was_not_answered_is_placed_again_as_the_same_call(flow):

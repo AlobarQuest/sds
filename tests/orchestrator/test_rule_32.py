@@ -1,4 +1,4 @@
-"""Rule 32, the conveyor's part: a value the conveyor needs has no default, and a bad one refuses."""
+"""Rule 32, the conveyor's part: a value it needs has no default, and a bad one refuses."""
 
 from datetime import timedelta
 from typing import Any
@@ -27,8 +27,9 @@ def test_rule_32_a_bad_limit_is_refused_and_the_stage_named(stage, limit):
 
 
 def test_rule_32_a_limit_for_something_that_is_not_a_stage_is_refused():
+    limits: dict[Any, Any] = {**LIMITS, "Merge": timedelta(hours=1)}
     with pytest.raises(ValueError, match="Merge"):
-        TimeLimits(LIMITS | {"Merge": timedelta(hours=1)})
+        TimeLimits(limits)
 
 
 def test_rule_32_limits_do_not_change_after_they_are_read():

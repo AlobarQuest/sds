@@ -116,3 +116,17 @@ def test_rule_25_a_module_that_is_built_is_not_stood_in_for(named):
     named.run()
     assert named.person.placed == []
     assert [entry.stood_in_for for entry in named.of(Replied)] == [None]
+
+
+def test_rule_25_a_person_who_was_asked_keeps_the_call_when_the_module_is_built(named):
+    named.modules = {}
+    named.person.script = lambda placed: None
+    named.stages[Stage.MAKE].calls_then_done(module_call(may_act_on=("app",)))
+    named.run()
+    assert [entry.stands_in_for for entry in named.of(Called)] == ["module-1"]
+
+    named.modules = {"module-1": named.module}
+    named.person.script = lambda placed: Reply(named.warden, acted_on=("app",))
+    named.run()
+    assert named.module.placed == []
+    assert [(e.by, e.stood_in_for) for e in named.of(Replied)] == [(named.warden, "module-1")]

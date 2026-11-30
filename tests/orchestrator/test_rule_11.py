@@ -7,7 +7,7 @@ import pytest
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Called, Entry, Moved, Replied, StageLine, Stopped
+from sds.orchestrator.entries import Called, Entry, Moved, Outcome, Replied, StageLine, Stopped
 from sds.orchestrator.stages import Stage
 
 
@@ -41,12 +41,14 @@ def test_rule_11_an_entry_refuses_anything_that_is_not_an_actor(flow, by):
 
 @pytest.mark.parametrize("by", ["client", "warden", "module_actor", "model_actor"])
 @pytest.mark.parametrize(
-    ("kind", "more"), [(Moved, {}), (Stopped, {"reason": "why"}), (StageLine, None)]
+    ("kind", "more"),
+    [
+        (Moved, {}),
+        (Stopped, {"reason": "why"}),
+        (StageLine, {"outcome": Outcome.DONE, "line": "done"}),
+    ],
 )
 def test_rule_11_only_the_instance_moves_stops_or_ends_a_stage(flow, kind, more, by):
-    from sds.orchestrator.entries import Outcome
-
-    more = {"outcome": Outcome.DONE, "line": "done"} if more is None else more
     with pytest.raises(ValueError, match="can't be by"):
         kind(
             work=flow.work,
@@ -59,9 +61,7 @@ def test_rule_11_only_the_instance_moves_stops_or_ends_a_stage(flow, kind, more,
 
 
 def test_rule_11_the_instance_is_named_on_what_the_conveyor_does(flow):
-    flow.stages[Stage.INTAKE].calls_then_done(
-        PersonCall(name="ask", ask="?", of=ActorKind.WARDEN)
-    )
+    flow.stages[Stage.INTAKE].calls_then_done(PersonCall(name="ask", ask="?", of=ActorKind.WARDEN))
     flow.person.by = flow.warden
     flow.run()
     conveyors = [e for e in flow.record.kept if type(e) in (Moved, StageLine, Called)]
@@ -130,3 +130,16 @@ def test_rule_11_the_actor_is_part_of_what_an_entry_is(flow):
     entry = Moved(work=flow.work, stage=Stage.INTAKE, round=1, by=flow.instance, at=flow.start)
     other = replace(entry, by=Actor(ActorKind.INSTANCE, "another"))
     assert entry != other
+
+
+def test_rule_11_a_replys_entry_names_whoever_replied(flow):
+    with pytest.raises(ValueError, match="whoever replied"):
+        Replied(
+            work=flow.work,
+            stage=Stage.DECIDE,
+            round=1,
+            by=flow.client,
+            at=flow.start,
+            call_name="approve",
+            reply=Reply(flow.model_actor, "yes"),
+        )

@@ -99,7 +99,9 @@ def test_rule_35_the_stop_is_asked_about_the_stage_that_would_act(flow):
 def test_rule_35_a_stage_that_is_stopped_does_not_stop_the_others(flow):
     flow.stop.script = lambda stage: Switch.STOPPED if stage is Stage.VERIFY else Switch.CLEAR
     assert flow.run().kind is StepKind.HELD
-    assert flow.visits()[-1][0] is Stage.VERIFY or flow.visits()[-1][0] is Stage.MAKE
+    assert flow.visits()[-1][0] is Stage.VERIFY
+    assert flow.stages[Stage.MAKE].given != []
+    assert flow.stages[Stage.VERIFY].given == []
 
 
 def test_rule_35_work_goes_on_from_where_it_was_when_the_stop_is_lifted(flow):

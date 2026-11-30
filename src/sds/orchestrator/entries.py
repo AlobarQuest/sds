@@ -1,0 +1,166 @@
+"""The entries the orchestrator adds to a work's record.
+
+An entry is never changed. Its key is what it's about, so a repeated step makes the same entry and
+adds nothing.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+from typing import ClassVar
+
+from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
+from sds.orchestrator.calls import Call, EntryKey, Reply
+from sds.orchestrator.stages import Stage
+
+
+class Outcome(Enum):
+    DONE = "done"
+    NOTHING_NEEDED = "nothing was needed"
+    FAILED = "failed"
+    CALL = "a station is called"
+
+
+ENDS_A_STAGE = frozenset({Outcome.DONE, Outcome.NOTHING_NEEDED, Outcome.FAILED})
+
+
+class ConflictError(Exception):
+    """A different entry is already where this one goes."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class Entry:
+    """`at` isn't part of what an entry is: the same step repeated later makes the same entry."""
+
+    by_whom: ClassVar[frozenset[ActorKind]] = frozenset()
+
+    work: str
+    stage: Stage
+    round: int
+    by: Actor
+    at: datetime = field(compare=False)
+
+    def __post_init__(self) -> None:
+        if type(self.by) is not Actor:
+            raise ValueError(f"an entry names an actor, not {type(self.by).__name__}")
+        if self.by.kind not in self.by_whom:
+            raise ValueError(f"{type(self).__name__} can't be by {self.by.kind.value}")
+        if type(self.work) is not str or not self.work.strip():
+            raise ValueError("an entry names its work")
+        if type(self.stage) is not Stage:
+            raise ValueError(f"not a stage: {self.stage!r}")
+        if type(self.round) is not int or self.round < 1:
+            raise ValueError(f"not a round: {self.round!r}")
+        check_time(self.at)
+
+    @property
+    def name(self) -> str:
+        return ""
+
+    @property
+    def key(self) -> EntryKey:
+        return EntryKey(type(self).__name__, self.work, self.stage, self.round, self.name)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Moved(Entry):
+    """The work arrived at the stage."""
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+
+@dataclass(frozen=True, kw_only=True)
+class StageLine(Entry):
+    """What the stage did, or that nothing was needed. `names` are what the work may act on."""
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    outcome: Outcome
+    line: str
+    names: tuple[str, ...] = ()
+    facts: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.outcome not in ENDS_A_STAGE:
+            raise ValueError(f"not an outcome that ends a stage: {self.outcome!r}")
+        if not self.line.strip():
+            raise ValueError("a stage's line says what was done, or that nothing was needed")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Called(Entry):
+    """A station is called. It's in the record before the station is asked.
+
+    `stands_in_for` is a module that isn't built. The person who is asked keeps the call, even when
+    the module is built before they reply.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    call: Call
+    stands_in_for: str | None = None
+
+    @property
+    def name(self) -> str:
+        return self.call.name
+
+
+@dataclass(frozen=True, kw_only=True)
+class Replied(Entry):
+    """`stood_in_for` is the module that isn't built, when a person did its job."""
+
+    by_whom = PEOPLE | {ActorKind.MODULE, ActorKind.MODEL}
+
+    call_name: str
+    reply: Reply
+    stood_in_for: str | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.reply.by != self.by:
+            raise ValueError("a reply's entry names whoever replied")
+
+    @property
+    def name(self) -> str:
+        return self.call_name
+
+
+@dataclass(frozen=True, kw_only=True)
+class Accepted(Entry):
+    """The client accepts the result of a round."""
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.RELEASE:
+            raise ValueError("acceptance is Release's entry condition, so its stage is Release")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Stopped(Entry):
+    """The work goes no further. It's an alert."""
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    reason: str
+
+
+def check_time(at: object) -> None:
+    if not isinstance(at, datetime) or at.utcoffset() is None:
+        raise ValueError("a time needs a time zone")
+
+
+def is_repeat(kept: Iterable[Entry], entry: Entry) -> bool:
+    """Whether the record already holds this entry. A record asks this before it adds one."""
+    for other in kept:
+        if other.key != entry.key:
+            continue
+        if other == entry:
+            return True
+        raise ConflictError(
+            f"{entry.work}: another {entry.key.kind} is at {entry.stage.value}, round {entry.round}"
+        )
+    return False

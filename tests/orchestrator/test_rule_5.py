@@ -36,7 +36,7 @@ def answer(place, outcome, budget):
 
 @pytest.mark.parametrize(
     ("stage", "outcome", "accepted", "round"),
-    product(Stage, Outcome, (True, False), (1, 2, 3)),
+    list(product(Stage, Outcome, (True, False), (1, 2, 3))),
 )
 def test_rule_5_only_a_failed_round_goes_back_and_only_to_make(
     flow, stage, outcome, accepted, round
@@ -54,7 +54,7 @@ def test_rule_5_only_a_failed_round_goes_back_and_only_to_make(
     assert outcome is Outcome.FAILED
 
 
-@pytest.mark.parametrize(("stage", "outcome"), product(Stage, Outcome))
+@pytest.mark.parametrize(("stage", "outcome"), list(product(Stage, Outcome)))
 def test_rule_5_nothing_returns_to_decide(flow, stage, outcome):
     then = answer(place_at(flow, stage), outcome, flow.budget)
     to_decide = isinstance(then, MoveTo) and then.stage is Stage.DECIDE

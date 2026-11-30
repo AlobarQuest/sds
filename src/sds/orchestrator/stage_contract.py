@@ -1,0 +1,168 @@
+"""What a stage is given, what it gives back, and what is wrong with what it gave back.
+
+A stage works out one outcome from what the record holds. It never names the next stage, moves work,
+or calls a station: it has nothing to do those with.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Protocol
+
+from sds.orchestrator.actors import PEOPLE, ActorKind
+from sds.orchestrator.calls import Call, ModelCall, ModuleCall, PersonCall, Reply
+from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
+from sds.orchestrator.place import Place
+from sds.orchestrator.stages import Stage
+
+# Where what a piece of work may act on is named. Nothing after the decision adds to it.
+NAMES_THE_WORK = (Stage.INTAKE, Stage.PROPOSE)
+
+
+@dataclass(frozen=True)
+class Given:
+    """`entries` are what the record holds, without what any model said."""
+
+    work: str
+    stage: Stage
+    round: int
+    entries: tuple[Entry, ...]
+
+    def replies(self) -> tuple[Replied, ...]:
+        """The replies to this stage's own calls."""
+        return tuple(
+            entry
+            for entry in self.entries
+            if isinstance(entry, Replied) and entry.stage is self.stage
+        )
+
+    def named(self) -> frozenset[str]:
+        """What this work names, and so what a module may act on."""
+        return frozenset(
+            name
+            for entry in self.entries
+            if isinstance(entry, StageLine) and entry.stage in NAMES_THE_WORK
+            for name in entry.names
+        )
+
+
+@dataclass(frozen=True)
+class Returned:
+    """`line` is what the record says was done, or that nothing was needed."""
+
+    outcome: Outcome
+    line: str
+    call: Call | None = None
+    names: tuple[str, ...] = ()
+    facts: tuple[tuple[str, str], ...] = ()
+
+
+class StageContract(Protocol):
+    @property
+    def stage(self) -> Stage: ...
+
+    def run(self, given: Given) -> Returned:
+        """Give back one outcome. The same given gives back the same."""
+        ...
+
+
+def given_to_a_stage(place: Place, entries: Sequence[Entry]) -> Given:
+    seen = tuple(_without_a_models_words(entry) for entry in entries)
+    return Given(place.work, place.stage, place.round, seen)
+
+
+def _without_a_models_words(entry: Entry) -> Entry:
+    """A stage can pass a model's reply on by its key, and can't read it."""
+    if isinstance(entry, Replied) and entry.by.kind is ActorKind.MODEL:
+        return replace(entry, reply=Reply(entry.by))
+    return entry
+
+
+def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
+    if type(returned) is not Returned:
+        return ("it didn't give back one outcome and what it adds",)
+    if type(returned.outcome) is not Outcome:
+        return ("its outcome isn't one of the contract's",)
+    return (
+        *_line_problems(returned),
+        *_names_problems(given, returned),
+        *_facts_problems(returned),
+        *_call_problems(given, returned),
+    )
+
+
+def _line_problems(returned: Returned) -> tuple[str, ...]:
+    if type(returned.line) is not str or not returned.line.strip():
+        return ("it gave back no line for the record",)
+    return ()
+
+
+def _names_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    if not _are_names(returned.names):
+        return ("its names aren't a list of names",)
+    if not returned.names:
+        return ()
+    if given.stage not in NAMES_THE_WORK:
+        return (f"{given.stage.value} can't add to what the work names",)
+    if returned.outcome not in ENDS_A_STAGE:
+        return ("it named something with a call, and a call has no line to hold it",)
+    return ()
+
+
+def _facts_problems(returned: Returned) -> tuple[str, ...]:
+    facts = returned.facts
+    if type(facts) is not tuple or not all(_are_names(fact) and len(fact) == 2 for fact in facts):
+        return ("its facts aren't names with values",)
+    if facts and returned.outcome not in ENDS_A_STAGE:
+        return ("it added facts with a call, and a call has no line to hold them",)
+    return ()
+
+
+def _call_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    call = returned.call
+    if returned.outcome is not Outcome.CALL:
+        return () if call is None else ("it gave back a call with an outcome that ends the stage",)
+    if type(call) not in (PersonCall, ModelCall, ModuleCall):
+        return ("it gave back no call to a person, a model, or a module",)
+    assert isinstance(call, Call)
+    return (*_any_call_problems(given, call), *_kind_of_call_problems(given, call))
+
+
+def _any_call_problems(given: Given, call: Call) -> tuple[str, ...]:
+    problems = []
+    if not _are_names((call.name, call.ask)):
+        problems.append("its call has no name, or doesn't say what it asks")
+    if any(_is_here(given, entry) and entry.name == call.name for entry in given.entries):
+        problems.append("its call has the name of one it already made in this round")
+    if type(call.passes) is not tuple:
+        return (*problems, "what its call passes on isn't a list of replies")
+    replies = {entry.key for entry in given.entries if isinstance(entry, Replied)}
+    if any(key not in replies for key in call.passes):
+        problems.append("its call passes on a reply that isn't in the record")
+    return tuple(problems)
+
+
+def _is_here(given: Given, entry: Entry) -> bool:
+    return isinstance(entry, Called) and (entry.stage, entry.round) == (given.stage, given.round)
+
+
+def _kind_of_call_problems(given: Given, call: Call) -> tuple[str, ...]:
+    if isinstance(call, PersonCall):
+        if type(call.of) is ActorKind and call.of in PEOPLE:
+            return ()
+        return ("its call is of a kind of actor that isn't a person",)
+    if not isinstance(call, ModuleCall):
+        return ()
+    if not _are_names((call.module,)):
+        return ("its call names no module",)
+    if not _are_names(call.may_act_on) or not _are_names(call.may_delete):
+        return ("what its module may act on or delete isn't a list of names",)
+    problems = []
+    if not set(call.may_act_on) <= given.named():
+        problems.append("its module may act on something the work doesn't name")
+    if not set(call.may_delete) <= set(call.may_act_on):
+        problems.append("its module may delete something it may not act on")
+    return tuple(problems)
+
+
+def _are_names(value: object) -> bool:
+    return type(value) is tuple and all(type(name) is str and name.strip() for name in value)
