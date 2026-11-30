@@ -127,3 +127,11 @@ def test_rule_37_work_with_no_model_is_bounded_by_attempts_and_not_by_cost(flow)
     flow.stages[Stage.VERIFY].always(Outcome.FAILED)
     flow.run_accepted()
     assert rounds(flow, Stage.MAKE) == [1, 2, 3]
+
+
+def test_rule_37_a_larger_budget_does_not_start_stopped_work_again(flow):
+    flow.stages[Stage.VERIFY].always(Outcome.FAILED)
+    flow.run()
+    flow.budget = Budget(attempts=10, cost=100)
+    assert flow.run().kind is StepKind.STOPPED
+    assert rounds(flow, Stage.MAKE) == [1, 2, 3]

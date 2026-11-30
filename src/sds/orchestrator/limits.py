@@ -34,7 +34,11 @@ class TimeLimits:
         return self._limits[stage]
 
     def past(self, place: Place, now: datetime) -> PastLimit | None:
-        """None while the wait is within the limit, or when the work is finished."""
+        """None while the wait is within the limit, or when the work is finished.
+
+        Stopped work isn't finished, so it's still past its limit. A time before the arrival raises:
+        it can't be answered, and None means that all is well.
+        """
         check_time(now)
         if now < place.arrived_at:
             raise ValueError(f"{now} is before {place.work} arrived at {place.stage.value}")

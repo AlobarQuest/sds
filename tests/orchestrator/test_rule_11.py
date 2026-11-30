@@ -114,8 +114,9 @@ def test_rule_11_a_reply_from_another_kind_of_actor_stops_the_work(flow, station
         assert flow.of(Replied) == []
 
 
-def test_rule_11_the_instance_is_an_instance(flow):
-    flow.instance = flow.warden
+@pytest.mark.parametrize("instance", ["instance-1", None, Actor(ActorKind.WARDEN, "the Warden")])
+def test_rule_11_the_orchestrator_acts_as_an_instance(flow, instance):
+    flow.instance = instance
     with pytest.raises(ValueError, match="instance"):
         flow.orchestrator
 

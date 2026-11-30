@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from sds.orchestrator.actors import PEOPLE, ActorKind
-from sds.orchestrator.calls import Call, ModelCall, ModuleCall, PersonCall, Reply
+from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
@@ -110,11 +110,18 @@ def _names_problems(given: Given, returned: Returned) -> tuple[str, ...]:
 
 def _facts_problems(returned: Returned) -> tuple[str, ...]:
     facts = returned.facts
-    if type(facts) is not tuple or not all(_are_names(fact) and len(fact) == 2 for fact in facts):
+    if type(facts) is not tuple or not all(_is_a_fact(fact) for fact in facts):
         return ("its facts aren't names with values",)
     if facts and returned.outcome not in ENDS_A_STAGE:
         return ("it added facts with a call, and a call has no line to hold them",)
     return ()
+
+
+def _is_a_fact(value: object) -> bool:
+    """A name and its value. The value can be empty."""
+    if type(value) is not tuple or len(value) != 2:
+        return False
+    return _are_names(value[:1]) and type(value[1]) is str
 
 
 def _call_problems(given: Given, returned: Returned) -> tuple[str, ...]:
@@ -133,7 +140,7 @@ def _any_call_problems(given: Given, call: Call) -> tuple[str, ...]:
         problems.append("its call has no name, or doesn't say what it asks")
     if any(_is_here(given, entry) and entry.name == call.name for entry in given.entries):
         problems.append("its call has the name of one it already made in this round")
-    if type(call.passes) is not tuple:
+    if type(call.passes) is not tuple or any(type(key) is not EntryKey for key in call.passes):
         return (*problems, "what its call passes on isn't a list of replies")
     replies = {entry.key for entry in given.entries if isinstance(entry, Replied)}
     if any(key not in replies for key in call.passes):

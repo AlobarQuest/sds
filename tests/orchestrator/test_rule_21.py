@@ -179,3 +179,9 @@ def test_rule_21_stopped_work_stays_stopped_and_still_alerts(flow):
     assert len(flow.of(Stopped)) == 1
     assert {step.kind for step in steps} == {StepKind.STOPPED}
     assert all(step.alert for step in steps)
+
+
+def test_rule_21_stopped_work_is_still_past_its_limit(flow):
+    flow.stages[Stage.VERIFY].always(Outcome.FAILED)
+    assert flow.run().kind is StepKind.STOPPED
+    assert flow.orchestrator.past_limit(flow.work, flow.start + 2 * HOUR) is not None

@@ -4,8 +4,8 @@ import pytest
 
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Called, Outcome, Replied, Stopped
-from sds.orchestrator.stage_contract import Returned
+from sds.orchestrator.entries import Called, Outcome, Replied, StageLine, Stopped
+from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 
 
@@ -130,3 +130,21 @@ def test_rule_25_a_person_who_was_asked_keeps_the_call_when_the_module_is_built(
     named.run()
     assert named.module.placed == []
     assert [(e.by, e.stood_in_for) for e in named.of(Replied)] == [(named.warden, "module-1")]
+
+
+def test_rule_25_names_in_the_record_count_only_from_intake_and_propose(named):
+    lines = [
+        StageLine(
+            work=named.work,
+            stage=stage,
+            round=1,
+            by=named.instance,
+            at=named.start,
+            outcome=Outcome.DONE,
+            line="done",
+            names=(stage.value,),
+        )
+        for stage in Stage
+    ]
+    given = Given(named.work, Stage.RELEASE, 1, tuple(lines))
+    assert given.named() == {"Intake", "Propose"}

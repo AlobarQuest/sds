@@ -77,7 +77,7 @@ class Orchestrator:
     limits: TimeLimits
 
     def __post_init__(self) -> None:
-        if self.instance.kind is not ActorKind.INSTANCE:
+        if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
             raise ValueError("the orchestrator acts as an instance")
         if self.stop is None:
             raise ValueError("the orchestrator needs the Warden's stop")
