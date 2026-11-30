@@ -19,7 +19,7 @@ def open_engine(address: str) -> Engine:
         # The library's own message can hold a part of the address.
         raise BadAddressError("the database's address can't be read") from None
     if name != "postgresql":
-        raise BadAddressError("the database's address isn't a PostgreSQL address")
+        raise BadAddressError("the database's address doesn't start with postgresql://")
     return create_engine(
         url.set(drivername="postgresql+psycopg"),
         hide_parameters=True,

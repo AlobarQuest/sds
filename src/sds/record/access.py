@@ -6,7 +6,7 @@ from sds.record.table import METADATA, SCHEMA
 
 
 def let_read_and_add(connection: Connection, role: str) -> None:
-    """Run by the record's owner, after the migrations. The role's name is the instance's."""
+    """Run by the record's owner after each migration. The role's name is the instance's."""
     quote = connection.dialect.identifier_preparer
     to_role = f"TO {quote.quote_identifier(role)}"
     connection.execute(text(f"GRANT USAGE ON SCHEMA {SCHEMA} {to_role}"))

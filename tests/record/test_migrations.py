@@ -31,28 +31,28 @@ def test_the_code_and_the_migrations_hold_the_same_table(database):
 
 
 def test_migrating_twice_changes_nothing(new_database, work):
-    database = new_database().migrated()
+    database = new_database().in_service()
     with database.engine("owner").connect() as connection:
         assert are_applied(connection, (VERSIONS,))
     for entry in every_kind(work):
         database.record().add(entry)
-    database.migrated()
+    database.in_service()
     assert database.record().entries(work) == every_kind(work)
 
 
 def test_an_empty_record_goes_down_and_up_again(new_database, work):
-    database = new_database().migrated()
+    database = new_database().in_service()
     downgrade(database.engine("owner"))
     with database.engine("owner").connect() as connection:
         assert connection.execute(text("SELECT to_regnamespace('record')")).scalar() is None
         assert not are_applied(connection, (VERSIONS,))
-    database.migrated()
+    database.in_service()
     database.record().add(every_kind(work)[0])
     assert len(database.record().entries(work)) == 1
 
 
 def test_going_down_is_refused_when_it_loses_an_entry(new_database, work):
-    database = new_database().migrated()
+    database = new_database().in_service()
     database.record().add(every_kind(work)[0])
     with pytest.raises(RuntimeError, match="loses"):
         downgrade(database.engine("owner"))
@@ -84,7 +84,7 @@ def test_importing_the_record_migrates_nothing_and_sets_up_no_logging():
 
 def test_migrating_sets_up_no_logging(new_database):
     before = logging.getLogger("alembic").handlers, logging.getLogger("alembic").level
-    new_database().migrated()
+    new_database().in_service()
     assert (logging.getLogger("alembic").handlers, logging.getLogger("alembic").level) == before
 
 

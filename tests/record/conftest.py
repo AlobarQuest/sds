@@ -95,12 +95,17 @@ class Database:
 
     def migrated(self):
         migrate(self.engine("owner"))
+        return self
+
+    def in_service(self):
+        """Migrated, and the running part can read and add, as in an instance."""
+        self.migrated()
         with self.engine("owner").begin() as connection:
             let_read_and_add(connection, self.server.running)
         return self
 
-    def record(self):
-        return PostgresRecord(self.engine("running"))
+    def record(self, role="running"):
+        return PostgresRecord(self.engine(role))
 
     def rows(self, work, columns="*"):
         with self.engine("owner").connect() as connection:
@@ -131,7 +136,7 @@ def server():
 @pytest.fixture(scope="session")
 def database(server):
     """The database that tests share, each with its own work."""
-    database = server.make_database().migrated()
+    database = server.make_database().in_service()
     yield database
     database.close()
 
@@ -201,11 +206,11 @@ def insert():
 
 @pytest.fixture(scope="session")
 def filled(server):
-    """A database with every kind of entry in two pieces of work. Nothing changes it."""
+    """Every kind of entry in two pieces of work, and no running part. Nothing changes it."""
     database = server.make_database().migrated()
     for work in ("work-a", "work-b"):
         for entry in every_kind(work):
-            database.record().add(entry)
+            database.record("owner").add(entry)
     database.close()
     return database
 

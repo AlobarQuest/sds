@@ -64,7 +64,7 @@ def test_a_database_that_cannot_be_reached_is_named_without_its_password(work):
 
 def test_what_the_database_says_about_a_row_is_not_repeated(new_database, work):
     """PostgreSQL's message for a refused row holds the row."""
-    database = new_database().migrated()
+    database = new_database().in_service()
     with database.engine("owner").begin() as connection:
         connection.execute(text("ALTER TABLE record.entries ADD CHECK (kind <> 'Stopped')"))
     (*_, stopped) = every_kind(work)

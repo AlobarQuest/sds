@@ -7,8 +7,9 @@ from sqlalchemy import text
 
 from sds.checks.result import Answer
 from sds.record import migration_check
+from sds.record.access import let_read_and_add
 from sds.record.copies import mark_as_copy
-from sds.record.errors import UnreadableEntryError
+from sds.record.errors import NotACopyError, UnreadableEntryError
 from sds.record.migrate import VERSIONS
 from sds.record.migration_check import check_migrations, every_entry
 from sds.record.samples import every_kind
@@ -120,16 +121,36 @@ def test_rule_29_a_copy_of_a_copy_is_not_marked(copy, new_database, next_migrati
 
 
 def test_rule_29_a_database_in_use_is_not_marked_and_not_checked(copy, filled, next_migration):
-    with filled.engine("running").connect() as connection:
+    with filled.engine("owner").connect() as connection:
         connection.execute(text("SELECT 1"))
-        with pytest.raises(Exception, match="is in use"):
-            mark_as_copy(filled.engine("owner"))
+        with pytest.raises(NotACopyError, match="is in use"):
+            mark_as_copy(filled.engine())
     filled.close()
-    with copy.engine("running").connect() as connection:
+    with copy.engine("owner").connect() as connection:
         connection.execute(text("SELECT 1"))
         result = check_migrations(copy.address("owner"), next_migration("SELECT 1"))
     assert result.answer is Answer.COULDNT_CHECK
     assert "is in use" in result.reason
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_rule_29_a_record_in_service_is_never_a_copy_even_when_it_is_idle(
+    copy, filled, new_database, next_migration, marked
+):
+    """A record in service lets its running part in, and a copy lets in only its owner."""
+    database = copy if marked else new_database(filled)
+    with database.engine("owner").begin() as connection:
+        let_read_and_add(connection, database.server.running)
+    with pytest.raises(NotACopyError, match="in service"):
+        mark_as_copy(database.engine("owner"))
+    database.close()
+    result = check_migrations(
+        database.address("owner"), next_migration("CREATE TABLE record.other (x int)")
+    )
+    assert result.answer is Answer.COULDNT_CHECK
+    assert ("in service" if marked else "isn't marked") in result.reason
+    with database.engine("owner").connect() as connection:
+        assert connection.execute(text("SELECT to_regclass('record.other')")).scalar() is None
 
 
 def test_rule_29_a_copy_that_cannot_be_reached_is_couldnt_check(copy, next_migration):
