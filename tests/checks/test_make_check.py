@@ -204,8 +204,22 @@ def test_a_missing_tool_is_couldnt_check(copy, tool, names):
     [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
 )
 def test_a_tool_that_cannot_start_is_couldnt_check(copy, tool, names):
-    (copy / ".venv" / "bin" / tool).write_text("#!/no/such/interpreter\n")
+    path = copy / ".venv" / "bin" / tool
+    # uv can hard-link a tool to its cache, so writing into the file would break every .venv.
+    path.unlink()
+    path.write_text("#!/no/such/interpreter\n")
+    path.chmod(0o755)
     Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+
+
+def test_a_file_the_tools_pass_over_is_couldnt_check(copy):
+    part = copy / "src/sds/verify/node_modules/part.py"
+    part.parent.mkdir()
+    part.write_text("x = 1\n")
+    names = ("lint", "format", "types")
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+    assert "src/sds/verify/node_modules/part.py" in checked.line("lint")
 
 
 def test_zero_tests_collected_is_couldnt_check(copy):

@@ -3,11 +3,13 @@
 import json
 from pathlib import Path
 
+from sds.checks.area_check import PACKAGE, TESTS
 from sds.checks.run_check import Found
 from sds.checks.tool import run_tool
 
 SECONDS = 120
 PYTHON_FILES = "Python files"
+SUFFIXES = (".py", ".pyi")
 
 
 def check_lint(root: Path) -> Found:
@@ -22,7 +24,9 @@ def _ruff(root: Path, *command: str) -> Found:
     shown = run_tool(root, "ruff", "check", "--show-files", ".", seconds=SECONDS)
     if shown.code != 0:
         raise shown.unexpected("ruff")
-    count = len([line for line in shown.stdout.splitlines() if line.endswith((".py", ".pyi"))])
+    seen = {_relative(root, line) for line in shown.stdout.splitlines()}
+    python = {path for path in seen if path.suffix in SUFFIXES}
+    passed_over = sorted(_python_files(root) - python)
     output = run_tool(root, "ruff", *command, "--output-format=json", ".", seconds=SECONDS)
     try:
         problems = tuple(_ruff_problem(root, finding) for finding in json.loads(output.stdout))
@@ -30,7 +34,8 @@ def _ruff(root: Path, *command: str) -> Found:
         raise output.unexpected("ruff") from error
     if output.code != (1 if problems else 0):
         raise output.unexpected("ruff")
-    return Found(count, PYTHON_FILES, problems)
+    unchecked = tuple(f"ruff passed over {path}" for path in passed_over)
+    return Found(len(python), PYTHON_FILES, problems, unchecked)
 
 
 def _ruff_problem(root: Path, finding: dict) -> str:
@@ -52,12 +57,22 @@ def check_types(root: Path) -> Found:
         raise output.unexpected("pyright") from error
     if output.code != (1 if problems else 0):
         raise output.unexpected("pyright")
-    return Found(count, PYTHON_FILES, problems)
+    # Pyright's report gives a count and no file names.
+    on_disk = len(_python_files(root))
+    unchecked = (f"pyright analyzed {count} of {on_disk} files",) if count < on_disk else ()
+    return Found(count, PYTHON_FILES, problems, unchecked)
 
 
 def _type_problem(root: Path, error: dict) -> str:
     line = error["range"]["start"]["line"] + 1
     return f"{_relative(root, error['file'])}:{line} {error['message']}"
+
+
+def _python_files(root: Path) -> set[Path]:
+    """The areas' files. A tool's own settings can pass over one of them without a word."""
+    homes = (root / PACKAGE, root / TESTS)
+    paths = [path for home in homes for path in home.rglob("*") if path.suffix in SUFFIXES]
+    return {path.relative_to(root) for path in paths}
 
 
 def _relative(root: Path, path: str) -> Path:
