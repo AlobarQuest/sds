@@ -91,14 +91,14 @@ Twenty-six mutations, each made in place and restored from git. **All twenty-six
 | Release doesn't wait for acceptance | 8, first `test_release_waits_for_acceptance` |
 | A stage reads what a model said | 7, first `test_rule_22_a_stage_is_not_given_what_a_model_said` |
 
-The conformance check passes seven kinds of meeting stage, and fails 32 broken ones on the point it names. A second test shows that the conveyor refuses each of those 32 with the same point. Couldn't check covers a stage that raises, no givens, and a given for another stage.
+The conformance check passes seven kinds of meeting stage, and fails 33 broken ones in its table (more are tested alone) on the point it names. A second test shows that the conveyor refuses each of those 33 with the same point. Couldn't check covers a stage that raises, no givens, and a given for another stage.
 
 Other checks:
 
-- `make check`: every answer passed, locally (before the last review fixes; CI covers the final code) and in CI.
+- `make check`: every answer passed, locally and in CI, on the final code.
 - `/code-review` (medium): six findings. Four fixed or documented (facts with an empty value, a call's `passes`, the instance's type, and stopped work's limit, which I kept and tested). Kept: a time before the arrival raises, since None means all is well; and the conformance check's reason shows the error's message, as `run_check` does. It's for tests.
 - `code-standards risk`: normal, so `vendor-review` wasn't needed.
-- Security scanner, category security: its output ended with an empty allowlist. I read only the end of it, and nothing here touches a secret.
+- Security scanner (`--category security`): no BLOCK and no WARN, and one INFO finding.
 
 ## Files changed
 
