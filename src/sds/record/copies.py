@@ -22,6 +22,10 @@ LET_IN = text(
     "CROSS JOIN LATERAL aclexplode(c.relacl) a "
     f"WHERE n.nspname = '{SCHEMA}' AND a.grantee <> c.relowner"
 )
+TABLES = text(
+    "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    f"WHERE n.nspname = '{SCHEMA}' AND c.relkind IN ('r', 'p')"
+)
 COMMENT = text(
     "SELECT shobj_description(oid, 'pg_database') FROM pg_database "
     "WHERE datname = current_database()"
@@ -39,6 +43,12 @@ def check_is_a_copy(connection: Connection) -> None:
     if connection.execute(COMMENT).scalar_one() != MARK:
         raise NotACopyError("the database isn't marked as a copy")
     _check_not_in_service(connection)
+
+
+def hold(connection: Connection) -> None:
+    """Until the connection's act ends, nothing else adds. It doesn't wait for what already does."""
+    for table in connection.execute(TABLES).scalars().all():
+        connection.execute(text(f"LOCK TABLE {table} IN EXCLUSIVE MODE NOWAIT"))
 
 
 def _check_not_in_service(connection: Connection) -> None:

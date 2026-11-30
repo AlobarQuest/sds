@@ -17,7 +17,11 @@ VERSIONS = HOME / "versions"
 def migrate(engine: Engine, versions: Sequence[Path] = (VERSIONS,)) -> None:
     """Apply all of them as one act, as the record's owner."""
     with engine.begin() as connection:
-        command.upgrade(_config(connection, versions), "heads")
+        migrate_on(connection, versions)
+
+
+def migrate_on(connection: Connection, versions: Sequence[Path]) -> None:
+    command.upgrade(_config(connection, versions), "heads")
 
 
 def downgrade(engine: Engine) -> None:

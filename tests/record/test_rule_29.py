@@ -4,6 +4,7 @@ import textwrap
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from sds.checks.result import Answer
 from sds.record import migration_check
@@ -151,6 +152,28 @@ def test_rule_29_a_record_in_service_is_never_a_copy_even_when_it_is_idle(
     assert ("in service" if marked else "isn't marked") in result.reason
     with database.engine("owner").connect() as connection:
         assert connection.execute(text("SELECT to_regclass('record.other')")).scalar() is None
+
+
+def test_rule_29_nothing_else_changes_the_copy_while_it_is_checked(
+    copy, insert, server, next_migration
+):
+    """What's added after the entries are read would show as a difference, or hide one."""
+    refused = []
+
+    def read_and_try_to_add(connection):
+        read = every_entry(connection)
+        with pytest.raises(DBAPIError) as held, copy.engine("owner").begin() as other:
+            other.execute(text("SET LOCAL lock_timeout = '50ms'"))
+            insert(other, "work-a", round=9)
+        refused.append(getattr(held.value.orig, "sqlstate", None))
+        copy.close()
+        return read
+
+    result = check_migrations(
+        copy.address("owner"), next_migration("SELECT 1"), read_before=read_and_try_to_add
+    )
+    assert refused == ["55P03"]
+    assert result.answer is Answer.PASSED, result
 
 
 def test_rule_29_a_copy_that_cannot_be_reached_is_couldnt_check(copy, next_migration):

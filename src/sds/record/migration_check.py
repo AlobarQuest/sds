@@ -9,10 +9,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.orchestrator.entries import Entry
-from sds.record.copies import check_is_a_copy
+from sds.record.copies import check_is_a_copy, hold
 from sds.record.engine import open_engine
 from sds.record.errors import RecordError, UnreadableEntryError
-from sds.record.migrate import VERSIONS, are_applied, migrate
+from sds.record.migrate import VERSIONS, are_applied, migrate_on
 from sds.record.postgres_record import entries_of
 from sds.record.rows import about, is_same_entry
 from sds.record.table import ENTRIES
@@ -45,8 +45,9 @@ def check_migrations(
 def _check(copy: str, versions: Sequence[Path], read_before: Reader, read_after: Reader) -> Found:
     engine = open_engine(copy)
     try:
-        before = _before(engine, versions, read_before)
-        _migrate(engine, versions)
+        with engine.begin() as connection:
+            before = _before(connection, versions, read_before)
+            _migrate(connection, versions)
         return _compare(before, engine, read_after)
     except SQLAlchemyError as error:
         # The database's own message can repeat a row.
@@ -55,20 +56,20 @@ def _check(copy: str, versions: Sequence[Path], read_before: Reader, read_after:
         engine.dispose()
 
 
-def _before(engine: Engine, versions: Sequence[Path], read: Reader) -> tuple[Entry, ...]:
-    with engine.connect() as connection:
-        try:
-            check_is_a_copy(connection)
-            if are_applied(connection, versions):
-                raise CouldntCheckError("there's no migration to apply to this copy")
-            return read(connection)
-        except RecordError as error:
-            raise CouldntCheckError(str(error)) from None
-
-
-def _migrate(engine: Engine, versions: Sequence[Path]) -> None:
+def _before(connection: Connection, versions: Sequence[Path], read: Reader) -> tuple[Entry, ...]:
     try:
-        migrate(engine, versions)
+        check_is_a_copy(connection)
+        if are_applied(connection, versions):
+            raise CouldntCheckError("there's no migration to apply to this copy")
+        hold(connection)
+        return read(connection)
+    except RecordError as error:
+        raise CouldntCheckError(str(error)) from None
+
+
+def _migrate(connection: Connection, versions: Sequence[Path]) -> None:
+    try:
+        migrate_on(connection, versions)
     except Exception as error:
         raise CouldntCheckError(f"the migrations raised {type(error).__name__}") from None
 
