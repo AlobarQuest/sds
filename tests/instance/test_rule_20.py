@@ -174,7 +174,3 @@ def test_rule_20_a_bad_setting_before_a_line_that_does_not_parse_is_named_too(re
 @pytest.mark.parametrize("table", ["[limit]\n", "[[limit]]\n", "limit.a = 3\n"])
 def test_rule_20_a_table_is_not_a_setting(refused, table):
     assert refused(f"{table}", LIMIT) == ("limit: it isn't a whole number",)
-
-
-def test_rule_20_a_setting_under_a_table_is_not_read_as_a_setting(refused):
-    assert "other: nothing declares it" in refused("[other]\nlimit = 3\n", LIMIT)

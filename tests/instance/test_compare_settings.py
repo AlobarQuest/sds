@@ -23,7 +23,8 @@ def in_use(read):
 
 def test_settings_that_the_record_says_are_passed(in_use):
     result = compare_settings(in_use, RECORDED)
-    assert (result.answer, result.examined) == (Answer.PASSED, "4 settings")
+    assert result.answer is Answer.PASSED
+    assert result.examined == "4 settings"
 
 
 @pytest.mark.parametrize(
@@ -32,10 +33,8 @@ def test_settings_that_the_record_says_are_passed(in_use):
 )
 def test_a_setting_that_differs_is_failed_and_named(in_use, name, recorded):
     result = compare_settings(in_use, RECORDED | {name: recorded})
-    assert (result.answer, result.reason) == (
-        Answer.FAILED,
-        f"{name}: the record says something else",
-    )
+    assert result.answer is Answer.FAILED
+    assert result.reason == f"{name}: the record says something else"
 
 
 def test_every_setting_that_differs_is_named(in_use):
@@ -47,21 +46,21 @@ def test_every_setting_that_differs_is_named(in_use):
 def test_a_setting_that_the_record_does_not_say_is_failed_and_named(in_use, name):
     recorded = {key: value for key, value in RECORDED.items() if key != name}
     result = compare_settings(in_use, recorded)
-    assert (result.answer, result.reason) == (Answer.FAILED, f"{name}: the record doesn't say it")
+    assert result.answer is Answer.FAILED
+    assert result.reason == f"{name}: the record doesn't say it"
 
 
 def test_a_setting_that_only_the_record_says_is_failed_and_named(in_use):
     result = compare_settings(in_use, RECORDED | {"extra": HIDDEN})
-    assert (result.answer, result.reason) == (Answer.FAILED, "extra: only the record says it")
+    assert result.answer is Answer.FAILED
+    assert result.reason == "extra: only the record says it"
 
 
 @pytest.mark.parametrize("name", [HIDDEN, 5, None])
 def test_a_recorded_name_that_cannot_be_a_settings_name_is_not_shown(in_use, name):
     result = compare_settings(in_use, RECORDED | {name: 1})
-    assert (result.answer, result.reason) == (
-        Answer.FAILED,
-        "a name that only the record says can't be a setting's name",
-    )
+    assert result.answer is Answer.FAILED
+    assert result.reason == "a name that only the record says can't be a setting's name"
 
 
 @pytest.mark.parametrize(
@@ -118,10 +117,8 @@ def test_a_record_that_cannot_be_read_is_couldnt_check(in_use, recorded):
 @pytest.mark.parametrize("settings", [None, {}, RECORDED])
 def test_settings_that_were_not_read_are_couldnt_check(settings):
     result = compare_settings(settings, RECORDED)
-    assert (result.answer, result.reason) == (
-        Answer.COULDNT_CHECK,
-        "the settings in use can't be read",
-    )
+    assert result.answer is Answer.COULDNT_CHECK
+    assert result.reason == "the settings in use can't be read"
 
 
 def test_no_settings_at_all_is_couldnt_check(read):

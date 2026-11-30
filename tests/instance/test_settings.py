@@ -82,8 +82,33 @@ def test_a_pipe_refuses_and_does_not_wait(configuration_file):
 
 def test_a_path_with_a_loop_refuses(configuration_file):
     configuration_file.symlink_to(configuration_file)
-    with pytest.raises(SettingsRefusedError):
+    with pytest.raises(SettingsRefusedError, match="can't be read: OSError"):
         read_settings(configuration_file, Declarations(ALL))
+
+
+def test_a_path_with_a_nul_in_it_refuses(tmp_path):
+    with pytest.raises(SettingsRefusedError, match="can't be read: ValueError"):
+        read_settings(tmp_path / "a\0b", Declarations(ALL))
+
+
+@pytest.mark.parametrize("table", ["[{}]", "[[{}]]", "[{}.a]", "{}.a = 1", "{} = {{ a = 1 }}"])
+@pytest.mark.parametrize("setting", ALL, ids=lambda setting: setting.name)
+def test_no_kind_of_setting_is_a_table(refused, setting, table):
+    (problem,) = refused(table.format(setting.name), setting)
+    assert problem.startswith(f"{setting.name}: it isn't ")
+
+
+@pytest.mark.parametrize("header", ["[other]", "[[other]]"])
+def test_what_is_under_a_table_is_never_given_back(refused, header):
+    assert refused(f"{header}\nlimit = 3\n", LIMIT) == ("other: nothing declares it",)
+
+
+def test_a_statement_with_too_many_lines_refuses(read, refused):
+    def text(lines):
+        return "days = [\n" + "\n" * (lines - 2) + '"mon"]\n'
+
+    assert read(text(200), DAYS).value_of(DAYS) == {"mon"}
+    assert refused(text(201), DAYS) == ("days: its line, 1, doesn't parse",)
 
 
 def test_comments_blank_lines_and_values_over_several_lines_are_read(read):

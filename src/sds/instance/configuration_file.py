@@ -5,9 +5,13 @@ flat file can be read a statement at a time, so each setting that's there twice 
 never holds a parser's own message, which can repeat what the file holds.
 """
 
+import stat
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+# A longer statement counts as unparsed. Each of its lines is a fresh parse of the ones before it.
+MOST_LINES = 200
 
 
 @dataclass(frozen=True)
@@ -35,12 +39,12 @@ class Contents:
 def read_contents(path: Path) -> Contents:
     """`unread` says why no text was read. Nothing after an `unparsed` line is read."""
     try:
-        if not path.exists():
-            return Contents(unread="is missing")
-        # A pipe can be opened and never end.
-        if not path.is_file():
+        # Opening a pipe could wait without end.
+        if not stat.S_ISREG(path.stat().st_mode):
             return Contents(unread="isn't a file")
         text = path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return Contents(unread="is missing")
     except UnicodeDecodeError:
         return Contents(unread="isn't UTF-8 text")
     except (OSError, ValueError) as error:
@@ -49,14 +53,17 @@ def read_contents(path: Path) -> Contents:
 
 
 def _parse(text: str) -> Contents:
+    """What's under a table is read as if it weren't. The table's own name is always refused."""
     statements: list[Statement] = []
     start, waiting = 1, ""
     for number, line in enumerate(text.split("\n"), start=1):
         waiting += f"{line}\n"
         found = _parsed(waiting)
-        if found is None:
+        if found is None and number - start + 1 < MOST_LINES:
             # A value can go on over more lines.
             continue
+        if found is None:
+            break
         statements += [Statement(start, name, value) for name, value in found.items()]
         start, waiting = number + 1, ""
     if not waiting:
