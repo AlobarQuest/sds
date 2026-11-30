@@ -1,4 +1,5 @@
 import pytest
+
 from sds.instance.declarations import Declarations
 from sds.instance.settings import SettingsRefusedError, read_settings
 

@@ -1,6 +1,9 @@
 """Rule 32: a setting can only narrow what the code allows. One that can't be read refuses."""
 
+from typing import Any
+
 import pytest
+
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import (
     DeclarationRefusedError,
@@ -14,12 +17,12 @@ from sds.instance.kinds import (
 NUMBERS = (WholeNumber, WholeNumberOrNone)
 
 
-def number(kind=WholeNumber, **changes):
+def number(kind: Any = WholeNumber, **changes: Any):
     said = {"lowest": 2, "highest": 5, "zero_allowed": False} | changes
     return kind(name="limit", meaning="How many.", **said)
 
 
-def members(**changes):
+def members(**changes: Any):
     said = {"allowed": frozenset({"a", "b"}), "none_allowed": False} | changes
     return Members(name="letters", meaning="Which letters.", **said)
 
@@ -147,10 +150,10 @@ def test_rule_32_a_secret_name_that_does_not_say_which_names_is_refused(allowed)
 
 
 class Anything(WholeNumber):
-    """A kind that accepts every value."""
+    """A kind that accepts every number."""
 
-    def value_problem(self, value):
-        return None
+    def allows(self, value):
+        return True
 
 
 @pytest.mark.parametrize(

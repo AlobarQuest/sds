@@ -1,6 +1,7 @@
-"""Rule 20: an instance checks its settings when it starts. It refuses on a bad one, and names it."""
+"""Rule 20: an instance checks its settings when it starts. A bad one refuses, and is named."""
 
 import pytest
+
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import Members, SecretName, Switch, WholeNumber, WholeNumberOrNone
 from sds.instance.settings import SettingsRefusedError, read_settings
