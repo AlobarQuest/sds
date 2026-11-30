@@ -26,12 +26,12 @@ def main(arguments: Sequence[str]) -> None:
     path = Path(arguments[0]).resolve()
     try:
         model = path.read_bytes()
-    except OSError as error:
+        text = model.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
         raise ModelError(f"the model can't be read: {error}") from error
     commit = _commit(path, model)
     digest = hashlib.sha256(model).hexdigest()
-    text = render(WordList(digest, commit, read_table(model.decode("utf-8"))))
-    LIST.write_text(text)
+    LIST.write_text(render(WordList(digest, commit, read_table(text))))
 
 
 def _commit(path: Path, model: bytes) -> str:

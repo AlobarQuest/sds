@@ -207,6 +207,13 @@ def test_a_refused_table_leaves_the_list_as_it_was(model):
     assert Path(LIST).read_text() == "before"
 
 
+def test_a_model_that_isnt_text_is_refused(model):
+    model.write_bytes(b"\xff")
+    git(model.parent, "commit", "--quiet", "-am", "b")
+    with pytest.raises(ModelError, match="can't be read"):
+        main([str(model)])
+
+
 @pytest.mark.parametrize("arguments", [[], ["no/such/model.md"], ["a", "b"]])
 def test_a_command_without_one_model_is_refused(model, arguments):
     with pytest.raises(ModelError):

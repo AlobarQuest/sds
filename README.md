@@ -40,13 +40,15 @@ this tree. Each copy leaves out that one file.
 The words check examines each file's text, whatever its kind, and each file and directory name. It
 fails on a word in the model's "Don't use these words" table: the whole word, in any case, with its
 plural, and as a part of an identifier. A file that isn't UTF-8 text gives couldn't check.
+A word that the table lists in one sense fails in every sense. Other forms, such as a verb's "-ed"
+and "-ing" forms, aren't examined.
 
 - `src/sds/checks/word_list.json` is a generated copy of that table. To write it again, run
   `.venv/bin/python -m sds.checks.word_list_generator <path to MODEL-FOR-AGENTS.md>` from the root
   of this repository. The model has to match its latest commit.
 - `src/sds/checks/word_exceptions.toml` is the one list of exceptions. An entry is an
-  `[[exception]]` with a `file`, the exact `phrase`, and the `reason` a tool requires it. An entry
-  that excuses nothing fails.
+  `[[exception]]` with a `file`, the exact `phrase`, and the `reason` a tool requires it. Write
+  each value in double quotes, on its key's line. An entry that excuses nothing fails.
 - `src/sds/checks/words_check.py` says what is left out, and why.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.

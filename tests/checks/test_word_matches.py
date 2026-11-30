@@ -90,6 +90,10 @@ def test_a_word_listed_in_one_sense_is_found_in_every_sense():
         "# a blue\n# teapot",
         'f("blue "\n  "teapot")',
         "blue the teapot",
+        "blue.teapot",
+        "blue/teapot",
+        "blue\\nteapot",
+        "blue\r\n    teapot",
     ],
 )
 def test_a_phrase_is_found(text):
@@ -97,7 +101,20 @@ def test_a_phrase_is_found(text):
 
 
 @pytest.mark.parametrize(
-    "text", ["blue", "teapot", "blue big teapot", "teapot blue", "bluer teapot"]
+    "text",
+    [
+        "blue",
+        "teapot",
+        "blue big teapot",
+        "teapot blue",
+        "bluer teapot",
+        "blue. Teapot",
+        "blue, teapot",
+        "blue; teapot",
+        "blue(teapot)",
+        "blue 5 teapot",
+        "blue\n\nteapot",
+    ],
 )
 def test_part_of_a_phrase_is_not_found(text):
     assert found(text) == []
