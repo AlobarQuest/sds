@@ -47,6 +47,9 @@ house rule, and refuses a reason on covered; not covered and couldn't check need
   `dataclasses.replace` doesn't work on either. Nothing copies them.
 - **Kinds of change use the same `Declared` list as features,** and a directive for an undeclared kind is refused. The handoff didn't ask for that refusal; it's
   the consumer that gives the kinds list a use.
+- **A directive, a grant, and a turned-off house rule each belong to one member.** The model says a directive is "the client's" and doesn't say whether
+  one can cover a whole portfolio. The consequences: a directive for every member of a portfolio is stated once for each member, and a sibling member's
+  directive in what's known gives couldn't check.
 - **A client's identification method is one opaque string.** The identity foundation says what a method is.
 - **No version 1 fields:** no owner text, working copy, machine-local flag, or retired state. A member leaving is deferred until after Phase 2.
 - **A reason names the part and a type, never a value's text,** following `orchestrator/stop.py`. `Unread`'s reason is the caller's, and its docstring says
@@ -62,11 +65,15 @@ house rule, and refuses a reason on covered; not covered and couldn't check need
 | `code-standards risk --repo .` | `normal`, so no vendor review |
 | `/code-review` (medium) | Five nits. Three fixed: the strict reading is stated in `Known`, and `Declared.named` and `Portfolio` refuse unhashable input with `ValueError`. Two left: `replace` on `Directive` and `Grant` (nothing copies them), and validation inside `HouseRule` (the rule 8 tests hold the constant) |
 
-Each test was written before the code it tests. The first run failed on import, because the area had no code.
+The rule tests and the ordinary tests were written before the code, and the first run failed on import, because the area had no code. Three tests went in
+with the code they test, during the review fixes: `test_rule_2_an_unread_part_says_why`, `test_what_is_not_a_name_is_refused`, and the `["app-a"]` case of
+`test_a_portfolio_holds_only_members`.
 
 ### Five mutations
 
-I ran each in a throwaway copy, `/tmp/w362-mut.zgo2`, made by `git archive` with its own `uv sync --frozen`. The clean copy passed 112 of 112.
+I ran each first at `3e5a854` (112 tests), then again at `b99b1f4`, whose code is the final code (115 tests), each in a throwaway copy made by
+`git archive` with its own `uv sync --frozen` (`/tmp/w362-mut.zgo2` and `/tmp/w362-mut2.K8bq`). The clean copy passed 115 of 115. Failures at `b99b1f4`:
+mutation 1, 22; mutation 2, 2; mutation 3, 2; mutation 4, 1; mutation 5, 1.
 
 | # | Mutation | Tests that failed |
 |---|---|---|
@@ -132,8 +139,13 @@ Detail rules, from `findings/rules-sort.md`:
 
 ## Concerns
 
-- **Rule tests that can't pass yet.** I wrote none. The parts no test here holds are listed under the following "Rules followed" section, each with the area
-  that holds it.
+- **Rule tests that can't pass yet.** I wrote none. Each of the following is a test this area can't hold yet, with the area that holds it:
+  - `test_rule_1_a_person_approves_what_nothing_covers`: Decide and Change Manager.
+  - `test_rule_2_work_nothing_covers_waits_and_raises_an_alert`: the orchestrator and the alert path.
+  - `test_rule_7_only_the_client_sets_a_directive`: identity and secrets, and Change Manager (it needs a proven identity).
+  - `test_rule_8_each_house_rule_does_what_it_says`: each house rule's own piece, with its values from the settings piece.
+  - `test_rule_31_a_machine_approval_is_recorded_as_a_machines`: the record and Decide.
+  - `test_rule_31_an_approval_is_tied_to_a_proven_identity_and_a_fingerprint`: identity and secrets, and the record.
 - **Strict couldn't check.** Any unread part, or any entry for another member, gives couldn't check, even where a readable directive would cover the act. If
   HQ wants a directive to cover while the house-rule switches are unread, that's a change to this contract.
 - **The house rules' text has two homes:** the model and `house_rules.py`. The handoff asked for the code's home; a check that the two match would need the
@@ -159,7 +171,7 @@ Detail rules, from `findings/rules-sort.md`:
 | 23 | Met: no secret is held. Reasons name parts and types, not values |
 | 24 | Doesn't apply: house rule 1's behavior is a later piece |
 | 20 | Doesn't apply: no setting is declared or read |
-| 32 | Doesn't apply: no setting is declared, as the handoff says |
+| 32 | No setting is declared, as the handoff says. What this area holds for it: an unread list of turned-off house rules gives couldn't check, never a narrower or wider answer, and an off can't reach house rules 1, 2, 3, 6, or 7, so no switch widens what turning off allows |
 | 35 | Doesn't apply: the Warden's stop is in the orchestrator's contract |
 
 Build qualities: one home for each fact (house rules in `house_rules.py`; the declare-once rule in `Declared`); three answers, never mixed; small parts; a
@@ -182,6 +194,7 @@ code; and `make check` passes.
 
 ## CI
 
-PR #6's `Check` workflow, run 46535988281 on head `d7dab85`, passed and ended `all checks: passed`. It ran on the branch merged with `main`, which had gained
+PR #6's `Check` workflow passed on the final code commit, `d7dab85` (run 46535988281), and on the report commit, `b99b1f4` (run 46537218050, `words: passed
+(108 files)`, so the report passes the words check too). Each ended `all checks: passed`. Each ran on the branch merged with `main`, which had gained
 PR #3 (the check for words SDS doesn't use) and PR #4 (settings) since I branched, so it collected 1,536 tests, of which 115 are this area's. The words
 check passed on this area's code. The branch has no conflicts with `main`.
