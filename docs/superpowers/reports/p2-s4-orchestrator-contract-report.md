@@ -126,6 +126,11 @@ The longest module is `conveyor.py`, at about 250 lines. `stage_contract.py` and
 5. **Rule 1's part:** the conveyor refuses a Make or Release that was done with nothing decided, but only afterward. Decide and Release must hold it before.
 6. **The words "round", "call", "reply", "place", "entry", and "line"** are used in code in their ordinary sense or from the model's own sentences. None is in the glossary. If the Warden wants any of them there, or renamed, it's a rename only.
 7. **No standard covers** idempotency or background jobs (both unpaved).
+8. **The model changed while I worked** (G-124, sds-hq `975ad590`, 22:05 UTC). I built to the earlier text, and I read the difference at the end. Nothing here contradicts it:
+   - The client accepts in Change Manager, which writes to the record. The contract reads an acceptance from the record, by a person at the client, so it fits.
+   - Change Manager adds an answer to the record directly. The contract reads a `Replied` entry from there too, but the check that the right kind of actor answered (`reply_problem`) runs only on a reply that comes through a station. Until the record's one path runs that check, a reply added there from the wrong kind of actor counts. The record's handoff has to hold this.
+   - A refusal is final for its proposal version, and unanswered work is reminded and expires. The contract doesn't have either: a refusal at Decide is still refused by name, and the model doesn't say where the work goes after one, or after it expires. This is for Decide.
+   - Change Manager becomes an area. `test_stages.py` allows it anywhere after the seven stages in the list.
 
 Where this repository's `CLAUDE.md` touches a rule, it doesn't disagree with any.
 
