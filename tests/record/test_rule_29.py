@@ -1,0 +1,209 @@
+"""Rule 29, the record's part: migrations are tried on a copy, and no entry is lost or changed."""
+
+import textwrap
+
+import pytest
+from sds.record.copies import mark_as_copy
+from sds.record.errors import UnreadableEntryError
+from sds.record.migrate import VERSIONS
+from sds.record.migration_check import check_migrations, every_entry
+from sds.record.samples import every_kind
+from sqlalchemy import text
+
+from sds.checks.result import Answer
+from sds.record import migration_check
+
+MIGRATION = """
+revision = "0002_next"
+down_revision = "0001_baseline"
+
+from importlib import import_module
+
+op = import_module("alembic.op")
+
+
+def upgrade():
+    for statement in {statements!r}:
+        op.execute(statement)
+"""
+OPEN = "ALTER TABLE record.entries DISABLE TRIGGER USER"
+CLOSE = "ALTER TABLE record.entries ENABLE ALWAYS TRIGGER USER"
+LAST = "work = 'work-b' AND number = (SELECT max(number) FROM record.entries WHERE work = 'work-b')"
+
+
+@pytest.fixture
+def copy(filled, new_database):
+    database = new_database(filled)
+    mark_as_copy(database.engine("owner"))
+    database.close()
+    return database
+
+
+@pytest.fixture
+def next_migration(tmp_path):
+    def write(*statements):
+        source = textwrap.dedent(MIGRATION).format(statements=statements)
+        (tmp_path / "0002_next.py").write_text(source)
+        return (VERSIONS, tmp_path)
+
+    return write
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "CREATE TABLE record.other (x int)",
+        "ALTER TABLE record.entries ADD COLUMN extra text",
+        "CREATE INDEX other ON record.entries (at)",
+        "ALTER TABLE record.entries ALTER COLUMN number TYPE numeric",
+    ],
+)
+def test_rule_29_a_migration_that_keeps_every_entry_is_passed(copy, next_migration, statement):
+    result = check_migrations(copy.address("owner"), next_migration(statement))
+    assert result.answer is Answer.PASSED, result
+    assert result.examined == f"{2 * len(every_kind('any'))} entries"
+
+
+BROKEN = {
+    "drops the last": f"DELETE FROM record.entries WHERE {LAST}",
+    "drops the first": "DELETE FROM record.entries WHERE work = 'work-a' AND number = 1",
+    "drops one work": "DELETE FROM record.entries WHERE work = 'work-a'",
+    "drops all": "TRUNCATE record.entries",
+    "changes a body": "UPDATE record.entries SET body = replace(body::text, 'done', 'not')::json",
+    "changes an actor": f"UPDATE record.entries SET by_name = 'x' WHERE {LAST}",
+    "changes a time": f"UPDATE record.entries SET at = at + interval '1 us' WHERE {LAST}",
+    "changes a zone": f"UPDATE record.entries SET zone = '+01:00' WHERE {LAST}",
+    "changes a round": f"UPDATE record.entries SET round = 9 WHERE {LAST}",
+    "changes a kind": "UPDATE record.entries SET kind = 'Accepted', stage = 'Release', "
+    "by_kind = 'a person at the client' WHERE work = 'work-b' AND number = 1",
+    "reorders": "UPDATE record.entries SET number = 100 WHERE work = 'work-a' AND number = 1",
+    "moves to other work": f"UPDATE record.entries SET work = 'work-c' WHERE {LAST}",
+    "adds one": "INSERT INTO record.entries (work, kind, stage, round, name, by_kind, by_name, at,"
+    " zone, body) SELECT work, kind, stage, 7, name, by_kind, by_name, at, zone, body "
+    f"FROM record.entries WHERE {LAST}",
+    "makes one unreadable": f"UPDATE record.entries SET kind = 'Other' WHERE {LAST}",
+}
+
+
+@pytest.mark.parametrize("name", BROKEN)
+def test_rule_29_a_migration_that_loses_or_changes_an_entry_is_failed(copy, next_migration, name):
+    result = check_migrations(copy.address("owner"), next_migration(OPEN, BROKEN[name], CLOSE))
+    assert result.answer is Answer.FAILED, result
+
+
+def test_rule_29_the_reason_does_not_repeat_what_an_entry_holds(copy, next_migration):
+    changed = "UPDATE record.entries SET body = '{\"reason\": \"a-secret\"}' WHERE kind = 'Stopped'"
+    result = check_migrations(copy.address("owner"), next_migration(OPEN, changed, CLOSE))
+    assert result.answer is Answer.FAILED
+    assert "a-secret" not in str(result)
+    assert "work-a" in result.reason and "Stopped" in result.reason
+
+
+def test_rule_29_a_database_that_is_not_marked_as_a_copy_is_left_alone(
+    filled, new_database, next_migration
+):
+    database = new_database(filled)
+    result = check_migrations(
+        database.address("owner"), next_migration("CREATE TABLE record.other (x int)")
+    )
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "isn't marked as a copy" in result.reason
+    with database.engine("owner").connect() as connection:
+        assert connection.execute(text("SELECT to_regclass('record.other')")).scalar() is None
+
+
+def test_rule_29_a_copy_of_a_copy_is_not_marked(copy, new_database, next_migration):
+    result = check_migrations(
+        new_database(copy).address("owner"), next_migration("CREATE TABLE record.other (x int)")
+    )
+    assert "isn't marked as a copy" in result.reason
+
+
+def test_rule_29_a_database_in_use_is_not_marked_and_not_checked(copy, filled, next_migration):
+    with filled.engine("running").connect() as connection:
+        connection.execute(text("SELECT 1"))
+        with pytest.raises(Exception, match="is in use"):
+            mark_as_copy(filled.engine("owner"))
+    filled.close()
+    with copy.engine("running").connect() as connection:
+        connection.execute(text("SELECT 1"))
+        result = check_migrations(copy.address("owner"), next_migration("SELECT 1"))
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "is in use" in result.reason
+
+
+def test_rule_29_a_copy_that_cannot_be_reached_is_couldnt_check(copy, next_migration):
+    address = copy.address("owner").replace(copy.name, f"{copy.name}_gone")
+    result = check_migrations(address, next_migration("SELECT 1"))
+    assert result.answer is Answer.COULDNT_CHECK
+    assert check_migrations("nothing", ()).answer is Answer.COULDNT_CHECK
+
+
+def test_rule_29_a_copy_with_an_entry_that_cannot_be_read_is_couldnt_check(copy, next_migration):
+    with copy.engine("owner").begin() as connection:
+        connection.execute(text(OPEN))
+        connection.execute(text("UPDATE record.entries SET kind = 'Other' WHERE number = 1"))
+    copy.close()
+    result = check_migrations(copy.address("owner"), next_migration("SELECT 1"))
+    assert result.answer is Answer.COULDNT_CHECK
+
+
+def test_rule_29_a_copy_with_no_entries_is_couldnt_check(new_database, next_migration):
+    database = new_database().migrated()
+    mark_as_copy(database.engine("owner"))
+    database.close()
+    result = check_migrations(database.address("owner"), next_migration("SELECT 1"))
+    assert result.answer is Answer.COULDNT_CHECK
+
+
+def test_rule_29_no_migration_to_apply_is_couldnt_check(copy):
+    result = check_migrations(copy.address("owner"), (VERSIONS,))
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "no migration" in result.reason
+
+
+def test_rule_29_a_migration_that_stops_is_couldnt_check_and_not_repeated(copy, next_migration):
+    result = check_migrations(
+        copy.address("owner"),
+        next_migration("INSERT INTO record.entries (work) VALUES ('a-secret')"),
+    )
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "a-secret" not in str(result)
+
+
+def test_rule_29_a_record_that_is_gone_after_the_migrations_is_not_passed(copy, next_migration):
+    result = check_migrations(copy.address("owner"), next_migration("DROP TABLE record.entries"))
+    assert result.answer is Answer.COULDNT_CHECK
+
+
+def test_rule_29_a_release_that_stores_it_another_way_reads_before_in_its_old_way(
+    copy, next_migration
+):
+    """The reader from before the change is given, and the two are compared as entries."""
+    renamed = next_migration("ALTER TABLE record.entries RENAME TO kept")
+
+    def read_renamed(connection):
+        connection.execute(text("ALTER TABLE record.kept RENAME TO entries"))
+        return every_entry(connection)
+
+    result = check_migrations(
+        copy.address("owner"), renamed, read_before=every_entry, read_after=read_renamed
+    )
+    assert result.answer is Answer.PASSED, result
+
+
+def test_rule_29_an_entry_that_cannot_be_read_after_is_failed(copy, next_migration):
+    def unreadable(connection):
+        raise UnreadableEntryError("work-a: an entry can't be read")
+
+    result = check_migrations(
+        copy.address("owner"), next_migration("SELECT 1"), read_after=unreadable
+    )
+    assert result.answer is Answer.FAILED
+
+
+def test_rule_29_the_check_reads_every_work(copy):
+    with copy.engine("owner").connect() as connection:
+        read = every_entry(connection)
+    assert read == every_kind("work-a") + every_kind("work-b")
+    assert migration_check.__doc__
