@@ -5,7 +5,7 @@ Outcome: done
 Worker: W-360. Handoff: `p2-s4-instance-settings`. PR: [AlobarQuest/sds pull request 4](https://github.com/AlobarQuest/sds/pull/4), not merged.
 
 - **Tests collected:** 134 before, 477 after. The 343 added tests are all in `tests/instance/`. (On `main` with pull request 2 merged, the totals are larger by that pull request's tests.)
-- **`make check`:** `all checks: passed`, locally and in CI. [Run 46529164716](https://github.com/AlobarQuest/sds/actions/runs/46529164716), on `eb4b43b` merged with `main`, collected 1204. The commits after it change this report only.
+- **`make check`:** `all checks: passed`, locally and in CI. [Run 46531173644](https://github.com/AlobarQuest/sds/actions/runs/46531173644), on `f5e8245` merged with `main`, collected 1204. The commit after it changes this report only.
 - **Stop points:** none reached.
 
 ## What I built
@@ -72,7 +72,7 @@ Version 1's lessons that shaped this: switches on when missing (ORC-058), option
 
 ## Proofs
 
-Twenty-four mutations, each made in place and restored, with bytecode caching off. (My first run had caching on, and stale bytecode made its later lines wrong. These are from the second run.) Every one is caught: 23 by failing tests, and one by a hang, a pipe that's opened. In `make check` that hang ends as couldn't check at the time limit, and not as a failed test. The five the handoff names:
+Twenty-four mutations, each made in place and restored, with bytecode caching off. (My first run had caching on, and stale bytecode made its later lines wrong. These are from a run on `f5e8245`.) Every one is caught: 23 by failing tests, and one by a hang, a pipe that's opened. In `make check` that hang ends as couldn't check at the time limit, and not as a failed test. The five the handoff names:
 
 | Mutation | Failing tests of 343, and the first |
 |---|---|
