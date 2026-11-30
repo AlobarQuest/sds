@@ -4,10 +4,10 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from sds.record.postgres_record import PostgresRecord
-from sds.record.samples import every_kind
 
 from sds.orchestrator.entries import ConflictError, Moved, StageLine, Stopped
+from sds.record.postgres_record import PostgresRecord
+from sds.record.samples import every_kind
 
 
 def test_rule_21_a_repeat_adds_nothing(record, work):

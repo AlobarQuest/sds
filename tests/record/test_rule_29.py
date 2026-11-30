@@ -3,15 +3,15 @@
 import textwrap
 
 import pytest
+from sqlalchemy import text
+
+from sds.checks.result import Answer
+from sds.record import migration_check
 from sds.record.copies import mark_as_copy
 from sds.record.errors import UnreadableEntryError
 from sds.record.migrate import VERSIONS
 from sds.record.migration_check import check_migrations, every_entry
 from sds.record.samples import every_kind
-from sqlalchemy import text
-
-from sds.checks.result import Answer
-from sds.record import migration_check
 
 MIGRATION = """
 revision = "0002_next"
