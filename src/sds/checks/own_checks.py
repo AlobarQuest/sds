@@ -13,6 +13,7 @@ from sds.checks.area_check import check_areas
 from sds.checks.pytest_check import check_tests
 from sds.checks.result import Answer, Result, combine
 from sds.checks.run_check import CouldntCheckError, Found, run_check
+from sds.checks.secrets_check import check_secrets
 from sds.checks.static_checks import check_format, check_lint, check_types
 from sds.checks.words_check import check_words
 
@@ -23,6 +24,7 @@ CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("tests", check_tests),
     ("areas", check_areas),
     ("words", check_words),
+    ("secrets", check_secrets),
 )
 EXIT_CODES = {Answer.PASSED: 40, Answer.FAILED: 41, Answer.COULDNT_CHECK: 43}
 
