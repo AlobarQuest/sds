@@ -4,17 +4,19 @@ When Decide says nothing was needed, the work changes nothing (rule 6). No later
 gets a "nothing was needed" line, and the work finishes, with no acceptance (D-97).
 
 Work someone asked for waits at Verify for the client's acceptance, whatever approved it (rule 10).
-Work that something happened to start, that a directive or a house rule approved, is accepted by
-SDS's check at Verify.
+Work that something happened to start is accepted by SDS's check at Verify, whatever approved it:
+a directive, a house rule, or the client at Decide. The record names that acceptance as a
+machine's (rule 31).
 
-A case the model doesn't state is refused by name.
+A case the model doesn't state is refused by name, and so is a door or an approval that couldn't be
+read.
 """
 
 from dataclasses import dataclass
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Door
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
@@ -31,7 +33,8 @@ class MoveTo:
     """`accounts_for` are stages that don't run in this round. Each gets a "nothing was needed"
     line before the move, and that includes `stage` when it's one of them.
 
-    `accepted_by_check` is covered work going to Release: SDS's check at Verify is its acceptance.
+    `accepted_by_check` is work something happened to start, going to Release: SDS's check at Verify
+    is its acceptance.
     """
 
     stage: Stage
@@ -79,28 +82,23 @@ def _forward(place: Place, outcome: Outcome) -> Next:
         return MoveTo(following(stage), place.round)
     if outcome is Outcome.NOTHING_NEEDED and place.made is Outcome.DONE:
         raise UnstatedCaseError("Make made a candidate and Verify checked nothing")
-    if _is_covered(place):
+    if _sds_check_accepts(place):
         return MoveTo(Stage.RELEASE, place.round, accepted_by_check=True)
     if not place.accepted:
         return Wait("Release waits for the client's acceptance")
     return MoveTo(Stage.RELEASE, place.round)
 
 
-def _is_covered(place: Place) -> bool:
-    """Work someone asked for is accepted by the client, whatever approved it. Work something
-    happened to start, that a directive or a house rule approved, by SDS's check (rule 10)."""
+def _sds_check_accepts(place: Place) -> bool:
+    """Work someone asked for is accepted by the client. Work something happened to start is
+    accepted by SDS's check (rule 10). Only the door decides, but what approved the work must
+    still be read."""
     door, approval = place.door, place.approved_by
     if door is None:
         raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
     if approval is None:
         raise UnstatedCaseError(f"Decide's {APPROVED_BY.name} couldn't be read")
-    if door is Door.SOMEONE_ASKED:
-        return False
-    if approval in (Approval.A_DIRECTIVE, Approval.A_HOUSE_RULE):
-        return True
-    raise UnstatedCaseError(
-        f"the work came in because something happened, and {approval.value} approved it"
-    )
+    return door is Door.SOMETHING_HAPPENED
 
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:
