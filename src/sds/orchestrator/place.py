@@ -15,12 +15,16 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
 )
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import LAST, Stage
 
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
     """`made` is Make's outcome in this round. `unanswered` is a call with no reply.
+
+    `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
+    read. `accepted` is a person at the client's acceptance, for this round.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
@@ -34,6 +38,8 @@ class Place:
     stopped: Stopped | None = None
     decided: Outcome | None = None
     made: Outcome | None = None
+    door: Door | None = None
+    approved_by: Approval | None = None
     accepted: bool = False
     model_calls: int = 0
     cost: int = 0
@@ -64,6 +70,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
+        door=_door(entries),
+        approved_by=_approved_by(entries),
         accepted=_accepted(entries, round),
         model_calls=_model_calls(entries),
         cost=_cost(entries),
@@ -82,6 +90,20 @@ def _outcome(entries: Sequence[Entry], stage: Stage, round: int) -> Outcome | No
     return line.outcome if line else None
 
 
+def _door(entries: Sequence[Entry]) -> Door | None:
+    line = _line(entries, DOOR.stage, 1)
+    door = DOOR.read(line.facts) if line else None
+    return door if isinstance(door, Door) else None
+
+
+def _approved_by(entries: Sequence[Entry]) -> Approval | None:
+    line = _line(entries, APPROVED_BY.stage, 1)
+    if line is None or line.outcome not in APPROVED_BY.only_when:
+        return None
+    approval = APPROVED_BY.read(line.facts)
+    return approval if isinstance(approval, Approval) else None
+
+
 def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | None:
     here = [entry for entry in entries if (entry.stage, entry.round) == (stage, round)]
     answered = {entry.name for entry in here if isinstance(entry, Replied)}
@@ -92,7 +114,7 @@ def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | 
 
 
 def _accepted(entries: Sequence[Entry], round: int) -> bool:
-    """An acceptance counts for its own round, and only once Verify has its line."""
+    """A person's acceptance counts for its own round, and only once Verify has its line."""
     verified = False
     for entry in entries:
         if entry.round != round:

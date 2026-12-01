@@ -12,6 +12,7 @@ from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
     Accepted,
+    AcceptedByCheck,
     Called,
     Entry,
     Moved,
@@ -51,6 +52,10 @@ def _moved(common: Common, name: str, fields: Fields) -> Entry:
 
 def _accepted(common: Common, name: str, fields: Fields) -> Entry:
     return Accepted(**common)
+
+
+def _accepted_by_check(common: Common, name: str, fields: Fields) -> Entry:
+    return AcceptedByCheck(**common)
 
 
 def _stopped_body(entry: Stopped) -> dict[str, object]:
@@ -124,5 +129,6 @@ KINDS: dict[type[Entry], Kind] = {
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
     Accepted: Kind(_no_body, _accepted),
+    AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     Stopped: Kind(_stopped_body, _stopped),
 }

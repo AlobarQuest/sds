@@ -129,14 +129,32 @@ class Replied(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Accepted(Entry):
-    """The client accepts the result of a round."""
+    """The client accepts the result of a round of work they asked for."""
 
     by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.stage is not Stage.RELEASE:
-            raise ValueError("acceptance is Release's entry condition, so its stage is Release")
+        _check_release(self)
+
+
+@dataclass(frozen=True, kw_only=True)
+class AcceptedByCheck(Entry):
+    """SDS's own check at Verify is the acceptance of covered work: a machine's (rule 31).
+
+    It's a kind of its own, never an `Accepted`, so it's never read as a person's acceptance.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_release(self)
+
+
+def _check_release(acceptance: Entry) -> None:
+    if acceptance.stage is not Stage.RELEASE:
+        raise ValueError("acceptance is Release's entry condition, so its stage is Release")
 
 
 @dataclass(frozen=True, kw_only=True)

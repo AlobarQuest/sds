@@ -9,6 +9,7 @@ from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
 from sds.orchestrator.entries import Accepted, Moved, Outcome, Replied, StageLine
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import Returned
@@ -26,6 +27,10 @@ CALLS = {
     Stage.RELEASE: (ModuleCall(name="by hand", ask="?", module="not built"),),
 }
 END = (StepKind.FINISHED, StepKind.STOPPED, StepKind.REFUSED, StepKind.HELD)
+FACTS = {
+    DOOR.stage: (DOOR.said(Door.SOMEONE_ASKED),),
+    APPROVED_BY.stage: (APPROVED_BY.said(Approval.THE_CLIENT),),
+}
 
 
 class Works:
@@ -43,7 +48,8 @@ class Works:
         if (self.stage, given.round) in self.fails:
             return Returned(Outcome.FAILED, f"round {given.round} failed")
         names = ("app",) if self.stage is Stage.INTAKE else ()
-        return Returned(Outcome.DONE, f"{self.stage.value}: done", names=names)
+        facts = FACTS.get(self.stage, ())
+        return Returned(Outcome.DONE, f"{self.stage.value}: done", names=names, facts=facts)
 
 
 class Says:

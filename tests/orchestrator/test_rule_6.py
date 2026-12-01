@@ -15,9 +15,13 @@ def test_rule_6_work_that_needs_something_has_a_line_from_every_stage(flow):
 
 def test_rule_6_work_that_needs_nothing_still_has_a_line_from_every_stage(flow):
     for stage in flow.stages.values():
-        stage.always(Outcome.NOTHING_NEEDED)
+        if stage.stage is not Stage.DECIDE:
+            stage.always(Outcome.NOTHING_NEEDED)
     assert flow.run_accepted().kind is StepKind.FINISHED
-    assert flow.lines() == [(stage, 1, Outcome.NOTHING_NEEDED) for stage in Stage]
+    assert flow.lines() == [
+        (stage, 1, Outcome.DONE if stage is Stage.DECIDE else Outcome.NOTHING_NEEDED)
+        for stage in Stage
+    ]
 
 
 @pytest.mark.parametrize("stage", Stage)
