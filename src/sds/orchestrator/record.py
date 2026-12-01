@@ -20,5 +20,9 @@ class Record(Protocol):
         Adding a `Replied` checks the reply, wherever it comes from. It raises, without repeating
         the reply, when there's no `Called` for it in the record, or when `calls.reply_problem`
         gives a problem with it.
+
+        An entry that holds a secret's shape (`sds.checks.secret_shapes`) raises, without repeating
+        it, and nothing is added. That's checked before whether it's a repeat, so a repeat of a
+        stored entry that holds one raises too.
         """
         ...

@@ -17,7 +17,7 @@ from sds.orchestrator.entries import (
 )
 from sds.record.bodies import KINDS
 from sds.record.conformance import check_record
-from sds.record.errors import RefusedReplyError
+from sds.record.errors import RefusedReplyError, SecretInEntryError
 from tests.orchestrator.conftest import InMemoryRecord
 
 
@@ -143,6 +143,38 @@ class TakesAnUnknownKind(InMemoryRecord):
     def check_kind(self, entry):
         pass
 
+    def screen(self, entry):
+        if type(entry) in KINDS:
+            super().screen(entry)
+
+
+class SkipsTheScreen(InMemoryRecord):
+    def screen(self, entry):
+        pass
+
+
+class ScreensOnlyStopped(InMemoryRecord):
+    def screen(self, entry):
+        if type(entry) is Stopped:
+            super().screen(entry)
+
+
+class RepeatsTheSecret(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(f"{error}: {entry.work}") from None
+
+
+class KeepsAnEntryThatHoldsASecret(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError:
+            self.keep(entry)
+            raise
+
 
 class PassesOverAnUnknownKind(InMemoryRecord):
     def add(self, entry):
@@ -176,6 +208,10 @@ BROKEN = {
     KeepsARefusedReply: "refused reply",
     TakesAnUnknownKind: "unknown kind",
     PassesOverAnUnknownKind: "unknown kind",
+    SkipsTheScreen: "Stopped isn't refused",
+    ScreensOnlyStopped: "Moved isn't refused",
+    RepeatsTheSecret: "repeats it",
+    KeepsAnEntryThatHoldsASecret: "kept an entry",
 }
 
 
