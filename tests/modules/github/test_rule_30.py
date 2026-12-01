@@ -75,6 +75,9 @@ def test_rule_30_a_body_that_isnt_a_json_object_is_couldnt_check(reader, github,
         {"head_sha": None},
         {"status": "finished"},
         {"status": None},
+        {"status": []},
+        {"status": {}},
+        {"conclusion": ["success"]},
         {"conclusion": "passed"},
         {"conclusion": "startup_failure"},
         {"conclusion": None},
@@ -144,12 +147,24 @@ def test_rule_30_a_list_that_shifts_between_pages_is_couldnt_check(reader, githu
     assert reader.workflow_runs(made.COMMIT, page_limit=5).answer is Read.COULDNT_CHECK
 
 
+def test_rule_30_a_total_count_that_changes_between_pages_is_couldnt_check(reader, github, made):
+    first = [made.run(number=number) for number in range(1, 101)]
+    made.on_workflow_runs(
+        github,
+        made.COMMIT,
+        made.workflow_runs(*first, total=102),
+        made.workflow_runs(made.run(number=101), total=101),
+    )
+    assert reader.workflow_runs(made.COMMIT, page_limit=5).answer is Read.COULDNT_CHECK
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"merged": None},
         {"merged": "false"},
         {"state": "draft"},
+        {"state": ["open"]},
         {"number": 8},
         {"number": "7"},
         {"head": {"sha": "x" * 40}},
@@ -175,6 +190,7 @@ def test_rule_30_a_pull_request_without_its_merged_field_is_couldnt_check(reader
     "body",
     [
         {"status": "unknown", "merge_base_commit": {"sha": "a" * 40}},
+        {"status": {"ahead": 1}, "merge_base_commit": {"sha": "a" * 40}},
         {"status": "ahead", "merge_base_commit": {"sha": "c" * 40}},
         {"status": "behind", "merge_base_commit": {"sha": "a" * 40}},
         {"status": "identical", "merge_base_commit": {"sha": "b" * 40}},

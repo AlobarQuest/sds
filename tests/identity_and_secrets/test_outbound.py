@@ -283,3 +283,19 @@ def test_a_refusal_never_repeats_the_credential(waits, held):
             permit=lambda method, host, path: False,
         )
     assert held.reveal() not in str(refused.value)
+
+
+@pytest.mark.parametrize("name", ["Host", "host", "HOST"])
+def test_a_host_header_is_refused_since_the_permit_judged_the_urls_host(waits, name):
+    sender = Sender()
+    with pytest.raises(ValueError, match="host"):
+        send(Outbound(sender, sleep=waits.append), headers={**HEADERS, name: "elsewhere.example"})
+    assert sender.sent == []
+
+
+def test_an_error_that_isnt_the_networks_is_not_tried_again(waits):
+    sender = Sender(ValueError("a body too large"), Reply(200, b"{}"))
+    with pytest.raises(NoAnswer, match="ValueError"):
+        send(Outbound(sender, sleep=waits.append))
+    assert len(sender.sent) == 1
+    assert waits == []

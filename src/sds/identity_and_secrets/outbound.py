@@ -6,9 +6,10 @@ a server could resolve to something else refused. A credential goes only into th
 header. A redirect is never followed, since following it would send the header somewhere else.
 An error names only the exception's type, never its text, which can hold what was sent.
 
-A GET that meets a gateway error (502, 503, or 504), or gets no answer, is tried again, at most
-`ATTEMPTS` times in all; it changes nothing, so trying it again is safe (rule 21). Nothing else is
-tried again. The sender is injected: `https_sender` holds the real one.
+A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
+`OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
+so trying it again is safe (rule 21). Nothing else is tried again. The sender is injected:
+`https_sender` holds the real one.
 """
 
 import math
@@ -116,11 +117,15 @@ class Outbound:
                 self._sleep(RETRY_WAIT)
             try:
                 reply = self._sender(method, url, all_headers, timeout)
-            except Exception as error:
-                # Not swallowed: the request got no answer, and the caller gets NoAnswer, naming
-                # the error's type only, since its text can hold what was sent. Nothing logs.
+            except OSError as error:
+                # Not swallowed: the network gave no answer, which a GET tries again. The caller
+                # gets NoAnswer, naming the error's type only, since its text can hold what was
+                # sent. Nothing here logs.
                 failure = NoAnswer(f"the request got no answer: {type(error).__name__}")
                 continue
+            except Exception as error:
+                # Not swallowed, as above, but not tried again: it isn't the network's failure.
+                raise NoAnswer(f"the request got no answer: {type(error).__name__}") from None
             reply = _checked(reply)
             if reply.status not in GATEWAY_ERRORS or attempt == attempts - 1:
                 return reply
@@ -162,6 +167,8 @@ def _headers(headers: Mapping[str, str], credential: SecretValue | None) -> dict
     for name, value in headers.items():
         if name.lower() == "authorization":
             raise ValueError("a credential is given as `credential`, never as a header's text")
+        if name.lower() == "host":
+            raise ValueError("the host is the one the permit allows, never a header's text")
         if HEADER_NAME.fullmatch(name) is None or HEADER_VALUE.fullmatch(value) is None:
             raise ValueError(f"the {name!r} header holds characters a header can't")
     sent = dict(headers)

@@ -234,18 +234,21 @@ class GitHubReader:
         followed. The list has to come to GitHub's `total_count`, the same on every page.
         """
         found: list[object] = []
-        totals: set[int] = set()
+        total = None
         for page in range(1, page_limit + 1):
             paged = (*query, ("per_page", str(PAGE_SIZE)), ("page", str(page)))
             body = self._get(path, paged)
-            totals.add(replies.whole_number(body, "total_count"))
+            this_total = replies.whole_number(body, "total_count")
+            if total is not None and this_total != total:
+                raise CouldntCheck(f"GitHub's {key} changed while it was read")
+            total = this_total
             batch = replies.items(body, key)
             found += batch
-            if len(found) >= max(totals) or len(batch) < PAGE_SIZE:
+            if len(found) >= total or len(batch) < PAGE_SIZE:
                 break
         else:
             raise CouldntCheck(f"GitHub's {key} runs past the page limit of {page_limit}")
-        if len(totals) > 1 or len(found) != totals.pop():
+        if len(found) != total:
             raise CouldntCheck(f"GitHub's {key} doesn't come to its total_count")
         return found
 

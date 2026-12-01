@@ -91,9 +91,9 @@ def commit(body: object, key: str) -> str:
 
 def one_of(body: object, key: str, allowed: frozenset[str]) -> str:
     value = field(body, key)
-    if value not in allowed:
+    if not isinstance(value, str) or value not in allowed:
         raise CouldntCheck(f"GitHub's {key} isn't one it documents")
-    return str(value)
+    return value
 
 
 def items(body: object, key: str) -> list[object]:
