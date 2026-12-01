@@ -1,4 +1,5 @@
-"""The outbound guard: one way out for a request that may hold a credential (rules 23, 25, 30).
+"""The outbound guard: one way out for a request that may hold a credential, except the Bitwarden
+module's SDK, which makes its own (rules 23, 25, 30).
 
 Before anything is sent, the caller's permit is asked about the method, the host, and the path,
 and the path it's asked about is the one that is sent: dot segments resolved first, and a path
