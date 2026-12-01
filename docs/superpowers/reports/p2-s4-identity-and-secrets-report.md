@@ -74,6 +74,9 @@ I changed no other area's statement.
   adapter's message can hold a value.
 - **The scrub mark** is `[scrubbed]`.
 - **Variable names** allow lowercase, so `https_proxy` passes.
+- **What `actor_for` takes.** It takes the presented credential as plain text, as it comes
+  in a request. A credential already wrapped in `SecretValue` is refused, which fails closed; a
+  later caller needs to pass the text.
 
 ## What I moved from version 1 (orchestrator `6d63d245`)
 
@@ -104,9 +107,10 @@ I changed no other area's statement.
 
 | What | Result |
 |---|---|
-| `make check`, local, at `0fb3d77` | `all checks: passed` (see the following section for counts) |
-| CI on the pull request | see the PR's checks; result in the following section |
-| Collected tests | before: 1536 (at `a1b1505`); after: 1658 (122 new, all in `tests/identity_and_secrets/`) |
+| `make check`, local, at `3a830be` (the report commit; its code is the same as `0fb3d77`) | `all checks: passed`: lint, format, types, tests (1658 collected), areas, and words |
+| Two earlier local runs: one started at `a1b1505` while I wrote the new files, and one at `0fb3d77` while I wrote this report | both failed at `tests/checks/test_make_check.py:374`, because I changed the tree while the check ran (see concern 5). The first also failed `words` on a listed word in a docstring, which I reworded. A run at `adf6e64`, with nothing edited during it, passed |
+| CI, [PR 8](https://github.com/AlobarQuest/sds/pull/8), run 46548491849, at `3a830be` | success: `tests: passed (1658 tests collected …)`, `words: passed (121 files)`, `all checks: passed` |
+| Collected tests | before: 1536 (main's CI run 46543566310 at `a1b1505`); after: 1658 (122 new, all in `tests/identity_and_secrets/`) |
 | `ruff check`, `ruff format --check`, `pyright` | clean, with no suppression comments added |
 | Rule tests written before the code | ran and failed with `ModuleNotFoundError`, then passed once the code was in |
 
@@ -151,7 +155,10 @@ With every mutation reverted, all 122 tests pass.
     from its fingerprint. I didn't change it; see the concerns.
 
   Both reproduction tests (`/tmp/vendor-review-3hbelxir/repro/test_repro.py`) failed before the
-  fix and pass after it, at `0fb3d77`.
+  fix and pass after it, at `0fb3d77`. The two fixes in `0fb3d77` came after both reviews and
+  weren't reviewed again; their tests and the mutations cover them.
+- **Blast radius** (from `blast-radius.md`): every changed file is new, and only this area's
+  tests import them. Nothing else in the repository calls this code yet.
 
 ## Files changed
 
@@ -198,7 +205,10 @@ or `PROJECT.md`. I added no dependency.
    message.
 4. **The secret's name form.** Reusing `is_a_name` ties a secret's name to a setting's form. If a
    secret's name ever needs a different form, it needs its own home in this area.
-5. **No standard was missing.** The task touched no concern that the Standards section doesn't
+5. **Editing during `make check` fails it.** `test_make_check.py`'s archive test compares the
+   tree before and after, so a file written while the check runs fails the run. It cost two local
+   runs here. The repository's `CLAUDE.md` is another worker's to change, so I raise it for HQ.
+6. **No standard was missing.** The task touched no concern that the Standards section doesn't
    cover.
 
 ## Version 1 findings
