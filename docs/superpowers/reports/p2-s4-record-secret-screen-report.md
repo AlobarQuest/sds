@@ -145,11 +145,41 @@ recorded failure.
 
 ### Final check
 
-FINAL_CHECK
+On `64789ec` merged with `origin/main` (`8a50e20`; main hadn't moved), with the report committed and
+`SDS_TEST_DATABASE` naming `sds_test_hq_w_373`, `make check` exited 0:
+
+```text
+lint: passed (173 Python files)
+format: passed (173 Python files)
+types: passed (173 Python files)
+tests: passed (2511 tests collected, 2510 passed: ...)
+recorded failures: 1 failed
+  tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert: fixed by step 4, at The orchestrator
+areas: passed (174 files of code)
+words: passed (182 files)
+secrets: passed (205 files, and 282 versions of files and 24 commits)
+all checks: passed
+```
+
+An earlier run on the same commit failed `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`,
+because I created this report, untracked, while the run was going: the copy was made before the file
+existed. With the report committed and nothing written during the run, the check passed. A run on
+`147be03`, before I screened mapping keys, also passed, with the same counts.
 
 ### CI
 
-CI_TIMES
+The tests check's time is from the `tests:` line's timestamp minus the `types:` line's, in the
+`make check` job's log.
+
+| Commit | Tests check | Collected | Passed | `make check` |
+|---|---|---|---|---|
+| main, `8a50e20` (run 46603888717) | 9 min 52 s | 2,455 | 2,454 | passed |
+| `147be03` (run 46607654867) | 6 min 23 s | 2,511 | 2,510 | passed |
+| `64789ec` (run 46607941833) | 6 min 0 s | 2,511 | 2,510 | passed |
+
+The branch adds 56 tests. Both branch runs finished well inside 10 minutes. Main's run on `8a50e20`
+took longer with fewer tests, so the difference is the runner's speed, not this change. Main's tests
+check at 9 minutes 52 seconds is close to the 10-minute stop point on its own.
 
 ## Files changed
 
@@ -191,8 +221,9 @@ CI_TIMES
 - **Two lists of sample values.** `tests/checks/test_secrets_check.py` keeps its own `VALUES`, and this
   change adds `src/sds/record/secret_samples.py`. That file isn't mine, so I didn't point it at the new
   one. A follow-up can make `secret_samples.py` the one home (build quality 1).
-- **The tests check's time.** See "CI": main's tests check already takes about 9 minutes 50 seconds in
-  CI.
+- **The tests check's time.** Main's own run on `8a50e20` took 9 minutes 52 seconds, close to the
+  handoff's 10-minute stop point, while this branch's runs took 6 minutes. Runner speed varies that much,
+  so a later change could cross 10 minutes on a slow runner without adding much.
 - **Standards the handoff doesn't cover.** None found.
 
 ## Rules followed
