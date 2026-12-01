@@ -1,0 +1,179 @@
+"""A fake GitHub, made-up repositories and commits, and a made-up token. Nothing here is real.
+
+The fake stands where the HTTPS sender stands, under the outbound guard, so every request a test
+makes goes through the real guard and the real permit.
+"""
+
+import json
+from dataclasses import dataclass, field
+from urllib.parse import parse_qsl, urlsplit
+
+import pytest
+
+from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.identity_and_secrets.values import SecretValue
+from sds.modules.github.reader import GitHubReader
+from sds.modules.github.repository import Repository
+
+MADE_UP_TOKEN = "made-up-github-token-for-tests"
+COMMIT = "a" * 40
+OTHER_COMMIT = "b" * 40
+THIRD_COMMIT = "c" * 40
+TIMEOUT = 5.0
+
+
+@dataclass(frozen=True)
+class Sent:
+    method: str
+    url: str
+    headers: dict[str, str]
+    timeout: float
+
+    @property
+    def path(self) -> str:
+        return urlsplit(self.url).path
+
+    @property
+    def query(self) -> dict[str, str]:
+        return dict(parse_qsl(urlsplit(self.url).query))
+
+
+@dataclass
+class FakeGitHub:
+    """Answers a request by its path and query. A request nothing answers gets GitHub's 404.
+
+    Each route holds a list of replies, given out in turn; the last one is given out from then on.
+    """
+
+    routes: dict[tuple[str, frozenset[tuple[str, str]]], list[Reply]] = field(default_factory=dict)
+    sent: list[Sent] = field(default_factory=list)
+    raises: Exception | None = None
+
+    def on(self, path: str, *replies: object, **query: object) -> None:
+        key = (path, frozenset((name, str(value)) for name, value in query.items()))
+        self.routes[key] = [_reply(reply) for reply in replies]
+
+    def __call__(self, method, url, headers, timeout) -> Reply:
+        self.sent.append(Sent(method, url, dict(headers), timeout))
+        if self.raises is not None:
+            raise self.raises
+        parts = urlsplit(url)
+        key = (parts.path, frozenset(parse_qsl(parts.query)))
+        replies = self.routes.get(key)
+        if not replies:
+            return Reply(404, b'{"message": "Not Found"}')
+        return replies.pop(0) if len(replies) > 1 else replies[0]
+
+
+def _reply(reply: object) -> Reply:
+    if isinstance(reply, Reply):
+        return reply
+    return Reply(200, json.dumps(reply).encode())
+
+
+@pytest.fixture
+def token():
+    return SecretValue(MADE_UP_TOKEN)
+
+
+@pytest.fixture
+def github():
+    return FakeGitHub()
+
+
+@pytest.fixture
+def waits():
+    return []
+
+
+@pytest.fixture
+def outbound(github, waits):
+    return Outbound(github, sleep=waits.append)
+
+
+@pytest.fixture
+def repository():
+    return Repository("example-owner", "example-app")
+
+
+@pytest.fixture
+def reader(repository, token, outbound):
+    return GitHubReader(repository, token, outbound, timeout=TIMEOUT)
+
+
+class Made:
+    """Made-up values and GitHub bodies, for tests to build replies from."""
+
+    REPO = "/repos/example-owner/example-app"
+    TOKEN = MADE_UP_TOKEN
+    COMMIT = COMMIT
+    OTHER_COMMIT = OTHER_COMMIT
+    THIRD_COMMIT = THIRD_COMMIT
+    TIMEOUT = TIMEOUT
+
+    @staticmethod
+    def run(name="tests", status="completed", conclusion="success", head=COMMIT, number=1):
+        """One check run or one workflow run: GitHub gives both these fields."""
+        return {
+            "id": number,
+            "name": name,
+            "head_sha": head,
+            "status": status,
+            "conclusion": conclusion,
+        }
+
+    @staticmethod
+    def check_runs(*runs, total=None):
+        return {"total_count": len(runs) if total is None else total, "check_runs": list(runs)}
+
+    @staticmethod
+    def workflow_runs(*runs, total=None):
+        return {"total_count": len(runs) if total is None else total, "workflow_runs": list(runs)}
+
+    @staticmethod
+    def pull_request(number=7, state="open", merged=False, head=COMMIT, merge_commit=OTHER_COMMIT):
+        return {
+            "number": number,
+            "state": state,
+            "merged": merged,
+            "head": {"sha": head},
+            "merge_commit_sha": merge_commit,
+        }
+
+    @staticmethod
+    def protection(*contexts):
+        return {
+            "strict": True,
+            "contexts": list(contexts),
+            "checks": [{"context": context, "app_id": 15368} for context in contexts],
+        }
+
+    @staticmethod
+    def comparison(status, merge_base):
+        return {"status": status, "merge_base_commit": {"sha": merge_base}}
+
+    @classmethod
+    def on_check_runs(cls, github, commit, *pages, name="tests"):
+        for number, page in enumerate(pages, start=1):
+            github.on(
+                f"{cls.REPO}/commits/{commit}/check-runs",
+                page,
+                check_name=name,
+                filter="latest",
+                per_page=100,
+                page=number,
+            )
+
+    @classmethod
+    def on_workflow_runs(cls, github, commit, *pages):
+        for number, page in enumerate(pages, start=1):
+            github.on(f"{cls.REPO}/actions/runs", page, head_sha=commit, per_page=100, page=number)
+
+    @classmethod
+    def on_commit(cls, github, commit):
+        github.on(f"{cls.REPO}/commits/{commit}", {"sha": commit})
+
+
+@pytest.fixture
+def made():
+    return Made

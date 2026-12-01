@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, and words, and prints one answer for each |
+| `make check` | Runs lint, format, types, tests, areas, and words, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -35,7 +35,14 @@ its own `Error` line otherwise.
 
 A test that's skipped, filtered out, or marked as an expected failure isn't a pass. The tests take
 a few minutes, because `tests/checks/test_make_check.py` runs the real `make check` in copies of
-this tree. Each copy leaves out that one file.
+this tree. Each copy leaves out that one file. One proof runs it over the whole copy. The others
+run it in a copy that also leaves out the other areas' tests, and keeps `tests/checks/` and each
+file that the list of word exceptions or of recorded failures names, so their time doesn't grow
+with the other areas' tests.
+
+The tests line says how many tests were collected and how many passed. After it, `make check`
+prints `recorded failures: n failed` on its own line, and then one indented line for each recorded
+failure, naming the test and what fixes it. The line is left out when the list can't be read.
 
 The words check examines each file's text, whatever its kind, and each file and directory name. It
 fails on a word in the model's "Don't use these words" table: the whole word, in any case, with its
@@ -52,3 +59,39 @@ and "-ing" forms, aren't examined.
 - `src/sds/checks/words_check.py` says what is left out, and why.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
+
+## Recorded failures
+
+`src/sds/checks/recorded_failures.toml` is the one list of rule tests that can't pass yet. A rule's
+test is named for its rule: `tests/<area>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, with
+the same number twice. Each entry names one test by its full pytest id, with a parametrized case's
+`[...]` if it has one, and what fixes it: either a finding's id, or a Phase 2 step and the area's
+name, as `areas.py` gives it.
+
+```toml
+[[failure]]
+test = "tests/verify/test_rule_10.py::test_rule_10_the_client_accepts_the_result"
+finding = "ORCH-070"
+
+[[failure]]
+test = "tests/verify/test_rule_27.py::test_rule_27_release_matches_the_fingerprint"
+step = 4
+area = "Release"
+```
+
+Every listed test runs with the others. One that fails in its call, after a setup and before a
+teardown that both ran, is a recorded failure, and the tests check stays passed. Every other way a
+listed test runs blocks:
+
+- It passes: failed, until it's taken off the list.
+- It's marked as an expected failure, by a mark or by `pytest.xfail()`: failed.
+- It isn't collected, is skipped, or has an error in setup or teardown: couldn't check. This holds
+  for a test that fails in its call and then errors in teardown.
+
+The list is refused, with couldn't check, when it's missing, doesn't parse, or has an entry that
+isn't one rule's test, or that has a missing, empty, or unknown key, or that's listed twice. An
+empty list is valid. Nothing else excuses a failure: a mark, a `conftest.py` hook, a pytest
+setting, and an environment variable can't add to the list or change how it's read.
+
+An area's pull request adds an entry only for a rule's test that needs a later area or a later
+step. The pull request that makes the test pass takes the entry off.
