@@ -30,6 +30,8 @@ from sds.modules.alert_hub.answers import Send
         {"title": "   "},
         {"title": " a title with space around it "},
         {"title": "t" * 201},
+        {"title": "Disk full\ufeff"},
+        {"title": "\u3000Disk full"},
         {"message": "m" * 4001},
         {"kind": "page"},
         {"severity": None},
@@ -58,6 +60,12 @@ def test_rule_30_a_title_is_counted_as_alert_hub_counts_it(sender, hub, made):
     wide = "\U0001f6a8"
     assert sender.send(made.alert(title=wide * 100)).answer is Send.SENT
     assert sender.send(made.alert(title=wide * 101)).answer is Send.REFUSED
+    assert len(hub.sent) == 1
+
+
+def test_rule_30_a_title_is_trimmed_as_alert_hub_trims_it(sender, hub, made):
+    # JavaScript's trim() leaves U+001F, which Python's strip() would remove.
+    assert sender.send(made.alert(title="Disk full\x1f")).answer is Send.SENT
     assert len(hub.sent) == 1
 
 

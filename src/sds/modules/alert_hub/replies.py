@@ -12,7 +12,8 @@ The replies are alert-hub's own, from its source at `35daeb4`:
   refused it (`pipeline.ts`, lines 153 and 218; `src/ingest/routes.ts`, line 22).
 
 Anything else is couldn't send: 401, 403, 429, a 5xx, any other status, or a body of another
-shape. alert-hub's own text reaches a reason only through `redacted`, and only a little of it.
+shape. alert-hub's own text reaches a reason only scrubbed of the token and through `redacted`,
+both before it's cut short, and only a little of it.
 """
 
 import json
@@ -21,6 +22,7 @@ from typing import Final
 
 from sds.checks.secret_shapes import redacted
 from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.alert_hub.answers import Send, SendAnswer
 
 ACCEPTED: Final = 202
@@ -42,8 +44,9 @@ DETAILS_GIVEN: Final = 5
 LONGEST_DETAIL: Final = 200
 
 
-def answer_from(reply: Reply, status: str, severity: str) -> SendAnswer:
-    """What alert-hub's reply to an alert sent with `status` and `severity` comes to."""
+def answer_from(reply: Reply, status: str, severity: str, token: SecretValue) -> SendAnswer:
+    """What alert-hub's reply to an alert sent with `status` and `severity` comes to. `token` is
+    scrubbed from any of alert-hub's text the answer gives."""
     if reply.status in COULDNT_SEND_STATUSES:
         return _couldnt_send(COULDNT_SEND_STATUSES[reply.status])
     if reply.status not in {ACCEPTED, INVALID, TOO_LARGE}:
@@ -52,7 +55,7 @@ def answer_from(reply: Reply, status: str, severity: str) -> SendAnswer:
     if body is None:
         return _couldnt_send(f"alert-hub's {reply.status} reply isn't a JSON object")
     if reply.status == INVALID:
-        return _invalid(body)
+        return _invalid(body, token)
     if reply.status == TOO_LARGE:
         if body.get("error") != "too_large":
             return _couldnt_send("alert-hub's 413 reply isn't one its source gives")
@@ -84,14 +87,17 @@ def _dropped(body: dict[str, object], severity: str) -> SendAnswer:
     return _refused("alert-hub dropped the info alert: its daily write budget is nearly used")
 
 
-def _invalid(body: dict[str, object]) -> SendAnswer:
+def _invalid(body: dict[str, object], token: SecretValue) -> SendAnswer:
     details = body.get("details")
     if body.get("error") != "invalid" or not isinstance(details, list):
         return _couldnt_send("alert-hub's 400 reply isn't one its source gives")
     if not all(isinstance(detail, str) for detail in details):
         return _couldnt_send("alert-hub's 400 reply gives details that aren't text")
-    given = "; ".join(detail[:LONGEST_DETAIL] for detail in details[:DETAILS_GIVEN])
-    return _refused(redacted(f"alert-hub refused the alert as invalid: {given}"))
+    # Scrubbed and redacted whole, before the cut, so no part of a secret is left behind.
+    given = "; ".join(
+        redacted(scrub(detail, [token]))[:LONGEST_DETAIL] for detail in details[:DETAILS_GIVEN]
+    )
+    return _refused(f"alert-hub refused the alert as invalid: {given}")
 
 
 def _object_from(body: bytes) -> dict[str, object] | None:

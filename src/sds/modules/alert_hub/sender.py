@@ -83,4 +83,4 @@ class AlertSender:
         except NoAnswer as failure:
             # Not swallowed: no answer is couldn't send, with the guard's reason.
             return SendAnswer(Send.COULDNT_SEND, reason=str(failure))
-        return answer_from(reply, alert.status, alert.severity)
+        return answer_from(reply, alert.status, alert.severity, self._token)

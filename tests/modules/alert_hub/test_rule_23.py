@@ -105,6 +105,13 @@ def test_rule_23_alert_hubs_text_reaches_a_reason_only_redacted(sender, hub, mad
     assert f"<{kind}>" in answer.reason
 
 
+def test_rule_23_a_token_alert_hub_echoes_across_the_cut_leaves_no_part_of_it(sender, hub, made):
+    hub.answer(made.invalid("x" * 190 + made.TOKEN))
+    answer = sender.send(made.ALERT)
+    assert answer.answer is Send.REFUSED
+    assert made.TOKEN[:10] not in answer.reason
+
+
 def test_rule_23_a_sender_error_that_holds_the_token_gives_only_its_type(sender, hub, made):
     hub.raises = OSError(f"connection reset while sending Bearer {made.TOKEN}")
     answer = sender.send(made.ALERT)

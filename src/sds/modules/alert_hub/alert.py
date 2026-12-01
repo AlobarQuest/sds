@@ -33,7 +33,13 @@ STATUSES: Final = frozenset({"firing", "resolved"})
 LONGEST_TITLE: Final = 200
 LONGEST_MESSAGE: Final = 4000
 LARGEST_BODY: Final = 16384
-SCREENED: Final = ("key", "title", "message")
+SCREENED: Final = ("kind", "key", "title", "message")
+# What JavaScript's `trim()` removes, which alert-hub uses on a title: its white space and line
+# ends. Python's `strip()` removes a different set.
+TRIMMED: Final = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"
+    "\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
 
 
 @dataclass(frozen=True)
@@ -78,7 +84,8 @@ def body_of(alert: object, token: SecretValue) -> bytes:
 
 
 def _screen(fields: dict[str, str], token: SecretValue) -> None:
-    """Refuses a key, title, or message that holds a secret's shape or the token's value."""
+    """Refuses a kind, key, title, or message that holds a secret's shape or the token's
+    value."""
     for name in SCREENED:
         kinds = kinds_in(fields[name])
         if kinds:
@@ -105,7 +112,7 @@ def _check_fields(alert: Alert) -> None:
         raise Unsendable(f"a severity is one of {', '.join(sorted(SEVERITIES))}")
     if alert.status not in STATUSES:
         raise Unsendable(f"a status is one of {', '.join(sorted(STATUSES))}")
-    if alert.title != alert.title.strip() or not 1 <= _length(alert.title) <= LONGEST_TITLE:
+    if alert.title != alert.title.strip(TRIMMED) or not 1 <= _length(alert.title) <= LONGEST_TITLE:
         raise Unsendable(f"a title is 1 to {LONGEST_TITLE} characters, with no space around it")
     if _length(alert.message) > LONGEST_MESSAGE:
         raise Unsendable(f"a message is at most {LONGEST_MESSAGE} characters")
