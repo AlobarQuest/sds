@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: p2-s4-work-alarm
 
-Worker W-377, branch `hq/p2-s4-work-alarm`, from `34d729f`. `origin/main` was still `34d729f` at the last
-fetch, so the merge was a no-op. The PR is open against `main` and isn't merged.
+Worker W-377, branch `hq/p2-s4-work-alarm`, from `34d729f`, with `origin/main` merged at `0192994` (#20, docs
+only). PR #21 is open against `main` and isn't merged.
 
 ## What I built
 
@@ -15,8 +15,8 @@ The work alarm, in `src/sds/instance/alarm.py`. It uses the standard library onl
    or stopped (`condition_of`, which matches `StepKind.REFUSED` and `StepKind.STOPPED` by name, and refuses
    an alert step of any other kind). The step holds no stage, so the alarm reads it from the record with
    `where_it_stands`. A stop is said from the record's `Stopped` entry: its stage and reason, which the
-   record screened. A stopped step for work that the record doesn't hold as stopped raises, so the work gives
-   couldn't check. A refusal isn't in the record, so it's said from the step. The caller passes the work ids,
+   record screened. A stopped step for work that the record doesn't hold as stopped raises
+   `StepNotInRecordError`, so the work gives couldn't check. A refusal isn't in the record, so it's said from the step. The caller passes the work ids,
    and the alarm lists no work.
 2. **The alert it sends** (point 2, rule 25). `Alarm.run` sends one firing `Alert` for each work and condition
    through the caller's `AlertSender`. The key and the severity come from the caller's `AlertSetup`
@@ -26,7 +26,8 @@ The work alarm, in `src/sds/instance/alarm.py`. It uses the standard library onl
    two passes send byte-for-byte the same request, and alert-hub counts the second as a repeat.
 3. **Answers** (point 3, build quality 2). `run` gives a tuple of `WorkAnswer`: one for each work and
    condition. Each is alerted (only `Send.SENT`), nothing to raise, couldn't check (the record or
-   `past_limit` raised; the reason names the error's type), or couldn't send (the sender's `refused` or
+   `past_limit` raised, or the step disagrees with the record; the reason is "the work couldn't be checked:"
+   and the error's type), or couldn't send (the sender's `refused` or
    `couldn't send` answer with its reason, a caller's key or severity function that raised, or a sender that
    raised, each named by type). `Answer.__bool__` raises, as `Send`'s does. `WorkAnswer.__post_init__`
    holds each answer to its shape. A work whose read raises gives couldn't check and sends nothing, even
@@ -46,7 +47,11 @@ work.
   "alerted" hide a "couldn't send".
 - **A work named twice is checked once** (`dict.fromkeys`), so it sends one alert for each condition.
 - **Severity is the caller's.** Severity in the tests is made up: critical for a stop, warning otherwise.
-- **`works` is an `Iterable[str]`** and `steps` is a `Mapping[str, Step]`, both optional to fill.
+- **`works` is a required `Iterable[str]`**, and `steps` is an optional `Mapping[str, Step]`.
+- **A stop's reason comes from the record's `Stopped` entry**, where the handoff says "the step's reason".
+  For a step straight from the conveyor the two are equal: `_stop` adds the entry and returns its reason, and
+  a later step on stopped work returns `place.stopped.reason`. The record's copy is the screened one, and a
+  step that's out of date can't send a reason the record doesn't hold.
 - **The `AlertSender` is the concrete class.** The tests use the real one over `Outbound`, with a made-up
   alert-hub in place of the HTTPS sender, so the sender's own screen and its limits are what a test meets.
 
@@ -79,20 +84,23 @@ server-error part (OA-102, ORC-057) **belongs to a later piece**, as the handoff
 
 ## Tests and checks
 
-- **`make check` on `d1df708`, locally:** `all checks: passed`. Lint, format, and types passed on 190 Python
-  files. Tests passed with 2,713 collected and 2,712 passed; the one is the listed recorded failure
+- **`make check` on `d68a1d6`, locally:** `all checks: passed`. Lint, format, and types passed on 190 Python
+  files. Tests passed with 2,714 collected and 2,713 passed; the one is the listed recorded failure
   `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`. Areas
-  passed (191 files of code), `words` passed (199 files), and `secrets` passed (223 files, 312 versions of
-  files, and 23 commits). `SDS_TEST_DATABASE` named my local test database `sds_test_hq_w_377`, which I
+  passed (191 files of code), `words` passed (199 files), and `secrets` passed (225 files, 317 versions of
+  files, and 27 commits). `SDS_TEST_DATABASE` named my local test database `sds_test_hq_w_377`, which I
   created.
-- **CI:** I give the result in the PR. The report is committed before CI on it finishes; see "Concerns".
-- **Collected tests:** 2,666 at `34d729f` and 2,713 here, 47 more: `test_alarm.py` 13, `test_rule_21.py` 15,
+- **CI:** the `make check` job on `d68a1d6` (run 46638686161) passed: `all checks: passed`, with 2,714 tests
+  collected and 2,713 passed. The run on `3751188` (run 46638304686) also passed. The commit after
+  `d68a1d6` changes only this report.
+- **Collected tests:** 2,666 at `34d729f` and 2,714 here, 48 more: `test_alarm.py` 14, `test_rule_21.py` 15,
   `test_rule_23.py` 15, and `test_rule_25.py` 4, all in `tests/instance/`.
 - **Time.** The tests check doesn't print its own time, so I compared whole `make check` runs on this
-  machine. A clean detached worktree of `34d729f` under `/tmp` took 5 min 55 s, and this branch at `d1df708`
-  took 5 min 51 s. The difference is noise. `tests/instance` runs in 0.23 s with the 47 new tests.
-- **Mutations**, each made on `src/sds/instance/alarm.py`, running `tests/instance` (390 tests), then
-  restored with `git checkout`:
+  machine. A clean detached worktree of `34d729f` under `/tmp` took 5 min 55 s, and this branch took 5 min
+  51 s at `d1df708` and 5 min 45 s at `d68a1d6`. The difference is noise. `tests/instance` runs in about
+  0.2 s with the 48 new tests.
+- **Mutations**, each made on `src/sds/instance/alarm.py` at `d68a1d6`, running `tests/instance` (391
+  tests, all passing unmutated), then restored with `git checkout`:
 
   | # | Mutation | Result |
   |---|---|---|
@@ -103,7 +111,8 @@ server-error part (OA-102, ORC-057) **belongs to a later piece**, as the handoff
   | 5 | A finished work alerted (the limit worked out from the place, without `past_limit`'s finished test) | 1 failed: `test_rule_21_finished_work_long_past_its_limit_sends_nothing` |
 
 - **`code-standards risk`:** `normal`, so I didn't run `vendor-review`.
-- **`/code-review`** (medium) gave six findings; the "Self-review" section says what I did with each.
+- **`/code-review`** (medium) ran twice: on `78378e1` (six findings), and on `78378e1..8076bc3`, the
+  later commits that changed code (four findings). The "Self-review" section says what I did with each.
 
 ## Rule tests: what each holds, and what's left
 
@@ -145,7 +154,7 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
 
 ## Self-review
 
-`/code-review` found six problems. This is what I did with each:
+The first `/code-review`, on `78378e1`, found six problems. This is what I did with each:
 
 - **A sender that raises aborted the pass.** Fixed: `send` is wrapped, and the work gives couldn't send with
   the error's type. A test covers it.
@@ -157,6 +166,21 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
 - **Answers compared with `==` in tests.** Fixed: each answer is compared with `is`.
 - **Found alerts dropped when another read fails.** Kept as written. The handoff says that a record that
   raises gives couldn't check and sends nothing for that work.
+
+A final review then asked for three changes, which I made in `8076bc3`. A test now proves that a value in
+`steps` that isn't a `Step` refuses the pass. A stopped step the record doesn't hold raises a named
+`StepNotInRecordError`. The couldn't-check reason no longer says the record couldn't be read when it was.
+
+The second `/code-review`, on `78378e1..8076bc3`, found four problems. I changed nothing for them:
+
+- **`where_it_stands` keeps the first `Stopped`, not the last.** Stopped work is terminal: `step()` returns
+  `STOPPED` before it acts, so the conveyor adds at most one `Stopped` for a work.
+- **The record might lag a stopped step.** `_stop` adds the `Stopped` entry before it returns the step, and
+  a failed add raises instead of returning one. A step that says stopped with no entry is an out-of-date or
+  made-up step, and couldn't check is the honest answer.
+- **`bytes` passed as `works`.** `works` is typed `Iterable[str]`, and Pyright refuses `bytes`. The string
+  guard covers the case the type can't, a single id.
+- **A test matches the message "not a step".** It keeps the match, so the test proves which refusal fired.
 
 ## Concerns
 
@@ -174,7 +198,6 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
   piece doesn't touch.
 - **The tests' made-up alert-hub duplicates part of `tests/modules/alert_hub/conftest.py`.** Fixtures don't
   cross areas, and that file is outside this piece. It's about 20 lines.
-- **CI on the final commit** is reported in the PR, not here.
 - **Leftovers:** the local database `sds_test_hq_w_377` is mine and is still there. The baseline worktree
   under `/tmp` is removed. `/tmp/w377-*.txt` hold check logs and are mine.
 
@@ -187,7 +210,8 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
 - **25** (a module acts only on what its piece of work names): the sender is called only for work the
   caller names. See the rule 25 tests.
 - **30** (what arrives from outside is checked): the sender checks alert-hub's reply. The alarm checks
-  each step's type and kind before anything is sent.
+  each step's type before anything is sent, and a test proves it. Its refusal of an alert step of an unknown
+  kind can't be reached with today's `StepKind`, so no test reaches it.
 - **9 and 36** (rolling back, holding a rolled-back change): don't apply. The alarm reports; it doesn't roll
   back or retry anything.
 - **11** (the record names who acted): doesn't apply. The alarm adds nothing to the record.
@@ -204,8 +228,8 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
   stop. The statement says so, and the fixtures fail if it's read.
 - **Build qualities:** one home for each fact, because `STEP_CONDITIONS` holds the step-to-condition map and
   the record holds a stop's reason (1). Four answers, none of them reading couldn't check as fine (2). One
-  module of 210 lines (3). `AlertSetup` and `WorkAnswer` are checked contracts (4). Every behavior has a
-  test, and five mutations each fail one (5). No dead code; the review's unused field was removed (6). The
+  module of 226 lines (3). `AlertSetup` and `WorkAnswer` are checked contracts (4). Every reachable behavior
+  has a test, and five mutations each fail one (5). No dead code; the review's unused field was removed (6). The
   statement matches the code (7). Ruff, Pyright, the words check, and the secrets check passed (8).
 
 ## Standards followed
@@ -218,7 +242,7 @@ No rule test that can't pass yet was written, and nothing was added to `recorded
 - **Code Brain 5 (never log secrets):** nothing is logged. Reasons name an error's type, never its message.
 - **Code Brain 3 (structured logs):** no logging was added.
 - **Code Brain 6 and 68:** no `print()`. `condition_of` asks one question and refuses an alert step of an
-  unknown kind explicitly.
+  unknown kind explicitly. That branch can't be reached with today's `StepKind`.
 - **Infra Brain 591, 592, and 593:** no token in any file. The made-up token is the sender tests' shape, and
   the secret samples are joined from pieces at run time, so the secrets check passes on the tree and history.
 - **Roads `linting-formatting`, `ci-gate`, and `testing-strategy`:** Ruff and Pyright passed, and `make check`
