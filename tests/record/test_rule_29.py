@@ -309,7 +309,8 @@ def test_rule_29_a_record_from_before_members_comes_through_their_migration_whol
     database = new_database()
     migrate(database.engine("owner"), (baseline,))
     with database.engine("owner").connect() as connection:
-        assert connection.execute(text("SELECT to_regclass('record.member_entries')")).scalar() is None
+        found = connection.execute(text("SELECT to_regclass('record.member_entries')"))
+        assert found.scalar() is None
     for work in ("work-a", "work-b"):
         for entry in every_kind(work):
             PostgresRecord(database.engine("owner")).add(entry)
@@ -337,9 +338,7 @@ def test_rule_29_a_record_from_before_members_read_the_new_way_is_couldnt_check(
     assert result.answer is Answer.COULDNT_CHECK, result
 
 
-def test_rule_29_going_down_is_refused_when_it_loses_an_entry_about_a_member(
-    new_database, member
-):
+def test_rule_29_going_down_is_refused_when_it_loses_an_entry_about_a_member(new_database, member):
     database = new_database().in_service()
     entry = about_member(member)[0]
     database.member_record().add(entry)

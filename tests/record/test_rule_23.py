@@ -237,7 +237,8 @@ def test_rule_23_an_entry_about_a_member_that_cant_be_a_row_doesnt_repeat_its_se
 ):
     _, value = SECRET_SAMPLES[shape]
     held = replace(member, client=f"{member.client} {value} and-what-follows-it")
-    entry = replace(about_member(held)[0], at=datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=1))))
+    at = datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=1)))
+    entry = replace(about_member(held)[0], at=at)
     with pytest.raises(CantBeKeptError) as refused:
         either_about_members.add(entry)
     repeats = member.client in str(refused.value) or "what-follows" in str(refused.value)

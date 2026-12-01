@@ -1,14 +1,19 @@
-"""The record, on PostgreSQL. `add` is the one path that adds an entry."""
+"""The record, on PostgreSQL. `add` on either record is the one path that adds an entry."""
 
-from sqlalchemy import Connection, Engine, Function, func, insert, select
+from collections.abc import Callable
+from typing import Any
+
+from sqlalchemy import Connection, Engine, Function, Table, func, insert, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from sds.orchestrator.entries import Entry, Replied, is_repeat
 from sds.record.errors import NotAddedError, RefusedReplyError
+from sds.record.member_entries import MemberEntry, MemberName
+from sds.record.member_entries import is_repeat as is_repeat_about_member
 from sds.record.reply_check import refusal_of
-from sds.record.rows import about, check_kind, entry_of, row_of
+from sds.record.rows import MEMBER_ROWS, WORK_ROWS, Rows
 from sds.record.secret_screen import screen
-from sds.record.table import ENTRIES, SCHEMA
+from sds.record.table import ENTRIES, MEMBER_ENTRIES, SCHEMA
 
 
 class PostgresRecord:
@@ -22,39 +27,94 @@ class PostgresRecord:
             return entries_of(connection, work)
 
     def add(self, entry: Entry) -> None:
-        check_kind(entry)
-        # Before the repeat and reply checks, so that no message repeats a secret, and before any
-        # database work.
-        screen(entry)
-        try:
-            with self._engine.begin() as connection:
-                # Everything after this sees every entry about the work that was added before it.
-                connection.execute(select(lock_on(entry.work)))
-                kept = entries_of(connection, entry.work)
-                if is_repeat(kept, entry):
-                    return
-                if isinstance(entry, Replied):
-                    _check_reply(kept, entry)
-                connection.execute(insert(ENTRIES).values(row_of(entry)))
-        except (SQLAlchemyError, UnicodeError) as error:
-            # The database's own message can repeat the row.
-            raise NotAddedError(f"{about(entry)}, isn't known to be added: {_why(error)}") from None
+        def check(connection: Connection) -> bool:
+            kept = entries_of(connection, entry.work)
+            if is_repeat(kept, entry):
+                return False
+            if isinstance(entry, Replied):
+                _check_reply(kept, entry)
+            return True
+
+        _add(self._engine, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
+
+
+class PostgresMemberRecord:
+    """Meets `sds.record.member_record.MemberRecord`."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def entries(self, member: MemberName) -> tuple[MemberEntry, ...]:
+        with self._engine.connect() as connection:
+            return member_entries_of(connection, member)
+
+    def add(self, entry: MemberEntry) -> None:
+        def check(connection: Connection) -> bool:
+            return not is_repeat_about_member(member_entries_of(connection, entry.member), entry)
+
+        _add(
+            self._engine,
+            MEMBER_ROWS,
+            MEMBER_ENTRIES,
+            entry,
+            lambda: lock_on_member(entry.member),
+            check,
+        )
+
+
+def _add[E: Entry | MemberEntry](
+    engine: Engine,
+    rows: Rows[Any, E],
+    table: Table,
+    entry: E,
+    lock: Callable[[], Function],
+    check: Callable[[Connection], bool],
+) -> None:
+    """Adds the entry unless `check` gives False, for a repeat. `check` raises to refuse it."""
+    rows.check_kind(entry)
+    # Before the repeat and reply checks, so that no message repeats a secret, and before any
+    # database work.
+    screen(entry)
+    try:
+        with engine.begin() as connection:
+            # Everything after this sees every entry at the place that was added before it.
+            connection.execute(select(lock()))
+            if check(connection):
+                connection.execute(insert(table).values(rows.row_of(entry)))
+    except (SQLAlchemyError, UnicodeError) as error:
+        # The database's own message can repeat the row.
+        why = _why(error)
+        raise NotAddedError(f"{rows.about(entry)}, isn't known to be added: {why}") from None
 
 
 def lock_on(work: str) -> Function:
     return getattr(func, SCHEMA).lock_work(work)
 
 
+def lock_on_member(member: MemberName) -> Function:
+    return getattr(func, SCHEMA).lock_member(member.client, member.name)
+
+
 def entries_of(connection: Connection, work: str) -> tuple[Entry, ...]:
     """Raises on an entry that can't be read whole, in place of leaving it out."""
     rows = select(ENTRIES).where(ENTRIES.c.work == work).order_by(ENTRIES.c.number)
-    return tuple(entry_of(row._asdict()) for row in connection.execute(rows))
+    return tuple(WORK_ROWS.entry_of(row._asdict()) for row in connection.execute(rows))
+
+
+def member_entries_of(connection: Connection, member: MemberName) -> tuple[MemberEntry, ...]:
+    """Raises on an entry that can't be read whole, in place of leaving it out."""
+    rows = (
+        select(MEMBER_ENTRIES)
+        .where(MEMBER_ENTRIES.c.client == member.client, MEMBER_ENTRIES.c.member == member.name)
+        .order_by(MEMBER_ENTRIES.c.number)
+    )
+    return tuple(MEMBER_ROWS.entry_of(row._asdict()) for row in connection.execute(rows))
 
 
 def _check_reply(kept: tuple[Entry, ...], entry: Replied) -> None:
     refusal = refusal_of(kept, entry)
     if refusal is not None:
-        raise RefusedReplyError(f"{about(entry)}, is refused: {refusal}")
+        raise RefusedReplyError(f"{WORK_ROWS.about(entry)}, is refused: {refusal}")
 
 
 def _why(error: Exception) -> str:

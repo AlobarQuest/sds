@@ -17,8 +17,8 @@ from sqlalchemy.engine import make_url
 
 from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
-from sds.record.migrate import migrate
 from sds.record.member_entries import MemberName, is_repeat
+from sds.record.migrate import migrate
 from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord
 from sds.record.rows import MEMBER_ROWS
 from sds.record.samples import about_member, every_kind

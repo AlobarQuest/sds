@@ -108,7 +108,7 @@ def test_a_conflicting_entry_is_refused_by_name(member_record, member, other):
 
 
 def test_a_fact_that_recurs_is_a_new_name_each_time(member_record, member):
-    """A nightly fact carries a new name each night, so the second night isn't a conflict."""
+    """A nightly fact has a new name each night, so the second night isn't a conflict."""
     first, second = about_member(member)[:2]
     assert first.happened == second.happened
     member_record.add(first)
@@ -292,9 +292,12 @@ def test_other_members_and_work_do_not_wait(database, threads, held_member, memb
     }
     with held_member(member):
         if other == "a work":
-            threads.start(database.record().add, Moved(
-                work=f"work-{member.client}", stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON
-            ))
+            threads.start(
+                database.record().add,
+                Moved(
+                    work=f"work-{member.client}", stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON
+                ),
+            )
         else:
             threads.start(database.member_record().add, about_member(names[other])[0])
         threads.finish()

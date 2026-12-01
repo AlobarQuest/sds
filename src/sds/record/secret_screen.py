@@ -1,10 +1,11 @@
 """The record's screen: an entry that holds a secret's shape is never added (rule 23).
 
-It screens every string in the row that `row_of` gives, so a field added to an entry later is
-screened too. `sds.checks.secret_shapes` is the one list of shapes.
+It screens every string in the row that its table's `row_of` gives, so a field added to an entry
+later is screened too, and so is a kind added later, of either table. `sds.checks.secret_shapes` is
+the one list of shapes.
 
-No message here repeats the work: `redacted` replaces only what a shape matches, and a private key's
-text runs on past its header.
+No message here repeats what the entry is about, such as its work or its member: `redacted` replaces
+only what a shape matches, and a private key's text runs on past its header.
 """
 
 from collections.abc import Iterator, Mapping
@@ -13,17 +14,19 @@ from datetime import datetime
 from sds.checks.secret_shapes import kinds_in
 from sds.orchestrator.entries import Entry
 from sds.record.errors import CantBeKeptError, SecretInEntryError
-from sds.record.rows import row_of
+from sds.record.member_entries import MemberEntry
+from sds.record.rows import rows_for
 
 
-def screen(entry: Entry) -> None:
+def screen(entry: Entry | MemberEntry) -> None:
     """Raises on an entry that holds a secret's shape. No message repeats what it holds."""
-    what = f"{type(entry).__name__} at {entry.stage.value}, round {entry.round}"
+    rows = rows_for(entry)
+    what = rows.plainly(entry)
     try:
-        row = row_of(entry)
-    except CantBeKeptError:
-        if kinds_in(entry.work):
-            # Its message repeats the work.
+        row = rows.row_of(entry)
+    except CantBeKeptError as error:
+        if kinds_in(str(error)):
+            # Its message names what the entry is about, which holds the shape.
             raise CantBeKeptError(f"{what} can't be kept") from None
         raise
     kinds = dict.fromkeys(kind for text in texts_in(row) for kind in kinds_in(text))

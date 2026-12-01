@@ -1,4 +1,7 @@
-"""One entry of each kind, and of each kind of call, that one piece of work could hold."""
+"""One entry of each kind, and of each kind of call, that one piece of work could hold.
+
+And entries that one member could hold, one by each kind of actor.
+"""
 
 from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -17,6 +20,7 @@ from sds.orchestrator.entries import (
     Stopped,
 )
 from sds.orchestrator.stages import Stage
+from sds.record.member_entries import MemberName, Reported
 
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
 CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
@@ -113,3 +117,26 @@ def replied(work: str, call_name: str, reply: Reply, stood_in_for: str | None = 
         reply=reply,
         stood_in_for=stood_in_for,
     )
+
+
+def about_member(member: MemberName) -> tuple[Reported, ...]:
+    """In the order that they could be reported. The first two are one fact on two nights."""
+    return (
+        _reported(member, "backup 2026-01-01", "a backup ran", MODULE, NOON),
+        _reported(member, "backup 2026-01-02", "a backup ran", MODULE, WEST),
+        _reported(
+            member,
+            "dependency update 7",
+            'a dependency update is open: "é", \U0001f600, \\, and a second\nline',
+            INSTANCE,
+            ODD,
+        ),
+        _reported(member, "by hand", "the Warden ran it", WARDEN, NAMED),
+        _reported(member, "asked", "the client said so", CLIENT, NOON),
+        # A model's words are kept as they are, whatever text they hold.
+        _reported(member, "read", "words \x00 \ud800 {}", MODEL, NOON),
+    )
+
+
+def _reported(member: MemberName, fact: str, happened: str, by: Actor, at: datetime) -> Reported:
+    return Reported(member=member, fact=fact, happened=happened, by=by, at=at)
