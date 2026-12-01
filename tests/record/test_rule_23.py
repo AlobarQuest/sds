@@ -68,10 +68,14 @@ def holding(value, old, new):
 
 def refusal_of(record, entry):
     """The refusal's message, or None when the entry was taken."""
+    __tracebackhide__ = True  # pytest shows a frame's arguments, and the entry holds a secret
     try:
         record.add(entry)
     except SecretInEntryError as error:
         return str(error)
+    except Exception as error:
+        # Its traceback would show the entry's frames, and their arguments hold the secret.
+        raise AssertionError(f"it raised {type(error).__name__}, not a refusal") from None
     return None
 
 
@@ -145,8 +149,10 @@ def test_rule_23_a_secret_at_a_taken_key_is_refused_as_a_secret(either, work):
     _, value = SECRET_SAMPLES[0]
     stopped = Stopped(work=work, stage=Stage.MAKE, round=1, by=INSTANCE, at=NOON, reason="x")
     either.add(stopped)
-    assert refusal_of(either, replace(stopped, reason=f"x {value}")) is not None
-    assert either.entries(work) == (stopped,)
+    refused = refusal_of(either, replace(stopped, reason=f"x {value}"))
+    assert refused is not None
+    unchanged = either.entries(work) == (stopped,)
+    assert unchanged
 
 
 AT = datetime(2026, 1, 1, tzinfo=UTC)
@@ -158,7 +164,8 @@ def test_rule_23_a_repeat_of_a_kept_secret_is_refused_in_memory(work):
     record = InMemoryRecord()
     entry = Moved(work=f"{work} {value}", stage=Stage.INTAKE, round=1, by=INSTANCE, at=AT)
     record.kept.append(entry)
-    assert refusal_of(record, entry) is not None
+    refused = refusal_of(record, entry)
+    assert refused is not None
 
 
 def test_rule_23_a_repeat_of_a_kept_secret_is_refused_on_postgresql(database, record, work, insert):
@@ -167,5 +174,6 @@ def test_rule_23_a_repeat_of_a_kept_secret_is_refused_on_postgresql(database, re
     with database.engine("owner").begin() as connection:
         insert(connection, held)
     entry = Moved(work=held, stage=Stage.INTAKE, round=1, by=INSTANCE, at=AT)
-    assert refusal_of(record, entry) is not None
+    refused = refusal_of(record, entry)
+    assert refused is not None
     assert len(record.entries(held)) == 1
