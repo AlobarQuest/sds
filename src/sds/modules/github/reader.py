@@ -218,6 +218,7 @@ class GitHubReader:
                 headers=HEADERS,
                 permit=self._permit,
                 credential=self._token,
+                body=None,
                 timeout=self._timeout,
             )
         except NoAnswer as failure:

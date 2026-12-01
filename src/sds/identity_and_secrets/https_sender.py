@@ -37,8 +37,15 @@ class HttpsSender:
     def __init__(self, opener: urllib.request.OpenerDirector) -> None:
         self._opener = opener
 
-    def __call__(self, method: str, url: str, headers: Mapping[str, str], timeout: float) -> Reply:
-        request = urllib.request.Request(url, method=method)
+    def __call__(
+        self,
+        method: str,
+        url: str,
+        headers: Mapping[str, str],
+        body: bytes | None,
+        timeout: float,
+    ) -> Reply:
+        request = urllib.request.Request(url, data=body, method=method)
         for name, value in headers.items():
             request.add_unredirected_header(name, value)
         try:

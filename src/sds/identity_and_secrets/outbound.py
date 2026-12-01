@@ -3,8 +3,9 @@
 Before anything is sent, the caller's permit is asked about the method, the host, and the path,
 and the path it's asked about is the one that is sent: dot segments resolved first, and a path
 a server could resolve to something else refused. A credential goes only into the Authorization
-header. A redirect is never followed, since following it would send the header somewhere else.
-An error names only the exception's type, never its text, which can hold what was sent.
+header, and a body that holds its value is refused before anything is sent. A redirect is never
+followed, since following it would send the header somewhere else. An error names only the
+exception's type, never its text, which can hold what was sent.
 
 A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
 `OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
@@ -46,8 +47,16 @@ class Reply:
 
 
 class Sender(Protocol):
-    def __call__(self, method: str, url: str, headers: Mapping[str, str], timeout: float) -> Reply:
-        """Send once, follow no redirect, and give any status as a reply. No answer raises."""
+    def __call__(
+        self,
+        method: str,
+        url: str,
+        headers: Mapping[str, str],
+        body: bytes | None,
+        timeout: float,
+    ) -> Reply:
+        """Send once, with `body` if it's given, follow no redirect, and give any status as a
+        reply. No answer raises."""
         ...
 
 
@@ -98,15 +107,18 @@ class Outbound:
         headers: Mapping[str, str],
         permit: Permit,
         credential: SecretValue | None,
+        body: bytes | None,
         timeout: float,
     ) -> Reply:
-        """Send one request over https, if `permit` allows it, and give the reply.
+        """Send one request over https, with `body` if it's given, if `permit` allows it, and give
+        the reply.
 
-        Raises `Refused` before anything is sent, `ValueError` for headers or a timeout of the
-        wrong shape, and `NoAnswer` for a redirect, no answer, or a reply that isn't one.
+        Raises `Refused` before anything is sent, `ValueError` for headers, a body, or a timeout
+        of the wrong shape, and `NoAnswer` for a redirect, no answer, or a reply that isn't one.
         """
         held = [credential] if credential is not None else []
         sent_path = _judged_path(method, host, path, permit, held)
+        _judge_body(body, credential)
         url = f"https://{host}{sent_path}" + (f"?{urlencode(query)}" if query else "")
         timeout = seconds(timeout)
         all_headers = _headers(headers, credential)
@@ -116,7 +128,7 @@ class Outbound:
             if attempt:
                 self._sleep(RETRY_WAIT)
             try:
-                reply = self._sender(method, url, all_headers, timeout)
+                reply = self._sender(method, url, all_headers, body, timeout)
             except OSError as error:
                 # Not swallowed: the network gave no answer, which a GET tries again. The caller
                 # gets NoAnswer, naming the error's type only, since its text can hold what was
@@ -158,6 +170,15 @@ def _judged_path(method: str, host: str, path: str, permit: Permit, held: list[S
     if permit(method, host, resolved) is not True:
         raise Refused(scrub(f"the permit refuses {method} {host}{resolved}", held))
     return resolved
+
+
+def _judge_body(body: bytes | None, credential: SecretValue | None) -> None:
+    """Refuses a body that isn't bytes, or that holds the credential's value, naming no value."""
+    if body is not None and type(body) is not bytes:
+        raise ValueError("a body is bytes, or none")
+    held = credential.reveal().encode(errors="surrogatepass") if credential is not None else None
+    if body is not None and held is not None and held in body:
+        raise Refused("the body holds the credential's value, which goes only in its header")
 
 
 def _headers(headers: Mapping[str, str], credential: SecretValue | None) -> dict[str, str]:
