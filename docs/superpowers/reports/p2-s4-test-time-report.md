@@ -6,8 +6,10 @@ PR: AlobarQuest/sds#14 (branch `hq/p2-s4-test-time`), against `main`, not merged
 
 ## What I built
 
-On main, `tests/checks/test_make_check.py` took 675 of the suite's 694 seconds. Each of its 67 cut-down
-proofs spent about 12 seconds in its nested `make check`. About 9 of those seconds went to the nested
+On main, `tests/checks/test_make_check.py` took 675 of the suite's 694 seconds. Of its 68 tests, 47 cut-down
+proofs took 10 to 12.3 seconds each in their call, 2 took 9.6, 12 took about 3 (their nested pytest stops
+early or doesn't start), and the clean tree's proof took 24.2. A full nested `make check` in a cut-down copy
+took 12.4 seconds. About 9 of those seconds went to the nested
 pytest rerunning the 370 tests in `tests/checks/`, and 5.9 of the 9 went to `test_pytest_check.py`
 starting a pytest run of its own for each of its 45 tests. No proof reads those tests' answers, except
 two files that two groups of proofs rely on.
@@ -102,13 +104,16 @@ Wall-clock time of the tests check, and collected tests:
 
 | Where | Before | After |
 |---|---|---|
-| Local, the suite (`pytest`) | 694 s on `e514b40`, 2,371 collected | — |
+| Local, the suite (`pytest --durations=0`) | 694 s on `e514b40`, 2,371 collected | — |
 | Local, `test_make_check.py` alone | 675 s | 300 s (68 passed) |
 | Local, `make check` | — | 311 s on `5029fac` (2,371 collected); 310 s on the merged tree `ddb8814` (2,376 collected) |
 | CI, main `e514b40` (run 46584686965) | tests check 15 min 0 s (05:41:03 to 05:56:04), `make check` step 15 min 6 s, 2,371 collected | — |
 | CI, main `eccde19` (run 46587119513) | tests check 15 min 2 s (06:00:54 to 06:15:56), `make check` step 15 min 9 s, 2,376 collected | — |
 | CI, PR #14 at `c94293b` (run 46587689021, merge with `eccde19`) | — | tests check 6 min 57 s, job 7 min 33 s, 2,376 collected |
 | CI, PR #14 at `ddb8814` (run 46588771309, branch merged with `eccde19`) | — | tests check 6 min 1 s (06:13:55 to 06:19:56), job 6 min 32 s, 2,376 collected |
+
+Locally, the before is bare pytest and the after is `make check`, which also runs the other five checks
+(about 2 seconds together), so the local after slightly overstates the tests check's own time.
 
 The tests check's times come from the timestamps of the `types` line and the `tests` line in the job log,
 because the tests check runs between them. The CI tests line on the merged tree:
@@ -188,6 +193,12 @@ Each mutation undoes one part of the change, and each makes a proof fail. I rest
 
 ## Concerns
 
+- **One proof's assertion changed.** The handoff says every test still asserts what it asserts today. The
+  proof of the cut itself had to change with the cut: `test_a_cut_down_copy_leaves_out_only_the_other_areas_tests`
+  is renamed `test_a_cut_down_copy_leaves_out_only_the_areas_tests`, and its last assertion went from
+  `kept <= named_by_the_lists()` to `KEPT <= kept <= named_by_the_lists() | KEPT`, which is stronger: it
+  also requires the files in `KEPT`. I didn't treat this as a stop point, because the handoff names this
+  kind of fix; Self-review has the detail.
 - **Some headroom, but the time grows.** CI's tests check is about 6 minutes against a 20-minute limit.
   `test_make_check.py` holds 68 proofs; each new one adds about 4 seconds locally and somewhat more in CI,
   and the clean tree's proof adds the whole suite's time once.
