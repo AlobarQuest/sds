@@ -1,9 +1,14 @@
-"""Rule 26, the record's part: the running part can read and add, and nothing more."""
+"""Rule 26, the record's part: the running part can read and add, and nothing more.
+
+It can also read Alembic's version table, so it can answer whether the record's migrations are
+all applied, and it can't change that table.
+"""
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from sds.record.migrate import VERSIONS, are_applied
 from sds.record.samples import every_kind
 
 TABLES = text(
@@ -31,7 +36,33 @@ def test_rule_26_the_running_part_reads_and_adds_and_holds_nothing_else(database
                 {"table": table, "privilege": privilege},
             ).scalar_one()
         }
-    assert held == {("record.entries", "SELECT"), ("record.entries", "INSERT")}
+    assert held == {
+        ("record.entries", "SELECT"),
+        ("record.entries", "INSERT"),
+        ("public.alembic_version", "SELECT"),
+    }
+
+
+def test_rule_26_the_running_part_reads_which_migrations_are_applied(database):
+    with database.engine("running").connect() as connection:
+        assert are_applied(connection, (VERSIONS,)) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO public.alembic_version (version_num) VALUES ('x')",
+        "DELETE FROM public.alembic_version",
+    ],
+)
+def test_rule_26_the_running_part_cannot_change_which_migrations_are_applied(
+    state, database, statement
+):
+    with pytest.raises(DBAPIError) as refused, database.engine("running").begin() as connection:
+        connection.execute(text(statement))
+    assert state(refused) == "42501"
+    with database.engine("running").connect() as connection:
+        assert are_applied(connection, (VERSIONS,)) is True
 
 
 def test_rule_26_the_running_parts_role_has_no_other_power(database):

@@ -1,4 +1,8 @@
-"""What the running part of an instance may do to the record: read it, and add to it."""
+"""What the running part of an instance may do to the record: read it, and add to it.
+
+It may also read Alembic's version table, which says which migrations are applied, so that it can
+answer whether it's ready. It can't change that table.
+"""
 
 from sqlalchemy import Connection, text
 
@@ -13,3 +17,4 @@ def let_read_and_add(connection: Connection, role: str) -> None:
     for table in METADATA.sorted_tables:
         name = quote.format_table(table)
         connection.execute(text(f"GRANT SELECT, INSERT ON {name} {to_role}"))
+    connection.execute(text(f"GRANT SELECT ON public.alembic_version {to_role}"))
