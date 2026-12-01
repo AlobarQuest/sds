@@ -9,18 +9,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import UniqueConstraint
-
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
+from sds.intake.keeping import has_a_zone, is_text, key_columns, refusal_of, refusal_of_adding
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Member, Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import ConflictError, check_time
-from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
-from sds.record.rows import MEMBER_ROWS
-from sds.record.secret_screen import screen
 from sds.record.table import MEMBER_ENTRIES
 
 
@@ -38,15 +33,7 @@ class ReportedFact:
     at: datetime
 
 
-# The record's key for an entry about a member. Its index refuses a row past about 2,700 bytes, so
-# each text in it is held to version 1's limit for a reference, and the key fits with room to spare.
-KEY_COLUMNS = frozenset(
-    name
-    for each in MEMBER_ENTRIES.constraints
-    if isinstance(each, UniqueConstraint) and each.name == "member_entries_by_key"
-    for name in each.columns.keys()
-)
-KEY_TEXT_BYTES = 512
+KEY_COLUMNS = key_columns(MEMBER_ENTRIES, "member_entries_by_key")
 
 
 class SomethingHappened(Protocol):
@@ -76,7 +63,7 @@ def something_happened(record: MemberRecord, members: object, reported: object) 
             by=reported.by,
             at=reported.at,
         )
-        refusal = _refusal_of(entry)
+        refusal = refusal_of(entry, KEY_COLUMNS)
     except Exception as error:
         # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
         # which can repeat what the fact held.
@@ -98,61 +85,16 @@ def _not_whole(reported: ReportedFact) -> str:
     member, by = reported.member, reported.by
     fields = (
         ("its member", type(member) is MemberName and _names(member, "client", "name")),
-        ("its name", _is_text(reported.fact)),
-        ("what happened", _is_text(reported.happened)),
+        ("its name", is_text(reported.fact)),
+        ("what happened", is_text(reported.happened)),
         ("its actor", type(by) is Actor and type(by.kind) is ActorKind and _names(by, "name")),
-        ("its time", type(reported.at) is datetime and _has_a_zone(reported.at)),
+        ("its time", type(reported.at) is datetime and has_a_zone(reported.at)),
     )
     return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
 
 
 def _names(holder: object, *names: str) -> bool:
-    return all(_is_text(getattr(holder, name, None)) for name in names)
-
-
-def _is_text(value: object) -> bool:
-    return type(value) is str and bool(value.strip())
-
-
-def _has_a_zone(at: datetime) -> bool:
-    try:
-        check_time(at)
-    except Exception:
-        # A zone that can't give its offset, whatever it raises, isn't a zone. Nothing is lost:
-        # the answer is refused, and names the time.
-        return False
-    return True
-
-
-def _refusal_of(entry: Reported) -> IntakeAnswer | None:
-    """What the record would refuse: a secret's shape, a zone it can't keep, or text it can't.
-
-    The record's own screen says which, so its list of secret shapes stays the one list.
-    """
-    try:
-        screen(entry)
-    except SecretInEntryError as error:
-        # The screen's message names the shapes' kinds and nothing the entry holds.
-        return refused(Refusal.A_SECRET, str(error))
-    except CantBeKeptError:
-        return refused(Refusal.CANT_BE_KEPT, "its time's zone, or what it holds")
-    for column, value in MEMBER_ROWS.row_of(entry).items():
-        # A text column can't hold a NUL, nor half of a pair; the body is JSON, which escapes them.
-        if column == "body" or type(value) is not str:
-            continue
-        if not _fits_a_text_column(value):
-            return refused(Refusal.CANT_BE_KEPT, f"its {column} holds a character a column can't")
-        if column in KEY_COLUMNS and len(value.encode()) > KEY_TEXT_BYTES:
-            return refused(Refusal.CANT_BE_KEPT, f"its {column} is over {KEY_TEXT_BYTES} bytes")
-    return None
-
-
-def _fits_a_text_column(value: str) -> bool:
-    try:
-        value.encode()
-    except UnicodeEncodeError:
-        return False
-    return "\x00" not in value
+    return all(is_text(getattr(holder, name, None)) for name in names)
 
 
 class _CantRead(Exception):
@@ -173,14 +115,7 @@ def _members_in(members: object) -> frozenset[MemberName]:
 def _add(record: MemberRecord, entry: Reported) -> IntakeAnswer:
     try:
         record.add(entry)
-    except ConflictError:
-        return refused(Refusal.A_CONFLICT)
-    except SecretInEntryError:
-        return refused(Refusal.A_SECRET)
-    except CantBeKeptError:
-        return refused(Refusal.CANT_BE_KEPT)
     except Exception as error:
-        # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
-        # which can repeat what the fact held.
-        return couldnt_check(f"the record didn't take it: {type(error).__name__}")
+        # Not swallowed: each error gives its answer by name, and none repeats what it holds.
+        return refusal_of_adding(error, Refusal.A_CONFLICT)
     return STORED
