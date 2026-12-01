@@ -42,15 +42,20 @@ def test_rule_30_a_token_that_isnt_ascii_is_refused_without_a_fetch(checker, key
 
 
 def test_rule_30_reading_a_header_that_errors_gives_couldnt_check(
-    checker, login_service, monkeypatch
+    checker, login_service, keys_sender, monkeypatch
 ):
+    token = login_service.token()
+
     def fails(*_args, **_kwargs):
-        raise RuntimeError("the library failed")
+        raise RuntimeError(f"the library failed on {token.reveal()}")
 
     monkeypatch.setattr(jwt, "get_unverified_header", fails)
-    answer = checker.check(login_service.token())
+    answer = checker.check(token)
     assert answer.answer is Checked.COULDNT_CHECK
+    assert "RuntimeError" in answer.reason
     assert "the library failed" not in answer.reason
+    assert token.reveal() not in answer.reason
+    assert keys_sender.sent == []
 
 
 def test_rule_30_a_header_without_a_key_id_is_refused(checker, login_service):

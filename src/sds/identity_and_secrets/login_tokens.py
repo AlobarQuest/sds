@@ -19,7 +19,8 @@ The keys are fetched on every check, through the outbound guard, with a GET to t
 address and no credential; nothing is kept between checks. A reply that isn't a JSON object with a
 `keys` list, each key a public signing key of a type `ALGORITHMS` uses, with a key id no other key
 shares, can't be used. Keys that can't be fetched or used, or a check that errors, give couldn't
-check: never refused and never who it is, so nothing is recorded.
+check: never refused and never who it is, so nothing is recorded. A token that isn't ASCII, or whose
+header can't be read (too deeply nested included), is refused as not a token before any fetch.
 
 The token is a secret's value. No answer, reason, or error repeats it, any part of it, or any of
 its claims: a reason is a fixed text, with an error's type at most. Nothing here logs.
