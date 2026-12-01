@@ -41,7 +41,7 @@ ALREADY = read_recorded_failures(ROOT)
 FILTERED = PurePosixPath("tests/checks/test_result.py")
 READS_THE_WORDS = PurePosixPath("tests/checks/test_word_list.py")
 KEPT = {FILTERED, READS_THE_WORDS}
-NAMES = ("lint", "format", "types", "tests", "areas", "words")
+NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
 MAKE_ERROR = re.compile(
@@ -147,10 +147,22 @@ def cut_archive(archive):
     return cut_down(archive, named_by_the_lists() | KEPT, archive.with_name("cut.tar"))
 
 
+GIT = ("git", "-c", "commit.gpgsign=false", "-c", "user.name=SDS", "-c", "user.email=s@example.com")
+
+
+def commit_all(root, message):
+    must(*GIT, "add", "--all", cwd=root)
+    must(*GIT, "commit", "--quiet", "--allow-empty", "-m", message, cwd=root)
+    return must(*GIT, "rev-parse", "HEAD", cwd=root)
+
+
 def copy_of(archive, tmp_path):
     root = tmp_path / "copy"
     root.mkdir()
     must("tar", "-x", "-f", str(archive), "-C", str(root), cwd=root)
+    # The secrets check reads git's history, so a copy is a repository of one commit.
+    must(*GIT, "init", "--quiet", cwd=root)
+    commit_all(root, "A copy.")
     must("uv", "sync", "--frozen", "--quiet", cwd=root)
     yield root
     shutil.rmtree(root)
@@ -333,9 +345,10 @@ def test_a_check_that_raises_an_error_is_couldnt_check(copy):
         checked = Checked(copy)
     finally:
         closed.chmod(0o755)
-    checked.assert_answers(3, COULDNT, areas=COULDNT, words=COULDNT)
+    checked.assert_answers(3, COULDNT, areas=COULDNT, words=COULDNT, secrets=COULDNT)
     for name in ("areas", "words"):
         assert "PermissionError" in checked.line(name)
+    assert "git couldn't list every file" in checked.line("secrets")
 
 
 def listed_word(use):
@@ -410,13 +423,38 @@ def test_a_file_that_cant_be_opened_is_couldnt_check(copy):
     path.write_text("a\n")
     path.chmod(0)
     checked = Checked(copy)
-    checked.assert_answers(3, COULDNT, words=COULDNT)
-    assert "docs/notes.md" in checked.line("words")
+    checked.assert_answers(3, COULDNT, words=COULDNT, secrets=COULDNT)
+    for name in ("words", "secrets"):
+        assert "docs/notes.md" in checked.line(name)
 
 
 def test_a_file_that_isnt_text_is_couldnt_check(copy):
     (copy / "docs" / "notes.md").write_bytes(b"\xff")
     Checked(copy).assert_answers(3, COULDNT, words=COULDNT)
+
+
+# Joined when the proof runs, so that this file holds no secret's shape.
+GITHUB_TOKEN = "gh" + "p_" + "a1" * 18
+
+
+def test_a_secret_shape_in_a_file_is_failed_and_named(copy):
+    (copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", secrets="failed")
+    assert "docs/notes.md holds a secret's shape: GitHub token" in checked.line("secrets")
+    assert GITHUB_TOKEN not in "\n".join(checked.lines)
+
+
+def test_a_secret_shape_in_the_history_is_failed_and_names_the_commit(copy):
+    (copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
+    added = commit_all(copy, "Add notes.")
+    (copy / "docs" / "notes.md").unlink()
+    commit_all(copy, "Take the notes out.")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", secrets="failed")
+    finding = f"docs/notes.md in commit {added[:12]} holds a secret's shape: GitHub token"
+    assert finding in checked.line("secrets")
+    assert GITHUB_TOKEN not in "\n".join(checked.lines)
 
 
 @pytest.mark.parametrize("runner", ["raise RuntimeError\n", "", "import sys\n\nsys.exit(0)\n"])

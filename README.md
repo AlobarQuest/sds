@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, and words, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, tests, areas, words, and secrets, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -35,7 +35,8 @@ its own `Error` line otherwise.
 
 A test that's skipped, filtered out, or marked as an expected failure isn't a pass. The tests take
 a few minutes, because `tests/checks/test_make_check.py` runs the real `make check` in copies of
-this tree. Each copy leaves out that one file. One proof runs it over the whole copy. The others
+this tree. Each copy leaves out that one file, and is a git repository of one commit, so that the
+secrets check has a history to read. One proof runs it over the whole copy. The others
 run it in a copy that also leaves out the areas' tests, `tests/checks/` among them. That copy keeps
 each file that the list of word exceptions or of recorded failures names, and the few test files
 that a proof relies on, so the proofs' time doesn't grow with the tests.
@@ -57,6 +58,20 @@ and "-ing" forms, aren't examined.
   `[[exception]]` with a `file`, the exact `phrase`, and the `reason` a tool requires it. Write
   each value in double quotes, on its key's line. An entry that excuses nothing fails.
 - `src/sds/checks/words_check.py` says what is left out, and why.
+
+The secrets check fails on the shape of a secret, such as a private key or an access token, in
+the tree or its git history. It reads every file that git tracks or would track, the staged
+version of each file that differs from the tree, and every version of a file and every commit
+message reachable from `HEAD`. A finding names the file, the commit for the history, and the
+shape's kind, never the matched text. A secret's shape in any message, even in a path, is replaced
+by its kind. It gives couldn't check when the tree isn't the top of a git repository, git can't be
+read, the history is shallow, or a file can't be read.
+
+- `src/sds/checks/secret_shapes.py` is the one list of shapes, copied from security-standards'
+  scanner. It says from which commit.
+- A tracked file that's been deleted from the tree is left to the index and the history, which
+  hold its text.
+- Another repository inside the tree, such as a submodule, is left to its own check.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 
