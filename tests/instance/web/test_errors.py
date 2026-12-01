@@ -3,6 +3,8 @@
 import re
 
 import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from sds.instance.web.application import web_application
@@ -32,6 +34,17 @@ def test_a_method_the_route_doesnt_take_keeps_its_allow_header(client, body):
     assert response.status_code == 405
     assert body(response)["code"] == "method_not_allowed"
     assert response.headers["Allow"] == "GET"
+
+
+def test_a_refusal_the_router_doesnt_give_is_coded_by_its_number(application, body):
+    @application.get("/teapot")
+    def teapot():
+        raise HTTPException(418, detail="made-up detail")
+
+    response = TestClient(application).get("/teapot")
+    assert response.status_code == 418
+    assert body(response)["code"] == "http_418"
+    assert "made-up detail" not in response.text
 
 
 def test_an_invalid_request_answers_the_error_shape(client, body):

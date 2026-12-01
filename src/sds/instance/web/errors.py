@@ -22,6 +22,10 @@ INTERNAL_MESSAGE: Final = (
 )
 INVALID_REQUEST: Final = "invalid_request"
 INVALID_MESSAGE: Final = "the request isn't one this route takes"
+# The codes of the refusals the router gives. A code is fixed here, never taken from Python's
+# phrase for the status, which changes between Python versions (422's, for one, in 3.13). Any
+# other status is coded by its number.
+CODES: Final = {404: "not_found", 405: "method_not_allowed"}
 
 
 def error_body(code: str, message: str) -> dict[str, dict[str, str | None]]:
@@ -36,7 +40,7 @@ def refused(status: int, headers: Mapping[str, str] | None = None) -> JSONRespon
     except ValueError:
         # A status HTTP doesn't name: the answer still has the error shape.
         phrase = "Error"
-    code = phrase.lower().replace(" ", "_").replace("-", "_")
+    code = CODES.get(status, f"http_{status}")
     return JSONResponse(error_body(code, phrase), status_code=status, headers=headers)
 
 

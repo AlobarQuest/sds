@@ -2,12 +2,24 @@
 a repeated cause is one open alert, and a send that fails never changes the answer.
 """
 
+import asyncio
 import json
+import threading
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
 
-from sds.identity_and_secrets.outbound import NoAnswer, Reply
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Reply
+from sds.identity_and_secrets.values import SecretValue
+from sds.instance.web.application import web_application
 from sds.instance.web.server_errors import ServerErrorAlarm
+from sds.modules.alert_hub.sender import AlertSender
+
+UNUSED = "postgresql+psycopg://unused.example.test/sds_test_unused"
+ACCEPTED = json.dumps(
+    {"status": "accepted", "id": "0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d", "outcome": "created"}
+).encode()
 
 
 def test_rule_21_an_unhandled_error_sends_one_firing_alert(client, hub):
@@ -72,9 +84,9 @@ def test_rule_21_a_sender_that_couldnt_send_still_gives_the_500(client, hub, bod
     response = client.get("/boom")
     assert response.status_code == 500
     assert body(response)["code"] == "internal_error"
-    out = capsys.readouterr().out
-    assert "server error not alerted" in out
-    assert "couldn't send" in out
+    [line] = [line for line in capsys.readouterr().out.splitlines() if "not alerted" in line]
+    assert "couldn't send" in line
+    assert f"request_id={body(response)['request_id']}" in line
 
 
 def test_rule_21_an_alert_hub_that_refused_still_gives_the_500(client, hub, capsys):
@@ -111,3 +123,47 @@ def test_rule_21_an_error_after_the_response_started_is_still_alerted(client, hu
     [sent] = hub.sent
     assert sent["key"] == "sds:server-error:/stream:Failing"
     assert "server error" in capsys.readouterr().out
+
+
+def test_rule_21_the_alert_is_sent_off_the_threads_that_run_the_routes(error_setup):
+    threads = []
+
+    def made_up_alert_hub(method, url, headers, body, timeout):
+        threads.append(threading.current_thread().name)
+        return Reply(202, ACCEPTED)
+
+    sender = AlertSender(
+        "alerts.example.test",
+        SecretValue("made-up-alert-hub-token-for-tests"),
+        Outbound(made_up_alert_hub, sleep=lambda seconds: None),
+        timeout=5.0,
+    )
+    application = web_application(None, create_engine(UNUSED), sender, error_setup)
+
+    @application.get("/sync-boom")
+    def sync_boom():
+        threads.append(threading.current_thread().name)
+        raise RuntimeError("made-up failure")
+
+    assert TestClient(application).get("/sync-boom").status_code == 500
+    route_thread, alert_thread = threads
+    assert alert_thread.startswith("server-error-alert")
+    assert not route_thread.startswith("server-error-alert")
+
+
+def test_rule_21_the_alert_still_goes_when_the_500_cant_be_sent(sender, error_setup, hub):
+    async def raising(scope, receive, send):
+        raise RuntimeError("made-up failure")
+
+    async def broken_send(message):
+        raise OSError("made-up: the connection is gone")
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    alarm = ServerErrorAlarm(raising, sender, error_setup)
+    scope = {"type": "http", "method": "GET", "path": "/x", "headers": []}
+    with pytest.raises(OSError):
+        asyncio.run(alarm(scope, receive, broken_send))
+    [sent] = hub.sent
+    assert sent["key"] == "sds:server-error:unmatched:RuntimeError"

@@ -12,22 +12,26 @@ this alarm never writes it, and nothing above it receives it.
 - **The key and the severity are the caller's,** from the route template (or "unmatched") and the
   exception's type name alone. The request id never goes in the key, so a cause that repeats is
   one open alert at alert-hub, and a retry of the send is a repeat there (rule 21).
-- **The send can't change the response.** It runs after the response is sent, in a worker thread,
-  because the sender blocks. A refused or couldn't-send answer, or a raise from the caller's setup
-  or the sender, is logged with its reason and never reaches the caller.
+- **The send can't change the response.** It runs after the response is sent, because the sender
+  blocks, on the alarm's own few threads, never on the threads that run the routes: a burst of
+  errors while alert-hub is slow waits for those threads and leaves health answering. A refused
+  or couldn't-send answer, or a raise from the caller's setup or the sender, is logged with its
+  reason and never reaches the caller. If the 500 itself can't be sent, the alert still goes.
 - **Firing only.** The alarm never resolves an alert: how alerts are set up isn't settled.
 
 When the response has already started, the status can't change: the alarm logs and alerts as
 always, and sends nothing more, so the client sees the response end early.
 """
 
+import asyncio
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Final, Protocol
 
 import structlog
 from asgi_correlation_id import correlation_id
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sds.instance.web.errors import INTERNAL_ERROR, INTERNAL_MESSAGE, error_body
@@ -40,6 +44,7 @@ UNMATCHED: Final = "unmatched"
 # A method from outside is named only when it's one of these (rule 30); a route only takes these.
 METHODS: Final = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 OTHER_METHOD: Final = "another method"
+ALERT_THREADS: Final = 2
 
 LOG = structlog.get_logger(__name__)
 
@@ -71,6 +76,7 @@ class ServerErrorAlarm:
         self.app = app
         self._sender = sender
         self._setup = setup
+        self._threads = ThreadPoolExecutor(ALERT_THREADS, thread_name_prefix="server-error-alert")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -98,10 +104,23 @@ class ServerErrorAlarm:
         LOG.error(
             "server error", method=fault.method, route=fault.route, error_type=fault.error_type
         )
-        if not started:
-            body = error_body(INTERNAL_ERROR, INTERNAL_MESSAGE)
-            await JSONResponse(body, status_code=500)(scope, receive, send)
-        await run_in_threadpool(self.alert, fault)
+        try:
+            if not started:
+                body = error_body(INTERNAL_ERROR, INTERNAL_MESSAGE)
+                await JSONResponse(body, status_code=500)(scope, receive, send)
+        finally:
+            await self._alert_apart(fault)
+
+    async def _alert_apart(self, fault: ServerError) -> None:
+        """`alert` on the alarm's threads, with this request's context, so its lines hold the
+        request id."""
+        context = contextvars.copy_context()
+        loop = asyncio.get_running_loop()
+
+        def alert_in_context() -> None:
+            context.run(self.alert, fault)
+
+        await loop.run_in_executor(self._threads, alert_in_context)
 
     def alert(self, fault: ServerError) -> None:
         """Send one firing alert for `fault`, and log what came of it. Raises nothing."""
