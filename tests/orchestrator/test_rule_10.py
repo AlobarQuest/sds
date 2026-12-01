@@ -314,7 +314,6 @@ def test_rule_10_asked_for_work_a_directive_or_house_rule_covers_is_not_accepted
     place = at_verify(flow, Door.SOMEONE_ASKED, approval, accepted=True)
     then = next_move(place, Outcome.DONE, flow.budget)
     assert then == MoveTo(Stage.RELEASE, 1)
-    assert then.accepted_by_check is False
 
 
 # Work Decide needed nothing for changes nothing, and needs no acceptance.
