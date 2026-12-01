@@ -91,21 +91,35 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
 
 ## Tests and checks run
 
-- **`make check` on the merged branch:** on `bd3748b` (origin/main was still `e150a4b`, so the merge was a no-op),
-  `all checks: passed`. Lint, format, types, tests, recorded failures, areas, `words` (192 files), and
-  `secrets` (217 files, 298 versions of files, and 20 commits) each passed. The one test that didn't pass
-  is the listed recorded failure `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`
-  (step 4, the orchestrator). `make check` took 5 minutes 51 seconds (`real`); the tests check's limit is
-  1,200 seconds.
-- **Baseline, `make check` at `e150a4b`** (a clone in `/tmp/w375-base2`, same database): `all checks: passed`, in 5 minutes 47 seconds. The tests check
-  doesn't print its own time, and it's most of `make check`'s time, so the 4-second difference is the
-  closest measure of the tests check's change.
-- Both ran with `SDS_TEST_DATABASE` naming my local test database `sds_test_hq_w_375`, one after the
-  other.
-- **Collected tests:** 2,511 before and 2,642 after (131 more): 122 in `tests/modules/alert_hub/`
-  (`test_rule_21.py` 5, `test_rule_23.py` 29, `test_rule_25.py` 20, `test_rule_30.py` 68), 7 more in
-  `test_outbound.py` (77 to 84), and 2 more in `test_https_sender.py` (17 to 19). CI's count is on the
-  PR.
+The code is final at `f635abf`. Later commits change only this report. `origin/main` was still
+`e150a4b` at the last fetch, so the merge was a no-op.
+
+- **`make check` on `f635abf`, locally:** `all checks: passed`. Lint, format, types, tests (2,653
+  collected), recorded failures, areas, `words` (193 files), and `secrets` (218 files, 304 versions of
+  files, and 22 commits) each passed. The one test that didn't pass is the listed recorded failure
+  `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert` (step 4,
+  the orchestrator). It ran with `SDS_TEST_DATABASE` naming my local test database `sds_test_hq_w_375`.
+- **CI:** the `make check` job on `f635abf` (run 46624589751) passed: `all checks: passed`, with 2,653
+  tests collected and 2,652 passed (the one is the recorded failure). The run on `fe006bb` (run
+  46622823886) also passed, with 2,642 collected.
+- **Collected tests:** 2,511 at `e150a4b` (CI run 46614289260) and 2,653 at `f635abf` (142 more): 133 in
+  `tests/modules/alert_hub/` (`test_answers.py` 10, `test_rule_21.py` 5, `test_rule_23.py` 30,
+  `test_rule_25.py` 20, `test_rule_30.py` 68), 7 more in `test_outbound.py`
+  (77 to 84), and 2 more in `test_https_sender.py` (17 to 19).
+- **Time.** The tests check doesn't print its own time, and it's most of `make check`'s, so I compared
+  whole runs:
+
+  | Run | Commit | Time | Tests collected |
+  |---|---|---|---|
+  | CI, `main` (run 46614289260) | `e150a4b` | 10 min 41 s | 2,511 |
+  | CI, this PR | `fe006bb` (code as at `bd3748b`) | 9 min 45 s | 2,642 |
+  | CI, this PR | `f635abf` | 7 min 11 s | 2,653 |
+  | Local, a clone of `e150a4b` | `e150a4b` | 5 min 47 s | 2,511 |
+  | Local, this branch | `bd3748b` | 5 min 51 s | 2,642 |
+  | Local, this branch | `f635abf` | 6 min 2 s | 2,653 |
+
+  CI times are each run's start to its last update. The new tests take well under a second (`tests/modules/alert_hub` runs in 0.05 s). The differences
+  between runs are noise. The tests check's limit is 1,200 seconds.
 - **Mutations**, each in its own copy under `/tmp/w375-mut-<n>` of `acb1eab`, running
   `tests/modules` and `tests/identity_and_secrets` (526 tests; the control copy passed all 526):
 
@@ -120,8 +134,9 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
 
 - **`code-standards risk`:** high-risk (rule `secrets`, on `outbound.py`, `https_sender.py`, and their
   tests), so I ran `vendor-review` as well as `/code-review`.
-- **`vendor-review`** (`/tmp/vendor-review-6py_i9fk`): Claude and Codex ran and finished; agy is off by
-  configuration. No finding was dropped. Codex's one finding (medium, `replies.py:93-94`, cited): alert-hub's
+- **`vendor-review`** (`/tmp/vendor-review-6py_i9fk`), on the tree at `acb1eab`: Claude and Codex ran
+  and finished; agy is off by configuration. The high-risk files (`src/sds/identity_and_secrets/`) haven't
+  changed since `acb1eab`, so I didn't run it again. No finding was dropped. Codex's one finding (medium, `replies.py:93-94`, cited): alert-hub's
   details were cut to 200 characters before the token was scrubbed, so a token echoed across the cut
   left a fragment in the reason. **Reproduced**: with a detail of 190 characters and then the token, the
   reason held the token's first 10 characters (`assert 'made-up-al' not in '...xxmade-up-al'`). Fixed in
@@ -129,7 +144,7 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
   `test_rule_23_a_token_alert_hub_echoes_across_the_cut_leaves_no_part_of_it`. To use the test
   fixtures, I ran the repro once from a temporary file in `tests/modules/alert_hub/`, then deleted it
   before any commit; the skill says to keep repros out of the repo.
-- **`/code-review` (medium)**, five findings:
+- **`/code-review` (medium)**, on the tree at `acb1eab`, five findings:
   - **Empty credential** (marked important): not reachable. `SecretValue` refuses empty text.
   - **Title trimmed with Python's set, not JavaScript's** (nit): fixed. `TRIMMED` holds JavaScript's
     `trim()` set, with two tests.
@@ -139,6 +154,15 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
   - **The guard allows a GET with a body** (nit): no change. The permit decides the method. The alert
     sender's permit allows only POST, and the GitHub reader sends no body. This is a concern for a future
     caller.
+- **`/code-review` (low), on `acb1eab..f635abf`** (the fixes, the citation corrections, and the new
+  tests): no findings.
+- **Citations:** I re-read `validate.ts` and `routes.ts` with line numbers and corrected three cites in
+  `f635abf`: the key check is at line 90, the route at line 31, and "a notice is never resolved" at
+  lines 98-99.
+- **Tests added after the reviews** (`f635abf`): a token a header can't hold gives refused, nothing
+  sent, and no token in the reason (the guard's `ValueError` path in `sender.py`); and `Send` and
+  `SendAnswer` can't be read as true or false, and refuse an answer of the wrong shape
+  (`test_answers.py`).
 
 ## Files changed
 
@@ -147,7 +171,7 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
 - `src/sds/modules/alert_hub/__init__.py`, `alert.py`, `answers.py`, `replies.py`, `sender.py` (new)
 - `tests/identity_and_secrets/test_outbound.py`, `tests/identity_and_secrets/test_https_sender.py`
 - `tests/modules/github/conftest.py`, `tests/modules/github/test_rule_25.py`
-- `tests/modules/alert_hub/conftest.py`, `test_rule_21.py`, `test_rule_23.py`, `test_rule_25.py`,
+- `tests/modules/alert_hub/conftest.py`, `test_answers.py`, `test_rule_21.py`, `test_rule_23.py`, `test_rule_25.py`,
   `test_rule_30.py` (new)
 - This report.
 
@@ -169,6 +193,11 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
   - **`kind` is sent as `alert`** explicitly, though alert-hub treats a missing kind as an alert.
   - **A 202 `dropped` reply is refused** (alert-hub chose not to keep it), and only for an info alert,
     since the source drops nothing else. A dropped reply for another severity is couldn't send.
+  - **The body is ASCII-escaped JSON,** so every non-ASCII character counts as six bytes or more
+    against alert-hub's 16384-byte limit. A long non-ASCII message that alert-hub would take as UTF-8
+    is refused here: 3,000 `é` characters are refused, though they're within 4000 characters. The
+    escaping avoids encoding a lone surrogate, which UTF-8 can't hold, and the size checked is the size
+    sent.
   - **A 413 is refused,** though the sender checks the body's size first, so it can only come from a
     disagreement about size.
   - **The answer holds no key,** so a refused key never travels in an answer. The caller knows the key.
@@ -190,7 +219,7 @@ From `src/alert_hub_client/__init__.py` and `tests/alert_hub_client/test_client.
   `details`, all strings or a list of strings, so this doesn't change an answer.
 - **A baseline copy without `.git` can't run the tests check:** `tests/checks/test_make_check.py` needs
   git. My first baseline (a `git archive` copy) failed for that reason, so I timed a `git clone` instead.
-- **Leftover throwaway paths:** `/tmp/w375-base2`, `/tmp/w375-mut-m0` to `m6`, `/tmp/w375-mutate.sh`, the
+- **Leftover throwaway paths:** `/tmp/w375-base` (the `git archive` copy), `/tmp/w375-base2`, `/tmp/w375-mut-m0` to `m6`, `/tmp/w375-mutate.sh`, the
   check logs `/tmp/w375-*-check.txt`, and `/tmp/vendor-review-6py_i9fk`. The permission hook denied
   `rm -rf`, so they're still there; all are mine. The local database `sds_test_hq_w_375` is also mine.
 - **The untracked file `docs/superpowers/reports/p2-s4-alert-sender-question-answered.md`** is HQ's
