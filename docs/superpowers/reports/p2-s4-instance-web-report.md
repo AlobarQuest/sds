@@ -107,6 +107,8 @@ still logs and alerts, and sends nothing more.
 
 ## Tests and checks
 
+- **`make check` on `f1ea967` (the last code and test change is `4bb87d1`), locally:** `all checks:
+  passed`, in 405 s, with the same counts as on `0ea5de3`.
 - **`make check` on `0ea5de3`, locally:** `all checks: passed`. Lint, format, and types passed (201
   Python files). Tests passed, with 2,798 collected and 2,797 passed; the one is the listed recorded
   failure `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`.
@@ -127,9 +129,10 @@ still logs and alerts, and sends nothing more.
   machine: 353 s at `03b2e0a`, 385 s at `d1c66c0`, and 378 s at `0ea5de3`. Most of the
   difference is the run-to-run noise earlier reports describe (5 min 45 s to 5 min 55 s for the
   same tree). `tests/instance/web` runs in about 0.9 s by itself.
-- **CI:** the `make check` job on `0ea5de3` (run 46651259605) passed in 8 min 27 s: `all checks:
-  passed`, with 2,798 tests collected and 2,797 passed. The commit after `0ea5de3` changes only this
-  report.
+- **CI:** the `make check` job on `f1ea967` (run 46654276472) passed in 8 min 5 s: `all checks:
+  passed`, with 2,798 tests collected and 2,797 passed. Run 46651259605 on `0ea5de3` also passed.
+  The commit after `f1ea967` changes only this report. `origin/main` hadn't moved past `03b2e0a`
+  when I last fetched.
 - **`SDS_TEST_DATABASE`** named my local test database `sds_test_hq_w_378`, which I created and left
   in place, as earlier workers did. The baseline worktree under `/tmp/w378-base/` is removed;
   that directory still holds my logs and a script.
