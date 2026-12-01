@@ -99,7 +99,10 @@ Read at orchestrator `origin/main`, `src/rotation_worker/secret_store.py` (`BwsS
   (fixed) and the word "carry" twice (reworded to "hold"). I added no word exception.
 - **Collected tests:** 2958 before; 3027 after (69 in `tests/modules/bitwarden/`).
 - **CI** on `850793b`: `make check` passed (run 46696996015), and its log shows `+ bitwarden-sdk==2.1.0` installed from
-  the downloaded wheel (3.4 MiB, manylinux x86_64). CI on the head commit: see the following section.
+  the downloaded wheel (3.4 MiB, manylinux x86_64). CI on `4ec7aee`, the head commit before this line: `all checks:
+  passed` (run 46703341467), with `+ bitwarden-sdk==2.1.0` installed. CI tested the branch merged with `main`, which
+  had gained sds #26 (`2cf45a4`), so it collected 3205 tests (3204 passed, plus rule 2's listed test). The branch
+  merges with `main` without conflict.
 - **Mutations.** Each ran on a copy of the tree under `/tmp`, with the copy's `src` first on the path (I confirmed
   the copy's `store.py` was the one imported). An unchanged control copy passed every test: 59 for mutations 1 to 5,
   and 69 for the rerun of mutation 6. Mutations 7 to 9 ran on the 68-test tree, with no control on a copy;
