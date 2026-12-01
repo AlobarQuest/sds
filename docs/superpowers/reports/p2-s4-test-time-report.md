@@ -113,6 +113,7 @@ Wall-clock time of the tests check, and collected tests:
 | CI, PR #14 at `ddb8814` (run 46588771309, branch merged with `eccde19`) | — | tests check 6 min 1 s (06:13:55 to 06:19:56), job 6 min 32 s, 2,376 collected |
 | CI, PR #14 at `e0b837b` (run 46590011950, attempt 1; the report's change only) | — | tests check 8 min 53 s (06:23:44 to 06:32:57), job 9 min 50 s, 2,376 collected |
 | CI, the same run, attempt 2 | — | tests check 9 min 18 s (06:33:54 to 06:43:12), job 9 min 51 s, 2,376 collected |
+| CI, PR #14 at `33975bb` (merge with a later main that holds 2,418 tests) | — | tests check 7 min 3 s (06:44:24 to 06:51:27), passed, 2,418 collected |
 
 Locally, the before is bare pytest and the after is `make check`, which also runs the other five checks
 (about 2 seconds together), so the local after slightly overstates the tests check's own time.
