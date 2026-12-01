@@ -2,7 +2,7 @@ Outcome: done
 
 # Report: p2-s4-instance-web
 
-Worker W-378. Branch `hq/p2-s4-instance-web`, from `03b2e0a`. PR: PR_URL.
+Worker W-378. Branch `hq/p2-s4-instance-web`, from `03b2e0a`. PR: https://github.com/AlobarQuest/sds/pull/22.
 
 ## Scope
 
@@ -107,17 +107,29 @@ still logs and alerts, and sends nothing more.
 
 ## Tests and checks
 
-- **`make check` on the final commit:** FINAL_RESULT
+- **`make check` on `0ea5de3`, locally:** `all checks: passed`. Lint, format, and types passed (201
+  Python files). Tests passed, with 2,798 collected and 2,797 passed; the one is the listed recorded
+  failure `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`.
+  Areas passed (202 files of code), `words` passed (210 files), and `secrets` passed (238 files, 327
+  versions of files, and 27 commits).
+- **An earlier run on `8426851` failed one test,** `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`.
+  I'd written this report into the tree while that run was copying it, so the test saw an untracked
+  file appear. Nothing in the code caused it, and the run on `0ea5de3`, with nothing written during
+  it, passed.
 - **`make check` on `d1c66c0`** (before the review fixes): `all checks: passed`, 2,795 collected and
   2,794 passed.
 - **Baseline at `03b2e0a`:** a clean detached worktree under `/tmp/w378-base/tree`, with the same
   test database: `all checks: passed`, 2,714 collected and 2,713 passed.
-- **Collected tests:** COUNT_LINE
+- **Collected tests:** 2,714 at `03b2e0a` and 2,798 here, 84 more: `tests/instance/web/` has 81
+  (`test_errors.py` 10, `test_health.py` 8, `test_rule_21.py` 14, `test_rule_23.py` 49), and
+  `tests/record/test_rule_26.py` has 3 more.
 - **Time.** The tests check doesn't print its own time, so I timed whole `make check` runs on this
-  machine: 353 s at `03b2e0a`, 385 s at `d1c66c0`, and FINAL_TIME on the final commit. Most of the
+  machine: 353 s at `03b2e0a`, 385 s at `d1c66c0`, and 378 s at `0ea5de3`. Most of the
   difference is the run-to-run noise earlier reports describe (5 min 45 s to 5 min 55 s for the
   same tree). `tests/instance/web` runs in about 0.9 s by itself.
-- **CI:** CI_LINE
+- **CI:** the `make check` job on `0ea5de3` (run 46651259605) passed in 8 min 27 s: `all checks:
+  passed`, with 2,798 tests collected and 2,797 passed. The commit after `0ea5de3` changes only this
+  report.
 - **`SDS_TEST_DATABASE`** named my local test database `sds_test_hq_w_378`, which I created.
 
 ### Mutations
