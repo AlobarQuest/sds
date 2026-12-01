@@ -271,3 +271,18 @@ def test_rule_30_the_text_is_stored_as_typed(postgres_work_record, checker, aske
     [entry] = postgres_work_record.entries(request.name)
     assert entry.text == typed
     assert entry.at == request.at
+
+
+def test_rule_30_a_record_that_cant_be_read_gives_couldnt_check(checker, asked):
+    class Unread:
+        def entries(self, work):
+            raise RuntimeError(f"no answer for {work}")
+
+        def add(self, entry):
+            raise AssertionError("nothing is added to a record that couldn't be read")
+
+    request = asked()
+    answer = add_a_request(Unread(), checker, request)
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert "couldn't be read" in answer.reason
+    assert request.name not in answer.reason

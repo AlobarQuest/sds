@@ -145,11 +145,15 @@ def test_rule_23_a_secrets_shape_in_the_text_or_the_name_is_refused_and_never_re
 def test_rule_23_a_request_that_holds_its_own_login_token_is_refused_and_never_repeated(
     work_spy, checker, asked
 ):
+    """A name that holds the token is over the key's cap too, which is checked first."""
     request = asked()
     secret = request.token.reveal()
-    for holding in (asked(text=f"My token is {secret}"), asked(name=f"request {secret}")):
+    for holding, refusal in (
+        (asked(text=f"My token is {secret}"), Refusal.A_SECRET),
+        (asked(name=f"request {secret}"), Refusal.CANT_BE_KEPT),
+    ):
         answer = add_a_request(work_spy, checker, holding)
         assert answer.taken is Taken.REFUSED
-        assert answer.refusal is Refusal.A_SECRET
+        assert answer.refusal is refusal
         assert secret not in repr(answer)
     assert work_spy.calls == []

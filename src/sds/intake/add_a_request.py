@@ -20,6 +20,7 @@ from sds.identity_and_secrets.login_tokens import Refusal as LoginRefusal
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import (
+    KEY_TEXT_BYTES,
     fits_a_text_column,
     has_a_zone,
     is_text,
@@ -36,7 +37,8 @@ from sds.record.table import ENTRIES
 KEY_COLUMNS = key_columns(ENTRIES, "entries_by_key")
 # The most a request's text holds, in bytes of UTF-8: about ten thousand words, more than a person
 # types into a form. It holds what one request adds to the record, what the secret screen reads,
-# and what a model reads at Propose, to a size that's known. The text is kept in the body, as JSON.
+# and what a model reads at Propose, to a size that's known. The text is kept in the body as JSON,
+# which escapes a control character in six bytes, so the body can be up to six times the cap.
 REQUEST_TEXT_BYTES = 65_536
 
 
@@ -79,13 +81,13 @@ def add_a_request(record: Record, checker: ChecksALogin, arrived: object) -> Int
     who = _who_asked(checker, token)
     if isinstance(who, IntakeAnswer):
         return who
+    over = _over_a_cap(arrived)
+    if over is not None:
+        return over
     if wrong := _not_whole(arrived):
         return refused(Refusal.NOT_A_REQUEST, wrong)
     if _holds(token, arrived.name, arrived.text):
         return refused(Refusal.A_SECRET, "it holds its own login token")
-    over = _over_the_cap(arrived.text)
-    if over is not None:
-        return over
     try:
         entry = Requested(
             work=arrived.name, stage=Stage.INTAKE, round=1, by=who, at=arrived.at, text=arrived.text
@@ -103,11 +105,19 @@ def add_a_request(record: Record, checker: ChecksALogin, arrived: object) -> Int
 
 
 def _store(record: Record, entry: Requested) -> IntakeAnswer:
-    """Adds the request, unless its name is already another work's that no request started."""
+    """Adds the request, unless its name is already another work's that no request started.
+
+    The read and the add are two acts, so a first step on the same name between them isn't caught.
+    """
     try:
         kept = record.entries(entry.work)
-        if kept and not any(type(each) is Requested for each in kept):
-            return refused(Refusal.ANOTHER_WORK)
+    except Exception as error:
+        # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
+        # which can repeat the work's name.
+        return couldnt_check(f"the record couldn't be read: {type(error).__name__}")
+    if kept and not any(type(each) is Requested for each in kept):
+        return refused(Refusal.ANOTHER_WORK)
+    try:
         record.add(entry)
     except Exception as error:
         # Not swallowed: each error gives its answer by name, and none repeats what it holds.
@@ -151,8 +161,18 @@ def _holds(token: SecretValue, *texts: str) -> bool:
     return any(token.reveal() in text for text in texts)
 
 
-def _over_the_cap(text: str) -> IntakeAnswer | None:
-    """Checked before anything reads the text whole. Half a pair counts as its own bytes."""
-    if len(text.encode(errors="surrogatepass")) > REQUEST_TEXT_BYTES:
-        return refused(Refusal.CANT_BE_KEPT, f"its text is over {REQUEST_TEXT_BYTES} bytes")
+def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
+    """Checked before anything else reads the name or the text whole."""
+    for what, value, cap in (
+        ("name", arrived.name, KEY_TEXT_BYTES),
+        ("text", arrived.text, REQUEST_TEXT_BYTES),
+    ):
+        if type(value) is str and _bytes_over(value, cap):
+            return refused(Refusal.CANT_BE_KEPT, f"its {what} is over {cap} bytes")
     return None
+
+
+def _bytes_over(value: str, cap: int) -> bool:
+    """A character is at least a byte, so a longer text is over without being encoded. Half a pair
+    counts as its own bytes."""
+    return len(value) > cap or len(value.encode(errors="surrogatepass")) > cap
