@@ -35,7 +35,10 @@ its own `Error` line otherwise.
 
 A test that's skipped, filtered out, or marked as an expected failure isn't a pass. The tests take
 a few minutes, because `tests/checks/test_make_check.py` runs the real `make check` in copies of
-this tree. Each copy leaves out that one file.
+this tree. Each copy leaves out that one file. One proof runs it over the whole copy. The others
+run it in a copy that also leaves out the other areas' tests, and keeps `tests/checks/` and each
+file that the list of word exceptions or of recorded failures names, so their time doesn't grow
+with the other areas' tests.
 
 The tests line says how many tests were collected and how many passed. After it, `make check`
 prints `recorded failures: n failed` on its own line, and then one indented line for each recorded
