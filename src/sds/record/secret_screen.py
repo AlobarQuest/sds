@@ -2,28 +2,33 @@
 
 It screens every string in the row that `row_of` gives, so a field added to an entry later is
 screened too. `sds.checks.secret_shapes` is the one list of shapes.
+
+No message here repeats the work: `redacted` replaces only what a shape matches, and a private key's
+text runs on past its header.
 """
 
 from collections.abc import Iterator, Mapping
 from datetime import datetime
 
-from sds.checks.secret_shapes import kinds_in, redacted
+from sds.checks.secret_shapes import kinds_in
 from sds.orchestrator.entries import Entry
 from sds.record.errors import CantBeKeptError, SecretInEntryError
-from sds.record.rows import about, row_of
+from sds.record.rows import row_of
 
 
 def screen(entry: Entry) -> None:
     """Raises on an entry that holds a secret's shape. No message repeats what it holds."""
+    what = f"{type(entry).__name__} at {entry.stage.value}, round {entry.round}"
     try:
         row = row_of(entry)
-    except CantBeKeptError as error:
-        # Its message repeats the entry's work, which can hold a secret.
-        raise CantBeKeptError(redacted(str(error))) from None
+    except CantBeKeptError:
+        if kinds_in(entry.work):
+            # Its message repeats the work.
+            raise CantBeKeptError(f"{what} can't be kept") from None
+        raise
     kinds = dict.fromkeys(kind for text in texts_in(row) for kind in kinds_in(text))
     if kinds:
-        shapes = ", ".join(kinds)
-        raise SecretInEntryError(f"{redacted(about(entry))}, holds a secret's shape: {shapes}")
+        raise SecretInEntryError(f"{what} holds a secret's shape: {', '.join(kinds)}")
 
 
 def texts_in(value: object) -> Iterator[str]:

@@ -124,24 +124,23 @@ def test_rule_23_an_entry_with_no_secret_is_added(either, work):
 
 
 @pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
-def test_rule_23_the_refusal_names_the_entry_and_never_its_secret(either, work, shape):
+def test_rule_23_the_refusal_names_the_entry_and_never_its_work(either, work, shape):
+    """What follows a shape's match, such as a private key's text, isn't repeated either."""
     kind, value = SECRET_SAMPLES[shape]
-    entry = Stopped(
-        work=f"{work} {value}", stage=Stage.MAKE, round=3, by=INSTANCE, at=NOON, reason="x"
-    )
+    held = f"{work} {value} and-what-follows-it"
+    entry = Stopped(work=held, stage=Stage.MAKE, round=3, by=INSTANCE, at=NOON, reason="x")
     refused = refusal_of(either, entry)
     assert refused is not None
-    repeats = value in refused
+    repeats = work in refused or "what-follows" in refused
     assert not repeats
-    assert f"Stopped at {Stage.MAKE.value}, round 3" in refused
-    assert refused.endswith(f"holds a secret's shape: {kind}")
+    assert refused == f"Stopped at {Stage.MAKE.value}, round 3 holds a secret's shape: {kind}"
 
 
 @pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
 def test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret(either, work, shape):
     _, value = SECRET_SAMPLES[shape]
     line = StageLine(
-        work=f"{work} {value}",
+        work=f"{work} {value} and-what-follows-it",
         stage=Stage.MAKE,
         round=1,
         by=INSTANCE,
@@ -152,7 +151,7 @@ def test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret(either, wo
     object.__setattr__(line, "names", (1,))
     with pytest.raises(CantBeKeptError) as refused:
         either.add(line)
-    repeats = value in str(refused.value)
+    repeats = work in str(refused.value) or "what-follows" in str(refused.value)
     assert not repeats
     assert refused.value.__cause__ is None
 
