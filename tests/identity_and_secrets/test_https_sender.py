@@ -28,9 +28,11 @@ class FakeHttps(urllib.request.BaseHandler):
         self.body = body
         self.location = location
         self.sent = []
+        self.bodies = []
 
     def https_open(self, request):
         self.sent.append((request, request.timeout))
+        self.bodies.append(request.data)
         headers = Message()
         if self.location:
             headers["Location"] = self.location
@@ -49,7 +51,9 @@ def sender_over(network):
 
 def test_a_reply_is_its_status_and_body():
     network = FakeHttps(200, b'{"a": 1}')
-    reply = sender_over(network)("GET", "https://api.example.test/a", {"User-Agent": "t"}, 4.0)
+    reply = sender_over(network)(
+        "GET", "https://api.example.test/a", {"User-Agent": "t"}, None, 4.0
+    )
     assert reply == Reply(200, b'{"a": 1}')
     request, timeout = network.sent[0]
     assert request.get_method() == "GET"
@@ -58,7 +62,9 @@ def test_a_reply_is_its_status_and_body():
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500, 502])
 def test_a_failed_status_is_a_reply_not_an_error(status):
-    reply = sender_over(FakeHttps(status, b"{}"))("GET", "https://api.example.test/a", {}, 4.0)
+    reply = sender_over(FakeHttps(status, b"{}"))(
+        "GET", "https://api.example.test/a", {}, None, 4.0
+    )
     assert reply == Reply(status, b"{}")
 
 
@@ -66,7 +72,7 @@ def test_a_failed_status_is_a_reply_not_an_error(status):
 def test_a_redirect_is_never_followed(status):
     network = FakeHttps(status, location="https://elsewhere.example/x")
     reply = sender_over(network)(
-        "GET", "https://api.example.test/a", {"Authorization": "Bearer made-up"}, 4.0
+        "GET", "https://api.example.test/a", {"Authorization": "Bearer made-up"}, None, 4.0
     )
     assert reply.status == status
     assert len(network.sent) == 1
@@ -74,7 +80,9 @@ def test_a_redirect_is_never_followed(status):
 
 def test_headers_are_never_resent_by_urllib_on_a_redirect():
     network = FakeHttps(200)
-    sender_over(network)("GET", "https://api.example.test/a", {"Authorization": "Bearer x"}, 4.0)
+    sender_over(network)(
+        "GET", "https://api.example.test/a", {"Authorization": "Bearer x"}, None, 4.0
+    )
     request, _ = network.sent[0]
     assert request.unredirected_hdrs["Authorization"] == "Bearer x"
     assert "Authorization" not in request.headers
@@ -84,7 +92,7 @@ def test_no_proxy_from_the_environment_is_used(monkeypatch):
     monkeypatch.setenv("https_proxy", "http://proxy.example.test:3128")
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.test:3128")
     network = FakeHttps(200)
-    sender_over(network)("GET", "https://api.example.test/a", {}, 4.0)
+    sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0)
     request, _ = network.sent[0]
     assert request.host == "api.example.test"
     assert not request.has_proxy()
@@ -93,10 +101,24 @@ def test_no_proxy_from_the_environment_is_used(monkeypatch):
 def test_a_body_past_the_limit_is_refused():
     network = FakeHttps(200, b"x" * (LARGEST_BODY + 1))
     with pytest.raises(BodyTooLarge):
-        sender_over(network)("GET", "https://api.example.test/a", {}, 4.0)
+        sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0)
 
 
 def test_a_body_at_the_limit_is_read_whole():
     network = FakeHttps(200, b"x" * LARGEST_BODY)
-    reply = sender_over(network)("GET", "https://api.example.test/a", {}, 4.0)
+    reply = sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0)
     assert len(reply.body) == LARGEST_BODY
+
+
+def test_a_body_is_sent_as_given():
+    network = FakeHttps(202)
+    sender_over(network)("POST", "https://api.example.test/a", {}, b'{"a": 1}', 4.0)
+    request, _ = network.sent[0]
+    assert request.get_method() == "POST"
+    assert network.bodies == [b'{"a": 1}']
+
+
+def test_no_body_sends_none():
+    network = FakeHttps(200)
+    sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0)
+    assert network.bodies == [None]
