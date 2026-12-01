@@ -77,7 +77,8 @@ I restored the line afterward; the committed file has it.
 
 ### Final check
 
-On the branch merged with `origin/main` (still `c444102`, so the merge added nothing), with
+On the branch merged with `origin/main` at `eaa2fd4` (sds #14, W-370's change, merged while this
+PR was open), with
 `SDS_TEST_DATABASE` naming `sds_test_hq_w_371`, `make check` exited 0:
 
 ```text
