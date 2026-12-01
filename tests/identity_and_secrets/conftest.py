@@ -115,6 +115,8 @@ class LoginService:
     rsa_key: rsa.RSAPrivateKey
     ec_key: ec.EllipticCurvePrivateKey
     stranger_key: rsa.RSAPrivateKey
+    # Short keys are quick to make, which is why a published one can't be trusted.
+    short_key: rsa.RSAPrivateKey
 
     def published(self) -> dict[str, object]:
         rsa_key = RSAAlgorithm.to_jwk(self.rsa_key.public_key(), as_dict=True)
@@ -157,6 +159,7 @@ def login_service():
         rsa_key=rsa.generate_private_key(public_exponent=65537, key_size=2048),
         ec_key=ec.generate_private_key(ec.SECP256R1()),
         stranger_key=rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        short_key=rsa.generate_private_key(public_exponent=65537, key_size=1024),
     )
 
 

@@ -9,16 +9,12 @@ import json
 
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
 from sds.identity_and_secrets.login_tokens import Checked, Refusal
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.conftest import RSA_KEY_ID, keys_reply
-
-# Made when the tests run. Short keys are quick to make, which is why they can't be trusted.
-SHORT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=1024)
 
 
 @pytest.mark.parametrize(
@@ -36,6 +32,25 @@ def test_rule_30_a_header_nested_too_deep_to_read_is_refused_without_a_fetch(che
     answer = checker.check(SecretValue(f"{deep}.e30.e30"))
     assert answer.refusal is Refusal.NOT_A_TOKEN
     assert keys_sender.sent == []
+
+
+@pytest.mark.parametrize("text", ["\udc80.e30.e30", "\u00e9.e30.e30", "e30.e30.\u00e9"])
+def test_rule_30_a_token_that_isnt_ascii_is_refused_without_a_fetch(checker, keys_sender, text):
+    answer = checker.check(SecretValue(text))
+    assert answer.refusal is Refusal.NOT_A_TOKEN
+    assert keys_sender.sent == []
+
+
+def test_rule_30_reading_a_header_that_errors_gives_couldnt_check(
+    checker, login_service, monkeypatch
+):
+    def fails(*_args, **_kwargs):
+        raise RuntimeError("the library failed")
+
+    monkeypatch.setattr(jwt, "get_unverified_header", fails)
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert "the library failed" not in answer.reason
 
 
 def test_rule_30_a_header_without_a_key_id_is_refused(checker, login_service):
@@ -106,7 +121,14 @@ def _malformed(login_service):
             {"keys": [{k: v for k, v in rsa_key.items() if k != "e"}]}
         ).encode(),
         "an RSA key too short to trust": json.dumps(
-            {"keys": [{**RSAAlgorithm.to_jwk(SHORT_KEY.public_key(), as_dict=True), "kid": "k"}]}
+            {
+                "keys": [
+                    {
+                        **RSAAlgorithm.to_jwk(login_service.short_key.public_key(), as_dict=True),
+                        "kid": "k",
+                    }
+                ]
+            }
         ).encode(),
     }
 
