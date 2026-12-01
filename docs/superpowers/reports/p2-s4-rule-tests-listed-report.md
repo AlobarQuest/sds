@@ -181,3 +181,5 @@ The `/code-review` findings, and what I did with each:
 ## PR
 
 AlobarQuest/sds #12 (https://github.com/AlobarQuest/sds/pull/12), open against `main` and not merged.
+CI's `make check` passed on `a382417` (run 46580298765), the last commit before this line, and on each earlier
+push. That commit includes the merge of `main` at `c368479`.
