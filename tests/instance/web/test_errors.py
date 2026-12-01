@@ -5,7 +5,6 @@ import re
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
 from sds.instance.web.application import web_application
 
@@ -72,19 +71,19 @@ def test_the_docs_and_schema_routes_are_off(client):
         assert client.get(path).status_code == 404
 
 
-def test_an_environment_variable_cant_turn_on_fastapis_telemetry(monkeypatch, sender, error_setup):
+def test_an_environment_variable_cant_turn_on_fastapis_telemetry(
+    monkeypatch, sender, error_setup, unused_engine
+):
     monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
-    application = web_application(
-        None, create_engine("postgresql+psycopg://unused.example.test/x"), sender, error_setup
-    )
+    application = web_application(None, unused_engine, sender, error_setup)
     # FastAPI keeps its telemetry's configuration here; it has no public reader.
     telemetry = application._telemetry
     assert telemetry.get("auto_configure") is False
     assert [telemetry.get(part) for part in ("tracing", "metrics", "logs")] == [False] * 3
 
 
-def test_a_build_that_names_nothing_is_refused(sender, error_setup):
-    engine = create_engine("postgresql+psycopg://unused.example.test/x")
+def test_a_build_that_names_nothing_is_refused(sender, error_setup, unused_engine):
+    engine = unused_engine
     for build in ("", "  "):
         with pytest.raises(ValueError, match="a build is a name"):
             web_application(build, engine, sender, error_setup)

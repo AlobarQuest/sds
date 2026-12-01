@@ -16,8 +16,14 @@ this alarm never writes it, and nothing above it receives it.
   blocks, on the alarm's own few threads, never on the threads that run the routes: a burst of
   errors while alert-hub is slow waits for those threads and leaves health answering. A refused
   or couldn't-send answer, or a raise from the caller's setup or the sender, is logged with its
-  reason and never reaches the caller. If the 500 itself can't be sent, the alert still goes.
+  reason and never reaches the caller. The failing request's call waits for its alert, so a
+  burst queues there, with no bound but the server's own on requests.
+- **If the 500 itself can't be sent,** the alert still goes, and the send's own error is raised on
+  to whatever serves the application. It's raised after the exception is handled, so it isn't
+  chained to it and holds none of its text.
 - **Firing only.** The alarm never resolves an alert: how alerts are set up isn't settled.
+
+The alarm runs on asyncio's loop, which Starlette's servers use.
 
 When the response has already started, the status can't change: the alarm logs and alerts as
 always, and sends nothing more, so the client sees the response end early.

@@ -8,18 +8,12 @@ import threading
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Reply
-from sds.identity_and_secrets.values import SecretValue
-from sds.instance.web.application import web_application
+from sds.identity_and_secrets.outbound import NoAnswer, Reply
 from sds.instance.web.server_errors import ServerErrorAlarm
-from sds.modules.alert_hub.sender import AlertSender
+from sds.record.secret_samples import SECRET_SAMPLES
 
-UNUSED = "postgresql+psycopg://unused.example.test/sds_test_unused"
-ACCEPTED = json.dumps(
-    {"status": "accepted", "id": "0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d", "outcome": "created"}
-).encode()
+SECRET = SECRET_SAMPLES[0][1]
 
 
 def test_rule_21_an_unhandled_error_sends_one_firing_alert(client, hub):
@@ -125,20 +119,17 @@ def test_rule_21_an_error_after_the_response_started_is_still_alerted(client, hu
     assert "server error" in capsys.readouterr().out
 
 
-def test_rule_21_the_alert_is_sent_off_the_threads_that_run_the_routes(error_setup):
+def test_rule_21_the_alert_is_sent_off_the_threads_that_run_the_routes(
+    application, hub, monkeypatch
+):
     threads = []
+    answer = type(hub).__call__
 
-    def made_up_alert_hub(method, url, headers, body, timeout):
+    def recording(self, *request):
         threads.append(threading.current_thread().name)
-        return Reply(202, ACCEPTED)
+        return answer(self, *request)
 
-    sender = AlertSender(
-        "alerts.example.test",
-        SecretValue("made-up-alert-hub-token-for-tests"),
-        Outbound(made_up_alert_hub, sleep=lambda seconds: None),
-        timeout=5.0,
-    )
-    application = web_application(None, create_engine(UNUSED), sender, error_setup)
+    monkeypatch.setattr(type(hub), "__call__", recording)
 
     @application.get("/sync-boom")
     def sync_boom():
@@ -153,7 +144,7 @@ def test_rule_21_the_alert_is_sent_off_the_threads_that_run_the_routes(error_set
 
 def test_rule_21_the_alert_still_goes_when_the_500_cant_be_sent(sender, error_setup, hub):
     async def raising(scope, receive, send):
-        raise RuntimeError("made-up failure")
+        raise RuntimeError(f"the record's address holds {SECRET}")
 
     async def broken_send(message):
         raise OSError("made-up: the connection is gone")
@@ -163,7 +154,12 @@ def test_rule_21_the_alert_still_goes_when_the_500_cant_be_sent(sender, error_se
 
     alarm = ServerErrorAlarm(raising, sender, error_setup)
     scope = {"type": "http", "method": "GET", "path": "/x", "headers": []}
-    with pytest.raises(OSError):
+    with pytest.raises(OSError) as raised:
         asyncio.run(alarm(scope, receive, broken_send))
+    # Only the send's own error goes on, never chained to the application's, whose text a
+    # server would print beside it.
+    assert raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+    assert SECRET not in str(raised.value)
     [sent] = hub.sent
     assert sent["key"] == "sds:server-error:unmatched:RuntimeError"

@@ -94,9 +94,14 @@ def message():
 
 
 @pytest.fixture
-def application(sender, error_setup, message):
-    """The application, with an engine that's never opened: these tests don't reach ready."""
-    application = web_application(BUILD, create_engine(UNUSED_DATABASE), sender, error_setup)
+def unused_engine():
+    """An engine that's never opened: these tests don't reach ready."""
+    return create_engine(UNUSED_DATABASE)
+
+
+@pytest.fixture
+def application(sender, error_setup, message, unused_engine):
+    application = web_application(BUILD, unused_engine, sender, error_setup)
     add_failing_routes(application, message)
     return application
 
@@ -108,11 +113,11 @@ def client(application):
 
 
 @pytest.fixture
-def client_with(sender, message):
+def client_with(sender, message, unused_engine):
     """A client for an application with this setup for its alerts."""
 
     def client_for(setup):
-        application = web_application(BUILD, create_engine(UNUSED_DATABASE), sender, setup)
+        application = web_application(BUILD, unused_engine, sender, setup)
         add_failing_routes(application, message)
         return TestClient(application)
 
