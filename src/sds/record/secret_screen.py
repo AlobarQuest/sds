@@ -32,7 +32,8 @@ def texts_in(value: object) -> Iterator[str]:
         case str():
             yield value
         case Mapping():
-            for part in value.values():
+            for key, part in value.items():
+                yield from texts_in(key)
                 yield from texts_in(part)
         case list() | tuple():
             for part in value:

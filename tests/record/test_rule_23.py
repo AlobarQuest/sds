@@ -52,6 +52,16 @@ def texts_of(value):
             yield from texts_of(part)
 
 
+def keys_of(value):
+    if isinstance(value, dict):
+        for key, part in value.items():
+            yield key
+            yield from keys_of(part)
+    elif isinstance(value, list | tuple):
+        for part in value:
+            yield from keys_of(part)
+
+
 def holding(value, old, new) -> Any:
     """The value with every string that's `old` made `new`, wherever it is."""
     if type(value) is str:
@@ -83,8 +93,9 @@ def refusal_of(record, entry):
 def test_rule_23_every_string_a_row_holds_is_one_these_tests_put_a_secret_in():
     for entry in every_kind("work"):
         row = row_of(entry)
-        # An entry's name is one of its fields, or always empty for its kind.
-        given = {*texts_of(entry), entry.name, row["zone"]}
+        # An entry's name is one of its fields, or always empty for its kind. A row's keys are
+        # named by the record's code.
+        given = {*texts_of(entry), entry.name, row["zone"], *keys_of(row)}
         free = set(texts_in(row)) - given - FIXED
         assert free == set(), type(entry).__name__
 

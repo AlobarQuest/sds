@@ -17,7 +17,7 @@ def test_there_is_one_sample_of_each_shape_in_its_order():
 
 def test_every_string_at_any_depth_is_read():
     row = {"a": "one", "b": [1, None, {"c": ("two", 2.5)}], "d": True}
-    assert list(texts_in(row)) == ["one", "two"]
+    assert list(texts_in(row)) == ["a", "one", "b", "c", "two", "d"]
 
 
 def test_a_value_of_a_type_it_doesnt_know_is_refused():
