@@ -1,0 +1,33 @@
+"""What the record refuses, by name. No message repeats what an entry holds."""
+
+
+class RecordError(Exception):
+    """What every refusal here is."""
+
+
+class BadAddressError(RecordError):
+    """The database's address can't be used. The message never repeats it."""
+
+
+class UnknownKindError(RecordError):
+    """Something that isn't one of the record's kinds of entry."""
+
+
+class CantBeKeptError(RecordError):
+    """The entry wouldn't come back equal to what was added."""
+
+
+class UnreadableEntryError(RecordError):
+    """A row that can't be read back as a whole entry."""
+
+
+class RefusedReplyError(RecordError):
+    """A reply to no call in the record, or one that its call doesn't allow."""
+
+
+class NotAddedError(RecordError):
+    """The database refused the entry, or gave no answer. Adding it again is safe either way."""
+
+
+class NotACopyError(RecordError):
+    """A database that the migrations aren't tried on."""

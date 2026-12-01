@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "SDS: everything an instance runs"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["alembic==1.20.1", "psycopg[binary]==3.3.9", "sqlalchemy==2.1.9"]
 
 [dependency-groups]
 dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.5"]
