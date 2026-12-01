@@ -71,7 +71,8 @@ The `all checks` answer is the worst of all checks; these are the tests check's 
 
 - **Collected tests.** `origin/main` at `2c8b0b5`: 1421 collected. This branch: 1506 collected
   (`pytest --collect-only`). Before the rebase, on `1550483`, `make check` collected 1078.
-- **`make check` on this branch:** see the final section, "Final `make check`".
+- **`make check` on this branch:** `all checks: passed`, 1506 collected and 1506 passed. See
+  "Final `make check`".
 - **Proofs that drive the real `make check` in copied trees** (`tests/checks/test_make_check.py`),
   one for each row of the table: the recorded failure with a finding and with a step (passed, the
   line counts 1 and names it, and passed tests are collected minus 1); an unlisted failing rule
@@ -198,4 +199,19 @@ The `all checks` answer is the worst of all checks; these are the tests check's 
 
 ## Final `make check`
 
-Filled in from the last run on the final commit.
+Run locally on the commit that added this report:
+
+```
+lint: passed (84 Python files)
+format: passed (84 Python files)
+types: passed (84 Python files)
+tests: passed (1506 tests collected, 1506 passed: ...)
+recorded failures: 0 failed
+areas: passed (85 files of code)
+words: passed (93 files)
+all checks: passed
+```
+
+It exited 0 and took 14 minutes 50 seconds on a loaded machine; the same command took 7 minutes
+20 seconds on `main` before this change. The workflow's limit is 30 minutes. This change adds 22
+`make check` proofs.
