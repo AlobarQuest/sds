@@ -91,7 +91,8 @@ def _forward(place: Place, outcome: Outcome) -> Next:
 
 def _sds_check_accepts(place: Place) -> bool:
     """Work someone asked for is accepted by the client. Work something happened to start is
-    accepted by SDS's check (rule 10). Only the door decides; what approved it must still be read."""
+    accepted by SDS's check (rule 10). Only the door decides, but what approved the work must
+    still be read."""
     door, approval = place.door, place.approved_by
     if door is None:
         raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
