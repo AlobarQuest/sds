@@ -497,7 +497,7 @@ def write_list(copy, test=RULE_TEST, fix=FINDING):
 
 
 def recorded_tests(checked):
-    """The tests the recorded failures' lines name. A collection error leaves none to count."""
+    """The tests that the recorded failures' lines name."""
     count = int(checked.line("recorded failures").removesuffix(" failed"))
     at = checked.lines.index(f"recorded failures: {count} failed")
     return [line.strip().split(": fixed by ")[0] for line in checked.lines[at + 1 : at + 1 + count]]
@@ -570,7 +570,8 @@ def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(copy, text, answer,
     output = "\n".join(checked.lines)
     assert f"{RULE_TEST} " in output
     assert reason in output
-    assert RULE_TEST not in recorded_tests(checked)
+    # Only the list's real entries are recorded. A collection error leaves none to count.
+    assert set(recorded_tests(checked)) <= set(ALREADY)
 
 
 @pytest.mark.parametrize(

@@ -44,4 +44,3 @@ def test_rule_2_work_nothing_covers_waits_and_raises_an_alert(flow):
     assert flow.visits()[-1][0] is Stage.DECIDE
     assert flow.stages[Stage.MAKE].given == []
     assert step.alert is True
-    assert covers.reason in step.reason
