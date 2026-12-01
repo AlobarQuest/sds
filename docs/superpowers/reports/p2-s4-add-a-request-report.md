@@ -47,7 +47,8 @@ Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. 
     a running work's record. To decide this, the path reads `record.entries` once before it adds.
 - **Rule 30 checks.** These run before the record sees the request.
   - The name and the text are each a `str` and not blank. The time is a `datetime` with a zone.
-  - The text is held to `REQUEST_TEXT_BYTES`, checked before anything reads it whole.
+  - The name is held to the key's 512 bytes and the text to `REQUEST_TEXT_BYTES`. Both caps are
+    checked right after the token, before anything else reads either whole.
   - The record's secret screen refuses a secret's shape by name (`A_SECRET`), without repeating it.
   - The request's own login token, typed into its text or its name, is refused as `A_SECRET`.
   - A NUL or half a surrogate pair in the name or the text, a name over the key's 512 bytes, and a
@@ -93,9 +94,18 @@ Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. 
   HQ confirmed it.
 - **The sample's position.** `Requested` comes after `Moved` in `every_kind`, because the record's
   tests read index 0 as `Moved`. The docstring says so. HQ confirmed it.
+- **The caps come before the secret checks.** An oversize text or name that also holds a secret's
+  shape is refused as `CANT_BE_KEPT`, not as `A_SECRET`. Either way it's refused, never stored, and
+  never repeated. A name that holds the whole login token is always over 512 bytes, so it's refused
+  as `CANT_BE_KEPT`. The test says so. The rule 24 piece may want to know this if it keys on
+  `A_SECRET`.
+- **The cap and the stored body.** The cap counts the text's UTF-8 bytes. The body is JSON, which
+  writes a control character in six bytes, so a stored body can be up to six times the cap.
 - **The rule tests' files.** The path's rule tests are in the existing `tests/intake/test_rule_<n>.py`
   files, because `sds.checks.recorded_failures` matches only that name. I first had them in
   `test_rule_<n>_add_a_request.py` files; review caught that, and I moved them.
+- **A record that can't be read.** It gives couldn't check, "the record couldn't be read", in its
+  own try, apart from the add.
 
 ## Scope
 
@@ -110,10 +120,14 @@ Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. 
 
 ## Tests and checks
 
-- **Collected tests:** 3,419 before (on `fe989e5`), 3,486 after, which is 67 more.
-- **Local `make check`,** in a fresh clone of the branch after merging `origin/main` (which had no
-  new commits): `all checks: passed`. Every check passed, including `words` and `secrets`. `make check` took 6 minutes 48 seconds locally.
-- **CI:** run 46750383565 passed. Its log ends with `all checks: passed`, with 3,486 tests collected and 3,485 passed; the one more is the recorded rule 2 test. The `make check` step took 10 minutes 34 seconds, under the 15-minute revisit line.
+- **Collected tests:** 3,419 before (on `fe989e5`), 3,487 after (on `2a5e441`), which is 68 more.
+- **Local `make check`,** on `191d753`, in a fresh clone of the branch after merging `origin/main`
+  (which had no new commits since): `all checks: passed`. Every check passed, including `words` and `secrets`. `make check` took 6 minutes 48 seconds locally. The last code
+  commit, `2a5e441`, added one test and the review fixes; CI ran the full check on it.
+- **CI on the last code commit, `2a5e441`:** run 46754231534 passed. Its log ends with `all
+  checks: passed`, with 3,487 tests collected and 3,486 passed; the one more is the recorded rule 2
+  test. The tests check took about 8 minutes 26 seconds, from the `types:` line to the `tests:`
+  line, under the 15-minute revisit line. Later commits change only this report.
 - **Recorded failures:** unchanged. Only rule 2's listed test is on the list.
 - **Why the clean clone:** I ran `make check` in a fresh clone under `/tmp/w386` because the
   worktree holds HQ's untracked `p2-s4-add-a-request-question-answered.md`. In the worktree,
@@ -154,13 +168,26 @@ check fails, or answers couldn't check for the one that raises.
 
 ## Self-review
 
-- `/code-review` (high) gave five findings. I fixed all of them:
+- The first `/code-review` (high), on the first commit `7cd18f4`, gave five findings. I fixed all
+  of them:
   - Lint and format: fixed.
   - A request under the name of a running work: now refused as `ANOTHER_WORK`.
   - The cap checked after the screen read the whole text: the cap is now checked first.
   - The `every_kind` docstring contradicted itself: reworded.
   - The rule tests' file names didn't match `recorded_failures`: moved into `test_rule_<n>.py`.
-- `code-standards risk`: `normal`, so `vendor-review` wasn't run.
+- The second `/code-review` (high), on `7cd18f4..HEAD`, reviewed the fixes and gave six findings:
+  - **Important: another work's name is checked with a read, then an add.** Not fixed. Making it
+    one act needs a change to the record's contract, which is outside this piece's files. It's
+    stated in `_store`'s docstring and under concerns.
+  - The cap wasn't checked first, and the name had none: fixed. Both caps run before anything else
+    reads the name or the text.
+  - The comment overstated what the cap bounds, given JSON escaping: reworded.
+  - A failed read was reported as "the record didn't take it": fixed, with its own try and reason,
+    and a test.
+  - A different request on a work that has moved: no change. The record's own conflict check
+    raises for it, as `is_repeat` does for any key with a different entry.
+  - The `every_kind` docstring was still unclear: reworded.
+- `code-standards risk`: `normal`, run again on the head, so `vendor-review` wasn't run.
 - The rule tests were written before the code, and failed first on the missing module.
 
 ## Concerns
@@ -181,6 +208,11 @@ check fails, or answers couldn't check for the one that raises.
 - **Same-name check:** a name that equals an existing work's id was a gap the handoff didn't name.
   I closed it with `ANOTHER_WORK`. If HQ wants a different answer, the change is in one place,
   `_store`.
+- **Rule tests named outside the pattern, in another area:** in
+  `tests/identity_and_secrets/`, the `test_rule_<n>_login_token.py` files (from #29) don't match the
+  name `sds.checks.recorded_failures` takes, `tests/<area>/test_rule_<n>.py::test_rule_<n>_...`. I
+  checked the pattern against one of them, and it doesn't match. Those tests couldn't be listed on
+  the recorded-failures list if one ever needed to be. They aren't this piece's to change.
 - **Code standards not covered by the handoff's section:** none found.
 
 ## Rules followed
