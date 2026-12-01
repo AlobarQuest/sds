@@ -24,13 +24,18 @@ push I merged `origin/main` at `3cdfde5` (W-383's Bitwarden store, #27); nothing
      is refused `A_SECRET`, and the reason names only the shapes' kinds. A zone the record can't
      keep is refused `CANT_BE_KEPT`. `sds.checks.secret_shapes` stays the one list of shapes.
   3. A NUL, or half of a surrogate pair, in a text column of the row (client, member, name,
-     actor's name) is refused `CANT_BE_KEPT`. PostgreSQL refuses these, so past the door each retry
-     would be couldn't check (`test_the_record_itself_cant_keep_a_nul_in_a_name` shows it).
+     actor's name) is refused `CANT_BE_KEPT`. So is a text in the record's key (client, member,
+     name) over 512 UTF-8 bytes; the key's columns are read from the record's own unique
+     constraint. PostgreSQL refuses each of these, so past the door each retry would be couldn't
+     check. `test_the_record_itself_cant_keep_a_nul_in_a_name` and
+     `test_a_long_random_fact_name_is_refused_before_the_database_refuses_it` show it.
   4. The client's members: a `Portfolio` read whole, or `coverage.Unread`. Unread, or of any other
      shape, gives couldn't check. A member not in the list is refused `NOT_A_MEMBER`.
-  5. `record.add`: a conflict (`ConflictError`) is refused `A_CONFLICT`. Any other error the
-     record raises, such as `NotAddedError` for a database that doesn't answer, gives couldn't check
-     naming the error's type and never its text. Only an `add` that returns gives stored.
+  5. `record.add`: a conflict (`ConflictError`) is refused `A_CONFLICT`, and the record's own
+     `SecretInEntryError` and `CantBeKeptError` are refused `A_SECRET` and `CANT_BE_KEPT`
+     (`test_what_the_record_refuses_is_refused_by_name`, on a record that raises each). Any other
+     error the record raises, such as `NotAddedError` for a database that doesn't answer, gives
+     couldn't check naming the error's type and never its text. Only an `add` that returns gives stored.
 - **Retries** (rule 21): the same fact sent again, at any time, is stored again and adds nothing,
   because the record takes it as a repeat.
 - **The conformance check** (`src/sds/intake/conformance.py`, build quality 4):
@@ -45,7 +50,7 @@ push I merged `origin/main` at `3cdfde5` (W-383's Bitwarden store, #27); nothing
 
 ## Tests and checks
 
-- `tests/intake/`: 77 tests in total. They're split across `test_rule_11.py`, `test_rule_23.py`,
+- `tests/intake/`: 85 tests in total. They're split across `test_rule_11.py`, `test_rule_23.py`,
   `test_rule_28.py`, and `test_rule_30.py`; `test_conformance.py`, which covers the door in memory
   and on PostgreSQL, and nine broken doors; and `test_something_happened.py`, which covers the three
   answers, repeats, conflicts, unread members, and an unreachable PostgreSQL record, each on both
@@ -53,7 +58,7 @@ push I merged `origin/main` at `3cdfde5` (W-383's Bitwarden store, #27); nothing
 - The rule tests were committed before the code: `4b90c98` holds the tests only, and `a8131fd` adds
   the door.
 - Collected tests: 3136 before and 3213 after on `2cf45a4`. After merging `3cdfde5`, it's 3205
-  before (main's own count) and 3282 after. Every new test is in `tests/intake/`.
+  before (main's own count) and 3290 after. Every new test is in `tests/intake/`.
 - `make check`, locally, on the merged tree: `all checks: passed` (3282 collected, 3281 passed,
   and rule 2's one listed test recorded as failed). The `words` and `secrets` checks both passed.
   Locally I used a throwaway PostgreSQL 16 server under `/tmp`, with the database
@@ -82,7 +87,9 @@ file was restored from a copy.
 | A repeat answered refused (a conflict when the member has any entry) | 10 failed |
 | An unread member list answered stored | 9 failed |
 | A secret's shape repeated in the answer | 10 failed |
-| A blank fact name reaching the record (blank check removed) | 9 failed |
+| A blank fact name reaching the record (blank check removed) | 8 failed |
+
+The counts are from the final code, after the key-length check was added.
 
 ## Files changed
 
@@ -111,8 +118,11 @@ Nothing outside `src/sds/intake/` and `tests/intake/` changed, except this repor
     kinds.
   - The door takes `members` and `reported` typed as `object`, as `coverage.Known` does, because
     they arrive from outside and the door checks them.
-- **No length limit.** Version 1 capped texts at 512 characters. The model has no such setting, and
-  a number would be a fact with no home, so I left it out.
+- **A length limit on the key's texts only.** PostgreSQL refuses a key past its index's limit
+  (about 2,700 bytes): a 3,000-character random fact name got couldn't check on every retry. So the
+  door caps each of the key's texts (client, member, fact name) at 512 UTF-8 bytes, version 1's
+  limit for a reference. That's a small choice of mine, named `KEY_TEXT_BYTES`. What happened, and
+  the actor's name, have no limit, because the database keeps a long one.
 - **No logging.** The door adds no log lines, so Code Brain 3 doesn't apply.
 
 ## Version 1's detail rules
@@ -120,12 +130,17 @@ Nothing outside `src/sds/intake/` and `tests/intake/` changed, except this repor
 - **52** (ADR-0021: a fact that happened is kept append-only, with no lifecycle; a decision lives
   elsewhere). **Kept.** The door stores the fact and decides nothing. The fact has no state to
   change, and a correction is a new entry (`test_rule_28_*`). The rule's split of the signal
-  ledgers, and its alert homes, belong to other pieces.
+  ledgers, and its alert homes (amendments 1 to 4: alert-hub, outcome alarms, and the server's own
+  errors), belong to other pieces. I read `0021:9-244` and `0026:43-210` at orchestrator
+  `origin/main`.
 - **58** (ADR-0026 and OA-117: a fact that recurs takes a new key each run, so that a re-runnable
   reporter doesn't stop on a conflict; a later fact never rewrites an earlier one; an outside
   reporter writes through one path only). **Kept** in part:
   - The key is the member, the kind, and the fact's name. A fact that recurs takes a new name
-    (`test_the_next_nights_fact_is_a_new_entry`).
+    (`test_the_next_nights_fact_is_a_new_entry`). ADR-0021 amendment 1 gives the reason: a reporter
+    without a key for each run stops on a conflict.
+  - ADR-0026 amendment 2: a fact is never invalidated, and there's no supersession. Kept as rule
+    28: a correction is a new entry, and the first stays.
   - A different fact under a stored name is refused as a conflict and changes nothing
     (`test_rule_28_a_different_fact_under_a_stored_name_changes_nothing`).
   - The door has one path into the record, `add` (`test_rule_28_the_door_calls_nothing_on_the_record_but_add`).
@@ -152,7 +167,8 @@ and its refusal of a secret's shape are kept, as rules 30, 21, 28, and 23.
   does, and the record answers `NotAddedError`, which reads as "try again". The door refuses these
   by name first, from the record's own row (`MEMBER_ROWS.row_of`). The home for this check is the
   record, which I wasn't to change. A later record piece could refuse them as `CantBeKeptError`, and
-  the door's check would then go.
+  the door's check would then go. The same holds for the 512-byte cap on the key's texts: the
+  record's index sets the real limit, and the record is where that limit belongs.
 - **Rule 4's test** (`tests/orchestrator/test_rule_4.py`) is unchanged. The door stores a fact and
   starts no work, so it doesn't touch the one front door for work.
 - **Standards the handoff doesn't cover:** none found.
@@ -192,7 +208,7 @@ and its refusal of a secret's shape are kept, as rules 30, 21, 28, and 23.
   1. The secret shapes, the screen, the time check, `Unread`, `Portfolio`, and the key all come
      from their one home.
   2. The door has three answers, and couldn't check is never stored.
-  3. Each file has one job and is under 175 lines.
+  3. Each file has one job and is under 190 lines.
   4. The `SomethingHappened` contract has its conformance check.
   5. The tests run in `make check`, on PostgreSQL too.
   6. Nothing dead stays.
