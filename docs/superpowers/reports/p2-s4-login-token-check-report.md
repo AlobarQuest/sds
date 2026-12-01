@@ -76,14 +76,14 @@ Choices the handoff left to me:
   with 3419 collected and 3418 passed. The one listed failure is rule 2's, recorded on `main` for step 4.
 - **Collected tests:** 3290 before (`cd29130`, matching main's CI log) and 3419 after (129 new, in the six rule-test
   files and `test_login_tokens.py`).
-- **Mutations.** Each ran against `tests/identity_and_secrets`, and each made tests fail:
+- **Mutations.** Each ran against `tests/identity_and_secrets` on `a38f43e` (354 tests), and each made tests fail:
 
   | Mutation | Failing tests |
   |---|---|
   | The audience isn't checked (`verify_aud: False`) | 4, including `test_rule_31_a_token_for_another_change_manager_is_refused` |
   | The subject isn't compared (`subject=` removed) | 7, including `test_rule_31_a_token_naming_another_login_is_refused` and all of `test_rule_7_a_login_other_than_the_clients_one_is_refused` |
   | An HMAC algorithm is allowed (`"HS256": ("oct", None)` added to `ALGORITHMS`) | 2: `test_rule_31_an_hmac_token_keyed_with_the_published_key_is_refused` and `test_rule_31_an_algorithm_off_the_allowlist_is_refused_without_a_fetch[HS256]` |
-  | A keys fetch error gives refused | 30 (counted on `b384013`), including all of `test_rule_30_keys_that_cant_be_fetched_give_couldnt_check` and `test_rule_11_couldnt_check_names_no_one` |
+  | A keys fetch error gives refused | 30, including all of `test_rule_30_keys_that_cant_be_fetched_give_couldnt_check` and `test_rule_11_couldnt_check_names_no_one` |
 
 - **`code-standards risk`:** `high-risk` (auth and secrets).
 - **`/code-review` (high), on `f6eb579`:** six findings.
@@ -132,13 +132,15 @@ The handoff's 11m55s at `cd29130` is a figure I couldn't find in that run's log.
 | Run | Commit | `make check` step | Whole run |
 |---|---|---|---|
 | main, 46718761605 | `cd29130` (before) | 8m42s | 9m14s |
-| this PR, 46728364829 | `5b262b6` | not read | 12m25s |
-| this PR, 46729314897 | `b384013` | not read | 9m23s |
+| PR #28, 46716564682 | `5f38e80` (#28's last run) | 10m32s | 11m08s |
+| this PR, 46728364829 | `a1a4230` | 11m52s | 12m25s |
+| this PR, 46729314897 | `b384013` | 8m51s | 9m23s |
 | this PR, 46731433428 | `a38f43e` (after) | 12m17s | about 12m50s |
 
 The new tests take about 0.4 seconds locally (`pytest tests/identity_and_secrets`: 354 tests in 0.40s, including the
-session's key pairs). The branch's own runs went from 9m23s to 12m25s with nearly the same tests, so runner variance
-explains the difference between before and after, not this change. Every run is under HQ's 15-minute revisit line.
+session's key pairs). This branch's `make check` step took 11m52s on `a1a4230` and 8m51s on `b384013`, two commits
+that differ by a few tests. Runner variance of about three minutes explains the spread between before and after; this
+change doesn't. Every run is under HQ's 15-minute revisit line.
 The report commit starts one more run, with no code change; I waited for it to go green before exiting.
 
 ## Files changed
