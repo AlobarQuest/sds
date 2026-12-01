@@ -159,8 +159,8 @@ in a message. The failure counts include the recorded failure.
 
 ### Final check
 
-On `64789ec` merged with `origin/main` (`8a50e20`; main hadn't moved), with the report committed and
-`SDS_TEST_DATABASE` naming `sds_test_hq_w_373`, `make check` exited 0:
+On `169aa0d` (the code is final at `23e409e`; later commits change only this report), with
+`origin/main` still at `8a50e20` and `SDS_TEST_DATABASE` naming `sds_test_hq_w_373`, `make check` exited 0:
 
 ```text
 lint: passed (173 Python files)
@@ -171,13 +171,13 @@ recorded failures: 1 failed
   tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert: fixed by step 4, at The orchestrator
 areas: passed (174 files of code)
 words: passed (182 files)
-secrets: passed (205 files, and 282 versions of files and 24 commits)
+secrets: passed (205 files, and 286 versions of files and 27 commits)
 all checks: passed
 ```
 
-An earlier run on the same commit failed `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`,
+An earlier run, on `64789ec`, failed `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`,
 because I created this report, untracked, while the run was going: the copy was made before the file
-existed. With the report committed and nothing written during the run, the check passed. A run on
+existed. With the report committed and nothing written during the run, it passed on `a0f3953`. A run on
 `147be03`, before I screened mapping keys, also passed, with the same counts.
 
 ### CI
@@ -190,8 +190,9 @@ The tests check's time is from the `tests:` line's timestamp minus the `types:` 
 | main, `8a50e20` (run 46603888717) | 9 min 52 s | 2,455 | 2,454 | passed |
 | `147be03` (run 46607654867) | 6 min 23 s | 2,511 | 2,510 | passed |
 | `64789ec` (run 46607941833) | 6 min 0 s | 2,511 | 2,510 | passed |
+| `169aa0d` (run 46611683812) | 6 min 13 s | 2,511 | 2,510 | passed |
 
-The branch adds 56 tests. Both branch runs finished well inside 10 minutes. Main's run on `8a50e20`
+The branch adds 56 tests. All three branch runs finished well inside 10 minutes. Main's run on `8a50e20`
 took longer with fewer tests, so the difference is the runner's speed, not this change. Main's tests
 check at 9 minutes 52 seconds is close to the 10-minute stop point on its own.
 
