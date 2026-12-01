@@ -144,3 +144,27 @@ def test_rule_30_a_whole_fact_about_a_listed_member_reaches_the_record(spy, port
     assert answer.taken is Taken.STORED
     assert spy.calls == ["add"]
     assert spy.kept[0].by == MODULE
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fact": "é" * 257},
+        {"member": MemberName(client="c" * 513, name="member-1")},
+        {"member": MemberName(client="client", name="m" * 513)},
+    ],
+    ids=["its name", "its client's name", "its member's name"],
+)
+def test_rule_30_a_key_text_too_long_for_the_records_index_is_refused_by_name(
+    spy, portfolio, reported, changes
+):
+    answer = something_happened(spy, portfolio, reported(**changes))
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.CANT_BE_KEPT
+    assert "512 bytes" in answer.reason
+    assert spy.calls == []
+
+
+def test_rule_30_a_key_text_at_the_limit_is_stored(spy, portfolio, reported):
+    answer = something_happened(spy, portfolio, reported(fact="é" * 256))
+    assert answer.taken is Taken.STORED

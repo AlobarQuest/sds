@@ -1,5 +1,6 @@
 """The "something happened" door's three answers, on the record in memory and on PostgreSQL."""
 
+import secrets
 from dataclasses import replace
 from datetime import datetime, timedelta, tzinfo
 
@@ -8,8 +9,9 @@ import pytest
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.intake.something_happened import something_happened
 from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.entries import ConflictError
 from sds.record.engine import open_engine
-from sds.record.errors import NotAddedError
+from sds.record.errors import CantBeKeptError, NotAddedError, SecretInEntryError
 from sds.record.member_entries import Reported
 from sds.record.postgres_record import PostgresMemberRecord
 from sds.record.samples import WARDEN
@@ -110,3 +112,43 @@ def test_a_fact_that_cant_be_read_whole_gives_couldnt_check(spy, portfolio, repo
     assert answer.taken is Taken.COULDNT_CHECK
     assert answer.reason == "the fact couldn't be read whole: RuntimeError"
     assert spy.calls == []
+
+
+def test_a_long_random_fact_name_is_refused_before_the_database_refuses_it(
+    postgres, portfolio, reported
+):
+    """PostgreSQL refuses a key past its index's limit, so past the door each retry fails."""
+    name = secrets.token_hex(1500)
+    with pytest.raises(NotAddedError):
+        postgres.add(_as_entry(reported(fact=name)))
+    answer = something_happened(postgres, portfolio, reported(fact=name))
+    assert answer.refusal is Refusal.CANT_BE_KEPT
+
+
+class _Refuses:
+    """A record that refuses every entry with one of the record's own refusals."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def entries(self, member):
+        return ()
+
+    def add(self, entry):
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "refusal"),
+    [
+        (SecretInEntryError("Reported holds a secret's shape: GitHub token"), Refusal.A_SECRET),
+        (CantBeKeptError("it can't be kept"), Refusal.CANT_BE_KEPT),
+        (ConflictError("another is there"), Refusal.A_CONFLICT),
+    ],
+    ids=["a secret", "can't be kept", "a conflict"],
+)
+def test_what_the_record_refuses_is_refused_by_name(portfolio, reported, error, refusal):
+    answer = something_happened(_Refuses(error), portfolio, reported())
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is refusal
+    assert answer.reason == refusal.value
