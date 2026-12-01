@@ -31,20 +31,21 @@ Branch `hq/p2-s4-rule-tests-listed`, with `main` merged at `c368479` (the record
 
 ### The choice that decides listing (please confirm)
 
-No source says what Decide gives back for work that nothing covers. The three ways it could, with the current
-contract, behave differently:
+No source says what Decide gives back for work that nothing covers. I ran the test with each of the three ways it
+could, with the current contract:
 
-| Decide gives back | What the orchestrator does today | The test's verdict |
+| Decide gives back | What the orchestrator does today (observed) | The test, as written |
 |---|---|---|
-| `FAILED` | Refuses the step ("the model doesn't say what follows"); `alert` is true; the work stays at Decide | Passes today, so it wouldn't be listed |
-| `NOTHING_NEEDED` | Moves the work to Make | Fails on "holds" |
-| `CALL` to the client, with no reply (chosen) | Waits ("approval has no reply yet"); `alert` is false | Fails on "raises an alert" |
+| `FAILED` | Refuses the step: "the model doesn't say what follows: Decide failed". `alert` is true, and the work stays at Decide | Fails on `step.kind is StepKind.WAITING` |
+| `NOTHING_NEEDED` | Moves the work to Make. Make runs, and the conveyor then refuses: "Make was done and Decide decided nothing" | Fails on `step.kind is StepKind.WAITING`; Make has run |
+| `CALL` to the client, with no reply (chosen) | Waits: "approval has no reply yet". `alert` is false, and the work stays at Decide | Fails on `step.alert is True` |
 
 I chose the call to the client. The orchestrator-contract report says a failure at Decide is a refusal ("a client
 who refuses is among these"), and rule 2 says "waits", not "is refused". Moving on with nothing decided breaks
 rule 1. Asking the client is what rule 1 needs when nothing covers the act. Under that reading, today's
-orchestrator waits silently, which is what rule 2 forbids. If HQ reads it otherwise, the test changes to return
-`FAILED`, and it comes off the list under item 4.
+orchestrator waits silently, which is what rule 2 forbids. If HQ reads a refusal as rule 2's wait, the test would
+return `FAILED` and assert a refused step in place of a waiting one. It would then pass today and come off the list
+under item 4.
 
 ## Tests and checks run
 
@@ -70,7 +71,10 @@ orchestrator waits silently, which is what rule 2 forbids. If HQ reads it otherw
   `recorded failures: 0 failed`, `all checks: failed: tests`, and `make: *** [check] Error 1`.
 - **The test made to pass, still listed**, in a second scratch copy:
   `... passed; take it off src/sds/checks/recorded_failures.toml`, `all checks: failed: tests`, and
-  `make: *** [check] Error 1`.
+  `make: *** [check] Error 1`. Then, in the same copy with the entry taken off: `tests: passed (1955 tests
+  collected, 1955 passed ...)`, `recorded failures: 0 failed`, and `all checks: passed`.
+- The two scratch copies, `/tmp/w368-off.1Iz6` and `/tmp/w368-passes.la7Q`, are still there: the command that
+  removes them was denied.
 - **Collected tests**: 2,022 before and 2,023 after on the pre-merge base `e689c13`. After merging `c368479`:
   2,370 without the new test, and 2,371 with it.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` didn't run.
@@ -148,22 +152,27 @@ The `/code-review` findings, and what I did with each:
 - **30, 9, 10, 16, 27, 34, 24:** Don't apply. Nothing arrives from outside, rolls out, or is accepted, released,
   made, or rotated.
 - **11:** Doesn't apply. No entry is added beyond what the conveyor already adds, which names the instance.
-- **28:** The list is only added to, and the proofs now add to it rather than overwrite it.
+- **28:** Doesn't apply. Nothing touches the record.
 - **23:** No secret is used or written.
 - **35:** Untouched. The scripted stop stays clear.
 - **Build qualities:**
   - 1: the expected count has one home, the list, which `ALREADY` reads.
   - 2: the change doesn't touch the three answers.
+  - 3: each helper (`entry`, `write_list`, `recorded_tests`) does one job.
+  - 4: the test drives the orchestrator only through its stated contract and `what_covers`.
   - 5: the proofs ran before and after the fix.
-  - 6: nothing dead is left.
+  - 6: nothing dead is left in the proofs. In the test, `decide`'s covered branch never runs: it's there so the
+    stage reads as Decide would, and the test's precondition pins the not-covered answer.
+  - 8: the list's behavior is checked by `make check` itself.
   - 7: the README still says what the code does.
 
 ## Standards followed
 
 - **Code Brain 4:** No exception is caught.
 - **Code Brain 5, 3, 6:** No logging and no secrets. The one `print` in the proofs is unchanged test code.
-- **Code Brain 68:** `decide` asks one question, what covers the act, and gives a separate answer for covered and
-  for anything else.
+- **Code Brain 68:** Partly. `decide` asks one question, what covers the act, but it sends couldn't check to the
+  same branch as not covered. A real Decide stage has to refuse couldn't check on its own; the test pins not
+  covered as its precondition, so the shortcut isn't exercised.
 - **Infra Brain 211:** The branch targets `main`.
 - **Infra Brain 2, 591, 592, 593:** No secret, `.env` file, or token is in any file or commit.
 - **Not applicable**, as the handoff says: Code Brain 8, 9, 11, and 238, and Infra Brain 1, 3 to 6, 212, and 1032.
