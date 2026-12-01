@@ -30,7 +30,9 @@ class Fingerprint:
 
 
 def fingerprint_of(text: str) -> Fingerprint:
-    return Fingerprint(hashlib.sha256(text.encode()).hexdigest())
+    # surrogatepass: text that isn't valid Unicode still has one fingerprint, and raises nothing
+    # that would repeat it.
+    return Fingerprint(hashlib.sha256(text.encode(errors="surrogatepass")).hexdigest())
 
 
 class SecretValue:
@@ -73,6 +75,8 @@ def scrub(text: str, held: Iterable[SecretValue]) -> str:
     values = list(held)
     if not all(isinstance(value, SecretValue) for value in values):
         raise TypeError("scrub takes secrets' values")
-    for value in sorted(values, key=lambda value: len(value.reveal()), reverse=True):
-        text = text.replace(value.reveal(), SCRUBBED)
-    return text
+    if not values:
+        return text
+    # One pass, longest first, so a value is never looked for inside a mark already put in.
+    texts = sorted({value.reveal() for value in values}, key=len, reverse=True)
+    return re.sub("|".join(map(re.escape, texts)), SCRUBBED, text)

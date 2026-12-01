@@ -54,3 +54,16 @@ def test_scrub_marks_where_a_value_was(held):
 def test_scrub_takes_only_secrets_values(held):
     with pytest.raises(TypeError, match="secrets' values"):
         scrub("text", [held.reveal()])
+
+
+def test_scrub_never_looks_inside_its_own_mark():
+    held = [SecretValue("made-up-and-long"), SecretValue("scrub")]
+    assert scrub("x made-up-and-long y", held) == f"x {SCRUBBED} y"
+
+
+def test_scrub_takes_a_value_given_twice(held):
+    assert scrub(held.reveal(), [held, SecretValue(held.reveal())]) == SCRUBBED
+
+
+def test_text_that_isnt_valid_unicode_has_a_fingerprint():
+    assert SecretValue("made-up\ud800value").fingerprint

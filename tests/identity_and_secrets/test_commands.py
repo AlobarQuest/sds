@@ -13,7 +13,7 @@ def test_the_environment_holds_only_what_is_given(held):
     assert command(["tool"], {"TOKEN": held}).environment().keys() == {"TOKEN"}
 
 
-@pytest.mark.parametrize("name", ["token", "1TOKEN", "TO KEN", "", "TOKEN=x"])
+@pytest.mark.parametrize("name", ["1TOKEN", "TO KEN", "", "TOKEN=x"])
 def test_a_variables_name_is_checked(held, name):
     with pytest.raises(ValueError, match="variable's name"):
         command(["tool"], {name: held})
@@ -33,3 +33,13 @@ def test_an_argument_is_text():
 def test_a_command_names_its_program():
     with pytest.raises(ValueError, match="program"):
         command([], {})
+
+
+def test_a_lowercase_variable_passes():
+    assert command(["tool"], {"https_proxy": "proxy"}).environment() == {"https_proxy": "proxy"}
+
+
+@pytest.mark.parametrize("arguments", ["tool --verbose", b"tool"])
+def test_arguments_are_a_list_not_one_text(arguments):
+    with pytest.raises(ValueError, match="list of text"):
+        command(arguments, {})

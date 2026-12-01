@@ -76,3 +76,25 @@ def test_an_answer_isnt_read_as_true_or_false(store, client):
         bool(answer)
     with pytest.raises(TypeError):
         bool(answer.answer)
+
+
+class FailingStore:
+    def __init__(self, client, message):
+        self.client = client
+        self.message = message
+
+    def look_up(self, name):
+        raise ConnectionError(self.message)
+
+
+def test_a_store_that_raises_couldnt_check_and_never_repeats_its_message(client, held):
+    answer = read(FailingStore(client, held.reveal()), client, "database_password")
+    assert answer.answer is Read.COULDNT_CHECK
+    assert held.reveal() not in answer.reason
+    assert "ConnectionError" in answer.reason
+
+
+@pytest.mark.parametrize(("name", "reason"), [(None, ""), ("a", None)])
+def test_an_answers_name_and_reason_are_text(name, reason):
+    with pytest.raises(ValueError, match="are text"):
+        StoreAnswer(name, Read.NOT_THERE, reason=reason)

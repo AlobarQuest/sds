@@ -11,7 +11,7 @@ from typing import Final
 
 from sds.identity_and_secrets.values import SecretValue
 
-VARIABLE: Final = re.compile(r"[A-Z_][A-Z0-9_]*")
+VARIABLE: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 @dataclass(frozen=True)
@@ -30,9 +30,11 @@ class Command:
 
 def command(arguments: Sequence[object], environment: Mapping[str, str | SecretValue]) -> Command:
     """Refuses a secret's value in the arguments, or the text of one the environment holds."""
+    if isinstance(arguments, str | bytes):
+        raise ValueError("a command's arguments are a list of text, not one text")
     for name, value in environment.items():
         if not isinstance(name, str) or VARIABLE.fullmatch(name) is None:
-            raise ValueError("an environment variable's name is capitals, digits, and underscores")
+            raise ValueError("an environment variable's name is letters, digits, and underscores")
         if not isinstance(value, str | SecretValue):
             raise ValueError(f"{name} is given text or a secret's value")
     held = [value.reveal() for value in environment.values() if isinstance(value, SecretValue)]

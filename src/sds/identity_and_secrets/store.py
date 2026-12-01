@@ -34,6 +34,8 @@ class StoreAnswer:
     reason: str = ""
 
     def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not isinstance(self.reason, str):
+            raise ValueError("an answer's name and reason are text")
         if not isinstance(self.answer, Read):
             raise ValueError(f"not an answer: {type(self.answer).__name__}")
         if (self.answer is Read.THE_VALUE) is not isinstance(self.value, SecretValue):
@@ -49,7 +51,10 @@ class SecretStore(Protocol):
     client: Client
 
     def look_up(self, name: str) -> object:
-        """The store's answer for `name`. Whatever isn't a `StoreAnswer` for it couldn't check."""
+        """The store's answer for `name`. Its reason never holds a secret's value.
+
+        Whatever isn't a `StoreAnswer` for `name`, or raises, couldn't check.
+        """
         ...
 
 
@@ -63,7 +68,13 @@ def read(store: SecretStore, client: Client, name: str) -> StoreAnswer:
         raise ValueError("not a secret's name: lowercase letters and underscores only")
     if not isinstance(client, Client) or client != store.client:
         raise PermissionError(f"{name} is another client's secret; this store serves one client")
-    reply = store.look_up(name)
+    try:
+        reply = store.look_up(name)
+    except Exception as error:
+        # Not swallowed: a store that fails gives couldn't check, the third answer, naming only
+        # the error's type, since an adapter's message can hold a value. Nothing here logs.
+        reason = f"the store raised {type(error).__name__}"
+        return StoreAnswer(name, Read.COULDNT_CHECK, reason=reason)
     if not isinstance(reply, StoreAnswer):
         return StoreAnswer(name, Read.COULDNT_CHECK, reason="the store's reply wasn't an answer")
     if reply.name != name:

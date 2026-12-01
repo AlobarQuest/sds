@@ -57,3 +57,10 @@ def test_a_credential_is_matched_in_full(held, instance_actor):
     callers = MachineCallers([MachineCredential(held.fingerprint, instance_actor)])
     with pytest.raises(NotAMachineCaller):
         callers.actor_for(held.reveal()[:-1])
+
+
+def test_a_credential_that_isnt_valid_unicode_is_refused_like_any_other(held, instance_actor):
+    callers = MachineCallers([MachineCredential(held.fingerprint, instance_actor)])
+    with pytest.raises(NotAMachineCaller) as refused:
+        callers.actor_for("made-up\ud800value")
+    assert "made-up" not in str(refused.value)
