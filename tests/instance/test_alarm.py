@@ -97,7 +97,7 @@ def test_a_stopped_step_the_record_doesnt_hold_is_couldnt_check(alarm, record, h
     record.arrived("work-a")
     [answer] = alarm.run(start, ["work-a"], {"work-a": Step(StepKind.STOPPED, "stopped")})
     assert answer.answer is Answer.COULDNT_CHECK
-    assert answer.reason == "the record or its limit couldn't be read: LookupError"
+    assert answer.reason == "the work couldn't be checked: StepNotInRecordError"
     assert hub.sent == []
 
 
@@ -106,6 +106,13 @@ def test_a_stopped_alert_gives_the_records_reason(alarm, record, hub, start):
     alarm.run(start, ["work-a"], {"work-a": Step(StepKind.STOPPED, "an older reason")})
     [sent] = hub.sent
     assert sent["message"] == "work-a stopped at Make: the record's reason"
+
+
+def test_a_step_that_isnt_a_step_refuses_the_pass(alarm, record, hub, late):
+    record.arrived("work-a")
+    with pytest.raises(ValueError, match="not a step"):
+        alarm.run(late, ["work-a"], {"work-a": "stopped"})
+    assert hub.sent == []
 
 
 def test_one_work_id_given_as_text_refuses_the_pass(alarm, record, hub, late):

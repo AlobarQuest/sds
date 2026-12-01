@@ -113,7 +113,7 @@ def test_rule_21_a_record_that_raises_gives_couldnt_check_and_sends_nothing(
     record.raises = ConnectionError("the record's server went away")
     [answer] = alarm.run(late, ["work-a"], {"work-a": Step(StepKind.STOPPED, "stopped")})
     assert answer.answer is Answer.COULDNT_CHECK
-    assert answer.reason == "the record or its limit couldn't be read: ConnectionError"
+    assert answer.reason == "the work couldn't be checked: ConnectionError"
     assert hub.sent == []
 
 

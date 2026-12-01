@@ -73,6 +73,10 @@ class WorkAnswer:
             raise ValueError("couldn't check and couldn't send give a reason, and only they do")
 
 
+class StepNotInRecordError(Exception):
+    """The caller's step says the work stopped, and the record doesn't hold it as stopped."""
+
+
 class AlertSetup(Protocol):
     """How alerts are set up, which the model hasn't settled, so the caller decides.
 
@@ -128,7 +132,7 @@ class Alarm:
         except Exception as error:
             # Not swallowed: the work gives couldn't check, named by the error's type. The
             # message is left out, because it can hold a secret.
-            reason = f"the record or its limit couldn't be read: {type(error).__name__}"
+            reason = f"the work couldn't be checked: {type(error).__name__}"
             return [WorkAnswer(work, Answer.COULDNT_CHECK, reason=reason)]
         if not raised:
             return [WorkAnswer(work, Answer.NOTHING_TO_RAISE)]
@@ -156,7 +160,7 @@ class Alarm:
             raise LookupError("the work hasn't entered the flow")
         if condition is Condition.STOPPED:
             if place.stopped is None:
-                raise LookupError("the step says stopped, and the record doesn't")
+                raise StepNotInRecordError("the step says stopped, and the record doesn't")
             stage = place.stopped.stage.value
             title = f"Work stopped at {stage}: {work}"
             message = f"{work} stopped at {stage}: {place.stopped.reason}"
