@@ -11,6 +11,7 @@ from typing import Protocol
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
+from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
 
@@ -85,7 +86,7 @@ def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
     return (
         *_line_problems(returned),
         *_names_problems(given, returned),
-        *_facts_problems(returned),
+        *_facts_problems(given, returned),
         *_call_problems(given, returned),
     )
 
@@ -108,13 +109,13 @@ def _names_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     return ()
 
 
-def _facts_problems(returned: Returned) -> tuple[str, ...]:
+def _facts_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     facts = returned.facts
     if type(facts) is not tuple or not all(_is_a_fact(fact) for fact in facts):
         return ("its facts aren't names with values",)
     if facts and returned.outcome not in ENDS_A_STAGE:
         return ("it added facts with a call, and a call has no line to hold them",)
-    return ()
+    return kind_fact_problems(given.stage, returned.outcome, facts)
 
 
 def _is_a_fact(value: object) -> bool:

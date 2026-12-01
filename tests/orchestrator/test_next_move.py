@@ -7,6 +7,7 @@ import pytest
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
+from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
@@ -25,6 +26,8 @@ def place(flow, stage, round=1, decided=Outcome.DONE, made=None, accepted=True):
         decided=decided,
         made=made,
         accepted=accepted,
+        door=Door.SOMEONE_ASKED,
+        approved_by=Approval.THE_CLIENT,
     )
 
 

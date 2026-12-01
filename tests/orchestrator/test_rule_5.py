@@ -7,6 +7,7 @@ import pytest
 
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Accepted, Outcome
+from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
@@ -23,6 +24,8 @@ def place_at(flow, stage, **changes):
         decided=Outcome.DONE,
         made=Outcome.DONE,
         accepted=True,
+        door=Door.SOMEONE_ASKED,
+        approved_by=Approval.THE_CLIENT,
     )
     return replace(place, **changes)
 

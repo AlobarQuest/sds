@@ -13,6 +13,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
 from sds.orchestrator.entries import (
+    AcceptedByCheck,
     Called,
     Entry,
     Moved,
@@ -131,6 +132,12 @@ class Orchestrator:
         self._account_for(then, place, now)
         if isinstance(then, Stop):
             return self._stop(place, then.reason, now)
+        if then.accepted_by_check:
+            self.record.add(
+                AcceptedByCheck(
+                    work=place.work, stage=then.stage, round=then.round, by=self.instance, at=now
+                )
+            )
         return self._move(place.work, then.stage, then.round, now)
 
     def _account_for(self, then: MoveTo | Stop, place: Place, now: datetime) -> None:

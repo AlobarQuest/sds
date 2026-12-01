@@ -7,6 +7,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Accepted,
+    AcceptedByCheck,
     Called,
     Entry,
     Moved,
@@ -49,6 +50,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         *_calls(work),
         _line(work, Stage.VERIFY, Outcome.FAILED),
         Accepted(work=work, stage=Stage.RELEASE, round=2, by=CLIENT, at=NAMED),
+        AcceptedByCheck(work=work, stage=Stage.RELEASE, round=2, by=INSTANCE, at=NAMED),
         Stopped(work=work, stage=Stage.MAKE, round=3, by=INSTANCE, at=ODD, reason="the budget"),
     )
 

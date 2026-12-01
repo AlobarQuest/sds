@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, Stage, following
 
@@ -17,11 +18,15 @@ class UnstatedCaseError(Exception):
 
 @dataclass(frozen=True)
 class MoveTo:
-    """`accounts_for` are stages the work doesn't go to in this round. Each still gets a line."""
+    """`accounts_for` are stages the work doesn't go to in this round. Each still gets a line.
+
+    `accepted_by_check` is covered work going to Release: SDS's check at Verify is its acceptance.
+    """
 
     stage: Stage
     round: int
     accounts_for: tuple[Stage, ...] = ()
+    accepted_by_check: bool = False
 
 
 @dataclass(frozen=True)
@@ -62,9 +67,34 @@ def _forward(place: Place, outcome: Outcome) -> Next:
         return MoveTo(following(stage), place.round)
     if outcome is Outcome.NOTHING_NEEDED and place.made is Outcome.DONE:
         raise UnstatedCaseError("Make made a candidate and Verify checked nothing")
+    if _is_covered(place):
+        return MoveTo(Stage.RELEASE, place.round, accepted_by_check=True)
     if not place.accepted:
-        return Wait("Release waits for acceptance")
+        return Wait("Release waits for the client's acceptance")
     return MoveTo(Stage.RELEASE, place.round)
+
+
+def _is_covered(place: Place) -> bool:
+    """Covered work is accepted by SDS's check; work someone asked for, by the client (rule 10)."""
+    door, approval = place.door, place.approved_by
+    if door is None:
+        raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
+    if place.decided is Outcome.NOTHING_NEEDED:
+        raise UnstatedCaseError(
+            "the model doesn't say what accepts work that Decide needed nothing for"
+        )
+    if approval is None:
+        raise UnstatedCaseError(f"Decide's {APPROVED_BY.name} couldn't be read")
+    if door is Door.SOMEONE_ASKED and approval is Approval.THE_CLIENT:
+        return False
+    covering = (Approval.A_DIRECTIVE, Approval.A_HOUSE_RULE)
+    if door is Door.SOMETHING_HAPPENED and approval in covering:
+        return True
+    if door is Door.SOMEONE_ASKED:
+        raise UnstatedCaseError(f"someone asked for the work, and {approval.value} approved it")
+    raise UnstatedCaseError(
+        f"the work came in because something happened, and {approval.value} approved it"
+    )
 
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -7,6 +8,7 @@ from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
 from sds.orchestrator.entries import Accepted, Moved, Outcome, StageLine, is_repeat
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
@@ -14,6 +16,12 @@ from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
+# Work someone asked for, that the client approved, unless a test says otherwise. Each default is
+# said only with an outcome that ends the stage well and that its fact allows.
+DEFAULT_FACTS = {
+    DOOR.stage: (DOOR, DOOR.said(Door.SOMEONE_ASKED)),
+    APPROVED_BY.stage: (APPROVED_BY, APPROVED_BY.said(Approval.THE_CLIENT)),
+}
 GOING_ON = {StepKind.MOVED, StepKind.RAN, StepKind.REPLIED}
 
 
@@ -30,16 +38,28 @@ class InMemoryRecord:
 
 
 class ScriptedStage:
-    """Gives back what `script` says, or done."""
+    """Gives back what `script` says, or done.
+
+    Intake and Decide with no facts say the default facts, until `default_facts` is False.
+    """
 
     def __init__(self, stage):
         self.stage = stage
         self.given = []
         self.script = lambda given: Returned(Outcome.DONE, f"{stage.value} was done")
+        self.default_facts = True
 
     def run(self, given):
         self.given.append(given)
-        return self.script(given)
+        returned = self.script(given)
+        if type(returned) is not Returned or not self.default_facts:
+            return returned
+        if self.stage not in DEFAULT_FACTS or returned.facts:
+            return returned
+        fact, said = DEFAULT_FACTS[self.stage]
+        if returned.outcome in fact.only_when - {Outcome.FAILED}:
+            return replace(returned, facts=(said,))
+        return returned
 
     def always(self, outcome):
         self.script = lambda given: Returned(outcome, f"{self.stage.value}: {outcome.value}")
