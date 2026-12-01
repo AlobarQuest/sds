@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.word_exceptions import EXCEPTIONS
 from sds.checks.word_list import LIST, read_list
 
@@ -127,6 +128,7 @@ def test_the_clean_tree_is_passed(copy):
     checked = Checked(copy)
     checked.assert_answers(0, "passed")
     assert re.match(r"passed \([1-9]\d* tests collected", checked.line("tests"))
+    assert checked.line("recorded failures") == "0 failed"
 
 
 def test_lint_is_failed(copy):
@@ -372,3 +374,173 @@ def test_a_copy_leaves_out_only_the_proofs(archive):
     listed = must("git", "ls-files", "--cached", "--others", "--exclude-standard", cwd=ROOT)
     on_disk = {path for path in listed.splitlines() if (ROOT / path).exists()}
     assert on_disk - in_copy == {LEFT_OUT.as_posix()}
+
+
+# A rule's test that can't pass yet (D-92). The proofs put it in another area of the copy.
+RULE_FILE = "tests/verify/test_rule_5.py"
+RULE_TEST = f"{RULE_FILE}::test_rule_5_bad"
+FINDING = 'finding = "ORCH-070"'
+FAILS = "def test_rule_5_bad():\n    assert 1 == 2\n"
+PASSES = "def test_rule_5_bad():\n    pass\n"
+XFAIL = "import pytest\n\n\n@pytest.mark.xfail\n"
+BROKEN_FIXTURE = "import pytest\n\n\n@pytest.fixture\ndef broken():\n    yield\n    1 / 0\n\n\n"
+
+
+def write_rule_test(copy, text):
+    path = copy / RULE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def write_list(copy, test=RULE_TEST, fix=FINDING):
+    (copy / RECORDED).write_text(f'[[failure]]\ntest = "{test}"\n{fix}\n')
+
+
+def counts(checked):
+    match = re.match(r"passed \((\d+) tests collected, (\d+) passed", checked.line("tests"))
+    assert match, checked.line("tests")
+    return int(match[1]), int(match[2])
+
+
+@pytest.mark.parametrize(
+    ("fix", "named"),
+    [(FINDING, "finding ORCH-070"), ('step = 4\narea = "Verify"', "step 4, at Verify")],
+)
+def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(copy, fix, named):
+    write_rule_test(copy, FAILS)
+    write_list(copy, fix=fix)
+    checked = Checked(copy)
+    checked.assert_answers(0, "passed")
+    collected, passed = counts(checked)
+    assert passed == collected - 1
+    at = checked.lines.index("recorded failures: 1 failed")
+    assert checked.lines[at + 1] == f"  {RULE_TEST}: fixed by {named}"
+
+
+def test_an_unlisted_failing_rule_test_is_failed(copy):
+    write_rule_test(copy, FAILS)
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", tests="failed")
+    assert f"{RULE_TEST} failed" in checked.line("tests")
+    assert checked.line("recorded failures") == "0 failed"
+
+
+@pytest.mark.parametrize(
+    ("text", "answer", "reason"),
+    [
+        (PASSES, "failed", "passed; take it off src/sds/checks/recorded_failures.toml"),
+        ("def test_rule_5_other():\n    pass\n", COULDNT, "wasn't collected"),
+        ('raise RuntimeError("not collected")\n\n\n' + FAILS, COULDNT, "wasn't collected"),
+        (XFAIL.replace("xfail", "skip") + FAILS, COULDNT, "was skipped"),
+        (XFAIL + FAILS, "failed", "is marked as an expected failure"),
+        (XFAIL.replace("xfail", "xfail(strict=True)") + PASSES, "failed", "is marked as an"),
+        (
+            BROKEN_FIXTURE.replace("    yield\n", "") + FAILS.replace("bad()", "bad(broken)"),
+            COULDNT,
+            "had an error in setup",
+        ),
+        (BROKEN_FIXTURE + PASSES.replace("bad()", "bad(broken)"), COULDNT, "error in teardown"),
+        (BROKEN_FIXTURE + FAILS.replace("bad()", "bad(broken)"), COULDNT, "error in teardown"),
+    ],
+    ids=[
+        "passes",
+        "not collected",
+        "collection error",
+        "skipped",
+        "expected failure",
+        "strict expected failure that passes",
+        "setup error",
+        "teardown error",
+        "failure and teardown error",
+    ],
+)
+def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(copy, text, answer, reason):
+    write_rule_test(copy, text)
+    write_list(copy)
+    checked = Checked(copy)
+    checked.assert_answers(1 if answer == "failed" else 3, answer, tests=answer)
+    # A collection error's traceback runs onto the lines after the tests line.
+    output = "\n".join(checked.lines)
+    assert f"{RULE_TEST} " in output
+    assert reason in output
+    assert checked.line("recorded failures") == "0 failed"
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [(None, "can't be read"), ("[[failure]\n", "isn't a list of recorded failures")],
+)
+def test_a_missing_or_unreadable_list_is_couldnt_check_and_counts_nothing(copy, text, reason):
+    (copy / RECORDED).unlink()
+    if text is not None:
+        (copy / RECORDED).write_text(text)
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert reason in checked.line("tests")
+    assert not [line for line in checked.lines if line.startswith("recorded failures")]
+
+
+@pytest.mark.parametrize(
+    "test",
+    [RULE_FILE, "tests/verify/test_part.py::test_part_bad", "tests/verify/test_rule_5.py::test_*"],
+    ids=["a whole file", "not a rule's test", "a pattern"],
+)
+def test_an_entry_for_anything_but_one_rule_test_is_refused(copy, test):
+    write_rule_test(copy, FAILS)
+    (copy / "tests/verify/test_part.py").write_text("def test_part_bad():\n    assert 1 == 2\n")
+    write_list(copy, test)
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert f"{test} isn't one rule's test" in checked.line("tests")
+
+
+def test_a_filter_that_leaves_out_a_listed_test_is_couldnt_check(copy):
+    write_rule_test(copy, FAILS)
+    write_list(copy)
+    checked = Checked(copy, PYTEST_ADDOPTS=f"--deselect {RULE_TEST}")
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert f"{RULE_TEST} was collected and didn't run" in checked.line("tests")
+
+
+# Nothing but the list excuses a failure: not a marker, a hook, a setting, or a variable.
+
+
+def test_a_setting_cannot_turn_a_marked_test_into_a_recorded_failure(copy):
+    settings = copy / "pyproject.toml"
+    settings.write_text(
+        settings.read_text().replace('"--strict-markers"', '"--strict-markers", "--runxfail"')
+    )
+    write_rule_test(copy, XFAIL + FAILS)
+    write_list(copy)
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", tests="failed")
+    assert "is marked as an expected failure" in checked.line("tests")
+
+
+def test_a_variable_cannot_turn_a_marked_test_into_a_recorded_failure(copy):
+    write_rule_test(copy, XFAIL + FAILS)
+    write_list(copy)
+    checked = Checked(copy, PYTEST_ADDOPTS="--runxfail")
+    checked.assert_answers(1, "failed", tests="failed")
+    assert "is marked as an expected failure" in checked.line("tests")
+
+
+def test_a_hook_cannot_pass_a_failure_off_as_a_listed_one(copy):
+    write_rule_test(copy, FAILS.replace("_bad", "_other"))
+    hook = f'def pytest_runtest_logreport(report):\n    report.nodeid = "{RULE_TEST}"\n'
+    (copy / "tests/verify/conftest.py").write_text(hook)
+    write_list(copy)
+    checked = Checked(copy)
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert f"{RULE_TEST} is on" in checked.line("tests")
+    assert checked.line("recorded failures") == "0 failed"
+
+
+def test_a_list_anywhere_else_excuses_nothing(copy):
+    write_rule_test(copy, FAILS)
+    write_list(copy)
+    (copy / "tests/verify/recorded_failures.toml").write_text((copy / RECORDED).read_text())
+    (copy / RECORDED).write_text("")
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", tests="failed")
+    assert f"{RULE_TEST} failed" in checked.line("tests")

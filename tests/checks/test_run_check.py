@@ -64,3 +64,16 @@ def test_a_check_that_returns_something_else_is_couldnt_check(returned):
 
 def test_a_check_that_exits_does_not_end_the_run():
     assert run_check("a", lambda: sys.exit(0)).answer is Answer.COULDNT_CHECK
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        Found(1, "tests", notes=("a line",)),
+        Found(1, "tests", ("bad",), notes=("a line",)),
+        Found(1, "tests", unchecked=("unread",), notes=("a line",)),
+        Found(0, "tests", notes=("a line",)),
+    ],
+)
+def test_notes_are_kept_whatever_the_answer(found):
+    assert run_check("a", lambda: found).notes == ("a line",)

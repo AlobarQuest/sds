@@ -46,7 +46,8 @@ def main() -> int:
     results = []
     for name, check in CHECKS:
         results.append(_run(root, name, check))
-        print(results[-1], flush=True)
+        for line in (str(results[-1]), *results[-1].notes):
+            print(line, flush=True)
     combined = combine("all checks", results)
     print(combined, flush=True)
     return EXIT_CODES[combined.answer]
