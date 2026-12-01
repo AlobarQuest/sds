@@ -29,7 +29,13 @@ def test_rule_21_a_gateway_error_on_a_read_is_tried_again(reader, github, made, 
 
 
 def test_rule_21_the_retry_is_bounded(reader, github, made, waits):
-    github.on(f"{made.REPO}/pulls/7", Reply(503, b""), Reply(503, b""), Reply(503, b""), made.pull_request())
+    github.on(
+        f"{made.REPO}/pulls/7",
+        Reply(503, b""),
+        Reply(503, b""),
+        Reply(503, b""),
+        made.pull_request(),
+    )
     answer = reader.pull_request(7)
     assert answer.answer is Read.COULDNT_CHECK
     assert "503" in answer.reason

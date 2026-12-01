@@ -93,10 +93,7 @@ def test_rule_30_a_check_run_of_the_wrong_shape_is_couldnt_check(reader, github,
 
 @pytest.mark.parametrize(
     "change",
-    [
-        {"head_sha": made_commit}
-        for made_commit in ("A" * 40, "b" * 40, 7)
-    ]
+    [{"head_sha": made_commit} for made_commit in ("A" * 40, "b" * 40, 7)]
     + [{"status": "done"}, {"conclusion": "unknown"}, {"id": "9"}, {"id": False}, {"name": 3}],
 )
 def test_rule_30_a_workflow_run_of_the_wrong_shape_is_couldnt_check(reader, github, made, change):
@@ -104,13 +101,12 @@ def test_rule_30_a_workflow_run_of_the_wrong_shape_is_couldnt_check(reader, gith
     assert reader.workflow_runs(made.COMMIT, page_limit=2).answer is Read.COULDNT_CHECK
 
 
-@pytest.mark.parametrize(
-    "total", [-1, "1", True, None, 1.0]
-)
+@pytest.mark.parametrize("total", [-1, "1", True, None, 1.0])
 def test_rule_30_a_total_count_that_isnt_a_whole_number_is_couldnt_check(
     reader, github, made, total
 ):
-    made.on_workflow_runs(github, made.COMMIT, made.workflow_runs(made.run(), total=total))
+    body = {"total_count": total, "workflow_runs": [made.run()]}
+    made.on_workflow_runs(github, made.COMMIT, body)
     assert reader.workflow_runs(made.COMMIT, page_limit=2).answer is Read.COULDNT_CHECK
 
 

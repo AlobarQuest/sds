@@ -276,6 +276,10 @@ def test_a_method_of_the_wrong_shape_is_refused(waits, method):
 
 def test_a_refusal_never_repeats_the_credential(waits, held):
     with pytest.raises(Refused) as refused:
-        send(Outbound(Sender(), sleep=waits.append), path=f"/a/{held.reveal()}/../..", credential=held,
-             permit=lambda method, host, path: False)
+        send(
+            Outbound(Sender(), sleep=waits.append),
+            path=f"/a/{held.reveal()}/../..",
+            credential=held,
+            permit=lambda method, host, path: False,
+        )
     assert held.reveal() not in str(refused.value)

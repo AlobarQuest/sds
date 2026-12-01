@@ -76,7 +76,9 @@ class FakeHttps(urllib.request.BaseHandler):
         self.sent.append(request)
         headers = Message()
         headers["Location"] = self.location
-        reply = urllib.response.addinfourl(io.BytesIO(b"{}"), headers, request.full_url, self.status)
+        reply = urllib.response.addinfourl(
+            io.BytesIO(b"{}"), headers, request.full_url, self.status
+        )
         setattr(reply, "msg", "Moved")
         return reply
 

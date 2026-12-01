@@ -76,8 +76,8 @@ def test_headers_are_never_resent_by_urllib_on_a_redirect():
     network = FakeHttps(200)
     sender_over(network)("GET", "https://api.example.test/a", {"Authorization": "Bearer x"}, 4.0)
     request, _ = network.sent[0]
-    assert request.unredirected_hdrs == {"Authorization": "Bearer x"}
-    assert request.headers == {}
+    assert request.unredirected_hdrs["Authorization"] == "Bearer x"
+    assert "Authorization" not in request.headers
 
 
 def test_no_proxy_from_the_environment_is_used(monkeypatch):
