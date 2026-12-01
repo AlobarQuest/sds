@@ -5,6 +5,7 @@ checked, built on it. `ready` sets up GitHub as it stands before a write that sh
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
@@ -77,6 +78,12 @@ class Write:
         return [(sent.method, sent.path) for sent in github.sent]
 
     @classmethod
+    def read_after_the_write(cls, github):
+        """Whether the branch was read again after the write was sent."""
+        sent = cls.methods(github)
+        return ("GET", cls.READ_REF) in sent[sent.index(("PATCH", cls.WRITE_REF)) :]
+
+    @classmethod
     def writes(cls, github):
         return [sent for sent in github.sent if sent.method != "GET"]
 
@@ -85,7 +92,7 @@ class Write:
 class FailsOnWrite:
     """The fake GitHub, except that a write raises `failure` once it has been sent."""
 
-    github: object
+    github: Callable[..., Reply]
     failure: Exception
 
     def __call__(self, method, url, headers, body, timeout):

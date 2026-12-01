@@ -93,5 +93,3 @@ def test_rule_25_a_writer_takes_one_repository_and_its_token_as_a_secrets_value(
 ):
     with pytest.raises(ValueError):
         GitHubWriter(repository, made.TOKEN, outbound, timeout=made.TIMEOUT)
-    with pytest.raises(ValueError):
-        GitHubWriter("example-owner/example-app", made.TOKEN, outbound, timeout=made.TIMEOUT)

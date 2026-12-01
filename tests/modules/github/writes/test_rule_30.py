@@ -77,9 +77,7 @@ def test_rule_30_a_written_reply_that_isnt_json_is_never_done(writer, github, wr
 
 
 @pytest.mark.parametrize("status", [301, 304, 404, 401, 403, 500])
-def test_rule_30_a_read_before_the_write_that_fails_is_couldnt_check(
-    writer, github, write, status
-):
+def test_rule_30_a_read_before_the_write_that_fails_is_couldnt_check(writer, github, write, status):
     write.ready(github)
     github.on(write.READ_REF, Reply(status, b"{}"))
     write.on_write(github, write.ref(write.CANDIDATE))

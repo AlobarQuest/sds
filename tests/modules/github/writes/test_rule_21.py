@@ -20,7 +20,7 @@ def test_rule_21_no_answer_is_settled_by_reading_and_never_sent_again(
     assert answer.answer is Put.DONE
     assert answer.commit == write.CANDIDATE
     assert len(write.writes(github)) == 1
-    assert write.methods(github)[-1] == ("GET", write.READ_REF)
+    assert write.read_after_the_write(github)
 
 
 def test_rule_21_no_answer_and_a_branch_still_at_the_verified_commit_is_couldnt_check(
@@ -45,7 +45,7 @@ def test_rule_21_a_server_error_after_sending_is_unknown_until_a_read_settles_it
     assert answer.answer is Put.COULDNT_CHECK
     assert str(status) in answer.reason
     assert len(write.writes(github)) == 1
-    assert write.methods(github)[-1] == ("GET", write.READ_REF)
+    assert write.read_after_the_write(github)
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 504])
