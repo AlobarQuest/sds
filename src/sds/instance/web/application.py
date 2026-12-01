@@ -1,0 +1,51 @@
+"""The factory: the web application, built from its arguments alone.
+
+It reads no environment variable and no setting, configures no logging, and starts nothing. The
+instance's startup, which comes later, configures the log's output and serves what this builds.
+FastAPI's docs and schema routes are off: nothing uses them. So is FastAPI's own telemetry, which
+an environment variable (`FASTAPI_OTEL_AUTO_CONFIGURE`) could otherwise turn on: FastAPI still reads
+that variable, and the value given here outranks it.
+
+The middleware, from the outside in: a fresh request id, the id bound into the log's context, the
+server-error alarm, then FastAPI's handlers for a refused or invalid request.
+"""
+
+from typing import Final
+
+from asgi_correlation_id import CorrelationIdMiddleware
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.telemetry import TelemetryConfig
+from sqlalchemy import Engine
+from starlette.exceptions import HTTPException
+
+from sds.instance.web.errors import answer_http_error, answer_invalid_request
+from sds.instance.web.health import health_routes
+from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
+from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
+from sds.modules.alert_hub.sender import AlertSender
+
+TELEMETRY_OFF: Final[TelemetryConfig] = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "auto_configure": False,
+}
+
+
+def web_application(
+    build: str | None, engine: Engine, sender: AlertSender, setup: ServerErrorSetup
+) -> FastAPI:
+    """`build` names the build this process runs, or is None when it's unknown. `engine` opens the
+    record's database as the running part. `sender` and `setup` send a server error's alert."""
+    application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, telemetry=TELEMETRY_OFF)
+    application.add_exception_handler(HTTPException, answer_http_error)
+    application.add_exception_handler(RequestValidationError, answer_invalid_request)
+    # Each added middleware wraps the ones added before it.
+    application.add_middleware(ServerErrorAlarm, sender=sender, setup=setup)
+    application.add_middleware(BindRequestId)
+    application.add_middleware(
+        CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
+    )
+    application.include_router(health_routes(build, engine))
+    return application

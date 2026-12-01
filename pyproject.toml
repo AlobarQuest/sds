@@ -8,10 +8,22 @@ version = "0.1.0"
 description = "SDS: everything an instance runs"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["alembic==1.20.1", "psycopg[binary]==3.3.9", "sqlalchemy==2.1.9"]
+dependencies = [
+    "alembic==1.20.1",
+    "asgi-correlation-id==5.0.1",
+    "fastapi==0.165.0",
+    "psycopg[binary]==3.3.9",
+    "sqlalchemy==2.1.9",
+    "structlog==26.1.0",
+]
 
 [dependency-groups]
-dev = ["pyright[nodejs]==1.1.414", "pytest==9.2.0", "ruff==0.17.5"]
+dev = [
+    "httpx==0.29.0",
+    "pyright[nodejs]==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.5",
+]
 
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib", "--strict-markers"]
