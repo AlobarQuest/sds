@@ -29,6 +29,8 @@ from sds.checks.word_list import LIST, read_list
 
 ROOT = Path(__file__).parents[2]
 LEFT_OUT = Path(__file__).relative_to(ROOT)
+# The list's real entries. A copy holds them, and a proof's own entry adds to them.
+ALREADY = read_recorded_failures(ROOT)
 NAMES = ("lint", "format", "types", "tests", "areas", "words")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
@@ -197,7 +199,7 @@ def test_the_clean_tree_is_passed(whole_copy):
     checked = Checked(whole_copy)
     checked.assert_answers(0, "passed")
     assert re.match(r"passed \([1-9]\d* tests collected", checked.line("tests"))
-    assert checked.line("recorded failures") == "0 failed"
+    assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
 
 
 def test_lint_is_failed(copy):
@@ -484,8 +486,21 @@ def write_rule_test(copy, text):
     path.write_text(text)
 
 
+def entry(test=RULE_TEST, fix=FINDING):
+    assert test not in ALREADY, f"{test} is already on the list"
+    return f'\n[[failure]]\ntest = "{test}"\n{fix}\n'
+
+
 def write_list(copy, test=RULE_TEST, fix=FINDING):
-    (copy / RECORDED).write_text(f'[[failure]]\ntest = "{test}"\n{fix}\n')
+    with (copy / RECORDED).open("a") as recorded:
+        recorded.write(entry(test, fix))
+
+
+def recorded_tests(checked):
+    """The tests the recorded failures' lines name. A collection error leaves none to count."""
+    count = int(checked.line("recorded failures").removesuffix(" failed"))
+    at = checked.lines.index(f"recorded failures: {count} failed")
+    return [line.strip().split(": fixed by ")[0] for line in checked.lines[at + 1 : at + 1 + count]]
 
 
 def counts(checked):
@@ -504,9 +519,9 @@ def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(copy, f
     checked = Checked(copy)
     checked.assert_answers(0, "passed")
     collected, passed = counts(checked)
-    assert passed == collected - 1
-    at = checked.lines.index("recorded failures: 1 failed")
-    assert checked.lines[at + 1] == f"  {RULE_TEST}: fixed by {named}"
+    assert passed == collected - len(ALREADY) - 1
+    at = checked.lines.index(f"recorded failures: {len(ALREADY) + 1} failed")
+    assert f"  {RULE_TEST}: fixed by {named}" in checked.lines[at + 1 : at + 2 + len(ALREADY)]
 
 
 def test_an_unlisted_failing_rule_test_is_failed(copy):
@@ -514,7 +529,7 @@ def test_an_unlisted_failing_rule_test_is_failed(copy):
     checked = Checked(copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert f"{RULE_TEST} failed" in checked.line("tests")
-    assert checked.line("recorded failures") == "0 failed"
+    assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
 
 
 @pytest.mark.parametrize(
@@ -555,7 +570,7 @@ def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(copy, text, answer,
     output = "\n".join(checked.lines)
     assert f"{RULE_TEST} " in output
     assert reason in output
-    assert checked.line("recorded failures") == "0 failed"
+    assert RULE_TEST not in recorded_tests(checked)
 
 
 @pytest.mark.parametrize(
@@ -625,14 +640,12 @@ def test_a_hook_cannot_pass_a_failure_off_as_a_listed_one(copy):
     checked = Checked(copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert f"{RULE_TEST} is on" in checked.line("tests")
-    assert checked.line("recorded failures") == "0 failed"
+    assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
 
 
 def test_a_list_anywhere_else_excuses_nothing(copy):
     write_rule_test(copy, FAILS)
-    write_list(copy)
-    (copy / "tests/verify/recorded_failures.toml").write_text((copy / RECORDED).read_text())
-    (copy / RECORDED).write_text("")
+    (copy / "tests/verify/recorded_failures.toml").write_text(entry())
     checked = Checked(copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert f"{RULE_TEST} failed" in checked.line("tests")
