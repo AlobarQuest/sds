@@ -12,8 +12,9 @@ import re
 import pytest
 
 from sds.identity_and_secrets.outbound import Refused, Reply
+from sds.identity_and_secrets.values import SecretValue
 from sds.modules.alert_hub.answers import Send
-from sds.modules.alert_hub.sender import INGEST_PATH, permit_for
+from sds.modules.alert_hub.sender import INGEST_PATH, AlertSender, permit_for
 from sds.record.secret_samples import SECRET_SAMPLES
 
 # A key holds only alert-hub's characters, so a key is tried with each shape written in them.
@@ -118,3 +119,13 @@ def test_rule_23_a_sender_error_that_holds_the_token_gives_only_its_type(sender,
     assert answer.answer is Send.COULDNT_SEND
     assert made.TOKEN not in answer.reason
     assert "OSError" in answer.reason
+
+
+def test_rule_23_a_token_that_cant_go_in_a_header_is_refused_without_repeating_it(
+    outbound, hub, made
+):
+    token = SecretValue("made-up\r\nX-Other: value")
+    answer = AlertSender(made.HOST, token, outbound, timeout=made.TIMEOUT).send(made.ALERT)
+    assert answer.answer is Send.REFUSED
+    assert token.reveal() not in answer.reason
+    assert hub.sent == []

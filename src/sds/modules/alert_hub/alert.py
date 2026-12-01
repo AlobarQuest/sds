@@ -1,8 +1,8 @@
 """One alert, and its checks before it's sent (rules 21, 23, and 30).
 
 The sets and limits are alert-hub's own, from its source at `35daeb4`, `src/ingest/validate.ts`:
-a key is 1 to 200 of `[A-Za-z0-9._:/-]` (lines 6-7, 11, 89), a severity and a status are from its
-two sets (lines 8-9), a title is 1 to 200 characters with no space around it (lines 12, 101-104), a
+a key is 1 to 200 of `[A-Za-z0-9._:/-]` (lines 6-7, 11, 90), a severity and a status are from its
+two sets (lines 8-9), a title is 1 to 200 characters with no space around it (lines 12, 101-103), a
 message is at most 4000 characters (line 13), and the whole body at most 16384 bytes (line 3).
 alert-hub counts a string's length as JavaScript does, a character past U+FFFF as two, and so
 does this.

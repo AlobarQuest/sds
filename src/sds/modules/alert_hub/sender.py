@@ -1,6 +1,6 @@
 """The alert sender: one alert at a time, to one alert-hub, over the outbound guard (rule 25).
 
-It sends only a POST to alert-hub's ingest path, `/v1/alerts` (`src/ingest/routes.ts`, line 30, at
+It sends only a POST to alert-hub's ingest path, `/v1/alerts` (`src/ingest/routes.ts`, line 31, at
 `35daeb4`), on the host its caller gives, with a permit for that method, host, and path alone. It
 has no read, no list, and no other route. The token goes only into the Authorization header, and
 is scrubbed from every reason.

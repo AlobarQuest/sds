@@ -42,11 +42,11 @@ only (`p2-s4-alert-sender-question-answered.md`).
 
 ### What alert-hub's source shows (at `35daeb4`)
 
-- **Request:** `POST /v1/alerts` (`src/ingest/routes.ts:30`). The token goes in the `Authorization`
+- **Request:** `POST /v1/alerts` (`src/ingest/routes.ts:31`). The token goes in the `Authorization`
   header. A query `token` is accepted only on routes that opt in (`src/ingest/pipeline.ts:119-135`), and
   this sender never uses it.
 - **Fields and limits:** `src/ingest/validate.ts:3-13`, `82-117`. A notice can't be sent as resolved
-  (`validate.ts:94-95`: "a notice is never resolved"), but the sender sends no notice at all.
+  (`validate.ts:98-99`: "a notice is never resolved"), but the sender sends no notice at all.
 - **Replies:** `pipeline.ts:145-153` (401, 413), `183` (429), `195` (202 dropped), `218` (400),
   `237` and `243` (202 accepted), and `27` and `41-50` (500). `routes.ts:22` gives a 400 for a body that
   isn't JSON.
