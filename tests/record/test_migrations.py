@@ -10,8 +10,9 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import text
 
+from sds.record.member_entries import MemberName
 from sds.record.migrate import VERSIONS, are_applied, downgrade, migrate
-from sds.record.samples import every_kind
+from sds.record.samples import about_member, every_kind
 from sds.record.table import METADATA
 
 
@@ -22,12 +23,19 @@ def test_the_code_and_the_migrations_hold_the_same_table(database):
         assert [
             change for change in compare_metadata(context, METADATA) if "alembic" not in str(change)
         ] == []
+        tables = text(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'record' "
+            "ORDER BY table_name"
+        )
         columns = text(
             "SELECT column_name FROM information_schema.columns "
-            "WHERE table_schema = 'record' ORDER BY ordinal_position"
+            "WHERE table_schema = 'record' AND table_name = :table ORDER BY ordinal_position"
         )
-        (table,) = METADATA.sorted_tables
-        assert connection.execute(columns).scalars().all() == [c.name for c in table.columns]
+        names = connection.execute(tables).scalars().all()
+        assert names == sorted(table.name for table in METADATA.sorted_tables)
+        for table in METADATA.sorted_tables:
+            found = connection.execute(columns, {"table": table.name}).scalars().all()
+            assert found == [column.name for column in table.columns]
 
 
 def test_migrating_twice_changes_nothing(new_database, work):
@@ -49,6 +57,7 @@ def test_an_empty_record_goes_down_and_up_again(new_database, work):
     database.in_service()
     database.record().add(every_kind(work)[0])
     assert len(database.record().entries(work)) == 1
+    database.member_record().add(about_member(MemberName("client", "member"))[0])
 
 
 def test_going_down_is_refused_when_it_loses_an_entry(new_database, work):

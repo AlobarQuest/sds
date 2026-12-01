@@ -8,7 +8,8 @@ from sqlalchemy.exc import DBAPIError
 
 import sds.record.postgres_record
 from sds.orchestrator.entries import ConflictError, Entry, Stopped
-from sds.record.samples import every_kind
+from sds.record.member_entries import MemberEntry
+from sds.record.samples import about_member, every_kind
 
 CHANGES = (
     "UPDATE record.entries SET by_name = 'x' WHERE work = :work",
@@ -69,9 +70,10 @@ def test_rule_28_every_table_of_the_record_refuses(database):
         assert connection.execute(statement).scalars().all() == []
 
 
-def test_rule_28_a_record_offers_nothing_but_reading_and_adding(record):
-    offered = {name for name in dir(record) if not name.startswith("_")}
-    assert offered == {"entries", "add"}
+def test_rule_28_a_record_offers_nothing_but_reading_and_adding(record, member_record):
+    for each in (record, member_record):
+        offered = {name for name in dir(each) if not name.startswith("_")}
+        assert offered == {"entries", "add"}
     module = vars(sds.record.postgres_record)
     assert not {"update", "delete"} & set(module)
 
@@ -97,3 +99,77 @@ def test_rule_28_what_was_read_cannot_change_the_record(record, work):
     given = record.entries(work)
     assert isinstance(given, tuple) and all(isinstance(entry, Entry) for entry in given)
     assert record.entries(work) == entries
+
+
+MEMBER_CHANGES = (
+    "UPDATE record.member_entries SET by_name = 'x' WHERE client = :client",
+    "UPDATE record.member_entries SET number = number + 100 WHERE client = :client",
+    "DELETE FROM record.member_entries WHERE client = :client",
+    "TRUNCATE record.member_entries",
+    "MERGE INTO record.member_entries e USING (SELECT 1) f ON e.client = :client "
+    "WHEN MATCHED THEN DELETE",
+)
+
+
+def add_about(member_record, member):
+    entries = about_member(member)
+    for entry in entries:
+        member_record.add(entry)
+    return entries
+
+
+@pytest.mark.parametrize("role", ["running", "owner", None])
+@pytest.mark.parametrize("statement", MEMBER_CHANGES)
+def test_rule_28_the_database_refuses_to_change_or_remove_an_entry_about_a_member(
+    database, member_record, member, role, statement
+):
+    entries = add_about(member_record, member)
+    values = {"client": member.client} if ":client" in statement else {}
+    with pytest.raises(DBAPIError), database.engine(role).begin() as connection:
+        connection.execute(text(statement), values)
+    assert member_record.entries(member) == entries
+
+
+@pytest.mark.parametrize("statement", MEMBER_CHANGES)
+def test_rule_28_the_owner_is_refused_by_the_trigger_on_entries_about_a_member(
+    state, database, member_record, member, statement
+):
+    add_about(member_record, member)
+    values = {"client": member.client} if ":client" in statement else {}
+    with pytest.raises(DBAPIError) as refused, database.engine("owner").begin() as connection:
+        connection.execute(text(statement), values)
+    assert state(refused) == "23000"
+    assert "only added to" in str(refused.value.orig)
+
+
+@pytest.mark.parametrize("statement", MEMBER_CHANGES)
+def test_rule_28_a_session_that_passes_over_triggers_is_refused_on_entries_about_a_member(
+    database, member_record, member, statement
+):
+    entries = add_about(member_record, member)
+    values = {"client": member.client} if ":client" in statement else {}
+    with pytest.raises(DBAPIError, match="only added to"), database.engine().begin() as connection:
+        connection.execute(text("SET LOCAL session_replication_role = replica"))
+        connection.execute(text(statement), values)
+    assert member_record.entries(member) == entries
+
+
+def test_rule_28_a_conflict_about_a_member_changes_nothing(member_record, member):
+    entries = add_about(member_record, member)
+    with pytest.raises(ConflictError):
+        member_record.add(replace(entries[0], happened="a correction"))
+    assert member_record.entries(member) == entries
+
+
+def test_rule_28_a_correction_about_a_member_is_a_new_entry(member_record, member):
+    entries = add_about(member_record, member)
+    correction = replace(entries[0], fact=f"{entries[0].fact}, corrected", happened="a correction")
+    member_record.add(correction)
+    assert member_record.entries(member) == (*entries, correction)
+
+
+def test_rule_28_what_was_read_about_a_member_cannot_change_the_record(member_record, member):
+    entries = add_about(member_record, member)
+    given = member_record.entries(member)
+    assert isinstance(given, tuple) and all(isinstance(entry, MemberEntry) for entry in given)
+    assert member_record.entries(member) == entries
