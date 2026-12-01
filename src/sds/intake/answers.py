@@ -1,6 +1,6 @@
-"""What the "something happened" door gives back: stored, refused, or couldn't check.
+"""What Intake's doors give back: stored, refused, or couldn't check.
 
-No reason repeats what the fact held.
+No reason repeats what a fact or a request held, nor a request's login token.
 """
 
 from dataclasses import dataclass
@@ -18,13 +18,16 @@ class Taken(Enum):
 
 
 class Refusal(Enum):
-    """Why a fact is refused. Sending it again is refused again."""
+    """Why a fact or a request is refused. Sending it again is refused again."""
 
     NOT_WHOLE = "it isn't a whole reported fact"
+    NOT_A_REQUEST = "it isn't a whole request"
+    LOGIN_REFUSED = "its login was refused"
     CANT_BE_KEPT = "the record can't keep what it holds"
     A_SECRET = "it holds a secret's shape"
     NOT_A_MEMBER = "it's about a member that isn't one of the client's"
     A_CONFLICT = "another fact is stored under its name"
+    ANOTHER_REQUEST = "another request is stored under its name"
 
 
 @dataclass(frozen=True)
