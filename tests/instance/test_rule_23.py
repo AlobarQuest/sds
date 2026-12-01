@@ -24,7 +24,10 @@ def test_rule_23_a_reason_holding_a_secrets_shape_never_reaches_alert_hub(
 ):
     named, sample = SECRET_SAMPLES[shape]
     reason = f"before {sample} after"
-    record.arrived("work-a")
+    if kind is StepKind.STOPPED:
+        record.stopped("work-a", reason)
+    else:
+        record.arrived("work-a")
     [answer] = alarm.run(start, ["work-a"], {"work-a": Step(kind, reason)})
     assert answer.answer is Answer.COULDNT_SEND
     assert named in answer.reason

@@ -27,8 +27,9 @@ def test_rule_25_a_step_for_work_the_pass_wasnt_given_refuses_the_pass(alarm, re
 
 def test_rule_25_work_named_twice_is_alerted_once(alarm, record, hub, late):
     record.arrived("work-a")
-    answers = alarm.run(late, ["work-a", "work-a"])
-    assert [(answer.work, answer.answer) for answer in answers] == [("work-a", Answer.ALERTED)]
+    [answer] = alarm.run(late, ["work-a", "work-a"])
+    assert answer.work == "work-a"
+    assert answer.answer is Answer.ALERTED
     assert len(hub.sent) == 1
 
 

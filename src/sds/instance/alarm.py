@@ -23,7 +23,6 @@ from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
 from sds.orchestrator.entries import check_time
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import where_it_stands
-from sds.orchestrator.stages import Stage
 
 
 class Condition(Enum):
@@ -88,7 +87,6 @@ class AlertSetup(Protocol):
 @dataclass(frozen=True)
 class Raised:
     work: str
-    stage: Stage
     condition: Condition
     title: str
     message: str
@@ -105,11 +103,13 @@ class Alarm:
     ) -> tuple[WorkAnswer, ...]:
         """One pass over `works`, each named once, in the order given.
 
-        `steps` gives the latest step for any of `works`. A step for other work, or a time with
-        no time zone, refuses the whole pass before anything is sent. One work that can't be
-        checked or sent gives its answer and the pass goes on.
+        `steps` gives the latest step for any of `works`. A step for other work, a time with no
+        time zone, or `works` given as one text, refuses the whole pass before anything is sent.
+        One work that can't be checked or sent gives its answer, and the pass goes on.
         """
         check_time(now)
+        if isinstance(works, str):
+            raise ValueError("works is a sequence of work ids, not one id")
         named = tuple(dict.fromkeys(works))
         steps = dict(steps or {})
         others = sorted(set(steps) - set(named))
@@ -142,22 +142,28 @@ class Alarm:
         if past is not None:
             found.append(_past_limit(past))
         condition = None if step is None else condition_of(step)
-        if step is not None and condition is not None:
+        if condition is not None:
             found.append(self._from_step(work, step, condition))
         return tuple(found)
 
     def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
+        """A stop is said from the record's `Stopped`, which the record screened, and a stopped
+        step for work the record doesn't hold as stopped raises. A refusal isn't in the record, so
+        it's said from the step."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
-        stage = place.stage.value
         if condition is Condition.STOPPED:
+            if place.stopped is None:
+                raise LookupError("the step says stopped, and the record doesn't")
+            stage = place.stopped.stage.value
             title = f"Work stopped at {stage}: {work}"
-            message = f"{work} stopped at {stage}: {step.reason}"
+            message = f"{work} stopped at {stage}: {place.stopped.reason}"
         else:
+            stage = place.stage.value
             title = f"Work refused at {stage}: {work}"
             message = f"What happens next to {work} at {stage} is refused: {step.reason}"
-        return Raised(work, place.stage, condition, title, message)
+        return Raised(work, condition, title, message)
 
     def _send(self, raised: Raised) -> WorkAnswer:
         work, condition = raised.work, raised.condition
@@ -175,7 +181,13 @@ class Alarm:
             title=raised.title,
             message=raised.message,
         )
-        sent = self._sender.send(alert)
+        try:
+            sent = self._sender.send(alert)
+        except Exception as error:
+            # Not swallowed: the sender gives an answer for every failure it knows of, so this is
+            # one it doesn't. The work gives couldn't send, named by the error's type.
+            reason = f"the sender raised: {type(error).__name__}"
+            return WorkAnswer(work, Answer.COULDNT_SEND, condition, key, reason)
         if sent.answer is Send.SENT:
             return WorkAnswer(work, Answer.ALERTED, condition, key)
         return WorkAnswer(
@@ -202,7 +214,6 @@ def _past_limit(past: PastLimit) -> Raised:
     stage = past.stage.value
     return Raised(
         past.work,
-        past.stage,
         Condition.PAST_LIMIT,
         f"Work past its time limit at {stage}: {past.work}",
         f"{past.work} has been at {stage} since {past.since.isoformat()}, and its limit there is "

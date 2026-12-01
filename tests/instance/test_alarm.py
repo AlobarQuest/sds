@@ -66,8 +66,54 @@ def test_a_key_the_caller_cant_give_is_couldnt_send_with_its_type(
     record.arrived("work-a")
     record.arrived("work-b")
     answers = Alarm(orchestrator, sender, NoKey()).run(late, ["work-a", "work-b"])
-    assert [answer.answer for answer in answers] == [Answer.COULDNT_SEND, Answer.COULDNT_SEND]
-    assert answers[0].reason == "the caller gave no key or severity: LookupError"
+    assert len(answers) == 2
+    for answer in answers:
+        assert answer.answer is Answer.COULDNT_SEND
+        assert answer.reason == "the caller gave no key or severity: LookupError"
+    assert hub.sent == []
+
+
+def test_a_sender_that_raises_is_couldnt_send_and_the_pass_goes_on(
+    orchestrator, setup, record, late
+):
+    class RaisingSender:
+        def __init__(self):
+            self.alerts = []
+
+        def send(self, alert):
+            self.alerts.append(alert)
+            raise OSError("the network went away")
+
+    sender = RaisingSender()
+    record.arrived("work-a")
+    record.arrived("work-b")
+    answers = Alarm(orchestrator, sender, setup).run(late, ["work-a", "work-b"])
+    assert len(answers) == 2
+    for answer in answers:
+        assert answer.answer is Answer.COULDNT_SEND
+        assert answer.reason == "the sender raised: OSError"
+    assert len(sender.alerts) == 2
+
+
+def test_a_stopped_step_the_record_doesnt_hold_is_couldnt_check(alarm, record, hub, start):
+    record.arrived("work-a")
+    [answer] = alarm.run(start, ["work-a"], {"work-a": Step(StepKind.STOPPED, "stopped")})
+    assert answer.answer is Answer.COULDNT_CHECK
+    assert answer.reason == "the record or its limit couldn't be read: LookupError"
+    assert hub.sent == []
+
+
+def test_a_stopped_alert_gives_the_records_reason(alarm, record, hub, start):
+    record.stopped("work-a", "the record's reason")
+    alarm.run(start, ["work-a"], {"work-a": Step(StepKind.STOPPED, "an older reason")})
+    [sent] = hub.sent
+    assert sent["message"] == "work-a stopped at Make: the record's reason"
+
+
+def test_one_work_id_given_as_text_refuses_the_pass(alarm, record, hub, late):
+    record.arrived("work-a")
+    with pytest.raises(ValueError, match="not one id"):
+        alarm.run(late, "work-a")
     assert hub.sent == []
 
 

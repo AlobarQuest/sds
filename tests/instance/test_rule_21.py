@@ -75,8 +75,11 @@ def test_rule_21_stopped_work_past_its_limit_gives_an_answer_for_each_condition(
     record.stopped("work-a", "all 3 attempts failed")
     step = Step(StepKind.STOPPED, "all 3 attempts failed")
     answers = alarm.run(late, ["work-a"], {"work-a": step})
-    assert [answer.condition for answer in answers] == [Condition.PAST_LIMIT, Condition.STOPPED]
-    assert all(answer.answer is Answer.ALERTED for answer in answers)
+    past, stopped = answers
+    assert past.condition is Condition.PAST_LIMIT
+    assert stopped.condition is Condition.STOPPED
+    assert past.answer is Answer.ALERTED
+    assert stopped.answer is Answer.ALERTED
     assert [sent["key"] for sent in hub.sent] == [
         "sds:work:work-a:past_limit",
         "sds:work:work-a:stopped",
@@ -124,11 +127,11 @@ def test_rule_21_one_work_that_couldnt_be_checked_leaves_the_others_alerted(
     alarm, record, hub, late
 ):
     record.arrived("work-b")
-    answers = alarm.run(late, ["work-a", "work-b"])
-    assert [(answer.work, answer.answer) for answer in answers] == [
-        ("work-a", Answer.COULDNT_CHECK),
-        ("work-b", Answer.ALERTED),
-    ]
+    first, second = alarm.run(late, ["work-a", "work-b"])
+    assert first.work == "work-a"
+    assert first.answer is Answer.COULDNT_CHECK
+    assert second.work == "work-b"
+    assert second.answer is Answer.ALERTED
     assert len(hub.sent) == 1
 
 

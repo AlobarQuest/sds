@@ -168,8 +168,13 @@ def sender(hub):
 
 
 @pytest.fixture
-def alarm(orchestrator, sender):
-    return Alarm(orchestrator, sender, Setup())
+def setup():
+    return Setup()
+
+
+@pytest.fixture
+def alarm(orchestrator, sender, setup):
+    return Alarm(orchestrator, sender, setup)
 
 
 @pytest.fixture
