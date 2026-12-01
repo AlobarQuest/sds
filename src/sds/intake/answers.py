@@ -1,0 +1,59 @@
+"""What the "something happened" door gives back: stored, refused, or couldn't check.
+
+No reason repeats what the fact held.
+"""
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import NoReturn
+
+
+class Taken(Enum):
+    STORED = "stored"
+    REFUSED = "refused"
+    COULDNT_CHECK = "couldn't check"
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("taken is one of three; compare it with `is`")
+
+
+class Refusal(Enum):
+    """Why a fact is refused. Sending it again is refused again."""
+
+    NOT_WHOLE = "it isn't a whole reported fact"
+    CANT_BE_KEPT = "the record can't keep what it holds"
+    A_SECRET = "it holds a secret's shape"
+    NOT_A_MEMBER = "it's about a member that isn't one of the client's"
+    A_CONFLICT = "another fact is stored under its name"
+
+
+@dataclass(frozen=True)
+class IntakeAnswer:
+    """Refused names its refusal. Refused and couldn't check give a reason; stored gives neither."""
+
+    taken: Taken
+    refusal: Refusal | None = None
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.taken, Taken):
+            raise ValueError(f"not an answer: {type(self.taken).__name__}")
+        if (self.taken is Taken.REFUSED) is not isinstance(self.refusal, Refusal):
+            raise ValueError("refused, and only refused, names its refusal")
+        if (self.taken is Taken.STORED) is bool(self.reason.strip()):
+            raise ValueError("stored gives no reason; refused and couldn't check give one")
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("an answer has three values; compare its `taken` with `is`")
+
+
+STORED = IntakeAnswer(Taken.STORED)
+
+
+def refused(refusal: Refusal, detail: str = "") -> IntakeAnswer:
+    reason = f"{refusal.value}: {detail}" if detail else refusal.value
+    return IntakeAnswer(Taken.REFUSED, refusal, reason)
+
+
+def couldnt_check(reason: str) -> IntakeAnswer:
+    return IntakeAnswer(Taken.COULDNT_CHECK, reason=reason)
