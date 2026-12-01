@@ -1,6 +1,6 @@
-"""Rule 10: two acceptances for work the client asked for.
+"""Rule 10: two acceptances for work the client asked for, also when a directive covers it.
 
-For work a directive or a house rule covers, SDS's own check at Verify is the acceptance, and the
+For other work a directive or a house rule covers, SDS's own check at Verify is the acceptance, and the
 record names it as a machine's (rule 31).
 """
 
@@ -73,8 +73,9 @@ def test_rule_10_asked_for_work_waits_at_verify_until_the_client_accepts(flow):
     assert flow.of(AcceptedByCheck) == []
 
 
-def test_rule_10_a_machines_acceptance_never_opens_release_for_asked_for_work(flow):
-    asked_for(flow)
+@pytest.mark.parametrize("approval", Approval)
+def test_rule_10_a_machines_acceptance_never_opens_release_for_asked_for_work(flow, approval):
+    kind(flow, Door.SOMEONE_ASKED, approval)
     flow.run()
     flow.record.add(machines_acceptance(flow))
     assert flow.run().kind is StepKind.WAITING
@@ -167,10 +168,11 @@ def test_rule_10_covered_work_moves_on_the_check_whether_or_not_a_person_accepte
     assert then == MoveTo(Stage.RELEASE, 1, accepted_by_check=True)
 
 
-def test_rule_10_asked_for_work_moves_only_on_a_persons_acceptance(flow):
-    place = at_verify(flow, Door.SOMEONE_ASKED, Approval.THE_CLIENT, accepted=False)
+@pytest.mark.parametrize("approval", Approval)
+def test_rule_10_asked_for_work_moves_only_on_a_persons_acceptance(flow, approval):
+    place = at_verify(flow, Door.SOMEONE_ASKED, approval, accepted=False)
     assert isinstance(next_move(place, Outcome.DONE, flow.budget), Wait)
-    accepted = at_verify(flow, Door.SOMEONE_ASKED, Approval.THE_CLIENT, accepted=True)
+    accepted = at_verify(flow, Door.SOMEONE_ASKED, approval, accepted=True)
     assert next_move(accepted, Outcome.DONE, flow.budget) == MoveTo(Stage.RELEASE, 1)
 
 
@@ -210,9 +212,10 @@ def test_rule_10_a_missing_verify_line_is_never_the_machines_acceptance(flow):
     assert at_release(flow) == []
 
 
+@pytest.mark.parametrize("door", Door)
 @pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.DECIDE])
-def test_rule_10_work_whose_kind_is_not_said_is_refused_at_verify(flow, stage):
-    covered(flow)
+def test_rule_10_work_whose_kind_is_not_said_is_refused_at_verify(flow, stage, door):
+    kind(flow, door, Approval.A_DIRECTIVE)
     flow.stages[stage].default_facts = False
     says(flow, stage)
     step = flow.run_accepted()
@@ -285,17 +288,49 @@ def test_rule_10_what_approved_the_work_is_said_only_when_decide_is_done(flow):
     assert flow.visits()[-1][0] is Stage.DECIDE
 
 
-# Item 5: what the model doesn't state is refused by name.
+# Work someone asked for, that a directive or a house rule also covers.
 
 
 @pytest.mark.parametrize("approval", COVERING)
-def test_rule_10_asked_for_work_that_a_directive_or_house_rule_approved_is_refused(flow, approval):
+def test_rule_10_asked_for_work_a_directive_or_house_rule_covers_waits_for_the_client(
+    flow, approval
+):
     kind(flow, Door.SOMEONE_ASKED, approval)
-    step = flow.run_accepted()
-    assert step.kind is StepKind.REFUSED
-    assert "someone asked" in step.reason
+    step = flow.run()
+    assert step.kind is StepKind.WAITING
+    assert flow.visits()[-1] == (Stage.VERIFY, 1)
+    assert at_release(flow) == []
+
+    flow.accept()
+    assert flow.run().kind is StepKind.FINISHED
+    assert at_release(flow) == [1]
+    assert flow.of(AcceptedByCheck) == []
+
+
+@pytest.mark.parametrize("approval", COVERING)
+def test_rule_10_asked_for_work_a_directive_or_house_rule_covers_is_not_accepted_by_check(
+    flow, approval
+):
+    place = at_verify(flow, Door.SOMEONE_ASKED, approval, accepted=True)
+    then = next_move(place, Outcome.DONE, flow.budget)
+    assert then == MoveTo(Stage.RELEASE, 1)
+    assert then.accepted_by_check is False
+
+
+# Work Decide needed nothing for changes nothing, and needs no acceptance.
+
+
+@pytest.mark.parametrize("door", Door)
+def test_rule_10_work_that_decide_needed_nothing_for_finishes_with_no_acceptance(flow, door):
+    says(flow, Stage.INTAKE, DOOR.said(door))
+    flow.stages[Stage.DECIDE].always(Outcome.NOTHING_NEEDED)
+    assert flow.run().kind is StepKind.FINISHED
     assert at_release(flow) == []
     assert flow.of(AcceptedByCheck) == []
+    assert flow.of(Accepted) == []
+
+
+# Item 5: what the model doesn't state is refused by name.
 
 
 def test_rule_10_work_something_happened_to_start_that_the_client_approved_is_refused(flow):
@@ -303,20 +338,6 @@ def test_rule_10_work_something_happened_to_start_that_the_client_approved_is_re
     step = flow.run_accepted()
     assert step.kind is StepKind.REFUSED
     assert "something happened" in step.reason
-    assert at_release(flow) == []
-    assert flow.of(AcceptedByCheck) == []
-
-
-@pytest.mark.parametrize("door", list(Door))
-def test_rule_10_work_that_decide_needed_nothing_for_is_refused_at_verify(flow, door):
-    says(flow, Stage.INTAKE, DOOR.said(door))
-    flow.stages[Stage.DECIDE].always(Outcome.NOTHING_NEEDED)
-    flow.stages[Stage.MAKE].always(Outcome.NOTHING_NEEDED)
-    flow.stages[Stage.VERIFY].always(Outcome.NOTHING_NEEDED)
-    step = flow.run_accepted()
-    assert (step.kind, step.alert) == (StepKind.REFUSED, True)
-    assert "work that Decide needed nothing for" in step.reason
-    assert flow.visits()[-1] == (Stage.VERIFY, 1)
     assert at_release(flow) == []
     assert flow.of(AcceptedByCheck) == []
 
@@ -331,10 +352,10 @@ def test_rule_10_covered_work_whose_candidate_verify_did_not_check_is_refused(fl
 
 
 def test_rule_10_the_unstated_cases_are_refused_by_name_where_the_move_is_worked_out(flow):
-    kind(flow, Door.SOMEONE_ASKED, Approval.A_HOUSE_RULE)
+    kind(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT)
     flow.run_to(Stage.VERIFY)
     flow.step()
     place = where_it_stands(flow.work, flow.record.entries(flow.work))
     assert place is not None
-    with pytest.raises(UnstatedCaseError, match="a house rule approved"):
+    with pytest.raises(UnstatedCaseError, match="something happened, and the client approved"):
         next_move(place, Outcome.DONE, flow.budget)

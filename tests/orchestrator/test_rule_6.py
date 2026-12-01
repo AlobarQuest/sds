@@ -1,9 +1,14 @@
 """Rule 6: every stage is accounted for, and nothing needed has its own line."""
 
+from datetime import timedelta
+
 import pytest
 
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Outcome, StageLine
+from sds.orchestrator.entries import Accepted, AcceptedByCheck, Outcome, StageLine
+from sds.orchestrator.kind_of_work import DOOR, Door
+from sds.orchestrator.next_move import MoveTo, next_move
+from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 
@@ -58,3 +63,75 @@ def test_rule_6_the_line_for_a_round_that_failed_at_make_says_why(flow):
     flow.run()
     at_verify = [line for line in flow.of(StageLine) if line.stage is Stage.VERIFY]
     assert all("Make failed" in line.line for line in at_verify)
+
+
+AFTER_DECIDE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
+
+
+def decide_needs_nothing(flow, door):
+    flow.stages[Stage.INTAKE].script = lambda given: Returned(
+        Outcome.DONE, "Intake was done", facts=(DOOR.said(door),)
+    )
+    flow.stages[Stage.DECIDE].always(Outcome.NOTHING_NEEDED)
+
+
+def test_rule_6_decide_needing_nothing_moves_to_the_last_stage_with_the_others_accounted_for(
+    flow,
+):
+    here = Place(
+        work=flow.work,
+        stage=Stage.DECIDE,
+        round=1,
+        arrived_at=flow.start,
+        door=Door.SOMEONE_ASKED,
+    )
+    then = next_move(here, Outcome.NOTHING_NEEDED, flow.budget)
+    assert then == MoveTo(Stage.WATCH_AND_REPORT, 1, accounts_for=AFTER_DECIDE)
+
+
+@pytest.mark.parametrize("door", Door)
+def test_rule_6_after_decide_needs_nothing_no_later_stage_or_station_is_called(flow, door):
+    decide_needs_nothing(flow, door)
+    assert flow.run().kind is StepKind.FINISHED
+    assert all(flow.stages[stage].given == [] for stage in AFTER_DECIDE)
+    assert (flow.person.placed, flow.model.placed, flow.module.placed) == ([], [], [])
+
+
+@pytest.mark.parametrize("door", Door)
+def test_rule_6_after_decide_needs_nothing_each_later_stage_has_its_line(flow, door):
+    decide_needs_nothing(flow, door)
+    flow.run()
+    assert flow.lines() == [
+        (Stage.INTAKE, 1, Outcome.DONE),
+        (Stage.PROPOSE, 1, Outcome.DONE),
+        *[(stage, 1, Outcome.NOTHING_NEEDED) for stage in (Stage.DECIDE, *AFTER_DECIDE)],
+    ]
+    later = [line for line in flow.of(StageLine) if line.stage in AFTER_DECIDE]
+    assert all("Decide" in line.line and "failed" not in line.line for line in later)
+
+
+@pytest.mark.parametrize("door", Door)
+def test_rule_6_after_decide_needs_nothing_nothing_reaches_release_as_a_candidate(flow, door):
+    decide_needs_nothing(flow, door)
+    flow.run()
+    assert flow.visits()[-2:] == [(Stage.DECIDE, 1), (Stage.WATCH_AND_REPORT, 1)]
+    assert flow.of(AcceptedByCheck) == []
+    assert flow.of(Accepted) == []
+
+
+def test_rule_6_work_decide_needed_nothing_for_is_finished_and_never_past_its_limit(flow):
+    decide_needs_nothing(flow, Door.SOMETHING_HAPPENED)
+    flow.run()
+    assert flow.step().kind is StepKind.FINISHED
+    assert flow.orchestrator.past_limit(flow.work, flow.now + timedelta(days=30)) is None
+
+
+def test_rule_6_a_retry_after_the_later_lines_were_added_adds_nothing(flow):
+    """A step that stopped after adding the lines, before the move, is safe to run again."""
+    decide_needs_nothing(flow, Door.SOMEONE_ASKED)
+    flow.run()
+    whole = list(flow.record.kept)
+    flow.record.kept.pop()
+    flow.now = flow.now.replace(hour=1)
+    assert flow.run().kind is StepKind.FINISHED
+    assert flow.record.kept == whole
