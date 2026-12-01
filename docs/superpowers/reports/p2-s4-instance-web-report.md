@@ -130,7 +130,9 @@ still logs and alerts, and sends nothing more.
 - **CI:** the `make check` job on `0ea5de3` (run 46651259605) passed in 8 min 27 s: `all checks:
   passed`, with 2,798 tests collected and 2,797 passed. The commit after `0ea5de3` changes only this
   report.
-- **`SDS_TEST_DATABASE`** named my local test database `sds_test_hq_w_378`, which I created.
+- **`SDS_TEST_DATABASE`** named my local test database `sds_test_hq_w_378`, which I created and left
+  in place, as earlier workers did. The baseline worktree under `/tmp/w378-base/` is removed;
+  that directory still holds my logs and a script.
 
 ### Mutations
 
@@ -221,8 +223,21 @@ No rule test was left unwritten because it couldn't pass yet.
 3. **If sending the 500 raised, the alert was skipped.** The alert now runs in a `finally` block,
    and a test covers it.
 
-The other three are under "Concerns". `code-standards risk` gave `normal`, so no vendor review was
-needed.
+The other three are under "Concerns".
+
+A second `/code-review` (high) on `d1c66c0..HEAD` covered the fix commit, and found five nits and
+nothing important. Before it ran, I'd done two things in `4bb87d1`:
+- A test now proves that when the 500 can't be sent, the error raised on is the send's own. It isn't
+  chained to the application's exception (`__context__` and `__cause__` are `None`) and holds none
+  of its text.
+- The alarm's docstring now says that a failing request waits for its alert, that a failed 500 send
+  is raised on, and that the alarm runs on asyncio's loop.
+
+The five nits are under "Concerns".
+
+`code-standards risk --repo . --json`, run against `origin/main` (its default base), gave
+`{"high_risk": false, "matches": []}` for the whole branch, the grant and the lockfile included. So
+no vendor review was needed.
 
 Small choices the model left open:
 - The subpackage is named `web`, and the factory `web_application`.
@@ -231,6 +246,14 @@ Small choices the model left open:
 - The alarm's thread count is 2.
 - A method outside the standard set is named `another method` in the log and alert (rule 30).
 - The 500's body doesn't name the exception's type (road standard 8).
+- A server error writes two lines, not one: `server error` when it happens, and then `server error
+  alerted` or `server error not alerted` after the send. The handoff asks for one log line; I read
+  that as one line for the error itself. The second line records what came of the alert, so a
+  person can find an alert that never arrived.
+- The rule tests sit in `tests/instance/web/`, not `tests/instance/`, because `tests/instance/`
+  already holds the work alarm's `test_rule_21.py` and `test_rule_23.py`. `tests/modules/alert_hub/`
+  is the precedent. The recorded-failures name pattern (`tests/<area>/test_rule_<n>.py`) doesn't
+  match a nested path, so a test here couldn't go on that list. None needs to.
 
 ## Concerns
 
@@ -269,8 +292,24 @@ Small choices the model left open:
   `server`, `database`, and `new_database` from `tests/record/conftest.py`, so they keep one home,
   but one area's tests reach into another's conftest. A shared test home for the database fixtures
   would be cleaner; that's a choice for HQ.
-- **The alarm's executor** is made once for each application and is never shut down; it lasts as long
-  as the process. Its two threads start only when an alert is sent.
+- **The alarm's executor** is made once for each application and is never shut down. Its two
+  threads start only when an alert is sent, and they aren't daemon threads. So at exit, a send
+  blocked on a slow alert-hub delays the process by up to the sender's timeout for each alert in
+  the queue. Shutting it down belongs to the instance's startup and its shutdown, which this piece
+  doesn't have.
+- **The alarm is asyncio-only** (`asyncio.get_running_loop()`). Under anyio's trio backend the
+  alert would fail in its `finally` block. `anyio.to_thread.run_sync` with a `CapacityLimiter`
+  would work on both, but `anyio` isn't a declared dependency, so I didn't import it directly.
+- **Starlette is imported directly** in `src` (`starlette.types`, `starlette.exceptions`) and in the
+  tests. It's pinned by hash in `uv.lock` through FastAPI and asgi-correlation-id, but it isn't in
+  `pyproject.toml`'s list. Declaring it would add a dependency outside the handoff's list.
+- **Refusals other than 404 and 405** are coded `http_<status>` (for example, `http_401`), and the
+  message is still Python's phrase for the status, which is free text that changes between Python
+  versions. No route gives another refusal today. The first route that does can widen the code
+  table.
+- **Two test nits from the second review:** the thread test unpacks exactly two thread names, so a
+  sender that retried would fail it on unpacking rather than on the assertion. `unused_engine` is
+  shared by the applications that one test builds, which is harmless while it's never opened.
 - **HQ renamed my question file to `p2-s4-instance-web-question-answered.md`** in this worktree's reports
   directory, untracked. I left it alone.
 
@@ -309,10 +348,18 @@ Small choices the model left open:
   reads the stop, as with the work alarm.
 
 Build qualities:
+- **1:** the made-up host, token, and reply stay in the instance's conftest, the unused engine is
+  one fixture, and the database fixtures are the record's own. The one exception is the
+  cross-area load (see "Concerns").
 - **2:** ready gives three answers through `run_check`.
 - **3:** one file for each job.
 - **6:** no docs routes, no settings, no unused version 1 helpers.
+- **4:** the alert setup is a stated protocol (`ServerErrorSetup`), and the error shape and health
+  answers are checked by tests.
+- **5:** 84 new tests, all collected and run in `make check`, with seven mutations that each fail at
+  least one.
 - **7:** the area's statement and each file's docstring say what the code does.
+- **8:** doesn't apply. No new standard needs a check here.
 
 ## Standards followed
 
