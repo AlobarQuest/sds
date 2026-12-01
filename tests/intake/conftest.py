@@ -1,6 +1,8 @@
-"""A client with one member, a fact about it, and a record to store it in.
+"""A client with one member, a fact about it, and a record to store it in. A request, a login
+token checker, and a work's record to store the request in.
 
-The record's PostgreSQL setup is `tests/record/conftest.py`'s, taken as it is.
+The record's PostgreSQL setup is `tests/record/conftest.py`'s, and the made-up login service is
+`tests/identity_and_secrets/conftest.py`'s, each taken as it is.
 """
 
 import secrets
@@ -8,13 +10,25 @@ from dataclasses import replace
 
 import pytest
 
+from sds.identity_and_secrets.outbound import Reply
+from sds.intake.add_a_request import Request
 from sds.intake.something_happened import ReportedFact
 from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
 from sds.record.samples import MODULE, NOON
+from tests.identity_and_secrets.conftest import (
+    LOGIN,
+    checker,
+    keys_sender,
+    login_service,
+    outbound,
+)
+from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord, database, server
 
-__all__ = ["database", "server"]
+__all__ = ["checker", "database", "keys_sender", "login_service", "outbound", "server"]
+WHO_ASKED = Actor(ActorKind.PERSON_AT_THE_CLIENT, LOGIN)
 
 
 @pytest.fixture
@@ -76,3 +90,58 @@ class Spy(InMemoryMemberRecord):
 @pytest.fixture
 def spy():
     return Spy()
+
+
+@pytest.fixture
+def work_record():
+    return InMemoryRecord()
+
+
+@pytest.fixture
+def postgres_work_record(database):
+    return database.record()
+
+
+@pytest.fixture
+def request_named():
+    """A request's own name that no other test gives."""
+    return f"request-{secrets.token_hex(6)}"
+
+
+@pytest.fixture
+def asked(login_service, request_named):
+    """A request as it arrives, with a token the checker accepts, and with any field changed."""
+    request = Request(
+        name=request_named,
+        text="Add a page that lists this month's bookings.",
+        token=login_service.token(),
+        at=NOON,
+    )
+    return lambda **changes: replace(request, **changes)
+
+
+@pytest.fixture
+def unchecked(keys_sender):
+    """The login service's keys can't be fetched, so no token can be checked."""
+    keys_sender.reply = Reply(500, b"{}")
+
+
+class WorkSpy(InMemoryRecord):
+    """Counts each call, so that a test can show that what was refused never reached the record."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def entries(self, work):
+        self.calls.append("entries")
+        return super().entries(work)
+
+    def add(self, entry):
+        self.calls.append("add")
+        super().add(entry)
+
+
+@pytest.fixture
+def work_spy():
+    return WorkSpy()

@@ -16,6 +16,7 @@ from sds.orchestrator.entries import (
     Moved,
     Outcome,
     Replied,
+    Requested,
     StageLine,
     Stopped,
 )
@@ -36,9 +37,21 @@ NAMED = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ZoneInfo("America/New_York")
 
 
 def every_kind(work: str) -> tuple[Entry, ...]:
-    """In the order that the work could add them."""
+    """One of each kind. `Moved` is first, where the record's tests read it.
+
+    The rest are in the order that the work could add them. In the flow, the request comes before
+    the move, since it starts the work.
+    """
     return (
         Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON),
+        Requested(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=CLIENT,
+            at=WEST,
+            text='  a request: "é", \U0001f600, \\, and a second\nline\n',
+        ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         StageLine(
             work=work,

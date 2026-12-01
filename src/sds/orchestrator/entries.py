@@ -71,6 +71,30 @@ class Moved(Entry):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Requested(Entry):
+    """A request from a person at the client, held as typed, at Intake: the work it starts.
+
+    Its work is named from the request's own name, which is also its name in the record's key. It
+    approves nothing.
+    """
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    text: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.stage, self.round) != (Stage.INTAKE, 1):
+            raise ValueError("a request starts its work, so it's at Intake, round 1")
+        if type(self.text) is not str or not self.text.strip():
+            raise ValueError("a request says what is asked")
+
+    @property
+    def name(self) -> str:
+        return self.work
+
+
+@dataclass(frozen=True, kw_only=True)
 class StageLine(Entry):
     """What the stage did, or that nothing was needed. `names` are what the work may act on."""
 
