@@ -1,0 +1,274 @@
+"""The GitHub reader: one repository's reads, each the answer, not there, or couldn't check.
+
+It sends only GETs, through the outbound guard, with its permit for its one repository's paths on
+GitHub's API host; it has no method that writes. Each read takes only the commits, names, and
+numbers its caller gives. The token goes only into the Authorization header, and is scrubbed from
+every reason.
+
+Not there is given only where GitHub's reply proves absence. A 404 never does: GitHub gives it
+both for what's absent and for what the token can't see.
+
+A check run is read from GitHub's check runs for a commit. The token needs read access to checks
+there; without it GitHub answers 403, which is couldn't check.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Final
+from urllib.parse import quote
+
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, seconds
+from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.modules.github import replies
+from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
+from sds.modules.github.repository import (
+    API_HOST,
+    Repository,
+    a_branch,
+    a_check_name,
+    a_commit,
+    a_count,
+    permit_for,
+)
+
+PAGE_SIZE: Final = 100
+HEADERS: Final = {
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "sds-github-reader/1",
+}
+# How a comparison of `ancestor...descendant` says whether the first is an ancestor of the second,
+# and which of the two its merge base has to be for the status to agree with itself.
+ANCESTRY: Final = {"ahead": True, "identical": True, "behind": False, "diverged": False}
+
+
+@dataclass(frozen=True)
+class CheckRun:
+    """How every check run of one name at one commit stands. Each agrees with the others."""
+
+    name: str
+    status: str
+    conclusion: str | None
+
+
+@dataclass(frozen=True)
+class WorkflowRun:
+    id: int
+    name: str
+    status: str
+    conclusion: str | None
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    """A merge commit is given only once merged; before that GitHub's is a test merge."""
+
+    number: int
+    state: str
+    merged: bool
+    head_commit: str
+    merge_commit: str | None
+
+
+class GitHubReader:
+    def __init__(
+        self, repository: Repository, token: SecretValue, outbound: Outbound, *, timeout: float
+    ) -> None:
+        if not isinstance(repository, Repository) or not isinstance(token, SecretValue):
+            raise ValueError("a reader takes one repository and its token as a secret's value")
+        self._repository = repository
+        self._token = token
+        self._outbound = outbound
+        self._timeout = seconds(timeout)
+        self._permit = permit_for(repository)
+
+    def __repr__(self) -> str:
+        return f"GitHubReader({self._repository.owner}/{self._repository.name})"
+
+    def check_run(self, commit: str, name: str, *, page_limit: int) -> GitHubAnswer[CheckRun]:
+        """How the check runs named `name` at `commit` stand, if they all agree.
+
+        Not there: GitHub lists none, at a commit it shows exists. Check runs of the same name
+        that disagree are couldn't check, since picking one could pass a failing check.
+        """
+        a_commit(commit)
+        a_check_name(name)
+        a_count(page_limit, "a page limit")
+        query = (("check_name", name), ("filter", "latest"))
+
+        asked = f"check run {name} at {commit}"
+
+        def read() -> GitHubAnswer[CheckRun]:
+            path = f"commits/{commit}/check-runs"
+            found = [
+                _check_run(run, commit, name)
+                for run in self._pages(path, query, "check_runs", page_limit)
+            ]
+            if not found:
+                self._prove_commit(commit)
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            if len(set(found)) > 1:
+                raise CouldntCheck(f"the {len(found)} check runs named {name} disagree")
+            return GitHubAnswer(asked, Read.THE_ANSWER, found[0])
+
+        return self._answer(asked, read)
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> GitHubAnswer[bool]:
+        """Whether `ancestor` is an ancestor of `descendant`, or is it. Never not there."""
+        a_commit(ancestor)
+        a_commit(descendant)
+
+        asked = f"whether {ancestor} is an ancestor of {descendant}"
+
+        def read() -> GitHubAnswer[bool]:
+            body = self._get(f"compare/{ancestor}...{descendant}", ())
+            status = replies.one_of(body, "status", frozenset(ANCESTRY))
+            merge_base = replies.commit(replies.field(body, "merge_base_commit"), "sha")
+            expected = {"ahead": ancestor, "identical": ancestor, "behind": descendant}
+            if status in expected and merge_base != expected[status]:
+                raise CouldntCheck(f"GitHub's comparison says {status} with another merge base")
+            if status == "diverged" and merge_base in {ancestor, descendant}:
+                raise CouldntCheck("GitHub's comparison says diverged at one of the two commits")
+            return GitHubAnswer(asked, Read.THE_ANSWER, ANCESTRY[status])
+
+        return self._answer(asked, read)
+
+    def pull_request(self, number: int) -> GitHubAnswer[PullRequest]:
+        """A pull request's state, head commit, and merge commit. Never not there."""
+        a_count(number, "a pull request's number")
+
+        asked = f"pull request {number}"
+
+        def read() -> GitHubAnswer[PullRequest]:
+            body = self._get(f"pulls/{number}", ())
+            if replies.whole_number(body, "number") != number:
+                raise CouldntCheck("GitHub answered for another pull request")
+            state = replies.one_of(body, "state", frozenset({"open", "closed"}))
+            merged = replies.flag(body, "merged")
+            if merged and state != "closed":
+                raise CouldntCheck("GitHub says the pull request merged but is still open")
+            head = replies.commit(replies.field(body, "head"), "sha")
+            merge = replies.commit(body, "merge_commit_sha") if merged else None
+            value = PullRequest(number, state, merged, head, merge)
+            return GitHubAnswer(asked, Read.THE_ANSWER, value)
+
+        return self._answer(asked, read)
+
+    def workflow_runs(
+        self, commit: str, *, page_limit: int
+    ) -> GitHubAnswer[tuple[WorkflowRun, ...]]:
+        """The workflow runs for `commit`. Not there: none, at a commit GitHub shows exists."""
+        a_commit(commit)
+        a_count(page_limit, "a page limit")
+
+        asked = f"workflow runs at {commit}"
+
+        def read() -> GitHubAnswer[tuple[WorkflowRun, ...]]:
+            listed = self._pages(
+                "actions/runs", (("head_sha", commit),), "workflow_runs", page_limit
+            )
+            runs = tuple(_workflow_run(run, commit) for run in listed)
+            if len({run.id for run in runs}) != len(runs):
+                raise CouldntCheck("GitHub's list of workflow runs changed while it was read")
+            if not runs:
+                self._prove_commit(commit)
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            return GitHubAnswer(asked, Read.THE_ANSWER, runs)
+
+        return self._answer(asked, read)
+
+    def required_checks(self, branch: str) -> GitHubAnswer[tuple[str, ...]]:
+        """The status checks `branch`'s protection requires. Never not there.
+
+        A branch with no protection, or none for status checks, is a 404, so couldn't check;
+        never "no required checks". An empty list is given only when GitHub's 200 says so.
+        """
+        a_branch(branch)
+
+        asked = f"required checks on {branch}"
+
+        def read() -> GitHubAnswer[tuple[str, ...]]:
+            path = f"branches/{quote(branch, safe='')}/protection/required_status_checks"
+            body = self._get(path, ())
+            contexts = replies.items(body, "contexts")
+            checks = [replies.text(check, "context") for check in replies.items(body, "checks")]
+            if not all(isinstance(context, str) and context for context in contexts):
+                raise CouldntCheck("GitHub's contexts aren't all names")
+            if set(contexts) != set(checks):
+                raise CouldntCheck("GitHub's contexts and checks name different checks")
+            return GitHubAnswer(asked, Read.THE_ANSWER, tuple(sorted(set(checks))))
+
+        return self._answer(asked, read)
+
+    def _answer[T](self, asked: str, read: Callable[[], GitHubAnswer[T]]) -> GitHubAnswer[T]:
+        try:
+            return read()
+        except CouldntCheck as gap:
+            # Not swallowed: a read that can't tell gives couldn't check, the third answer.
+            reason = scrub(str(gap), [self._token])
+            return GitHubAnswer(asked, Read.COULDNT_CHECK, reason=reason)
+
+    def _get(self, path: str, query: Sequence[tuple[str, str]]) -> dict[str, object]:
+        try:
+            reply = self._outbound.send(
+                "GET",
+                API_HOST,
+                f"{self._repository.path}/{path}",
+                query=query,
+                headers=HEADERS,
+                permit=self._permit,
+                credential=self._token,
+                timeout=self._timeout,
+            )
+        except NoAnswer as failure:
+            # Not swallowed: no answer is couldn't check, with the guard's reason.
+            raise CouldntCheck(str(failure)) from None
+        return replies.object_from(reply)
+
+    def _pages(
+        self, path: str, query: Sequence[tuple[str, str]], key: str, page_limit: int
+    ) -> list[object]:
+        """Every item of a list GitHub pages, read to its end, or couldn't check.
+
+        Each page is asked for by number, through the permit; GitHub's Link header is never
+        followed. The list has to come to GitHub's `total_count`, the same on every page.
+        """
+        found: list[object] = []
+        total = None
+        for page in range(1, page_limit + 1):
+            paged = (*query, ("per_page", str(PAGE_SIZE)), ("page", str(page)))
+            body = self._get(path, paged)
+            this_total = replies.whole_number(body, "total_count")
+            if total is not None and this_total != total:
+                raise CouldntCheck(f"GitHub's {key} changed while it was read")
+            total = this_total
+            batch = replies.items(body, key)
+            found += batch
+            if len(found) >= total or len(batch) < PAGE_SIZE:
+                break
+        else:
+            raise CouldntCheck(f"GitHub's {key} runs past the page limit of {page_limit}")
+        if len(found) != total:
+            raise CouldntCheck(f"GitHub's {key} doesn't come to its total_count")
+        return found
+
+    def _prove_commit(self, commit: str) -> None:
+        """Raises unless GitHub shows `commit` exists, so that an empty list proves absence."""
+        if replies.commit(self._get(f"commits/{commit}", ()), "sha") != commit:
+            raise CouldntCheck("GitHub answered for another commit")
+
+
+def _check_run(run: object, commit: str, name: str) -> CheckRun:
+    replies.whole_number(run, "id")
+    if replies.text(run, "name") != name:
+        raise CouldntCheck("GitHub listed a check run of another name")
+    if replies.commit(run, "head_sha") != commit:
+        raise CouldntCheck("GitHub listed a check run at another commit")
+    return CheckRun(name, *replies.status_and_conclusion(run))
+
+
+def _workflow_run(run: object, commit: str) -> WorkflowRun:
+    if replies.commit(run, "head_sha") != commit:
+        raise CouldntCheck("GitHub listed a workflow run at another commit")
+    number = replies.whole_number(run, "id")
+    return WorkflowRun(number, replies.text(run, "name"), *replies.status_and_conclusion(run))
