@@ -10,6 +10,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.write_answers import Put
+from sds.modules.github.writer import GitHubWriter
 
 
 def test_rule_23_the_token_goes_only_in_the_authorization_header(writer, github, write, made):
@@ -60,3 +61,21 @@ def test_rule_23_a_sender_error_holding_the_token_never_reaches_the_answer(
     assert answer.answer is Put.COULDNT_CHECK
     assert made.TOKEN not in answer.reason
     assert made.TOKEN not in repr(answer)
+
+
+def test_rule_23_a_token_given_as_text_is_refused_without_repeating_it(repository, outbound, made):
+    with pytest.raises(ValueError) as refused:
+        GitHubWriter(repository, made.TOKEN, outbound, timeout=made.TIMEOUT)
+    assert made.TOKEN not in str(refused.value)
+    assert made.TOKEN not in repr(refused.value)
+
+
+def test_rule_23_a_token_given_as_a_commit_is_refused_without_repeating_it(
+    writer, github, write, made
+):
+    for commits in [(made.TOKEN, write.VERIFIED), (write.CANDIDATE, made.TOKEN)]:
+        with pytest.raises(ValueError) as refused:
+            writer.put_on_default_branch(*commits)
+        assert made.TOKEN not in str(refused.value)
+        assert made.TOKEN not in repr(refused.value)
+    assert github.sent == []

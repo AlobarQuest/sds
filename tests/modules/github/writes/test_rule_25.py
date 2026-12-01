@@ -88,8 +88,7 @@ def test_rule_25_a_commit_of_the_wrong_shape_sends_nothing(writer, github, write
     assert github.sent == []
 
 
-def test_rule_25_a_writer_takes_one_repository_and_its_token_as_a_secrets_value(
-    repository, outbound, made
-):
+@pytest.mark.parametrize("repository", ["example-owner/example-app", None])
+def test_rule_25_a_writer_is_built_only_for_one_repository(token, outbound, made, repository):
     with pytest.raises(ValueError):
-        GitHubWriter(repository, made.TOKEN, outbound, timeout=made.TIMEOUT)
+        GitHubWriter(repository, token, outbound, timeout=made.TIMEOUT)

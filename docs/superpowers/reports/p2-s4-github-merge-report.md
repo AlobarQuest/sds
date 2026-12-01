@@ -3,7 +3,7 @@ Outcome: done
 # Report: the GitHub module, the merge into a member's default branch (W-381)
 
 - Branch: `hq/p2-s4-github-merge`, from `origin/main` `b628409`.
-- PR: the PR opened from this branch against `main`. It isn't merged.
+- PR: AlobarQuest/sds#PRNUM, against `main`. It isn't merged.
 - Commits: `06bb725` (the rule tests, before the code), `a2802e8` (the writer), `e0b9dd8`
   (review fixes), and this report.
 
@@ -49,11 +49,14 @@ commit, or rebased copies. None is the commit Verify checked, so none holds rule
   candidate's line can't be fast-forwarded, so GitHub refuses it. A branch that moves along the
   candidate's line (to a commit between the verified commit and the candidate) still ends at the
   candidate. In both cases nothing anyone pushed is lost, and what lands is the candidate itself.
-- I judged that this holds point 1's contract, and that no call holds it more tightly: REST has
-  no compare-and-swap on a ref. GraphQL's `updateRefs` takes a `beforeOid`, but its repository
-  is in the body. That means a permit can only name `POST /graphql` and can't confine the write
-  to one repository (rule 25). The docs don't say whether the fast-forward check is atomic, or
-  which of 409 and 422 a non-fast-forward gets, so the writer relies on neither.
+- I judged that this holds point 1's contract, and that no call holds it more tightly:
+  - REST has no compare-and-swap on a ref. Update a reference's body has only `sha` and `force`.
+  - GraphQL's `updateRefs` has one. Its `RefUpdate.beforeOid` is "The value this ref needs to
+    point to before the update" (GitHub's GraphQL schema, `docs.github.com/public/fpt/schema.docs.graphql`,
+    read on 2026-12-01). But the repository is named in the request's body, so a permit can only
+    name `POST /graphql` and can't confine the write to one repository (rule 25).
+  - The REST docs don't say whether the fast-forward check is atomic, or which of 409 and 422 a
+    non-fast-forward gets, so the writer relies on neither.
 
 ### The writer (`src/sds/modules/github/writer.py`)
 
@@ -165,6 +168,12 @@ I read these at orchestrator `6d63d245`:
   (`ValueError`, the permit's `Refused`) raises, and every read before the write that fails is
   couldn't check with nothing written.
 
+- `submit_merge` in `pr_merge.py` and `estate_pr_merge.py` (ORC-279's merge call): its `sha`
+  "closes the window between deciding and doing atomically". That holds for a pull request's head
+  only, which is why the base is checked here by a read and by the fast-forward. Its reading of
+  the reply wasn't kept: `bool(body.get("merged"))` reads a missing field as a value (rule 30).
+  Here every field of the reply is checked, and anything else settles by reading.
+
 These weren't kept, because the handoff leaves them to Release: the lock against two merges at
 once, the record's row, the admission cascade, the off switch, and the pace and window.
 
@@ -212,8 +221,8 @@ sit one directory below the read half's tests, so the read half's files stay as 
 | Rule | What this piece's tests hold | What's left, and where |
 |---|---|---|
 | 21 | No answer, or a 5xx, is settled by one read and never sent again. It's done if the branch holds the candidate, and couldn't check otherwise, including when the read can't settle it. A second call after the write took is already there and sends no write. A branch past the candidate is already there | Every stage's time limit and alert are the orchestrator's. Release's lock against two merges at once is Release's |
-| 23 | The token goes only into Authorization: not the URL, the body, another header, `repr`, or a reason, even when GitHub echoes it in a refusal, a `default_branch`, or a sender's error | The record and logs never holding it are the record's piece. The token's issue is the landlord's |
-| 25 | One public method. The permit allows each of the three exact requests, and refuses 15 others: another repository, owner, branch, or ref kind, and POST, PUT, DELETE, or GET on the write's path. A refused request sends nothing. The write goes to the repository's own default branch, and a bad commit sends nothing | A delete saying what it deletes doesn't apply: nothing deletes. Which repositories a stage may name is the stages' |
+| 23 | The token goes only into Authorization: not the URL, the body, another header, `repr`, or a reason, even when GitHub echoes it in a refusal, a `default_branch`, or a sender's error. A token given as text, or as a commit, raises `ValueError` whose text doesn't repeat it | The record and logs never holding it are the record's piece. The token's issue is the landlord's |
+| 25 | One public method. The permit allows each of the three exact requests, and refuses 15 others: another repository, owner, branch, or ref kind, and POST, PUT, DELETE, or GET on the write's path. A refused request sends nothing. The write goes to the repository's own default branch. A bad commit, or a writer built without a `Repository`, sends nothing | A delete saying what it deletes doesn't apply: nothing deletes. Which repositories a stage may name is the stages' |
 | 27 | The write sets the branch to the candidate with `force` false, and done names the candidate. A moved default branch, or a candidate not built on the verified commit, is refused with no write, even when GitHub would take it. A reply naming another commit is never done. A branch that moves while the write is sent is refused, moved. No pull request is merged | Running Verify again when the branch moved, and checking acceptance first, are Release's (rules 10 and 27) |
 | 30 | A `default_branch`, ref, or written ref of the wrong shape is couldn't check: missing, of another type, another ref, a tag, a bad SHA, a list, NaN, or not JSON. A failed read before the write is couldn't check with no write. GitHub's reason is repeated only as short plain text | A client's request, and what a model returns, are Intake's and Make's |
 
@@ -248,7 +257,7 @@ No rule test is on `recorded_failures.toml`. None needs a later area.
   The one recorded failure is already listed on `main`. It isn't mine.
 - **An earlier run without `SDS_TEST_DATABASE`** gave tests couldn't check, from the record's
   tests. That's this machine's setup, not this change. CI sets the variable.
-- **Collected tests:** 2,798 on `origin/main` (`b628409`), and 2,913 after: 115 added.
+- **Collected tests:** 2,798 on `origin/main` (`b628409`), and 2,916 after: 118 added.
 - **Mutations.** The mutations ran on a copy of the committed tree (`git archive` into `/tmp`),
   each applied in turn, with the writer's tests run after each. The copy's file was restored after
   each. All six were caught, on `a2802e8` and again on `e0b9dd8`:
@@ -306,6 +315,16 @@ No rule test is on `recorded_failures.toml`. None needs a later area.
   can take a write whose branch moved along the candidate's line in that window. What lands is
   still the candidate, and nothing is lost. If HQ reads the contract as needing an atomic
   compare-and-swap, the contract needs restating: REST has none.
+- **A branch that requires a pull request refuses this write.** GitHub's "About protected
+  branches" page says: "If you enable required reviews, collaborators can only push changes to a
+  protected branch via a pull request". The rulesets page says: "You can require that all changes
+  to the target branch be associated with a pull request." By default, admins and roles with the
+  "bypass branch protections" permission aren't held to the rule, and a ruleset can let a GitHub
+  App bypass it. So on a member whose default branch requires a pull request, the writer answers
+  refused with `Why.GITHUB` unless the landlord's token is allowed to bypass. A pull request
+  merge doesn't land the candidate itself (rule 27), so it isn't a way round this. Whether SDS
+  needs the bypass, or onboarding requires members to drop that rule, is for HQ. I didn't treat it
+  as a stop point: the call holds the contract, and a refusal is reported truthfully.
 - **A ref update skips a pull request's merge-time checks.** It runs no merge queue and closes no
   pull request; GitHub marks a pull request merged when its head reaches the base. Branch
   protection and rulesets still apply to a ref update, and their refusal comes back as refused
@@ -317,6 +336,9 @@ No rule test is on `recorded_failures.toml`. None needs a later area.
   deeply nested body, to a read or to the write, would raise out of the module instead of giving
   couldn't check. It's the read half's code, which the handoff says not to change, so I left it.
   It's a small fix in `replies.object_from`.
+- **The rule tests sit one directory deeper than CLAUDE.md names** (`tests/modules/github/writes/`,
+  not `tests/<area>/test_rule_<n>.py`). The read half reported the same. They run and pass, but
+  `recorded_failures.toml` couldn't name one of them; none is recorded.
 - **The timeout is the guard's, per socket operation.** A write and its reads can take several
   timeouts in all: up to three repository and ref reads, comparisons with the guard's GET retry,
   and one write. Release's time limit has to allow for that.
