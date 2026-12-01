@@ -6,6 +6,8 @@ can hold what was sent, never reach an answer's reason, an exception's text, or 
 """
 
 import logging
+import subprocess
+import sys
 
 import pytest
 
@@ -55,3 +57,37 @@ def test_rule_23_the_store_logs_nothing(made, caplog):
     read(store, made.client, "database_password")
     read(store, made.client, "api_key")
     assert caplog.records == []
+
+
+# Run in a new process, so that the SDK's bridge from its logs to Python's starts with every
+# level on. The token is made-up and built here; the address is one nothing listens on.
+REAL_SDK_LOGIN = """
+import base64, logging, secrets, sys, uuid
+from sds.modules.bitwarden.sdk import real_sdk
+records = []
+handler = logging.Handler()
+handler.emit = lambda record: records.append(record.getMessage())
+logging.getLogger().setLevel(1)
+logging.getLogger().addHandler(handler)
+client_secret = "madeupsecret" + secrets.token_hex(8)
+key = base64.b64encode(secrets.token_bytes(16)).decode()
+token = ".".join(["0", str(uuid.uuid4()), client_secret]) + ":" + key
+sdk = real_sdk("https://127.0.0.1:9/api", "https://127.0.0.1:9/identity")
+try:
+    sdk.login(token)
+except Exception as error:
+    reached = "127.0.0.1:9" in str(error)
+else:
+    sys.exit("the login worked against an address nothing listens on")
+print(reached, any(client_secret in record or key in record for record in records), len(records))
+"""
+
+
+def test_rule_23_the_real_sdk_logs_no_part_of_the_token_and_goes_only_to_its_address():
+    ran = subprocess.run(
+        [sys.executable, "-c", REAL_SDK_LOGIN], capture_output=True, text=True, timeout=60
+    )
+    assert ran.returncode == 0, ran.stderr[-500:]
+    reached, leaked, _records = ran.stdout.split()
+    assert reached == "True"
+    assert leaked == "False"

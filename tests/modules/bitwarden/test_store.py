@@ -1,6 +1,7 @@
 """The Bitwarden store: the parts it's built from, and its three answers."""
 
 import threading
+import uuid
 
 import pytest
 
@@ -13,10 +14,10 @@ from sds.identity_and_secrets.values import SecretValue
     [
         ("client", "made_up_client", "client"),
         ("organization_id", "not-a-uuid", "organization's ID"),
-        ("organization_id", "0F8FAD5B-D9CB-469F-A165-70867728950E", "organization's ID"),
+        ("organization_id", str(uuid.uuid4()).upper(), "organization's ID"),
         ("organization_id", None, "organization's ID"),
         ("ids", [("database_password", "x")], "map"),
-        ("ids", {"Database-Password": "0f8fad5b-d9cb-469f-a165-70867728950e"}, "name"),
+        ("ids", {"Database-Password": str(uuid.uuid4())}, "name"),
         ("ids", {"database_password": "not-a-uuid"}, "database_password"),
         ("token", "made-up-token-as-text", "access token"),
         ("api_url", "http://api.made-up.example", "API server"),
@@ -127,22 +128,27 @@ def test_reads_at_once_on_a_new_store_log_in_once(made):
     login = made.sdk.login
 
     def slow_login(*args, **kwargs):
-        entered.set()
-        release.wait(5)
+        if not entered.is_set():
+            entered.set()
+            release.wait(5)
         return login(*args, **kwargs)
 
     made.sdk.login = slow_login
     store = made.store()
     answers = []
-    first = threading.Thread(
-        target=lambda: answers.append(read(store, made.client, "database_password"))
-    )
+
+    def read_one():
+        answers.append(read(store, made.client, "database_password"))
+
+    first = threading.Thread(target=read_one)
     first.start()
     assert entered.wait(5)
-    second = threading.Thread(
-        target=lambda: answers.append(read(store, made.client, "database_password"))
-    )
+    second = threading.Thread(target=read_one)
     second.start()
+    # While the first login waits, a second read waits for it; it doesn't log in itself.
+    second.join(0.5)
+    assert second.is_alive()
+    assert [call[0] for call in made.sdk.calls] == []
     release.set()
     first.join(5)
     second.join(5)
