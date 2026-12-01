@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: Intake's "something happened" door stores a reported fact (D-102)
 
-Worker W-384. Branch `hq/p2-s4-intake-something-happened`, from `origin/main` at `2cf45a4` (main
-hasn't moved since). PR: PR_LINK.
+Worker W-384. Branch `hq/p2-s4-intake-something-happened`, from `origin/main` at `2cf45a4`. Before the
+push I merged `origin/main` at `3cdfde5` (W-383's Bitwarden store, #27); nothing conflicted. PR: https://github.com/AlobarQuest/sds/pull/28 (open, not merged).
 
 ## What I built
 
@@ -52,10 +52,14 @@ hasn't moved since). PR: PR_LINK.
   records.
 - The rule tests were committed before the code: `4b90c98` holds the tests only, and `a8131fd` adds
   the door.
-- Collected tests: 3136 before (with `tests/intake` left out, which is `main`'s set) and 3213
-  after.
-- `make check`, locally: MAKE_CHECK_RESULT.
-- CI: CI_RESULT.
+- Collected tests: 3136 before and 3213 after on `2cf45a4`. After merging `3cdfde5`, it's 3205
+  before (main's own count) and 3282 after. Every new test is in `tests/intake/`.
+- `make check`, locally, on the merged tree: `all checks: passed` (3282 collected, 3281 passed,
+  and rule 2's one listed test recorded as failed). The `words` and `secrets` checks both passed.
+  Locally I used a throwaway PostgreSQL 16 server under `/tmp`, with the database
+  `sds_test_hq_w_384`.
+- CI: `make check` passed on run 46708585916 in 9m12s, ending `all checks: passed`, with `words`
+  and `secrets` passed. The tests check took 8m32s, from 17:55:08 to 18:03:40 UTC.
 - The recorded-failures list is unchanged: it keeps rule 2's one listed test only.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium): three findings, all nits.
