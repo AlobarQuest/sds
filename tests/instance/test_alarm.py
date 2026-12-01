@@ -74,25 +74,23 @@ def test_a_key_the_caller_cant_give_is_couldnt_send_with_its_type(
 
 
 def test_a_sender_that_raises_is_couldnt_send_and_the_pass_goes_on(
-    orchestrator, setup, record, late
+    alarm, sender, record, late, monkeypatch
 ):
-    class RaisingSender:
-        def __init__(self):
-            self.alerts = []
+    tried = []
 
-        def send(self, alert):
-            self.alerts.append(alert)
-            raise OSError("the network went away")
+    def raises(alert):
+        tried.append(alert)
+        raise OSError("the network went away")
 
-    sender = RaisingSender()
+    monkeypatch.setattr(sender, "send", raises)
     record.arrived("work-a")
     record.arrived("work-b")
-    answers = Alarm(orchestrator, sender, setup).run(late, ["work-a", "work-b"])
+    answers = alarm.run(late, ["work-a", "work-b"])
     assert len(answers) == 2
     for answer in answers:
         assert answer.answer is Answer.COULDNT_SEND
         assert answer.reason == "the sender raised: OSError"
-    assert len(sender.alerts) == 2
+    assert len(tried) == 2
 
 
 def test_a_stopped_step_the_record_doesnt_hold_is_couldnt_check(alarm, record, hub, start):

@@ -141,9 +141,10 @@ class Alarm:
         past = self._orchestrator.past_limit(work, now)
         if past is not None:
             found.append(_past_limit(past))
-        condition = None if step is None else condition_of(step)
-        if condition is not None:
-            found.append(self._from_step(work, step, condition))
+        if step is not None:
+            condition = condition_of(step)
+            if condition is not None:
+                found.append(self._from_step(work, step, condition))
         return tuple(found)
 
     def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
