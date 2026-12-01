@@ -1,9 +1,22 @@
-"""A fake secret store, and made-up clients, values, and actors. No value here is a real secret."""
+"""A fake secret store, a made-up login service, and made-up clients, values, and actors.
 
+No value here is a real secret.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import time
 from dataclasses import dataclass, field
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
+from sds.identity_and_secrets.login_tokens import LoginTokenChecker
+from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
@@ -70,3 +83,125 @@ def instance_actor():
 @pytest.fixture
 def module_actor():
     return Actor(ActorKind.MODULE, "secret-store-module")
+
+
+# The login token check's made-up login service. Its keys are made when the tests run, once each,
+# and nothing here is a real address's keys, a real login, or a real token.
+LOGIN_HOST = "login.example.test"
+ISSUER = f"https://{LOGIN_HOST}/application/o/made-up-change-manager/"
+KEYS_PATH = "/application/o/made-up-change-manager/jwks/"
+KEYS_ADDRESS = f"https://{LOGIN_HOST}{KEYS_PATH}"
+AUDIENCE = "made-up-change-manager-client"
+LOGIN = "made-up-login-at-the-client"
+RSA_KEY_ID = "made-up-rsa-key"
+EC_KEY_ID = "made-up-ec-key"
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def by_hand(header: dict[str, object], claims: dict[str, object], key: bytes) -> SecretValue:
+    """A token put together without the library: HMAC-SHA256 with `key`, or no signature."""
+    signing_input = _b64(json.dumps(header).encode()) + "." + _b64(json.dumps(claims).encode())
+    signature = hmac.new(key, signing_input.encode(), hashlib.sha256).digest() if key else b""
+    return SecretValue(f"{signing_input}.{_b64(signature)}")
+
+
+@dataclass
+class LoginService:
+    """A made-up login service: its key pairs, the keys it publishes, and a way to sign tokens."""
+
+    rsa_key: rsa.RSAPrivateKey
+    ec_key: ec.EllipticCurvePrivateKey
+    stranger_key: rsa.RSAPrivateKey
+
+    def published(self) -> dict[str, object]:
+        rsa_key = RSAAlgorithm.to_jwk(self.rsa_key.public_key(), as_dict=True)
+        ec_key = ECAlgorithm.to_jwk(self.ec_key.public_key(), as_dict=True)
+        return {
+            "keys": [
+                {**rsa_key, "kid": RSA_KEY_ID, "use": "sig", "alg": "RS256"},
+                {**ec_key, "kid": EC_KEY_ID, "use": "sig"},
+            ]
+        }
+
+    def claims(self, **changed: object) -> dict[str, object]:
+        """Claims the instance accepts, with `changed` put in; a value of `None` leaves it out."""
+        claims: dict[str, object] = {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": LOGIN,
+            "exp": int(time.time()) + 300,
+            "iat": int(time.time()),
+        }
+        claims.update(changed)
+        return {name: value for name, value in claims.items() if value is not None}
+
+    def token(
+        self, claims: dict[str, object] | None = None, *, algorithm: str = "RS256", **header: str
+    ) -> SecretValue:
+        """A token signed with the service's key for `algorithm`, unless another is given."""
+        key = {"RS256": self.rsa_key, "ES256": self.ec_key}[algorithm]
+        kid = {"RS256": RSA_KEY_ID, "ES256": EC_KEY_ID}[algorithm]
+        headers = {"kid": kid, **header}
+        signed = jwt.encode(claims or self.claims(), key, algorithm=algorithm, headers=headers)
+        return SecretValue(signed)
+
+
+@pytest.fixture(scope="session")
+def login_service():
+    return LoginService(
+        rsa_key=rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        ec_key=ec.generate_private_key(ec.SECP256R1()),
+        stranger_key=rsa.generate_private_key(public_exponent=65537, key_size=2048),
+    )
+
+
+@dataclass
+class KeysSender:
+    """A sender that gives `reply` to every request, or raises it, and keeps each request."""
+
+    reply: Reply | Exception
+    sent: list[tuple[str, str, dict[str, str], bytes | None]] = field(default_factory=list)
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.sent.append((method, url, dict(headers), body))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+class WatchedOutbound(Outbound):
+    """The outbound guard, keeping each permit it's given so a test can ask it."""
+
+    def __init__(self, sender) -> None:
+        super().__init__(sender, sleep=lambda _seconds: None)
+        self.permits: list[Permit] = []
+        self.credentials: list[object] = []
+
+    def send(self, method, host, path, **kwargs):
+        self.permits.append(kwargs["permit"])
+        self.credentials.append(kwargs["credential"])
+        return super().send(method, host, path, **kwargs)
+
+
+def keys_reply(published: object, status: int = 200) -> Reply:
+    return Reply(status, json.dumps(published).encode())
+
+
+@pytest.fixture
+def keys_sender(login_service):
+    return KeysSender(keys_reply(login_service.published()))
+
+
+@pytest.fixture
+def outbound(keys_sender):
+    return WatchedOutbound(keys_sender)
+
+
+@pytest.fixture
+def checker(outbound):
+    return LoginTokenChecker(
+        issuer=ISSUER, keys_address=KEYS_ADDRESS, audience=AUDIENCE, login=LOGIN, outbound=outbound
+    )

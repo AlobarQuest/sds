@@ -1,0 +1,103 @@
+"""The login token checker's contract: what it's built from, and the shape of its answers."""
+
+import time
+from typing import Any
+
+import pytest
+
+from sds.identity_and_secrets.login_tokens import (
+    LEEWAY_SECONDS,
+    Checked,
+    LoginTokenChecker,
+    Refusal,
+    TokenAnswer,
+)
+from sds.orchestrator.actors import Actor, ActorKind
+from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN
+
+GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("issuer", "http://login.example.test/application/o/made-up-change-manager/"),
+        ("issuer", "https:///no-host/"),
+        ("issuer", "https://login.example.test/a/?query=1"),
+        ("issuer", "https://login.example.test/a/#fragment"),
+        ("issuer", "https://someone@login.example.test/a/"),
+        ("issuer", " https://login.example.test/a/"),
+        ("issuer", 42),
+        ("keys_address", "http://login.example.test/jwks/"),
+        ("keys_address", "https://another.example.test/jwks/"),
+        ("keys_address", "https://login.example.test:8443/jwks/"),
+        ("keys_address", "https://login.example.test"),
+        ("keys_address", "https://login.example.test/jwks/?format=json"),
+        ("keys_address", "https://login.example.test/a/../jwks/"),
+        ("keys_address", "https://LOGIN.example.test/jwks/"),
+        ("audience", ""),
+        ("audience", "   "),
+        ("audience", None),
+        ("login", ""),
+        ("login", " a-login"),
+        ("login", ["a-login"]),
+    ],
+)
+def test_a_bad_part_is_refused_by_name(outbound, part, value):
+    with pytest.raises(ValueError, match=part.replace("_", " ")):
+        LoginTokenChecker(**{**GOOD, part: value}, outbound=outbound)
+
+
+def test_a_checker_needs_the_outbound_guard():
+    not_the_guard: Any = object()
+    with pytest.raises(ValueError, match="outbound guard"):
+        LoginTokenChecker(**GOOD, outbound=not_the_guard)
+
+
+def test_an_answer_is_never_read_as_true_or_false(checker, login_service):
+    answer = checker.check(login_service.token())
+    with pytest.raises(TypeError):
+        bool(answer)
+    with pytest.raises(TypeError):
+        bool(answer.answer)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"answer": Checked.WHO_IT_IS},
+        {"answer": Checked.WHO_IT_IS, "actor": Actor(ActorKind.WARDEN, "the-warden")},
+        {"answer": Checked.WHO_IT_IS, "actor": Actor(ActorKind.MODULE, "a-module")},
+        {"answer": Checked.REFUSED},
+        {
+            "answer": Checked.REFUSED,
+            "refusal": Refusal.NOT_THE_LOGIN,
+            "actor": Actor(ActorKind.PERSON_AT_THE_CLIENT, "a-login"),
+        },
+        {"answer": Checked.COULDNT_CHECK},
+        {"answer": Checked.COULDNT_CHECK, "reason": "x", "refusal": Refusal.NOT_THE_LOGIN},
+        {"answer": "who it is"},
+    ],
+)
+def test_an_answer_holds_only_what_its_kind_gives(fields):
+    with pytest.raises(ValueError):
+        TokenAnswer(**fields)
+
+
+def test_a_refusal_names_its_check():
+    answer = TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_FOR_THIS_CHANGE_MANAGER)
+    assert answer.reason == Refusal.NOT_FOR_THIS_CHANGE_MANAGER.value
+
+
+def test_the_leeway_is_a_small_fixed_number_of_seconds():
+    assert 0 <= LEEWAY_SECONDS <= 60
+
+
+def test_a_token_expired_within_the_leeway_is_still_accepted(checker, login_service):
+    claims = login_service.claims(exp=int(time.time()) - LEEWAY_SECONDS // 2)
+    assert checker.check(login_service.token(claims)).answer is Checked.WHO_IT_IS
+
+
+def test_a_token_expired_past_the_leeway_is_refused(checker, login_service):
+    claims = login_service.claims(exp=int(time.time()) - LEEWAY_SECONDS - 5)
+    assert checker.check(login_service.token(claims)).refusal is Refusal.OUT_OF_ITS_TIME

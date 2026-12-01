@@ -1,0 +1,151 @@
+"""Rule 30, the login token's part: the token and the published keys are checked before use.
+
+A token that isn't well formed is refused. Keys that can't be fetched, or aren't the documented
+shape, give couldn't check, never who it is and never refused (D-106): nothing is recorded.
+"""
+
+import json
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from jwt.algorithms import RSAAlgorithm
+
+from sds.identity_and_secrets.login_tokens import Checked, Refusal
+from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.values import SecretValue
+from tests.identity_and_secrets.conftest import RSA_KEY_ID, keys_reply
+
+# Made when the tests run. Short keys are quick to make, which is why they can't be trusted.
+SHORT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["not-a-token", "a.b", "a.b.c.d", "!!.??.**", "e30.e30.", "bm90IGpzb24.e30.e30"],
+)
+def test_rule_30_a_token_that_isnt_well_formed_is_refused(checker, text):
+    answer = checker.check(SecretValue(text))
+    assert answer.answer is Checked.REFUSED
+    assert answer.refusal is Refusal.NOT_A_TOKEN
+
+
+def test_rule_30_a_header_without_a_key_id_is_refused(checker, login_service):
+    token = jwt.encode(login_service.claims(), login_service.rsa_key, algorithm="RS256")
+    answer = checker.check(SecretValue(token))
+    assert answer.refusal is Refusal.NOT_SIGNED_BY_THE_SERVICE
+
+
+def test_rule_30_a_claim_of_the_wrong_type_is_refused(checker, login_service):
+    answer = checker.check(login_service.token(login_service.claims(exp="tomorrow")))
+    assert answer.answer is Checked.REFUSED
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        OSError("no route to the login service"),
+        TimeoutError("timed out"),
+        Reply(503, b""),
+        Reply(404, b""),
+        Reply(500, b"{}"),
+        Reply(302, b""),
+    ],
+)
+def test_rule_30_keys_that_cant_be_fetched_give_couldnt_check(
+    checker, login_service, keys_sender, reply
+):
+    keys_sender.reply = reply
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert answer.reason.strip()
+
+
+def _published_with(login_service, **changed):
+    published = login_service.published()
+    published["keys"][0] = {**published["keys"][0], **changed}
+    return published
+
+
+def _malformed(login_service):
+    rsa_key = login_service.published()["keys"][0]
+    return {
+        "not JSON": b"<html>keys</html>",
+        "not text": b"\xff\xfe",
+        "an empty object": b"{}",
+        "a list": b"[]",
+        "keys not a list": json.dumps({"keys": {"a": 1}}).encode(),
+        "no keys": json.dumps({"keys": []}).encode(),
+        "a key not an object": json.dumps({"keys": ["a key"]}).encode(),
+        "a shared-secret key": json.dumps(
+            {"keys": [{"kty": "oct", "kid": RSA_KEY_ID, "k": "bWFkZS11cA"}]}
+        ).encode(),
+        "an unknown key type": json.dumps({"keys": [{**rsa_key, "kty": "OKP"}]}).encode(),
+        "an off-list algorithm": json.dumps(_published_with(login_service, alg="HS256")).encode(),
+        "an algorithm for another type": json.dumps(
+            _published_with(login_service, alg="ES256")
+        ).encode(),
+        "a curve off the list": json.dumps(
+            {"keys": [{**login_service.published()["keys"][1], "crv": "P-384"}]}
+        ).encode(),
+        "a key for encryption": json.dumps(_published_with(login_service, use="enc")).encode(),
+        "a private part": json.dumps(_published_with(login_service, d="bWFkZS11cA")).encode(),
+        "no key id": json.dumps(
+            {"keys": [{k: v for k, v in rsa_key.items() if k != "kid"}]}
+        ).encode(),
+        "a key id twice": json.dumps({"keys": [rsa_key, rsa_key]}).encode(),
+        "a key that doesn't parse": json.dumps(
+            {"keys": [{k: v for k, v in rsa_key.items() if k != "e"}]}
+        ).encode(),
+        "an RSA key too short to trust": json.dumps(
+            {"keys": [{**RSAAlgorithm.to_jwk(SHORT_KEY.public_key(), as_dict=True), "kid": "k"}]}
+        ).encode(),
+    }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "not JSON",
+        "not text",
+        "an empty object",
+        "a list",
+        "keys not a list",
+        "no keys",
+        "a key not an object",
+        "a shared-secret key",
+        "an unknown key type",
+        "an off-list algorithm",
+        "an algorithm for another type",
+        "a curve off the list",
+        "a key for encryption",
+        "a private part",
+        "no key id",
+        "a key id twice",
+        "a key that doesn't parse",
+        "an RSA key too short to trust",
+    ],
+)
+def test_rule_30_keys_of_the_wrong_shape_give_couldnt_check(
+    checker, login_service, keys_sender, case
+):
+    keys_sender.reply = Reply(200, _malformed(login_service)[case])
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert answer.actor is None and answer.refusal is None
+
+
+def test_rule_30_a_check_that_errors_gives_couldnt_check(checker, login_service, monkeypatch):
+    def fails(*_args, **_kwargs):
+        raise RuntimeError("the library failed")
+
+    monkeypatch.setattr(jwt, "decode", fails)
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert "RuntimeError" in answer.reason
+    assert "the library failed" not in answer.reason
+
+
+def test_rule_30_keys_of_the_documented_shape_are_used(checker, login_service, keys_sender):
+    keys_sender.reply = keys_reply(login_service.published())
+    assert checker.check(login_service.token()).answer is Checked.WHO_IT_IS

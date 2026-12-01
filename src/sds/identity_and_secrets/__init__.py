@@ -14,4 +14,11 @@ caller is, or a refusal; and a command whose arguments hold no secret's value.
 The outbound guard takes a request with the caller's permit, and gives out the reply or a refusal:
 it sends only what the permit allows, puts a secret's value only in the Authorization header, and
 follows no redirect.
+
+The login token checker takes, for one instance, the login service's issuer, the address of the
+keys it publishes, the Change Manager its tokens are made for, and the one login the instance
+accepts; then, for each check, a client's signed login token as a secret's value. It gives out who
+it is (a person at the client, named by that login), a refusal naming which of D-106's checks
+failed, or couldn't check with a reason. The login is the token's `sub` claim, which the login
+service gives as a user's stable identifier.
 """
