@@ -5,3 +5,8 @@
 # finding = "<the finding's id>"
 #
 # A Phase 2 step fixes it in place of a finding: step = <number>, and area = "<the area's name>".
+
+[[failure]]
+test = "tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert"
+step = 4
+area = "The orchestrator"
