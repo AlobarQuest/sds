@@ -129,4 +129,5 @@ def test_change_manager_without_its_statement_is_failed_and_named(tree, statemen
 
 def test_change_manager_without_its_statement_file_is_failed(tree):
     (tree / "src/sds/change_manager/__init__.py").unlink()
+    assert answer(tree).answer is Answer.FAILED
     assert "Change Manager has no statement" in answer(tree).reason
