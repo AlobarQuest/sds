@@ -56,7 +56,8 @@ Worker W-382. Branch `hq/p2-s4-acceptance-d103`, from `origin/main` at `2bdc3a3`
   26 commits); `all checks: passed`. The recorded-failures list is unchanged.
 - An earlier run without `SDS_TEST_DATABASE` gave `tests: couldn't check` (the record's tests need it) and a lint
   failure on a docstring line of mine over 100 characters, which commit `0e94ed7` fixed.
-- **CI:** see the PR's `make check` run.
+- **CI:** the `make check` job on `b208872` (run 46682724915, PR #24) passed: `all checks: passed`, with 2,840
+  tests collected and 2,839 passed. The commit after `b208872` changes only this report.
 - **`code-standards risk`:** `normal`, so no vendor review.
 - **`/code-review`** (medium) gave three nits; see the self-review.
 
