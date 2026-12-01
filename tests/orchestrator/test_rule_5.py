@@ -52,6 +52,10 @@ def test_rule_5_only_a_failed_round_goes_back_and_only_to_make(
     if ORDER.index(then.stage) == ORDER.index(stage) + 1:
         assert then.round == round
         return
+    if (stage, outcome) == (Stage.DECIDE, Outcome.NOTHING_NEEDED):
+        assert (then.stage, then.round) == (ORDER[-1], round)
+        assert then.accounts_for == tuple(ORDER[ORDER.index(Stage.DECIDE) + 1 :])
+        return
     assert (then.stage, then.round) == (Stage.MAKE, round + 1)
     assert stage in (Stage.MAKE, Stage.VERIFY)
     assert outcome is Outcome.FAILED

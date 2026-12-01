@@ -31,7 +31,14 @@ def place(flow, stage, round=1, decided=Outcome.DONE, made=None, accepted=True):
     )
 
 
-@pytest.mark.parametrize(("stage", "outcome"), list(product(list(Stage)[:-1], GOOD)))
+GOES_TO_THE_NEXT = [
+    (stage, outcome)
+    for stage, outcome in product(list(Stage)[:-1], GOOD)
+    if (stage, outcome) != (Stage.DECIDE, Outcome.NOTHING_NEEDED)
+]
+
+
+@pytest.mark.parametrize(("stage", "outcome"), GOES_TO_THE_NEXT)
 def test_work_goes_to_the_stage_that_follows(flow, stage, outcome):
     then = next_move(place(flow, stage, round=2), outcome, BUDGET)
     assert then == MoveTo(following(stage), 2)
@@ -81,10 +88,14 @@ def test_work_whose_next_step_is_unstated_stays_where_it_is_with_an_alert(flow, 
     assert flow.visits()[-1][0] is stage
 
 
-@pytest.mark.parametrize("stage", [Stage.MAKE, Stage.RELEASE])
-def test_a_change_that_nothing_decided_is_refused_by_name(flow, stage):
-    with pytest.raises(UnstatedCaseError, match=f"{stage.value} was done and Decide"):
-        next_move(place(flow, stage, decided=Outcome.NOTHING_NEEDED), Outcome.DONE, BUDGET)
+@pytest.mark.parametrize("decided", [Outcome.NOTHING_NEEDED, None])
+@pytest.mark.parametrize("outcome", GOOD)
+@pytest.mark.parametrize("stage", [Stage.MAKE, Stage.VERIFY, Stage.RELEASE])
+def test_a_change_that_nothing_decided_is_refused_by_name(flow, stage, outcome, decided):
+    """The conveyor never moves such work past Decide; a record that holds it is refused."""
+    here = place(flow, stage, decided=decided)
+    with pytest.raises(UnstatedCaseError, match=f"{stage.value} was reached without a done line"):
+        next_move(here, outcome, BUDGET)
 
 
 def test_a_candidate_that_verify_did_not_check_is_refused_by_name(flow):

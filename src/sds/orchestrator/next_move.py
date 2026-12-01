@@ -1,5 +1,12 @@
 """What happens next, from where the work stands and the outcome alone.
 
+When Decide says nothing was needed, the work changes nothing (rule 6). No later stage runs: each
+gets a "nothing was needed" line, and the work finishes, with no acceptance (D-97).
+
+Work someone asked for waits at Verify for the client's acceptance, whatever approved it (rule 10).
+Work that something happened to start, that a directive or a house rule approved, is accepted by
+SDS's check at Verify.
+
 A case the model doesn't state is refused by name.
 """
 
@@ -9,7 +16,10 @@ from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import Place
-from sds.orchestrator.stages import LAST, Stage, following
+from sds.orchestrator.stages import LAST, ORDER, Stage, following
+
+AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
+HOLDS_A_CANDIDATE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE)
 
 
 class UnstatedCaseError(Exception):
@@ -18,7 +28,8 @@ class UnstatedCaseError(Exception):
 
 @dataclass(frozen=True)
 class MoveTo:
-    """`accounts_for` are stages the work doesn't go to in this round. Each still gets a line.
+    """`accounts_for` are stages that don't run in this round. Each gets a "nothing was needed"
+    line before the move, and that includes `stage` when it's one of them.
 
     `accepted_by_check` is covered work going to Release: SDS's check at Verify is its acceptance.
     """
@@ -58,9 +69,10 @@ def next_move(place: Place, outcome: Outcome, budget: Budget) -> Next:
 
 def _forward(place: Place, outcome: Outcome) -> Next:
     stage = place.stage
-    if outcome is Outcome.DONE and stage in (Stage.MAKE, Stage.RELEASE):
-        if place.decided is not Outcome.DONE:
-            raise UnstatedCaseError(f"{stage.value} was done and Decide decided nothing")
+    if stage in HOLDS_A_CANDIDATE and place.decided is not Outcome.DONE:
+        raise UnstatedCaseError(f"{stage.value} was reached without a done line at Decide")
+    if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
+        return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:
         return Finish()
     if stage is not Stage.VERIFY:
@@ -75,23 +87,17 @@ def _forward(place: Place, outcome: Outcome) -> Next:
 
 
 def _is_covered(place: Place) -> bool:
-    """Covered work is accepted by SDS's check; work someone asked for, by the client (rule 10)."""
+    """Work someone asked for is accepted by the client, whatever approved it. Work something
+    happened to start, that a directive or a house rule approved, by SDS's check (rule 10)."""
     door, approval = place.door, place.approved_by
     if door is None:
         raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
-    if place.decided is Outcome.NOTHING_NEEDED:
-        raise UnstatedCaseError(
-            "the model doesn't say what accepts work that Decide needed nothing for"
-        )
     if approval is None:
         raise UnstatedCaseError(f"Decide's {APPROVED_BY.name} couldn't be read")
-    if door is Door.SOMEONE_ASKED and approval is Approval.THE_CLIENT:
-        return False
-    covering = (Approval.A_DIRECTIVE, Approval.A_HOUSE_RULE)
-    if door is Door.SOMETHING_HAPPENED and approval in covering:
-        return True
     if door is Door.SOMEONE_ASKED:
-        raise UnstatedCaseError(f"someone asked for the work, and {approval.value} approved it")
+        return False
+    if approval in (Approval.A_DIRECTIVE, Approval.A_HOUSE_RULE):
+        return True
     raise UnstatedCaseError(
         f"the work came in because something happened, and {approval.value} approved it"
     )
