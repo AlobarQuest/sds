@@ -245,8 +245,8 @@ MEMBER_ROW = {
 def insert_member():
     """Puts a row about a member in without the path. A value of None leaves its column out."""
 
-    def insert(connection, member, **values):
-        place = {"client": member.client, "member": member.name}
+    def insert(connection, about, **values):
+        place = {"client": about.client, "member": about.name}
         row = {
             name: value
             for name, value in (MEMBER_ROW | place | values).items()

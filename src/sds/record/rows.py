@@ -8,6 +8,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry
@@ -169,7 +170,7 @@ row_of = WORK_ROWS.row_of
 entry_of = WORK_ROWS.entry_of
 
 
-def rows_for(entry: object) -> Rows:
+def rows_for(entry: object) -> Rows[Any, Any]:
     """The rows of the table that holds the entry's kind. Any other kind is refused by name."""
     if type(entry) in MEMBER_KINDS:
         return MEMBER_ROWS

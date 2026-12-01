@@ -63,6 +63,8 @@ def upgrade() -> None:
         sa.UniqueConstraint("client", "member", "kind", "name", name="member_entries_by_key"),
         sa.CheckConstraint(f"by_kind IN {ACTOR_KINDS!r}", name="member_entries_by_kind_is_known"),
         sa.CheckConstraint(r"by_name ~ '\S'", name="member_entries_by_name_is_a_name"),
+        sa.CheckConstraint(r"client ~ '\S'", name="member_entries_client_is_a_name"),
+        sa.CheckConstraint(r"member ~ '\S'", name="member_entries_member_is_a_name"),
         schema="record",
     )
     for function in (LOCK_MEMBER, GIVE_MEMBER_NUMBER):

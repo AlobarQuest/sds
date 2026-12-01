@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from sds.members_and_directives.people import Client, Member
 from sds.orchestrator.actors import ActorKind
@@ -193,6 +194,15 @@ def test_a_row_that_cannot_be_read_whole_raises_and_is_not_left_out(
     with pytest.raises(UnreadableEntryError):
         member_record.add(about_member(member)[1])
     assert len(database.member_rows(member)) == 1
+
+
+@pytest.mark.parametrize("blank", [{"client": ""}, {"member": " \t"}], ids=str)
+def test_the_database_refuses_an_entry_about_no_member(
+    state, database, insert_member, member, blank
+):
+    with pytest.raises(DBAPIError) as refused, database.engine("owner").begin() as connection:
+        insert_member(connection, member, **blank)
+    assert state(refused) == "23514"
 
 
 def test_a_row_put_in_past_the_path_is_read_as_the_entry_it_holds(

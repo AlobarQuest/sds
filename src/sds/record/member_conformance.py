@@ -54,7 +54,10 @@ def _each_comes_back(record: MemberRecord, member: MemberName) -> list[str]:
 
 def _only_its_own_member(record: MemberRecord, member: MemberName) -> list[str]:
     """The same member's name under another client is another member."""
-    others = (replace(member, client=f"{member.client}, other"), replace(member, name="other"))
+    others = (
+        replace(member, client=f"{member.client}, other"),
+        replace(member, name=f"{member.name}, other"),
+    )
     for name in (member, *others):
         record.add(about_member(name)[0])
     if are_same(record.entries(member), about_member(member)[:1]):

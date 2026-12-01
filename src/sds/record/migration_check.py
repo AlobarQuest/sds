@@ -53,6 +53,8 @@ def check_migrations(
     """`copy` is the address of the copy, which the migrations change.
 
     A release that stores entries another way gives the way it read them before as `read_before`.
+    A copy from before entries about a member is read with `every_work_entry`: `every_entry` finds
+    no table of them there and gives couldn't check, since a missing table isn't an empty one.
     """
     return run_check(
         "the migrations keep the record", lambda: _check(copy, versions, read_before, read_after)
