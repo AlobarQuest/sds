@@ -50,6 +50,7 @@ final merge).
   secrets passed; `tests: passed (2828 tests collected, 2827 passed)`; `recorded failures: 1
   failed` (rule 2's listed test). A run without `SDS_TEST_DATABASE` gives errors in setup for the
   record's tests, as on `main`.
+- CI on PR #23 (run `46674533808`): `make check` passed, `all checks: passed`, 2828 tests collected.
 - `tests/orchestrator`: 811 passed, 1 failed. The failure is
   `test_rule_2_work_nothing_covers_waits_and_raises_an_alert`, the one listed in
   `src/sds/checks/recorded_failures.toml` (step 4). It was listed before and is still listed; no
