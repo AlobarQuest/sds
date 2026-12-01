@@ -2,6 +2,11 @@
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
 stage, or one call to a station. Running a step again is safe at every point.
+
+An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
+reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
+the text. Without the stop, the next step would ask the station again, and the work would never
+stop (rule 21).
 """
 
 from collections.abc import Mapping, Sequence
@@ -9,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
+from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
@@ -36,6 +42,9 @@ from sds.orchestrator.stage_contract import (
 from sds.orchestrator.stages import FIRST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.record.errors import SecretInEntryError
+
+KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
 
 
 class StepKind(Enum):
@@ -141,37 +150,59 @@ class Orchestrator:
         return self._move(place.work, then.stage, then.round, now)
 
     def _account_for(self, then: MoveTo | Stop, place: Place, now: datetime) -> None:
+        """These lines hold only fixed text and the work's id. The record refuses one for a
+        secret's shape only when the id holds it, and then the refusal raises, as `_stop`'s does."""
         why = f"nothing was needed, because {place.stage.value} failed"
         for stage in then.accounts_for:
-            self._add_line(place, stage, Returned(Outcome.NOTHING_NEEDED, why), now)
+            returned = Returned(Outcome.NOTHING_NEEDED, why)
+            self.record.add(self._line(place, stage, returned, now))
 
-    def _add_line(self, place: Place, stage: Stage, returned: Returned, now: datetime) -> None:
-        self.record.add(
-            StageLine(
-                work=place.work,
-                stage=stage,
-                round=place.round,
-                by=self.instance,
-                at=now,
-                outcome=returned.outcome,
-                line=returned.line,
-                names=returned.names,
-                facts=returned.facts,
-            )
+    def _line(self, place: Place, stage: Stage, returned: Returned, now: datetime) -> StageLine:
+        return StageLine(
+            work=place.work,
+            stage=stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            outcome=returned.outcome,
+            line=returned.line,
+            names=returned.names,
+            facts=returned.facts,
         )
+
+    def _keep(self, place: Place, entry: Entry, what: str, now: datetime) -> Step | None:
+        """Add the entry. If the record refuses it for a secret's shape, stop the work with a
+        reason that says `what` held it and names the shapes' kinds."""
+        try:
+            self.record.add(entry)
+        except SecretInEntryError as refused:
+            return self._stop(place, f"{what} holds a secret's shape: {kinds_named(refused)}", now)
+        return None
 
     def _stop(self, place: Place, reason: str, now: datetime) -> Step:
-        self.record.add(
-            Stopped(
-                work=place.work,
-                stage=place.stage,
-                round=place.round,
-                by=self.instance,
-                at=now,
-                reason=reason,
-            )
-        )
+        """Add `Stopped` with the reason.
+
+        If the record refuses the reason for a secret's shape, a fixed reason that names only the
+        shapes' kinds takes its place. If the record refuses that too, the work's own id holds a
+        shape: the work can't be recorded at all, so the refusal raises. Keeping such work out is
+        Intake's job (rule 30).
+        """
+        try:
+            self.record.add(self._stopped(place, reason, now))
+        except SecretInEntryError as refused:
+            reason = f"the reason for stopping holds a secret's shape: {kinds_named(refused)}"
+            self.record.add(self._stopped(place, reason, now))
         return Step(StepKind.STOPPED, reason)
+
+    def _stopped(self, place: Place, reason: str, now: datetime) -> Stopped:
+        return Stopped(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            reason=reason,
+        )
 
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
         overspent = self.budget.is_overspent(place)
@@ -190,29 +221,37 @@ class Orchestrator:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
         if returned.call is not None:
             return self._place_call(place, returned.call, now)
-        self._add_line(place, place.stage, returned, now)
-        return Step(StepKind.RAN)
+        line = self._line(place, place.stage, returned, now)
+        stops = self._keep(place, line, f"the line from {place.stage.value}", now)
+        return stops or Step(StepKind.RAN)
 
     def _place_call(self, place: Place, call: Call, now: datetime) -> Step:
-        """Put the call in the record. The next step asks the station."""
+        """Put the call in the record. The next step asks the station.
+
+        A call that holds a secret's shape stops the work, and no station is asked.
+        """
         if place.stage is Stage.MAKE and isinstance(call, ModelCall):
             refused = self.budget.refuses_a_model_call(place)
             if refused is not None:
                 return self._stop(place, refused, now)
-        self.record.add(
-            Called(
-                work=place.work,
-                stage=place.stage,
-                round=place.round,
-                by=self.instance,
-                at=now,
-                call=call,
-                stands_in_for=self.stations.stands_in_for(call),
-            )
+        called = Called(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            call=call,
+            stands_in_for=self.stations.stands_in_for(call),
         )
-        return Step(StepKind.RAN)
+        stops = self._keep(place, called, f"the call {call.name} at {place.stage.value}", now)
+        return stops or Step(StepKind.RAN)
 
     def _ask(self, place: Place, called: Called, entries: Sequence[Entry], now: datetime) -> Step:
+        """Ask the station, and add its reply.
+
+        A reply that the record refuses for a secret's shape stops the work, so the station isn't
+        asked again. Its cost isn't counted, because cost is counted from kept replies.
+        """
         call = called.call
         station = self.stations.taking(call, called.stands_in_for)
         if station is None:
@@ -229,19 +268,18 @@ class Orchestrator:
         problem = reply_problem(asked, reply)
         if problem is not None:
             return self._stop(place, f"the reply to {call.name} is refused: {problem}", now)
-        self.record.add(
-            Replied(
-                work=place.work,
-                stage=place.stage,
-                round=place.round,
-                by=reply.by,
-                at=now,
-                call_name=call.name,
-                reply=reply,
-                stood_in_for=called.stands_in_for,
-            )
+        replied = Replied(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=reply.by,
+            at=now,
+            call_name=call.name,
+            reply=reply,
+            stood_in_for=called.stands_in_for,
         )
-        return Step(StepKind.REPLIED)
+        stops = self._keep(place, replied, f"the reply to {call.name}", now)
+        return stops or Step(StepKind.REPLIED)
 
     def _what_is_asked(self, place: Place, called: Called, entries: Sequence[Entry]) -> Asked:
         call = called.call
@@ -256,3 +294,14 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def kinds_named(refused: SecretInEntryError) -> str:
+    """The kinds of shape that the refusal's message names. The message names no entry's text.
+
+    A refusal that names no kind raises again, so no reason is given without its kinds.
+    """
+    kinds = [kind for kind in KINDS_OF_SHAPE if kind in str(refused)]
+    if not kinds:
+        raise refused
+    return ", ".join(kinds)
