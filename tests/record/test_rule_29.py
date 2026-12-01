@@ -1,7 +1,5 @@
 """Rule 29, the record's part: migrations are tried on a copy, and no entry is lost or changed."""
 
-import textwrap
-
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -15,15 +13,9 @@ from sds.record.migrate import VERSIONS
 from sds.record.migration_check import check_migrations, every_entry
 from sds.record.samples import every_kind
 
-MIGRATION = """
-revision = "0002_next"
-down_revision = "0001_baseline"
-
-from importlib import import_module
-
-op = import_module("alembic.op")
-
-
+# The start of the baseline, which says the two names that Alembic reads and reaches its operations.
+START = (VERSIONS / "0001_baseline.py").read_text().partition("ACTOR_KINDS")[0]
+UPGRADE = """
 def upgrade():
     for statement in {statements!r}:
         op.execute(statement)
@@ -44,8 +36,8 @@ def copy(filled, new_database):
 @pytest.fixture
 def next_migration(tmp_path):
     def write(*statements):
-        source = textwrap.dedent(MIGRATION).format(statements=statements)
-        (tmp_path / "0002_next.py").write_text(source)
+        start = START.replace('"0001_baseline"', '"0002_next"').replace("None", '"0001_baseline"')
+        (tmp_path / "0002_next.py").write_text(start + UPGRADE.format(statements=statements))
         return (VERSIONS, tmp_path)
 
     return write
