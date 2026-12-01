@@ -1,8 +1,8 @@
 # sds
 
 SDS: everything an instance runs. The Python code is `sds`, with one area for each of the model's
-seven stages, its modules, and its six foundations. The landlord and Change Manager have their own
-repositories.
+seven stages, its modules, its six foundations, and Change Manager. The landlord has its own
+repository.
 
 The model is the `MODEL-FOR-AGENTS.md` file in the sds-hq repository (`plan/MODEL-FOR-AGENTS.md`).
 It's the authority on what each area is for, and on every rule and word used here.

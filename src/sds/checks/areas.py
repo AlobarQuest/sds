@@ -27,4 +27,5 @@ AREAS = (
     Area("Checks"),
     Area("The record"),
     Area("The orchestrator"),
+    Area("Change Manager"),
 )
