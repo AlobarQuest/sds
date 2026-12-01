@@ -4,7 +4,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.intake.add_a_request import add_a_request
-from sds.intake.answers import Taken
+from sds.intake.answers import Refusal, Taken
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Moved, Requested, StageLine
 from sds.orchestrator.kind_of_work import APPROVED_BY
@@ -39,7 +39,27 @@ def test_the_stored_request_approves_nothing(flow, checker, asked):
     )
 
 
-def test_a_refused_or_unchecked_login_starts_no_work(flow, checker, login_service, asked, keys_sender):
+def test_a_request_under_the_name_of_a_work_no_request_started_is_refused(flow, checker, asked):
+    flow.step()
+    kept = flow.record.entries(flow.work)
+    answer = add_a_request(flow.record, checker, asked())
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.ANOTHER_WORK
+    assert flow.record.entries(flow.work) == kept
+
+
+def test_a_request_sent_again_after_its_work_moved_adds_nothing(flow, checker, asked):
+    request = asked()
+    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    flow.step()
+    kept = flow.record.entries(flow.work)
+    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    assert flow.record.entries(flow.work) == kept
+
+
+def test_a_refused_or_unchecked_login_starts_no_work(
+    flow, checker, login_service, asked, keys_sender
+):
     expired = asked(token=login_service.token(login_service.claims(exp=1)))
     assert add_a_request(flow.record, checker, expired).taken is Taken.REFUSED
     keys_sender.reply = Reply(500, b"{}")

@@ -17,12 +17,12 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.intake.add_a_request import AddARequest, ChecksALogin, Request
 from sds.intake.answers import IntakeAnswer, Refusal, Taken
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import Entry, Requested
+from sds.orchestrator.entries import Entry, Moved, Requested
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.record.conformance import check_points
 from sds.record.errors import NotAddedError
-from sds.record.samples import NOON
+from sds.record.samples import INSTANCE, NOON
 from sds.record.secret_samples import SECRET_SAMPLES
 
 ASKER = Actor(ActorKind.PERSON_AT_THE_CLIENT, "request-check-login")
@@ -95,7 +95,7 @@ def _ask(given: _Given, checker: ChecksALogin, request: object) -> object:
     return given.path(given.record, checker, request)
 
 
-def _kept_only(given: _Given, name: str, *entries: Requested) -> list[str]:
+def _kept_only(given: _Given, name: str, *entries: Entry) -> list[str]:
     if tuple(given.record.entries(name)) == entries:
         return []
     return ["the record doesn't hold only what was stored"]
@@ -126,6 +126,24 @@ def _a_conflict_is_refused(given: _Given, name: str) -> list[str]:
         if not _is(_ask(given, checker, other), Taken.REFUSED, Refusal.ANOTHER_REQUEST):
             return ["another request under a stored name isn't refused as a conflict"]
     return _kept_only(given, name, _entry(request))
+
+
+def _another_works_name_is_refused(given: _Given, name: str) -> list[str]:
+    moved = Moved(work=name, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON)
+    given.record.add(moved)
+    if not _is(_ask(given, WHO, _request(name)), Taken.REFUSED, Refusal.ANOTHER_WORK):
+        return ["a request under the name of a work no request started isn't refused"]
+    return _kept_only(given, name, moved)
+
+
+def _a_repeat_after_the_move_is_stored_once(given: _Given, name: str) -> list[str]:
+    request = _request(name)
+    _ask(given, WHO, request)
+    moved = Moved(work=name, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON)
+    given.record.add(moved)
+    if not _is(_ask(given, WHO, request), Taken.STORED):
+        return ["a request sent again after its work moved isn't stored"]
+    return _kept_only(given, name, _entry(request), moved)
 
 
 def _a_refused_login_adds_nothing(given: _Given, name: str) -> list[str]:
@@ -171,7 +189,9 @@ def _a_wrong_field_is_refused(given: _Given, name: str) -> list[str]:
 def _what_cant_be_kept_is_refused(given: _Given, name: str) -> list[str]:
     request = _request(name)
     for text in ("Add a page.\x00", "Add a page \ud800", "a" * (2**20)):
-        if not _is(_ask(given, WHO, replace(request, text=text)), Taken.REFUSED, Refusal.CANT_BE_KEPT):
+        if not _is(
+            _ask(given, WHO, replace(request, text=text)), Taken.REFUSED, Refusal.CANT_BE_KEPT
+        ):
             return ["a text the record can't keep isn't refused as one it can't"]
     return _kept_only(given, name)
 
@@ -182,7 +202,10 @@ def _a_secret_is_refused(given: _Given, name: str) -> list[str]:
     held = [(kind, value) for kind, value in SECRET_SAMPLES]
     held.append(("login token", request.token.reveal()))
     for kind, value in held:
-        for each in (replace(request, text=f"Use {value}."), replace(request, name=f"{name} {value}")):
+        for each in (
+            replace(request, text=f"Use {value}."),
+            replace(request, name=f"{name} {value}"),
+        ):
             answer = _ask(given, WHO, each)
             if not _is(answer, Taken.REFUSED, Refusal.A_SECRET):
                 problems.append(f"a {kind} in a request isn't refused")
@@ -195,6 +218,8 @@ POINTS: tuple[Callable[[_Given, str], list[str]], ...] = (
     _a_request_is_stored_as_the_checker_names,
     _a_repeat_is_stored_once,
     _a_conflict_is_refused,
+    _another_works_name_is_refused,
+    _a_repeat_after_the_move_is_stored_once,
     _a_refused_login_adds_nothing,
     _an_unchecked_login_adds_nothing,
     _an_unreached_record_couldnt_check,

@@ -28,6 +28,7 @@ class Refusal(Enum):
     NOT_A_MEMBER = "it's about a member that isn't one of the client's"
     A_CONFLICT = "another fact is stored under its name"
     ANOTHER_REQUEST = "another request is stored under its name"
+    ANOTHER_WORK = "another work goes by its name"
 
 
 @dataclass(frozen=True)

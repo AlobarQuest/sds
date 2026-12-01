@@ -94,6 +94,14 @@ def _stores_when_the_record_fails(record, checker, request):
     return STORED if answer.taken is Taken.COULDNT_CHECK else answer
 
 
+def _stores_under_another_works_name(record, checker, request):
+    answer = add_a_request(record, checker, request)
+    if answer.refusal is Refusal.ANOTHER_WORK:
+        record.kept.append(_entry(request, Actor(ActorKind.PERSON_AT_THE_CLIENT, "someone")))
+        return STORED
+    return answer
+
+
 def _gives_something_else(record, checker, request):
     add_a_request(record, checker, request)
     return "stored"
@@ -115,6 +123,7 @@ def _raises(record, checker, request):
         (_repeats_the_secret, Answer.FAILED),
         (_lets_a_blank_name_through, Answer.FAILED),
         (_stores_when_the_record_fails, Answer.FAILED),
+        (_stores_under_another_works_name, Answer.FAILED),
         (_gives_something_else, Answer.FAILED),
         (_raises, Answer.COULDNT_CHECK),
     ],

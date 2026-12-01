@@ -7,7 +7,8 @@ is the person the token checker names, and nothing that arrives says otherwise (
 is stored as typed, as data, and the request approves nothing.
 
 The same request sent again is stored again and adds nothing; a different text or person under a
-stored name is refused as a conflict. No answer repeats the token or the text (rule 23).
+stored name is refused as a conflict, and so is a name that's already another work's. No answer
+repeats the token or the text (rule 23).
 """
 
 from dataclasses import dataclass, field
@@ -34,8 +35,8 @@ from sds.record.table import ENTRIES
 
 KEY_COLUMNS = key_columns(ENTRIES, "entries_by_key")
 # The most a request's text holds, in bytes of UTF-8: about ten thousand words, more than a person
-# types into a form. It holds what one request adds to the record, and what a model reads at
-# Propose, to a size that's known.
+# types into a form. It holds what one request adds to the record, what the secret screen reads,
+# and what a model reads at Propose, to a size that's known. The text is kept in the body, as JSON.
 REQUEST_TEXT_BYTES = 65_536
 
 
@@ -82,20 +83,31 @@ def add_a_request(record: Record, checker: ChecksALogin, arrived: object) -> Int
         return refused(Refusal.NOT_A_REQUEST, wrong)
     if _holds(token, arrived.name, arrived.text):
         return refused(Refusal.A_SECRET, "it holds its own login token")
+    over = _over_the_cap(arrived.text)
+    if over is not None:
+        return over
     try:
         entry = Requested(
             work=arrived.name, stage=Stage.INTAKE, round=1, by=who, at=arrived.at, text=arrived.text
         )
         refusal = refusal_of(entry, KEY_COLUMNS)
-        if refusal is None:
-            refusal = _text_refusal(arrived.text)
     except Exception as error:
         # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
         # which can repeat what the request held.
         return couldnt_check(f"the request couldn't be read whole: {type(error).__name__}")
     if refusal is not None:
         return refusal
+    if not fits_a_text_column(arrived.text):
+        return refused(Refusal.CANT_BE_KEPT, "its text holds a character the record can't keep")
+    return _store(record, entry)
+
+
+def _store(record: Record, entry: Requested) -> IntakeAnswer:
+    """Adds the request, unless its name is already another work's that no request started."""
     try:
+        kept = record.entries(entry.work)
+        if kept and not any(type(each) is Requested for each in kept):
+            return refused(Refusal.ANOTHER_WORK)
         record.add(entry)
     except Exception as error:
         # Not swallowed: each error gives its answer by name, and none repeats what it holds.
@@ -139,11 +151,8 @@ def _holds(token: SecretValue, *texts: str) -> bool:
     return any(token.reveal() in text for text in texts)
 
 
-def _text_refusal(text: str) -> IntakeAnswer | None:
-    """The text is kept in the body, as JSON. It's held to what a text column keeps, so it can be
-    shown and read anywhere, and to `REQUEST_TEXT_BYTES`."""
-    if not fits_a_text_column(text):
-        return refused(Refusal.CANT_BE_KEPT, "its text holds a character the record can't keep")
-    if len(text.encode()) > REQUEST_TEXT_BYTES:
+def _over_the_cap(text: str) -> IntakeAnswer | None:
+    """Checked before anything reads the text whole. Half a pair counts as its own bytes."""
+    if len(text.encode(errors="surrogatepass")) > REQUEST_TEXT_BYTES:
         return refused(Refusal.CANT_BE_KEPT, f"its text is over {REQUEST_TEXT_BYTES} bytes")
     return None
