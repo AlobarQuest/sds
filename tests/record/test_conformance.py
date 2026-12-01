@@ -12,61 +12,26 @@ from sds.orchestrator.entries import (
     Called,
     ConflictError,
     Moved,
-    Replied,
     StageLine,
     Stopped,
-    is_repeat,
 )
 from sds.record.bodies import KINDS
 from sds.record.conformance import check_record
 from sds.record.errors import RefusedReplyError
-from sds.record.reply_check import refusal_of
-from sds.record.rows import check_kind
+from tests.orchestrator.conftest import InMemoryRecord
 
 
-class Meets:
-    """Meets the contract, in memory. Each broken one changes one part of it."""
-
-    def __init__(self):
-        self.kept = []
-
-    def entries(self, work):
-        return tuple(entry for entry in self.kept if entry.work == work)
-
-    def add(self, entry):
-        self.check_kind(entry)
-        if self.is_repeat(entry):
-            return
-        if isinstance(entry, Replied):
-            self.check_reply(entry)
-        self.keep(entry)
-
-    def check_kind(self, entry):
-        check_kind(entry)
-
-    def is_repeat(self, entry):
-        return is_repeat(self.kept, entry)
-
-    def check_reply(self, entry):
-        refusal = refusal_of(self.entries(entry.work), entry)
-        if refusal is not None:
-            raise RefusedReplyError(refusal)
-
-    def keep(self, entry):
-        self.kept.append(entry)
-
-
-class LosesTheZone(Meets):
+class LosesTheZone(InMemoryRecord):
     def keep(self, entry):
         self.kept.append(replace(entry, at=entry.at.astimezone(UTC)))
 
 
-class LosesTheTime(Meets):
+class LosesTheTime(InMemoryRecord):
     def keep(self, entry):
         self.kept.append(replace(entry, at=entry.at + timedelta(microseconds=1)))
 
 
-class LosesAKind(Meets):
+class LosesAKind(InMemoryRecord):
     lost: type = Moved
 
     def keep(self, entry):
@@ -74,41 +39,41 @@ class LosesAKind(Meets):
             self.kept.append(entry)
 
 
-class NamesAnotherActor(Meets):
+class NamesAnotherActor(InMemoryRecord):
     def keep(self, entry):
         if type(entry) is Moved:
             entry = replace(entry, by=replace(entry.by, name="another"))
         self.kept.append(entry)
 
 
-class GivesTheNewestFirst(Meets):
+class GivesTheNewestFirst(InMemoryRecord):
     def entries(self, work):
         return super().entries(work)[::-1]
 
 
-class GivesOtherWork(Meets):
+class GivesOtherWork(InMemoryRecord):
     def entries(self, work):
         return tuple(self.kept)
 
 
-class GivesSomethingForNoWork(Meets):
+class GivesSomethingForNoWork(InMemoryRecord):
     def entries(self, work):
         return super().entries(work) or None
 
 
-class GivesOneTooMany(Meets):
+class GivesOneTooMany(InMemoryRecord):
     def entries(self, work):
         found = super().entries(work)
         return found + found[:1] if len(found) > 3 else found
 
 
-class KeepsARepeat(Meets):
+class KeepsARepeat(InMemoryRecord):
     def is_repeat(self, entry):
         super().is_repeat(entry)
         return False
 
 
-class KeepsTheLaterTime(Meets):
+class KeepsTheLaterTime(InMemoryRecord):
     def is_repeat(self, entry):
         if super().is_repeat(entry):
             self.kept[self.kept.index(entry)] = entry
@@ -116,18 +81,18 @@ class KeepsTheLaterTime(Meets):
         return False
 
 
-class TakesAConflictAsARepeat(Meets):
+class TakesAConflictAsARepeat(InMemoryRecord):
     def is_repeat(self, entry):
         return any(kept.key == entry.key for kept in self.kept)
 
 
-class KeepsTheNewestAtAKey(Meets):
+class KeepsTheNewestAtAKey(InMemoryRecord):
     def is_repeat(self, entry):
         self.kept = [kept for kept in self.kept if kept.key != entry.key]
         return False
 
 
-class KeepsAConflictAndRaises(Meets):
+class KeepsAConflictAndRaises(InMemoryRecord):
     def is_repeat(self, entry):
         try:
             return super().is_repeat(entry)
@@ -136,12 +101,12 @@ class KeepsAConflictAndRaises(Meets):
             raise
 
 
-class SkipsTheReplyCheck(Meets):
+class SkipsTheReplyCheck(InMemoryRecord):
     def check_reply(self, entry):
         pass
 
 
-class TakesAReplyToNoCall(Meets):
+class TakesAReplyToNoCall(InMemoryRecord):
     def check_reply(self, entry):
         if any(
             type(kept) is Called and kept.name == entry.name for kept in self.entries(entry.work)
@@ -149,7 +114,7 @@ class TakesAReplyToNoCall(Meets):
             super().check_reply(entry)
 
 
-class TakesAReplyFromAnyone(Meets):
+class TakesAReplyFromAnyone(InMemoryRecord):
     def check_reply(self, entry):
         if not any(
             type(kept) is Called and kept.name == entry.name for kept in self.entries(entry.work)
@@ -157,7 +122,7 @@ class TakesAReplyFromAnyone(Meets):
             super().check_reply(entry)
 
 
-class RepeatsTheReply(Meets):
+class RepeatsTheReply(InMemoryRecord):
     def check_reply(self, entry):
         try:
             super().check_reply(entry)
@@ -165,7 +130,7 @@ class RepeatsTheReply(Meets):
             raise RefusedReplyError(f"{error}: {entry.reply.data}") from None
 
 
-class KeepsARefusedReply(Meets):
+class KeepsARefusedReply(InMemoryRecord):
     def check_reply(self, entry):
         try:
             super().check_reply(entry)
@@ -174,18 +139,18 @@ class KeepsARefusedReply(Meets):
             raise
 
 
-class TakesAnUnknownKind(Meets):
+class TakesAnUnknownKind(InMemoryRecord):
     def check_kind(self, entry):
         pass
 
 
-class PassesOverAnUnknownKind(Meets):
+class PassesOverAnUnknownKind(InMemoryRecord):
     def add(self, entry):
         if type(entry) in KINDS:
             super().add(entry)
 
 
-class Forgets(Meets):
+class Forgets(InMemoryRecord):
     def keep(self, entry):
         self.kept = [*self.kept[1:], entry] if len(self.kept) > 5 else [*self.kept, entry]
 
@@ -221,7 +186,7 @@ def test_the_real_record_meets_the_contract(record):
 
 
 def test_a_record_that_meets_the_contract_is_passed():
-    result = check_record(Meets(), "check")
+    result = check_record(InMemoryRecord(), "check")
     assert result.answer is Answer.PASSED, result
     assert result.examined.endswith("points")
 
@@ -242,17 +207,17 @@ def test_a_record_that_leaves_out_a_kind_is_failed(kind):
     assert kind.__name__ in result.reason
 
 
-class Raises(Meets):
+class Raises(InMemoryRecord):
     def entries(self, work):
         raise OSError("a-secret")
 
 
-class RaisesOnAdding(Meets):
+class RaisesOnAdding(InMemoryRecord):
     def keep(self, entry):
         raise OSError("a-secret")
 
 
-class RaisesOnAConflict(Meets):
+class RaisesOnAConflict(InMemoryRecord):
     def is_repeat(self, entry):
         try:
             return super().is_repeat(entry)
@@ -260,7 +225,7 @@ class RaisesOnAConflict(Meets):
             raise OSError("a-secret") from None
 
 
-class RaisesOnAReply(Meets):
+class RaisesOnAReply(InMemoryRecord):
     def check_reply(self, entry):
         try:
             super().check_reply(entry)
@@ -277,6 +242,6 @@ def test_a_record_that_raises_something_else_is_couldnt_check(broken):
 
 
 def test_a_work_that_has_entries_cannot_be_checked_with():
-    record = Meets()
+    record = InMemoryRecord()
     assert check_record(record, "check").answer is Answer.PASSED
     assert check_record(record, "check").answer is not Answer.PASSED

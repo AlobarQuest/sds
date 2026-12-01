@@ -7,13 +7,16 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
-from sds.orchestrator.entries import Accepted, Moved, Outcome, StageLine, is_repeat
+from sds.orchestrator.entries import Accepted, Moved, Outcome, Replied, StageLine, is_repeat
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
+from sds.record.errors import RefusedReplyError
+from sds.record.reply_check import refusal_of
+from sds.record.rows import check_kind
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 # Work someone asked for, that the client approved, unless a test says otherwise. Each default is
@@ -26,6 +29,11 @@ GOING_ON = {StepKind.MOVED, StepKind.RAN, StepKind.REPLIED}
 
 
 class InMemoryRecord:
+    """Meets the record's contract in memory, refusing what `PostgresRecord` refuses.
+
+    The broken records in `tests/record/test_conformance.py` each change one part of it.
+    """
+
     def __init__(self):
         self.kept = []
 
@@ -33,8 +41,26 @@ class InMemoryRecord:
         return tuple(entry for entry in self.kept if entry.work == work)
 
     def add(self, entry):
-        if not is_repeat(self.kept, entry):
-            self.kept.append(entry)
+        self.check_kind(entry)
+        if self.is_repeat(entry):
+            return
+        if isinstance(entry, Replied):
+            self.check_reply(entry)
+        self.keep(entry)
+
+    def check_kind(self, entry):
+        check_kind(entry)
+
+    def is_repeat(self, entry):
+        return is_repeat(self.kept, entry)
+
+    def check_reply(self, entry):
+        refusal = refusal_of(self.entries(entry.work), entry)
+        if refusal is not None:
+            raise RefusedReplyError(refusal)
+
+    def keep(self, entry):
+        self.kept.append(entry)
 
 
 class ScriptedStage:

@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.orchestrator import conveyor
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.conveyor import StageRaisedError, StationRaisedError, StepKind
@@ -9,6 +10,7 @@ from sds.orchestrator.entries import Accepted, Moved, Outcome, Replied, StageLin
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.record.errors import RefusedReplyError
 
 
 def test_a_stage_that_is_not_joined_is_refused_by_name(flow):
@@ -67,6 +69,20 @@ def test_a_module_that_is_gone_after_it_was_called_is_refused(flow):
     flow.modules = {}
     assert flow.run().kind is StepKind.REFUSED
     assert flow.person.placed == []
+
+
+def test_a_reply_from_an_actor_the_call_doesnt_allow_is_refused_by_the_record(flow, monkeypatch):
+    # The record checks a reply wherever it comes from. Passing over the orchestrator's own check
+    # leaves the record's check as the only one.
+    monkeypatch.setattr(conveyor, "reply_problem", lambda asked, reply: None)
+    flow.stages[Stage.MAKE].calls_then_done(ModuleCall(name="build", ask="?", module="module-1"))
+    flow.module.script = lambda placed: Reply(flow.model_actor)
+    flow.run_to(Stage.MAKE)
+    flow.step()
+    before = list(flow.record.kept)
+    with pytest.raises(RefusedReplyError, match="a model"):
+        flow.step()
+    assert flow.record.kept == before
 
 
 @pytest.mark.parametrize("reply", [Reply, "done", True, 1, {"by": "module"}])
