@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from sqlalchemy import UniqueConstraint
+
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Member, Portfolio
@@ -19,6 +21,7 @@ from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
 from sds.record.rows import MEMBER_ROWS
 from sds.record.secret_screen import screen
+from sds.record.table import MEMBER_ENTRIES
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,17 @@ class ReportedFact:
     happened: str
     by: Actor
     at: datetime
+
+
+# The record's key for an entry about a member. Its index refuses a row past about 2,700 bytes, so
+# each text in it is held to version 1's limit for a reference, and the key fits with room to spare.
+KEY_COLUMNS = frozenset(
+    name
+    for each in MEMBER_ENTRIES.constraints
+    if isinstance(each, UniqueConstraint) and each.name == "member_entries_by_key"
+    for name in each.columns.keys()
+)
+KEY_TEXT_BYTES = 512
 
 
 class SomethingHappened(Protocol):
@@ -111,7 +125,7 @@ def _has_a_zone(at: datetime) -> bool:
 
 
 def _refusal_of(entry: Reported) -> IntakeAnswer | None:
-    """What the record would refuse: a secret's shape, a zone it can't keep, or text a column can't.
+    """What the record would refuse: a secret's shape, a zone it can't keep, or text it can't.
 
     The record's own screen says which, so its list of secret shapes stays the one list.
     """
@@ -124,8 +138,12 @@ def _refusal_of(entry: Reported) -> IntakeAnswer | None:
         return refused(Refusal.CANT_BE_KEPT, "its time's zone, or what it holds")
     for column, value in MEMBER_ROWS.row_of(entry).items():
         # A text column can't hold a NUL, nor half of a pair; the body is JSON, which escapes them.
-        if column != "body" and type(value) is str and not _fits_a_text_column(value):
+        if column == "body" or type(value) is not str:
+            continue
+        if not _fits_a_text_column(value):
             return refused(Refusal.CANT_BE_KEPT, f"its {column} holds a character a column can't")
+        if column in KEY_COLUMNS and len(value.encode()) > KEY_TEXT_BYTES:
+            return refused(Refusal.CANT_BE_KEPT, f"its {column} is over {KEY_TEXT_BYTES} bytes")
     return None
 
 
