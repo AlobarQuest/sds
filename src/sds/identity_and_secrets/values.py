@@ -29,10 +29,14 @@ class Fingerprint:
         return f"sha256:{self.sha256}"
 
 
+def _as_bytes(text: str) -> bytes:
+    # surrogatepass: text that isn't valid Unicode is still compared and fingerprinted, and
+    # raises nothing that would repeat it.
+    return text.encode(errors="surrogatepass")
+
+
 def fingerprint_of(text: str) -> Fingerprint:
-    # surrogatepass: text that isn't valid Unicode still has one fingerprint, and raises nothing
-    # that would repeat it.
-    return Fingerprint(hashlib.sha256(text.encode(errors="surrogatepass")).hexdigest())
+    return Fingerprint(hashlib.sha256(_as_bytes(text)).hexdigest())
 
 
 class SecretValue:
@@ -53,7 +57,7 @@ class SecretValue:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, SecretValue):
             return NotImplemented
-        return hmac.compare_digest(self._text.encode(), other._text.encode())
+        return hmac.compare_digest(_as_bytes(self._text), _as_bytes(other._text))
 
     def __hash__(self) -> int:
         return hash(self.fingerprint)

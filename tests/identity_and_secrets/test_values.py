@@ -65,5 +65,8 @@ def test_scrub_takes_a_value_given_twice(held):
     assert scrub(held.reveal(), [held, SecretValue(held.reveal())]) == SCRUBBED
 
 
-def test_text_that_isnt_valid_unicode_has_a_fingerprint():
-    assert SecretValue("made-up\ud800value").fingerprint
+def test_text_that_isnt_valid_unicode_has_a_fingerprint_and_compares():
+    value = SecretValue("made-up\ud800value")
+    assert value.fingerprint
+    assert value == SecretValue("made-up\ud800value")
+    assert value != SecretValue("made-up\ud801value")

@@ -38,7 +38,8 @@ class StoreAnswer:
             raise ValueError("an answer's name and reason are text")
         if not isinstance(self.answer, Read):
             raise ValueError(f"not an answer: {type(self.answer).__name__}")
-        if (self.answer is Read.THE_VALUE) is not isinstance(self.value, SecretValue):
+        expected = SecretValue if self.answer is Read.THE_VALUE else type(None)
+        if type(self.value) is not expected:
             raise ValueError("only the value holds a secret's value, and it always does")
         if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
             raise ValueError("couldn't check gives a reason; the other answers give none")

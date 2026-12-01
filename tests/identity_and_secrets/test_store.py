@@ -55,6 +55,14 @@ def test_only_the_value_holds_a_value(held):
         StoreAnswer("a", Read.THE_VALUE, value=held.reveal())
 
 
+@pytest.mark.parametrize("answer", [Read.NOT_THERE, Read.COULDNT_CHECK])
+@pytest.mark.parametrize("value", ["made-up-plaintext", b"made-up", 0, ""])
+def test_no_other_answer_holds_anything_as_a_value(answer, value):
+    reason = "a reason" if answer is Read.COULDNT_CHECK else ""
+    with pytest.raises(ValueError, match="only the value"):
+        StoreAnswer("a", answer, value=value, reason=reason)
+
+
 def test_only_couldnt_check_gives_a_reason(held):
     with pytest.raises(ValueError, match="gives a reason"):
         StoreAnswer("a", Read.COULDNT_CHECK)
