@@ -1,9 +1,11 @@
-Outcome: done
+Outcome: blocked
+
+Blocked on one question to HQ: `p2-s4-change-manager-area-question.md`. Everything else is done.
 
 # Report: Change Manager becomes an area of the sds repository
 
-Branch `hq/p2-s4-change-manager-area`, from `origin/main` at `e689c13` (it hadn't moved when the PR
-was opened).
+Branch `hq/p2-s4-change-manager-area`, from `origin/main` at `e689c13`. `origin/main` hadn't moved at
+the last fetch. PR: https://github.com/AlobarQuest/sds/pull/11.
 
 ## What I built
 
@@ -97,13 +99,12 @@ intended changes.
 
 ## Concerns
 
-- **Words check and the model's own wording.** My first draft said a client's answer "carries the
-  client's signed login token", from the model's "Each answer carries the client's signed login
-  token". The words check failed on `carry`, which the word list marks as one not to use (use:
-  Intake). That's close to the stop point "`words` fails on a phrase the model itself uses". The
-  repository's `CLAUDE.md` says to reword first, and the reword ("with the client's signed login
-  token") loses no meaning, so I reworded and didn't stop. The model itself uses a word its list
-  says not to use; HQ might want to correct that in the model.
+- **Stop point hit: words and the model's own wording.** My first draft said a client's answer
+  "carries the client's signed login token", from the model's "Each answer carries the client's
+  signed login token" (the handoff's item 2 says "carrying"). The words check failed on `carry`,
+  which the word list marks as one not to use (use: Intake). That's the stop point "`words` fails
+  on a phrase the model itself uses". I reworded to "with the client's signed login token" before
+  I saw it was a stop point, and then asked HQ in the question file whether the reword stands.
 - **Wall-clock time:** a full `make check` takes several minutes. My first foreground run was
   stopped by the tool timeout during the tests step, not by a failure. Later runs went in the
   background.
