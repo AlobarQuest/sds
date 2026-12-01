@@ -6,6 +6,7 @@ No failure message here shows one.
 
 from dataclasses import fields, is_dataclass, replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -51,11 +52,11 @@ def texts_of(value):
             yield from texts_of(part)
 
 
-def holding(value, old, new):
+def holding(value, old, new) -> Any:
     """The value with every string that's `old` made `new`, wherever it is."""
     if type(value) is str:
         return new if value == old else value
-    if is_dataclass(value):
+    if is_dataclass(value) and not isinstance(value, type):
         changed = {
             field.name: holding(getattr(value, field.name), old, new) for field in fields(value)
         }
@@ -136,8 +137,8 @@ def test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret(either, wo
         at=NOON,
         outcome=Outcome.DONE,
         line="done",
-        names=(1,),
     )
+    object.__setattr__(line, "names", (1,))
     with pytest.raises(CantBeKeptError) as refused:
         either.add(line)
     repeats = value in str(refused.value)
