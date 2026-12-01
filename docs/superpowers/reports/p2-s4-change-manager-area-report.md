@@ -1,6 +1,4 @@
-Outcome: blocked
-
-Blocked on one question to HQ: `p2-s4-change-manager-area-question.md`. Everything else is done.
+Outcome: done
 
 # Report: Change Manager becomes an area of the sds repository
 
@@ -114,6 +112,8 @@ intended changes.
   which the word list marks as one not to use (use: Intake). That's the stop point "`words` fails
   on a phrase the model itself uses". I reworded to "with the client's signed login token" before
   I saw it was a stop point, and then asked HQ in the question file whether the reword stands.
+  HQ answered that the reword stands, and the model and word list stay as they are. **For HQ to
+  raise:** the model's own "Change Manager" section uses "carries", which the words check refuses.
 - **Wall-clock time:** a full `make check` takes several minutes. My first foreground run was
   stopped by the tool timeout during the tests step, not by a failure. Later runs went in the
   background.
