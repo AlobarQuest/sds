@@ -1,4 +1,4 @@
-"""One value of each secret shape, in `SECRET_SHAPES`' order, for checking that the record refuses it.
+"""One value of each secret shape, in `SECRET_SHAPES` order, to check that the record refuses it.
 
 Each is joined from pieces when it's read, so that no file holds a secret's shape.
 """

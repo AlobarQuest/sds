@@ -21,8 +21,8 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
 )
-from sds.orchestrator.stages import Stage
 from sds.orchestrator.record import Record
+from sds.orchestrator.stages import Stage
 from sds.record.errors import RefusedReplyError, SecretInEntryError, UnknownKindError
 from sds.record.rows import is_same_entry
 from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, called, every_kind, replied
