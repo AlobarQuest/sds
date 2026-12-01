@@ -27,8 +27,8 @@ class Sender:
         self.replies = list(replies)
         self.sent = []
 
-    def __call__(self, method, url, headers, timeout):
-        self.sent.append((method, url, dict(headers), timeout))
+    def __call__(self, method, url, headers, body, timeout):
+        self.sent.append((method, url, dict(headers), body, timeout))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
@@ -45,6 +45,7 @@ def send(outbound, method="GET", path="/items", **given):
         "headers": HEADERS,
         "permit": everything,
         "credential": None,
+        "body": None,
         "timeout": 3.0,
     } | given
     return outbound.send(method, HOST, path, **arguments)
@@ -130,6 +131,7 @@ def test_a_host_of_the_wrong_shape_is_refused(waits, host):
             headers=HEADERS,
             permit=everything,
             credential=None,
+            body=None,
             timeout=3.0,
         )
     assert sender.sent == []
@@ -144,7 +146,7 @@ def test_the_url_is_https_with_the_query_encoded(waits):
 def test_the_credential_goes_only_into_the_authorization_header(waits, held):
     sender = Sender(Reply(200, b"{}"))
     send(Outbound(sender, sleep=waits.append), credential=held)
-    _, url, headers, _ = sender.sent[0]
+    _, url, headers, _, _ = sender.sent[0]
     assert headers["Authorization"] == f"Bearer {held.reveal()}"
     assert held.reveal() not in url
     assert headers["User-Agent"] == HEADERS["User-Agent"]
@@ -195,7 +197,7 @@ def test_a_timeout_is_a_positive_number_of_seconds(waits, timeout):
 def test_the_timeout_goes_to_every_send(waits):
     sender = Sender(Reply(502, b""), Reply(200, b"{}"))
     send(Outbound(sender, sleep=waits.append), timeout=7.5)
-    assert [sent[3] for sent in sender.sent] == [7.5, 7.5]
+    assert [sent[4] for sent in sender.sent] == [7.5, 7.5]
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 304, 307, 308])
@@ -297,5 +299,42 @@ def test_an_error_that_isnt_the_networks_is_not_tried_again(waits):
     sender = Sender(ValueError("a body too large"), Reply(200, b"{}"))
     with pytest.raises(NoAnswer, match="ValueError"):
         send(Outbound(sender, sleep=waits.append))
+    assert len(sender.sent) == 1
+    assert waits == []
+
+
+def test_the_body_goes_to_the_sender_as_given(waits):
+    sender = Sender(Reply(202, b"{}"))
+    send(Outbound(sender, sleep=waits.append), method="POST", body=b'{"a": 1}')
+    assert sender.sent[0][3] == b'{"a": 1}'
+
+
+def test_no_body_is_sent_as_none(waits):
+    sender = Sender(Reply(200, b"{}"))
+    send(Outbound(sender, sleep=waits.append))
+    assert sender.sent[0][3] is None
+
+
+@pytest.mark.parametrize("body", ["text", bytearray(b"{}"), 7])
+def test_a_body_is_bytes_or_none(waits, body):
+    sender = Sender()
+    with pytest.raises(ValueError, match="body"):
+        send(Outbound(sender, sleep=waits.append), method="POST", body=body)
+    assert sender.sent == []
+
+
+def test_a_body_that_holds_the_credential_is_refused_without_repeating_it(waits, held):
+    sender = Sender()
+    body = f'{{"note": "{held.reveal()}"}}'.encode()
+    with pytest.raises(Refused) as refused:
+        send(Outbound(sender, sleep=waits.append), method="POST", body=body, credential=held)
+    assert held.reveal() not in str(refused.value)
+    assert sender.sent == []
+
+
+def test_a_post_with_a_body_is_never_tried_again(waits, held):
+    sender = Sender(Reply(503, b""), Reply(202, b"{}"))
+    reply = send(Outbound(sender, sleep=waits.append), method="POST", body=b"{}", credential=held)
+    assert reply == Reply(503, b"")
     assert len(sender.sent) == 1
     assert waits == []

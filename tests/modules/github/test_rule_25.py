@@ -18,7 +18,7 @@ def test_rule_25_the_reader_has_the_five_reads_and_no_other_method():
     assert public == READS
 
 
-def test_rule_25_every_request_is_a_get_on_the_one_repository(reader, github, made):
+def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reader, github, made):
     made.on_check_runs(github, made.COMMIT, made.check_runs())
     made.on_workflow_runs(github, made.COMMIT, made.workflow_runs())
     made.on_commit(github, made.COMMIT)
@@ -30,6 +30,7 @@ def test_rule_25_every_request_is_a_get_on_the_one_repository(reader, github, ma
     assert len(github.sent) >= 5
     for sent in github.sent:
         assert sent.method == "GET"
+        assert sent.body is None
         assert sent.url.startswith(f"https://{API_HOST}{made.REPO}/")
 
 
@@ -59,6 +60,7 @@ def test_rule_25_a_request_outside_the_repository_is_refused_and_sends_nothing(
             headers={"User-Agent": "a test"},
             permit=permit_for(repository),
             credential=token,
+            body=None,
             timeout=made.TIMEOUT,
         )
     assert github.sent == []
@@ -77,6 +79,7 @@ def test_rule_25_the_permit_refuses_every_method_but_get(
             headers={"User-Agent": "a test"},
             permit=permit_for(repository),
             credential=token,
+            body=None,
             timeout=made.TIMEOUT,
         )
     assert github.sent == []
