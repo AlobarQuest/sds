@@ -1,0 +1,226 @@
+"""The work alarm: which work needs an alert now, and one firing alert for each (rules 21 and 25).
+
+The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
+step the caller gives, if any: a refused or stopped step is an alert. Each condition it finds is
+sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come from
+the caller, from the work and the condition alone, so a pass run again sends the same alerts, and
+alert-hub counts each as a repeat.
+
+The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
+Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+from typing import Final, NoReturn, Protocol
+
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send
+from sds.modules.alert_hub.sender import AlertSender
+from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
+from sds.orchestrator.entries import check_time
+from sds.orchestrator.limits import PastLimit
+from sds.orchestrator.place import where_it_stands
+
+
+class Condition(Enum):
+    PAST_LIMIT = "past its limit"
+    REFUSED = "refused"
+    STOPPED = "stopped"
+
+
+STEP_CONDITIONS: Final = {StepKind.REFUSED: Condition.REFUSED, StepKind.STOPPED: Condition.STOPPED}
+
+
+class Answer(Enum):
+    ALERTED = "alerted"
+    NOTHING_TO_RAISE = "nothing to raise"
+    COULDNT_CHECK = "couldn't check"
+    COULDNT_SEND = "couldn't send"
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("an alarm's answer has more than two values; compare it with `is`")
+
+
+@dataclass(frozen=True)
+class WorkAnswer:
+    """What one work came to in a pass, for one condition.
+
+    Alerted gives the condition and its key. Couldn't send gives the condition and a reason, and
+    the key when the caller gave one. Couldn't check gives a reason. Nothing to raise gives neither.
+    """
+
+    work: str
+    answer: Answer
+    condition: Condition | None = None
+    key: str | None = None
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.answer, Answer):
+            raise ValueError(f"not an answer: {type(self.answer).__name__}")
+        raised = self.answer in (Answer.ALERTED, Answer.COULDNT_SEND)
+        if (self.condition is not None) is not raised:
+            raise ValueError("alerted and couldn't send give a condition, and only they do")
+        if self.answer is Answer.ALERTED and self.key is None:
+            raise ValueError("alerted gives the key it sent")
+        if self.key is not None and not raised:
+            raise ValueError("only alerted and couldn't send give a key")
+        has_reason = self.answer in (Answer.COULDNT_CHECK, Answer.COULDNT_SEND)
+        if has_reason is not bool(self.reason.strip()):
+            raise ValueError("couldn't check and couldn't send give a reason, and only they do")
+
+
+class StepNotInRecordError(Exception):
+    """The caller's step says the work stopped, and the record doesn't hold it as stopped."""
+
+
+class AlertSetup(Protocol):
+    """How alerts are set up, which the model hasn't settled, so the caller decides.
+
+    Each is a function of the work and the condition alone. A key holds no time or counter.
+    """
+
+    def key(self, work: str, condition: Condition) -> str: ...
+
+    def severity(self, work: str, condition: Condition) -> str: ...
+
+
+@dataclass(frozen=True)
+class Raised:
+    work: str
+    condition: Condition
+    title: str
+    message: str
+
+
+class Alarm:
+    def __init__(self, orchestrator: Orchestrator, sender: AlertSender, setup: AlertSetup) -> None:
+        self._orchestrator = orchestrator
+        self._sender = sender
+        self._setup = setup
+
+    def run(
+        self, now: datetime, works: Iterable[str], steps: Mapping[str, Step] | None = None
+    ) -> tuple[WorkAnswer, ...]:
+        """One pass over `works`, each named once, in the order given.
+
+        `steps` gives the latest step for any of `works`. A step for other work, a time with no
+        time zone, or `works` given as one text, refuses the whole pass before anything is sent.
+        One work that can't be checked or sent gives its answer, and the pass goes on.
+        """
+        check_time(now)
+        if isinstance(works, str):
+            raise ValueError("works is a sequence of work ids, not one id")
+        named = tuple(dict.fromkeys(works))
+        steps = dict(steps or {})
+        others = sorted(set(steps) - set(named))
+        if others:
+            raise ValueError(f"a step for work the pass wasn't given: {', '.join(others)}")
+        for step in steps.values():
+            condition_of(step)
+        answers: list[WorkAnswer] = []
+        for work in named:
+            answers += self._answer(work, now, steps.get(work))
+        return tuple(answers)
+
+    def _answer(self, work: str, now: datetime, step: Step | None) -> list[WorkAnswer]:
+        try:
+            raised = self.raised(work, now, step)
+        except Exception as error:
+            # Not swallowed: the work gives couldn't check, named by the error's type. The
+            # message is left out, because it can hold a secret.
+            reason = f"the work couldn't be checked: {type(error).__name__}"
+            return [WorkAnswer(work, Answer.COULDNT_CHECK, reason=reason)]
+        if not raised:
+            return [WorkAnswer(work, Answer.NOTHING_TO_RAISE)]
+        return [self._send(one) for one in raised]
+
+    def raised(self, work: str, now: datetime, step: Step | None) -> tuple[Raised, ...]:
+        """What needs an alert now: past its limit, then the step's condition. Raises when the
+        record or the limit can't be read."""
+        found: list[Raised] = []
+        past = self._orchestrator.past_limit(work, now)
+        if past is not None:
+            found.append(_past_limit(past))
+        if step is not None:
+            condition = condition_of(step)
+            if condition is not None:
+                found.append(self._from_step(work, step, condition))
+        return tuple(found)
+
+    def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
+        """A stop is said from the record's `Stopped`, which the record screened, and a stopped
+        step for work the record doesn't hold as stopped raises. A refusal isn't in the record, so
+        it's said from the step."""
+        place = where_it_stands(work, self._orchestrator.record.entries(work))
+        if place is None:
+            raise LookupError("the work hasn't entered the flow")
+        if condition is Condition.STOPPED:
+            if place.stopped is None:
+                raise StepNotInRecordError("the step says stopped, and the record doesn't")
+            stage = place.stopped.stage.value
+            title = f"Work stopped at {stage}: {work}"
+            message = f"{work} stopped at {stage}: {place.stopped.reason}"
+        else:
+            stage = place.stage.value
+            title = f"Work refused at {stage}: {work}"
+            message = f"What happens next to {work} at {stage} is refused: {step.reason}"
+        return Raised(work, condition, title, message)
+
+    def _send(self, raised: Raised) -> WorkAnswer:
+        work, condition = raised.work, raised.condition
+        try:
+            key = self._setup.key(work, condition)
+            severity = self._setup.severity(work, condition)
+        except Exception as error:
+            # Not swallowed: the work gives couldn't send, named by the error's type.
+            reason = f"the caller gave no key or severity: {type(error).__name__}"
+            return WorkAnswer(work, Answer.COULDNT_SEND, condition, reason=reason)
+        alert = Alert(
+            key=key,
+            severity=severity,
+            status="firing",
+            title=raised.title,
+            message=raised.message,
+        )
+        try:
+            sent = self._sender.send(alert)
+        except Exception as error:
+            # Not swallowed: the sender gives an answer for every failure it knows of, so this is
+            # one it doesn't. The work gives couldn't send, named by the error's type.
+            reason = f"the sender raised: {type(error).__name__}"
+            return WorkAnswer(work, Answer.COULDNT_SEND, condition, key, reason)
+        if sent.answer is Send.SENT:
+            return WorkAnswer(work, Answer.ALERTED, condition, key)
+        return WorkAnswer(
+            work, Answer.COULDNT_SEND, condition, key, f"{sent.answer.value}: {sent.reason}"
+        )
+
+
+def condition_of(step: Step) -> Condition | None:
+    """The condition a step raises, or None for a step that isn't an alert. A step that's an
+    alert of a kind the alarm doesn't know refuses."""
+    if type(step) is not Step:
+        raise ValueError(f"not a step: {type(step).__name__}")
+    if not step.alert:
+        return None
+    condition = STEP_CONDITIONS.get(step.kind)
+    if condition is None:
+        raise ValueError(f"a step that's an alert of a kind the alarm doesn't know: {step.kind}")
+    return condition
+
+
+def _past_limit(past: PastLimit) -> Raised:
+    """Said from when the work arrived and its limit, never from the time of the pass, so each
+    pass sends the same alert."""
+    stage = past.stage.value
+    return Raised(
+        past.work,
+        Condition.PAST_LIMIT,
+        f"Work past its time limit at {stage}: {past.work}",
+        f"{past.work} has been at {stage} since {past.since.isoformat()}, and its limit there is "
+        f"{past.limit}.",
+    )
