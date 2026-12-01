@@ -1,0 +1,128 @@
+"""What each kind of entry holds besides what every entry holds, as JSON and back.
+
+`KINDS` is the one list of the kinds that the record knows.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, TypedDict
+
+from sds.orchestrator.actors import Actor
+from sds.orchestrator.calls import Reply
+from sds.orchestrator.entries import (
+    Accepted,
+    Called,
+    Entry,
+    Moved,
+    Outcome,
+    Replied,
+    StageLine,
+    Stopped,
+)
+from sds.orchestrator.stages import Stage
+from sds.record.call_bodies import body_of_call, call_of
+from sds.record.fields import Fields, as_texts
+
+
+class Common(TypedDict):
+    """What every entry holds."""
+
+    work: str
+    stage: Stage
+    round: int
+    by: Actor
+    at: datetime
+
+
+@dataclass(frozen=True)
+class Kind:
+    body: Callable[[Any], dict[str, object]]
+    entry: Callable[[Common, str, Fields], Entry]
+
+
+def _no_body(entry: Entry) -> dict[str, object]:
+    return {}
+
+
+def _moved(common: Common, name: str, fields: Fields) -> Entry:
+    return Moved(**common)
+
+
+def _accepted(common: Common, name: str, fields: Fields) -> Entry:
+    return Accepted(**common)
+
+
+def _stopped_body(entry: Stopped) -> dict[str, object]:
+    return {"reason": entry.reason}
+
+
+def _stopped(common: Common, name: str, fields: Fields) -> Entry:
+    return Stopped(**common, reason=fields.text("reason"))
+
+
+def _line_body(entry: StageLine) -> dict[str, object]:
+    return {
+        "outcome": entry.outcome.value,
+        "line": entry.line,
+        "names": list(entry.names),
+        "facts": [list(fact) for fact in entry.facts],
+    }
+
+
+def _line(common: Common, name: str, fields: Fields) -> Entry:
+    return StageLine(
+        **common,
+        outcome=Outcome(fields.text("outcome")),
+        line=fields.text("line"),
+        names=fields.texts("names"),
+        facts=fields.each("facts", _fact),
+    )
+
+
+def _fact(value: object) -> tuple[str, str]:
+    name, said = as_texts(value, 2)
+    return name, said
+
+
+def _called_body(entry: Called) -> dict[str, object]:
+    return {"call": body_of_call(entry.call), "stands_in_for": entry.stands_in_for}
+
+
+def _called(common: Common, name: str, fields: Fields) -> Entry:
+    call = call_of(name, fields.take("call", dict))
+    return Called(**common, call=call, stands_in_for=fields.text_or_none("stands_in_for"))
+
+
+def _replied_body(entry: Replied) -> dict[str, object]:
+    reply = entry.reply
+    return {
+        "data": reply.data,
+        "acted_on": list(reply.acted_on),
+        "deleted": list(reply.deleted),
+        "cost": reply.cost,
+        "stood_in_for": entry.stood_in_for,
+    }
+
+
+def _replied(common: Common, name: str, fields: Fields) -> Entry:
+    """A reply is by its entry's actor, so the actor is kept once."""
+    reply = Reply(
+        by=common["by"],
+        data=fields.text("data"),
+        acted_on=fields.texts("acted_on"),
+        deleted=fields.texts("deleted"),
+        cost=fields.number("cost"),
+    )
+    stood_in_for = fields.text_or_none("stood_in_for")
+    return Replied(**common, call_name=name, reply=reply, stood_in_for=stood_in_for)
+
+
+KINDS: dict[type[Entry], Kind] = {
+    Moved: Kind(_no_body, _moved),
+    StageLine: Kind(_line_body, _line),
+    Called: Kind(_called_body, _called),
+    Replied: Kind(_replied_body, _replied),
+    Accepted: Kind(_no_body, _accepted),
+    Stopped: Kind(_stopped_body, _stopped),
+}

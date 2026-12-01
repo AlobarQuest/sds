@@ -14,6 +14,26 @@ jobs:
     name: make check
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The tests make their own databases and roles here. It's reached from this job alone, and it
+    # lets every sign-in through without a password.
+    services:
+      postgres:
+        # 16.16
+        image: postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: sds_test
+          # The databases are thrown away with the job, so they needn't outlast a crash.
+          POSTGRES_INITDB_ARGS: -c fsync=off -c full_page_writes=off
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres --dbname sds_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      SDS_TEST_DATABASE: postgresql://postgres@127.0.0.1:5432/sds_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
