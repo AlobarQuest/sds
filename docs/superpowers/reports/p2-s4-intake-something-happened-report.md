@@ -59,12 +59,14 @@ push I merged `origin/main` at `3cdfde5` (W-383's Bitwarden store, #27); nothing
   the door.
 - Collected tests: 3136 before and 3213 after on `2cf45a4`. After merging `3cdfde5`, it's 3205
   before (main's own count) and 3290 after. Every new test is in `tests/intake/`.
-- `make check`, locally, on the merged tree: `all checks: passed` (3282 collected, 3281 passed,
+- `make check`, locally, on the merged tree: `all checks: passed` (3290 collected, 3289 passed,
   and rule 2's one listed test recorded as failed). The `words` and `secrets` checks both passed.
   Locally I used a throwaway PostgreSQL 16 server under `/tmp`, with the database
   `sds_test_hq_w_384`.
-- CI: `make check` passed on run 46708585916 in 9m12s, ending `all checks: passed`, with `words`
-  and `secrets` passed. The tests check took 8m32s, from 17:55:08 to 18:03:40 UTC.
+- CI: `make check` passed on run 46713999181, at `32807ba` (the last code change), in 12m32s. It
+  ended `all checks: passed`, with `words` and `secrets` passed and 3290 tests collected. The tests
+  check took 11m55s, from 18:23:15 to 18:35:10 UTC. An earlier run (46708585916, before the
+  key-length check) took 8m32s for the tests check. Only this report changed after `32807ba`.
 - The recorded-failures list is unchanged: it keeps rule 2's one listed test only.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium): three findings, all nits.
