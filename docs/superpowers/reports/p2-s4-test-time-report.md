@@ -111,6 +111,8 @@ Wall-clock time of the tests check, and collected tests:
 | CI, main `eccde19` (run 46587119513) | tests check 15 min 2 s (06:00:54 to 06:15:56), `make check` step 15 min 9 s, 2,376 collected | — |
 | CI, PR #14 at `c94293b` (run 46587689021, merge with `eccde19`) | — | tests check 6 min 57 s, job 7 min 33 s, 2,376 collected |
 | CI, PR #14 at `ddb8814` (run 46588771309, branch merged with `eccde19`) | — | tests check 6 min 1 s (06:13:55 to 06:19:56), job 6 min 32 s, 2,376 collected |
+| CI, PR #14 at `e0b837b` (run 46590011950, attempt 1; the report's change only) | — | tests check 8 min 53 s (06:23:44 to 06:32:57), job 9 min 50 s, 2,376 collected |
+| CI, the same run, attempt 2 | — | tests check 9 min 18 s (06:33:54 to 06:43:12), job 9 min 51 s, 2,376 collected |
 
 Locally, the before is bare pytest and the after is `make check`, which also runs the other five checks
 (about 2 seconds together), so the local after slightly overstates the tests check's own time.
@@ -199,7 +201,13 @@ Each mutation undoes one part of the change, and each makes a proof fail. I rest
   `kept <= named_by_the_lists()` to `KEPT <= kept <= named_by_the_lists() | KEPT`, which is stronger: it
   also requires the files in `KEPT`. I didn't treat this as a stop point, because the handoff names this
   kind of fix; Self-review has the detail.
-- **Some headroom, but the time grows.** CI's tests check is about 6 minutes against a 20-minute limit.
+- **CI's time varies by runner, and the slow runs sit near the target.** Four runs of the same code took
+  6:01, 6:57, 8:53, and 9:18 for the tests check. Each is at most 10 minutes, and each is under half the
+  20-minute limit. In the slow runs the types check took 10 seconds instead of 5, which points to a slower
+  runner, not the code. The handoff says to stop cutting at the target, so I did. What's left in each proof
+  is the real `make check`: pyright, the nested pytest's start, and the copy's `uv sync`. The next cut
+  would be `pytest-xdist` for the outer run, which handoff item 4 allows only if serial fixes miss.
+- **The time grows.**
   `test_make_check.py` holds 68 proofs; each new one adds about 4 seconds locally and somewhat more in CI,
   and the clean tree's proof adds the whole suite's time once.
 - **I merged main into the branch** (`ddb8814`) instead of rebasing, so there was no force push.
