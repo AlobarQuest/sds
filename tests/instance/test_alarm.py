@@ -1,0 +1,92 @@
+"""The work alarm's alerts: what they say, and the answers that aren't a rule's."""
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from sds.instance.alarm import Alarm, Answer, WorkAnswer
+from sds.orchestrator.conveyor import Step, StepKind
+from sds.orchestrator.stages import Stage
+
+
+def test_a_past_limit_alert_names_the_work_the_stage_and_the_limit(alarm, record, hub, late):
+    record.arrived("work-a", Stage.RELEASE)
+    alarm.run(late, ["work-a"])
+    [sent] = hub.sent
+    assert sent["title"] == "Work past its time limit at Release: work-a"
+    assert sent["message"] == (
+        "work-a has been at Release since 2026-01-01T00:00:00+00:00, and its limit there is "
+        "1:00:00."
+    )
+
+
+def test_a_past_limit_alert_says_the_same_at_any_later_time(alarm, record, hub, late):
+    record.arrived("work-a")
+    alarm.run(late, ["work-a"])
+    alarm.run(late + timedelta(days=2), ["work-a"])
+    assert hub.sent[0] == hub.sent[1]
+
+
+def test_a_stopped_alert_names_the_work_the_stage_and_the_reason(alarm, record, hub, start):
+    record.stopped("work-a", "all 3 attempts failed", Stage.MAKE)
+    alarm.run(start, ["work-a"], {"work-a": Step(StepKind.STOPPED, "all 3 attempts failed")})
+    [sent] = hub.sent
+    assert sent["title"] == "Work stopped at Make: work-a"
+    assert sent["message"] == "work-a stopped at Make: all 3 attempts failed"
+    assert sent["severity"] == "critical"
+
+
+def test_a_refused_alert_names_the_work_the_stage_and_the_reason(alarm, record, hub, start):
+    record.arrived("work-a", Stage.DECIDE)
+    alarm.run(start, ["work-a"], {"work-a": Step(StepKind.REFUSED, "Decide isn't joined")})
+    [sent] = hub.sent
+    assert sent["title"] == "Work refused at Decide: work-a"
+    assert (
+        sent["message"] == "What happens next to work-a at Decide is refused: Decide isn't joined"
+    )
+
+
+def test_an_alerted_answer_names_its_key(alarm, record, late):
+    record.arrived("work-a")
+    [answer] = alarm.run(late, ["work-a"])
+    assert answer.key == "sds:work:work-a:past_limit"
+    assert answer.reason == ""
+
+
+def test_a_key_the_caller_cant_give_is_couldnt_send_with_its_type(
+    orchestrator, sender, record, hub, late
+):
+    class NoKey:
+        def key(self, work, condition):
+            raise LookupError(f"no key for {work}")
+
+        def severity(self, work, condition):
+            return "warning"
+
+    record.arrived("work-a")
+    record.arrived("work-b")
+    answers = Alarm(orchestrator, sender, NoKey()).run(late, ["work-a", "work-b"])
+    assert [answer.answer for answer in answers] == [Answer.COULDNT_SEND, Answer.COULDNT_SEND]
+    assert answers[0].reason == "the caller gave no key or severity: LookupError"
+    assert hub.sent == []
+
+
+def test_a_time_with_no_time_zone_refuses_the_pass(alarm, record, hub):
+    record.arrived("work-a")
+    with pytest.raises(ValueError, match="time zone"):
+        alarm.run(datetime(2026, 1, 2), ["work-a"])
+    assert hub.sent == []
+
+
+def test_an_answer_has_three_ways_to_go_and_isnt_read_as_true_or_false():
+    with pytest.raises(TypeError):
+        bool(Answer.ALERTED)
+
+
+def test_an_answer_is_held_to_its_shape():
+    with pytest.raises(ValueError):
+        WorkAnswer("work-a", Answer.ALERTED)
+    with pytest.raises(ValueError):
+        WorkAnswer("work-a", Answer.COULDNT_CHECK)
+    with pytest.raises(ValueError):
+        WorkAnswer("work-a", Answer.NOTHING_TO_RAISE, reason="something")
