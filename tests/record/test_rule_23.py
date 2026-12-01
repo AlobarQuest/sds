@@ -1,0 +1,171 @@
+"""Rule 23: a secret never appears in the record. Both records refuse an entry that holds one.
+
+Each secret's shape comes from `sds.record.secret_samples`, joined from pieces when the tests run.
+No failure message here shows one.
+"""
+
+from dataclasses import fields, is_dataclass, replace
+from datetime import UTC, datetime
+
+import pytest
+
+from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
+from sds.orchestrator.entries import Moved, Outcome, StageLine, Stopped
+from sds.orchestrator.stages import Stage
+from sds.record.bodies import KINDS
+from sds.record.errors import CantBeKeptError, SecretInEntryError
+from sds.record.rows import row_of
+from sds.record.samples import INSTANCE, NOON, every_kind
+from sds.record.secret_samples import SECRET_SAMPLES
+from sds.record.secret_screen import texts_in
+from tests.orchestrator.conftest import InMemoryRecord
+
+# What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
+FIXED = {kind.__name__ for kind in (*KINDS, PersonCall, ModelCall, ModuleCall)} | {
+    member.value for enumeration in (Stage, Outcome, ActorKind) for member in enumeration
+}
+SHAPES = range(len(SECRET_SAMPLES))
+
+
+def shape_id(number):
+    return f"{SECRET_SAMPLES[number][0]}, {number}"
+
+
+@pytest.fixture(params=["in memory", "on PostgreSQL"])
+def either(request):
+    if request.param == "in memory":
+        return InMemoryRecord()
+    return request.getfixturevalue("record")
+
+
+def texts_of(value):
+    """Every string an entry holds, at any depth: its own, its actor's, its call's, its reply's."""
+    if type(value) is str:
+        yield value
+    elif is_dataclass(value):
+        for field in fields(value):
+            yield from texts_of(getattr(value, field.name))
+    elif isinstance(value, tuple):
+        for part in value:
+            yield from texts_of(part)
+
+
+def holding(value, old, new):
+    """The value with every string that's `old` made `new`, wherever it is."""
+    if type(value) is str:
+        return new if value == old else value
+    if is_dataclass(value):
+        changed = {
+            field.name: holding(getattr(value, field.name), old, new) for field in fields(value)
+        }
+        return replace(value, **changed)
+    if isinstance(value, tuple):
+        parts = [holding(part, old, new) for part in value]
+        return type(value)(*parts) if hasattr(value, "_fields") else tuple(parts)
+    return value
+
+
+def refusal_of(record, entry):
+    """The refusal's message, or None when the entry was taken."""
+    try:
+        record.add(entry)
+    except SecretInEntryError as error:
+        return str(error)
+    return None
+
+
+def test_rule_23_every_string_a_row_holds_is_one_these_tests_put_a_secret_in():
+    for entry in every_kind("work"):
+        row = row_of(entry)
+        # An entry's name is one of its fields, or always empty for its kind.
+        given = {*texts_of(entry), entry.name, row["zone"]}
+        free = set(texts_in(row)) - given - FIXED
+        assert free == set(), type(entry).__name__
+
+
+@pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
+def test_rule_23_a_secret_in_any_string_of_any_entry_is_refused(either, work, shape):
+    kind, value = SECRET_SAMPLES[shape]
+    for entry in every_kind(work):
+        for text in dict.fromkeys(texts_of(entry)):
+            held = holding(entry, text, f"{text} {value}")
+            where = f"{type(entry).__name__}, after {text!r}"
+            refused = refusal_of(either, held)
+            assert refused is not None, f"{where}: it isn't refused"
+            repeats = value in refused
+            assert not repeats, f"{where}: its refusal repeats the secret"
+            assert kind in refused, f"{where}: its refusal doesn't name the shape"
+            kept = any(either.entries(name) for name in (work, held.work))
+            assert not kept, f"{where}: something was added"
+
+
+def test_rule_23_an_entry_with_no_secret_is_added(either, work):
+    entries = every_kind(work)
+    for entry in entries:
+        either.add(entry)
+    assert either.entries(work) == entries
+
+
+@pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
+def test_rule_23_the_refusal_names_the_entry_and_never_its_secret(either, work, shape):
+    kind, value = SECRET_SAMPLES[shape]
+    entry = Stopped(
+        work=f"{work} {value}", stage=Stage.MAKE, round=3, by=INSTANCE, at=NOON, reason="x"
+    )
+    refused = refusal_of(either, entry)
+    assert refused is not None
+    repeats = value in refused
+    assert not repeats
+    assert f"Stopped at {Stage.MAKE.value}, round 3" in refused
+    assert refused.endswith(f"holds a secret's shape: {kind}")
+
+
+@pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
+def test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret(either, work, shape):
+    _, value = SECRET_SAMPLES[shape]
+    line = StageLine(
+        work=f"{work} {value}",
+        stage=Stage.MAKE,
+        round=1,
+        by=INSTANCE,
+        at=NOON,
+        outcome=Outcome.DONE,
+        line="done",
+        names=(1,),
+    )
+    with pytest.raises(CantBeKeptError) as refused:
+        either.add(line)
+    repeats = value in str(refused.value)
+    assert not repeats
+    assert refused.value.__cause__ is None
+
+
+def test_rule_23_a_secret_at_a_taken_key_is_refused_as_a_secret(either, work):
+    _, value = SECRET_SAMPLES[0]
+    stopped = Stopped(work=work, stage=Stage.MAKE, round=1, by=INSTANCE, at=NOON, reason="x")
+    either.add(stopped)
+    assert refusal_of(either, replace(stopped, reason=f"x {value}")) is not None
+    assert either.entries(work) == (stopped,)
+
+
+AT = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_rule_23_a_repeat_of_a_kept_secret_is_refused_in_memory(work):
+    """A screen after the repeat check would take this as a repeat and return."""
+    _, value = SECRET_SAMPLES[0]
+    record = InMemoryRecord()
+    entry = Moved(work=f"{work} {value}", stage=Stage.INTAKE, round=1, by=INSTANCE, at=AT)
+    record.kept.append(entry)
+    assert refusal_of(record, entry) is not None
+
+
+def test_rule_23_a_repeat_of_a_kept_secret_is_refused_on_postgresql(database, record, work, insert):
+    _, value = SECRET_SAMPLES[0]
+    held = f"{work} {value}"
+    with database.engine("owner").begin() as connection:
+        insert(connection, held)
+    entry = Moved(work=held, stage=Stage.INTAKE, round=1, by=INSTANCE, at=AT)
+    assert refusal_of(record, entry) is not None
+    assert len(record.entries(held)) == 1

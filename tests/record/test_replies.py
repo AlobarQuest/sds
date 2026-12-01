@@ -8,7 +8,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import ConflictError
 from sds.orchestrator.stages import Stage
-from sds.record.errors import RefusedReplyError
+from sds.record.errors import CantBeKeptError, RefusedReplyError
 from sds.record.samples import CLIENT, INSTANCE, MODEL, MODULE, WARDEN, called, replied
 
 CALLS = {
@@ -43,21 +43,37 @@ BUILD = ModuleCall(
 @pytest.mark.parametrize(
     "wrong",
     [
-        {"data": b"a-secret"},
-        {"data": None},
         {"acted_on": ("a-secret",)},
-        {"acted_on": ["app"]},
         {"deleted": ("database",)},
         {"deleted": ("a-secret",)},
         {"cost": -1},
-        {"cost": True},
-        {"cost": "a-secret"},
     ],
     ids=str,
 )
 def test_a_reply_its_call_does_not_allow_is_refused_and_not_repeated(record, work, wrong):
     record.add(called(work, BUILD))
     with pytest.raises(RefusedReplyError) as refused:
+        record.add(replied(work, "a", replace(Reply(MODULE), **wrong)))
+    assert "a-secret" not in str(refused.value)
+    assert refused.value.__cause__ is None
+    assert len(record.entries(work)) == 1
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"data": b"a-secret"},
+        {"data": None},
+        {"acted_on": ["app"]},
+        {"cost": True},
+        {"cost": "a-secret"},
+    ],
+    ids=str,
+)
+def test_a_reply_that_cant_be_a_row_is_refused_and_not_repeated(record, work, wrong):
+    """The secret screen reads the row, so it refuses these before the reply check."""
+    record.add(called(work, BUILD))
+    with pytest.raises(CantBeKeptError) as refused:
         record.add(replied(work, "a", replace(Reply(MODULE), **wrong)))
     assert "a-secret" not in str(refused.value)
     assert refused.value.__cause__ is None
@@ -73,7 +89,7 @@ def test_something_that_is_not_a_reply_is_refused(record, work):
     record.add(called(work, BUILD))
     entry = replied(work, "a", Reply(MODULE))
     object.__setattr__(entry, "reply", LooksLikeAReply())
-    with pytest.raises(RefusedReplyError) as refused:
+    with pytest.raises(CantBeKeptError) as refused:
         record.add(entry)
     assert "a-secret" not in str(refused.value)
 
