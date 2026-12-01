@@ -1,7 +1,9 @@
 """The list of rule tests that can't pass yet, each with the finding or the step that fixes it.
 
-An entry names one test by its full pytest id. Only a rule's test can be listed, and how a listed
-test's run is judged is in `pytest_check`.
+An entry names one test by its full pytest id. Only a rule's test can be listed:
+`tests/<area>/<any sub-directories>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, where the
+area is the first directory under `tests/`, and there may be no sub-directories. How a
+listed test's run is judged is in `pytest_check`.
 """
 
 import re
@@ -18,8 +20,9 @@ LIST = Path("src/sds/checks/recorded_failures.toml")
 RULES = range(1, 38)
 STEPS = range(1, 7)
 # The orchestrator's contract names a rule's test this way: the number in the file and the name.
+# Each directory is a name of word characters, so a path can't be absolute, empty, or step up.
 RULE_TEST = re.compile(
-    r"tests/(?P<area>\w+)/test_rule_(?P<file>[1-9]\d*)\.py"
+    r"tests/(?P<area>\w+)/(?:\w+/)*test_rule_(?P<file>[1-9]\d*)\.py"
     r"::test_rule_(?P<name>[1-9]\d*)_\w+(?:\[[^\n]+\])?",
     re.ASCII,
 )
@@ -54,10 +57,10 @@ def _entry(number: int, values: Any) -> tuple[str, str]:
     if test is None:
         raise _refused(f"entry {number} has no test")
     name = _text(f"entry {number}", "test", test)
-    if not _is_a_rule_test(name):
+    if not is_a_rule_test(name):
         raise _refused(
-            f"{name} isn't one rule's test, named as tests/<area>/test_rule_<n>.py"
-            f"::test_rule_<n>_<what it proves>"
+            f"{name} isn't one rule's test, named as tests/<area>/<any sub-directories>/"
+            f"test_rule_<n>.py::test_rule_<n>_<what it proves>"
         )
     if unknown := sorted(set(values) - KEYS):
         raise _refused(f"{name} has an unknown key: {', '.join(unknown)}")
@@ -99,7 +102,7 @@ def _text(name: str, key: str, value: Any) -> str:
     return value
 
 
-def _is_a_rule_test(test: str) -> bool:
+def is_a_rule_test(test: str) -> bool:
     match = RULE_TEST.fullmatch(test)
     if match is None:
         return False

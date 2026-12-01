@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sds.checks.recorded_failures import LIST, _is_a_rule_test, read_recorded_failures
+from sds.checks.recorded_failures import LIST, is_a_rule_test, read_recorded_failures
 from sds.checks.run_check import CouldntCheckError
 
 TEST = "tests/verify/test_rule_5.py::test_rule_5_work_goes_one_way"
@@ -81,6 +81,17 @@ def test_a_list_it_cant_hold_is_couldnt_check_and_named(read, text, reason):
 @pytest.mark.parametrize(
     "test",
     [
+        "tests/verify/deeper/test_rule_5.py::test_rule_5_a",
+        "tests/modules/github/writes/test_rule_27.py::test_rule_27_a[case]",
+    ],
+)
+def test_a_rule_test_at_any_depth_under_its_area_is_listed(read, test):
+    assert read(entry(test, finding="ORCH-070")) == {test: "finding ORCH-070"}
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
         "tests/verify/test_rule_5.py",
         "tests/verify/",
         "tests/verify/test_rule_5.py::test_rule_5_*",
@@ -94,7 +105,19 @@ def test_a_list_it_cant_hold_is_couldnt_check_and_named(read, text, reason):
         "tests/verify/test_rule_05.py::test_rule_05_a",
         "tests/verify/test_rule_\u0665.py::test_rule_\u0665_a",
         "tests/nowhere/test_rule_5.py::test_rule_5_a",
-        "tests/verify/deeper/test_rule_5.py::test_rule_5_a",
+        "tests/nowhere/verify/test_rule_5.py::test_rule_5_a",
+        "tests/deeper/verify/test_rule_5.py::test_rule_5_a",
+        "tests/verify/deeper/test_rule_5.py::test_rule_6_a",
+        "tests/verify/deeper/still/test_rule_38.py::test_rule_38_a",
+        "tests/verify/../verify/test_rule_5.py::test_rule_5_a",
+        "tests/../tests/verify/test_rule_5.py::test_rule_5_a",
+        "tests/verify/./test_rule_5.py::test_rule_5_a",
+        "/tests/verify/test_rule_5.py::test_rule_5_a",
+        "/root/tests/verify/test_rule_5.py::test_rule_5_a",
+        "tests//verify/test_rule_5.py::test_rule_5_a",
+        "tests/verify//test_rule_5.py::test_rule_5_a",
+        "tests/verify/deeper//test_rule_5.py::test_rule_5_a",
+        "tests/verify/a-b/test_rule_5.py::test_rule_5_a",
         "src/sds/verify/test_rule_5.py::test_rule_5_a",
         "tests/verify/test_rule_5.py::Test::test_rule_5_a",
         " tests/verify/test_rule_5.py::test_rule_5_a",
@@ -108,13 +131,16 @@ def test_an_entry_for_anything_but_one_rule_test_is_refused_by_name(read, test):
 def misnamed(tests):
     """Each rule test under `tests`, at any depth, named off the shape the list can name.
 
-    The shape is the reader's own, given each file's area and name. The nested directories it
-    doesn't take yet are the reader's to fix, not this walk's.
+    The shape is the reader's own, given each test's full name, so the walk and the list judge the
+    same string. A tree with no rule test file is found too, so the walk can't pass by finding
+    nothing.
     """
+    paths = sorted(tests.rglob("test_rule_*.py"))
+    if not paths:
+        return [f"{tests} holds no rule test file"]
     found = []
-    for path in sorted(tests.rglob("test_rule_*.py")):
+    for path in paths:
         named = path.relative_to(tests.parent).as_posix()
-        area = path.relative_to(tests).parts[0]
         body = ast.parse(path.read_text()).body
         functions = (ast.FunctionDef, ast.AsyncFunctionDef)
         names = [node.name for node in body if isinstance(node, functions)]
@@ -124,7 +150,7 @@ def misnamed(tests):
         if not in_it:
             found.append(f"{named} holds no test")
         for name in in_it:
-            if not _is_a_rule_test(f"tests/{area}/{path.name}::{name}"):
+            if not is_a_rule_test(f"{named}::{name}"):
                 found.append(f"{named}::{name}")
     return found
 
@@ -145,6 +171,8 @@ def test_every_rule_test_is_named_as_the_list_names_one():
         ("verify/test_rule_5.py", "def test_rule_5_a(): ...\nclass TestRule: ...", "TestRule is a"),
         ("verify/test_rule_5_part.py", "", "5_part.py holds no test"),
         ("verify/deeper/test_rule_5.py", "def test_rule_6_a(): ...", "deeper/test_rule_5.py::"),
+        ("verify/a-b/test_rule_5.py", "def test_rule_5_a(): ...", "a-b/test_rule_5.py::"),
+        ("nowhere/verify/test_rule_5.py", "def test_rule_5_a(): ...", "nowhere/verify/test_"),
         ("verify/test_rule_38.py", "def test_rule_38_a(): ...", "38.py::test_rule_38_a"),
         ("nowhere/test_rule_5.py", "def test_rule_5_a(): ...", "nowhere/test_rule_5.py::"),
     ],
@@ -163,3 +191,9 @@ def test_a_rule_test_named_on_the_shape_at_any_depth_is_not_found(tmp_path):
     )
     (tmp_path / "tests/verify/deeper/test_rule_37.py").write_text("def test_rule_37_b(): ...\n")
     assert misnamed(tmp_path / "tests") == []
+
+
+def test_a_tree_with_no_rule_test_file_is_found(tmp_path):
+    (tmp_path / "tests/verify").mkdir(parents=True)
+    (tmp_path / "tests/verify/test_part.py").write_text("def test_part(): ...\n")
+    assert misnamed(tmp_path / "tests") == [f"{tmp_path / 'tests'} holds no rule test file"]
