@@ -54,14 +54,20 @@ def something_happened(record: MemberRecord, members: object, reported: object) 
         return refused(Refusal.NOT_WHOLE, f"it's a {type(reported).__name__}")
     if wrong := _not_whole(reported):
         return refused(Refusal.NOT_WHOLE, wrong)
-    entry = Reported(
-        member=reported.member,
-        fact=reported.fact,
-        happened=reported.happened,
-        by=reported.by,
-        at=reported.at,
-    )
-    if (refusal := _refusal_of(entry)) is not None:
+    try:
+        entry = Reported(
+            member=reported.member,
+            fact=reported.fact,
+            happened=reported.happened,
+            by=reported.by,
+            at=reported.at,
+        )
+        refusal = _refusal_of(entry)
+    except Exception as error:
+        # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
+        # which can repeat what the fact held.
+        return couldnt_check(f"the fact couldn't be read whole: {type(error).__name__}")
+    if refusal is not None:
         return refusal
     try:
         listed = _members_in(members)
@@ -97,7 +103,9 @@ def _is_text(value: object) -> bool:
 def _has_a_zone(at: datetime) -> bool:
     try:
         check_time(at)
-    except ValueError:
+    except Exception:
+        # A zone that can't give its offset, whatever it raises, isn't a zone. Nothing is lost:
+        # the answer is refused, and names the time.
         return False
     return True
 

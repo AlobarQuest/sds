@@ -31,6 +31,13 @@ def _bypassed(made_of, /, **values):
     return made
 
 
+class _Broken(tzinfo):
+    """A zone that raises when it's asked for its offset."""
+
+    def utcoffset(self, dt):
+        raise RuntimeError("no offset")
+
+
 class _Time(datetime):
     """A time of another type than the one it claims to be."""
 
@@ -50,6 +57,7 @@ WRONG = {
     "a time that isn't a time": {"at": "2026-01-01T12:00:00+00:00"},
     "a time without a zone": {"at": NOON.replace(tzinfo=None)},
     "a time of another type": {"at": _Time(2026, 1, 1, tzinfo=NOON.tzinfo)},
+    "a time whose zone raises": {"at": datetime(2026, 1, 1, tzinfo=_Broken())},
 }
 
 

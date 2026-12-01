@@ -1,7 +1,7 @@
 """The "something happened" door's three answers, on the record in memory and on PostgreSQL."""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta, tzinfo
 
 import pytest
 
@@ -88,3 +88,25 @@ def test_the_record_itself_cant_keep_a_nul_in_a_name(postgres, reported):
     with pytest.raises(NotAddedError):
         postgres.add(_as_entry(reported(fact="backup\x00")))
     assert postgres.entries(reported().member) == ()
+
+
+class _GivesOnce(tzinfo):
+    """A zone that gives its offset once, then raises: the door's first look passes."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def utcoffset(self, dt):
+        self.asked += 1
+        if self.asked > 1:
+            raise RuntimeError("no offset")
+        return timedelta(0)
+
+
+def test_a_fact_that_cant_be_read_whole_gives_couldnt_check(spy, portfolio, reported):
+    answer = something_happened(
+        spy, portfolio, reported(at=datetime(2026, 1, 1, tzinfo=_GivesOnce()))
+    )
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert answer.reason == "the fact couldn't be read whole: RuntimeError"
+    assert spy.calls == []
