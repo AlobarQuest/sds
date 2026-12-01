@@ -4,12 +4,16 @@ A copy leaves out this file. If it didn't, `make check` in the copy would copy a
 without end.
 
 Only the clean tree's proof runs `make check` over a whole copy. Every other proof runs it in a
-cut-down copy, which also leaves out the other areas' tests: everything under `tests/` but
-`tests/checks/`. A cut-down copy keeps each file that an entry on the list of word exceptions or
-the list of recorded failures names, and every file in its area that isn't a test file, such as a
-`conftest.py`, so that each entry still names something that runs. The proofs' time then doesn't
-grow with the other areas' tests, and the clean tree's proof still finds a failure that only those
-tests show.
+cut-down copy, which also leaves out the areas' test files, `tests/checks/` among them. A cut-down
+copy keeps each file that an entry on the list of word exceptions or the list of recorded failures
+names, the files in `KEPT` that a proof relies on, and every file in their areas that isn't a test
+file, such as a `conftest.py`, so that each entry still names something that runs. The proofs'
+time then doesn't grow with the tests, and the clean tree's proof still finds a failure that only
+those tests show.
+
+The cut-down copy left in `tests/checks/` until the tests check neared its limit in CI. Its nested
+pytest ran those tests in every proof, about 9 of each proof's 12 seconds, and no proof but the
+ones that `KEPT` serves reads their answers.
 """
 
 import os
@@ -31,6 +35,12 @@ ROOT = Path(__file__).parents[2]
 LEFT_OUT = Path(__file__).relative_to(ROOT)
 # The list's real entries. A copy holds them, and a proof's own entry adds to them.
 ALREADY = read_recorded_failures(ROOT)
+# The test files of `tests/checks/` that a cut-down copy keeps, because a proof relies on them. A
+# filter proof leaves out the first by name, and `-k combine` selects only some of its tests. The
+# second fails when the list of words is missing or empty.
+FILTERED = PurePosixPath("tests/checks/test_result.py")
+READS_THE_WORDS = PurePosixPath("tests/checks/test_word_list.py")
+KEPT = {FILTERED, READS_THE_WORDS}
 NAMES = ("lint", "format", "types", "tests", "areas", "words")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
@@ -89,9 +99,9 @@ def named_by_the_lists():
     return {PurePosixPath(path) for path in tests | {entry.file for entry in read_exceptions(ROOT)}}
 
 
-def is_in_another_areas_tests(path):
-    """Whether a path is below `tests/<area>/`, for an area other than the checks."""
-    return path.parts[0] == "tests" and len(path.parts) > 2 and path.parts[1] != "checks"
+def is_in_an_areas_tests(path):
+    """Whether a path is below `tests/<area>/`."""
+    return path.parts[0] == "tests" and len(path.parts) > 2
 
 
 def is_a_test_file(path):
@@ -102,7 +112,7 @@ def is_cut(name, named):
     """Whether a cut-down copy leaves out this file or directory of the archive. In an area that
     holds a named file, it keeps the named files and everything that isn't a test file."""
     path = PurePosixPath(name)
-    if not is_in_another_areas_tests(path):
+    if not is_in_an_areas_tests(path):
         return False
     if any(file.is_relative_to(path) for file in named):
         return False
@@ -112,7 +122,7 @@ def is_cut(name, named):
 
 
 def cut_down(archive, named, cut):
-    """Write to `cut` the archive without the other areas' tests. It has to hold a test file."""
+    """Write to `cut` the archive without the areas' tests. It has to hold a test file."""
     with tarfile.open(archive) as whole, tarfile.open(cut, "w") as part:
         for member in whole.getmembers():
             if not is_cut(member.name, named):
@@ -134,7 +144,7 @@ def archive(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def cut_archive(archive):
-    return cut_down(archive, named_by_the_lists(), archive.with_name("cut.tar"))
+    return cut_down(archive, named_by_the_lists() | KEPT, archive.with_name("cut.tar"))
 
 
 def copy_of(archive, tmp_path):
@@ -417,7 +427,7 @@ def test_a_runner_that_stops_is_couldnt_check(copy, runner):
     assert "the runner stopped with exit code" in checked.lines[-1]
 
 
-@pytest.mark.parametrize("option", ["--ignore=tests/checks/test_result.py", "-k combine"])
+@pytest.mark.parametrize("option", [f"--ignore={FILTERED}", "-k combine"])
 def test_a_filter_from_the_caller_is_couldnt_check(copy, option):
     checked = Checked(copy, PYTEST_ADDOPTS=option)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
@@ -448,26 +458,26 @@ def test_a_copy_leaves_out_only_the_proofs(archive):
     assert on_disk - in_copy == {LEFT_OUT.as_posix()}
 
 
-def test_a_cut_down_copy_leaves_out_only_the_other_areas_tests(archive, cut_archive):
+def test_a_cut_down_copy_leaves_out_only_the_areas_tests(archive, cut_archive):
     whole = files_in_archive(archive)
-    others = {path for path in whole if is_in_another_areas_tests(path)}
+    tests = {path for path in whole if is_in_an_areas_tests(path)}
     left_out = whole - files_in_archive(cut_archive)
     assert left_out
-    assert left_out <= others
-    kept = {path for path in others - left_out if is_a_test_file(path)}
-    assert kept <= named_by_the_lists()
+    assert left_out <= tests
+    kept = {path for path in tests - left_out if is_a_test_file(path)}
+    assert KEPT <= kept <= named_by_the_lists() | KEPT
 
 
 def test_a_cut_down_copy_keeps_a_file_that_a_list_names_and_its_areas_other_files(
     archive, tmp_path
 ):
     whole = files_in_archive(archive)
-    named = min(p for p in whole if is_in_another_areas_tests(p) and p.match("test_*.py"))
+    named = min(p for p in whole if is_in_an_areas_tests(p) and p.match("test_*.py"))
     area = {p for p in whole if p.parts[:2] == named.parts[:2]}
     assert [p for p in area if p != named and is_a_test_file(p)]
     kept = files_in_archive(cut_down(archive, {named}, tmp_path / "cut.tar"))
-    in_others = {path for path in kept if is_in_another_areas_tests(path)}
-    assert in_others == {named} | {p for p in area if not is_a_test_file(p)}
+    in_tests = {path for path in kept if is_in_an_areas_tests(path)}
+    assert in_tests == {named} | {p for p in area if not is_a_test_file(p)}
 
 
 # A rule's test that can't pass yet (D-92). The proofs put it in another area of the copy.
