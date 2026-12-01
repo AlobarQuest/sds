@@ -4,6 +4,8 @@ Takes in:
 For the GitHub reader: one repository's owner and name, a short-lived token for it as a secret's
 value, the outbound guard to send through, and a timeout; and for each read, the commits, the
 check's name, the pull request's number, the branch, and the page limit its caller gives.
+For the GitHub writer: the same repository, token, outbound guard, and timeout; and for each write,
+the candidate commit Verify checked and the default branch's commit Verify saw.
 For the alert sender: one alert-hub's host, its token as a secret's value, the outbound guard to
 send through, and a timeout; and for each send, one keyed alert, firing or resolved, with its
 severity, title, and message.
@@ -13,6 +15,10 @@ For each GitHub read, the answer, not there, or couldn't check with a reason: ho
 one name concluded at a commit; whether one commit is an ancestor of another; a pull request's
 state, head commit, and merge commit; the workflow runs at a commit; and the status checks a
 branch's protection requires.
+For each GitHub write, done with the commit the default branch now holds; refused, with why (the
+default branch moved, the candidate isn't built on the commit Verify saw, or GitHub refused) and
+the reason; already there, with the commit; or couldn't check with a reason. The write is sent at
+most once, and a write repeated after it took is already there.
 For each alert sent, sent with alert-hub's outcome and the alert's id where it gives one, refused
 with a reason, or couldn't send with a reason. A send can be repeated without harm.
 """
