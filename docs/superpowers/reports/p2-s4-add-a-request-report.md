@@ -2,7 +2,7 @@ Outcome: done
 
 # Build report: the "add a request" path and Intake's "someone asked" door (D-105, D-106)
 
-Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. PR: PR_LINK.
+Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. PR: https://github.com/AlobarQuest/sds/pull/30.
 
 ## What was built
 
@@ -113,7 +113,7 @@ Worker W-386. Branch `hq/p2-s4-add-a-request`, from `origin/main` at `fe989e5`. 
 - **Collected tests:** 3,419 before (on `fe989e5`), 3,486 after, which is 67 more.
 - **Local `make check`,** in a fresh clone of the branch after merging `origin/main` (which had no
   new commits): `all checks: passed`. Every check passed, including `words` and `secrets`. `make check` took 6 minutes 48 seconds locally.
-- **CI:** CI_RESULT. The tests check took CI_TIME in CI; the revisit line is 15 minutes.
+- **CI:** run 46750383565 passed. Its log ends with `all checks: passed`, with 3,486 tests collected and 3,485 passed; the one more is the recorded rule 2 test. The `make check` step took 10 minutes 34 seconds, under the 15-minute revisit line.
 - **Recorded failures:** unchanged. Only rule 2's listed test is on the list.
 - **Why the clean clone:** I ran `make check` in a fresh clone under `/tmp/w386` because the
   worktree holds HQ's untracked `p2-s4-add-a-request-question-answered.md`. In the worktree,
