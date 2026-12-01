@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: the proofs survive real recorded failures, and rule 2's test is listed
 
-Branch `hq/p2-s4-rule-tests-listed`, with `main` merged at `c368479` (the record, #5). The PR is open against
-`main` and isn't merged. The PR's link is in the PR section at the end of this report.
+Branch `hq/p2-s4-rule-tests-listed`, with `main` merged at `c368479` (the record, #5). The PR, #12, is open against
+`main` and isn't merged.
 
 ## What I built
 
@@ -171,4 +171,4 @@ The `/code-review` findings, and what I did with each:
 
 ## PR
 
-PR_PLACEHOLDER
+AlobarQuest/sds #12 (https://github.com/AlobarQuest/sds/pull/12), open against `main` and not merged.
