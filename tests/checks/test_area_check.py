@@ -102,3 +102,31 @@ def test_a_directory_that_cannot_be_read_is_couldnt_check(tree):
         assert answer(tree).answer is Answer.COULDNT_CHECK
     finally:
         closed.chmod(0o755)
+
+
+def test_change_managers_code_and_tests_are_inside_an_area(tree):
+    write(tree, "src/sds/change_manager/part.py")
+    write(tree, "tests/change_manager/test_part.py")
+    assert answer(tree).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    ("statement", "problem"),
+    [
+        ('"""Change Manager.\n\nTakes in: a.\n"""\n', "doesn't state what follows 'Gives out:'"),
+        ('"""Change Manager.\n\nGives out: b.\n"""\n', "doesn't state what follows 'Takes in:'"),
+        (
+            '"""Changes.\n\nTakes in: a.\n\nGives out: b.\n"""\n',
+            "doesn't start with the area's name, Change Manager",
+        ),
+    ],
+)
+def test_change_manager_without_its_statement_is_failed_and_named(tree, statement, problem):
+    write(tree, "src/sds/change_manager/__init__.py", statement)
+    assert answer(tree).answer is Answer.FAILED
+    assert f"src/sds/change_manager/__init__.py {problem}" in answer(tree).reason
+
+
+def test_change_manager_without_its_statement_file_is_failed(tree):
+    (tree / "src/sds/change_manager/__init__.py").unlink()
+    assert "Change Manager has no statement" in answer(tree).reason
