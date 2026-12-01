@@ -138,7 +138,7 @@ class Orchestrator:
             return Step(StepKind.FINISHED)
         if isinstance(then, Wait):
             return Step(StepKind.WAITING, then.reason)
-        self._account_for(then, place, now)
+        self._account_for(then, place, line, now)
         if isinstance(then, Stop):
             return self._stop(place, then.reason, now)
         if then.accepted_by_check:
@@ -149,10 +149,15 @@ class Orchestrator:
             )
         return self._move(place.work, then.stage, then.round, now)
 
-    def _account_for(self, then: MoveTo | Stop, place: Place, now: datetime) -> None:
+    def _account_for(
+        self, then: MoveTo | Stop, place: Place, line: StageLine, now: datetime
+    ) -> None:
         """These lines hold only fixed text and the work's id. The record refuses one for a
-        secret's shape only when the id holds it, and then the refusal raises, as `_stop`'s does."""
-        why = f"nothing was needed, because {place.stage.value} failed"
+        secret's shape only when the id holds it, and then the refusal raises, as `_stop`'s does.
+
+        The lines come before the move, so a retry after some of them adds only repeats."""
+        cause = "failed" if line.outcome is Outcome.FAILED else "needed nothing"
+        why = f"nothing was needed, because {place.stage.value} {cause}"
         for stage in then.accounts_for:
             returned = Returned(Outcome.NOTHING_NEEDED, why)
             self.record.add(self._line(place, stage, returned, now))
