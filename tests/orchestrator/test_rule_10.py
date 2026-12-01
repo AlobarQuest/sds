@@ -1,7 +1,8 @@
 """Rule 10: two acceptances for work the client asked for, also when a directive covers it.
 
-For other work a directive or a house rule covers, SDS's own check at Verify is the acceptance, and
-the record names it as a machine's (rule 31).
+For all other work, SDS's own check at Verify is the acceptance, and the record names it as a
+machine's (rule 31). Other work is what came in because something happened: a directive, a house
+rule, or the client approved it at Decide.
 """
 
 import pytest
@@ -12,7 +13,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Accepted, AcceptedByCheck, Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.next_move import MoveTo, UnstatedCaseError, Wait, next_move
-from sds.orchestrator.place import Place, where_it_stands
+from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 
@@ -31,7 +32,7 @@ def kind(flow, door, approval):
     says(flow, Stage.DECIDE, APPROVED_BY.said(approval))
 
 
-def covered(flow, approval=Approval.A_DIRECTIVE):
+def happened(flow, approval=Approval.A_DIRECTIVE):
     kind(flow, Door.SOMETHING_HAPPENED, approval)
 
 
@@ -91,12 +92,12 @@ def test_rule_10_asked_for_work_never_gets_the_machines_acceptance(flow, outcome
     assert flow.of(AcceptedByCheck) == []
 
 
-# Item 3: work that something happened to start, that a directive or a house rule approved.
+# Item 3: work that something happened to start, whatever approved it.
 
 
-@pytest.mark.parametrize("approval", COVERING)
-def test_rule_10_covered_work_is_accepted_by_sds_check_at_verify(flow, approval):
-    covered(flow, approval)
+@pytest.mark.parametrize("approval", Approval)
+def test_rule_10_other_work_is_accepted_by_sds_check_at_verify(flow, approval):
+    happened(flow, approval)
     assert flow.run().kind is StepKind.FINISHED
     assert at_release(flow) == [1]
     (accepted,) = flow.of(AcceptedByCheck)
@@ -105,7 +106,7 @@ def test_rule_10_covered_work_is_accepted_by_sds_check_at_verify(flow, approval)
 
 
 def test_rule_10_the_machines_acceptance_is_in_the_record_before_release(flow):
-    covered(flow)
+    happened(flow)
     flow.run_to(Stage.RELEASE)
     kinds = [type(entry) for entry in flow.record.kept]
     assert kinds[-2:] == [AcceptedByCheck, Moved]
@@ -113,7 +114,7 @@ def test_rule_10_the_machines_acceptance_is_in_the_record_before_release(flow):
 
 def test_rule_10_a_retry_after_the_machines_acceptance_was_added_adds_nothing(flow):
     """A step that stopped after adding the acceptance, before the move, is safe to run again."""
-    covered(flow)
+    happened(flow)
     flow.run_to(Stage.VERIFY)
     flow.step()
     flow.record.add(machines_acceptance(flow))
@@ -123,8 +124,8 @@ def test_rule_10_a_retry_after_the_machines_acceptance_was_added_adds_nothing(fl
     assert len(flow.of(AcceptedByCheck)) == 1
 
 
-def test_rule_10_covered_work_that_needed_nothing_made_is_accepted_by_the_check(flow):
-    covered(flow)
+def test_rule_10_other_work_that_needed_nothing_made_is_accepted_by_the_check(flow):
+    happened(flow)
     flow.stages[Stage.MAKE].always(Outcome.NOTHING_NEEDED)
     flow.stages[Stage.VERIFY].always(Outcome.NOTHING_NEEDED)
     assert flow.run().kind is StepKind.FINISHED
@@ -159,8 +160,8 @@ def at_verify(flow, door, approval, accepted):
 
 
 @pytest.mark.parametrize("accepted", [True, False])
-@pytest.mark.parametrize("approval", COVERING)
-def test_rule_10_covered_work_moves_on_the_check_whether_or_not_a_person_accepted(
+@pytest.mark.parametrize("approval", Approval)
+def test_rule_10_other_work_moves_on_the_check_whether_or_not_a_person_accepted(
     flow, approval, accepted
 ):
     place = at_verify(flow, Door.SOMETHING_HAPPENED, approval, accepted)
@@ -176,8 +177,8 @@ def test_rule_10_asked_for_work_moves_only_on_a_persons_acceptance(flow, approva
     assert next_move(accepted, Outcome.DONE, flow.budget) == MoveTo(Stage.RELEASE, 1)
 
 
-def test_rule_10_a_persons_acceptance_never_opens_release_for_covered_work(flow):
-    covered(flow)
+def test_rule_10_a_persons_acceptance_never_opens_release_for_other_work(flow):
+    happened(flow)
     verify_waits_on_a_call(flow)
     flow.run_to(Stage.VERIFY)
     flow.accept(round=1)
@@ -185,8 +186,8 @@ def test_rule_10_a_persons_acceptance_never_opens_release_for_covered_work(flow)
     assert at_release(flow) == []
 
 
-def test_rule_10_covered_work_moves_by_the_check_even_when_a_person_accepted(flow):
-    covered(flow)
+def test_rule_10_other_work_moves_by_the_check_even_when_a_person_accepted(flow):
+    happened(flow)
     flow.run_to(Stage.VERIFY)
     flow.accept(round=1)
     assert flow.run().kind is StepKind.FINISHED
@@ -197,7 +198,7 @@ def test_rule_10_covered_work_moves_by_the_check_even_when_a_person_accepted(flo
 
 
 def test_rule_10_a_failed_check_is_never_the_machines_acceptance(flow):
-    covered(flow)
+    happened(flow)
     flow.stages[Stage.VERIFY].always(Outcome.FAILED)
     assert flow.run().kind is StepKind.STOPPED
     assert flow.of(AcceptedByCheck) == []
@@ -205,7 +206,7 @@ def test_rule_10_a_failed_check_is_never_the_machines_acceptance(flow):
 
 
 def test_rule_10_a_missing_verify_line_is_never_the_machines_acceptance(flow):
-    covered(flow)
+    happened(flow)
     verify_waits_on_a_call(flow)
     assert flow.run().kind is StepKind.WAITING
     assert flow.of(AcceptedByCheck) == []
@@ -235,7 +236,7 @@ def test_rule_10_the_default_facts_can_be_switched_off(flow):
 
 def test_rule_10_a_fact_the_record_holds_that_cannot_be_read_is_refused_at_verify(flow):
     """A line in the record with a value the contract doesn't know, however it got there."""
-    covered(flow)
+    happened(flow)
     flow.step()
     flow.record.add(
         StageLine(
@@ -329,20 +330,34 @@ def test_rule_10_work_that_decide_needed_nothing_for_finishes_with_no_acceptance
     assert flow.of(Accepted) == []
 
 
+# Work something happened to start, that the client approved at Decide (D-103).
+
+
+def test_rule_10_something_happened_and_the_client_approved_opens_release_on_sds_check(flow):
+    kind(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT)
+    assert flow.run().kind is StepKind.FINISHED
+    assert at_release(flow) == [1]
+    assert flow.of(Accepted) == []
+
+
+def test_rule_10_something_happened_and_the_client_approved_names_the_machines_acceptance(flow):
+    kind(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT)
+    flow.run_to(Stage.RELEASE)
+    (accepted,) = flow.of(AcceptedByCheck)
+    assert (accepted.stage, accepted.round, accepted.by) == (Stage.RELEASE, 1, flow.instance)
+
+
+def test_rule_10_something_happened_and_the_client_approved_never_waits_for_a_person(flow):
+    place = at_verify(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT, accepted=False)
+    then = next_move(place, Outcome.DONE, flow.budget)
+    assert then == MoveTo(Stage.RELEASE, 1, accepted_by_check=True)
+
+
 # Item 5: what the model doesn't state is refused by name.
 
 
-def test_rule_10_work_something_happened_to_start_that_the_client_approved_is_refused(flow):
-    kind(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT)
-    step = flow.run_accepted()
-    assert step.kind is StepKind.REFUSED
-    assert "something happened" in step.reason
-    assert at_release(flow) == []
-    assert flow.of(AcceptedByCheck) == []
-
-
-def test_rule_10_covered_work_whose_candidate_verify_did_not_check_is_refused(flow):
-    covered(flow)
+def test_rule_10_other_work_whose_candidate_verify_did_not_check_is_refused(flow):
+    happened(flow)
     flow.stages[Stage.VERIFY].always(Outcome.NOTHING_NEEDED)
     step = flow.run()
     assert step.kind is StepKind.REFUSED
@@ -350,11 +365,17 @@ def test_rule_10_covered_work_whose_candidate_verify_did_not_check_is_refused(fl
     assert flow.of(AcceptedByCheck) == []
 
 
-def test_rule_10_the_unstated_cases_are_refused_by_name_where_the_move_is_worked_out(flow):
-    kind(flow, Door.SOMETHING_HAPPENED, Approval.THE_CLIENT)
-    flow.run_to(Stage.VERIFY)
-    flow.step()
-    place = where_it_stands(flow.work, flow.record.entries(flow.work))
-    assert place is not None
-    with pytest.raises(UnstatedCaseError, match="something happened, and the client approved"):
+@pytest.mark.parametrize(
+    ("door", "approval", "unread"),
+    [
+        (None, Approval.THE_CLIENT, DOOR.name),
+        (Door.SOMETHING_HAPPENED, None, APPROVED_BY.name),
+        (Door.SOMEONE_ASKED, None, APPROVED_BY.name),
+    ],
+)
+def test_rule_10_the_unstated_cases_are_refused_by_name_where_the_move_is_worked_out(
+    flow, door, approval, unread
+):
+    place = at_verify(flow, door, approval, accepted=True)
+    with pytest.raises(UnstatedCaseError, match=f"{unread} couldn't be read"):
         next_move(place, Outcome.DONE, flow.budget)
