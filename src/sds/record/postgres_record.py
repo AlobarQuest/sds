@@ -7,6 +7,7 @@ from sds.orchestrator.entries import Entry, Replied, is_repeat
 from sds.record.errors import NotAddedError, RefusedReplyError
 from sds.record.reply_check import refusal_of
 from sds.record.rows import about, check_kind, entry_of, row_of
+from sds.record.secret_screen import screen
 from sds.record.table import ENTRIES, SCHEMA
 
 
@@ -22,6 +23,9 @@ class PostgresRecord:
 
     def add(self, entry: Entry) -> None:
         check_kind(entry)
+        # Before the repeat and reply checks, so that no message repeats a secret, and before any
+        # database work.
+        screen(entry)
         try:
             with self._engine.begin() as connection:
                 # Everything after this sees every entry about the work that was added before it.

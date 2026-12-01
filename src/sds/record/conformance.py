@@ -12,11 +12,21 @@ from sds.checks.result import Result
 from sds.checks.run_check import Found, run_check
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall, Reply
-from sds.orchestrator.entries import Called, ConflictError, Entry, Moved, Replied, StageLine
+from sds.orchestrator.entries import (
+    Called,
+    ConflictError,
+    Entry,
+    Moved,
+    Replied,
+    StageLine,
+    Stopped,
+)
 from sds.orchestrator.record import Record
-from sds.record.errors import RefusedReplyError, UnknownKindError
+from sds.orchestrator.stages import Stage
+from sds.record.errors import RefusedReplyError, SecretInEntryError, UnknownKindError
 from sds.record.rows import is_same_entry
-from sds.record.samples import CLIENT, MODULE, called, every_kind, replied
+from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, called, every_kind, replied
+from sds.record.secret_samples import SECRET_SAMPLES
 
 # What a refused reply says. It's looked for in the refusal.
 WORDS = "words of a refused reply"
@@ -112,6 +122,32 @@ def _a_reply_its_call_refuses_is_refused(record: Record, work: str) -> list[str]
     return _refused_reply(record, entry, (call,), "a reply its call doesn't allow")
 
 
+def _a_secret_is_refused(record: Record, work: str) -> list[str]:
+    """A secret's shape of each kind, and one in each kind of entry, its work holding it."""
+    added = [
+        (_stopped_for(work, round, value), value)
+        for round, (_, value) in enumerate(SECRET_SAMPLES, start=1)
+    ]
+    _, value = SECRET_SAMPLES[0]
+    added += [(entry, value) for entry in every_kind(f"{work} {value}")]
+    problems = [problem for entry, value in added for problem in _screened(record, entry, value)]
+    if any(record.entries(name) for name in {entry.work for entry, _ in added}):
+        problems.append("it kept an entry that holds a secret's shape")
+    return problems
+
+
+def _stopped_for(work: str, round: int, value: str) -> Stopped:
+    return Stopped(work=work, stage=Stage.MAKE, round=round, by=INSTANCE, at=NOON, reason=value)
+
+
+def _screened(record: Record, entry: Entry, value: str) -> list[str]:
+    try:
+        record.add(entry)
+    except SecretInEntryError as error:
+        return ["its refusal of a secret's shape repeats it"] if value in str(error) else []
+    return [f"a secret's shape in a {type(entry).__name__} isn't refused"]
+
+
 def _refused_reply(
     record: Record, entry: Replied, kept: tuple[Called, ...], what: str
 ) -> list[str]:
@@ -142,4 +178,5 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _an_unknown_kind_is_refused,
     _a_reply_to_no_call_is_refused,
     _a_reply_its_call_refuses_is_refused,
+    _a_secret_is_refused,
 )

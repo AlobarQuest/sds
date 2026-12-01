@@ -17,6 +17,7 @@ from sds.orchestrator.stop import Switch
 from sds.record.errors import RefusedReplyError
 from sds.record.reply_check import refusal_of
 from sds.record.rows import check_kind
+from sds.record.secret_screen import screen
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 # Work someone asked for, that the client approved, unless a test says otherwise. Each default is
@@ -42,6 +43,7 @@ class InMemoryRecord:
 
     def add(self, entry):
         self.check_kind(entry)
+        self.screen(entry)
         if self.is_repeat(entry):
             return
         if isinstance(entry, Replied):
@@ -50,6 +52,9 @@ class InMemoryRecord:
 
     def check_kind(self, entry):
         check_kind(entry)
+
+    def screen(self, entry):
+        screen(entry)
 
     def is_repeat(self, entry):
         return is_repeat(self.kept, entry)
