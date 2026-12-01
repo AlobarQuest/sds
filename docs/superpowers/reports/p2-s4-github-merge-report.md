@@ -3,9 +3,10 @@ Outcome: done
 # Report: the GitHub module, the merge into a member's default branch (W-381)
 
 - Branch: `hq/p2-s4-github-merge`, from `origin/main` `b628409`.
-- PR: AlobarQuest/sds#PRNUM, against `main`. It isn't merged.
+- PR: AlobarQuest/sds#25, against `main`. It isn't merged.
 - Commits: `06bb725` (the rule tests, before the code), `a2802e8` (the writer), `e0b9dd8`
-  (review fixes), and this report.
+  (review fixes), `a80fbcd` (the advisor's test gaps and checked sources), and this report's
+  updates.
 
 ## What I built
 
@@ -238,23 +239,27 @@ No rule test is on `recorded_failures.toml`. None needs a later area.
 
 ## Tests and checks run
 
-- **`make check`**, on `e0b9dd8` (the code's final commit), with `SDS_TEST_DATABASE` naming my test
+- **`make check`**, on `a80fbcd` (the last commit before this report's PR details), with `SDS_TEST_DATABASE` naming my test
   database `sds_test_hq_w_381` (made for this run, and left in place):
 
   ```text
   lint: passed (210 Python files)
   format: passed (210 Python files)
   types: passed (210 Python files)
-  tests: passed (2913 tests collected, 2912 passed …)
+  tests: passed (2916 tests collected, 2915 passed …)
   recorded failures: 1 failed
     tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert: fixed by step 4, at The orchestrator
   areas: passed (211 files of code)
   words: passed (219 files)
-  secrets: passed (246 files, and 341 versions of files and 26 commits)
+  secrets: passed (247 files, and 345 versions of files and 28 commits)
   all checks: passed
   ```
 
-  The one recorded failure is already listed on `main`. It isn't mine.
+  The one recorded failure is already listed on `main`. It isn't mine. The one test not passed
+  is that listed test, which the recorded failures line judges.
+- **CI** (run `46686237456`, on `a80fbcd` merged with `main`): `all checks: passed`, with
+  `tests: passed (2946 tests collected, 2945 passed …)`. CI collects 30 more tests than my run
+  because `main` had moved on since `b628409`, and CI checks the PR merged into it.
 - **An earlier run without `SDS_TEST_DATABASE`** gave tests couldn't check, from the record's
   tests. That's this machine's setup, not this change. CI sets the variable.
 - **Collected tests:** 2,798 on `origin/main` (`b628409`), and 2,916 after: 118 added.
