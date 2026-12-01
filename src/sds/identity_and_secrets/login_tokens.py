@@ -181,7 +181,8 @@ class LoginTokenChecker:
             raise TypeError("a login token is taken only as a secret's value")
         try:
             header = jwt.get_unverified_header(token.reveal())
-        except InvalidTokenError:
+        except (InvalidTokenError, RecursionError):
+            # Not swallowed: a header that can't be read is refused as not a token.
             return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_A_TOKEN)
         algorithm, key_id = header.get("alg"), header.get("kid")
         if not isinstance(algorithm, str):

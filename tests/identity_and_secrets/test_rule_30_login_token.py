@@ -4,6 +4,7 @@ A token that isn't well formed is refused. Keys that can't be fetched, or aren't
 shape, give couldn't check, never who it is and never refused (D-106): nothing is recorded.
 """
 
+import base64
 import json
 
 import jwt
@@ -28,6 +29,13 @@ def test_rule_30_a_token_that_isnt_well_formed_is_refused(checker, text):
     answer = checker.check(SecretValue(text))
     assert answer.answer is Checked.REFUSED
     assert answer.refusal is Refusal.NOT_A_TOKEN
+
+
+def test_rule_30_a_header_nested_too_deep_to_read_is_refused_without_a_fetch(checker, keys_sender):
+    deep = base64.urlsafe_b64encode(b"[" * 100_000 + b"]" * 100_000).rstrip(b"=").decode()
+    answer = checker.check(SecretValue(f"{deep}.e30.e30"))
+    assert answer.refusal is Refusal.NOT_A_TOKEN
+    assert keys_sender.sent == []
 
 
 def test_rule_30_a_header_without_a_key_id_is_refused(checker, login_service):
