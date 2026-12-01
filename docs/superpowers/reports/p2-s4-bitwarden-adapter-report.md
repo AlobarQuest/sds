@@ -93,14 +93,17 @@ Read at orchestrator `origin/main`, `src/rotation_worker/secret_store.py` (`BwsS
   passed. `tests: passed (3017 tests collected, 3016 passed)`, and the one listed failure is rule 2's recorded test. On
   `067ac32` with this report (the review fixes): `all checks: passed`, `tests: passed (3026 tests collected, 3025
   passed)`, words and secrets passed.
+  On `a15d6ce` (run IDs built at run time, the real-SDK log test, and the lock test): `all checks: passed`,
+  `tests: passed (3027 tests collected, 3026 passed)`.
 - **An earlier run without `SDS_TEST_DATABASE`** gave errors in setup for the record's tests. It also found a Ruff B018
   (fixed) and the word "carry" twice (reworded to "hold"). I added no word exception.
-- **Collected tests:** 2958 before, 3017 after the first commit, and 3026 after the review fixes (68 in
-  `tests/modules/bitwarden/`).
+- **Collected tests:** 2958 before; 3027 after (69 in `tests/modules/bitwarden/`).
 - **CI** on `850793b`: `make check` passed (run 46696996015), and its log shows `+ bitwarden-sdk==2.1.0` installed from
-  the downloaded wheel (3.4 MiB, manylinux x86_64). CI on the later commits runs on the PR.
+  the downloaded wheel (3.4 MiB, manylinux x86_64). CI on the head commit: see the following section.
 - **Mutations.** Each ran on a copy of the tree under `/tmp`, with the copy's `src` first on the path (I confirmed
-  the copy's `store.py` was the one imported). An unchanged control copy passed all 59 tests (68 for mutations 6 to 9).
+  the copy's `store.py` was the one imported). An unchanged control copy passed every test: 59 for mutations 1 to 5,
+  and 69 for the rerun of mutation 6. Mutations 7 to 9 ran on the 68-test tree, with no control on a copy;
+  `make check` on that tree passed.
 
 | # | Mutation | Result |
 |---|---|---|
@@ -109,7 +112,7 @@ Read at orchestrator `origin/main`, `src/rotation_worker/secret_store.py` (`BwsS
 | 3 | A missing name (Bitwarden's 404) is read as couldn't check | `test_rule_30_bitwardens_404_for_the_id_is_not_there` fails |
 | 4 | A state file is passed to the login | `test_rule_25_the_real_sdk_is_sent_only_the_login_and_one_read` fails |
 | 5 | The organization isn't checked | `test_rule_30_…[another organization]` fails |
-| 6 | No lock around the login | `test_reads_at_once_on_a_new_store_log_in_once` fails |
+| 6 | No lock around the login | `test_reads_at_once_on_a_new_store_log_in_once` fails. The test asserts that a second read waits while the first login is held, so it fails by its own assertion, not by timing |
 | 7 | A failed read keeps the session | `test_a_failed_read_drops_the_session_so_the_next_read_logs_in_again` fails |
 | 8 | The character check lets a backslash through | All pass: the host-name check refuses a backslash too, so it's refused twice |
 | 9 | No character check on an address | Three address cases fail (leading space, line end, tab) |
@@ -162,10 +165,27 @@ No file that the other open PR (sds #26) changes is touched.
   sending outside the outbound guard. An import check belongs in `src/sds/checks/`, which this piece may not touch.
 - **`python-dateutil` resolved to 4.0.0**, released 2026-11-01. Version 1 runs 2.9.0.post0. The SDK's date parsing works
   with it (I parsed a reply's dates), and the lock pins it by hash.
-- **The SDK forwards its Rust logs to Python's `logging`** (`pyo3_log::try_init()` in `bitwarden-py`). The login and read
-  paths have no live log call: `access_token.rs` lines 26-27 are commented out. `parse_settings` logs a parse error,
-  and the settings given here parse. `test_rule_23_the_store_logs_nothing` saw no record. Code Brain 3's structured
-  logging, when an instance sets it up, would carry any SDK log the core adds later.
+- **The SDK logs its token request.** `bitwarden-core` 3.0.0 `src/auth/api/request/access_token_request.rs` line 24 runs
+  `debug!(?obj, "initializing")` on a struct holding the token's client secret, through `tracing`. `bitwarden-py`
+  forwards the Rust `log` crate to Python (`pyo3_log::try_init()`), but not `tracing`'s events in this build. I
+  measured it: with Python logging at level 1, a real login with a made-up token against `https://127.0.0.1:9`
+  gave one Python record (reqwest's "starting new connection"), holding no part of the token.
+  `test_rule_23_the_real_sdk_logs_no_part_of_the_token_and_goes_only_to_its_address` runs that in a new process, and
+  checks that the login went to the given address. A later SDK built with `tracing`'s `log` feature would send that
+  debug line to Python, and that test would then fail. Anyone bumping the pin must keep it.
+- **No timeout.** The store sets none, and `bitwarden-core` 3.0.0's source sets none (`grep timeout` over `src/` finds
+  nothing). The lock is held across the login, so one hung login holds every read on that store. Rule 21's time limit
+  belongs to the stage that calls the store. If that stage can't stop a hung call, the instance's wiring needs a
+  timeout around reads.
+- **A failed read drops the session.** The next read then makes a login and a read. Version 1 saw Bitwarden answer
+  bursts with 429. A 429 or 5xx now costs one login more on the next read, and the SDK renews its own session
+  (`src/auth/renew.rs`), so the drop is needed only for a session that can't renew. I chose recovery over the extra
+  login; HQ can narrow the drop to errors that aren't a 429 or 5xx.
+- **Rule 13 has no row in the handoff's rules table.** The table comes from `sds-hq rules` for these stages and
+  touches. Rule 13 ("a model never holds a secret; the module that needs a credential holds it") is named in the
+  handoff's rule-test list, and I took its text from `MODEL-FOR-AGENTS.md`.
+- **A download named the project.** To read the SDK's Rust core, I downloaded `bitwarden-sm` and `bitwarden-core` 3.0.0
+  from crates.io with the User-Agent `sds-build-check`, which names this project. The files are in `/tmp/w383-sdk/`.
 - **The UUID shape is in two places:** alert-hub's `ALERT_ID` and this module's `UUID_HEX`. A shared home would be
   outside this piece's files.
 - **Small choices the model leaves open:**
@@ -195,10 +215,10 @@ No file that the other open PR (sds #26) changes is touched.
 - **14, 15, 18, 19:** don't apply here. The adapter takes its client's parts as given, and a client-specific need is a
   setting, not code. Rule 15 (where the token comes from) is the instance-creation process's.
 - **21 (work never waits silently; retries are safe):** one attempt per read, with no retries, as the handoff says. A read
-  is safe to repeat. Time limits belong to the stage that calls the store.
+  is safe to repeat. Time limits belong to the stage that calls the store; the store sets no timeout (see concerns).
 - **23 (a secret goes from the store to what uses it):** the value comes back as a `SecretValue`, and the token and the
-  SDK's text never reach a reason, an exception, a `repr`, or a log. `test_rule_23_*` (four tests, five cases) hold
-  this. Left for the record and instance areas: that an answer's value never reaches the record or a log.
+  SDK's text never reach a reason, an exception, a `repr`, or a log, and the real SDK logs no part of the token to
+  Python. `test_rule_23_*` (five tests, six cases) hold this. Left for the record and instance areas: that an answer's value never reaches the record or a log.
 - **25 (a module acts only on what its work names):** only the login and the read of the ID the map names are made, and a
   name the map doesn't hold asks Bitwarden nothing. The real SDK is sent exactly those two commands.
   `test_rule_25_*` (three tests) hold this. Nothing here deletes.
@@ -214,7 +234,7 @@ No file that the other open PR (sds #26) changes is touched.
   - 2: couldn't check is never not there or the value.
   - 3: four small files.
   - 4: the store meets `SecretStore`, checked through `read` in every test.
-  - 5: 68 tests, and mutations show they bite.
+  - 5: 69 tests, and mutations show they bite.
   - 6: nothing dead.
   - 7: the outbound sentence and the Modules statement say what the code does.
   - 8: the new behavior is held by tests that `make check` runs.
