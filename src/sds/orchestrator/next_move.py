@@ -70,7 +70,7 @@ def next_move(place: Place, outcome: Outcome, budget: Budget) -> Next:
 def _forward(place: Place, outcome: Outcome) -> Next:
     stage = place.stage
     if stage in HOLDS_A_CANDIDATE and place.decided is not Outcome.DONE:
-        raise UnstatedCaseError(f"{stage.value} was reached and Decide decided nothing")
+        raise UnstatedCaseError(f"{stage.value} was reached without a done line at Decide")
     if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
         return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:

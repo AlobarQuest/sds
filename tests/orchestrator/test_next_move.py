@@ -88,12 +88,13 @@ def test_work_whose_next_step_is_unstated_stays_where_it_is_with_an_alert(flow, 
     assert flow.visits()[-1][0] is stage
 
 
+@pytest.mark.parametrize("decided", [Outcome.NOTHING_NEEDED, None])
 @pytest.mark.parametrize("outcome", GOOD)
 @pytest.mark.parametrize("stage", [Stage.MAKE, Stage.VERIFY, Stage.RELEASE])
-def test_a_change_that_nothing_decided_is_refused_by_name(flow, stage, outcome):
+def test_a_change_that_nothing_decided_is_refused_by_name(flow, stage, outcome, decided):
     """The conveyor never moves such work past Decide; a record that holds it is refused."""
-    here = place(flow, stage, decided=Outcome.NOTHING_NEEDED)
-    with pytest.raises(UnstatedCaseError, match=f"{stage.value} was reached and Decide decided"):
+    here = place(flow, stage, decided=decided)
+    with pytest.raises(UnstatedCaseError, match=f"{stage.value} was reached without a done line"):
         next_move(here, outcome, BUDGET)
 
 

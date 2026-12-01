@@ -126,12 +126,13 @@ def test_rule_6_work_decide_needed_nothing_for_is_finished_and_never_past_its_li
     assert flow.orchestrator.past_limit(flow.work, flow.now + timedelta(days=30)) is None
 
 
-def test_rule_6_a_retry_after_the_later_lines_were_added_adds_nothing(flow):
-    """A step that stopped after adding the lines, before the move, is safe to run again."""
+@pytest.mark.parametrize("kept_lines", range(len(AFTER_DECIDE) + 1))
+def test_rule_6_a_retry_after_some_later_lines_were_added_adds_each_once(flow, kept_lines):
+    """A step that stopped partway through the lines, or before the move, is safe to run again."""
     decide_needs_nothing(flow, Door.SOMEONE_ASKED)
     flow.run()
     whole = list(flow.record.kept)
-    flow.record.kept.pop()
+    del flow.record.kept[len(whole) - 1 - len(AFTER_DECIDE) + kept_lines :]
     flow.now = flow.now.replace(hour=1)
     assert flow.run().kind is StepKind.FINISHED
     assert flow.record.kept == whole

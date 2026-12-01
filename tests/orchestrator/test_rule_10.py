@@ -1,7 +1,7 @@
 """Rule 10: two acceptances for work the client asked for, also when a directive covers it.
 
-For other work a directive or a house rule covers, SDS's own check at Verify is the acceptance, and the
-record names it as a machine's (rule 31).
+For other work a directive or a house rule covers, SDS's own check at Verify is the acceptance, and
+the record names it as a machine's (rule 31).
 """
 
 import pytest

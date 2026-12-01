@@ -149,7 +149,9 @@ class Orchestrator:
             )
         return self._move(place.work, then.stage, then.round, now)
 
-    def _account_for(self, then: MoveTo | Stop, place: Place, line: StageLine, now: datetime) -> None:
+    def _account_for(
+        self, then: MoveTo | Stop, place: Place, line: StageLine, now: datetime
+    ) -> None:
         """These lines hold only fixed text and the work's id. The record refuses one for a
         secret's shape only when the id holds it, and then the refusal raises, as `_stop`'s does.
 
