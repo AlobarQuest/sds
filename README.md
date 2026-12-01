@@ -71,6 +71,7 @@ read, the history is shallow, or a file can't be read.
   scanner. It says from which commit.
 - A tracked file that's been deleted from the tree is left to the index and the history, which
   hold its text.
+- Another repository inside the tree, such as a submodule, is left to its own check.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 

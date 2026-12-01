@@ -236,3 +236,12 @@ def test_a_shape_in_a_path_is_never_printed(tree):
     assert f"<{kind}>.txt in commit" in checked.reason
     assert f"<{kind}>.txt wasn't examined" in checked.reason
     assert value not in str(checked)
+
+
+def test_another_repository_inside_the_tree_is_left_to_its_own_check(tree):
+    inner = tree / "inner"
+    inner.mkdir()
+    git(inner, "init", "--quiet")
+    (inner / "part.txt").write_text(VALUES[1][1])
+    commit(inner)
+    assert result(tree).answer is Answer.PASSED

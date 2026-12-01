@@ -99,6 +99,10 @@ def _examine_files(root: Path) -> tuple[int, list[str], list[str]]:
     warnings = listed.stderr.decode("utf-8", "replace").splitlines()
     unchecked = [f"git couldn't list every file: {warning}" for warning in warnings if warning]
     for path in paths:
+        # git lists a directory only for another repository: a submodule, or one inside this tree
+        # that git won't commit. Its files aren't this repository's.
+        if (root / path).is_dir() and not (root / path).is_symlink():
+            continue
         try:
             text = _text_of(root / path)
         except FileNotFoundError:
