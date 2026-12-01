@@ -5,6 +5,12 @@ Outcome: done
 Worker W-373. Branch `hq/p2-s4-record-secret-screen`, from main at `8a50e20`. PR
 [AlobarQuest/sds#17](https://github.com/AlobarQuest/sds/pull/17), not merged.
 
+**A behavior change to accept on merge.** The conveyor doesn't handle the new refusal. A model or module
+reply, a stage's line, or a stop reason that holds a secret's shape makes `Orchestrator.step()` raise
+`SecretInEntryError` (redacted). Nothing is kept, so the next step asks the station again, and a model
+reply's cost is never counted, because cost is counted from kept `Replied` entries. The work never gets
+a `Stopped` entry. Fixing that changes `src/sds/orchestrator/`, outside this handoff. See "Concerns".
+
 ## What I built
 
 - **The screen**, `src/sds/record/secret_screen.py`. `screen(entry)` makes the row that `row_of` gives
@@ -13,11 +19,14 @@ Worker W-373. Branch `hq/p2-s4-record-secret-screen`, from main at `8a50e20`. PR
   type the screen doesn't know is refused with `CantBeKeptError`, so a row it can't read is never
   passed as clean (Code Brain 68). No row holds one today, because `row_of` round-trips the body through
   JSON first.
-- **The refusal**, `SecretInEntryError(RecordError)` in `src/sds/record/errors.py`. Its message is
-  `redacted(about(entry))` followed by `holds a secret's shape:` and the shapes' kinds: the entry's
-  work, kind, stage, and round, never the matched text. When `row_of` refuses the entry, its
-  `CantBeKeptError` repeats the work too, so the screen raises it again through `redacted()`, without
-  its cause.
+- **The refusal**, `SecretInEntryError(RecordError)` in `src/sds/record/errors.py`. Its message is the
+  entry's kind, stage, and round, then `holds a secret's shape:` and the shapes' kinds. It doesn't
+  repeat the work at all. The handoff suggested passing `about(entry)` through `redacted()`, but
+  `redacted()` replaces only the text a shape matches, and the private-key shape matches only the
+  header line, so key text after the header in `work` would stay in the message. I confirmed that
+  before the change. When `row_of` refuses an entry whose work holds a shape, its `CantBeKeptError`
+  repeats the work, so the screen raises a `CantBeKeptError` that names only the kind, stage, and round,
+  without its cause. Any other `CantBeKeptError` passes through unchanged.
 - **Where it sits in `add`.** Both records call it after `check_kind`, before the repeat check, the reply
   check, and any database work. In `PostgresRecord.add` it's outside the transaction. The order matters
   for three reasons:
@@ -49,9 +58,10 @@ Worker W-373. Branch `hq/p2-s4-record-secret-screen`, from main at `8a50e20`. PR
   - A coverage test proves that every string a row holds is one the test puts a secret in, or a name the
     record's code fixes: kinds, enumeration values, the zone, mapping keys, and the empty name.
   - A clean entry of every kind is added.
-  - The refusal names the entry's kind, stage, and round, and never its secret, with the secret in
-    `work`.
-  - An entry that can't be made a row, with a secret in `work`, is refused without repeating it.
+  - The refusal is exactly the entry's kind, stage, and round and the shape's kind. With a secret and
+    text after it in `work`, it repeats neither the work nor that text.
+  - An entry that can't be made a row, with a secret and text after it in `work`, is refused without
+    repeating either.
   - A secret at a taken key is refused as a secret, not as a conflict.
   - A repeat of a stored entry that holds a secret is refused. In memory, the entry is put in `kept`;
     on PostgreSQL, the row goes in through the `insert` fixture.
@@ -97,12 +107,15 @@ for that.
   `tests/orchestrator` ran. No existing entry tripped the screen, and no rule test changed its answer.
   `TakesAnUnknownKind` stopped failing its point, because `row_of` checks the kind itself. I changed that
   broken record to skip the screen for an unknown kind too.
-- **Record and orchestrator tests**, on the final commit, with `SDS_TEST_DATABASE` naming
+- **Record and orchestrator tests**, on `23e409e` (the code's final commit), with `SDS_TEST_DATABASE` naming
   `sds_test_hq_w_373` on the local PostgreSQL: 1,174 passed and 1 failed. The failure is the listed
   recorded failure `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`,
   as on main.
-- **`make check`** on the final commit `64789ec`: see "Final check".
+- **`make check`** on the code's final commit: see "Final check".
 - **CI**: see "CI".
+- **Reviews and the last change.** `vendor-review` and `/code-review` ran before `23e409e`, which takes
+  the work out of the refusals. That change came from an advisor's review of the finished branch. The
+  mutations, the output scans, and `make check` ran after it.
 - **`code-standards risk --repo .`**: `high-risk` (the secrets rule matched `secret_samples.py`,
   `secret_screen.py`, and `test_secret_screen.py`). So I ran `vendor-review` as well as `/code-review`.
 - **`vendor-review`** on `147be03`: Claude and Codex ran; agy was off by configuration. Codex found
@@ -129,19 +142,20 @@ for that.
 
 ### Mutations
 
-Each mutation ran against `tests/record` and `tests/orchestrator`, and was restored afterward. I scanned
-each run's whole output with `kinds_in`: none held a secret's shape. The failure counts include the
-recorded failure.
+Each mutation ran on `23e409e` against `tests/record` and `tests/orchestrator`; afterward I restored
+only the mutated file. I scanned each run's whole output with `kinds_in`, and none held a secret's
+shape. The text that follows a shape in the work appeared only in the test's own source lines, never
+in a message. The failure counts include the recorded failure.
 
 | Mutation | Result |
 |---|---|
 | `PostgresRecord.add` skips the screen | 31 failed: rule 23 on PostgreSQL, the real record's conformance, and the six reply tests |
 | `InMemoryRecord.add` skips the screen | 27 failed: rule 23 in memory, and conformance on the record that meets the contract |
 | Both skip it | 57 failed |
-| The refusal repeats the work (no `redacted()`) | 32 failed: rule 23's message tests, and conformance on both records |
-| The screen re-raises `row_of`'s `CantBeKeptError` unredacted | 15 failed: `test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret` on both records |
+| The refusal repeats the work | 32 failed: rule 23's message tests, and conformance on both records |
+| The screen's `CantBeKeptError` repeats the work | 15 failed: `test_rule_23_an_entry_that_cant_be_a_row_doesnt_repeat_its_secret` on both records |
 | `PostgresRecord.add` screens after the repeat check | 3 failed: the repeat of a stored secret, and a secret at a taken key, on PostgreSQL |
-| The screen skips mapping keys | `test_every_string_at_any_depth_is_read` failed |
+| The screen skips mapping keys | 2 failed: `test_every_string_at_any_depth_is_read` |
 
 ### Final check
 
@@ -199,7 +213,7 @@ check at 9 minutes 52 seconds is close to the 10-minute stop point on its own.
 
 ## Self-review
 
-- The screen is one function of nine lines plus a walker of fifteen; both records call it once.
+- The screen is one function of about a dozen lines plus a walker of sixteen; both records call it once.
 - No message, log, or test failure holds a matched value. I checked this by scanning the failing runs'
   output, not only by reading the code.
 - Every token-shaped value is joined from pieces at run time. The secrets check passes on the branch's
@@ -210,14 +224,24 @@ check at 9 minutes 52 seconds is close to the 10-minute stop point on its own.
 
 ## Concerns
 
-- **The conveyor doesn't handle the new refusal (follow-up).** `Orchestrator._ask` adds a `Replied`
-  after `reply_problem`, and `_stop` and the stage paths add lines and reasons, with no handling for
-  `SecretInEntryError`. A model or module reply, a stage's line, or a stop reason that holds a secret's
-  shape makes `step()` raise. Nothing is added, so the next step asks the station again and can raise
-  again. The work then never gets a `Stopped` entry, which is rule 21's concern. The message is
-  redacted, so nothing leaks. Fixing it changes code under `src/sds/orchestrator/`, which this handoff
-  makes a stop point, so I left it. A follow-up can catch `SecretInEntryError` there and stop the work
-  with a reason that names the shapes' kinds, as `reply_problem` does.
+- **The conveyor doesn't handle the new refusal (follow-up).** The conveyor adds entries without
+  handling `SecretInEntryError` in `_ask` (a station's reply), `_add_line` (a stage's line), `_stop`
+  (a stop reason), and `_place_call`. A reproduction outside the repo scripted a model reply whose data
+  holds an AWS-key shape: `flow.run_accepted()` raised
+  `SecretInEntryError: work-1: Replied at Make, round 1, holds a secret's shape: AWS access key`, in
+  place of stopping the work. (That run was before I took the work out of the message.) Nothing is
+  kept, so each later step asks the station again. A model's cost is counted from kept `Replied`
+  entries (`src/sds/orchestrator/place.py`), so a refused reply's cost is never counted, and each
+  retry spends more. The work never gets a `Stopped` entry, which is rule 21's concern. Nothing leaks:
+  the message names no entry text. Fixing it changes code under `src/sds/orchestrator/`, which this
+  handoff makes a stop point, and no part of this handoff needed that change, so I left it. A
+  follow-up can catch `SecretInEntryError` where the conveyor adds a reply, a line, or a reason, and
+  stop the work with a reason that names the shapes' kinds, as it does for `reply_problem`. A stop
+  reason that itself holds a shape needs a reason that doesn't repeat it.
+- **`redacted()` replaces only the matched span.** The private-key shape matches the header line only,
+  so `redacted()` leaves the key's text after it. That's why the screen's messages leave the work out.
+  Other code that passes entry text through `redacted()` has the same gap; the shape list isn't mine
+  to change.
 - **Two lists of sample values.** `tests/checks/test_secrets_check.py` keeps its own `VALUES`, and this
   change adds `src/sds/record/secret_samples.py`. That file isn't mine, so I didn't point it at the new
   one. A follow-up can make `secret_samples.py` the one home (build quality 1).
