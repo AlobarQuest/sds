@@ -201,3 +201,38 @@ def test_a_directory_git_cant_open_is_couldnt_check_and_named(tree):
     assert checked.answer is Answer.COULDNT_CHECK
     assert "git couldn't list every file" in checked.reason
     assert "closed" in checked.reason
+
+
+@pytest.mark.parametrize("cleaned", ["x = 1\n", None], ids=["rewritten", "deleted"])
+def test_a_shape_staged_and_then_cleaned_in_the_tree_is_failed(tree, cleaned):
+    kind, value = VALUES[2]
+    (tree / "part.txt").write_text(value)
+    git(tree, "add", "part.txt")
+    if cleaned is None:
+        (tree / "part.txt").unlink()
+    else:
+        (tree / "part.txt").write_text(cleaned)
+    finding = f"part.txt, as staged, holds a secret's shape: {kind}"
+    assert_failed_without_the_value(tree, value, finding)
+
+
+def test_a_staged_file_the_same_as_the_tree_is_named_once(tree):
+    kind, value = VALUES[2]
+    (tree / "part.txt").write_text(value)
+    git(tree, "add", "part.txt")
+    assert result(tree).reason == f"part.txt holds a secret's shape: {kind}"
+
+
+def test_a_shape_in_a_path_is_never_printed(tree):
+    kind, value = VALUES[2]
+    (tree / f"{value}.txt").write_text(VALUES[0][1])
+    commit(tree)
+    (tree / f"{value}.txt").chmod(0)
+    try:
+        checked = result(tree)
+    finally:
+        (tree / f"{value}.txt").chmod(0o644)
+    assert checked.answer is Answer.FAILED
+    assert f"<{kind}>.txt in commit" in checked.reason
+    assert f"<{kind}>.txt wasn't examined" in checked.reason
+    assert value not in str(checked)

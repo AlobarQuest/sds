@@ -1,9 +1,11 @@
 """Check that no file, and nothing in the git history, holds the shape of a secret.
 
 The files are the ones git tracks and the ones it would track, which aren't ignored. A tracked file
-that's been deleted has nothing to read, and its committed text is in the history. The history is
-every commit reachable from HEAD: each version of each file, and each commit's message. A finding
-names the file, the commit for the history, and the shape's kind. It never holds the matched text.
+that's been deleted has nothing to read, and its committed text is in the history. The index is
+read too, for each file whose staged version isn't the one in the tree, since that's what a commit
+takes. The history is every commit reachable from HEAD: each version of each file, and each
+commit's message. A finding names the file, the commit for the history, and the shape's kind. No
+message holds a secret's shape, even in a path: each one is replaced by its kind.
 """
 
 import os
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sds.checks.run_check import CouldntCheckError, Found
-from sds.checks.secret_shapes import kinds_in
+from sds.checks.secret_shapes import kinds_in, redacted
 
 SECONDS = 120
 # A caller's GIT_DIR, GIT_INDEX_FILE, and the like would point git at another repository.
@@ -40,6 +42,10 @@ def check_secrets(root: Path) -> Found:
     except CouldntCheckError as error:
         raise CouldntCheckError(f"the files and the history weren't examined: {error}") from error
     count, problems, unchecked = _examine_files(root)
+    try:
+        problems += _examine_index(root, unchecked)
+    except CouldntCheckError as error:
+        unchecked.append(f"the index wasn't examined: {error}")
     things = "files"
     try:
         history = _examine_history(root)
@@ -50,7 +56,11 @@ def check_secrets(root: Path) -> Found:
         problems += history.problems
         unchecked += history.unchecked
         things = f"files, and {history.versions} versions of files and {history.commits} commits"
-    return Found(count, things, tuple(problems), tuple(unchecked))
+    return Found(count, things, _redacted(problems), _redacted(unchecked))
+
+
+def _redacted(messages: list[str]) -> tuple[str, ...]:
+    return tuple(redacted(message) for message in messages)
 
 
 def _git(root: Path, *arguments: str, given: bytes = b"") -> subprocess.CompletedProcess[bytes]:
@@ -93,7 +103,12 @@ def _examine_files(root: Path) -> tuple[int, list[str], list[str]]:
             text = _text_of(root / path)
         except FileNotFoundError:
             continue
-        except (OSError, CouldntCheckError) as error:
+        except OSError as error:
+            # The error's own text repeats the whole path; its reason is enough.
+            reason = error.strerror or type(error).__name__
+            unchecked.append(f"{path} wasn't examined: {reason}")
+            continue
+        except CouldntCheckError as error:
             unchecked.append(f"{path} wasn't examined: {error}")
             continue
         count += 1
@@ -112,6 +127,27 @@ def _text_of(path: Path) -> str:
     return path.read_bytes().decode("utf-8", "replace")
 
 
+def _examine_index(root: Path, unchecked: list[str]) -> list[str]:
+    """A file staged with a secret and then cleaned in the tree would be committed as staged."""
+    changed = _git(root, "diff-files", "--name-only", "-z").stdout
+    differ = set(changed.decode("utf-8", "surrogateescape").split("\0")) - {""}
+    staged = _git(root, "ls-files", "-z", "--stage").stdout.decode("utf-8", "surrogateescape")
+    paths: dict[str, str] = {}
+    for entry in staged.split("\0"):
+        details, _, path = entry.partition("\t")
+        fields = details.split()
+        # A submodule's entry is a commit in another repository; the files' scan names it.
+        if path in differ and len(fields) == 3 and fields[0] != "160000":
+            paths.setdefault(fields[1], path)
+    problems = []
+    for object_id, _, content in _objects(root, list(paths), unchecked):
+        path = paths[object_id]
+        problems += [
+            f"{path}, as staged, holds a secret's shape: {kind}" for kind in kinds_in(content)
+        ]
+    return problems
+
+
 def _examine_history(root: Path) -> _History:
     history = _History()
     if _git(root, "rev-parse", "--is-shallow-repository").stdout.strip() == b"true":
@@ -120,24 +156,7 @@ def _examine_history(root: Path) -> _History:
     for line in listing.splitlines():
         object_id, _, path = line.partition(" ")
         history.paths.setdefault(object_id, path)
-    given = "".join(f"{object_id}\n" for object_id in history.paths).encode()
-    _read_objects(root, _git(root, "cat-file", "--batch", given=given).stdout, history)
-    return history
-
-
-def _read_objects(root: Path, batch: bytes, history: _History) -> None:
-    """Read `git cat-file --batch`. Each object is a header, then its bytes and a newline."""
-    at = 0
-    while at < len(batch):
-        end = batch.index(b"\n", at)
-        header = batch[at:end].decode("utf-8", "replace").split()
-        at = end + 1
-        if len(header) != 3:
-            history.unchecked.append(f"git can't read the object: {' '.join(header)}")
-            continue
-        object_id, kind, size = header[0], header[1], int(header[2])
-        content = batch[at : at + size].decode("utf-8", "replace")
-        at += size + 1
+    for object_id, kind, content in _objects(root, list(history.paths), history.unchecked):
         if kind == "blob":
             history.versions += 1
             path = history.paths[object_id]
@@ -148,6 +167,26 @@ def _read_objects(root: Path, batch: bytes, history: _History) -> None:
                 f"the message of commit {object_id[:12]} holds a secret's shape: {shape}"
                 for shape in kinds_in(content)
             ]
+    return history
+
+
+def _objects(root: Path, object_ids: list[str], unchecked: list[str]) -> list[tuple[str, str, str]]:
+    """Each object's id, kind, and text, from `git cat-file --batch`. Its output is a header for
+    each object, then that object's bytes and a newline. An object git can't read is unchecked."""
+    given = "".join(f"{object_id}\n" for object_id in object_ids).encode()
+    batch = _git(root, "cat-file", "--batch", given=given).stdout
+    objects, at = [], 0
+    while at < len(batch):
+        end = batch.index(b"\n", at)
+        header = batch[at:end].decode("utf-8", "replace").split()
+        at = end + 1
+        if len(header) != 3:
+            unchecked.append(f"git can't read the object: {' '.join(header)}")
+            continue
+        size = int(header[2])
+        objects.append((header[0], header[1], batch[at : at + size].decode("utf-8", "replace")))
+        at += size + 1
+    return objects
 
 
 def _version_problems(root: Path, object_id: str, path: str, content: str) -> list[str]:

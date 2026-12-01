@@ -22,3 +22,11 @@ SECRET_SHAPES: tuple[tuple[str, re.Pattern[str]], ...] = (
 def kinds_in(text: str) -> list[str]:
     """The kind of each shape the text holds, once each, in the list's order. Never the text."""
     return list(dict.fromkeys(kind for kind, pattern in SECRET_SHAPES if pattern.search(text)))
+
+
+def redacted(text: str) -> str:
+    """The text with each secret's shape in it replaced by its kind, so that a message can name a
+    path or repeat an error without holding the secret."""
+    for kind, pattern in SECRET_SHAPES:
+        text = pattern.sub(f"<{kind}>", text)
+    return text

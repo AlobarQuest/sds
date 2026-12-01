@@ -60,15 +60,17 @@ and "-ing" forms, aren't examined.
 - `src/sds/checks/words_check.py` says what is left out, and why.
 
 The secrets check fails on the shape of a secret, such as a private key or an access token, in
-the tree or its git history. It reads every file that git tracks or would track, and every version
-of a file and every commit message reachable from `HEAD`. A finding names the file, the commit for
-the history, and the shape's kind, never the matched text. It gives couldn't check when the tree
-isn't the top of a git repository, git can't be read, the history is shallow, or a file can't be
-read.
+the tree or its git history. It reads every file that git tracks or would track, the staged
+version of each file that differs from the tree, and every version of a file and every commit
+message reachable from `HEAD`. A finding names the file, the commit for the history, and the
+shape's kind, never the matched text. A secret's shape in any message, even in a path, is replaced
+by its kind. It gives couldn't check when the tree isn't the top of a git repository, git can't be
+read, the history is shallow, or a file can't be read.
 
 - `src/sds/checks/secret_shapes.py` is the one list of shapes, copied from security-standards'
   scanner. It says from which commit.
-- A tracked file that's been deleted from the tree is left to the history, which holds its text.
+- A tracked file that's been deleted from the tree is left to the index and the history, which
+  hold its text.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 
