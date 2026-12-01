@@ -62,6 +62,7 @@ def test_rule_27_a_reply_naming_another_commit_is_never_done(writer, github, wri
 
 def test_rule_27_a_branch_that_moved_while_the_write_was_sent_is_refused(writer, github, write):
     write.ready(github, write.ELSEWHERE)
+    write.on_ancestry(github, write.CANDIDATE, write.ELSEWHERE, is_ancestor=False)
     write.on_write(github, write.refused(422))
     answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
     assert answer.answer is Put.REFUSED

@@ -26,7 +26,24 @@ def test_a_refusal_whose_branch_cant_be_read_after_is_still_githubs(writer, gith
     answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
     assert answer.answer is Put.REFUSED
     assert answer.why is Why.GITHUB
-    assert "couldn't be read" in answer.reason
+    assert "couldn't be checked" in answer.reason
+
+
+def test_a_refusal_with_the_branch_past_the_candidate_is_already_there(writer, github, write):
+    write.ready(github, write.ELSEWHERE)
+    write.on_ancestry(github, write.CANDIDATE, write.ELSEWHERE, is_ancestor=True)
+    write.on_write(github, write.refused(422))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert answer.answer is Put.ALREADY_THERE
+    assert answer.commit == write.ELSEWHERE
+
+
+def test_a_refusal_with_a_deeply_nested_body_is_still_refused(writer, github, write):
+    write.ready(github)
+    write.on_write(github, Reply(422, b"[" * 100_000 + b"]" * 100_000))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert answer.answer is Put.REFUSED
+    assert answer.reason == "GitHub answered 422"
 
 
 def test_a_refusal_with_the_branch_at_the_candidate_is_already_there(writer, github, write):
@@ -61,6 +78,9 @@ def test_the_write_sends_json_and_names_the_writer(writer, github, write):
     assert sent.headers["Content-Type"] == "application/json"
     assert sent.headers["User-Agent"] == "sds-github-writer/1"
     assert sent.headers["X-GitHub-Api-Version"] == "2022-11-28"
+    reads = [sent for sent in github.sent if sent.method == "GET"]
+    assert reads
+    assert not any("Content-Type" in sent.headers for sent in reads)
 
 
 @pytest.mark.parametrize(

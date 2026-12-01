@@ -27,11 +27,8 @@ from sds.modules.github.reader import HEADERS, GitHubReader
 from sds.modules.github.repository import API_HOST, Repository, a_branch, a_commit
 from sds.modules.github.write_answers import Put, PutAnswer, Why
 
-WRITE_HEADERS: Final = {
-    **HEADERS,
-    "User-Agent": "sds-github-writer/1",
-    "Content-Type": "application/json",
-}
+WRITER_HEADERS: Final = {**HEADERS, "User-Agent": "sds-github-writer/1"}
+WRITE_HEADERS: Final = {**WRITER_HEADERS, "Content-Type": "application/json"}
 # A 4xx reply to the write: GitHub didn't take it.
 REFUSALS: Final = range(400, 500)
 # GitHub's own reason for a refusal is repeated only when it's short, plain, one-line text.
@@ -134,7 +131,7 @@ class GitHubWriter:
             tip = self._tip(branch, permit)
             held = self._holds(tip, candidate)
         except CouldntCheck as unread:
-            unknown = f"{gap}, and the branch couldn't be read after it: {unread}"
+            unknown = f"{gap}, and what the branch holds couldn't be checked after it: {unread}"
             raise CouldntCheck(unknown) from None
         if held:
             return PutAnswer(asked, Put.DONE, tip)
@@ -151,11 +148,12 @@ class GitHubWriter:
         said = f"GitHub answered {reply.status}{_githubs_reason(reply)}"
         try:
             tip = self._tip(branch, permit)
+            held = tip != verified and self._holds(tip, candidate)
         except CouldntCheck as unread:
-            # Not swallowed: GitHub's refusal stands; the reason says the case couldn't be read.
-            unread_case = f"{said}; the branch couldn't be read: {unread}"
-            return self._refused(asked, Why.GITHUB, unread_case)
-        if tip == candidate:
+            # Not swallowed: GitHub's refusal stands; the reason says the case couldn't be told.
+            untold = f"{said}; what the branch holds couldn't be checked: {unread}"
+            return self._refused(asked, Why.GITHUB, untold)
+        if held:
             return PutAnswer(asked, Put.ALREADY_THERE, tip)
         if tip != verified:
             moved = f"{said}; the default branch {branch} is at {tip}, not {verified}"
@@ -213,7 +211,7 @@ class GitHubWriter:
             API_HOST,
             path,
             query=(),
-            headers=WRITE_HEADERS,
+            headers=WRITER_HEADERS if body is None else WRITE_HEADERS,
             permit=permit,
             credential=self._token,
             body=body,
@@ -237,7 +235,7 @@ def _githubs_reason(reply: Reply) -> str:
     """GitHub's `message`, as ": message", if it's short plain text; else nothing."""
     try:
         body = json.loads(reply.body)
-    except ValueError:
+    except (ValueError, RecursionError):
         # Not swallowed: GitHub's reason is extra detail; the status is given without it.
         return ""
     message = body.get("message") if isinstance(body, dict) else None
