@@ -99,7 +99,9 @@ The `all checks` answer is the worst of all checks; these are the tests check's 
 - **`code-standards risk`:** `normal`, so no `vendor-review`.
 - **`/code-review` (medium):** four findings, all nits. I fixed one (patterns now compile with
   `re.ASCII`, with a test for a non-ASCII digit). The other three are concerns 1 to 3.
-- **CI:** see the PR's `make check` job.
+- **CI:** PR #7's `make check` job passed in 19 minutes 33 seconds. Its log ends
+  `all checks: passed`, with `tests: passed (1506 tests collected, 1506 passed: ...)` and
+  `recorded failures: 0 failed`.
 
 ## Files changed
 
@@ -151,7 +153,11 @@ The `all checks` answer is the worst of all checks; these are the tests check's 
    expected failure as failed.
 4. **A collection error stops pytest's whole run** (pytest exits with "Interrupted"), so every
    other test reads "collected and didn't run". That's existing behavior, not changed here.
-5. **Standards not covered by the handoff:** none found.
+5. **CI time.** The job took 19 minutes 33 seconds against the workflow's 30-minute limit. Runs of
+   other branches on the same day took 8 to 20 minutes. Each `make check` proof costs about 10
+   to 20 seconds, and this change adds 22. Later areas that add proofs will reach the limit; the
+   proofs need to run in parallel, or the limit needs raising, before then.
+6. **Standards not covered by the handoff:** none found.
 
 ## Rules followed
 
