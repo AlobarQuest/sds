@@ -2,7 +2,7 @@ Outcome: done
 
 # Report: the orchestrator's acceptance follows rule 10
 
-Worker W-369. Handoff: `p2-s4-acceptance`. Branch: `hq/p2-s4-acceptance`. HQ answered three
+Worker W-369. Handoff: `p2-s4-acceptance`. Branch: `hq/p2-s4-acceptance`. PR: https://github.com/AlobarQuest/sds/pull/13. HQ answered three
 questions on the way; this report follows those answers.
 
 ## What I built
