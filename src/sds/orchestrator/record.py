@@ -16,5 +16,9 @@ class Record(Protocol):
 
         A repeat adds nothing, and a conflicting entry raises: `entries.is_repeat` says which. No
         entry is ever changed or removed.
+
+        Adding a `Replied` checks the reply, wherever it comes from. It raises, without repeating
+        the reply, when there's no `Called` for it in the record, or when `calls.reply_problem`
+        gives a problem with it.
         """
         ...
