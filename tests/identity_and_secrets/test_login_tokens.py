@@ -12,8 +12,15 @@ from sds.identity_and_secrets.login_tokens import (
     Refusal,
     TokenAnswer,
 )
+from sds.identity_and_secrets.outbound import Refused
 from sds.orchestrator.actors import Actor, ActorKind
-from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN
+from tests.identity_and_secrets.conftest import (
+    AUDIENCE,
+    ISSUER,
+    KEYS_ADDRESS,
+    LOGIN,
+    WatchedOutbound,
+)
 
 GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
 
@@ -35,6 +42,8 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
         ("keys_address", "https://login.example.test/jwks/?format=json"),
         ("keys_address", "https://login.example.test/a/../jwks/"),
         ("keys_address", "https://LOGIN.example.test/jwks/"),
+        ("keys_address", "https://login.example.test/a/%2e%2e/jwks/"),
+        ("keys_address", "https://login.example.test/a/%2E/jwks/"),
         ("audience", ""),
         ("audience", "   "),
         ("audience", None),
@@ -101,3 +110,12 @@ def test_a_token_expired_within_the_leeway_is_still_accepted(checker, login_serv
 def test_a_token_expired_past_the_leeway_is_refused(checker, login_service):
     claims = login_service.claims(exp=int(time.time()) - LEEWAY_SECONDS - 5)
     assert checker.check(login_service.token(claims)).refusal is Refusal.OUT_OF_ITS_TIME
+
+
+def test_a_request_the_guard_refuses_gives_couldnt_check(login_service, keys_sender):
+    class RefusingOutbound(WatchedOutbound):
+        def send(self, method, host, path, **kwargs):
+            raise Refused("the permit refuses it")
+
+    checker = LoginTokenChecker(**GOOD, outbound=RefusingOutbound(keys_sender))
+    assert checker.check(login_service.token()).answer is Checked.COULDNT_CHECK

@@ -145,7 +145,9 @@ class LoginService:
         key = {"RS256": self.rsa_key, "ES256": self.ec_key}[algorithm]
         kid = {"RS256": RSA_KEY_ID, "ES256": EC_KEY_ID}[algorithm]
         headers = {"kid": kid, **header}
-        signed = jwt.encode(claims or self.claims(), key, algorithm=algorithm, headers=headers)
+        signed = jwt.encode(
+            self.claims() if claims is None else claims, key, algorithm=algorithm, headers=headers
+        )
         return SecretValue(signed)
 
 

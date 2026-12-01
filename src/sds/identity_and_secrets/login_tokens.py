@@ -6,7 +6,8 @@ that service publishes (on the issuer's host), the Change Manager the tokens are
 audience), and the one login the instance accepts. A token is accepted only when it passes all four
 checks: it's signed by the service, against a key the service publishes, and names the service as
 its issuer; its audience is this Change Manager, alone; its subject (`sub`) is the one login; and
-it has an expiry (`exp`) that hasn't passed. `sub` names the login because the login service's
+it has an expiry (`exp`) that hasn't passed, give or take `LEEWAY_SECONDS` for a clock that's a
+little off. `sub` names the login because the login service's
 playbook gives it as the stable identifier of a user. A token missing `iss`, `aud`, `sub`, or `exp`
 is refused, and so is one whose `nbf` or `iat` is still ahead.
 
@@ -28,7 +29,7 @@ import json
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final, NoReturn
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
@@ -46,7 +47,15 @@ from jwt.exceptions import (
     MissingRequiredClaimError,
 )
 
-from sds.identity_and_secrets.outbound import HOST, PATH, NoAnswer, Outbound, without_dot_segments
+from sds.identity_and_secrets.outbound import (
+    DOT_SEGMENTS,
+    HOST,
+    PATH,
+    NoAnswer,
+    Outbound,
+    Refused,
+    without_dot_segments,
+)
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.orchestrator.actors import Actor, ActorKind
 
@@ -146,7 +155,12 @@ class LoginTokenChecker:
         keys_path = urlsplit(keys_address).path
         if keys_host != issuer_host or HOST.fullmatch(keys_host) is None:
             raise ValueError("the keys address is on the issuer's host, with no port")
-        if PATH.fullmatch(keys_path) is None or without_dot_segments(keys_path) != keys_path:
+        # The guard refuses a path with a dot segment, escaped or not; so does the checker, at once.
+        if (
+            PATH.fullmatch(keys_path) is None
+            or without_dot_segments(keys_path) != keys_path
+            or DOT_SEGMENTS & set(unquote(keys_path).split("/"))
+        ):
             raise ValueError("the keys address has a path, with no dot segment")
         for part, value in (("audience", audience), ("login", login)):
             if not isinstance(value, str) or not value.strip() or value != value.strip():
@@ -220,9 +234,9 @@ class LoginTokenChecker:
                 body=None,
                 timeout=KEYS_TIMEOUT_SECONDS,
             )
-        except NoAnswer as error:
-            # Not swallowed: no answer from the service gives couldn't check, with the guard's
-            # reason, which names an error's type only. Nothing here logs.
+        except (NoAnswer, Refused) as error:
+            # Not swallowed: no answer, or a request the guard won't send, gives couldn't check,
+            # with the guard's reason, which names no value held. Nothing here logs.
             raise _CouldntCheck(f"the keys couldn't be fetched: {error}") from None
         if reply.status != 200:
             raise _CouldntCheck(f"the keys address answered {reply.status}")
