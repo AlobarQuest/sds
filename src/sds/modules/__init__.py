@@ -9,6 +9,9 @@ the candidate commit Verify checked and the default branch's commit Verify saw.
 For the alert sender: one alert-hub's host, its token as a secret's value, the outbound guard to
 send through, and a timeout; and for each send, one keyed alert, firing or resolved, with its
 severity, title, and message.
+For the Bitwarden store: the client it serves, the client's Bitwarden organization ID, a map from
+each secret's name to its Bitwarden ID, the access token as a secret's value, and the Bitwarden API
+and identity servers' addresses; and for each read, a secret's name.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -21,4 +24,7 @@ the reason; already there, with the commit; or couldn't check with a reason. The
 most once, and a write repeated after it took is already there.
 For each alert sent, sent with alert-hub's outcome and the alert's id where it gives one, refused
 with a reason, or couldn't send with a reason. A send can be repeated without harm.
+For each Bitwarden read, the secret's value; not there, when the map doesn't name it or Bitwarden
+answers that it has no secret with its ID that the token can read; or couldn't check with a reason.
+The store asks Bitwarden only to log in and to read one secret by ID.
 """

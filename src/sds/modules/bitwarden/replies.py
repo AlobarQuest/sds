@@ -1,0 +1,75 @@
+"""Bitwarden's replies, checked before they're used (rule 30).
+
+The shapes are the SDK's own, `bitwarden-sdk` 2.1.0's `schemas.py`: a login answers with a
+`ResponseForAccessTokenLoginResponse`, and a read with a `ResponseForSecretResponse` whose data is
+a `SecretResponse`. Each field used is checked by its type, not trusted from the SDK's class.
+
+Bitwarden's server answers 404 with the message `Resource not found.` for a secret's ID it doesn't
+hold, and also for one the token can't read (bitwarden/server, `SecretsController.GetAsync` and
+`ExceptionHandlerFilterAttribute`). The SDK raises a bare `Exception` with
+`Received error message from server: [404 Not Found] ` and the server's body
+(`bitwarden-core` 3.0.0, `src/error.rs`, line 25). Only that, with that body, is not there: a 404
+from anything else, such as a wrong address, couldn't check.
+"""
+
+import json
+from typing import Final
+from uuid import UUID
+
+from bitwarden_sdk import (
+    AccessTokenLoginResponse,
+    ResponseForAccessTokenLoginResponse,
+    ResponseForSecretResponse,
+    SecretResponse,
+)
+
+NOT_FOUND: Final = "Received error message from server: [404 Not Found] "
+NOT_FOUND_MESSAGE: Final = "Resource not found."
+
+
+def is_not_found(error: Exception) -> bool:
+    """Whether the SDK raised Bitwarden's own 404 for a secret's ID."""
+    if type(error) is not Exception or len(error.args) != 1 or not isinstance(error.args[0], str):
+        return False
+    text = error.args[0]
+    if not text.startswith(NOT_FOUND):
+        return False
+    try:
+        body = json.loads(text.removeprefix(NOT_FOUND))
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("message") == NOT_FOUND_MESSAGE
+
+
+def login_worked(reply: object) -> bool:
+    return (
+        isinstance(reply, ResponseForAccessTokenLoginResponse)
+        and reply.success is True
+        and isinstance(reply.data, AccessTokenLoginResponse)
+        and reply.data.authenticated is True
+    )
+
+
+def value_in(reply: object, secret_id: str, organization_id: str) -> str:
+    """The secret's value from a read's reply. Raises `Unusable`, naming what's wrong, when the
+    reply isn't for `secret_id` in `organization_id`, or its value isn't usable text."""
+    if not isinstance(reply, ResponseForSecretResponse) or reply.success is not True:
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    data = reply.data
+    if not isinstance(data, SecretResponse) or not isinstance(data.id, UUID):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    if not isinstance(data.organization_id, UUID) or not isinstance(data.value, str):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    if data.id != UUID(secret_id):
+        raise Unusable("Bitwarden answered for another secret")
+    if data.organization_id != UUID(organization_id):
+        raise Unusable("Bitwarden's secret is in another organization")
+    if not data.value:
+        raise Unusable("Bitwarden's secret has an empty value")
+    if data.value != data.value.strip():
+        raise Unusable("Bitwarden's secret has space around its value")
+    return data.value
+
+
+class Unusable(Exception):
+    """A reply that can't be used. The message names what's wrong, never a field's text."""
