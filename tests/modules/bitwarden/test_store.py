@@ -1,5 +1,7 @@
 """The Bitwarden store: the parts it's built from, and its three answers."""
 
+import threading
+
 import pytest
 
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
@@ -24,6 +26,12 @@ from sds.identity_and_secrets.values import SecretValue
         ("identity_url", "https://user@identity.made-up.example", "identity server"),
         ("identity_url", "https://identity.made-up.example:notaport", "identity server"),
         ("identity_url", b"https://identity.made-up.example", "identity server"),
+        ("api_url", "https://api.made-up.example\\.other.example", "API server"),
+        ("api_url", " https://api.made-up.example", "API server"),
+        ("api_url", "https://api.made-up.example\n", "API server"),
+        ("api_url", "https://api.made-up\t.example", "API server"),
+        ("api_url", "https://api_made_up.example", "API server"),
+        ("api_url", "https://api.made-up.example/path#part", "API server"),
     ],
 )
 def test_a_bad_part_is_refused_by_naming_it(made, part, given, named):
@@ -93,3 +101,51 @@ def test_the_map_is_copied_when_the_store_is_built(made):
     made.ids["unused_name"] = made.an_id()
     assert read(store, made.client, "unused_name").answer is Read.NOT_THERE
     assert made.sdk.calls == []
+
+
+def test_a_failed_read_drops_the_session_so_the_next_read_logs_in_again(made):
+    made.sdk.replies[made.ids["database_password"]] = Exception("made-up failure")
+    store = made.store()
+    assert read(store, made.client, "database_password").answer is Read.COULDNT_CHECK
+    made.holds("database_password")
+    assert read(store, made.client, "database_password").answer is Read.THE_VALUE
+    assert [call[0] for call in made.sdk.calls] == ["login", "get", "login", "get"]
+
+
+def test_bitwardens_404_keeps_the_session(made):
+    store = made.store()
+    assert read(store, made.client, "database_password").answer is Read.NOT_THERE
+    made.holds("database_password")
+    assert read(store, made.client, "database_password").answer is Read.THE_VALUE
+    assert [call[0] for call in made.sdk.calls] == ["login", "get", "get"]
+
+
+def test_reads_at_once_on_a_new_store_log_in_once(made):
+    made.holds("database_password")
+    entered = threading.Event()
+    release = threading.Event()
+    login = made.sdk.login
+
+    def slow_login(*args, **kwargs):
+        entered.set()
+        release.wait(5)
+        return login(*args, **kwargs)
+
+    made.sdk.login = slow_login
+    store = made.store()
+    answers = []
+    first = threading.Thread(
+        target=lambda: answers.append(read(store, made.client, "database_password"))
+    )
+    first.start()
+    assert entered.wait(5)
+    second = threading.Thread(
+        target=lambda: answers.append(read(store, made.client, "database_password"))
+    )
+    second.start()
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert [answer.answer for answer in answers] == [Read.THE_VALUE, Read.THE_VALUE]
+    assert [call[0] for call in made.sdk.calls] == ["login", "get", "get"]
+    assert len(made.built_for) == 1

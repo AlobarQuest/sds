@@ -3,15 +3,18 @@
 A `BitwardenStore` is a `SecretStore`: `read` asks it for a secret by the name the code uses, and
 it asks Bitwarden for the ID its map gives that name, and for nothing else. It holds the client's
 access token, which goes only into the SDK's login. It logs in at the first read that needs
-Bitwarden and keeps that session for the store's life; a login or a read is made once per read,
-and couldn't check if it fails.
+Bitwarden and keeps that session until a read fails, when the next read logs in again; a login or
+a read is made once per read, and couldn't check if it fails. Reads at once share one login.
 
 Every part is checked when the store is built, and a bad one is refused by naming the part, never
 its value: IDs are UUIDs in lowercase hex, names pass `is_a_name`, and addresses are `https://`
-with a host and nothing that can hold a credential or change what's asked.
+with a host name and nothing that can hold a credential or change what's asked: no user, query,
+or fragment, and no space, control character, or backslash, which a URL parser drops or reads
+another way.
 """
 
 import re
+import threading
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Final
@@ -25,10 +28,23 @@ from sds.modules.bitwarden.replies import Unusable, is_not_found, login_worked, 
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
 
 UUID_HEX: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# Printable ASCII other than a space or a backslash.
+ADDRESS_CHARACTERS: Final = re.compile(r"[!-\[\]-~]+")
+LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+HOST_NAME: Final = re.compile(rf"{LABEL}(?:\.{LABEL})*")
 
 
 class BitwardenStore:
-    __slots__ = ("client", "_organization_id", "_ids", "_token", "_addresses", "_sdk", "_session")
+    __slots__ = (
+        "client",
+        "_organization_id",
+        "_ids",
+        "_token",
+        "_addresses",
+        "_sdk",
+        "_session",
+        "_login_lock",
+    )
 
     def __init__(
         self,
@@ -56,6 +72,7 @@ class BitwardenStore:
         )
         self._sdk = sdk
         self._session: Sdk | None = None
+        self._login_lock = threading.Lock()
 
     def look_up(self, name: str) -> StoreAnswer:
         secret_id = self._ids.get(name)
@@ -84,11 +101,16 @@ class BitwardenStore:
         except Exception as error:
             if is_not_found(error):
                 raise _NotThere from None
+            self._session = None
             raise Unusable(f"Bitwarden's read raised {type(error).__name__}") from None
 
     def _logged_in(self) -> Sdk:
-        if self._session is not None:
+        with self._login_lock:
+            if self._session is None:
+                self._session = self._login()
             return self._session
+
+    def _login(self) -> Sdk:
         try:
             sdk = self._sdk(*self._addresses)
         except Exception as error:
@@ -99,7 +121,6 @@ class BitwardenStore:
             raise Unusable(f"Bitwarden's login raised {type(error).__name__}") from None
         if not login_worked(reply):
             raise Unusable("Bitwarden's login reply wasn't a login that worked")
-        self._session = sdk
         return sdk
 
     def __repr__(self) -> str:
@@ -131,14 +152,16 @@ def _checked_map(ids: object) -> Mapping[str, str]:
 def _checked_address(part: str, address: object) -> str:
     if not isinstance(address, str):
         raise ValueError(f"{part} isn't text")
+    if ADDRESS_CHARACTERS.fullmatch(address) is None:
+        raise ValueError(f"{part} holds a space, a control character, or a backslash")
     try:
         parts = urlsplit(address)
         # Reading the port raises ValueError when it isn't a number.
         _ = parts.port
     except ValueError:
         raise ValueError(f"{part} isn't an address") from None
-    if parts.scheme != "https" or not parts.hostname:
-        raise ValueError(f"{part} isn't https:// with a host")
+    if parts.scheme != "https" or HOST_NAME.fullmatch(parts.hostname or "") is None:
+        raise ValueError(f"{part} isn't https:// with a host name")
     if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
         raise ValueError(f"{part} holds a user, a query, or a fragment")
     return address
