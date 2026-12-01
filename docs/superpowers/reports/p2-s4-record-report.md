@@ -5,7 +5,7 @@ Outcome: done
 Worker: W-361. Handoff: `p2-s4-record`. PR: [AlobarQuest/sds pull request 5](https://github.com/AlobarQuest/sds/pull/5), not merged.
 
 - **CI on the merge with `main` (`e689c13`):** [run 46570605261](https://github.com/AlobarQuest/sds/actions/runs/46570605261), on `69c8279`, ends `all checks: passed`: 2,370 tests collected and 2,370 passed, and `words: passed (171 files)`. The job took 14 minutes 26 seconds.
-- **`make check` locally, on the same tree:** LOCAL_RESULT
+- **`make check` locally, on the same tree:** `all checks: passed`, 2,370 tests collected and passed, on the report's commit, in 13 minutes 13 seconds
 - **Tests collected:** 861 at `47fffb2`, where I branched. 2,370 on the merge with `e689c13`. The 348 that this piece adds are all in `tests/record/`.
 - **Stop point reached once:** the words check merged while I worked, and Alembic requires the word "revision". HQ answered (A): I merged `main` and added two entries to `src/sds/checks/word_exceptions.toml`, and nothing else in `src/sds/checks/` or `tests/checks/`.
 
