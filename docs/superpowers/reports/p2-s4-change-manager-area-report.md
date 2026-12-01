@@ -4,8 +4,8 @@ Blocked on one question to HQ: `p2-s4-change-manager-area-question.md`. Everythi
 
 # Report: Change Manager becomes an area of the sds repository
 
-Branch `hq/p2-s4-change-manager-area`, from `origin/main` at `e689c13`. `origin/main` hadn't moved at
-the last fetch. PR: https://github.com/AlobarQuest/sds/pull/11.
+Branch `hq/p2-s4-change-manager-area`, from `origin/main` at `e689c13`, then merged with `origin/main`
+at `c368479` ("Add the record") after the PR opened. PR: https://github.com/AlobarQuest/sds/pull/11.
 
 ## What I built
 
@@ -28,6 +28,15 @@ the last fetch. PR: https://github.com/AlobarQuest/sds/pull/11.
 There's no other code: no image, Dockerfile, route, or rule test.
 
 ## Tests and checks run
+
+After merging `origin/main` at `c368479`, `make check` on the merge passed every check: lint,
+format, and types on 163 Python files; tests with 2375 collected and 2375 passed; recorded failures
+0 failed; areas passed on 164 files of code; words passed on 172 files; all checks: passed. The
+record's tests need a PostgreSQL test database. I created `sds_test_hq_w_367` on the local server
+and set `SDS_TEST_DATABASE` to it. The name follows the `sds_test` pattern in
+`tests/record/conftest.py` and my worker id.
+
+Before the merge:
 
 The final `make check` ran on `dd103be` and exited 0:
 
