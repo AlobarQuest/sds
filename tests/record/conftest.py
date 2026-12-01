@@ -17,9 +17,12 @@ from sqlalchemy.engine import make_url
 
 from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
+from sds.record.member_entries import MemberName, is_repeat
 from sds.record.migrate import migrate
-from sds.record.postgres_record import PostgresRecord
-from sds.record.samples import every_kind
+from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord
+from sds.record.rows import MEMBER_ROWS
+from sds.record.samples import about_member, every_kind
+from sds.record.secret_screen import screen
 
 VARIABLE = "SDS_TEST_DATABASE"
 TEST_NAME = re.compile(r"sds_test(_[a-z0-9_]+)?")
@@ -107,10 +110,22 @@ class Database:
     def record(self, role="running"):
         return PostgresRecord(self.engine(role))
 
+    def member_record(self, role="running"):
+        return PostgresMemberRecord(self.engine(role))
+
     def rows(self, work, columns="*"):
         with self.engine("owner").connect() as connection:
             statement = text(f"SELECT {columns} FROM record.entries WHERE work = :work ORDER BY 1")
             return [tuple(row) for row in connection.execute(statement, {"work": work})]
+
+    def member_rows(self, member, columns="*"):
+        statement = text(
+            f"SELECT {columns} FROM record.member_entries "
+            "WHERE client = :client AND member = :member ORDER BY number"
+        )
+        with self.engine("owner").connect() as connection:
+            values = {"client": member.client, "member": member.name}
+            return [tuple(row) for row in connection.execute(statement, values)]
 
     def close(self):
         for engine in self.engines.values():
@@ -164,8 +179,19 @@ def record(database):
 
 
 @pytest.fixture
+def member_record(database):
+    return database.member_record()
+
+
+@pytest.fixture
 def work():
     return f"work-{secrets.token_hex(6)}"
+
+
+@pytest.fixture
+def member():
+    """A member that no other test names. Its client is new too."""
+    return MemberName(client=f"client-{secrets.token_hex(6)}", name="member-1")
 
 
 @pytest.fixture
@@ -204,13 +230,53 @@ def insert():
     return insert
 
 
+MEMBER_ROW = {
+    "kind": "Reported",
+    "name": "a fact",
+    "by_kind": "a module",
+    "by_name": "module-1",
+    "at": "2026-01-01T00:00:00+00:00",
+    "zone": "+00:00",
+    "body": '{"happened": "a backup ran"}',
+}
+
+
+@pytest.fixture
+def insert_member():
+    """Puts a row about a member in without the path. A value of None leaves its column out."""
+
+    def insert(connection, about, **values):
+        place = {"client": about.client, "member": about.name}
+        row = {
+            name: value
+            for name, value in (MEMBER_ROW | place | values).items()
+            if value is not None
+        }
+        names = ", ".join(row)
+        marks = ", ".join(f":{name}" for name in row)
+        statement = f"INSERT INTO record.member_entries ({names}) VALUES ({marks})"
+        connection.execute(text(statement), row)
+
+    return insert
+
+
+# The members that `filled` holds entries about: one name under two clients.
+FILLED_MEMBERS = (MemberName("client-a", "member-1"), MemberName("client-b", "member-1"))
+
+
 @pytest.fixture(scope="session")
 def filled(server):
-    """Every kind of entry in two pieces of work, and no running part. Nothing changes it."""
+    """Every kind of entry in two pieces of work, entries about two members, and no running part.
+
+    Nothing changes it.
+    """
     database = server.make_database().migrated()
     for work in ("work-a", "work-b"):
         for entry in every_kind(work):
             database.record("owner").add(entry)
+    for member in FILLED_MEMBERS:
+        for entry in about_member(member):
+            database.member_record("owner").add(entry)
     database.close()
     return database
 
@@ -272,3 +338,49 @@ def held(database):
             yield connection
 
     return held
+
+
+@pytest.fixture
+def held_member(database):
+    """A connection that holds the member's lock until the block ends."""
+
+    @contextmanager
+    def held(member):
+        with database.engine("running").begin() as connection:
+            values = {"client": member.client, "member": member.name}
+            connection.execute(text("SELECT record.lock_member(:client, :member)"), values)
+            yield connection
+
+    return held
+
+
+class InMemoryMemberRecord:
+    """Meets the member record's contract in memory, refusing what `PostgresMemberRecord` refuses.
+
+    The broken records in `tests/record/test_member_conformance.py` each change one part of it.
+    """
+
+    def __init__(self):
+        self.kept = []
+
+    def entries(self, member):
+        return tuple(entry for entry in self.kept if entry.member == member)
+
+    def add(self, entry):
+        self.check_kind(entry)
+        self.screen(entry)
+        if self.is_repeat(entry):
+            return
+        self.keep(entry)
+
+    def check_kind(self, entry):
+        MEMBER_ROWS.check_kind(entry)
+
+    def screen(self, entry):
+        screen(entry)
+
+    def is_repeat(self, entry):
+        return is_repeat(self.kept, entry)
+
+    def keep(self, entry):
+        self.kept.append(entry)

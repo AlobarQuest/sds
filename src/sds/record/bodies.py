@@ -1,6 +1,7 @@
-"""What each kind of entry holds besides what every entry holds, as JSON and back.
+"""What each kind of entry holds besides what every entry of its table holds, as JSON and back.
 
-`KINDS` is the one list of the kinds that the record knows.
+`KINDS` is the one list of the kinds of entry about a work that the record knows, and
+`MEMBER_KINDS` of the kinds of entry about a member.
 """
 
 from collections.abc import Callable
@@ -24,10 +25,11 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.stages import Stage
 from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import Fields, as_texts
+from sds.record.member_entries import MemberEntry, MemberName, Reported
 
 
 class Common(TypedDict):
-    """What every entry holds."""
+    """What every entry about a work holds."""
 
     work: str
     stage: Stage
@@ -36,10 +38,20 @@ class Common(TypedDict):
     at: datetime
 
 
+class MemberCommon(TypedDict):
+    """What every entry about a member holds."""
+
+    member: MemberName
+    by: Actor
+    at: datetime
+
+
 @dataclass(frozen=True)
-class Kind:
+class Kind[C, E]:
+    """`entry` makes the entry from what every entry of its table holds, its name, and its body."""
+
     body: Callable[[Any], dict[str, object]]
-    entry: Callable[[Common, str, Fields], Entry]
+    entry: Callable[[C, str, Fields], E]
 
 
 def _no_body(entry: Entry) -> dict[str, object]:
@@ -123,7 +135,7 @@ def _replied(common: Common, name: str, fields: Fields) -> Entry:
     return Replied(**common, call_name=name, reply=reply, stood_in_for=stood_in_for)
 
 
-KINDS: dict[type[Entry], Kind] = {
+KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),
@@ -131,4 +143,17 @@ KINDS: dict[type[Entry], Kind] = {
     Accepted: Kind(_no_body, _accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     Stopped: Kind(_stopped_body, _stopped),
+}
+
+
+def _reported_body(entry: Reported) -> dict[str, object]:
+    return {"happened": entry.happened}
+
+
+def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    return Reported(**common, fact=name, happened=fields.text("happened"))
+
+
+MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {
+    Reported: Kind(_reported_body, _reported),
 }

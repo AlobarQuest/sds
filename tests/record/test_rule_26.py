@@ -1,5 +1,7 @@
 """Rule 26, the record's part: the running part can read and add, and nothing more.
 
+That holds for both tables, the entries about a work and the entries about a member.
+
 It can also read Alembic's version table, so it can answer whether the record's migrations are
 all applied, and it can't change that table.
 """
@@ -9,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from sds.record.migrate import VERSIONS, are_applied
-from sds.record.samples import every_kind
+from sds.record.samples import about_member, every_kind
 
 TABLES = text(
     "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n "
@@ -39,6 +41,8 @@ def test_rule_26_the_running_part_reads_and_adds_and_holds_nothing_else(database
     assert held == {
         ("record.entries", "SELECT"),
         ("record.entries", "INSERT"),
+        ("record.member_entries", "SELECT"),
+        ("record.member_entries", "INSERT"),
         ("public.alembic_version", "SELECT"),
     }
 
@@ -130,3 +134,36 @@ def test_rule_26_a_table_of_its_own_does_not_stand_in_for_the_records(database, 
         insert(connection, work)
         connection.execute(text("DROP TABLE pg_temp.entries"))
     assert database.rows(work, "number") == [(1,)]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE record.member_entries SET by_name = 'x'",
+        "UPDATE record.member_entries SET body = '{}'",
+        "DELETE FROM record.member_entries",
+        "TRUNCATE record.member_entries",
+        "INSERT INTO record.member_entries SELECT * FROM record.member_entries "
+        "ON CONFLICT (client, member, number) DO UPDATE SET by_name = 'x'",
+        "MERGE INTO record.member_entries e USING record.member_entries f ON e.name = f.name "
+        "WHEN MATCHED THEN DELETE",
+        "SELECT 1 FROM record.member_entries FOR UPDATE",
+        "ALTER TABLE record.member_entries ADD COLUMN x int",
+        "ALTER TABLE record.member_entries DISABLE TRIGGER refuse_change",
+        "ALTER TABLE record.member_entries DISABLE TRIGGER give_member_number",
+        "DROP TRIGGER refuse_change ON record.member_entries",
+        "DROP TABLE record.member_entries",
+        "CREATE OR REPLACE FUNCTION record.give_member_number() RETURNS trigger "
+        "LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'",
+    ],
+)
+def test_rule_26_the_running_part_cannot_change_or_remove_an_entry_about_a_member(
+    state, database, member_record, member, statement
+):
+    entries = about_member(member)
+    for entry in entries:
+        member_record.add(entry)
+    with pytest.raises(DBAPIError) as refused, database.engine("running").begin() as connection:
+        connection.execute(text(statement))
+    assert state(refused) == "42501"
+    assert member_record.entries(member) == entries

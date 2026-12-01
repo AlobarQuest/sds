@@ -7,3 +7,13 @@ reason = "Alembic reads a migration's name from this variable."
 file = "src/sds/record/schema/versions/0001_baseline.py"
 phrase = "down_revision = None"
 reason = "Alembic reads the name of the migration before this one from this variable."
+
+[[exception]]
+file = "src/sds/record/schema/versions/0002_member_entries.py"
+phrase = "revision = \"0002_member_entries\""
+reason = "Alembic reads a migration's name from this variable."
+
+[[exception]]
+file = "src/sds/record/schema/versions/0002_member_entries.py"
+phrase = "down_revision = \"0001_baseline\""
+reason = "Alembic reads the name of the migration before this one from this variable."

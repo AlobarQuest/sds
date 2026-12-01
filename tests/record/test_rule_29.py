@@ -1,5 +1,7 @@
 """Rule 29, the record's part: migrations are tried on a copy, and no entry is lost or changed."""
 
+import shutil
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -9,9 +11,11 @@ from sds.record import migration_check
 from sds.record.access import let_read_and_add
 from sds.record.copies import mark_as_copy
 from sds.record.errors import NotACopyError, UnreadableEntryError
-from sds.record.migrate import VERSIONS
-from sds.record.migration_check import check_migrations, every_entry
-from sds.record.samples import every_kind
+from sds.record.migrate import VERSIONS, downgrade, migrate
+from sds.record.migration_check import check_migrations, every_entry, every_work_entry
+from sds.record.postgres_record import PostgresRecord
+from sds.record.samples import about_member, every_kind
+from tests.record.conftest import FILLED_MEMBERS
 
 # The start of the baseline, which says the two names that Alembic reads and reaches its operations.
 START = (VERSIONS / "0001_baseline.py").read_text().partition("ACTOR_KINDS")[0]
@@ -23,6 +27,13 @@ def upgrade():
 OPEN = "ALTER TABLE record.entries DISABLE TRIGGER refuse_change"
 CLOSE = "ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change"
 LAST = "work = 'work-b' AND number = (SELECT max(number) FROM record.entries WHERE work = 'work-b')"
+OPEN_MEMBERS = "ALTER TABLE record.member_entries DISABLE TRIGGER refuse_change"
+CLOSE_MEMBERS = "ALTER TABLE record.member_entries ENABLE ALWAYS TRIGGER refuse_change"
+LAST_ABOUT = (
+    "client = 'client-b' AND number = "
+    "(SELECT max(number) FROM record.member_entries WHERE client = 'client-b')"
+)
+ENTRIES = 2 * len(every_kind("any")) + sum(len(about_member(m)) for m in FILLED_MEMBERS)
 
 
 @pytest.fixture
@@ -36,8 +47,9 @@ def copy(filled, new_database):
 @pytest.fixture
 def next_migration(tmp_path):
     def write(*statements):
-        start = START.replace('"0001_baseline"', '"0002_next"').replace("None", '"0001_baseline"')
-        (tmp_path / "0002_next.py").write_text(start + UPGRADE.format(statements=statements))
+        start = START.replace('"0001_baseline"', '"0003_next"')
+        start = start.replace("None", '"0002_member_entries"')
+        (tmp_path / "0003_next.py").write_text(start + UPGRADE.format(statements=statements))
         return (VERSIONS, tmp_path)
 
     return write
@@ -55,7 +67,7 @@ def next_migration(tmp_path):
 def test_rule_29_a_migration_that_keeps_every_entry_is_passed(copy, next_migration, statement):
     result = check_migrations(copy.address("owner"), next_migration(statement))
     assert result.answer is Answer.PASSED, result
-    assert result.examined == f"{2 * len(every_kind('any'))} entries"
+    assert result.examined == f"{ENTRIES} entries"
 
 
 BROKEN = {
@@ -241,5 +253,97 @@ def test_rule_29_an_entry_that_cannot_be_read_after_is_failed(copy, next_migrati
 def test_rule_29_the_check_reads_every_work(copy):
     with copy.engine("owner").connect() as connection:
         read = every_entry(connection)
-    assert read == every_kind("work-a") + every_kind("work-b")
+    about = tuple(entry for member in FILLED_MEMBERS for entry in about_member(member))
+    assert read == every_kind("work-a") + every_kind("work-b") + about
     assert migration_check.__doc__
+
+
+MEMBERS_BROKEN = {
+    "drops the last": f"DELETE FROM record.member_entries WHERE {LAST_ABOUT}",
+    "drops one member": "DELETE FROM record.member_entries WHERE client = 'client-a'",
+    "drops all": "TRUNCATE record.member_entries",
+    "changes what happened": "UPDATE record.member_entries SET body = "
+    "replace(body::text, 'backup', 'restore')::json",
+    "changes a name": f"UPDATE record.member_entries SET name = 'x' WHERE {LAST_ABOUT}",
+    "changes a reporter": f"UPDATE record.member_entries SET by_name = 'x' WHERE {LAST_ABOUT}",
+    "changes a time": f"UPDATE record.member_entries SET at = at + interval '1 us' "
+    f"WHERE {LAST_ABOUT}",
+    "reorders": "UPDATE record.member_entries SET number = 100 "
+    "WHERE client = 'client-a' AND number = 1",
+    "moves to another client": f"UPDATE record.member_entries SET client = 'client-c' "
+    f"WHERE {LAST_ABOUT}",
+    "moves to another member": f"UPDATE record.member_entries SET member = 'member-2' "
+    f"WHERE {LAST_ABOUT}",
+    "adds one": "INSERT INTO record.member_entries (client, member, kind, name, by_kind, by_name,"
+    " at, zone, body) SELECT client, member, kind, 'another', by_kind, by_name, at, zone, body "
+    f"FROM record.member_entries WHERE {LAST_ABOUT}",
+    "makes one unreadable": f"UPDATE record.member_entries SET kind = 'Other' WHERE {LAST_ABOUT}",
+}
+
+
+@pytest.mark.parametrize("name", MEMBERS_BROKEN)
+def test_rule_29_a_migration_that_loses_or_changes_an_entry_about_a_member_is_failed(
+    copy, next_migration, name
+):
+    statements = (OPEN_MEMBERS, MEMBERS_BROKEN[name], CLOSE_MEMBERS)
+    result = check_migrations(copy.address("owner"), next_migration(*statements))
+    assert result.answer is Answer.FAILED, result
+
+
+def test_rule_29_a_migration_that_drops_the_entries_about_members_is_not_passed(
+    copy, next_migration
+):
+    result = check_migrations(
+        copy.address("owner"), next_migration("DROP TABLE record.member_entries")
+    )
+    assert result.answer is Answer.COULDNT_CHECK, result
+
+
+def test_rule_29_a_record_from_before_members_comes_through_their_migration_whole(
+    new_database, tmp_path
+):
+    """A copy of a record at the baseline, read the baseline's way, is migrated by the release."""
+    baseline = tmp_path / "baseline"
+    baseline.mkdir()
+    shutil.copy(VERSIONS / "0001_baseline.py", baseline)
+    database = new_database()
+    migrate(database.engine("owner"), (baseline,))
+    with database.engine("owner").connect() as connection:
+        found = connection.execute(text("SELECT to_regclass('record.member_entries')"))
+        assert found.scalar() is None
+    for work in ("work-a", "work-b"):
+        for entry in every_kind(work):
+            PostgresRecord(database.engine("owner")).add(entry)
+    mark_as_copy(database.engine("owner"))
+    database.close()
+    result = check_migrations(database.address("owner"), (VERSIONS,), read_before=every_work_entry)
+    assert result.answer is Answer.PASSED, result
+    assert result.examined == f"{2 * len(every_kind('any'))} entries"
+    with database.engine("owner").connect() as connection:
+        assert every_entry(connection) == every_kind("work-a") + every_kind("work-b")
+
+
+def test_rule_29_a_record_from_before_members_read_the_new_way_is_couldnt_check(
+    new_database, tmp_path
+):
+    baseline = tmp_path / "baseline"
+    baseline.mkdir()
+    shutil.copy(VERSIONS / "0001_baseline.py", baseline)
+    database = new_database()
+    migrate(database.engine("owner"), (baseline,))
+    PostgresRecord(database.engine("owner")).add(every_kind("work-a")[0])
+    mark_as_copy(database.engine("owner"))
+    database.close()
+    result = check_migrations(database.address("owner"), (VERSIONS,))
+    assert result.answer is Answer.COULDNT_CHECK, result
+
+
+def test_rule_29_going_down_is_refused_when_it_loses_an_entry_about_a_member(new_database, member):
+    database = new_database().in_service()
+    entry = about_member(member)[0]
+    database.member_record().add(entry)
+    with pytest.raises(RuntimeError, match="loses"):
+        downgrade(database.engine("owner"))
+    assert database.member_record().entries(member) == (entry,)
+    with database.engine("owner").connect() as connection:
+        assert connection.execute(text("SELECT to_regclass('record.member_entries')")).scalar()

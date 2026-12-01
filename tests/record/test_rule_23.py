@@ -1,11 +1,11 @@
-"""Rule 23: a secret never appears in the record. Both records refuse an entry that holds one.
+"""Rule 23: a secret never appears in the record. Every record refuses an entry that holds one.
 
 Each secret's shape comes from `sds.record.secret_samples`, joined from pieces when the tests run.
 No failure message here shows one.
 """
 
 from dataclasses import fields, is_dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -14,16 +14,17 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
 from sds.orchestrator.entries import Moved, Outcome, StageLine, Stopped
 from sds.orchestrator.stages import Stage
-from sds.record.bodies import KINDS
+from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
-from sds.record.rows import row_of
-from sds.record.samples import INSTANCE, NOON, every_kind
+from sds.record.rows import MEMBER_ROWS, row_of
+from sds.record.samples import INSTANCE, NOON, about_member, every_kind
 from sds.record.secret_samples import SECRET_SAMPLES
 from sds.record.secret_screen import texts_in
 from tests.orchestrator.conftest import InMemoryRecord
+from tests.record.conftest import InMemoryMemberRecord
 
 # What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
-FIXED = {kind.__name__ for kind in (*KINDS, PersonCall, ModelCall, ModuleCall)} | {
+FIXED = {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)} | {
     member.value for enumeration in (Stage, Outcome, ActorKind) for member in enumeration
 }
 SHAPES = range(len(SECRET_SAMPLES))
@@ -188,3 +189,72 @@ def test_rule_23_a_repeat_of_a_kept_secret_is_refused_on_postgresql(database, re
     refused = refusal_of(record, entry)
     assert refused is not None
     assert len(record.entries(held)) == 1
+
+
+@pytest.fixture(params=["in memory", "on PostgreSQL"])
+def either_about_members(request):
+    if request.param == "in memory":
+        return InMemoryMemberRecord()
+    return request.getfixturevalue("member_record")
+
+
+def test_rule_23_every_string_a_member_row_holds_is_one_these_tests_put_a_secret_in(member):
+    for entry in about_member(member):
+        row = MEMBER_ROWS.row_of(entry)
+        given = {*texts_of(entry), row["zone"], *keys_of(row)}
+        free = set(texts_in(row)) - given - FIXED
+        assert free == set(), entry.fact
+
+
+@pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
+def test_rule_23_a_secret_in_any_string_of_an_entry_about_a_member_is_refused(
+    either_about_members, member, shape
+):
+    kind, value = SECRET_SAMPLES[shape]
+    for entry in about_member(member):
+        for text in dict.fromkeys(texts_of(entry)):
+            held = holding(entry, text, f"{text} {value}")
+            where = f"{entry.fact}, after {text!r}"
+            refused = refusal_of(either_about_members, held)
+            assert refused is not None, f"{where}: it isn't refused"
+            repeats = value in refused
+            assert not repeats, f"{where}: its refusal repeats the secret"
+            assert refused == f"Reported holds a secret's shape: {kind}", where
+            kept = any(either_about_members.entries(name) for name in (member, held.member))
+            assert not kept, f"{where}: something was added"
+
+
+def test_rule_23_an_entry_about_a_member_with_no_secret_is_added(either_about_members, member):
+    entries = about_member(member)
+    for entry in entries:
+        either_about_members.add(entry)
+    assert either_about_members.entries(member) == entries
+
+
+@pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
+def test_rule_23_an_entry_about_a_member_that_cant_be_a_row_doesnt_repeat_its_secret(
+    either_about_members, member, shape
+):
+    _, value = SECRET_SAMPLES[shape]
+    held = replace(member, client=f"{member.client} {value} and-what-follows-it")
+    at = datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=1)))
+    entry = replace(about_member(held)[0], at=at)
+    with pytest.raises(CantBeKeptError) as refused:
+        either_about_members.add(entry)
+    repeats = member.client in str(refused.value) or "what-follows" in str(refused.value)
+    assert not repeats
+    assert str(refused.value) == "Reported can't be kept"
+    assert refused.value.__cause__ is None
+
+
+def test_rule_23_a_repeat_of_a_kept_secret_about_a_member_is_refused_on_postgresql(
+    database, member_record, member, insert_member
+):
+    _, value = SECRET_SAMPLES[0]
+    held = replace(member, name=f"member {value}")
+    with database.engine("owner").begin() as connection:
+        insert_member(connection, held)
+    (kept,) = member_record.entries(held)
+    refused = refusal_of(member_record, kept)
+    assert refused is not None
+    assert len(database.member_rows(held)) == 1

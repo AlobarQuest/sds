@@ -7,6 +7,7 @@ that two adds at once are one act: that needs the database, and the record's tes
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from typing import Any, Protocol
 
 from sds.checks.result import Result
 from sds.checks.run_check import Found, run_check
@@ -24,12 +25,19 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.record.errors import RefusedReplyError, SecretInEntryError, UnknownKindError
+from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
 from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, called, every_kind, replied
 from sds.record.secret_samples import SECRET_SAMPLES
 
 # What a refused reply says. It's looked for in the refusal.
 WORDS = "words of a refused reply"
+
+
+class Adds(Protocol):
+    """A record of either kind, as the shared points use it."""
+
+    def add(self, entry: Any, /) -> None: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -39,19 +47,25 @@ class _Unknown(Moved):
 
 def check_record(record: Record, work: str) -> Result:
     """`work` is a name that the record has nothing about."""
-    return run_check("the record meets its contract", lambda: _check(record, work))
+    return run_check(
+        "the record meets its contract",
+        lambda: check_points(POINTS, record, lambda number: f"{work}, {number}"),
+    )
 
 
-def _check(record: Record, work: str) -> Found:
+def check_points[R, N](
+    points: Sequence[Callable[[R, N], list[str]]], record: R, name: Callable[[int], N]
+) -> Found:
+    """Each point is given a name of its own that the record has nothing about."""
     problems: list[str] = []
-    for number, point in enumerate(POINTS):
+    for number, point in enumerate(points):
         try:
-            problems += point(record, f"{work}, {number}")
+            problems += point(record, name(number))
         except Exception as error:
             # The error can repeat what an entry holds.
             unchecked = f"{point.__name__.strip('_')}: it raised {type(error).__name__}"
             return Found(number, "points", tuple(problems), (unchecked,))
-    return Found(len(POINTS), "points", tuple(problems))
+    return Found(len(points), "points", tuple(problems))
 
 
 def _no_entries(record: Record, work: str) -> list[str]:
@@ -65,7 +79,7 @@ def _each_kind_comes_back(record: Record, work: str) -> list[str]:
     entries = every_kind(work)
     for number, entry in enumerate(entries, start=1):
         record.add(entry)
-        if not _are_same(record.entries(work), entries[:number]):
+        if not are_same(record.entries(work), entries[:number]):
             return [f"{type(entry).__name__}: what was added isn't what comes back, in its order"]
     return []
 
@@ -74,7 +88,7 @@ def _only_its_own_work(record: Record, work: str) -> list[str]:
     other = f"{work}, other"
     for name in (work, other):
         record.add(every_kind(name)[0])
-    if _are_same(record.entries(work), every_kind(work)[:1]):
+    if are_same(record.entries(work), every_kind(work)[:1]):
         return []
     return ["it gives entries about other work"]
 
@@ -84,7 +98,7 @@ def _a_repeat_adds_nothing(record: Record, work: str) -> list[str]:
     for entry in entries:
         record.add(entry)
         record.add(replace(entry, at=entry.at + timedelta(hours=1)))
-    if _are_same(record.entries(work), entries):
+    if are_same(record.entries(work), entries):
         return []
     return ["a repeat isn't taken as one, or the first entry didn't stay"]
 
@@ -94,8 +108,8 @@ def _a_conflict_raises(record: Record, work: str) -> list[str]:
     for entry in entries:
         record.add(entry)
     line = next(entry for entry in entries if type(entry) is StageLine)
-    problems = _refused(record, replace(line, line="another"), ConflictError, "a conflict")
-    if not _are_same(record.entries(work), entries):
+    problems = refused(record, replace(line, line="another"), ConflictError, "a conflict")
+    if not are_same(record.entries(work), entries):
         problems.append("a conflict changed what's kept")
     return problems
 
@@ -103,7 +117,7 @@ def _a_conflict_raises(record: Record, work: str) -> list[str]:
 def _an_unknown_kind_is_refused(record: Record, work: str) -> list[str]:
     first = every_kind(work)[0]
     unknown = _Unknown(work=work, stage=first.stage, round=1, by=first.by, at=first.at)
-    return _refused(record, unknown, UnknownKindError, "an unknown kind")
+    return refused(record, unknown, UnknownKindError, "an unknown kind")
 
 
 def _a_reply_to_no_call_is_refused(record: Record, work: str) -> list[str]:
@@ -130,7 +144,7 @@ def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     ]
     _, value = SECRET_SAMPLES[0]
     added += [(entry, value) for entry in every_kind(f"{work} {value}")]
-    problems = [problem for entry, value in added for problem in _screened(record, entry, value)]
+    problems = [problem for entry, value in added for problem in screened(record, entry, value)]
     if any(record.entries(name) for name in {entry.work for entry, _ in added}):
         problems.append("it kept an entry that holds a secret's shape")
     return problems
@@ -140,7 +154,7 @@ def _stopped_for(work: str, round: int, value: str) -> Stopped:
     return Stopped(work=work, stage=Stage.MAKE, round=round, by=INSTANCE, at=NOON, reason=value)
 
 
-def _screened(record: Record, entry: Entry, value: str) -> list[str]:
+def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
     try:
         record.add(entry)
     except SecretInEntryError as error:
@@ -151,13 +165,16 @@ def _screened(record: Record, entry: Entry, value: str) -> list[str]:
 def _refused_reply(
     record: Record, entry: Replied, kept: tuple[Called, ...], what: str
 ) -> list[str]:
-    problems = _refused(record, entry, RefusedReplyError, what)
-    if not _are_same(record.entries(entry.work), kept):
+    problems = refused(record, entry, RefusedReplyError, what)
+    if not are_same(record.entries(entry.work), kept):
         problems.append("it kept a refused reply")
     return problems
 
 
-def _refused(record: Record, entry: Entry, kind: type[Exception], what: str) -> list[str]:
+def refused(
+    record: Adds, entry: Entry | MemberEntry, kind: type[Exception], what: str
+) -> list[str]:
+    """A refusal that repeats `WORDS` repeats what the entry holds."""
     try:
         record.add(entry)
     except kind as error:
@@ -165,7 +182,7 @@ def _refused(record: Record, entry: Entry, kind: type[Exception], what: str) -> 
     return [f"{what} isn't refused"]
 
 
-def _are_same(found: Sequence[Entry], entries: Sequence[Entry]) -> bool:
+def are_same(found: Sequence[Entry | MemberEntry], entries: Sequence[Entry | MemberEntry]) -> bool:
     return len(found) == len(entries) and all(map(is_same_entry, found, entries))
 
 
