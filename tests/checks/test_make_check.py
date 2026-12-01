@@ -11,9 +11,9 @@ file, such as a `conftest.py`, so that each entry still names something that run
 time then doesn't grow with the tests, and the clean tree's proof still finds a failure that only
 those tests show.
 
-The cut-down copy left in `tests/checks/` until the tests check neared its limit in CI. Its nested
-pytest ran those tests in every proof, about 9 of each proof's 12 seconds, and no proof but the
-ones that `KEPT` serves reads their answers.
+A proof reads the answers of its own tests and of the files in `KEPT`, never those of the other
+tests in `tests/checks/`, so a cut-down copy doesn't run them: the clean tree's proof does. A proof
+that comes to rely on another test file adds it to `KEPT`.
 """
 
 import os
