@@ -139,7 +139,7 @@ DISTINCT_AUDIENCE = "distinct-audience-zq7"
 DISTINCT_KEY_ID = "distinct-key-id-zq7"
 
 
-def _shown(answer) -> str:
+def _shown_in_answer(answer) -> str:
     return " ".join([repr(answer), str(answer), answer.reason, repr(answer.refusal)])
 
 
@@ -156,7 +156,7 @@ def _cases(login_service):
 def test_rule_23_no_answer_shows_the_token_or_its_values(checker, login_service):
     for token in _cases(login_service):
         answer = checker.check(token)
-        shown = _shown(answer)
+        shown = _shown_in_answer(answer)
         assert answer.answer is Checked.REFUSED
         for part in filter(None, [token.reveal(), *token.reveal().split(".")]):
             assert part not in shown
@@ -173,7 +173,7 @@ def test_rule_23_couldnt_check_shows_no_token(checker, login_service, keys_sende
     token = login_service.token(login_service.claims(sub=DISTINCT_LOGIN))
     answer = checker.check(token)
     assert answer.answer is Checked.COULDNT_CHECK
-    shown = _shown(answer)
+    shown = _shown_in_answer(answer)
     assert token.reveal() not in shown
     assert DISTINCT_LOGIN not in shown
 
