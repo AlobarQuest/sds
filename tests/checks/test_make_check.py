@@ -6,9 +6,10 @@ without end.
 Only the clean tree's proof runs `make check` over a whole copy. Every other proof runs it in a
 cut-down copy, which also leaves out the other areas' tests: everything under `tests/` but
 `tests/checks/`. A cut-down copy keeps each file that an entry on the list of word exceptions or
-the list of recorded failures names, with the `conftest.py` and `__init__.py` files beside it and
-above it, so that each entry still names something. The proofs' time then doesn't grow with the
-other areas' tests, and the clean tree's proof still finds a failure that only those tests show.
+the list of recorded failures names, and every file in its area that isn't a test file, such as a
+`conftest.py`, so that each entry still names something that runs. The proofs' time then doesn't
+grow with the other areas' tests, and the clean tree's proof still finds a failure that only those
+tests show.
 """
 
 import os
@@ -86,17 +87,25 @@ def named_by_the_lists():
     return {PurePosixPath(path) for path in tests | {entry.file for entry in read_exceptions(ROOT)}}
 
 
+def is_in_another_areas_tests(path):
+    """Whether a path is below `tests/<area>/`, for an area other than the checks."""
+    return path.parts[0] == "tests" and len(path.parts) > 2 and path.parts[1] != "checks"
+
+
+def is_a_test_file(path):
+    return path.suffix == ".py" and path.name not in NOT_TEST_FILES
+
+
 def is_cut(name, named):
-    """Whether a cut-down copy leaves out this file or directory of the archive."""
+    """Whether a cut-down copy leaves out this file or directory of the archive. In an area that
+    holds a named file, it keeps the named files and everything that isn't a test file."""
     path = PurePosixPath(name)
-    if path.parts[:1] != ("tests",) or len(path.parts) < 2:
-        return False
-    if path.parts[1] == "checks":
+    if not is_in_another_areas_tests(path):
         return False
     if any(file.is_relative_to(path) for file in named):
         return False
-    if path.name in NOT_TEST_FILES:
-        return not any(file.is_relative_to(path.parent) for file in named)
+    if any(file.parts[:2] == path.parts[:2] for file in named):
+        return is_a_test_file(path)
     return True
 
 
@@ -106,10 +115,14 @@ def cut_down(archive, named, cut):
         for member in whole.getmembers():
             if not is_cut(member.name, named):
                 part.addfile(member, whole.extractfile(member) if member.isfile() else None)
-    with tarfile.open(cut) as part:
-        names = [PurePosixPath(member.name) for member in part.getmembers() if member.isfile()]
-    assert [name for name in names if name.parts[0] == "tests" and name.match("test_*.py")]
+    tests = [path for path in files_in_archive(cut) if path.parts[0] == "tests"]
+    assert [path for path in tests if is_a_test_file(path)], f"{cut} holds no test file"
     return cut
+
+
+def files_in_archive(archive):
+    with tarfile.open(archive) as tree:
+        return {PurePosixPath(member.name) for member in tree.getmembers() if member.isfile()}
 
 
 @pytest.fixture(scope="module")
@@ -206,7 +219,7 @@ def test_types_is_failed(copy):
 
 def write_test(copy, text):
     path = copy / "tests" / "verify" / "test_part.py"
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
 
@@ -433,31 +446,26 @@ def test_a_copy_leaves_out_only_the_proofs(archive):
     assert on_disk - in_copy == {LEFT_OUT.as_posix()}
 
 
-def files_in_archive(archive):
-    with tarfile.open(archive) as tree:
-        return {PurePosixPath(member.name) for member in tree.getmembers() if member.isfile()}
-
-
-def is_another_areas_test_file(path):
-    return path.parts[0] == "tests" and path.parts[1] != "checks"
-
-
 def test_a_cut_down_copy_leaves_out_only_the_other_areas_tests(archive, cut_archive):
     whole = files_in_archive(archive)
-    others = {path for path in whole if is_another_areas_test_file(path)}
+    others = {path for path in whole if is_in_another_areas_tests(path)}
     left_out = whole - files_in_archive(cut_archive)
     assert left_out
     assert left_out <= others
-    kept = {path for path in others - left_out if path.name not in NOT_TEST_FILES}
+    kept = {path for path in others - left_out if is_a_test_file(path)}
     assert kept <= named_by_the_lists()
 
 
-def test_a_cut_down_copy_keeps_a_file_that_a_list_names(archive, tmp_path):
+def test_a_cut_down_copy_keeps_a_file_that_a_list_names_and_its_areas_other_files(
+    archive, tmp_path
+):
     whole = files_in_archive(archive)
-    named = min(p for p in whole if is_another_areas_test_file(p) and p.match("test_*.py"))
-    beside = {p for p in whole if p.parent == named.parent and p.name in NOT_TEST_FILES}
+    named = min(p for p in whole if is_in_another_areas_tests(p) and p.match("test_*.py"))
+    area = {p for p in whole if p.parts[:2] == named.parts[:2]}
+    assert [p for p in area if p != named and is_a_test_file(p)]
     kept = files_in_archive(cut_down(archive, {named}, tmp_path / "cut.tar"))
-    assert {path for path in kept if is_another_areas_test_file(path)} == {named} | beside
+    in_others = {path for path in kept if is_in_another_areas_tests(path)}
+    assert in_others == {named} | {p for p in area if not is_a_test_file(p)}
 
 
 # A rule's test that can't pass yet (D-92). The proofs put it in another area of the copy.
