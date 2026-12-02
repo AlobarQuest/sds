@@ -13,7 +13,6 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Final
-from urllib.parse import urlsplit
 
 from sds.checks.secret_shapes import kinds_in
 from sds.instance.setting_names import is_a_name
@@ -203,6 +202,11 @@ class SecretName(Setting[str]):
 LONGEST_ADDRESS: Final = 2048
 # Printable ASCII, no space: no control character, and nothing a reader shows as something else.
 _ADDRESS_CHARACTERS: Final = re.compile(r"[!-~]+")
+# A control character, percent-encoded.
+_ENCODED_CONTROL: Final = re.compile(r"%(?:[01][0-9A-Fa-f]|7[Ff])")
+# A query, a fragment, or a bracketed host: none is in an address a setting holds.
+_LEFT_OUT: Final = frozenset("?#[]")
+_SCHEME: Final = "https://"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -221,18 +225,16 @@ class HttpsAddress(Setting[str]):
         return value
 
     def allows(self, value: str) -> bool:
-        # Checked before it's split: splitting drops a tab or a line break without saying so.
         if len(value) > LONGEST_ADDRESS or _ADDRESS_CHARACTERS.fullmatch(value) is None:
             return False
-        if "?" in value or "#" in value or kinds_in(value):
+        if not value.startswith(_SCHEME) or _LEFT_OUT & set(value):
             return False
-        parts = urlsplit(value)
-        # No "@" is no user, and no ":" is no port; it also leaves out a bracketed address.
-        return (
-            parts.scheme == "https"
-            and bool(parts.netloc)
-            and not {"@", ":", "["} & set(parts.netloc)
-        )
+        if _ENCODED_CONTROL.search(value) or kinds_in(value):
+            return False
+        # With no query or fragment, the host is what runs to the first "/". No "@" in it is no
+        # user, and no ":" is no port.
+        host = value.removeprefix(_SCHEME).partition("/")[0]
+        return bool(host) and not {"@", ":"} & set(host)
 
     @property
     def limit(self) -> str:
