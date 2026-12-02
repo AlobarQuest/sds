@@ -1,12 +1,13 @@
 """The kinds of setting an area can declare. Each says how a value narrows what the code allows.
 
-No kind holds free text, and none holds a secret's value: `SecretName` names a secret, and its value
+No kind holds free text, and none is a secret's home: `SecretName` names a secret, and its value
 comes from the store. Two kinds hold text of a form the code fixes: `HttpsAddress`, one https
 address; and `BoundedName`, one name of a few listed characters, such as a login a login service
-gives. What they hold is a host, a path, or an identifier, which the model calls settings, not
-secrets; a login service shows each of them to anyone, in what it publishes or in every token it
-signs. Neither can hold a secret's value: each refuses a value with a secret's shape, from
-`sds.checks.secret_shapes`, and no refusal repeats a value.
+gives. What they're declared for is a host, a path, or an identifier, which the model calls
+settings, not secrets; a login service shows each of them to anyone, in what it publishes or in
+every token it signs. Each refuses a value with one of the secret shapes in
+`sds.checks.secret_shapes`, and no refusal repeats a value. A secret with no listed shape, such as
+random letters and digits, can't be told from a name by its form, and fits a `BoundedName`.
 """
 
 import re
