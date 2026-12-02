@@ -24,9 +24,11 @@ was needed. The three documents named in the handoff now give a rule test's name
   3517 passed). Recorded failures: 1, `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`
   (step 4, The orchestrator), the only one.
 - `code-standards risk --repo .`: `normal`.
-- `/code-review` (low): no findings.
-- CI on the documents commit `fcea3ce`: run 46780452774, success; `all checks: passed`, 3518 tests collected, 3517 passed. The
-  report commit that follows it gets its own run, shown in the PR's checks.
+- `/code-review` (low), run twice: on the working diff, then on PR 33. Each forked run returned `(none)`, with no findings and no
+  further output, so the record holds that return, not a fuller review.
+- CI on the documents commit `fcea3ce`: run 46780452774, success; `all checks: passed`, 3518 tests collected, 3517 passed.  CI on
+  the report commit `84dc2e4`: run 46782412965, success. `make check` rerun locally on `84dc2e4`: `all checks: passed`, 3518
+  collected. This report's last edit, which adds these lines, gets its own run in the PR's checks.
 
 ## Files changed
 
