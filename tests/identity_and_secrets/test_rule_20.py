@@ -41,6 +41,17 @@ def test_rule_20_published_keys_the_checker_refuses_are_named(
     assert said.startswith(f"{KEYS}: {problem}")
 
 
+def test_rule_20_an_issuer_with_a_backslash_in_its_path_is_named(read_login_settings, outbound):
+    # The configuration file holds a TOML basic string, where a backslash is written doubled.
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(
+            read_login_settings(**{LOGIN_SERVICE.name: "https://login.example.test/a\\\\b/"}),
+            outbound,
+        )
+    (said,) = refusal.value.problems
+    assert said.startswith(f"{LOGIN_SERVICE.name}: the issuer ")
+
+
 GOOD = {
     LOGIN_SERVICE: ISSUER,
     PUBLISHED_KEYS: KEYS_ADDRESS,
