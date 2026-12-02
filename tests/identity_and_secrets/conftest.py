@@ -15,10 +15,19 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN_SERVICE,
+    LOGIN_SETTINGS,
+    PUBLISHED_KEYS,
+)
+from sds.identity_and_secrets.login_settings import LOGIN as LOGIN_SETTING
 from sds.identity_and_secrets.login_tokens import LoginTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.declarations import Declarations
+from sds.instance.settings import Settings, read_settings
 from sds.members_and_directives.people import Client
 from sds.orchestrator.actors import Actor, ActorKind
 
@@ -210,3 +219,26 @@ def checker(outbound):
     return LoginTokenChecker(
         issuer=ISSUER, keys_address=KEYS_ADDRESS, audience=AUDIENCE, login=LOGIN, outbound=outbound
     )
+
+
+# The login settings as a configuration file says them, each a made-up value above.
+LOGIN_SETTING_LINES = {
+    LOGIN_SERVICE.name: ISSUER,
+    PUBLISHED_KEYS.name: KEYS_ADDRESS,
+    CHANGE_MANAGER.name: AUDIENCE,
+    LOGIN_SETTING.name: LOGIN,
+}
+
+
+@pytest.fixture
+def read_login_settings(tmp_path):
+    """The login settings, read from a configuration file that says `LOGIN_SETTING_LINES`, with
+    `changes`."""
+
+    def read_text(**changes: str) -> Settings:
+        lines = LOGIN_SETTING_LINES | changes
+        path = tmp_path / "configuration.toml"
+        path.write_text("".join(f'{name} = "{value}"\n' for name, value in lines.items()))
+        return read_settings(path, Declarations(LOGIN_SETTINGS))
+
+    return read_text

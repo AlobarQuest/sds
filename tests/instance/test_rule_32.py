@@ -6,13 +6,18 @@ import pytest
 
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import (
+    LONGEST_ADDRESS,
+    LONGEST_NAME,
+    BoundedName,
     Choices,
     DeclarationRefusedError,
+    HttpsAddress,
     SecretName,
     Switch,
     WholeNumber,
     WholeNumberOrNone,
 )
+from sds.record.secret_samples import SECRET_SAMPLES
 
 NUMBERS = (WholeNumber, WholeNumberOrNone)
 
@@ -175,3 +180,153 @@ def test_rule_32_a_kind_that_does_not_say_how_it_narrows_is_refused(declared):
 def test_rule_32_a_setting_that_cannot_be_read_refuses(refused, text):
     (problem,) = refused(text, number())
     assert problem.startswith("limit: ")
+
+
+# An https address and a bounded name: each narrows to one value of a form the code fixes.
+
+ADDRESS = HttpsAddress(name="service", meaning="Where the service is.")
+
+
+def bounded(longest: Any = 64):
+    return BoundedName(name="who", meaning="Which one.", longest=longest)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://login.example.test",
+        "https://login.example.test/",
+        "https://login.example.test/application/o/made-up/",
+        "https://login.example.test/application/o/made-up/jwks/",
+    ],
+)
+def test_rule_32_an_https_address_of_the_allowed_form_is_accepted(read, value):
+    assert read(f'service = "{value}"', ADDRESS).value_of(ADDRESS) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://login.example.test/a/",
+        "ftp://login.example.test/a/",
+        "login.example.test/a/",
+        "https:///a/",
+        "https://",
+        "https://someone@login.example.test/a/",
+        "https://someone:word@login.example.test/a/",
+        "https://@login.example.test/a/",
+        "https://login.example.test:8443/a/",
+        "https://login.example.test:/a/",
+        "https://login.example.test:x/a/",
+        "https://[::1]/a/",
+        "https://login.example.test/a/?query=1",
+        "https://login.example.test/a/?",
+        "https://login.example.test/a/#part",
+        "https://login.example.test/a/#",
+        " https://login.example.test/a/",
+        "https://login.example.test/a/ ",
+        "https://login.example.test/a b/",
+        "https://login.example.test/a/\\t",
+        "https://login.example.test/a/\\n",
+        "https://login.example.\\ttest/a/",
+        "https://login.example.test/a/\\u0000",
+        "https://login.example.test/a/\\u007f",
+        "https://login.example.test/\\u00e9/",
+        "",
+        f"https://login.example.test/{'a' * LONGEST_ADDRESS}/",
+    ],
+)
+def test_rule_32_an_address_outside_the_allowed_form_refuses(refused, value):
+    (problem,) = refused(f'service = "{value}"', ADDRESS)
+    assert problem == f"service: it's outside what the code allows: {ADDRESS.limit}"
+
+
+def test_rule_32_an_address_says_its_limit():
+    assert ADDRESS.limit == (
+        f"an https:// address of at most {LONGEST_ADDRESS} characters, with a host, and no user,"
+        " port, query, fragment, space, control character, or secret's shape"
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "a",
+        "made-up-change-manager-client",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "8b2e4f2c-1d3a-4b5c-9e8f-7a6b5c4d3e2f",
+        "42",
+        "someone.made-up+tag@example.test",
+        "Some_Login",
+        "a" * 64,
+    ],
+)
+def test_rule_32_a_name_of_the_allowed_form_is_accepted(read, value):
+    setting = bounded()
+    assert read(f'who = "{value}"', setting).value_of(setting) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        " ",
+        " a",
+        "a ",
+        "a b",
+        "a\\tb",
+        "a\\nb",
+        "a\\u0000",
+        "a\\u007f",
+        "caf\\u00e9",
+        "a/b",
+        "a:b",
+        "a=b",
+        "a#b",
+        "a" * 65,
+    ],
+)
+def test_rule_32_a_name_outside_the_allowed_form_refuses(refused, value):
+    (problem,) = refused(f'who = "{value}"', bounded())
+    assert problem == f"who: it's outside what the code allows: {bounded().limit}"
+
+
+def test_rule_32_a_name_says_its_limit():
+    assert bounded().limit == (
+        "from 1 to 64 of ASCII letters, digits, and . _ - @ +, with no secret's shape"
+    )
+
+
+@pytest.mark.parametrize("longest", [None, 0, -1, LONGEST_NAME + 1, True, 2.0, "20"])
+def test_rule_32_a_name_that_does_not_say_its_longest_within_the_kinds_is_refused(longest):
+    with pytest.raises(DeclarationRefusedError, match="who"):
+        bounded(longest)
+
+
+def test_rule_32_no_limit_is_assumed_for_a_name():
+    said: dict[str, Any] = {}
+    with pytest.raises(TypeError, match="longest"):
+        BoundedName(name="who", meaning="Which one.", **said)
+
+
+def test_rule_32_the_longest_a_name_can_be_holds_a_login_services_longest_client_id(read):
+    # Alobar ID (Authentik) gives a client ID of up to 255 characters, and an email up to 254.
+    setting = bounded(LONGEST_NAME)
+    assert LONGEST_NAME == 255
+    assert read(f'who = "{"a" * 255}"', setting).value_of(setting) == "a" * 255
+
+
+def _in(setting, text):
+    return text if setting is not ADDRESS else f"https://login.example.test/{text}/"
+
+
+@pytest.mark.parametrize("setting", [ADDRESS, bounded(LONGEST_NAME)], ids=["address", "name"])
+@pytest.mark.parametrize(
+    "shape", range(len(SECRET_SAMPLES)), ids=[kind for kind, _ in SECRET_SAMPLES]
+)
+def test_rule_32_a_value_with_a_secrets_shape_refuses(setting, shape):
+    _, sample = SECRET_SAMPLES[shape]
+    assert setting.allows(_in(setting, sample)) is False
+    # Of the same length and form, without the shape, it's accepted: the shape is what refuses.
+    if " " not in sample:
+        assert setting.allows(_in(setting, "a" * len(sample))) is True
