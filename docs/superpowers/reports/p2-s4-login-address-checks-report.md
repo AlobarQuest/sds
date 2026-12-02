@@ -38,26 +38,37 @@ what order.
 
 ## Tests and checks
 
-Tests came first. Before the code change, 27 of the new cases failed, each for the gap it targets.
-The `\x7f` cases already passed, because `PATH` refuses that character; they stay as cover. The
-rule 32 tests failed on the old checker (4 failed) and pass on the new one (4 passed).
+Tests came first for the three gaps. Before the code change, 27 of the new cases failed, each for
+the gap it targets. The `\x7f` cases already passed, because `PATH` refuses that character; they
+stay as cover. `test_rule_32.py` didn't come first: I wrote it after the code, then ran it against
+the reverted source, where all 4 of its first cases failed.
+
+A second commit (`2775285`) adds cases the advisor's review asked for. A leading control character
+that `str.strip()` keeps (U+0001 or U+0002) was accepted at `a6c9eea`, because `urlsplit` drops it,
+and no case had pinned it. An issuer with a port had a part test but no test that its message
+holds no value. I ran all 40 new cases in `tests/identity_and_secrets` against the reverted source:
+37 failed there, and the 3 `\x7f` cases passed, as described earlier. All 40 pass on the new
+checker.
 
 - **`make check`** with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_392` on `3561ecc`:
-  `all checks: passed`, 3,699 tests collected, 3,698 passed. The one recorded failure is rule 2's
+  `all checks: passed`, 3,699 tests collected, 3,698 passed. On `2775285`: `all checks: passed`,
+  3,705 tests collected, 3,704 passed. In both runs, the one recorded failure is rule 2's
   listed test, `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`,
   as before.
-- **Collected count:** 3,665 at `a6c9eea`, and 3,699 after. The 34 new tests are 16 in
-  `test_login_tokens.py` (41 to 57), 7 in `test_rule_20.py` (15 to 22), 7 in `test_rule_23.py`
-  (33 to 40), and 4 in the new `test_rule_32.py`. I counted the base files by collecting them at
+- **Collected count:** 3,665 at `a6c9eea`, and 3,705 after. The 40 new tests are 18 in
+  `test_login_tokens.py` (41 to 59), 7 in `test_rule_20.py` (15 to 22), 9 in `test_rule_23.py`
+  (33 to 42), and 6 in the new `test_rule_32.py`. I counted the base files by collecting them at
   `a6c9eea`.
 - **`code-standards risk`:** `high-risk`. It matched `auth` and `secrets` on `login_tokens.py`
   and the tests.
-- **`/code-review`** (medium): four findings. None is in the three gaps or needed a change; see
-  the following self-review and follow-ups.
+- **`/code-review`** (medium): four findings. None needed a change; see the following self-review
+  and follow-ups.
 - **`vendor-review`:** 2 of 2 seats succeeded. Claude and Codex both approve, and no finding was
   kept. agy is off by configuration. The proof gate dropped Claude's one finding (a bare `?` or
   `#`) because it cites line 313, which this change doesn't touch. That finding is follow-up 1.
 - **CI:** the `make check` workflow on PR #36. See the following CI section.
+- **`vendor-review` and `/code-review` ran on `3561ecc`.** The later commits add tests and this
+  report only; `login_tokens.py` is unchanged since.
 
 My first `make check` run failed on tests because the database `sds_test_hq_w_392` didn't exist.
 I created it with `createdb` and reran the check. The failed run was also started while I was
@@ -65,10 +76,15 @@ editing files, so I didn't use its count.
 
 ### CI
 
-The `make check` workflow on `3561ecc`, the code commit, succeeded:
-[run 46814133978](https://github.com/AlobarQuest/sds/actions/runs/46814133978), with
-`all checks: passed` and 3,699 tests collected, 3,698 passed. The report commit that follows
-changes only this file, which the words check leaves out; its own CI run is on the PR.
+- `3561ecc`, the code commit: succeeded,
+  [run 46814133978](https://github.com/AlobarQuest/sds/actions/runs/46814133978), with
+  `all checks: passed` and 3,699 tests collected, 3,698 passed.
+- `2775285`, the last commit with code or tests: succeeded,
+  [run 46816883933](https://github.com/AlobarQuest/sds/actions/runs/46816883933), with
+  `all checks: passed` and 3,705 tests collected, 3,704 passed.
+
+The last commit changes only this report, which the words check leaves out. I confirmed its CI run
+before exiting; HQ can read it on the PR.
 
 ## Files changed
 
@@ -79,11 +95,12 @@ changes only this file, which the words check leaves out; its own CI run is on t
 - `tests/identity_and_secrets/test_rule_20.py`: an issuer with a dot segment, and a bad shared
   host, are named `login_service`. An uppercase issuer host and a control character in either
   address are named by their setting.
-- `tests/identity_and_secrets/test_rule_23.py`: those refusals don't hold the refused value,
+- `tests/identity_and_secrets/test_rule_23.py`: those refusals, and an issuer with a port, don't
+  hold the refused value,
   checked in the message, its arguments, the error's attributes, and its cause.
 - `tests/identity_and_secrets/test_rule_32.py` (new): an address the checker would read as
-  another one, because reading it drops a character or its path resolves to another path,
-  refuses.
+  another one, because reading it drops a character (inside it or leading) or its path resolves to
+  another path, refuses.
 - `docs/superpowers/reports/p2-s4-login-address-checks-report.md`: this report.
 
 `login_settings.py`, `outbound.py`, and `recorded_failures.toml` are unchanged.
@@ -105,6 +122,10 @@ changes only this file, which the words check leaves out; its own CI run is on t
   handoff names the three tests and the keys address had them; see follow-up 3.
 
 ## Concerns
+
+- **A log outside the worktree.** My first `make check` wrote its log to `/tmp/w392-base.log`,
+  outside the worktree, which the handoff disallows. It held test output only, no credential, and
+  I deleted it. Later logs went to `.venv/` in the worktree, which git ignores.
 
 - **The control-character test has two homes.** `kinds.py`'s `HttpsAddress` refuses control
   characters with its own, broader, private pattern (`_ADDRESS_CHARACTERS` and
