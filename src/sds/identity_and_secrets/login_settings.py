@@ -5,15 +5,16 @@ name. Four settings say them: the login service (its issuer), its published keys
 the keys it publishes), the client's Change Manager (the audience its tokens are made for), and the
 login (the one subject the instance accepts).
 
-The kinds refuse a value of the wrong form when the settings are read. Whether the published keys
-are on the login service's host, with a path, is the checker's to say: the builder gives the read
-values to the checker, and turns each of its refusals into one that names the setting. A refusal
-never repeats a value: the checker's own refusals don't, and the builder adds only a setting's name.
+The kinds refuse a value of the wrong form when the settings are read. Whether the issuer's path is
+plain, and whether the published keys are on the login service's host, with a path, is the checker's
+to say: the builder gives the read values to the checker, and turns each refusal that names a part
+into one that names that part's setting. A refusal with no part is raised as it is. A refusal never
+repeats a value: the checker's own refusals don't, and the builder adds only a setting's name.
 """
 
 from typing import Final
 
-from sds.identity_and_secrets.login_tokens import LoginTokenChecker
+from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.kinds import LONGEST_NAME, BoundedName, HttpsAddress
 from sds.instance.settings import Settings, SettingsRefusedError
@@ -38,14 +39,13 @@ LOGIN: Final = BoundedName(
 )
 LOGIN_SETTINGS: Final = (LOGIN_SERVICE, PUBLISHED_KEYS, CHANGE_MANAGER, LOGIN)
 
-# How the checker names the part it refuses, at the start of its refusal, with the setting that
-# gives that part. "the keys address " ends in a space, so it isn't read as "the keys are ...".
-_PARTS: Final = (
-    ("the issuer ", LOGIN_SERVICE),
-    ("the keys address ", PUBLISHED_KEYS),
-    ("the audience ", CHANGE_MANAGER),
-    ("the login ", LOGIN),
-)
+# The setting that gives each part the checker is built from.
+SETTING_OF: Final = {
+    Part.ISSUER: LOGIN_SERVICE,
+    Part.KEYS_ADDRESS: PUBLISHED_KEYS,
+    Part.AUDIENCE: CHANGE_MANAGER,
+    Part.LOGIN: LOGIN,
+}
 
 
 def login_token_checker(settings: Settings, outbound: Outbound) -> LoginTokenChecker:
@@ -59,9 +59,7 @@ def login_token_checker(settings: Settings, outbound: Outbound) -> LoginTokenChe
             login=settings.value_of(LOGIN),
             outbound=outbound,
         )
-    except ValueError as error:
-        said = str(error)
-        named = [setting for part, setting in _PARTS if said.startswith(part)]
-        if not named:
+    except CheckerRefusedError as error:
+        if error.part is None:
             raise
-        raise SettingsRefusedError((f"{named[0].name}: {said}",)) from error
+        raise SettingsRefusedError((f"{SETTING_OF[error.part].name}: {error}",)) from error

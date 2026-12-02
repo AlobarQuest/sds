@@ -11,8 +11,8 @@ server error, from the route template and the exception's type name.
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
 name, an https address, and a name of listed characters. Every declared setting, checked, or a
-refusal that names each bad one. It also gives out whether the
-settings in use differ from the record: passed, failed, or couldn't check.
+refusal that names each bad one. It also gives out whether the settings in use differ from the
+record: passed, failed, or couldn't check.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, or refused or stopped, is sent as one firing alert. The alarm

@@ -230,3 +230,17 @@ def test_rule_23_a_login_setting_the_checker_refuses_is_named_without_its_value(
     said = f"{refusal.value} {refusal.value.problems} {refusal.value.__cause__}"
     assert said.startswith("login_service_published_keys: ")
     assert HIDDEN not in said
+
+
+def test_rule_23_an_issuer_the_checker_refuses_is_named_without_its_value(
+    read_login_settings, outbound
+):
+    # A TOML basic string in the configuration file, where a backslash is written doubled.
+    settings = read_login_settings(login_service=f"https://login.example.test/{HIDDEN}\\\\b/")
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(settings, outbound)
+    cause = refusal.value.__cause__
+    assert cause is not None
+    said = f"{refusal.value} {refusal.value.problems} {cause} {cause.args} {vars(cause)}"
+    assert said.startswith("login_service: ")
+    assert HIDDEN not in said

@@ -8,7 +8,9 @@ import pytest
 from sds.identity_and_secrets.login_tokens import (
     LEEWAY_SECONDS,
     Checked,
+    CheckerRefusedError,
     LoginTokenChecker,
+    Part,
     Refusal,
     TokenAnswer,
 )
@@ -35,6 +37,7 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
         ("issuer", "https://someone@login.example.test/a/"),
         ("issuer", " https://login.example.test/a/"),
         ("issuer", 42),
+        ("issuer", "https://login.example.test/a\\b/"),
         ("keys_address", "http://login.example.test/jwks/"),
         ("keys_address", "https://another.example.test/jwks/"),
         ("keys_address", "https://login.example.test:8443/jwks/"),
@@ -53,14 +56,32 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
     ],
 )
 def test_a_bad_part_is_refused_by_name(outbound, part, value):
-    with pytest.raises(ValueError, match=part.replace("_", " ")):
+    with pytest.raises(CheckerRefusedError, match=part.replace("_", " ")) as refusal:
         LoginTokenChecker(**{**GOOD, part: value}, outbound=outbound)
+    assert refusal.value.part is Part(part.replace("_", " "))
+
+
+def test_a_refusal_is_still_a_value_error():
+    assert issubclass(CheckerRefusedError, ValueError)
 
 
 def test_a_checker_needs_the_outbound_guard():
     not_the_guard: Any = object()
-    with pytest.raises(ValueError, match="outbound guard"):
+    with pytest.raises(CheckerRefusedError, match="outbound guard") as refusal:
         LoginTokenChecker(**GOOD, outbound=not_the_guard)
+    assert refusal.value.part is None
+
+
+# Alobar ID (Authentik) names an issuer `https://<host>/application/o/<slug>/`. The host and slug
+# here are made up.
+MADE_UP_HOST = "id.made-up-host.example.test"
+ALOBAR_ID_FORM = f"https://{MADE_UP_HOST}/application/o/made-up-slug/"
+
+
+@pytest.mark.parametrize("issuer", [ALOBAR_ID_FORM, f"https://{MADE_UP_HOST}"])
+def test_an_issuer_with_no_path_or_a_plain_one_is_accepted(outbound, issuer):
+    keys_address = f"https://{MADE_UP_HOST}/application/o/made-up-slug/jwks/"
+    LoginTokenChecker(**{**GOOD, "issuer": issuer, "keys_address": keys_address}, outbound=outbound)
 
 
 def test_an_answer_is_never_read_as_true_or_false(checker, login_service):

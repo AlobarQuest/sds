@@ -1,15 +1,16 @@
 """Who a client's signed login token names: the one login, refused, or couldn't check (HQ decision
 D-106; rules 7, 11, 23, 30, and 31).
 
-A checker serves one instance. It's built from the login service's issuer, the address of the keys
-that service publishes (on the issuer's host), the Change Manager the tokens are made for (the
-audience), and the one login the instance accepts. A token is accepted only when it passes all four
-checks: it's signed by the service, against a key the service publishes, and names the service as
-its issuer; its audience is this Change Manager, alone; its subject (`sub`) is the one login; and
-it has an expiry (`exp`) that hasn't passed, give or take `LEEWAY_SECONDS` for a clock that's a
-little off. `sub` names the login because the login service's
-playbook gives it as the stable identifier of a user. A token missing `iss`, `aud`, `sub`, or `exp`
-is refused, and so is one whose `nbf` or `iat` is still ahead.
+A checker serves one instance. It's built from the login service's issuer (with no path, or a plain
+one), the address of the keys that service publishes (on the issuer's host), the Change Manager the
+tokens are made for (the audience), and the one login the instance accepts. The
+`CheckerRefusedError` it raises names the part it refuses by type. A token is accepted only when it
+passes all four checks: it's signed by the service, against a key the service publishes, and names
+the service as its issuer; its audience is this Change Manager, alone; its subject (`sub`) is the
+one login; and it has an expiry (`exp`) that hasn't passed, give or take `LEEWAY_SECONDS` for a
+clock that's a little off. `sub` names the login because the login service's playbook gives it as
+the stable identifier of a user. A token missing `iss`, `aud`, `sub`, or `exp` is refused, and so is
+one whose `nbf` or `iat` is still ahead.
 
 Only the algorithms in `ALGORITHMS` are accepted: asymmetric, never `none`, never an HMAC. The key
 decides the algorithm: a token's header must name the algorithm of the published key its key id
@@ -146,28 +147,57 @@ _MISSING: Final = {
 }
 
 
+class Part(Enum):
+    """A part the checker is built from, as its refusals name it."""
+
+    ISSUER = "issuer"
+    KEYS_ADDRESS = "keys address"
+    AUDIENCE = "audience"
+    LOGIN = "login"
+
+
+class CheckerRefusedError(ValueError):
+    """The checker can't be built from what it's given. `part` is the part it refuses, or None
+    when the refusal isn't about one of them. The text is fixed and never holds a value."""
+
+    def __init__(self, message: str, part: Part | None = None) -> None:
+        super().__init__(message)
+        self.part = part
+
+
 class LoginTokenChecker:
     def __init__(
         self, *, issuer: str, keys_address: str, audience: str, login: str, outbound: Outbound
     ) -> None:
-        """Refuses a bad part by name, never repeating its value."""
-        issuer_host = _https_host(issuer, "issuer")
-        keys_host = _https_host(keys_address, "keys address")
+        """Refuses a bad part with a `CheckerRefusedError` that names it, never repeating its
+        value."""
+        issuer_host = _https_host(issuer, Part.ISSUER)
+        keys_host = _https_host(keys_address, Part.KEYS_ADDRESS)
+        issuer_path = urlsplit(issuer).path
         keys_path = urlsplit(keys_address).path
+        # A login service publishes an issuer with no path, or a plain one: never a backslash.
+        if issuer_path and PATH.fullmatch(issuer_path) is None:
+            raise CheckerRefusedError("the issuer has no path, or a plain one", Part.ISSUER)
         if keys_host != issuer_host or HOST.fullmatch(keys_host) is None:
-            raise ValueError("the keys address is on the issuer's host, with no port")
+            raise CheckerRefusedError(
+                "the keys address is on the issuer's host, with no port", Part.KEYS_ADDRESS
+            )
         # The guard refuses a path with a dot segment, escaped or not; so does the checker, at once.
         if (
             PATH.fullmatch(keys_path) is None
             or without_dot_segments(keys_path) != keys_path
             or DOT_SEGMENTS & set(unquote(keys_path).split("/"))
         ):
-            raise ValueError("the keys address has a path, with no dot segment")
-        for part, value in (("audience", audience), ("login", login)):
+            raise CheckerRefusedError(
+                "the keys address has a path, with no dot segment", Part.KEYS_ADDRESS
+            )
+        for part, value in ((Part.AUDIENCE, audience), (Part.LOGIN, login)):
             if not isinstance(value, str) or not value.strip() or value != value.strip():
-                raise ValueError(f"the {part} is text, not blank, with no space around it")
+                raise CheckerRefusedError(
+                    f"the {part.value} is text, not blank, with no space around it", part
+                )
         if not isinstance(outbound, Outbound):
-            raise ValueError("the keys are fetched only through the outbound guard")
+            raise CheckerRefusedError("the keys are fetched only through the outbound guard")
         self._issuer = issuer
         self._keys_host = keys_host
         self._keys_path = keys_path
@@ -260,20 +290,24 @@ class LoginTokenChecker:
         return method == "GET" and host == self._keys_host and path == self._keys_path
 
 
-def _https_host(address: object, part: str) -> str:
+def _https_host(address: object, part: Part) -> str:
     """The host of an `https://` address with no user, query, or fragment."""
     if not isinstance(address, str) or address != address.strip():
-        raise ValueError(f"the {part} is an https:// address")
+        raise CheckerRefusedError(f"the {part.value} is an https:// address", part)
     try:
         parts = urlsplit(address)
         port = parts.port
     except ValueError:
         # Not swallowed: an address that can't be read is refused, by the part's name.
-        raise ValueError(f"the {part} is an https:// address") from None
+        raise CheckerRefusedError(f"the {part.value} is an https:// address", part) from None
     if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
-        raise ValueError(f"the {part} is an https:// address, with a host and no query")
-    if parts.username is not None or (part == "keys address" and port is not None):
-        raise ValueError(f"the {part} is an https:// address, with no user or port")
+        raise CheckerRefusedError(
+            f"the {part.value} is an https:// address, with a host and no query", part
+        )
+    if parts.username is not None or (part is Part.KEYS_ADDRESS and port is not None):
+        raise CheckerRefusedError(
+            f"the {part.value} is an https:// address, with no user or port", part
+        )
     return parts.netloc
 
 
