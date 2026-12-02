@@ -295,11 +295,11 @@ def test_rule_23_a_bad_host_both_addresses_share_is_named_without_its_value(
         ("issuer", f"https://login.example.test/{HIDDEN}\x7f/"),
         ("keys_address", f"https://login.example.test/{HIDDEN}\n/jwks/"),
         ("keys_address", f"https://login.example.test/{HIDDEN}\r/jwks/"),
+        ("issuer", f"\x01https://login.example.test/{HIDDEN}/"),
+        ("issuer", f"https://login.example.test:8443/{HIDDEN}/"),
     ],
 )
-def test_rule_23_an_address_with_a_control_character_is_named_without_its_value(
-    outbound, part, value
-):
+def test_rule_23_an_address_the_checker_refuses_is_named_without_its_value(outbound, part, value):
     parts = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
     with pytest.raises(CheckerRefusedError) as refusal:
         LoginTokenChecker(**parts | {part: value}, outbound=outbound)

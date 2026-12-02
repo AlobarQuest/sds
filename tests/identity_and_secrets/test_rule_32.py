@@ -20,6 +20,8 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
     [
         ("issuer", "https://login.example.test/application/o/made-up\tchange-manager/"),
         ("keys_address", "https://login.example.test/application/o/made-up\r\nchange-manager/"),
+        ("issuer", "\x01https://login.example.test/application/o/made-up-change-manager/"),
+        ("keys_address", "\x02https://login.example.test/application/o/made-up-change-manager/"),
     ],
 )
 def test_rule_32_an_address_read_without_a_character_it_holds_refuses(outbound, part, value):
