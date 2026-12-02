@@ -1,4 +1,5 @@
-"""Rule 23, the alarm's part: a secret never leaves in an alert, or in a pass's answers.
+"""Rule 23, the alarm's part and the settings': a secret never leaves in an alert, a pass's
+answers, or a setting's refusal.
 
 A stop's reason passed the record's screen, and a refused step's reason never went to the record,
 so the sender's own screen is what holds a secret's shape back. The pass names an error's type,
@@ -9,6 +10,7 @@ when the tests run.
 import pytest
 
 from sds.instance.alarm import Answer
+from sds.instance.kinds import BoundedName, HttpsAddress, WrongTypeError
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.record.secret_samples import SECRET_SAMPLES
 
@@ -46,3 +48,37 @@ def test_rule_23_a_record_error_is_named_by_its_type_and_never_its_message(
     assert "RuntimeError" in answer.reason
     assert sample not in repr(answer)
     assert hub.sent == []
+
+
+# The settings' part: no refusal of an address or a name repeats what the file said.
+
+HIDDEN = "hidden-9f3a"
+SERVICE = HttpsAddress(name="service", meaning="Where the service is.")
+WHO = BoundedName(name="who", meaning="Which one.", longest=40)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        (SERVICE, f'"http://{HIDDEN}.example.test/"'),
+        (SERVICE, f'"https://{HIDDEN}@login.example.test/"'),
+        (SERVICE, f'"https://login.example.test/?{HIDDEN}"'),
+        (SERVICE, f'["https://{HIDDEN}.example.test/"]'),
+        (SERVICE, f'"https://login.example.test/{SECRET_SAMPLES[2][1]}/"'),
+        (WHO, f'"{HIDDEN} b"'),
+        (WHO, f'"{HIDDEN}{"a" * 40}"'),
+        (WHO, f'["{HIDDEN}"]'),
+        (WHO, f'"{SECRET_SAMPLES[2][1]}"'),
+    ],
+)
+def test_rule_23_a_refused_address_or_name_is_never_repeated(refused, setting, value):
+    problems = refused(f"{setting.name} = {value}\n", setting)
+    assert HIDDEN not in str(problems)
+    assert SECRET_SAMPLES[2][1] not in str(problems)
+
+
+def test_rule_23_a_wrong_type_is_refused_without_its_value():
+    for setting in (SERVICE, WHO):
+        with pytest.raises(WrongTypeError) as refusal:
+            setting.typed([HIDDEN])
+        assert HIDDEN not in str(refusal.value)

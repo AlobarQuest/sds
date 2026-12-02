@@ -3,7 +3,15 @@
 import pytest
 
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import Choices, SecretName, Switch, WholeNumber, WholeNumberOrNone
+from sds.instance.kinds import (
+    BoundedName,
+    Choices,
+    HttpsAddress,
+    SecretName,
+    Switch,
+    WholeNumber,
+    WholeNumberOrNone,
+)
 from sds.instance.settings import SettingsRefusedError, read_settings
 
 LIMIT = WholeNumber(
@@ -174,3 +182,39 @@ def test_rule_20_a_bad_setting_before_a_line_that_does_not_parse_is_named_too(re
 @pytest.mark.parametrize("table", ["[limit]\n", "[[limit]]\n", "limit.a = 3\n"])
 def test_rule_20_a_table_is_not_a_setting(refused, table):
     assert refused(f"{table}", LIMIT) == ("limit: it isn't a whole number",)
+
+
+SERVICE = HttpsAddress(name="service", meaning="Where the service is.")
+WHO = BoundedName(name="who", meaning="Which one.", longest=40)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "problem"),
+    [
+        (SERVICE, "1", "service: it isn't an https:// address as text"),
+        (
+            SERVICE,
+            '["https://login.example.test/"]',
+            "service: it isn't an https:// address as text",
+        ),
+        (SERVICE, "true", "service: it isn't an https:// address as text"),
+        (WHO, "1", "who: it isn't a name as text"),
+        (WHO, '["a"]', "who: it isn't a name as text"),
+        (WHO, "{ a = 1 }", "who: it isn't a name as text"),
+    ],
+)
+def test_rule_20_a_wrong_type_for_an_address_or_a_name_refuses_and_is_named(
+    refused, setting, value, problem
+):
+    assert refused(f"{setting.name} = {value}\n", setting) == (problem,)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [(SERVICE, '"http://login.example.test/"'), (WHO, '"a b"')],
+)
+def test_rule_20_an_address_or_a_name_outside_its_limit_refuses_and_is_named(
+    refused, setting, value
+):
+    (problem,) = refused(f"{setting.name} = {value}\n", setting)
+    assert problem.startswith(f"{setting.name}: it's outside what the code allows")

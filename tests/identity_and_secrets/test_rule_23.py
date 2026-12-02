@@ -15,6 +15,7 @@ import pickle
 import pytest
 
 from sds.identity_and_secrets.commands import command
+from sds.identity_and_secrets.login_settings import login_token_checker
 from sds.identity_and_secrets.login_tokens import Checked, LoginTokenChecker
 from sds.identity_and_secrets.machine_callers import (
     MachineCallers,
@@ -24,6 +25,7 @@ from sds.identity_and_secrets.machine_callers import (
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.instance.settings import SettingsRefusedError
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN, by_hand
 
 
@@ -206,3 +208,25 @@ def test_rule_23_a_bad_setting_is_named_without_repeating_its_value(outbound):
         )
     assert LOGIN not in str(raised.value)
     assert "login" in str(raised.value)
+
+
+HIDDEN = "hidden-9f3a"
+
+
+@pytest.mark.parametrize(
+    "keys_address",
+    [
+        f"https://{HIDDEN}.example.test/jwks/",
+        f"https://login.example.test/{HIDDEN}/../jwks/",
+        f"https://login.example.test/{HIDDEN}/%2e%2e/jwks/",
+    ],
+)
+def test_rule_23_a_login_setting_the_checker_refuses_is_named_without_its_value(
+    read_login_settings, outbound, keys_address
+):
+    settings = read_login_settings(login_service_published_keys=keys_address)
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(settings, outbound)
+    said = f"{refusal.value} {refusal.value.problems} {refusal.value.__cause__}"
+    assert said.startswith("login_service_published_keys: ")
+    assert HIDDEN not in said

@@ -1,11 +1,21 @@
 """The kinds of setting an area can declare. Each says how a value narrows what the code allows.
 
-No kind holds free text, so nothing here can hold a secret's value.
+No kind holds free text, and none is a secret's home: `SecretName` names a secret, and its value
+comes from the store. Two kinds hold text of a form the code fixes: `HttpsAddress`, one https
+address; and `BoundedName`, one name of a few listed characters, such as a login a login service
+gives. What they're declared for is a host, a path, or an identifier, which the model calls
+settings, not secrets; a login service shows each of them to anyone, in what it publishes or in
+every token it signs. Each refuses a value with one of the secret shapes in
+`sds.checks.secret_shapes`, and no refusal repeats a value. A secret with no listed shape, such as
+random letters and digits, can't be told from a name by its form, and fits a `BoundedName`.
 """
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Final
 
+from sds.checks.secret_shapes import kinds_in
 from sds.instance.setting_names import is_a_name
 
 # How a file says "none" for a number. TOML has no value for it.
@@ -189,10 +199,92 @@ class SecretName(Setting[str]):
         return f"one of {', '.join(sorted(self.allowed))}"
 
 
+# The longest https address a setting can hold. Browsers and servers commonly accept this many.
+LONGEST_ADDRESS: Final = 2048
+# Printable ASCII, no space: no control character, and nothing a reader shows as something else.
+_ADDRESS_CHARACTERS: Final = re.compile(r"[!-~]+")
+# A control character, percent-encoded.
+_ENCODED_CONTROL: Final = re.compile(r"%(?:[01][0-9A-Fa-f]|7[Ff])")
+# A query, a fragment, or a bracketed host: none is in an address a setting holds.
+_LEFT_OUT: Final = frozenset("?#[]")
+_SCHEME: Final = "https://"
+
+
+@dataclass(frozen=True, kw_only=True)
+class HttpsAddress(Setting[str]):
+    """One https address. The code allows any of the form `limit` says, and a setting names one.
+
+    The host's form and what a path must be are for the code that uses the address to say.
+    """
+
+    def _declaration_problem(self) -> None:
+        return None
+
+    def typed(self, value: object) -> str:
+        if type(value) is not str:
+            raise WrongTypeError("it isn't an https:// address as text")
+        return value
+
+    def allows(self, value: str) -> bool:
+        if len(value) > LONGEST_ADDRESS or _ADDRESS_CHARACTERS.fullmatch(value) is None:
+            return False
+        if not value.startswith(_SCHEME) or _LEFT_OUT & set(value):
+            return False
+        if _ENCODED_CONTROL.search(value) or kinds_in(value):
+            return False
+        # With no query or fragment, the host is what runs to the first "/". No "@" in it is no
+        # user, and no ":" is no port.
+        host = value.removeprefix(_SCHEME).partition("/")[0]
+        return bool(host) and not {"@", ":"} & set(host)
+
+    @property
+    def limit(self) -> str:
+        return (
+            f"an https:// address of at most {LONGEST_ADDRESS} characters, with a host, and no"
+            " user, port, query, fragment, bracket, space, control character, non-ASCII"
+            " character, or secret's shape"
+        )
+
+
+# The longest name a setting can hold. A login service the instance uses, Alobar ID (Authentik),
+# gives a client ID of up to 255 characters, and an email of up to 254.
+LONGEST_NAME: Final = 255
+# What Authentik gives as a token's subject or audience: a hex SHA-256, a number, a UUID, a client
+# ID of letters and digits, or an ASCII username or email. A name of other characters doesn't fit.
+NAME_CHARACTERS: Final = "ASCII letters, digits, and . _ - @ +"
+_NAME: Final = re.compile(r"[A-Za-z0-9._@+-]+")
+
+
+@dataclass(frozen=True, kw_only=True)
+class BoundedName(Setting[str]):
+    """One name, of the characters `NAME_CHARACTERS` lists, no longer than the declaration says."""
+
+    longest: int
+
+    def _declaration_problem(self) -> str | None:
+        if type(self.longest) is not int or not 1 <= self.longest <= LONGEST_NAME:
+            return f"it doesn't say its longest, as a whole number from 1 to {LONGEST_NAME}"
+        return None
+
+    def typed(self, value: object) -> str:
+        if type(value) is not str:
+            raise WrongTypeError("it isn't a name as text")
+        return value
+
+    def allows(self, value: str) -> bool:
+        if len(value) > self.longest or _NAME.fullmatch(value) is None:
+            return False
+        return not kinds_in(value)
+
+    @property
+    def limit(self) -> str:
+        return f"from 1 to {self.longest} of {NAME_CHARACTERS}, with no secret's shape"
+
+
 def _is_texts(allowed: object) -> bool:
     if type(allowed) is not frozenset or not allowed:
         return False
     return all(type(text) is str for text in allowed)
 
 
-KINDS = (WholeNumber, WholeNumberOrNone, Choices, Switch, SecretName)
+KINDS = (WholeNumber, WholeNumberOrNone, Choices, Switch, SecretName, HttpsAddress, BoundedName)

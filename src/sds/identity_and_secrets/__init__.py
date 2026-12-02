@@ -21,4 +21,9 @@ accepts; then, for each check, a client's signed login token as a secret's value
 it is (a person at the client, named by that login), a refusal naming which of D-106's checks
 failed, or couldn't check with a reason. The login is the token's `sub` claim, which the login
 service gives as a user's stable identifier.
+
+The login token check's four settings, which the instance reads: the login service, its published
+keys, the client's Change Manager, and the login. From the read settings and the outbound guard, it
+gives out a login token checker, or a refusal that names the setting the checker refuses and never
+its value.
 """
