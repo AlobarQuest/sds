@@ -38,9 +38,14 @@ Worker W-391. Branch `hq/p2-s4-login-refusals`, PR [AlobarQuest/sds#35](https://
   "empty, or `PATH`", pinned by `test_an_issuer_with_no_path_or_a_plain_one_is_accepted`.
 - **What `PATH` narrows beyond the backslash.** Besides `\`, an issuer path can no longer hold
   `"`, `<`, `>`, `^`, `` ` ``, `{`, `|`, `}`, or a `%` not followed by two hex digits. None can be in
-  an issuer a login service publishes as a URL.
+  an issuer a login service publishes as a URL. Given straight to the constructor, not through the
+  settings kind, an issuer path with an interior space, a bracket, a non-ASCII character, or a
+  control character `urlsplit` keeps is also refused now.
+- **The `ValueError` stop condition didn't apply.** The builder is the constructor's only caller in
+  `src` (grep at `788d855`), and `CheckerRefusedError` is still a `ValueError`, so no caller broke.
 - **No dot-segment rule on the issuer.** The keys address's dot-segment test was not added to the
-  issuer: the handoff asked about the backslash only. See follow-ups.
+  issuer: the handoff asked about the backslash only, and the keys path is fetched through the guard,
+  while the issuer is only compared with a token's `iss`. See follow-ups.
 - **Name and placement.** `CheckerRefusedError` follows `SettingsRefusedError`'s naming; `Refusal`
   and `Refused` were already taken in the module. `SETTING_OF` is public because a test asserts it
   covers every `Part` and every login setting.
@@ -54,7 +59,10 @@ Worker W-391. Branch `hq/p2-s4-login-refusals`, PR [AlobarQuest/sds#35](https://
   `tests: passed (3665 tests collected, 3664 passed)`; the one recorded failure is the existing
   `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`.
   My first runs failed on lint (a line I'd joined), types (an `Optional` access), and words (the
-  listed word in two docstrings); all were fixed before the passing run.
+  listed word in two docstrings). One of them also gave `tests: failed (3665 tests collected, 3602
+  passed)`: the failures were `tests/checks/test_make_check.py` tests
+  (`test_the_clean_tree_is_passed`, `test_lint_is_failed`), which run the checks on the working tree
+  and saw my lint error. All were fixed before the passing run.
 - Collected count: **3,651 before, 3,665 after** (+14).
 - `code-standards risk`: `high-risk` (auth and secrets rules match the identity files), as expected.
 - `/code-review` (high): five findings, no code change made. (1) A host both settings share but that
@@ -71,7 +79,9 @@ Worker W-391. Branch `hq/p2-s4-login-refusals`, PR [AlobarQuest/sds#35](https://
   `/tmp/vendor-review-ve3yka18/repro/test_issuer_dot_segment.py` failed with
   `DID NOT RAISE CheckerRefusedError`. This is the reported choice; see follow-ups.
 - CI: [run 46805477914](https://github.com/AlobarQuest/sds/actions/runs/46805477914) on `3848462`, the
-  last code commit: `success`. The commit that adds this report changes no code; its run is on the PR.
+  last code commit: `success`. The commit that first added this report, `43f68f4`:
+  [run 46807559181](https://github.com/AlobarQuest/sds/actions/runs/46807559181), `success`. The
+  report's last correction is on the PR.
 
 ## Files changed
 
@@ -95,6 +105,10 @@ Worker W-391. Branch `hq/p2-s4-login-refusals`, PR [AlobarQuest/sds#35](https://
 
 ## Concerns
 
+- While restarting `make check`, I ran `pkill -f "make check"` twice. That pattern matches every
+  `make check` on this machine, so it could have stopped another worker's run.
+- Throwaway check output went to `/tmp/w391-check*.txt`, outside the worktree; I removed them after
+  reading. The vendor review's directory, `/tmp/vendor-review-ve3yka18`, is the tool's own choice.
 - None blocking. The bad-host blame (review finding 1) predates this change, but the builder now
   relies on the part, so a wrong part is a wrong setting name (rule 20).
 
