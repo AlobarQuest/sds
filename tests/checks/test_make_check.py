@@ -528,8 +528,8 @@ XFAIL = "import pytest\n\n\n@pytest.mark.xfail\n"
 BROKEN_FIXTURE = "import pytest\n\n\n@pytest.fixture\ndef broken():\n    yield\n    1 / 0\n\n\n"
 
 
-def write_rule_test(copy, text):
-    path = copy / RULE_FILE
+def write_rule_test(copy, text, file=RULE_FILE):
+    path = copy / file
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
@@ -570,6 +570,15 @@ def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(copy, f
     assert passed == collected - len(ALREADY) - 1
     at = checked.lines.index(f"recorded failures: {len(ALREADY) + 1} failed")
     assert f"  {RULE_TEST}: fixed by {named}" in checked.lines[at + 1 : at + 2 + len(ALREADY)]
+
+
+def test_a_listed_rule_test_below_its_area_is_judged_as_one_at_its_top(copy):
+    nested = RULE_FILE.replace("/verify/", "/verify/deeper/")
+    write_rule_test(copy, FAILS, nested)
+    write_list(copy, RULE_TEST.replace(RULE_FILE, nested))
+    checked = Checked(copy)
+    checked.assert_answers(0, "passed")
+    assert f"{nested}::test_rule_5_bad" in recorded_tests(checked)
 
 
 def test_an_unlisted_failing_rule_test_is_failed(copy):
