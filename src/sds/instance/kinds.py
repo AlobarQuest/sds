@@ -241,7 +241,8 @@ class HttpsAddress(Setting[str]):
     def limit(self) -> str:
         return (
             f"an https:// address of at most {LONGEST_ADDRESS} characters, with a host, and no"
-            " user, port, query, fragment, space, control character, or secret's shape"
+            " user, port, query, fragment, bracket, space, control character, non-ASCII"
+            " character, or secret's shape"
         )
 
 

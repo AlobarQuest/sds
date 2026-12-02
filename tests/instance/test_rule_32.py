@@ -258,7 +258,8 @@ def test_rule_32_an_address_outside_the_allowed_form_refuses(refused, value):
 def test_rule_32_an_address_says_its_limit():
     assert ADDRESS.limit == (
         f"an https:// address of at most {LONGEST_ADDRESS} characters, with a host, and no user,"
-        " port, query, fragment, space, control character, or secret's shape"
+        " port, query, fragment, bracket, space, control character, non-ASCII character, or"
+        " secret's shape"
     )
 
 
