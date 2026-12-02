@@ -78,8 +78,10 @@ For a pull request, and for each push to `main`, the `make check` job runs the s
 ## Recorded failures
 
 `src/sds/checks/recorded_failures.toml` is the one list of rule tests that can't pass yet. A rule's
-test is named for its rule: `tests/<area>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, with
-the same number twice. Each entry names one test by its full pytest id, with a parametrized case's
+test is named for its rule:
+`tests/<area>/<any sub-directories>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, with the same
+number twice. The area is the first directory under `tests/`, and there may be no sub-directories.
+Each entry names one test by its full pytest id, with a parametrized case's
 `[...]` if it has one, and what fixes it: either a finding's id, or a Phase 2 step and the area's
 name, as `areas.py` gives it.
 
