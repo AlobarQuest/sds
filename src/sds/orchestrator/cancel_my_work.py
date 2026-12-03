@@ -6,11 +6,11 @@ the client may cancel the work (`sds.orchestrator.cancelling`), and then one ent
 `Cancelled`, at the stage and round where the work stands, naming the person the token checker
 names (rule 11). It touches nothing outside the record.
 
-The read and the add are two acts, so the conveyor can move the work to Release, or stop it, between
-them, and another cancel can come in. The earlier entry in the record wins, so the path reads the
-record again after its add, or after the record refuses it as another cancel in the same place, and
-answers from it: a cancel that came after the move or the stop is kept, has no effect, and is
-refused.
+The read and the add are two acts, so between them the conveyor can move the work to Release, stop
+it, or add Decide's line naming a house rule, and another cancel can come in. The earlier entry in
+the record wins, so the path reads the record again after its add, or after the record refuses it
+as another cancel in the same place, and answers from it: a cancel that came after any of them is
+kept, has no effect, and is refused.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -23,6 +23,7 @@ from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, ref
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     ChecksALogin,
+    bytes_over,
     fits_a_text_column,
     has_a_zone,
     holds_the_token,
@@ -91,7 +92,7 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[CancelArrival, Act
         return refused(Refusal.NOT_A_REQUEST, "its name is wrong or blank")
     if not (type(arrived.at) is datetime and has_a_zone(arrived.at)):
         return refused(Refusal.NOT_A_REQUEST, "its time is wrong or blank")
-    if _over(arrived.work, KEY_TEXT_BYTES):
+    if bytes_over(arrived.work, KEY_TEXT_BYTES):
         return refused(Refusal.CANT_BE_KEPT, f"its name is over {KEY_TEXT_BYTES} bytes")
     if not fits_a_text_column(arrived.work):
         return refused(Refusal.CANT_BE_KEPT, "its name holds a character the record can't keep")
@@ -139,9 +140,3 @@ def _after_adding(record: Record, entry: Cancelled) -> IntakeAnswer:
         return STORED
     lost = _may_cancel(place)
     return couldnt_check("the record doesn't read the work as cancelled") if lost is None else lost
-
-
-def _over(text: str, cap: int) -> bool:
-    """A character is at least a byte, so a longer text is over without being encoded. Half a pair
-    counts as its own bytes."""
-    return len(text) > cap or len(text.encode(errors="surrogatepass")) > cap

@@ -22,6 +22,7 @@ from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, ref
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     ChecksALogin,
+    bytes_over,
     fits_a_text_column,
     has_a_zone,
     holds_the_token,
@@ -195,12 +196,6 @@ def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
         ("text", arrived.text, REQUEST_TEXT_BYTES),
         ("member", arrived.member, KEY_TEXT_BYTES),
     ):
-        if type(value) is str and _bytes_over(value, cap):
+        if type(value) is str and bytes_over(value, cap):
             return refused(Refusal.CANT_BE_KEPT, f"its {what} is over {cap} bytes")
     return None
-
-
-def _bytes_over(value: str, cap: int) -> bool:
-    """A character is at least a byte, so a longer text is over without being encoded. Half a pair
-    counts as its own bytes."""
-    return len(value) > cap or len(value.encode(errors="surrogatepass")) > cap

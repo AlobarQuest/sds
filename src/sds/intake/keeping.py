@@ -62,6 +62,12 @@ def fits_a_text_column(value: str) -> bool:
     return "\x00" not in value
 
 
+def bytes_over(value: str, cap: int) -> bool:
+    """A character is at least a byte, so a longer text is over without being encoded. Half a pair
+    counts as its own bytes."""
+    return len(value) > cap or len(value.encode(errors="surrogatepass")) > cap
+
+
 def refusal_of(entry: Entry | MemberEntry, keys: frozenset[str]) -> IntakeAnswer | None:
     """What the record would refuse: a secret's shape, a zone it can't keep, or text it can't.
 

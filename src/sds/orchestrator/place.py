@@ -28,8 +28,8 @@ class Place:
     read. `accepted` is a person at the client's acceptance, for this round.
 
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
-    the client's cancel, when it came before that arrival and before any stop. A cancel added after
-    either lost the race to it, and has no effect.
+    the client's cancel, when it came before that arrival, before any stop, and before Decide's line
+    named a house rule. A cancel added after any of them lost the race to it, and has no effect.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
@@ -92,12 +92,14 @@ def _starts_release(entry: Entry) -> bool:
 
 
 def _cancelled(entries: Sequence[Entry]) -> Cancelled | None:
-    """The first cancel, if nothing that ends the client's say came before it in the record."""
-    for entry in entries:
+    """The first cancel, if nothing that ends the client's say came before it in the record: a stop,
+    the move to Release, or Decide's line naming a house rule (rule 8)."""
+    for number, entry in enumerate(entries):
         if isinstance(entry, Stopped) or _starts_release(entry):
             return None
         if isinstance(entry, Cancelled):
-            return entry
+            house_rule = _approved_by(entries[:number]) is Approval.A_HOUSE_RULE
+            return None if house_rule else entry
     return None
 
 
