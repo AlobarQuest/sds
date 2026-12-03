@@ -75,12 +75,15 @@ read, the history is shallow, or a file can't be read.
 
 The secret files check fails when the tree's own `.gitignore` files don't ignore a pattern on the
 list of files that hold secrets. For each pattern, it asks git about a
-path the pattern names at the root and one folder down, such as `x.env` and `x/x.env`, so a
-pattern anchored to the root alone fails. A path counts only when the pattern that decides it is
-in a `.gitignore` in the tree and isn't a negation such as `!x.env`: `.git/info/exclude` and a
-person's own excludes files don't travel with the repository. A finding names the pattern and
-the paths that aren't ignored. It gives couldn't check when the tree isn't the top of a git
-repository or git fails.
+path the pattern names at the root and in two folders, such as `x.env`, `x/x.env`, and
+`sds-probe/x.env`, so a pattern anchored to the root, or a rule for one folder, fails. A path
+counts only when the pattern that decides it is in a `.gitignore` in the tree and isn't a negation
+such as `!x.env`: `.git/info/exclude` and a person's own excludes files don't travel with the
+repository. It also fails on a negation in any of the tree's `.gitignore` files, listed by
+`git ls-files`, whose last path part and a pattern match by glob, such as `!production.env` or
+`!config/*.env`. A finding names the pattern and the paths that aren't ignored, or the pattern and
+the negation's file and line. It gives couldn't check when the tree isn't the top of a git
+repository, git fails, or a `.gitignore` can't be read.
 
 - `src/sds/checks/secret_files.py` is the one list of patterns, copied from security-standards'
   rule `bws.secret-files-gitignored`. It says from which commit, and why `*-migration/` isn't

@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+import sds.checks.git
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 from sds.checks.secret_files import SECRET_FILES
@@ -43,7 +44,8 @@ def test_a_pattern_ignored_by_a_wider_one_is_passed(tree):
 def test_a_missing_pattern_is_failed_and_named(tree, missing):
     checked = result(tree, "".join(f"{p}\n" for p in SECRET_FILES if p != missing))
     assert checked.answer is Answer.FAILED
-    assert checked.reason == f"{missing} isn't ignored: x{missing[1:]}, x/x{missing[1:]}"
+    name = f"x{missing[1:]}"
+    assert checked.reason == f"{missing} isn't ignored: {name}, x/{name}, sds-probe/{name}"
 
 
 def test_no_gitignore_fails_every_pattern(tree):
@@ -55,7 +57,7 @@ def test_no_gitignore_fails_every_pattern(tree):
 def test_a_pattern_ignored_only_at_the_root_is_failed(tree):
     checked = result(tree, ALL.replace("*.key", "/*.key"))
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.key isn't ignored: x/x.key"
+    assert checked.reason == "*.key isn't ignored: x/x.key, sds-probe/x.key"
 
 
 def test_a_pattern_ignored_only_below_the_root_is_failed(tree):
@@ -63,13 +65,13 @@ def test_a_pattern_ignored_only_below_the_root_is_failed(tree):
     (tree / "x" / ".gitignore").write_text("*.key\n")
     checked = result(tree, ALL.replace("*.key\n", ""))
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.key isn't ignored: x.key"
+    assert checked.reason == "*.key isn't ignored: x.key, sds-probe/x.key"
 
 
 def test_a_negation_that_unignores_the_probe_is_failed(tree):
     checked = result(tree, ALL + "!x.env\n")
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.env isn't ignored: x.env, x/x.env"
+    assert checked.reason.startswith("*.env isn't ignored: x.env, x/x.env, sds-probe/x.env; ")
 
 
 def test_a_pattern_ignored_only_by_the_repositorys_exclude_file_is_failed(tree):
@@ -150,5 +152,114 @@ def test_an_answer_that_cant_be_read_is_couldnt_check(tree, tmp_path, monkeypatc
     checked = result(tree)
     assert checked.answer is Answer.COULDNT_CHECK
     assert checked.reason == (
-        "no pattern of secret files was examined: git check-ignore gave 3 fields for 6 paths"
+        "no pattern of secret files was examined: git check-ignore gave 3 fields for 9 paths"
+    )
+
+
+def test_a_rule_for_the_first_probe_folder_doesnt_pass_the_pattern(tree):
+    checked = result(tree, ALL.replace("*.key", "/*.key") + "x/\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.key isn't ignored: sds-probe/x.key"
+
+
+@pytest.mark.parametrize(
+    ("negation", "pattern"),
+    [
+        ("!production.env", "*.env"),
+        ("!config/*.env", "*.env"),
+        ("!*.key", "*.key"),
+        ("!*.pass*", "*.password"),
+        ("!**/staging.password", "*.password"),
+        ("!production.env  ", "*.env"),
+        ("!production.en\\v", "*.env"),
+    ],
+)
+def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern):
+    checked = result(tree, f"{ALL}{negation}\n")
+    assert checked.answer is Answer.FAILED
+    # A wide negation also un-ignores the probes, which the reason names first.
+    assert checked.reason.endswith(f"{pattern} is un-ignored at .gitignore line 4")
+
+
+def test_a_negation_of_everything_fails_every_pattern(tree):
+    checked = result(tree, f"{ALL}!*\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason.count("is un-ignored at") == len(SECRET_FILES)
+
+
+@pytest.mark.parametrize(
+    "line", ["!.env.example", "!keys/", "!x.env/", "\\!x.env", " !x.env", "#!x.env"]
+)
+def test_a_line_that_negates_no_secret_file_is_passed(tree, line):
+    assert result(tree, f"{ALL}{line}\n").answer is Answer.PASSED
+
+
+def test_a_negation_in_a_nested_gitignore_is_failed_and_named(tree):
+    (tree / "deep" / "er").mkdir(parents=True)
+    (tree / "deep" / "er" / ".gitignore").write_text("# kept\r\n\r\n!secret.key\r\n")
+    checked = result(tree)
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.key is un-ignored at deep/er/.gitignore line 3"
+
+
+def test_a_negation_after_a_byte_order_mark_is_failed(tree):
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").write_text("\ufeff!x.env\n", encoding="utf-8")
+    checked = result(tree)
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.env is un-ignored at sub/.gitignore line 1"
+
+
+def test_a_negation_in_a_gitignore_inside_an_ignored_folder_is_passed(tree):
+    (tree / "build").mkdir()
+    (tree / "build" / ".gitignore").write_text("!x.env\n")
+    assert result(tree, f"{ALL}/build/\n").answer is Answer.PASSED
+
+
+def test_a_negation_in_a_tracked_gitignore_inside_an_ignored_folder_is_failed(tree):
+    (tree / "build").mkdir()
+    (tree / "build" / ".gitignore").write_text("!x.env\n")
+    subprocess.run(["git", "add", "build/.gitignore"], cwd=tree, check=True)
+    checked = result(tree, f"{ALL}/build/\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.env is un-ignored at build/.gitignore line 1"
+
+
+def test_an_unreadable_gitignore_is_couldnt_check_and_named(tree):
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").write_text("*.env\n")
+    (tree / "sub" / ".gitignore").chmod(0)
+    try:
+        checked = result(tree)
+    finally:
+        (tree / "sub" / ".gitignore").chmod(0o644)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == "sub/.gitignore can't be read: Permission denied"
+
+
+def test_a_tracked_gitignore_deleted_from_the_tree_is_couldnt_check(tree):
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").write_text("*.env\n")
+    subprocess.run(["git", "add", "sub/.gitignore"], cwd=tree, check=True)
+    (tree / "sub" / ".gitignore").unlink()
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == "sub/.gitignore can't be read: No such file or directory"
+
+
+@pytest.mark.parametrize("command", ["check-ignore", "ls-files"])
+def test_git_running_past_its_limit_is_couldnt_check(tree, monkeypatch, command):
+    run = subprocess.run
+
+    def limited(arguments, **options):
+        if command in arguments:
+            raise subprocess.TimeoutExpired(arguments, options["timeout"])
+        return run(arguments, **options)
+
+    monkeypatch.setattr(sds.checks.git.subprocess, "run", limited)
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == (
+        f"no pattern of secret files was examined: git {command} ran past "
+        f"{sds.checks.git.SECONDS} seconds"
     )
