@@ -13,6 +13,9 @@ it then sends the slot's key and note unchanged, with the client's project. The 
 and note before it sends them (`bitwarden-sm` 3.0.0, `src/secrets/update.rs`), so a slot whose key
 or note has space around it would change: that's couldn't check, and nothing is sent.
 
+Bitwarden's update has no condition, so a key or note edited between the read and the update is
+put back as it was read.
+
 The update's reply must be the same secret, in the client's project, with the key and note sent
 and the value sent; anything else is couldn't check. Once the update is sent, a failure is
 couldn't check, never refused, because the write may have landed. A write is safe to repeat.
@@ -67,13 +70,13 @@ class BitwardenWriter:
         except Unusable as unusable:
             # Not swallowed: nothing was sent, and couldn't check is the third answer, with its
             # reason, which names what's wrong and never a field's text. Nothing here logs.
-            return WriteAnswer(name, Write.COULDNT_CHECK, reason=str(unusable))
+            return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
         try:
             reply = account.update(secret_id, slot.key, value, slot.note)
             check_landed(reply, *place, slot, value)
         except Unusable as unusable:
             # Not swallowed, as above. The update may have landed, so this is never refused.
-            return WriteAnswer(name, Write.COULDNT_CHECK, reason=str(unusable))
+            return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
         return WriteAnswer(name, Write.WRITTEN)
 
     def __repr__(self) -> str:

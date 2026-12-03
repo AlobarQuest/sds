@@ -51,7 +51,7 @@ class BitwardenStore:
         except Unusable as unusable:
             # Not swallowed: a failed or unusable call is couldn't check, the third answer, with
             # its reason, which names what's wrong and never a field's text. Nothing here logs.
-            return StoreAnswer(name, Read.COULDNT_CHECK, reason=str(unusable))
+            return StoreAnswer(name, Read.COULDNT_CHECK, reason=account.reason(unusable))
         return StoreAnswer(name, Read.THE_VALUE, value=SecretValue(value))
 
     def __repr__(self) -> str:

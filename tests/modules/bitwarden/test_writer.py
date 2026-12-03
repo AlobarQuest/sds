@@ -8,6 +8,8 @@ from bitwarden_sdk import ResponseForSecretResponse
 
 from sds.identity_and_secrets.store import Write, WriteAnswer, write
 from sds.identity_and_secrets.values import SecretValue
+from sds.modules.bitwarden.account import Account
+from sds.modules.bitwarden.replies import Unusable
 from sds.modules.bitwarden.store import BitwardenStore
 from sds.modules.bitwarden.writer import BitwardenWriter
 from tests.modules.bitwarden.conftest import not_found
@@ -167,7 +169,8 @@ def test_a_failed_login_couldnt_check_and_nothing_is_read_or_sent(made, new_valu
         (TimeoutError("made-up failure"), "Bitwarden's write raised TimeoutError"),
         (
             not_found(),
-            "Bitwarden answered the write with not found: the token may not write the secret",
+            "Bitwarden answered the write with not found: "
+            "the secret is gone or the token may not write it",
         ),
     ],
 )
@@ -266,3 +269,18 @@ def test_the_writer_never_shows_its_token(made):
     writer = made.writer()
     assert made.token.reveal() not in repr(writer)
     assert made.token.reveal() not in str(writer)
+
+
+def test_an_accounts_reason_never_holds_the_token(made):
+    account = Account(
+        made.client,
+        made.organization_id,
+        made.project_id,
+        made.ids,
+        made.token,
+        "https://api.made-up.example",
+        "https://identity.made-up.example",
+    )
+    reason = account.reason(Unusable(f"made-up text holding {made.token.reveal()}"))
+    assert made.token.reveal() not in reason
+    assert reason.startswith("made-up text holding")

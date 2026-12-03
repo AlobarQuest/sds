@@ -22,7 +22,7 @@ from typing import Final
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from sds.identity_and_secrets.values import SecretValue
+from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.replies import Unusable, is_not_found, login_worked
@@ -113,9 +113,16 @@ class Account:
                 # The server answers not found for a secret the token may read but not write
                 # (bitwarden/server, `SecretsController.UpdateSecretAsync`).
                 not_found = "Bitwarden answered the write with not found"
-                raise Unusable(f"{not_found}: the token may not write the secret") from None
+                raise Unusable(
+                    f"{not_found}: the secret is gone or the token may not write it"
+                ) from None
             self._drop(session)
             raise Unusable(f"Bitwarden's write raised {type(error).__name__}") from None
+
+    def reason(self, unusable: Unusable) -> str:
+        """`unusable`'s text as an answer's reason. It names what's wrong and never a field's
+        text; the token is scrubbed from it all the same."""
+        return scrub(str(unusable), [self._token])
 
     def _logged_in(self) -> Sdk:
         with self._login_lock:
