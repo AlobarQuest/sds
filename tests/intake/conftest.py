@@ -109,11 +109,13 @@ def request_named():
 
 
 @pytest.fixture
-def asked(login_service, request_named):
-    """A request as it arrives, with a token the checker accepts, and with any field changed."""
+def asked(login_service, request_named, member):
+    """A request about the client's member as it arrives, with a token the checker accepts, and
+    with any field changed."""
     request = Request(
         name=request_named,
         text="Add a page that lists this month's bookings.",
+        member=member.name,
         token=login_service.token(),
         at=NOON,
     )

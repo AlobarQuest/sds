@@ -20,16 +20,18 @@ def flow(request_named):
     return flow
 
 
-def test_the_conveyors_first_step_moves_the_stored_request_to_intake(flow, checker, asked):
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.STORED
+def test_the_conveyors_first_step_moves_the_stored_request_to_intake(
+    portfolio, flow, checker, asked
+):
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.STORED
     assert [type(entry) for entry in flow.record.entries(flow.work)] == [Requested]
     assert flow.step().kind is StepKind.MOVED
     assert flow.visits() == [(Stage.INTAKE, 1)]
     assert [type(entry) for entry in flow.record.entries(flow.work)] == [Requested, Moved]
 
 
-def test_the_stored_request_approves_nothing(flow, checker, asked):
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.STORED
+def test_the_stored_request_approves_nothing(portfolio, flow, checker, asked):
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.STORED
     flow.step()
     assert flow.of(StageLine) == []
     assert not any(
@@ -39,31 +41,33 @@ def test_the_stored_request_approves_nothing(flow, checker, asked):
     )
 
 
-def test_a_request_under_the_name_of_a_work_no_request_started_is_refused(flow, checker, asked):
+def test_a_request_under_the_name_of_a_work_no_request_started_is_refused(
+    portfolio, flow, checker, asked
+):
     flow.step()
     kept = flow.record.entries(flow.work)
-    answer = add_a_request(flow.record, checker, asked())
+    answer = add_a_request(flow.record, checker, portfolio, asked())
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.ANOTHER_WORK
     assert flow.record.entries(flow.work) == kept
 
 
-def test_a_request_sent_again_after_its_work_moved_adds_nothing(flow, checker, asked):
+def test_a_request_sent_again_after_its_work_moved_adds_nothing(portfolio, flow, checker, asked):
     request = asked()
-    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    assert add_a_request(flow.record, checker, portfolio, request).taken is Taken.STORED
     flow.step()
     kept = flow.record.entries(flow.work)
-    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    assert add_a_request(flow.record, checker, portfolio, request).taken is Taken.STORED
     assert flow.record.entries(flow.work) == kept
 
 
 def test_a_refused_or_unchecked_login_starts_no_work(
-    flow, checker, login_service, asked, keys_sender
+    portfolio, flow, checker, login_service, asked, keys_sender
 ):
     expired = asked(token=login_service.token(login_service.claims(exp=1)))
-    assert add_a_request(flow.record, checker, expired).taken is Taken.REFUSED
+    assert add_a_request(flow.record, checker, portfolio, expired).taken is Taken.REFUSED
     keys_sender.reply = Reply(500, b"{}")
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.COULDNT_CHECK
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.COULDNT_CHECK
     assert flow.record.entries(flow.work) == ()
 
 
