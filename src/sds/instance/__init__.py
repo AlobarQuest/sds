@@ -15,9 +15,10 @@ refusal that names each bad one. It also gives out whether the settings in use d
 record: passed, failed, or couldn't check.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
-couldn't send. Work past its limit, or refused or stopped, is sent as one firing alert. The alarm
-never resolves an alert: knowing what's open needs a place to remember it, which isn't settled. The
-Warden's stop doesn't silence an alert, because an alarm reports and doesn't act.
+couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one
+firing alert. The alarm never resolves an alert: knowing what's open needs a place to remember it,
+which isn't settled. The Warden's stop doesn't silence an alert, because an alarm reports and
+doesn't act.
 
 From its web application, which doesn't start a server or listen: whether the process is live and
 which build it runs; whether the record is ready, not ready, or couldn't be checked; and one JSON

@@ -241,6 +241,52 @@ class Cancelled(Entry):
             raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
+class CaseForTheWarden(Enum):
+    """Why a request comes to the Warden at Propose in place of a proposal (HQ decision D-101)."""
+
+    TOO_BIG = "too big"
+    TOO_VAGUE = "too vague"
+    NOT_OFFERED = "not offered"
+
+
+CASE_REFUSED = "a case for the Warden is too big, too vague, or not offered"
+
+
+def case_named(value: object) -> CaseForTheWarden:
+    """The case whose words are `value`, such as a model's flag (rule 30). The refusal doesn't
+    repeat it."""
+    case = next((case for case in CaseForTheWarden if case.value == value), None)
+    if case is None:
+        raise ValueError(CASE_REFUSED)
+    return case
+
+
+@dataclass(frozen=True, kw_only=True)
+class CameToTheWarden(Entry):
+    """A request that's too big, too vague, or not offered comes to the Warden, at Propose.
+
+    Its actor is who called the case: a model, which may only flag it (rule 22), or a module's
+    mechanical check. It holds no text. Its key has no name, so a work has one in each round, and
+    another case or caller in the same place is a conflict.
+    """
+
+    by_whom = frozenset({ActorKind.MODEL, ActorKind.MODULE})
+
+    case: CaseForTheWarden
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.PROPOSE:
+            raise ValueError("a request comes to the Warden at Propose")
+        if type(self.case) is not CaseForTheWarden:
+            raise ValueError(CASE_REFUSED)
+
+    @property
+    def said(self) -> str:
+        """The case and who called it, from nothing a client typed."""
+        return f"the request is {self.case.value}, called by {self.by.kind.value} {self.by.name}"
+
+
 def check_time(at: object) -> None:
     if not isinstance(at, datetime) or at.utcoffset() is None:
         raise ValueError("a time needs a time zone")

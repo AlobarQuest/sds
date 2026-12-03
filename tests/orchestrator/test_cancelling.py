@@ -1,7 +1,8 @@
 """Who may cancel a work, read from where it stands, and what a cancel does to the conveyor (D-109).
 
-The rules' own cases are in the `test_rule_` files. These are the rest: the cases the model
-doesn't settle, what can't be read, and which entry wins when a cancel and the conveyor add at once.
+The rules' own cases are in the `test_rule_` files. These are the rest: work something happened to
+start, with no approval at Decide (D-114), what can't be read, and which entry wins when a cancel
+and the conveyor add at once.
 """
 
 from dataclasses import replace
@@ -61,11 +62,11 @@ def test_work_someone_asked_for_may_be_cancelled_before_anything_approves_it(flo
 
 
 @pytest.mark.parametrize("decided", [None, Outcome.NOTHING_NEEDED, Outcome.FAILED])
-def test_work_something_happened_to_start_with_no_approval_is_a_case_the_model_doesnt_settle(
+def test_work_something_happened_to_start_with_no_approval_is_refused_at_decide_not_cancelled(
     flow, decided
 ):
     place = place_at(flow, door=Door.SOMETHING_HAPPENED, decided=decided, approved_by=None)
-    assert refusal_to_cancel(place) is CantCancel.NOT_SETTLED
+    assert refusal_to_cancel(place) is CantCancel.NOT_APPROVED_AT_DECIDE
 
 
 def test_an_approval_that_cant_be_read_is_couldnt_check(flow):

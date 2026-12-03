@@ -15,6 +15,7 @@ from sds.orchestrator.entries import (
     Accepted,
     AcceptedByCheck,
     Called,
+    CameToTheWarden,
     Cancelled,
     Entry,
     Moved,
@@ -24,6 +25,7 @@ from sds.orchestrator.entries import (
     Requested,
     StageLine,
     Stopped,
+    case_named,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import ProposalVersion
@@ -77,6 +79,14 @@ def _accepted_by_check(common: Common, name: str, fields: Fields) -> Entry:
 
 def _cancelled(common: Common, name: str, fields: Fields) -> Entry:
     return Cancelled(**common)
+
+
+def _came_to_the_warden_body(entry: CameToTheWarden) -> dict[str, object]:
+    return {"case": entry.case.value}
+
+
+def _came_to_the_warden(common: Common, name: str, fields: Fields) -> Entry:
+    return CameToTheWarden(**common, case=case_named(fields.text("case")))
 
 
 def _requested_body(entry: Requested) -> dict[str, object]:
@@ -191,6 +201,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Proposed: Kind(_proposed_body, _proposed),
     Accepted: Kind(_no_body, _accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
+    CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),
     Cancelled: Kind(_no_body, _cancelled),
     Stopped: Kind(_stopped_body, _stopped),
 }

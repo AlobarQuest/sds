@@ -15,6 +15,11 @@ Verify, whatever approved it, and the record names that acceptance as a machine'
 can't go on, it gives out the reason and whether that's an alert. Sending the alert is another
 part's job.
 
+A request that's too big, too vague, or not offered comes to the Warden at Propose. Its entry names
+the case, and names a model or a module as who called it. Such work gets no line at Propose and
+doesn't move: each step answers that it came to the Warden, which is an alert, and it stays under
+Propose's time limit. The Warden's act on it, to close the work or send it on, isn't built.
+
 A cancel is an entry that names the person at the client who made it, at the stage where the work
 stands. The client may cancel work they asked for, or work they or a directive approved, until
 Release starts; never work a house rule approved. Cancelled work goes no further, and it isn't
