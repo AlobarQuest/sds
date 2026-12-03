@@ -7,13 +7,15 @@ counts as ignored only when the pattern that decides it is in a `.gitignore` in 
 doesn't un-ignore it with `!`. A finding names the pattern and the paths that aren't ignored.
 
 The probes can't find every negation, such as `!production.env`, so each of the tree's `.gitignore`
-files is read too. A negation whose last path part and a pattern match, either way round by glob,
-is a finding that names the pattern, the file, and the line.
+files is read too. A negation is a finding when some name matches both its last path part and a
+pattern. The finding names the pattern, the file, and the line, not the line's text.
 """
 
+import glob
 import os
 import re
 from fnmatch import fnmatchcase
+from functools import cache
 from pathlib import Path
 
 from sds.checks.git import confirm_the_repository, git
@@ -26,10 +28,10 @@ PROBE_NAME = "x"
 # The second folder's name doesn't start with the first's, so one rule such as `x*/` can't cover
 # both, and no pattern of secret files names it.
 PROBE_FOLDERS = ("x", "sds-probe")
-# git's rules for a line: a backslash makes the next character literal, and trailing spaces that
-# aren't escaped are dropped.
-ESCAPED = re.compile(r"\\(.)")
+# git drops a line's trailing spaces unless a backslash escapes them.
 TRAILING_SPACES = re.compile(r"(?<!\\) +$")
+# A glob is read as tokens: this one for `*`, and a one-character glob for each other character.
+ANY_RUN = "*"
 # A record of `check-ignore --verbose -z` is the source, its line, the pattern, and the path.
 FIELDS = 4
 
@@ -81,11 +83,61 @@ def _negations(ignore_file: str, text: str) -> list[str]:
             continue
         # A negation ending in / names only folders, and a file in one is still ignored. Its last
         # part is empty, which matches no pattern.
-        name = ESCAPED.sub(r"\1", line[1:].rsplit("/", 1)[-1])
+        name = _tokens(line[1:].rsplit("/", 1)[-1])
         for pattern in SECRET_FILES:
-            if fnmatchcase(name, pattern) or fnmatchcase(pattern, name):
+            if _overlap(name, _tokens(pattern)):
                 found.append(f"{pattern} is un-ignored at {ignore_file} line {number}")
     return found
+
+
+def _tokens(pattern: str) -> tuple[str, ...]:
+    """A glob's tokens, as git reads them: `\\c` is `c`, and a `[` that isn't closed is itself."""
+    tokens: list[str] = []
+    at = 0
+    while at < len(pattern):
+        start = at + 2 if pattern[at + 1 : at + 2] in ("!", "^") else at + 1
+        end = pattern.find("]", start + 1) if pattern[at] == "[" else -1
+        if end != -1:
+            negated = "!" if start == at + 2 else ""
+            tokens.append(f"[{negated}{pattern[start:end]}]")
+            at = end + 1
+            continue
+        if pattern[at] == "\\" and at + 1 < len(pattern):
+            at += 1
+        if pattern[at] == ANY_RUN:
+            if tokens[-1:] != [ANY_RUN]:
+                tokens.append(ANY_RUN)
+        elif pattern[at] == "?":
+            tokens.append("?")
+        else:
+            tokens.append(glob.escape(pattern[at]))
+        at += 1
+    return tuple(tokens)
+
+
+def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
+    """Whether some name matches both globs."""
+
+    @cache
+    def overlap_from(i: int, j: int) -> bool:
+        if i < len(first) and first[i] == ANY_RUN:
+            return overlap_from(i + 1, j) or (j < len(second) and overlap_from(i, j + 1))
+        if j < len(second) and second[j] == ANY_RUN:
+            return overlap_from(i, j + 1) or (i < len(first) and overlap_from(i + 1, j))
+        if i == len(first) or j == len(second):
+            return i == len(first) and j == len(second)
+        return _fits_both(first[i], second[j]) and overlap_from(i + 1, j + 1)
+
+    return overlap_from(0, 0)
+
+
+def _fits_both(first: str, second: str) -> bool:
+    """Whether a character fits two one-character globs.
+
+    Only the characters they name are tried. That's enough when either is a literal, as every
+    character of a pattern of secret files is, other than `*`.
+    """
+    return any(fnmatchcase(c, first) and fnmatchcase(c, second) for c in {*first, *second})
 
 
 def _ignored(root: Path, paths: list[str]) -> set[str]:

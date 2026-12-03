@@ -168,27 +168,46 @@ def test_a_rule_for_the_first_probe_folder_doesnt_pass_the_pattern(tree):
         ("!production.env", "*.env"),
         ("!config/*.env", "*.env"),
         ("!*.key", "*.key"),
-        ("!*.pass*", "*.password"),
+        ("!*.passwor?", "*.password"),
+        ("!production.en?", "*.env"),
+        ("!*.[e]nv", "*.env"),
+        ("![!a]*.key", "*.key"),
         ("!**/staging.password", "*.password"),
         ("!production.env  ", "*.env"),
         ("!production.en\\v", "*.env"),
+        ("!a!b[*].key", "*.key"),
     ],
 )
 def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern):
     checked = result(tree, f"{ALL}{negation}\n")
     assert checked.answer is Answer.FAILED
     # A wide negation also un-ignores the probes, which the reason names first.
-    assert checked.reason.endswith(f"{pattern} is un-ignored at .gitignore line 4")
+    negated = [part for part in checked.reason.split("; ") if "un-ignored" in part]
+    assert negated == [f"{pattern} is un-ignored at .gitignore line 4"]
 
 
-def test_a_negation_of_everything_fails_every_pattern(tree):
-    checked = result(tree, f"{ALL}!*\n")
+@pytest.mark.parametrize("negation", ["!*", "!prod*", "!prod*.*", "!*.[ekp]*"])
+def test_a_negation_that_overlaps_every_pattern_fails_every_pattern(tree, negation):
+    checked = result(tree, f"{ALL}{negation}\n")
     assert checked.answer is Answer.FAILED
-    assert checked.reason.count("is un-ignored at") == len(SECRET_FILES)
+    assert checked.reason.count("is un-ignored at .gitignore line 4") == len(SECRET_FILES)
 
 
 @pytest.mark.parametrize(
-    "line", ["!.env.example", "!keys/", "!x.env/", "\\!x.env", " !x.env", "#!x.env"]
+    "line",
+    [
+        "!.env.example",
+        "!keys/",
+        "!x.env/",
+        "\\!x.env",
+        " !x.env",
+        "#!x.env",
+        "!*.md",
+        "!*.en",
+        "!*.[!e]nv",
+        "!README*.md",
+        "!production.env\\ ",
+    ],
 )
 def test_a_line_that_negates_no_secret_file_is_passed(tree, line):
     assert result(tree, f"{ALL}{line}\n").answer is Answer.PASSED
