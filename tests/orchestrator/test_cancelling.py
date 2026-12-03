@@ -41,7 +41,9 @@ def cancel(flow, by=None):
 
 
 def place_of(flow):
-    return where_it_stands(flow.work, flow.record.entries(flow.work))
+    place = where_it_stands(flow.work, flow.record.entries(flow.work))
+    assert place is not None
+    return place
 
 
 @pytest.mark.parametrize("stage", BEFORE_RELEASE)

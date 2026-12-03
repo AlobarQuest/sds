@@ -17,21 +17,22 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
-from sds.identity_and_secrets.login_tokens import Refusal as LoginRefusal
-from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
+    ChecksALogin,
     fits_a_text_column,
     has_a_zone,
+    holds_the_token,
     is_text,
     key_columns,
     refusal_of,
     refusal_of_adding,
+    who_asked,
 )
 from sds.intake.members import CantReadMembers, members_in
-from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.actors import Actor
 from sds.orchestrator.entries import Requested
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
@@ -59,12 +60,6 @@ class Request:
     member: str
     token: SecretValue = field(repr=False)
     at: datetime
-
-
-class ChecksALogin(Protocol):
-    """What the path needs of `sds.identity_and_secrets.login_tokens.LoginTokenChecker`."""
-
-    def check(self, token: SecretValue, /) -> TokenAnswer: ...
 
 
 class AddARequest(Protocol):
@@ -113,7 +108,7 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[Request, Actor] | 
     token = arrived.token
     if type(token) is not SecretValue:
         return refused(Refusal.NOT_A_REQUEST, "its login token isn't a secret's value")
-    who = _who_asked(checker, token)
+    who = who_asked(checker, token)
     if isinstance(who, IntakeAnswer):
         return who
     over = _over_a_cap(arrived)
@@ -121,7 +116,7 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[Request, Actor] | 
         return over
     if wrong := _not_whole(arrived):
         return refused(Refusal.NOT_A_REQUEST, wrong)
-    if _holds(token, arrived.name, arrived.text, arrived.member):
+    if holds_the_token(token, arrived.name, arrived.text, arrived.member):
         return refused(Refusal.A_SECRET, "it holds its own login token")
     # Screened as it arrived. No client arrives, so the member's own name stands in for its
     # client's; this entry is never stored.
@@ -179,28 +174,6 @@ def _store(record: Record, entry: Requested) -> IntakeAnswer:
     return STORED
 
 
-def _who_asked(checker: ChecksALogin, token: SecretValue) -> Actor | IntakeAnswer:
-    """The person the checker names, or the answer that names no one."""
-    try:
-        answer = checker.check(token)
-    except Exception as error:
-        # Not swallowed: the answer is couldn't check, naming the error's type only, since its
-        # text can hold the token.
-        return couldnt_check(f"the login token couldn't be checked: {type(error).__name__}")
-    if type(answer) is not TokenAnswer:
-        return couldnt_check(f"the login check gave a {type(answer).__name__}, not an answer")
-    actor, refusal = answer.actor, answer.refusal
-    if answer.answer is Checked.WHO_IT_IS and type(actor) is Actor:
-        if actor.kind is ActorKind.PERSON_AT_THE_CLIENT:
-            return actor
-    if answer.answer is Checked.REFUSED and isinstance(refusal, LoginRefusal):
-        return refused(Refusal.LOGIN_REFUSED, refusal.value)
-    if answer.answer is Checked.COULDNT_CHECK and is_text(answer.reason):
-        reason = scrub(answer.reason, [token])
-        return couldnt_check(f"the login token couldn't be checked: {reason}")
-    return couldnt_check("the login check's answer can't be read")
-
-
 def _not_whole(arrived: Request) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
     fields = (
@@ -210,10 +183,6 @@ def _not_whole(arrived: Request) -> str:
         ("its time", type(arrived.at) is datetime and has_a_zone(arrived.at)),
     )
     return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
-
-
-def _holds(token: SecretValue, *texts: str) -> bool:
-    return any(token.reveal() in text for text in texts)
 
 
 def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
