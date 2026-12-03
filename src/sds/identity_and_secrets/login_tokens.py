@@ -4,9 +4,11 @@ D-106; rules 7, 11, 23, 30, and 31).
 A checker serves one instance. It's built from the login service's issuer (on a lowercase DNS name,
 with no path, or a plain one), the address of the keys that service publishes (on the issuer's
 host), the Change Manager the tokens are made for (the audience), and the one login the instance
-accepts. Neither address holds a control character or a port, and neither path a dot segment,
-escaped or not. The `CheckerRefusedError` it raises names the part it refuses by type; the issuer is
-judged first. A token is accepted only when it passes all four checks: it's signed by the service,
+accepts. Each address holds only the characters `address_characters` allows, the test the
+`HttpsAddress` setting kind uses: printable ASCII, with no control character, escaped or not.
+Neither address holds a user, a port, a `?`, or a `#`, and neither path a dot segment, escaped or
+not. The `CheckerRefusedError` it raises names the part it refuses by type; the issuer is judged
+first. A token is accepted only when it passes all four checks: it's signed by the service,
 against a key the service publishes, and names the service as its issuer; its audience is this
 Change Manager, alone; its subject (`sub`) is the one login; and it has an expiry (`exp`) that
 hasn't passed, give or take `LEEWAY_SECONDS` for a clock that's a little off. `sub` names the login
@@ -29,7 +31,6 @@ its claims: a reason is a fixed text, with an error's type at most. Nothing here
 """
 
 import json
-import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final, NoReturn
@@ -51,15 +52,11 @@ from jwt.exceptions import (
     MissingRequiredClaimError,
 )
 
-from sds.identity_and_secrets.outbound import (
-    DOT_SEGMENTS,
-    HOST,
-    PATH,
-    NoAnswer,
-    Outbound,
-    Refused,
-    without_dot_segments,
+from sds.identity_and_secrets.address_characters import (
+    QUERY_OR_FRAGMENT,
+    holds_only_address_characters,
 )
+from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.orchestrator.actors import Actor, ActorKind
 
@@ -73,8 +70,6 @@ SHORTEST_RSA_BITS: Final = 2048
 LEEWAY_SECONDS: Final = 30
 KEYS_TIMEOUT_SECONDS: Final = 10.0
 HEADERS: Final = {"Accept": "application/json", "User-Agent": "sds-login-token-check/1"}
-# A control character: none is in an address the checker is built from.
-CONTROL_CHARACTERS: Final = re.compile(r"[\x00-\x1f\x7f]")
 # A published key's private parts: a key that holds one isn't a published public key.
 PRIVATE_PARTS: Final = frozenset({"d", "p", "q", "dp", "dq", "qi", "oth", "k"})
 
@@ -295,14 +290,21 @@ class LoginTokenChecker:
 
 
 def _https_host(address: object, part: Part) -> str:
-    """The host, as written, of an `https://` address with no control character, user, query, or
-    fragment."""
-    if not isinstance(address, str) or address != address.strip():
+    """The host, as written, of an `https://` address of the characters an address may hold, with
+    no user, port, query, or fragment."""
+    if not isinstance(address, str):
         raise CheckerRefusedError(f"the {part.value} is an https:// address", part)
-    # Reading an address drops a tab, CR, or LF inside it, so one is refused before it's read.
-    if CONTROL_CHARACTERS.search(address):
+    # Reading an address drops a tab, CR, or LF inside it, and a bare "?" or "#", so each is
+    # refused before it's read.
+    if not holds_only_address_characters(address):
         raise CheckerRefusedError(
-            f"the {part.value} is an https:// address, with no control character", part
+            f"the {part.value} is an https:// address of printable ASCII, with no space or"
+            " control character, escaped or not",
+            part,
+        )
+    if QUERY_OR_FRAGMENT & set(address):
+        raise CheckerRefusedError(
+            f"the {part.value} is an https:// address, with no query or fragment", part
         )
     try:
         parts = urlsplit(address)
@@ -310,10 +312,8 @@ def _https_host(address: object, part: Part) -> str:
     except ValueError:
         # Not swallowed: an address that can't be read is refused, by the part's name.
         raise CheckerRefusedError(f"the {part.value} is an https:// address", part) from None
-    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
-        raise CheckerRefusedError(
-            f"the {part.value} is an https:// address, with a host and no query", part
-        )
+    if parts.scheme != "https" or not parts.hostname:
+        raise CheckerRefusedError(f"the {part.value} is an https:// address, with a host", part)
     if parts.username is not None or port is not None:
         raise CheckerRefusedError(
             f"the {part.value} is an https:// address, with no user or port", part
@@ -324,11 +324,7 @@ def _https_host(address: object, part: Part) -> str:
 def _plain_path(path: str) -> bool:
     """Whether `path` holds only a URL path's characters, and no dot segment, escaped or not. The
     guard refuses such a segment; so does the checker, at once, for the paths it's built from."""
-    return (
-        PATH.fullmatch(path) is not None
-        and without_dot_segments(path) == path
-        and not DOT_SEGMENTS & set(unquote(path).split("/"))
-    )
+    return PATH.fullmatch(path) is not None and not DOT_SEGMENTS & set(unquote(path).split("/"))
 
 
 def _keys_from(published: object) -> dict[str, PyJWK]:

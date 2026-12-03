@@ -16,6 +16,10 @@ from dataclasses import dataclass
 from typing import Final
 
 from sds.checks.secret_shapes import kinds_in
+from sds.identity_and_secrets.address_characters import (
+    QUERY_OR_FRAGMENT,
+    holds_only_address_characters,
+)
 from sds.instance.setting_names import is_a_name
 
 # How a file says "none" for a number. TOML has no value for it.
@@ -201,12 +205,8 @@ class SecretName(Setting[str]):
 
 # The longest https address a setting can hold. Browsers and servers commonly accept this many.
 LONGEST_ADDRESS: Final = 2048
-# Printable ASCII, no space: no control character, and nothing a reader shows as something else.
-_ADDRESS_CHARACTERS: Final = re.compile(r"[!-~]+")
-# A control character, percent-encoded.
-_ENCODED_CONTROL: Final = re.compile(r"%(?:[01][0-9A-Fa-f]|7[Ff])")
 # A query, a fragment, or a bracketed host: none is in an address a setting holds.
-_LEFT_OUT: Final = frozenset("?#[]")
+_LEFT_OUT: Final = QUERY_OR_FRAGMENT | frozenset("[]")
 _SCHEME: Final = "https://"
 
 
@@ -226,11 +226,9 @@ class HttpsAddress(Setting[str]):
         return value
 
     def allows(self, value: str) -> bool:
-        if len(value) > LONGEST_ADDRESS or _ADDRESS_CHARACTERS.fullmatch(value) is None:
+        if len(value) > LONGEST_ADDRESS or not holds_only_address_characters(value):
             return False
-        if not value.startswith(_SCHEME) or _LEFT_OUT & set(value):
-            return False
-        if _ENCODED_CONTROL.search(value) or kinds_in(value):
+        if not value.startswith(_SCHEME) or _LEFT_OUT & set(value) or kinds_in(value):
             return False
         # With no query or fragment, the host is what runs to the first "/". No "@" in it is no
         # user, and no ":" is no port.
