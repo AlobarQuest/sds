@@ -1,7 +1,8 @@
 """The work alarm: which work needs an alert now, and one firing alert for each (rules 21 and 25).
 
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
-step the caller gives, if any: a refused or stopped step is an alert. Each condition it finds is
+step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
+work came to the Warden. Each condition it finds is
 sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come from
 the caller, from the work and the condition alone, so a pass run again sends the same alerts, and
 alert-hub counts each as a repeat.
@@ -29,9 +30,14 @@ class Condition(Enum):
     PAST_LIMIT = "past its limit"
     REFUSED = "refused"
     STOPPED = "stopped"
+    CAME_TO_THE_WARDEN = "came to the Warden"
 
 
-STEP_CONDITIONS: Final = {StepKind.REFUSED: Condition.REFUSED, StepKind.STOPPED: Condition.STOPPED}
+STEP_CONDITIONS: Final = {
+    StepKind.REFUSED: Condition.REFUSED,
+    StepKind.STOPPED: Condition.STOPPED,
+    StepKind.CAME_TO_THE_WARDEN: Condition.CAME_TO_THE_WARDEN,
+}
 
 
 class Answer(Enum):
@@ -74,7 +80,7 @@ class WorkAnswer:
 
 
 class StepNotInRecordError(Exception):
-    """The caller's step says the work stopped, and the record doesn't hold it as stopped."""
+    """The caller's step says the work stopped or came to the Warden, and the record doesn't."""
 
 
 class AlertSetup(Protocol):
@@ -152,9 +158,9 @@ class Alarm:
         return tuple(found)
 
     def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
-        """A stop is said from the record's `Stopped`, which the record screened, and a stopped
-        step for work the record doesn't hold as stopped raises. A refusal isn't in the record, so
-        it's said from the step."""
+        """A stop, and work that came to the Warden, are said from the record's entry, which the
+        record screened, and a step the record doesn't hold raises. A refusal isn't in the record,
+        so it's said from the step."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
@@ -164,6 +170,15 @@ class Alarm:
             stage = place.stopped.stage.value
             title = f"Work stopped at {stage}: {work}"
             message = f"{work} stopped at {stage}: {place.stopped.reason}"
+        elif condition is Condition.CAME_TO_THE_WARDEN:
+            came = place.came_to_the_warden
+            if came is None:
+                raise StepNotInRecordError(
+                    "the step says it came to the Warden; the record doesn't"
+                )
+            stage = came.stage.value
+            title = f"Work came to the Warden at {stage}: {work}"
+            message = f"{work} came to the Warden at {stage}: {came.said}"
         else:
             stage = place.stage.value
             title = f"Work refused at {stage}: {work}"

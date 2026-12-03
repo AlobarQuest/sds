@@ -2,7 +2,9 @@
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
 stage, or one call to a station. Running a step again is safe at every point. Work the client
-cancelled, stopped work, and finished work are answered without an act.
+cancelled, stopped work, and finished work are answered without an act. So is work that came to the
+Warden at Propose, once the Warden's stop is clear: it stays at Propose, with no line, until the
+Warden acts.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -53,6 +55,7 @@ class StepKind(Enum):
     RAN = "the stage ran"
     REPLIED = "a station replied"
     WAITING = "the work waits"
+    CAME_TO_THE_WARDEN = "the work came to the Warden"
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
@@ -67,7 +70,7 @@ class Step:
 
     @property
     def alert(self) -> bool:
-        return self.kind in (StepKind.REFUSED, StepKind.STOPPED)
+        return self.kind in (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN)
 
 
 class StageRaisedError(Exception):
@@ -123,6 +126,8 @@ class Orchestrator:
             return Step(StepKind.HELD, stop.reason)
         if place is None:
             return self._move(work, FIRST, 1, now)
+        if place.came_to_the_warden is not None:
+            return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
         if place.line is not None:
             return self._go_on(place, place.line, now)
         if place.unanswered is not None:

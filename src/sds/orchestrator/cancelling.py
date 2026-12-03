@@ -2,8 +2,8 @@
 
 The client may cancel their own work until Release starts: work they asked for, or work they or a
 directive approved at Decide. Work a house rule approved isn't theirs to cancel (rule 8). Work that
-something happened to start, with no approval at Decide, isn't stated by the model: it's refused by
-name as a case the model doesn't settle. A fact that this needs and that can't be read is couldn't
+came in because something happened, with no approval at Decide, isn't theirs to cancel either: they
+refuse it at Decide (HQ decision D-114). A fact that this needs and that can't be read is couldn't
 check, never a refusal and never a pass.
 """
 
@@ -20,9 +20,9 @@ class CantCancel(Enum):
     CANCELLED = "the work is already cancelled"
     RELEASE_STARTED = "the work's Release has started"
     A_HOUSE_RULE = "a house rule approved the work, so it isn't the client's to cancel"
-    NOT_SETTLED = (
-        "the model doesn't say whether work that something happened to start, with no approval "
-        "at Decide, is the client's to cancel"
+    NOT_APPROVED_AT_DECIDE = (
+        "work that came in because something happened, with no approval at Decide, isn't the "
+        "client's to cancel; they refuse it at Decide"
     )
 
 
@@ -52,4 +52,4 @@ def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
         return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
     if place.door is Door.SOMEONE_ASKED:
         return None
-    return CantCancel.NOT_SETTLED
+    return CantCancel.NOT_APPROVED_AT_DECIDE
