@@ -59,17 +59,27 @@ The first `vendor-review` finding was reproduced in the same way: `!prod*.e*`, `
 |---|---|
 | `tests/checks/test_secret_files_check.py` | 58 passed |
 | `make check`, before merging `0de9438` | `all checks: passed` |
-| `make check`, after merging `main` at `0de9438` | MAKE_CHECK_RESULT |
+| `make check`, after merging `main` at `0de9438` | `all checks: passed`. A first run failed one proof, because I wrote this report into the tree while the run copied it. I committed the report, and the rerun passed |
 | `code-standards risk` | `high-risk` (`secrets:` both changed files), so `vendor-review` ran |
 | `vendor-review` 1 (Claude and Codex; agy off by configuration) | Exit 0. One merged finding, high, reproduced, fixed |
 | `/code-review` (medium) | Two important and three nits. All fixed |
 | `vendor-review` 2, on the final diff (Claude and Codex; agy off by configuration) | Exit 0. Two findings, both reproduced, both over-reports (concerns 1 and 2) |
-| CI, PR #41 | CI_RESULT |
+| CI, PR #41 | [Run 47149217633](https://github.com/AlobarQuest/sds/actions/runs/47149217633) on `8b1dec1`: passed. 3,874 collected; the tests check took 13m45s (from `types` passing at 16:20:14 to `tests` passing at 16:33:59 UTC); the job took 14m27s |
 
 `make check` after the merge:
 
 ```
-MAKE_CHECK_OUTPUT
+lint: passed (260 Python files)
+format: passed (260 Python files)
+types: passed (260 Python files)
+tests: passed (3874 tests collected, 3873 passed: … tests/checks/test_make_check.py 72, … tests/checks/test_secret_files_check.py 58, …)
+recorded failures: 1 failed
+  tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert: fixed by step 4, at The orchestrator
+areas: passed (261 files of code)
+words: passed (269 files)
+secrets: passed (317 files, and 522 versions of files and 46 commits)
+secret files: passed (3 patterns of secret files)
+all checks: passed
 ```
 
 ### What the new tests prove
@@ -117,7 +127,7 @@ Two mutations survived, and I removed the code each showed was dead. A separate 
 
 - **Scope:** the handoff asked for a negation whose last path part "matches one of the secret-file patterns by glob". Read literally (one glob tested as a name against the other), `!prod*` passes, which Codex rated high and I reproduced. I read "matches by glob" as "some name matches both", which every example in the handoff still satisfies: `!production.env`, `!config/*.env`, and `!*.key` fail; `!.env.example` and `!keys/` pass. I didn't ask HQ first, because the stricter reading only adds failures, and the handoff's stop points don't cover it.
 - **Fail closed:** every limit left open answers failed when git still ignores the file. None answers passed for a file that can be committed.
-- **Size:** `secret_files_check.py` is 173 lines. The tokenizer and the overlap table are about 50 of them. They could move to their own module, but no other code uses them, and the files I own don't include a new one.
+- **Size:** `secret_files_check.py` is 170 lines. The tokenizer and the overlap table are about 50 of them. They could move to their own module, but no other code uses them, and the files I own don't include a new one.
 - **No secrets:** a finding never holds a line's text. No token-shaped value is in a test.
 
 ## Concerns
@@ -126,7 +136,7 @@ Two mutations survived, and I removed the code each showed was dead. A separate 
 2. **A `.gitignore` that's a symlink is read through its link.** git doesn't read a symlinked `.gitignore`, so a negation in the linked file fails the check though git ignores it. This was my finding in the second review, and I reproduced it. It fails closed.
 3. **Case folding fails closed on a case-sensitive repository.** `!PRODUCTION.ENV` fails everywhere, though on Linux git doesn't match `PRODUCTION.ENV` with `*.env`. Folding always gives the same answer on every machine; reading `core.ignoreCase` would make the answer depend on the clone.
 4. **Overlap candidates are the characters the two tokens name.** That's exact while every pattern of secret files is `*` plus literal characters, as the list is now. A pattern with two bracket classes facing each other could need more candidates. The docstring of `_fits_both` says so.
-5. **The tests check in CI:** CI_TIME_CONCERN
+5. **The tests check in CI:** it took 13m45s in CI, 75 seconds under the 15-minute line, with 3,874 tests collected (#39's run had 3,723 and took 13m56s). This change adds 41 tests to `test_secret_files_check.py`, which take about 5 seconds, and no new proof in `test_make_check.py`. The margin is still thin.
 6. **Left out on purpose:** #39's follow-up 4, the other names in sds's `.gitignore` (`.env`, `.env.*`, `.envrc`, `.pypirc`). Also follow-up 5, a relative `core.excludesFile` named `.gitignore`.
 7. **`vendor-review` ran Claude and Codex both times; agy is off by configuration.** No seat failed.
 8. **The `/code-review` fork started its own `make check`.** It doesn't say with which database, and it timed out and moved to the background. Mine ran with `sds_test_hq_w_397` and passed. I stopped only my own two earlier `make check` runs (by task id), which the next commits had made out of date.
