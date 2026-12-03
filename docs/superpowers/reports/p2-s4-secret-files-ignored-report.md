@@ -7,7 +7,8 @@ Worker: W-395. Handoff: `p2-s4-secret-files-ignored`. PR: [AlobarQuest/sds pull 
 - **The check passes on the sds tree:** `secret files: passed (3 patterns of secret files)`.
 - **Local `make check`:** `all checks: passed`, 3,723 tests collected (3,705 at `8ab4944`; the 18 new tests are 17 in `tests/checks/test_secret_files_check.py` and 1 proof in `tests/checks/test_make_check.py`).
 - **CI:** [run 47131928643](https://github.com/AlobarQuest/sds/actions/runs/47131928643) on `88370e6` passed: `all checks: passed`, 3,723 tests collected. The job took 14m36s (12m54s at `8ab4944`). **The tests check itself took 13m56s** (from the `types` line at 14:54:05 UTC to the `tests` line at 15:08:01 UTC), under the 15-minute line by 64 seconds. See concern 6.
-- **Two reproduced limits of the probe design** are under "Concerns". The handoff specifies that design, so I didn't widen it.
+- **`vendor-review` didn't approve.** Codex rated one finding high, and I reproduced it: a `.gitignore` with a specific negation such as `!production.env` passes. A second limit, a rule for the probe folder `x`, also reproduces. Both come from the probe design the handoff specifies, so I left them open for HQ (concerns 1 to 3).
+- **The later commits add only this report.**
 
 ## What I built
 
@@ -35,7 +36,7 @@ Copied from security-standards' rule `bws.secret-files-gitignored`, `check.globs
 5. A pattern with any probe not ignored is a finding: `*.key isn't ignored: x.key, x/x.key`. It names the pattern and probe paths, never a file's contents.
 6. Couldn't check, with "no pattern of secret files was examined: <reason>", when the folder isn't a repository's top, git fails, git runs past its limit, or git's output doesn't hold four fields for each probe.
 
-**How `.git/info/exclude` and global excludes are kept out (handoff item 4):** I didn't use `-c core.excludesFile=`. It doesn't turn off `.git/info/exclude`, and putting `-c` first would make the shared runner's messages say "git -c exited". Instead the check reads git's `--verbose` source for each probe. git reports the pattern that decides the path, and in-tree `.gitignore` files outrank `.git/info/exclude`, which outranks `core.excludesFile`. So when the tree's own files don't decide a probe, the source is `.git/info/exclude` (rejected by its name) or the excludes file by its full path (rejected as absolute), including a global file named `.gitignore` and git's default `$XDG_CONFIG_HOME/git/ignore`. Tests cover all four.
+**How `.git/info/exclude` and global excludes are kept out (handoff item 4):** I didn't use `-c core.excludesFile=`. It doesn't turn off `.git/info/exclude`, and putting `-c` first would make the shared runner's messages say "git -c exited". Instead the check reads git's `--verbose` source for each probe. git reports the pattern that decides the path, and in-tree `.gitignore` files outrank `.git/info/exclude`, which outranks `core.excludesFile`. So when the tree's own files don't decide a probe, the source is `.git/info/exclude` (rejected by its name) or the excludes file by its full path (rejected as absolute), including a global file named `.gitignore` and git's default `$XDG_CONFIG_HOME/git/ignore`. Tests cover all three: `.git/info/exclude`, a global excludes file named `.gitignore` in `HOME`, and the XDG default.
 
 ### The moved helpers
 
@@ -100,8 +101,8 @@ The first two runs left the in-tree test and the field-count test unguarded; I a
 
 - **The manifest rules** (`.bws-secrets.toml` and its drift): the model says no repository holds a manifest for a client.
 - **Referencing secrets by UUID:** the model has code ask by name, with settings mapping names to IDs.
-- **The allowlist of acknowledged findings:** not copied; nothing here may pass by being excused.
-- **The bootstrap-token-inline rule** (Infra Brain 593): left out of this check per the handoff.
+- **The allowlist of acknowledged findings:** not copied, per the handoff. The handoff gives no reason; my reading is that nothing here may pass by being excused.
+- **The bootstrap-token-inline rule** (Infra Brain 593): left out per the handoff, which gives no reason.
 - **`*-migration/`:** see "The patterns and their source".
 
 ## Self-review
@@ -112,8 +113,8 @@ The first two runs left the in-tree test and the field-count test unguarded; I a
 
 ## Concerns
 
-1. **Reproduced: a specific negation passes.** Codex's high finding, which `vendor-review` merged with mine. A `.gitignore` of `*.env`, `*.password`, `*.key`, and `!production.env` passes, though `production.env` can be committed. The probes test only `x.env` and `x/x.env`. Reproduction: `/tmp/vendor-review-op1rbprv/repro/test_repro.py::test_specific_negation_is_not_caught` (`uv run pytest … -q`: failed, because the check answers passed).
-2. **Reproduced: a rule for the probe folder passes the nested probe.** `/*.key` plus `x/` (or `*.key` only in `x/.gitignore`) passes, though `other/a.key` isn't ignored. Reproduction: `test_folder_rule_with_root_anchor_is_not_caught` in the same file (failed: the check answers passed).
+1. **Reproduced: a specific negation passes.** Codex's high finding, which `vendor-review` merged with mine. A `.gitignore` of `*.env`, `*.password`, `*.key`, and `!production.env` passes, though `production.env` can be committed. The probes test only `x.env` and `x/x.env`. Reproduction: that `.gitignore` in a new git repository; the check answers passed. (I ran it as a pytest test outside the repo; it failed on `answer is not Answer.PASSED`.)
+2. **Reproduced: a rule for the probe folder passes the nested probe.** `/*.key` plus `x/` (or `*.key` only in `x/.gitignore`) passes, though `other/a.key` isn't ignored. Reproduction: a `.gitignore` of `*.env`, `*.password`, `/*.key`, and `x/` in a new git repository; the check answers passed.
 3. Both come from the probe design the handoff specifies (the scanner's own probe, plus one folder down), so I didn't change it. A possible follow-up: also fail on any `!` line in a tracked `.gitignore` whose name matches a secret-file pattern, and probe a second, unlikely folder name. It's HQ's choice.
 4. **A relative `core.excludesFile` named `.gitignore`** would be read as one of the tree's own files. git reports such a file by the path as configured. This needs a person's config to point at a relative `.gitignore`; I judged it not worth more code.
 5. **`vendor-review` ran Claude and Codex; agy is off by configuration.** Both seats finished; none failed.
