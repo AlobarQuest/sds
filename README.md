@@ -80,9 +80,9 @@ path the pattern names at the root and in two folders, such as `x.env`, `x/x.env
 counts only when the pattern that decides it is in a `.gitignore` in the tree and isn't a negation
 such as `!x.env`: `.git/info/exclude` and a person's own excludes files don't travel with the
 repository. It also fails on a negation in any of the tree's `.gitignore` files, listed by
-`git ls-files`, whose last path part and a pattern match by glob, such as `!production.env` or
-`!config/*.env`. A finding names the pattern and the paths that aren't ignored, or the pattern and
-the negation's file and line. It gives couldn't check when the tree isn't the top of a git
+`git ls-files`, when some name, in any case, matches both its last path part and a pattern, such
+as `!production.env`, `!config/*.env`, or `!prod*`. A finding names the pattern and the paths
+that aren't ignored, or the pattern and the negation's file and line. It gives couldn't check when the tree isn't the top of a git
 repository, git fails, or a `.gitignore` can't be read.
 
 - `src/sds/checks/secret_files.py` is the one list of patterns, copied from security-standards'

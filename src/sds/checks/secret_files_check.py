@@ -15,7 +15,6 @@ import glob
 import os
 import re
 from fnmatch import fnmatchcase
-from functools import cache
 from pathlib import Path
 
 from sds.checks.git import confirm_the_repository, git
@@ -82,53 +81,62 @@ def _negations(ignore_file: str, text: str) -> list[str]:
         if not line.startswith("!"):
             continue
         # A negation ending in / names only folders, and a file in one is still ignored. Its last
-        # part is empty, which matches no pattern.
-        name = _tokens(line[1:].rsplit("/", 1)[-1])
+        # part is empty, which matches no pattern. Case is folded, as git folds it where
+        # `core.ignoreCase` is set, so the answer is the same on every machine.
+        name = _tokens(line[1:].rsplit("/", 1)[-1].lower())
         for pattern in SECRET_FILES:
-            if _overlap(name, _tokens(pattern)):
+            if _overlap(name, _tokens(pattern.lower())):
                 found.append(f"{pattern} is un-ignored at {ignore_file} line {number}")
     return found
 
 
 def _tokens(pattern: str) -> tuple[str, ...]:
-    """A glob's tokens, as git reads them: `\\c` is `c`, and a `[` that isn't closed is itself."""
+    """A glob's tokens, as git reads them: `\\c` is `c`, and a `[` that isn't closed is itself.
+
+    A bracket that holds a class such as `[:lower:]` is read as any one character.
+    """
     tokens: list[str] = []
     at = 0
     while at < len(pattern):
+        if pattern[at] == "\\" and at + 1 < len(pattern):
+            tokens.append(glob.escape(pattern[at + 1]))
+            at += 2
+            continue
         start = at + 2 if pattern[at + 1 : at + 2] in ("!", "^") else at + 1
         end = pattern.find("]", start + 1) if pattern[at] == "[" else -1
+        while end != -1 and pattern[end - 1] == ":" and "[:" in pattern[start:end]:
+            end = pattern.find("]", end + 1)
         if end != -1:
+            members = pattern[start:end]
             negated = "!" if start == at + 2 else ""
-            tokens.append(f"[{negated}{pattern[start:end]}]")
+            tokens.append("?" if "[:" in members else f"[{negated}{members}]")
             at = end + 1
-            continue
-        if pattern[at] == "\\" and at + 1 < len(pattern):
-            at += 1
-        if pattern[at] == ANY_RUN:
+        elif pattern[at] == ANY_RUN:
             if tokens[-1:] != [ANY_RUN]:
                 tokens.append(ANY_RUN)
-        elif pattern[at] == "?":
-            tokens.append("?")
+            at += 1
         else:
-            tokens.append(glob.escape(pattern[at]))
-        at += 1
+            tokens.append("?" if pattern[at] == "?" else glob.escape(pattern[at]))
+            at += 1
     return tuple(tokens)
 
 
 def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
     """Whether some name matches both globs."""
-
-    @cache
-    def overlap_from(i: int, j: int) -> bool:
-        if i < len(first) and first[i] == ANY_RUN:
-            return overlap_from(i + 1, j) or (j < len(second) and overlap_from(i, j + 1))
-        if j < len(second) and second[j] == ANY_RUN:
-            return overlap_from(i, j + 1) or (i < len(first) and overlap_from(i + 1, j))
-        if i == len(first) or j == len(second):
-            return i == len(first) and j == len(second)
-        return _fits_both(first[i], second[j]) and overlap_from(i + 1, j + 1)
-
-    return overlap_from(0, 0)
+    # can[i][j]: some name matches both first[i:] and second[j:]. Filled from the ends, so a long
+    # line needs no deep recursion.
+    can = [[False] * (len(second) + 1) for _ in range(len(first) + 1)]
+    for i in reversed(range(len(first) + 1)):
+        for j in reversed(range(len(second) + 1)):
+            if i < len(first) and first[i] == ANY_RUN:
+                can[i][j] = can[i + 1][j] or (j < len(second) and can[i][j + 1])
+            elif j < len(second) and second[j] == ANY_RUN:
+                can[i][j] = can[i][j + 1] or (i < len(first) and can[i + 1][j])
+            elif i == len(first) or j == len(second):
+                can[i][j] = i == len(first) and j == len(second)
+            else:
+                can[i][j] = _fits_both(first[i], second[j]) and can[i + 1][j + 1]
+    return can[0][0]
 
 
 def _fits_both(first: str, second: str) -> bool:

@@ -1,5 +1,6 @@
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -176,6 +177,9 @@ def test_a_rule_for_the_first_probe_folder_doesnt_pass_the_pattern(tree):
         ("!production.env  ", "*.env"),
         ("!production.en\\v", "*.env"),
         ("!a!b[*].key", "*.key"),
+        ("!Production.ENV", "*.env"),
+        ("!production.[[:lower:]]nv", "*.env"),
+        ("!production.[![:digit:]]nv", "*.env"),
     ],
 )
 def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern):
@@ -207,6 +211,8 @@ def test_a_negation_that_overlaps_every_pattern_fails_every_pattern(tree, negati
         "!*.[!e]nv",
         "!README*.md",
         "!production.env\\ ",
+        "!production\\*.md",
+        "!production.en\\?",
     ],
 )
 def test_a_line_that_negates_no_secret_file_is_passed(tree, line):
@@ -244,16 +250,26 @@ def test_a_negation_in_a_tracked_gitignore_inside_an_ignored_folder_is_failed(tr
     assert checked.reason == "*.env is un-ignored at build/.gitignore line 1"
 
 
-def test_an_unreadable_gitignore_is_couldnt_check_and_named(tree):
+def test_an_unreadable_gitignore_is_couldnt_check_and_named(tree, monkeypatch):
     (tree / "sub").mkdir()
     (tree / "sub" / ".gitignore").write_text("*.env\n")
-    (tree / "sub" / ".gitignore").chmod(0)
-    try:
-        checked = result(tree)
-    finally:
-        (tree / "sub" / ".gitignore").chmod(0o644)
+    read_bytes = Path.read_bytes
+
+    def refused(path):
+        if path.parent.name == "sub":
+            raise PermissionError(13, "Permission denied")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refused)
+    checked = result(tree)
     assert checked.answer is Answer.COULDNT_CHECK
     assert checked.reason == "sub/.gitignore can't be read: Permission denied"
+
+
+def test_a_long_negation_is_read(tree):
+    checked = result(tree, f"{ALL}!{'a' * 5000}.env\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.env is un-ignored at .gitignore line 4"
 
 
 def test_a_tracked_gitignore_deleted_from_the_tree_is_couldnt_check(tree):
