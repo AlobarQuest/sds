@@ -3,7 +3,8 @@ Outcome: done
 # Report: the login token check reads the scheme as written, and names an empty port
 
 Worker W-396. Branch `hq/p2-s4-issuer-scheme-and-port`, PR AlobarQuest/sds#40 (not merged). Base `origin/main` at `b1222f2`.
-Before the final push I merged `origin/main` at `0f97632` (sds #38, Intake), which touches none of these files.
+Before the final push I merged `origin/main` twice: at `0f97632` (sds #38, Intake), then at `c7a0258` (sds #39, the
+checks). Neither touches these files.
 
 ## What I built
 
@@ -34,7 +35,8 @@ Before the final push I merged `origin/main` at `0f97632` (sds #38, Intake), whi
   `all checks: passed`. lint, format, types, areas, words, and secrets passed. `tests: passed (3792 tests collected, 3791
   passed)`. The recorded failure is rule 2's listed test, as before.
 - Collected count: 3,769 at `b1222f2`, 3,792 with this change (+23), and 3,815 after merging `0f97632`. On the merge
-  commit `b1f291d`, `make check` again gave `all checks: passed`, with 3,815 collected and 3,814 passed.
+  commit `b1f291d`, `make check` again gave `all checks: passed`, with 3,815 collected and 3,814 passed. On the merge with
+  `c7a0258` (`be65923`), it gave `all checks: passed`, with 3,833 collected and 3,832 passed.
 - `code-standards risk`: `high-risk` (auth and secrets paths in `identity_and_secrets`).
 - `/code-review` (medium): two nits, both left as is. (1) The empty-port test is a separate string test beside `parts.port`.
   I ran `host:`, `u@host:`, and `[::1]:` through `_https_host`, and each is refused by the port message. (2) The scheme refusal's wording differs
@@ -43,7 +45,8 @@ Before the final push I merged `origin/main` at `0f97632` (sds #38, Intake), whi
   dropped, so there was nothing to reproduce.
 - CI: [run 47136842777](https://github.com/AlobarQuest/sds/actions/runs/47136842777) succeeded on `5b29cc6`, the change.
   [Run 47140724011](https://github.com/AlobarQuest/sds/actions/runs/47140724011) succeeded on
-  `b1f291d`, the merge with `0f97632` and the last code commit. The commit that adds this report changes no code; its CI run is on the PR.
+  `b1f291d`, the merge with `0f97632`. The merge with `c7a0258` (`be65923`) and this report's commit change no code of
+  this branch; their CI run is on the PR. The commit that adds this report changes no code; its CI run is on the PR.
 
 ## Reported choices
 
