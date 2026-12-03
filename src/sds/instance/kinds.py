@@ -17,8 +17,10 @@ from typing import Final
 
 from sds.checks.secret_shapes import kinds_in
 from sds.identity_and_secrets.address_characters import (
+    HTTPS_SCHEME,
     QUERY_OR_FRAGMENT,
     holds_only_address_characters,
+    starts_with_https_scheme,
 )
 from sds.instance.setting_names import is_a_name
 
@@ -207,7 +209,6 @@ class SecretName(Setting[str]):
 LONGEST_ADDRESS: Final = 2048
 # A query, a fragment, or a bracketed host: none is in an address a setting holds.
 _LEFT_OUT: Final = QUERY_OR_FRAGMENT | frozenset("[]")
-_SCHEME: Final = "https://"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -228,11 +229,11 @@ class HttpsAddress(Setting[str]):
     def allows(self, value: str) -> bool:
         if len(value) > LONGEST_ADDRESS or not holds_only_address_characters(value):
             return False
-        if not value.startswith(_SCHEME) or _LEFT_OUT & set(value) or kinds_in(value):
+        if not starts_with_https_scheme(value) or _LEFT_OUT & set(value) or kinds_in(value):
             return False
         # With no query or fragment, the host is what runs to the first "/". No "@" in it is no
         # user, and no ":" is no port.
-        host = value.removeprefix(_SCHEME).partition("/")[0]
+        host = value.removeprefix(HTTPS_SCHEME).partition("/")[0]
         return bool(host) and not {"@", ":"} & set(host)
 
     @property

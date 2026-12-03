@@ -303,6 +303,10 @@ def test_rule_23_a_bad_host_both_addresses_share_is_named_without_its_value(
         ("keys_address", f"https://login.example.test/{HIDDEN}/jwks/?"),
         ("keys_address", f"https://login.example.test/{HIDDEN}/jwks/#"),
         ("keys_address", f"https://login.example.test/{HIDDEN}%7F/jwks/"),
+        ("issuer", f"HTTPS://login.example.test/{HIDDEN}/"),
+        ("keys_address", f"Https://login.example.test/{HIDDEN}/jwks/"),
+        ("issuer", f"https://login.example.test:/{HIDDEN}/"),
+        ("keys_address", f"https://login.example.test:/{HIDDEN}/jwks/"),
     ],
 )
 def test_rule_23_an_address_the_checker_refuses_is_named_without_its_value(outbound, part, value):

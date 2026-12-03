@@ -6,11 +6,12 @@ with no path, or a plain one), the address of the keys that service publishes (o
 host), the Change Manager the tokens are made for (the audience), and the one login the instance
 accepts. Each address holds only the characters `address_characters` allows, the test the
 `HttpsAddress` setting kind uses: printable ASCII, with no control character, escaped or not.
-Neither address holds a user, a port, a `?`, or a `#`, and neither path a dot segment, escaped or
-not. The `CheckerRefusedError` it raises names the part it refuses by type; the issuer is judged
-first. A token is accepted only when it passes all four checks: it's signed by the service,
-against a key the service publishes, and names the service as its issuer; its audience is this
-Change Manager, alone; its subject (`sub`) is the one login; and it has an expiry (`exp`) that
+Each starts with `https://`, written in lowercase as the setting kind requires. Neither address
+holds a user, a port (an empty one included), a `?`, or a `#`, and neither path a dot segment,
+escaped or not. The `CheckerRefusedError` it raises names the part it refuses by type; the issuer
+is judged first. A token is accepted only when it passes all four checks: it's signed by the
+service, against a key the service publishes, and names the service as its issuer; its audience is
+this Change Manager, alone; its subject (`sub`) is the one login; and it has an expiry (`exp`) that
 hasn't passed, give or take `LEEWAY_SECONDS` for a clock that's a little off. `sub` names the login
 because the login service's playbook gives it as the stable identifier of a user. A token missing
 `iss`, `aud`, `sub`, or `exp` is refused, and so is one whose `nbf` or `iat` is still ahead.
@@ -55,6 +56,7 @@ from jwt.exceptions import (
 from sds.identity_and_secrets.address_characters import (
     QUERY_OR_FRAGMENT,
     holds_only_address_characters,
+    starts_with_https_scheme,
 )
 from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.values import SecretValue, scrub
@@ -290,8 +292,8 @@ class LoginTokenChecker:
 
 
 def _https_host(address: object, part: Part) -> str:
-    """The host, as written, of an `https://` address of the characters an address may hold, with
-    no user, port, query, or fragment."""
+    """The host, as written, of an address that starts `https://` in lowercase, of the characters an
+    address may hold, with no user, port (an empty one included), query, or fragment."""
     if not isinstance(address, str):
         raise CheckerRefusedError(f"the {part.value} is an https:// address", part)
     # Reading an address drops a tab, CR, or LF inside it, and a bare "?" or "#", so each is
@@ -301,6 +303,11 @@ def _https_host(address: object, part: Part) -> str:
             f"the {part.value} is an https:// address of printable ASCII, with no space or"
             " control character, escaped or not",
             part,
+        )
+    # Reading an address lowercases its scheme, so the scheme is judged as written.
+    if not starts_with_https_scheme(address):
+        raise CheckerRefusedError(
+            f"the {part.value} is an address that starts with a lowercase https://", part
         )
     if QUERY_OR_FRAGMENT & set(address):
         raise CheckerRefusedError(
@@ -312,9 +319,10 @@ def _https_host(address: object, part: Part) -> str:
     except ValueError:
         # Not swallowed: an address that can't be read is refused, by the part's name.
         raise CheckerRefusedError(f"the {part.value} is an https:// address", part) from None
-    if parts.scheme != "https" or not parts.hostname:
+    if not parts.hostname:
         raise CheckerRefusedError(f"the {part.value} is an https:// address, with a host", part)
-    if parts.username is not None or port is not None:
+    # Reading an address gives no port for an empty one, so a netloc that ends in ":" is a port.
+    if parts.username is not None or port is not None or parts.netloc.endswith(":"):
         raise CheckerRefusedError(
             f"the {part.value} is an https:// address, with no user or port", part
         )
