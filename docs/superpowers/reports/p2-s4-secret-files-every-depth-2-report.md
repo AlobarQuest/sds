@@ -4,7 +4,7 @@ Outcome: done
 
 W-399 wrote the draft this work started from and stopped on the usage limit, with nothing
 committed. W-402 (this worker) imported that draft, verified it, changed what verification found,
-and finished it. Branch `hq/p2-s4-secret-files-every-depth-2`. PR [#43](https://github.com/AlobarQuest/sds/pull/43), not merged. The code's final commit is `4c0d1e2`; the commit after it adds only this report.
+and finished it. Branch `hq/p2-s4-secret-files-every-depth-2`. PR [#43](https://github.com/AlobarQuest/sds/pull/43), not merged. The code's final commit is `4c0d1e2`; the commits after it change only this report.
 
 ## What I built
 
