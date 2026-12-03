@@ -7,14 +7,12 @@ counts as ignored only when the pattern that decides it is in a `.gitignore` in 
 doesn't un-ignore it with `!`. A finding names the pattern and the paths that aren't ignored.
 
 The probes can't find every negation, such as `!production.env`, so each of the tree's `.gitignore`
-files is read too. A negation is a finding when some name matches both its last path part and a
-pattern. The finding names the pattern, the file, and the line, not the line's text.
+files is read too. A negation is a finding when some name could match both its last path part and
+a pattern. The finding names the pattern, the file, and the line, not the line's text.
 """
 
-import glob
 import os
 import re
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sds.checks.git import confirm_the_repository, git
@@ -29,8 +27,9 @@ PROBE_NAME = "x"
 PROBE_FOLDERS = ("x", "sds-probe")
 # git drops a line's trailing spaces unless a backslash escapes them.
 TRAILING_SPACES = re.compile(r"(?<!\\) +$")
-# A glob is read as tokens: this one for `*`, and a one-character glob for each other character.
-ANY_RUN = "*"
+# A glob is read as tokens: one of these two, or a character that stands for itself.
+ANY_RUN = "any run"
+ANY_ONE = "any one"
 # A record of `check-ignore --verbose -z` is the source, its line, the pattern, and the path.
 FIELDS = 4
 
@@ -66,10 +65,17 @@ def _probes(pattern: str) -> tuple[str, ...]:
 
 
 def _ignore_files(root: Path) -> list[str]:
-    """The tree's `.gitignore` files: tracked, and untracked outside an ignored folder."""
-    arguments = ("--cached", "--others", "--exclude-standard", "-z")
-    output = git(root, "ls-files", *arguments, "--", f":(glob)**/{IGNORE_FILE}").stdout
-    paths = [os.fsdecode(path) for path in output.split(b"\0")[:-1]]
+    """The tree's `.gitignore` files: tracked, and untracked outside an ignored folder.
+
+    git reads an untracked `.gitignore` that is itself ignored, so the second call lists those.
+    With `--directory` it names an ignored folder rather than what's inside, and the name filter
+    drops that.
+    """
+    paths = []
+    for which in (("--cached", "--others"), ("--others", "--ignored", "--directory")):
+        arguments = ("ls-files", *which, "--exclude-standard", "-z")
+        output = git(root, *arguments, "--", f":(glob)**/{IGNORE_FILE}").stdout
+        paths.extend(os.fsdecode(path) for path in output.split(b"\0")[:-1])
     # A file with unmerged changes is listed once for each version.
     return sorted({path for path in paths if Path(path).name == IGNORE_FILE})
 
@@ -80,10 +86,12 @@ def _negations(ignore_file: str, text: str) -> list[str]:
         line = TRAILING_SPACES.sub("", line.removesuffix("\r"))
         if not line.startswith("!"):
             continue
-        # A negation ending in / names only folders, and a file in one is still ignored. Its last
-        # part is empty, which matches no pattern. Case is folded, as git folds it where
-        # `core.ignoreCase` is set, so the answer is the same on every machine.
-        name = _tokens(line[1:].rsplit("/", 1)[-1].lower())
+        # Case is folded, as git folds it where `core.ignoreCase` is set, so the answer is the same
+        # on every machine. A negation ending in / names only folders, and a file in one is still
+        # ignored: its last part is empty, which matches no pattern.
+        tokens = _tokens(line[1:].lower())
+        last_slash = max((at for at, token in enumerate(tokens) if token == "/"), default=-1)
+        name = tokens[last_slash + 1 :]
         for pattern in SECRET_FILES:
             if _overlap(name, _tokens(pattern.lower())):
                 found.append(f"{pattern} is un-ignored at {ignore_file} line {number}")
@@ -93,36 +101,47 @@ def _negations(ignore_file: str, text: str) -> list[str]:
 def _tokens(pattern: str) -> tuple[str, ...]:
     """A glob's tokens, as git reads them: `\\c` is `c`, and a `[` that isn't closed is itself.
 
-    A bracket that holds a class such as `[:lower:]` is read as any one character.
+    A bracket is read as any one character, whatever it holds, so a finding can be wider than git
+    but never narrower.
     """
     tokens: list[str] = []
     at = 0
     while at < len(pattern):
+        end = _bracket_end(pattern, at) if pattern[at] == "[" else -1
         if pattern[at] == "\\" and at + 1 < len(pattern):
-            tokens.append(glob.escape(pattern[at + 1]))
+            tokens.append(pattern[at + 1])
             at += 2
-            continue
-        start = at + 2 if pattern[at + 1 : at + 2] in ("!", "^") else at + 1
-        end = pattern.find("]", start + 1) if pattern[at] == "[" else -1
-        while end != -1 and pattern[end - 1] == ":" and "[:" in pattern[start:end]:
-            end = pattern.find("]", end + 1)
-        if end != -1:
-            members = pattern[start:end]
-            negated = "!" if start == at + 2 else ""
-            tokens.append("?" if "[:" in members else f"[{negated}{members}]")
+        elif end != -1:
+            tokens.append(ANY_ONE)
             at = end + 1
-        elif pattern[at] == ANY_RUN:
+        elif pattern[at] == "*":
             if tokens[-1:] != [ANY_RUN]:
                 tokens.append(ANY_RUN)
             at += 1
         else:
-            tokens.append("?" if pattern[at] == "?" else glob.escape(pattern[at]))
+            tokens.append(ANY_ONE if pattern[at] == "?" else pattern[at])
             at += 1
     return tuple(tokens)
 
 
+def _bracket_end(pattern: str, at: int) -> int:
+    """Where git closes the bracket that opens at `at`, or -1.
+
+    A `]` first, or after `!` or `^`, is a member; `\\` escapes the next character; and a class
+    such as `[:lower:]` runs to its `:]`.
+    """
+    at += 2 if pattern[at + 1 : at + 2] in ("!", "^") else 1
+    at += 1 if pattern[at : at + 1] == "]" else 0
+    while at < len(pattern):
+        close = pattern.find(":]", at + 2) if pattern.startswith("[:", at) else -1
+        if pattern[at] == "]":
+            return at
+        at = close + 2 if close != -1 else at + (2 if pattern[at] == "\\" else 1)
+    return -1
+
+
 def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
-    """Whether some name matches both globs."""
+    """Whether some name could match both globs."""
     # can[i][j]: some name matches both first[i:] and second[j:]. Filled from the ends, so a long
     # line needs no deep recursion.
     can = [[False] * (len(second) + 1) for _ in range(len(first) + 1)]
@@ -135,17 +154,9 @@ def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
             elif i == len(first) or j == len(second):
                 can[i][j] = i == len(first) and j == len(second)
             else:
-                can[i][j] = _fits_both(first[i], second[j]) and can[i + 1][j + 1]
+                fits = ANY_ONE in (first[i], second[j]) or first[i] == second[j]
+                can[i][j] = fits and can[i + 1][j + 1]
     return can[0][0]
-
-
-def _fits_both(first: str, second: str) -> bool:
-    """Whether a character fits two one-character globs.
-
-    Only the characters they name are tried. That's enough when either is a literal, as every
-    character of a pattern of secret files is, other than `*`.
-    """
-    return any(fnmatchcase(c, first) and fnmatchcase(c, second) for c in {*first, *second})
 
 
 def _ignored(root: Path, paths: list[str]) -> set[str]:

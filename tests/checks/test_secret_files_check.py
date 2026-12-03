@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import sds.checks.git
+import sds.checks.secret_files_check
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 from sds.checks.secret_files import SECRET_FILES
@@ -180,6 +181,11 @@ def test_a_rule_for_the_first_probe_folder_doesnt_pass_the_pattern(tree):
         ("!Production.ENV", "*.env"),
         ("!production.[[:lower:]]nv", "*.env"),
         ("!production.[![:digit:]]nv", "*.env"),
+        ("!prod.[!E]nv", "*.env"),
+        ("!prod.[\\]e]nv", "*.env"),
+        ("!prod.[e/]nv", "*.env"),
+        ("!prod.[]e]nv", "*.env"),
+        ("!prod.[!]e]nv", "*.env"),
     ],
 )
 def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern):
@@ -188,6 +194,14 @@ def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern
     # A wide negation also un-ignores the probes, which the reason names first.
     negated = [part for part in checked.reason.split("; ") if "un-ignored" in part]
     assert negated == [f"{pattern} is un-ignored at .gitignore line 4"]
+
+
+# Each listed pattern starts with *, which a folder before the last part can't stop matching.
+def test_only_a_negations_last_path_part_is_matched(tree, monkeypatch):
+    monkeypatch.setattr(sds.checks.secret_files_check, "SECRET_FILES", (".env",))
+    checked = result(tree, ".env\n!config/.env\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == ".env is un-ignored at .gitignore line 2"
 
 
 @pytest.mark.parametrize("negation", ["!*", "!prod*", "!prod*.*", "!*.[ekp]*"])
@@ -208,7 +222,6 @@ def test_a_negation_that_overlaps_every_pattern_fails_every_pattern(tree, negati
         "#!x.env",
         "!*.md",
         "!*.en",
-        "!*.[!e]nv",
         "!README*.md",
         "!production.env\\ ",
         "!production\\*.md",
@@ -233,6 +246,41 @@ def test_a_negation_after_a_byte_order_mark_is_failed(tree):
     checked = result(tree)
     assert checked.answer is Answer.FAILED
     assert checked.reason == "*.env is un-ignored at sub/.gitignore line 1"
+
+
+def test_a_negation_in_an_ignored_gitignore_is_failed(tree):
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").write_text("!production.env\n")
+    checked = result(tree, f"{ALL}/sub/.gitignore\n")
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.env is un-ignored at sub/.gitignore line 1"
+
+
+def test_a_gitignore_with_unmerged_changes_is_read_once(tree):
+    def git(*arguments):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *arguments],
+            cwd=tree,
+            check=True,
+            capture_output=True,
+        )
+
+    (tree / ".gitignore").write_text(ALL)
+    git("add", ".gitignore")
+    git("commit", "-q", "-m", "base")
+    git("checkout", "-q", "-b", "other")
+    (tree / ".gitignore").write_text(f"{ALL}!a.env\n")
+    git("commit", "-q", "-am", "other")
+    git("checkout", "-q", "-")
+    (tree / ".gitignore").write_text(f"{ALL}!b.env\n")
+    git("commit", "-q", "-am", "this")
+    subprocess.run(["git", "merge", "-q", "other"], cwd=tree, capture_output=True)
+    checked = run_check("secret files", lambda: check_secret_files_ignored(tree))
+    assert checked.answer is Answer.FAILED
+    # The file holds both sides between conflict markers, and git lists it once for each version.
+    assert checked.reason == (
+        "*.env is un-ignored at .gitignore line 5; *.env is un-ignored at .gitignore line 7"
+    )
 
 
 def test_a_negation_in_a_gitignore_inside_an_ignored_folder_is_passed(tree):
