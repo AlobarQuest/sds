@@ -5,7 +5,9 @@ from datetime import datetime, timedelta
 import pytest
 
 from sds.instance.alarm import Alarm, Answer, WorkAnswer
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import Step, StepKind
+from sds.orchestrator.entries import CameToTheWarden, CaseForTheWarden, Requested
 from sds.orchestrator.stages import Stage
 
 
@@ -141,3 +143,38 @@ def test_an_answer_is_held_to_its_shape():
         WorkAnswer("work-a", Answer.COULDNT_CHECK)
     with pytest.raises(ValueError):
         WorkAnswer("work-a", Answer.NOTHING_TO_RAISE, reason="something")
+
+
+@pytest.mark.parametrize("case", CaseForTheWarden)
+@pytest.mark.parametrize(
+    "by", [Actor(ActorKind.MODEL, "model-1"), Actor(ActorKind.MODULE, "a-check")]
+)
+def test_a_came_to_the_warden_alert_names_the_case_and_who_called_it(
+    alarm, record, hub, start, case, by
+):
+    typed = "a made-up request the client typed"
+    record.add(
+        Requested(
+            work="work-a",
+            stage=Stage.INTAKE,
+            round=1,
+            by=Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client"),
+            at=start,
+            text=typed,
+            client="a client",
+            member="member-1",
+        )
+    )
+    record.arrived("work-a", Stage.PROPOSE)
+    record.add(
+        CameToTheWarden(work="work-a", stage=Stage.PROPOSE, round=1, by=by, at=start, case=case)
+    )
+    step = Step(StepKind.CAME_TO_THE_WARDEN, typed)
+    alarm.run(start, ["work-a"], {"work-a": step})
+    [sent] = hub.sent
+    assert sent["title"] == "Work came to the Warden at Propose: work-a"
+    assert sent["message"] == (
+        f"work-a came to the Warden at Propose: the request is {case.value}, called by "
+        f"{by.kind.value} {by.name}"
+    )
+    assert typed not in sent["title"] + sent["message"]
