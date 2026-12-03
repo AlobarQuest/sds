@@ -86,6 +86,12 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             member="member-1, \U0001f600",
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
+        Proposed(
+            work=work, stage=Stage.PROPOSE, round=1, by=MODEL, at=NOON, number=1, version=VERSION
+        ),
+        Proposed(
+            work=work, stage=Stage.PROPOSE, round=1, by=WARDEN, at=ODD, number=2, version=VERSION_2
+        ),
         StageLine(
             work=work,
             stage=Stage.PROPOSE,
@@ -96,12 +102,6 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             line='done: "é", \U0001f600, \\, and a second\nline',
             names=("app", "database"),
             facts=(("version", "1.0"), ("empty", "")),
-        ),
-        Proposed(
-            work=work, stage=Stage.PROPOSE, round=1, by=MODEL, at=NOON, number=1, version=VERSION
-        ),
-        Proposed(
-            work=work, stage=Stage.PROPOSE, round=1, by=WARDEN, at=ODD, number=2, version=VERSION_2
         ),
         *_calls(work),
         _line(work, Stage.VERIFY, Outcome.FAILED),
