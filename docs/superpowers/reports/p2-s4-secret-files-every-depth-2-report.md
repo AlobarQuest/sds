@@ -77,11 +77,13 @@ by `/*.key` fails.
 
 ## Reproduction, before and after
 
-I ran the new tests on the unchanged check (`git show 8efae8a:src/sds/checks/secret_files_check.py`
+I ran the final test file on the unchanged check (`git show 8efae8a:src/sds/checks/secret_files_check.py`
 swapped in, then restored), leaving out the five long-line tests, which on the quadratic reading
-run for minutes each: 14 failed, 79 passed. The case in "Why" (`/*.key` and `/*/*.key`) and `x.key`,
-`x*`, `?.key`, `*.KEY`, `*.[k]ey`, and `*[x]*` in place of `*.key` each answered **passed**. The rest
-failed only on the new wording.
+run for minutes each: 20 failed, 80 passed. The case in "Why" (`/*.key` and `/*/*.key`), and
+`x.key`, `x*`, `?.key`, `*.[k]ey`, and `*[x]*` in place of `*.key`, each answered **passed**, as did
+`*.KEY` under `core.ignoreCase`, `*.key` followed by `/*.key`, and `*.key` repeated in `x/.gitignore`.
+Three #41 tests failed only on the new wording, and eight failed because `_trim` and `_every_name`
+don't exist there.
 
 After: all 105 tests in `tests/checks/test_secret_files_check.py` pass. The case in "Why" answers:
 
@@ -92,7 +94,7 @@ sds-probe/x.key by .gitignore line 4
 
 ## Comparison with git
 
-W-399's `.superpowers/compare/compare.py` (not committed), which I re-ran on the final code, builds a
+W-399's `.superpowers/compare/compare.py` (not committed), which I re-ran on `4c0d1e2`, builds a
 repository for each case. The `*.env` and `*.password` lines are fixed, and the case's rules are
 added for `*.key`. For each case, it asks git (`core.ignoreCase=false`) whether every one of 90
 paths is ignored: 10 names (`.key`, `x.key`, `production.key`, `a.key`, `Z.key`, `[.key`, `a b.key`,
@@ -106,7 +108,7 @@ The cases are as follows:
   (brackets, `?`, case, escapes, trailing spaces, `\ `, `**`, `***`) times 2 endings (none, `/`).
 - 110 ordered pairs of 11 rules, negations included.
 - 9 nested cases in `x/`, a probe folder.
-- 22 nested cases I added (`compare2.py`) in folders the probes don't visit, `a/` and `a/b/`:
+- 22 nested cases I added (`compare2.py`, also run on `4c0d1e2`) in folders the probes don't visit, `a/` and `a/b/`:
   `!*.key`, `!production.key`, `!x.key`, `*.key`, `/x.key`, `!*`, `!b/`, and `!**/*.key` beside a
   root `*.key`, and `*.key`, `**/*.key`, and `*` with no root rule.
 
@@ -135,7 +137,8 @@ rules; I didn't re-run that version.
 ## Mutations
 
 Each mutation was applied to `secret_files_check.py` with `.superpowers/mutate.sh`, the test file
-was run, and the file was restored; the tree was clean after each run. W-402 ran every row but one.
+was run, and the file was restored; the tree was clean after each run. W-402 ran every row but one
+on `4c0d1e2`, against its 105 tests.
 
 | Mutation | Result |
 |---|---|
@@ -152,8 +155,8 @@ was run, and the file was restored; the tree was clean after each run. W-402 ran
 | Drop the space a backslash escapes | 3 failed |
 | Any run of backslashes escapes the space (parity off) | 1 failed |
 | A probe named by a negation counted as narrower | 1 failed |
-| Every rule git names covers | 13 failed |
-| The quadratic trailing-space regex back | 1 failed (the 200,000-space test; the run took 74 s) |
+| Every rule git names covers | 12 failed |
+| The quadratic trailing-space regex back | 1 failed (the 200,000-space test; the run took 109 s) |
 | Scan once per bracket (quadratic) | W-399's run: 3 failed (the long-line tests; the run took 570 s). Not re-run. |
 
 `range(fixed + 1)` is equivalent because every pattern's suffix is non-empty. When a run of length
@@ -164,7 +167,7 @@ condition.
 
 ## Tests and checks run
 
-- `tests/checks/test_secret_files_check.py`: 105 passed in 22 s (each test's repository now also sets `core.ignoreCase`).
+- `tests/checks/test_secret_files_check.py`: 105 passed in 17 s on `4c0d1e2` (9 to 10 s before the fixture set `core.ignoreCase`, which adds one git call to each test).
 - `make check`, with `SDS_TEST_DATABASE` naming `sds_test_hq_w_402` on the local server, on `c122a2d`
   (merged with `main`, which was already up to date):
 
@@ -198,7 +201,7 @@ condition.
   passed. 4,112 collected, 4,111 passed (the one recorded failure). The tests check took 10m56s
   (from `types` passing at 19:58:48 to `tests` passing at 20:09:44 UTC); the job took 11m34s, under
   the 15-minute line. #41's run took 9m03s for 3,881 collected; this change adds 40 tests to
-  `test_secret_files_check.py`, which take about 22 seconds locally.
+  `test_secret_files_check.py`; the whole file takes about 17 seconds locally.
 - `uv run --project ~/Developer/code-standards code-standards risk --repo .`: `high-risk` (`secrets:`
   matches both changed code files by path).
 - `/code-review` (on `main...HEAD` before the `_trim` fix): five nits. Fixed: `_trim` kept the
@@ -214,6 +217,9 @@ condition.
   `_covers((".gitignore", "1", ".env"), ".env")` returns False (`repro/test_shape.py`, 1 failed).
   On the listed patterns the shape test holds; concern 4. Nothing dropped. Blast radius:
   `secret_files_check.py` is imported by `own_checks.py` and its test file only.
+- What the reviews didn't see: `/code-review` ran before the `_trim` fix (`_trim`'s parity and its
+  test cases). `vendor-review` ran before `4c0d1e2`, which changes only the test file (the fixture's
+  `core.ignoreCase` line and the dropped `*.KEY` case). Neither was re-run for those changes.
 
 ## Files changed
 
@@ -256,7 +262,9 @@ condition.
    very slow runner could fail it with no regression.
 6. **The vendor review's directory.** The handoff asks for it under `.superpowers/`;
    `review-prepare` refuses a directory inside the repository. I used
-   `~/Projects/sds/.worktrees/hq-W-402-vendor-review`, beside my worktree, not `/tmp`.
+   `~/Projects/sds/.worktrees/hq-W-402-vendor-review`, beside my worktree, not `/tmp`. The main
+   checkout's `.gitignore` ignores `/.worktrees/`, so its `repro/test_shape.py` reaches no check
+   there.
 
 ## Left out, on purpose
 
