@@ -1,7 +1,8 @@
 """Move one piece of work along, one act at a time.
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
-stage, or one call to a station. Running a step again is safe at every point.
+stage, or one call to a station. Running a step again is safe at every point. Work the client
+cancelled, stopped work, and finished work are answered without an act.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -55,6 +56,7 @@ class StepKind(Enum):
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
+    CANCELLED = "the client cancelled the work"
     FINISHED = "the work is finished"
 
 
@@ -110,6 +112,8 @@ class Orchestrator:
         check_time(now)
         entries = self.record.entries(work)
         place = where_it_stands(work, entries)
+        if place is not None and place.cancelled is not None:
+            return Step(StepKind.CANCELLED)
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
         if place is not None and place.finished:

@@ -5,8 +5,9 @@ from itertools import product
 
 import pytest
 
+from sds.orchestrator.cancelling import CantCancel, refusal_to_cancel
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Accepted, Outcome
+from sds.orchestrator.entries import Accepted, Cancelled, Outcome
 from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
@@ -116,3 +117,20 @@ def test_rule_5_only_a_person_at_the_client_accepts(flow, actor):
             by=getattr(flow, actor),
             at=flow.start,
         )
+
+
+@pytest.mark.parametrize("stage", [Stage.RELEASE, Stage.WATCH_AND_REPORT])
+def test_rule_5_no_cancel_once_release_has_started(flow, stage):
+    place = place_at(flow, stage, release_started=True)
+    assert refusal_to_cancel(place) is CantCancel.RELEASE_STARTED
+    with pytest.raises(ValueError, match="before Release"):
+        Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start)
+
+
+@pytest.mark.parametrize("stage", [Stage.PROPOSE, Stage.DECIDE, Stage.MAKE, Stage.VERIFY])
+def test_rule_5_a_cancel_never_moves_the_work_backward(flow, stage):
+    flow.run_to(stage)
+    visits = flow.visits()
+    flow.record.add(Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start))
+    assert flow.run_accepted().kind is StepKind.CANCELLED
+    assert flow.visits() == visits

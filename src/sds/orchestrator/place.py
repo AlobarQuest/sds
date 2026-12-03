@@ -8,6 +8,7 @@ from sds.orchestrator.calls import ModelCall
 from sds.orchestrator.entries import (
     Accepted,
     Called,
+    Cancelled,
     Entry,
     Moved,
     Outcome,
@@ -18,6 +19,9 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import LAST, Stage
 
+# What approved work the client may cancel: the client, or one of their directives (D-109).
+THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
+
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
@@ -25,6 +29,11 @@ class Place:
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round.
+
+    `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
+    the client's cancel, when it came before that arrival, before any stop, and before Decide's line
+    named an approval that isn't the client's or can't be read. A cancel added after any of them
+    lost the race to it, and has no effect.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
@@ -36,6 +45,8 @@ class Place:
     line: StageLine | None = None
     unanswered: Called | None = None
     stopped: Stopped | None = None
+    cancelled: Cancelled | None = None
+    release_started: bool = False
     decided: Outcome | None = None
     made: Outcome | None = None
     door: Door | None = None
@@ -68,6 +79,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
+        cancelled=_cancelled(entries),
+        release_started=any(_starts_release(entry) for entry in entries),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
         door=_door(entries),
@@ -76,6 +89,30 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         model_calls=_model_calls(entries),
         cost=_cost(entries),
     )
+
+
+def _starts_release(entry: Entry) -> bool:
+    return isinstance(entry, Moved) and entry.stage in Cancelled.too_late
+
+
+def _cancelled(entries: Sequence[Entry]) -> Cancelled | None:
+    """The first cancel, if nothing that ends the client's say came before it in the record: a stop,
+    the move to Release, or Decide's line naming an approval that isn't the client's, or whose
+    approval can't be read (rule 8)."""
+    for number, entry in enumerate(entries):
+        if isinstance(entry, Stopped) or _starts_release(entry):
+            return None
+        if isinstance(entry, Cancelled):
+            return None if _approved_by_another(entries[:number]) else entry
+    return None
+
+
+def _approved_by_another(entries: Sequence[Entry]) -> bool:
+    """Whether Decide's line says the work was approved, and not by the client or a directive."""
+    line = _line(entries, APPROVED_BY.stage, 1)
+    if line is None or line.outcome not in APPROVED_BY.only_when:
+        return False
+    return _approved_by(entries) not in THE_CLIENTS
 
 
 def _line(entries: Sequence[Entry], stage: Stage, round: int) -> StageLine | None:
