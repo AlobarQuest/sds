@@ -17,13 +17,13 @@ both before it's cut short, and only a little of it.
 """
 
 import json
-import re
 from typing import Final
 
 from sds.checks.secret_shapes import redacted
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.alert_hub.answers import Send, SendAnswer
+from sds.modules.uuids import UUID_HEX
 
 ACCEPTED: Final = 202
 INVALID: Final = 400
@@ -34,7 +34,7 @@ OUTCOMES: Final = {
 }
 # The only outcome alert-hub gives with no alert's id.
 WITHOUT_AN_ID: Final = "resolve_ignored"
-ALERT_ID: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ALERT_ID: Final = UUID_HEX
 COULDNT_SEND_STATUSES: Final = {
     401: "alert-hub answered 401: it doesn't accept the token",
     403: "alert-hub answered 403: it doesn't accept the token",

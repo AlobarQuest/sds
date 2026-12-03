@@ -23,10 +23,10 @@ def _changed(reply, **fields):
 
 
 def _replies(made, asked):
-    good = made.secret(asked, made.organization_id)
+    good = made.secret(asked, made.organization_id, made.project_id)
     return {
-        "another secret": made.secret(made.an_id(), made.organization_id),
-        "another organization": made.secret(asked, made.an_id()),
+        "another secret": made.secret(made.an_id(), made.organization_id, made.project_id),
+        "another organization": made.secret(asked, made.an_id(), made.project_id),
         "an empty value": _changed(good, value=""),
         "a value with space around it": _changed(good, value=" made-up-value "),
         "a value that isn't text": _changed(good, value=7),

@@ -41,10 +41,19 @@ def logged_in() -> ResponseForAccessTokenLoginResponse:
     return ResponseForAccessTokenLoginResponse(True, AccessTokenLoginResponse(True, False, False))
 
 
-def secret(secret_id: str, organization_id: str, value: str = MADE_UP_VALUE) -> object:
+def secret(
+    secret_id: str, organization_id: str, project_id: str, value: str = MADE_UP_VALUE
+) -> object:
     now = datetime.now(UTC)
     data = SecretResponse(
-        now, uuid.UUID(secret_id), "made_up_key", "", uuid.UUID(organization_id), now, value
+        now,
+        uuid.UUID(secret_id),
+        "made_up_key",
+        "",
+        uuid.UUID(organization_id),
+        now,
+        value,
+        uuid.UUID(project_id),
     )
     return ResponseForSecretResponse(True, data)
 
@@ -80,6 +89,7 @@ class Made:
 
     client: Client
     organization_id: str
+    project_id: str
     ids: dict[str, str]
     token: SecretValue
     sdk: FakeSdk
@@ -94,6 +104,7 @@ class Made:
         parts: dict[str, Any] = {
             "client": self.client,
             "organization_id": self.organization_id,
+            "project_id": self.project_id,
             "ids": self.ids,
             "token": self.token,
             "api_url": API,
@@ -108,7 +119,9 @@ class Made:
 
     def holds(self, name: str, value: str = MADE_UP_VALUE) -> str:
         """Puts `value` at Bitwarden under the ID the map gives `name`, and returns that ID."""
-        self.sdk.replies[self.ids[name]] = self.secret(self.ids[name], self.organization_id, value)
+        self.sdk.replies[self.ids[name]] = self.secret(
+            self.ids[name], self.organization_id, self.project_id, value
+        )
         return self.ids[name]
 
 
@@ -117,6 +130,7 @@ def made() -> Made:
     return Made(
         client=Client("made_up_client", "made-up identification"),
         organization_id=an_id(),
+        project_id=an_id(),
         ids={"database_password": an_id(), "api_key": an_id()},
         token=SecretValue(f"made-up-bitwarden-token-{uuid.uuid4().hex}"),
         sdk=FakeSdk(),

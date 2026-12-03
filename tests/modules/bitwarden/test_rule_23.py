@@ -40,6 +40,7 @@ def test_rule_23_the_sdks_text_never_reaches_a_reason(made, call):
 def test_rule_23_a_refused_part_is_named_and_its_value_never_repeated(made):
     for part, given in [
         ("organization_id", "NOT-A-UUID-made-up-text"),
+        ("project_id", "NOT-A-UUID-made-up-text"),
         ("api_url", "http://made-up-text.example"),
         ("identity_url", "https://made-up-user:made-up-text@identity.example"),
         ("ids", {"database_password": "made-up-text-not-an-id"}),
