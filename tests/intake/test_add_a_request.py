@@ -71,6 +71,41 @@ def test_a_refused_or_unchecked_login_starts_no_work(
     assert flow.record.entries(flow.work) == ()
 
 
+def test_the_stored_request_names_its_member_and_reads_back_with_it(
+    postgres_work_record, checker, client, portfolio, asked
+):
+    request = asked(member="member-2")
+    assert add_a_request(postgres_work_record, checker, portfolio, request).taken is Taken.STORED
+    [entry] = postgres_work_record.entries(request.name)
+    assert (entry.client, entry.member) == (client.name, "member-2")
+
+
+def test_another_member_under_a_stored_name_is_a_conflict_and_the_same_one_adds_nothing(
+    work_record, checker, portfolio, asked
+):
+    request = asked()
+    for _ in range(2):
+        assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
+    kept = work_record.entries(request.name)
+    answer = add_a_request(work_record, checker, portfolio, asked(member="member-2"))
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.ANOTHER_REQUEST
+    assert work_record.entries(request.name) == kept
+    assert [entry.member for entry in kept] == [request.member]
+
+
+WHOLE = {
+    "work": "request-1",
+    "stage": Stage.INTAKE,
+    "round": 1,
+    "by": CLIENT,
+    "at": NOON,
+    "text": "Add a page.",
+    "client": "client-1",
+    "member": "member-1",
+}
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -79,15 +114,28 @@ def test_a_refused_or_unchecked_login_starts_no_work(
         {"by": INSTANCE},
         {"text": " "},
         {"text": None},
+        {"client": " "},
+        {"client": None},
+        {"member": ""},
+        {"member": None},
     ],
-    ids=["another stage", "another round", "not a person at the client", "blank", "no text"],
+    ids=[
+        "another stage",
+        "another round",
+        "not a person at the client",
+        "blank",
+        "no text",
+        "a blank client",
+        "no client",
+        "a blank member",
+        "no member",
+    ],
 )
-def test_a_request_entry_is_at_intake_round_one_by_a_person_at_the_client(changes):
-    whole = {"work": "request-1", "stage": Stage.INTAKE, "round": 1, "by": CLIENT, "at": NOON}
+def test_a_request_entry_is_at_intake_round_one_by_a_person_at_the_client_about_a_member(changes):
     with pytest.raises(ValueError):
-        Requested(**{**whole, "text": "Add a page.", **changes})
+        Requested(**{**WHOLE, **changes})
 
 
 def test_a_request_entrys_name_is_its_work():
-    entry = Requested(work="request-1", stage=Stage.INTAKE, round=1, by=CLIENT, at=NOON, text="?")
+    entry = Requested(**WHOLE)
     assert entry.key.name == entry.work == "request-1"

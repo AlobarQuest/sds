@@ -75,12 +75,15 @@ class Requested(Entry):
     """A request from a person at the client, held as typed, at Intake: the work it starts.
 
     Its work is named from the request's own name, which is also its name in the record's key. It
-    approves nothing.
+    names the one member the work is about: `client` is the client's name and `member` the member's
+    own name. It approves nothing.
     """
 
     by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
 
     text: str
+    client: str
+    member: str
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -88,6 +91,9 @@ class Requested(Entry):
             raise ValueError("a request starts its work, so it's at Intake, round 1")
         if type(self.text) is not str or not self.text.strip():
             raise ValueError("a request says what is asked")
+        for what, name in (("a client", self.client), ("a member", self.member)):
+            if type(name) is not str or not name.strip():
+                raise ValueError(f"a request names {what}")
 
     @property
     def name(self) -> str:
