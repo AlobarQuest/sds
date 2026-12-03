@@ -1,0 +1,112 @@
+"""The record keeps a proposal version in a `Proposed` entry, under its number, and changes none.
+
+Its fingerprint isn't kept: it's recomputed from the content the entry's body holds.
+"""
+
+from dataclasses import replace
+
+import pytest
+
+from sds.identity_and_secrets.values import fingerprint_of
+from sds.orchestrator.entries import ConflictError, Proposed
+from sds.orchestrator.stages import Stage
+from sds.propose.proposal_version import encoding_of, fingerprint
+from sds.record.errors import UnreadableEntryError
+from sds.record.rows import entry_of, row_of
+from sds.record.samples import CLIENT, INSTANCE, MODEL, MODULE, NOON, VERSION, VERSION_2, WARDEN
+from tests.orchestrator.conftest import InMemoryRecord
+
+
+def _proposed(work, number=1, version=VERSION, by=MODEL, **changed):
+    values = {"work": work, "stage": Stage.PROPOSE, "round": 1, "by": by, "at": NOON}
+    return Proposed(**(values | changed), number=number, version=version)
+
+
+@pytest.fixture(params=["in memory", "on PostgreSQL"])
+def either(request):
+    if request.param == "in memory":
+        return InMemoryRecord()
+    return request.getfixturevalue("record")
+
+
+def test_its_fingerprint_is_recomputed_from_the_body_the_record_keeps(database, record, work):
+    record.add(_proposed(work))
+    [(name, body)] = database.rows(work, "name, body")
+    assert name == "1"
+    assert "fingerprint" not in body and "number" not in body
+    assert fingerprint_of(encoding_of(body)) == fingerprint(VERSION)
+    [read] = record.entries(work)
+    assert fingerprint(read.version) == fingerprint(VERSION)
+
+
+def test_its_name_is_its_number_as_text(work):
+    assert _proposed(work, 12).name == "12"
+    assert _proposed(work, 1).key != _proposed(work, 2).key
+
+
+def test_a_new_version_is_a_new_entry_under_the_next_number(either, work):
+    first, second = _proposed(work), _proposed(work, 2, VERSION_2)
+    either.add(first)
+    either.add(second)
+    assert list(either.entries(work)) == [first, second]
+
+
+def test_the_same_entry_again_adds_nothing(either, work):
+    entry = _proposed(work)
+    either.add(entry)
+    either.add(replace(entry, at=entry.at.replace(hour=13)))
+    assert list(either.entries(work)) == [entry]
+
+
+@pytest.mark.parametrize("by", [MODEL, WARDEN])
+def test_different_content_or_writer_under_the_same_number_is_a_conflict(either, work, by):
+    entry = _proposed(work)
+    either.add(entry)
+    other = _proposed(work, version=VERSION_2) if by is MODEL else _proposed(work, by=by)
+    with pytest.raises(ConflictError):
+        either.add(other)
+    assert list(either.entries(work)) == [entry]
+
+
+@pytest.mark.parametrize("by", [MODEL, WARDEN])
+def test_a_model_or_the_warden_writes_it(work, by):
+    assert _proposed(work, by=by).by == by
+
+
+@pytest.mark.parametrize("by", [CLIENT, INSTANCE, MODULE])
+def test_no_one_else_writes_it(work, by):
+    with pytest.raises(ValueError, match="can't be by"):
+        _proposed(work, by=by)
+
+
+@pytest.mark.parametrize("stage", [stage for stage in Stage if stage is not Stage.PROPOSE])
+def test_it_is_at_propose(work, stage):
+    with pytest.raises(ValueError, match="at Propose"):
+        _proposed(work, stage=stage)
+
+
+@pytest.mark.parametrize("number", [0, -1, "1", 1.0, True, None])
+def test_its_number_is_a_whole_number_from_1(work, number):
+    with pytest.raises(ValueError, match="number"):
+        _proposed(work, number)
+
+
+@pytest.mark.parametrize("version", [None, VERSION.content(), VERSION.may_touch])
+def test_it_holds_a_proposal_version(work, version):
+    with pytest.raises(ValueError, match="holds a proposal version"):
+        _proposed(work, version=version)
+
+
+@pytest.mark.parametrize("name", ["01", "1_0", " 1", "x"])
+def test_a_row_whose_name_isnt_its_number_written_plainly_cant_be_read(work, name):
+    row = row_of(_proposed(work)) | {"name": name, "number": 1}
+    with pytest.raises(UnreadableEntryError):
+        entry_of(row)
+
+
+def test_a_row_with_a_kind_that_isnt_declared_cant_be_read_and_isnt_repeated(work):
+    row = row_of(_proposed(work))
+    body = VERSION.content() | {"may_touch": [["a secret-ish kind", "app"]]}
+    with pytest.raises(UnreadableEntryError) as refused:
+        entry_of(row | {"body": body, "number": 1})
+    assert "secret-ish" not in str(refused.value)

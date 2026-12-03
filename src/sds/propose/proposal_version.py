@@ -1,0 +1,98 @@
+"""A proposal version: its stored content, and the fingerprint of that content.
+
+The content is the seven parts the model lists, and nothing else. The one member is named by two
+texts, the client's name and the member's own, as a request holds them. Nothing here holds the
+fingerprint: it's derived from the content each time.
+
+The encoding the fingerprint hashes is JSON of one object: its keys in `PARTS` order, each list in
+the order the proposal gives it, no space between tokens, characters other than ASCII written as
+they are, and the result as UTF-8. So the order of a list is part of what's approved.
+"""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Final
+
+from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
+from sds.propose.what_it_may_touch import WhatItMayTouch, check_text
+
+PARTS: Final = (
+    "restatement",
+    "what_would_change",
+    "may_touch",
+    "client",
+    "member",
+    "what_the_client_sees",
+    "breaks_asked_for",
+    "follow_ups",
+)
+# The most the encoding holds, in bytes. A model writes it, so its size is held to one that's known:
+# what the record keeps, the secret screen reads, and the client reads before approving.
+CONTENT_BYTES: Final = 262_144
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProposalVersion:
+    """What the client approves. A break asked for is text; a follow-up is later a request."""
+
+    restatement: str
+    what_would_change: str
+    may_touch: WhatItMayTouch
+    client: str
+    member: str
+    what_the_client_sees: str
+    breaks_asked_for: tuple[str, ...] = ()
+    follow_ups: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("restatement", "what_would_change", "client", "member"):
+            check_text(getattr(self, name), _named(name))
+        if type(self.may_touch) is not WhatItMayTouch:
+            raise ValueError("what it may touch isn't its list")
+        check_text(self.what_the_client_sees, _named("what_the_client_sees"))
+        for name in ("breaks_asked_for", "follow_ups"):
+            _check_texts(getattr(self, name), _named(name))
+        if len(self.encoding().encode()) > CONTENT_BYTES:
+            raise ValueError(f"a proposal version's content is over {CONTENT_BYTES} bytes")
+
+    def content(self) -> dict[str, object]:
+        """The stored content, as the record keeps it and the fingerprint covers it."""
+        return {
+            "restatement": self.restatement,
+            "what_would_change": self.what_would_change,
+            "may_touch": [[kind.value, item] for kind, item in self.may_touch.items],
+            "client": self.client,
+            "member": self.member,
+            "what_the_client_sees": self.what_the_client_sees,
+            "breaks_asked_for": list(self.breaks_asked_for),
+            "follow_ups": list(self.follow_ups),
+        }
+
+    def encoding(self) -> str:
+        return encoding_of(self.content())
+
+
+def encoding_of(content: Mapping[str, object]) -> str:
+    """Content with exactly the keys in `PARTS`, in their order, whatever order it's given in."""
+    if set(content) != set(PARTS):
+        raise ValueError("a proposal version's content doesn't have exactly its parts")
+    ordered = {name: content[name] for name in PARTS}
+    return json.dumps(ordered, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def fingerprint(version: ProposalVersion) -> Fingerprint:
+    return fingerprint_of(version.encoding())
+
+
+def _named(name: str) -> str:
+    return f"a proposal version's {name.replace('_', ' ')}"
+
+
+def _check_texts(texts: object, what: str) -> None:
+    if type(texts) is not tuple:
+        raise ValueError(f"{what} isn't a list")
+    for number, text in enumerate(texts, start=1):
+        check_text(text, f"{what}, entry {number},")
+    if len(set(texts)) != len(texts):
+        raise ValueError(f"{what} has an entry twice")
