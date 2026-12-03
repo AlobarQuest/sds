@@ -74,3 +74,26 @@ def test_rule_32_an_address_with_an_empty_query_or_fragment_refuses(outbound, pa
     with pytest.raises(CheckerRefusedError) as refusal:
         LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
     assert refusal.value.part is Part(part.replace("_", " "))
+
+
+@pytest.mark.parametrize("scheme", ["HTTPS://", "Https://", "hTTps://"])
+@pytest.mark.parametrize("part", ["issuer", "keys_address"])
+def test_rule_32_an_address_whose_scheme_isnt_written_in_lowercase_refuses(outbound, scheme, part):
+    value = GOOD[part].replace("https://", scheme, 1)
+    assert urlsplit(value).scheme == "https"
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+    assert refusal.value.part is Part(part.replace("_", " "))
+    assert "lowercase https://" in str(refusal.value)
+
+
+@pytest.mark.parametrize("part", ["issuer", "keys_address"])
+def test_rule_32_an_address_with_an_empty_port_refuses_by_the_port(outbound, part):
+    host = urlsplit(GOOD[part]).hostname
+    value = GOOD[part].replace(f"{host}/", f"{host}:/", 1)
+    assert urlsplit(value).port is None
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+    named = Part(part.replace("_", " "))
+    assert refusal.value.part is named
+    assert str(refusal.value) == f"the {named.value} is an https:// address, with no user or port"
