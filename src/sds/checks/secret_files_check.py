@@ -1,10 +1,11 @@
 """Check that the tree's own `.gitignore` files ignore each pattern of secret files.
 
-For each pattern, git is asked about a path it names at the root and in two folders, so a pattern
-anchored to the root alone fails, and so does a rule for one folder. Git also reads
-`.git/info/exclude` and the person's excludes files, which don't travel with the repository: a path
-counts as ignored only when the pattern that decides it is in a `.gitignore` in the tree, and
-doesn't un-ignore it with `!`. A finding names the pattern and the paths that aren't ignored.
+For each pattern, git is asked about a path it names at the root and in two folders, and names the
+rule that decides each. A path counts as ignored only when that rule covers the whole pattern in
+every folder: it's in the root `.gitignore`, isn't bound to a folder, and matches every name the
+pattern matches. Git also reads `.git/info/exclude` and the person's excludes files, which don't
+travel with the repository, so a rule there doesn't count. A finding names the pattern, and each
+path, with the file and line of the rule git named for it when that rule ignores it but is narrower.
 
 The probes can't find every negation, such as `!production.env`, so each of the tree's `.gitignore`
 files is read too. A negation is a finding when some name could match both its last path part and
@@ -12,7 +13,6 @@ a pattern. The finding names the pattern, the file, and the line, not the line's
 """
 
 import os
-import re
 from pathlib import Path
 
 from sds.checks.git import confirm_the_repository, git
@@ -25,11 +25,15 @@ PROBE_NAME = "x"
 # The second folder's name doesn't start with the first's, so one rule such as `x*/` can't cover
 # both, and no pattern of secret files names it.
 PROBE_FOLDERS = ("x", "sds-probe")
-# git drops a line's trailing spaces unless a backslash escapes them.
-TRAILING_SPACES = re.compile(r"(?<!\\) +$")
-# A glob is read as tokens: one of these two, or a character that stands for itself.
+# A rule that starts with this matches in every folder, as one with no `/` does.
+ANY_DEPTH = "**/"
+# A glob is read as tokens: one of these, or a character that stands for itself.
 ANY_RUN = "any run"
 ANY_ONE = "any one"
+# A bracket in a rule is read as matching no character, so a rule's reach is never overstated.
+BRACKET = "a bracket"
+# A character no rule names, which only a rule's `*` and `?` match.
+UNNAMED = "an unnamed character"
 # A record of `check-ignore --verbose -z` is the source, its line, the pattern, and the path.
 FIELDS = 4
 
@@ -39,15 +43,13 @@ def check_secret_files_ignored(root: Path) -> Found:
     probes = {pattern: _probes(pattern) for pattern in SECRET_FILES}
     try:
         confirm_the_repository(root)
-        ignored = _ignored(root, [path for paths in probes.values() for path in paths])
+        rules = _rules(root, [path for paths in probes.values() for path in paths])
         ignore_files = _ignore_files(root)
     except CouldntCheckError as error:
         raise CouldntCheckError(f"no pattern of secret files was examined: {error}") from error
     problems = []
     for pattern, paths in probes.items():
-        missed = [path for path in paths if path not in ignored]
-        if missed:
-            problems.append(f"{pattern} isn't ignored: {', '.join(missed)}")
+        problems.extend(_uncovered(pattern, {path: rules[path] for path in paths}))
     unread = []
     for ignore_file in ignore_files:
         try:
@@ -83,7 +85,7 @@ def _ignore_files(root: Path) -> list[str]:
 def _negations(ignore_file: str, text: str) -> list[str]:
     found = []
     for number, line in enumerate(text.removeprefix("\ufeff").split("\n"), start=1):
-        line = TRAILING_SPACES.sub("", line.removesuffix("\r"))
+        line = _trim(line.removesuffix("\r"))
         if not line.startswith("!"):
             continue
         # Case is folded, as git folds it where `core.ignoreCase` is set, so the answer is the same
@@ -98,21 +100,32 @@ def _negations(ignore_file: str, text: str) -> list[str]:
     return found
 
 
-def _tokens(pattern: str) -> tuple[str, ...]:
+def _trim(line: str) -> str:
+    """The line without its trailing spaces, as git reads it: a backslash keeps the one after it.
+
+    Backslashes pair up, so only an odd run of them before the spaces escapes the first space.
+    """
+    kept = line.rstrip(" ")
+    escaped = (len(kept) - len(kept.rstrip("\\"))) % 2 == 1
+    return line[: len(kept) + 1] if escaped and len(kept) < len(line) else kept
+
+
+def _tokens(pattern: str, bracket: str = ANY_ONE) -> tuple[str, ...]:
     """A glob's tokens, as git reads them: `\\c` is `c`, and a `[` that isn't closed is itself.
 
-    A bracket is read as any one character, whatever it holds, so a finding can be wider than git
-    but never narrower.
+    A bracket is read as one `bracket` token, whatever it holds. As `ANY_ONE`, a negation's finding
+    can be wider than git but never narrower.
     """
     tokens: list[str] = []
+    ends = _scan_ends(pattern)
     at = 0
     while at < len(pattern):
-        end = _bracket_end(pattern, at) if pattern[at] == "[" else -1
+        end = _bracket_end(pattern, at, ends) if pattern[at] == "[" else -1
         if pattern[at] == "\\" and at + 1 < len(pattern):
             tokens.append(pattern[at + 1])
             at += 2
         elif end != -1:
-            tokens.append(ANY_ONE)
+            tokens.append(bracket)
             at = end + 1
         elif pattern[at] == "*":
             if tokens[-1:] != [ANY_RUN]:
@@ -124,20 +137,32 @@ def _tokens(pattern: str) -> tuple[str, ...]:
     return tuple(tokens)
 
 
-def _bracket_end(pattern: str, at: int) -> int:
-    """Where git closes the bracket that opens at `at`, or -1.
-
-    A `]` first, or after `!` or `^`, is a member; `\\` escapes the next character; and a class
-    such as `[:lower:]` runs to its `:]`.
-    """
+def _bracket_end(pattern: str, at: int, ends: list[int]) -> int:
+    """Where git closes the bracket that opens at `at`, or -1. A `]` first, or after `!` or `^`,
+    is a member."""
     at += 2 if pattern[at + 1 : at + 2] in ("!", "^") else 1
     at += 1 if pattern[at : at + 1] == "]" else 0
-    while at < len(pattern):
-        close = pattern.find(":]", at + 2) if pattern.startswith("[:", at) else -1
+    return ends[at]
+
+
+def _scan_ends(pattern: str) -> list[int]:
+    """For each point, the `]` that a scan for a bracket's end from there stops at, or -1.
+
+    `\\` escapes the next character, and a class such as `[:lower:]` runs to its `:]`. Filled from
+    the end once, so a line of many `[` that aren't closed is read in one pass, not one for each.
+    """
+    size = len(pattern)
+    class_ends = [-1] * (size + 2)
+    ends = [-1] * (size + 3)
+    for at in reversed(range(size)):
+        class_ends[at] = at if pattern.startswith(":]", at) else class_ends[at + 1]
         if pattern[at] == "]":
-            return at
-        at = close + 2 if close != -1 else at + (2 if pattern[at] == "\\" else 1)
-    return -1
+            ends[at] = at
+        elif pattern.startswith("[:", at) and class_ends[at + 2] != -1:
+            ends[at] = ends[class_ends[at + 2] + 2]
+        else:
+            ends[at] = ends[at + (2 if pattern[at] == "\\" else 1)]
+    return ends
 
 
 def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
@@ -159,8 +184,8 @@ def _overlap(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
     return can[0][0]
 
 
-def _ignored(root: Path, paths: list[str]) -> set[str]:
-    """The paths that a pattern in one of the tree's `.gitignore` files ignores."""
+def _rules(root: Path, paths: list[str]) -> dict[str, tuple[str, str, str] | None]:
+    """For each path, the source, line, and text of the rule that decides it, or None."""
     given = "".join(f"{path}\0" for path in paths).encode()
     # Exit 1 means git ignores none of them, which is an answer.
     arguments = ("check-ignore", "--no-index", "--verbose", "--non-matching", "-z", "--stdin")
@@ -171,11 +196,50 @@ def _ignored(root: Path, paths: list[str]) -> set[str]:
             f"git check-ignore gave {len(fields)} fields for {len(paths)} paths"
         )
     records = [fields[at : at + FIELDS] for at in range(0, len(fields), FIELDS)]
-    return {path for source, _, pattern, path in records if _ignores(source, pattern)}
+    return {path: (source, line, rule) if source else None for source, line, rule, path in records}
 
 
-def _ignores(source: str, pattern: str) -> bool:
-    # git names a .gitignore in the tree by its path from the root, and an excludes file outside
-    # it by its full path.
-    in_the_tree = source != "" and not Path(source).is_absolute()
-    return in_the_tree and Path(source).name == IGNORE_FILE and not pattern.startswith("!")
+def _uncovered(pattern: str, rules: dict[str, tuple[str, str, str] | None]) -> list[str]:
+    """A finding for the probes no rule in the tree ignores, and one for the probes a narrower
+    rule ignores."""
+    missed, narrow = [], []
+    for path, rule in rules.items():
+        if rule is None or not _in_the_tree(rule[0]) or rule[2].startswith("!"):
+            missed.append(path)
+        elif not _covers(rule, pattern):
+            narrow.append(f"{path} by {rule[0]} line {rule[1]}")
+    found = [f"{pattern} isn't ignored: {', '.join(missed)}"] if missed else []
+    return found + ([f"{pattern} isn't ignored everywhere: {', '.join(narrow)}"] if narrow else [])
+
+
+def _in_the_tree(source: str) -> bool:
+    # git names a .gitignore in the tree by its path from the root, and an excludes file outside it
+    # by its full path. A rule outside the tree doesn't travel with the repository.
+    return Path(source).name == IGNORE_FILE and not Path(source).is_absolute()
+
+
+def _covers(rule: tuple[str, str, str], pattern: str) -> bool:
+    """Whether the rule ignores every name the pattern matches, in every folder (`gitignore(5)`).
+
+    git names the root `.gitignore` as it's named here, and a nested one covers only its folder. A
+    leading `**/` or `/**/` matches in every folder. Any `/` left, or a negation's `!`, is a
+    character no name holds or starts with, so a rule bound to a folder, one ending in `/`, or a
+    negation matches no name the pattern does.
+    """
+    if rule[0] != IGNORE_FILE:
+        return False
+    text = rule[2].removeprefix("/") if rule[2].startswith(f"/{ANY_DEPTH}") else rule[2]
+    while text.startswith(ANY_DEPTH):
+        text = text.removeprefix(ANY_DEPTH)
+    return _every_name(_tokens(text, BRACKET), _tokens(pattern)[1:])
+
+
+def _every_name(rule: tuple[str, ...], suffix: tuple[str, ...]) -> bool:
+    """Whether a rule matches every name made of any run of characters, then `suffix`.
+
+    A run of characters the rule doesn't name is the hardest to match: only `*` and `?` take them.
+    Once a run is longer than the rule's tokens other than `*`, a `*` takes one of its characters,
+    and so can take one more as well, so the runs up to that length settle every longer one.
+    """
+    fixed = sum(token != ANY_RUN for token in rule)
+    return all(_overlap((UNNAMED,) * run + suffix, rule) for run in range(fixed + 2))

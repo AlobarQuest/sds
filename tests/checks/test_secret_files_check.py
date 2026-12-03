@@ -1,5 +1,6 @@
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -59,7 +60,10 @@ def test_no_gitignore_fails_every_pattern(tree):
 def test_a_pattern_ignored_only_at_the_root_is_failed(tree):
     checked = result(tree, ALL.replace("*.key", "/*.key"))
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.key isn't ignored: x/x.key, sds-probe/x.key"
+    assert checked.reason == (
+        "*.key isn't ignored: x/x.key, sds-probe/x.key; "
+        "*.key isn't ignored everywhere: x.key by .gitignore line 3"
+    )
 
 
 def test_a_pattern_ignored_only_below_the_root_is_failed(tree):
@@ -67,7 +71,10 @@ def test_a_pattern_ignored_only_below_the_root_is_failed(tree):
     (tree / "x" / ".gitignore").write_text("*.key\n")
     checked = result(tree, ALL.replace("*.key\n", ""))
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.key isn't ignored: x.key, sds-probe/x.key"
+    assert checked.reason == (
+        "*.key isn't ignored: x.key, sds-probe/x.key; "
+        "*.key isn't ignored everywhere: x/x.key by x/.gitignore line 1"
+    )
 
 
 def test_a_negation_that_unignores_the_probe_is_failed(tree):
@@ -81,7 +88,7 @@ def test_a_pattern_ignored_only_by_the_repositorys_exclude_file_is_failed(tree):
     (tree / ".git" / "info" / "exclude").write_text("*.key\n")
     checked = result(tree, ALL.replace("*.key\n", ""))
     assert checked.answer is Answer.FAILED
-    assert checked.reason.startswith("*.key isn't ignored")
+    assert checked.reason == "*.key isn't ignored: x.key, x/x.key, sds-probe/x.key"
 
 
 # Named as a tree's own is, so that only where it is tells them apart.
@@ -91,7 +98,7 @@ def test_a_pattern_ignored_only_by_a_global_excludes_file_is_failed(tree, tmp_pa
     (tmp_path / "home" / ".gitconfig").write_text(f"[core]\n\texcludesFile = {excludes}\n")
     checked = result(tree, ALL.replace("*.key\n", ""))
     assert checked.answer is Answer.FAILED
-    assert checked.reason.startswith("*.key isn't ignored")
+    assert checked.reason == "*.key isn't ignored: x.key, x/x.key, sds-probe/x.key"
 
 
 def test_a_pattern_ignored_only_by_gits_default_excludes_file_is_failed(tree, tmp_path):
@@ -100,7 +107,7 @@ def test_a_pattern_ignored_only_by_gits_default_excludes_file_is_failed(tree, tm
     default.write_text("*.key\n")
     checked = result(tree, ALL.replace("*.key\n", ""))
     assert checked.answer is Answer.FAILED
-    assert checked.reason.startswith("*.key isn't ignored")
+    assert checked.reason == "*.key isn't ignored: x.key, x/x.key, sds-probe/x.key"
 
 
 def test_a_callers_git_variables_dont_choose_the_repository(tree, tmp_path, monkeypatch):
@@ -161,7 +168,11 @@ def test_an_answer_that_cant_be_read_is_couldnt_check(tree, tmp_path, monkeypatc
 def test_a_rule_for_the_first_probe_folder_doesnt_pass_the_pattern(tree):
     checked = result(tree, ALL.replace("*.key", "/*.key") + "x/\n")
     assert checked.answer is Answer.FAILED
-    assert checked.reason == "*.key isn't ignored: sds-probe/x.key"
+    # git names `x/` for each pattern's probe in x, so every pattern fails there.
+    assert checked.reason.endswith(
+        "*.key isn't ignored: sds-probe/x.key; "
+        "*.key isn't ignored everywhere: x.key by .gitignore line 3, x/x.key by .gitignore line 4"
+    )
 
 
 @pytest.mark.parametrize(
@@ -197,11 +208,26 @@ def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern
 
 
 # Each listed pattern starts with *, which a folder before the last part can't stop matching.
-def test_only_a_negations_last_path_part_is_matched(tree, monkeypatch):
+def test_only_a_negations_last_path_part_is_matched(monkeypatch):
     monkeypatch.setattr(sds.checks.secret_files_check, "SECRET_FILES", (".env",))
-    checked = result(tree, ".env\n!config/.env\n")
-    assert checked.answer is Answer.FAILED
-    assert checked.reason == ".env is un-ignored at .gitignore line 2"
+    negations = sds.checks.secret_files_check._negations(".gitignore", ".env\n!config/.env\n")
+    assert negations == [".env is un-ignored at .gitignore line 2"]
+
+
+@pytest.mark.parametrize(
+    ("line", "read"),
+    [
+        ("a  ", "a"),
+        ("a\\ ", "a\\ "),
+        ("a\\  ", "a\\ "),
+        ("a\\\\ ", "a\\\\"),
+        ("a\\\\\\ ", "a\\\\\\ "),
+        ("  ", ""),
+        ("a b", "a b"),
+    ],
+)
+def test_a_lines_trailing_spaces_are_dropped_unless_escaped(line, read):
+    assert sds.checks.secret_files_check._trim(line) == read
 
 
 @pytest.mark.parametrize("negation", ["!*", "!prod*", "!prod*.*", "!*.[ekp]*"])
@@ -226,6 +252,7 @@ def test_a_negation_that_overlaps_every_pattern_fails_every_pattern(tree, negati
         "!production.env\\ ",
         "!production\\*.md",
         "!production.en\\?",
+        "!x.env/a.md",
     ],
 )
 def test_a_line_that_negates_no_secret_file_is_passed(tree, line):
@@ -344,3 +371,106 @@ def test_git_running_past_its_limit_is_couldnt_check(tree, monkeypatch, command)
         f"no pattern of secret files was examined: git {command} ran past "
         f"{sds.checks.git.SECONDS} seconds"
     )
+
+
+def ignored_except_keys(key_rules):
+    return ALL.replace("*.key\n", "".join(f"{rule}\n" for rule in key_rules))
+
+
+def test_rules_that_ignore_every_probe_but_not_every_depth_are_failed(tree):
+    checked = result(tree, ignored_except_keys(["/*.key", "/*/*.key"]))
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == (
+        "*.key isn't ignored everywhere: x.key by .gitignore line 3, x/x.key by .gitignore line 4, "
+        "sds-probe/x.key by .gitignore line 4"
+    )
+
+
+@pytest.mark.parametrize("rule", ["x.key", "x*", "?.key", "*.KEY", "*.[k]ey", "*[x]*"])
+def test_a_rule_that_ignores_the_probes_but_not_every_name_is_failed(tree, rule):
+    checked = result(tree, ignored_except_keys([rule]))
+    assert checked.answer is Answer.FAILED
+    assert "*.key isn't ignored everywhere: x.key by .gitignore line 3" in checked.reason
+
+
+@pytest.mark.parametrize("rule", ["prod*.key", "config/*.key", "*.key/", "\\*.key"])
+def test_a_rule_that_misses_the_probes_is_failed(tree, rule):
+    checked = result(tree, ignored_except_keys([rule]))
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.key isn't ignored: x.key, x/x.key, sds-probe/x.key"
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "*.key",
+        "**/*.key",
+        "/**/*.key",
+        "**/**/*.key",
+        "*",
+        "**",
+        "**/**",
+        "*key",
+        "?*",
+        "*?",
+        "*.k*",
+        "*.ke?",
+    ],
+)
+def test_a_rule_that_ignores_every_name_at_every_depth_is_passed(tree, rule):
+    assert result(tree, ignored_except_keys([rule])).answer is Answer.PASSED
+
+
+def test_a_case_folding_git_doesnt_pass_a_rule_in_another_case(tree):
+    subprocess.run(["git", "config", "core.ignoreCase", "true"], cwd=tree, check=True)
+    checked = result(tree, ignored_except_keys(["*.KEY"]))
+    assert checked.answer is Answer.FAILED
+    assert checked.reason.startswith("*.key isn't ignored everywhere: x.key by .gitignore line 3")
+
+
+# git names the last rule that matches, so a narrower rule after a wide one hides it.
+def test_a_narrower_rule_after_a_wide_one_is_failed(tree):
+    checked = result(tree, ignored_except_keys(["*.key", "/*.key"]))
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.key isn't ignored everywhere: x.key by .gitignore line 4"
+
+
+# A deeper .gitignore outranks the root's, so the same rule repeated there hides the root's.
+def test_a_rule_repeated_in_a_nested_gitignore_is_failed(tree):
+    (tree / "x").mkdir()
+    (tree / "x" / ".gitignore").write_text("*.key\n")
+    checked = result(tree)
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == "*.key isn't ignored everywhere: x/x.key by x/.gitignore line 1"
+
+
+# git names a rule only when it matches a probe, so no probe can tell these apart.
+def test_a_rule_that_matches_the_bare_suffix_but_not_a_longer_name_doesnt_cover_it():
+    tokens = sds.checks.secret_files_check._tokens
+    every_name = sds.checks.secret_files_check._every_name
+    assert every_name(tokens("*.key"), tokens(".key")) is True
+    assert every_name(tokens(".key*"), tokens(".key")) is False
+
+
+def test_every_pattern_is_a_star_then_characters_that_stand_for_themselves():
+    # The coverage reading relies on this shape; a pattern of another shape needs a new reading.
+    for pattern in SECRET_FILES:
+        assert pattern.startswith("*")
+        assert not any(c in pattern[1:] for c in "*?[\\/")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "!" + "[" * 20000,
+        "!" + "[\\]" * 20000,
+        "!" + "[[:" * 20000,
+        "!a" + " " * 200000 + "a",
+        "*" + "[" * 20000,
+    ],
+)
+def test_a_long_line_is_read_in_a_few_seconds(tree, line):
+    started = time.monotonic()
+    checked = result(tree, f"{ALL}{line}\n")
+    assert time.monotonic() - started < 5
+    assert checked.answer is Answer.PASSED
