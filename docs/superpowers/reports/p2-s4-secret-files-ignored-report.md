@@ -5,10 +5,10 @@ Outcome: done
 Worker: W-395. Handoff: `p2-s4-secret-files-ignored`. PR: [AlobarQuest/sds pull request 39](https://github.com/AlobarQuest/sds/pull/39), open, not merged.
 
 - **The check passes on the sds tree:** `secret files: passed (3 patterns of secret files)`.
-- **Local `make check`:** `all checks: passed`, 3,723 tests collected (3,705 at `8ab4944`; the 18 new tests are 17 in `tests/checks/test_secret_files_check.py` and 1 proof in `tests/checks/test_make_check.py`).
-- **CI:** [run 47131928643](https://github.com/AlobarQuest/sds/actions/runs/47131928643) on `88370e6` passed: `all checks: passed`, 3,723 tests collected. The job took 14m36s (12m54s at `8ab4944`). **The tests check itself took 13m56s** (from the `types` line at 14:54:05 UTC to the `tests` line at 15:08:01 UTC), under the 15-minute line by 64 seconds. See concern 6.
+- **Local `make check`:** `all checks: passed`, before and after merging `main` (`b1222f2`, which brought PR 37's tests): 3,723 collected before, 3,787 after. This branch adds 18 tests: 17 in `tests/checks/test_secret_files_check.py` and 1 proof in `tests/checks/test_make_check.py` (3,705 at `8ab4944`).
+- **CI:** [run 47131928643](https://github.com/AlobarQuest/sds/actions/runs/47131928643) on `88370e6` passed: `all checks: passed`, 3,723 tests collected. The job took 14m36s (12m54s at `8ab4944`). **The tests check itself took 13m56s** (from the `types` line at 14:54:05 UTC to the `tests` line at 15:08:01 UTC), under the 15-minute line by 64 seconds. [Run 47135345724](https://github.com/AlobarQuest/sds/actions/runs/47135345724) on `a2d90d5`, which GitHub ran merged with `b1222f2`, the tree this branch now holds, passed with 3,787 collected; its tests check took 12m02s (15:11:12 to 15:23:14 UTC). See concern 6.
 - **`vendor-review` didn't approve.** Codex rated one finding high, and I reproduced it: a `.gitignore` with a specific negation such as `!production.env` passes. A second limit, a rule for the probe folder `x`, also reproduces. Both come from the probe design the handoff specifies, so I left them open for HQ (concerns 1 to 3).
-- **The later commits add only this report.**
+- **The commits after `88370e6` add only this report and the merge of `main`.**
 
 ## What I built
 
@@ -48,12 +48,13 @@ Copied from security-standards' rule `bws.secret-files-gitignored`, `check.globs
 |---|---|
 | `uv run pytest tests/checks/test_secret_files_check.py tests/checks/test_secrets_check.py` | 50 passed, then 17 + 34 after the two added tests |
 | `make check` (before merging `main`, no `SDS_TEST_DATABASE`) | Every proof in `test_make_check.py` passed (72); `tests` failed only on the record tests needing the database |
-| `git merge origin/main` | Already up to date (main is still `8ab4944`) |
-| `SDS_TEST_DATABASE=postgresql://…/sds_test_hq_w_395 make check` | `all checks: passed`, 8m31s on this Mac, output below |
+| `git merge origin/main` | First up to date at `8ab4944`; later merged `b1222f2` (PR 37) without conflicts |
+| `SDS_TEST_DATABASE=postgresql://…/sds_test_hq_w_395 make check` | `all checks: passed`, 8m31s on this Mac, output below; again after merging `b1222f2`: `all checks: passed`, 3,787 collected, `secret files: passed (3 patterns of secret files)` |
 | `code-standards risk --repo .` | `high-risk` (the `secrets` rule matches the file names), so I ran `vendor-review` |
 | `vendor-review` (Claude and Codex; agy off by configuration) | Exit 0; one merged finding, reproduced (see "Concerns") |
 | `/code-review` (medium) | Three nits, answered in "Self-review" and "Concerns" |
 | CI, [run 47131928643](https://github.com/AlobarQuest/sds/actions/runs/47131928643) | Passed; 3,723 collected; tests check 13m56s; job 14m36s |
+| CI, [run 47135345724](https://github.com/AlobarQuest/sds/actions/runs/47135345724), merged with `b1222f2` | Passed; 3,787 collected; tests check 12m02s |
 
 `make check` after the merge:
 
