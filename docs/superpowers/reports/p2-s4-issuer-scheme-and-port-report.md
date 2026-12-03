@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: the login token check reads the scheme as written, and names an empty port
 
-Worker W-396. Branch `hq/p2-s4-issuer-scheme-and-port`, PR AlobarQuest/sds#40 (not merged). Base `origin/main` at `b1222f2`;
-`origin/main` had no new commits when I merged it before the push.
+Worker W-396. Branch `hq/p2-s4-issuer-scheme-and-port`, PR AlobarQuest/sds#40 (not merged). Base `origin/main` at `b1222f2`.
+Before the final push I merged `origin/main` at `0f97632` (sds #38, Intake), which touches none of these files.
 
 ## What I built
 
@@ -33,16 +33,33 @@ Worker W-396. Branch `hq/p2-s4-issuer-scheme-and-port`, PR AlobarQuest/sds#40 (n
 - `make check` with `SDS_TEST_DATABASE` naming `sds_test_hq_w_396` (local PostgreSQL, made with `createdb`):
   `all checks: passed`. lint, format, types, areas, words, and secrets passed. `tests: passed (3792 tests collected, 3791
   passed)`. The recorded failure is rule 2's listed test, as before.
-- Collected count: 3,769 before, 3,792 after (+23).
+- Collected count: 3,769 at `b1222f2`, 3,792 with this change (+23), and 3,815 after merging `0f97632`. On the merge
+  commit `b1f291d`, `make check` again gave `all checks: passed`, with 3,815 collected and 3,814 passed.
 - `code-standards risk`: `high-risk` (auth and secrets paths in `identity_and_secrets`).
 - `/code-review` (medium): two nits, both left as is. (1) The empty-port test is a separate string test beside `parts.port`.
-  I traced `host:`, `u@host:`, and `[::1]:`, and each is refused by the port message. (2) The scheme refusal's wording differs
+  I ran `host:`, `u@host:`, and `[::1]:` through `_https_host`, and each is refused by the port message. (2) The scheme refusal's wording differs
   from the "is an https:// address, with …" pattern. I kept it because it names the rule being refused: a lowercase scheme.
 - `vendor-review`: Claude approved with 0 findings, and Codex approved with 0 findings. agy: off by configuration. Nothing was
   dropped, so there was nothing to reproduce.
-- CI on the last code commit (`5b29cc6`): `make check` passed, run 47136842777
-  (https://github.com/AlobarQuest/sds/actions/runs/47136842777). The commit that adds this report runs CI again, and changes
-  no code.
+- CI: [run 47136842777](https://github.com/AlobarQuest/sds/actions/runs/47136842777) succeeded on `5b29cc6`, the change.
+  [Run 47140724011](https://github.com/AlobarQuest/sds/actions/runs/47140724011) succeeded on
+  `b1f291d`, the merge with `0f97632` and the last code commit. The commit that adds this report changes no code; its CI run is on the PR.
+
+## Reported choices
+
+- **The home.** The scheme test is a function, `starts_with_https_scheme`, with the literal as `HTTPS_SCHEME`, both in
+  `address_characters.py`. The kind needs the literal too, for `removeprefix`, so the constant is shared as well. Sharing
+  doesn't change the kind's answers, so I shared it, as the handoff allows.
+- **The order.** The scheme test runs after the characters test and before the query-or-fragment test, so an address read
+  wrongly for either reason is refused before it's read.
+- **The scheme refusal's wording.** `the <part> is an address that starts with a lowercase https://`. It names the one thing
+  refused. The other refusals say "is an https:// address, with …", which would be confusing for an address whose fault is
+  that it isn't a lowercase `https://` one.
+- **The empty-port test.** It checks for a netloc that ends in `:`, not "any `:` in the netloc", so a bracketed host gets its
+  own refusal, not the port's. I ran `https://[::1]:/a/`, `https://u@login.example.test:/a/`, and
+  `https://login.example.test:/a/` through `_https_host`. Each gave `the issuer is an https:// address, with no user or port`.
+- **The two `/code-review` nits.** Declined, as given in the preceding section.
+- **The module docstring.** Changed in one sentence; see Concerns.
 
 ## Files changed
 
@@ -74,6 +91,11 @@ Worker W-396. Branch `hq/p2-s4-issuer-scheme-and-port`, PR AlobarQuest/sds#40 (n
 - **Docstring scope.** The handoff gives me `_https_host` "and its docstring". I also changed one sentence of
   `login_tokens.py`'s module docstring, because it listed what an address may not hold and would otherwise misdescribe the
   code (build quality 7). The rewrap of the following lines is whitespace only.
+- **`/tmp`.** The handoff says to use no `/tmp`. `vendor-review`'s `review-prepare` step picks its own output directory, and
+  it chose `/tmp/vendor-review-7_ket83x`. I wrote the Claude seat's `claude.json` there, as the skill requires. Nothing
+  was written to `/tmp` from the repository, and no log file was written in the worktree. The handoff and the tool disagree
+  here, and `review-prepare --out` requires a directory outside the repository, so `.venv/` isn't an option. A later handoff
+  can name the review directory it allows.
 
 ## Follow-ups
 
