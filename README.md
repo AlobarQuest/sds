@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, words, and secrets, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, tests, areas, words, secrets, and secret files, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -72,6 +72,19 @@ read, the history is shallow, or a file can't be read.
 - A tracked file that's been deleted from the tree is left to the index and the history, which
   hold its text.
 - Another repository inside the tree, such as a submodule, is left to its own check.
+
+The secret files check fails when the tree's own `.gitignore` files don't ignore a pattern on the
+list of files that hold secrets. For each pattern, it asks git about a
+path the pattern names at the root and one folder down, such as `x.env` and `x/x.env`, so a
+pattern anchored to the root alone fails. A path counts only when the pattern that decides it is
+in a `.gitignore` in the tree and isn't a negation such as `!x.env`: `.git/info/exclude` and a
+person's own excludes files don't travel with the repository. A finding names the pattern and
+the paths that aren't ignored. It gives couldn't check when the tree isn't the top of a git
+repository or git fails.
+
+- `src/sds/checks/secret_files.py` is the one list of patterns, copied from security-standards'
+  rule `bws.secret-files-gitignored`. It says from which commit, and why `*-migration/` isn't
+  there.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 
