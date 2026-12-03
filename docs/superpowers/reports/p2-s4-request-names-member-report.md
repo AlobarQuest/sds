@@ -2,8 +2,8 @@ Outcome: done
 
 # Build report: a client's request names its member (HQ decision D-107)
 
-Worker W-394. Branch `hq/p2-s4-request-names-member`, from `origin/main` at `8ab4944` (unchanged when
-merged before the final push). PR: https://github.com/AlobarQuest/sds/pull/38 (not merged).
+Worker W-394. Branch `hq/p2-s4-request-names-member`, from `origin/main` at `8ab4944`. Before the
+final push, `origin/main` at `b1222f2` (#37) was merged in as `14b0dc7`. PR: https://github.com/AlobarQuest/sds/pull/38 (not merged).
 
 ## What was built
 
@@ -51,14 +51,17 @@ merged before the final push). PR: https://github.com/AlobarQuest/sds/pull/38 (n
 
 ## Tests and checks run
 
-- Collected tests: 3,705 at `8ab4944`; 3,728 on this branch.
-- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_394 make check` on `4313ce2`, after
-  merging `origin/main`:
-  - lint, format, and types: passed (254 Python files).
-  - tests: passed (3,728 collected, 3,727 passed).
+- Collected tests: 3,705 at `8ab4944`; 3,728 with this change alone (`76698e5`, 23 added); 3,792
+  after merging #37, which adds 64.
+- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_394 make check` on `76698e5`: `all
+  checks: passed`, 3,728 collected, 3,727 passed.
+- The same on the merge `14b0dc7`:
+  - lint, format, and types: passed (256 Python files).
+  - tests: passed (3,792 collected, 3,791 passed).
   - recorded failures: rule 2's listed test only, unchanged.
-  - areas: passed (255 files); words: passed (263 files); secrets: passed.
+  - areas: passed (257 files); words: passed (265 files); secrets: passed.
   - `all checks: passed`.
+- `4313ce2` changes one docstring after `76698e5`; CI ran on it.
 - CI: see the following section.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't run.
 - `/code-review` (medium) on `main...HEAD`: four findings. "Self-review" covers how each was handled.
@@ -79,8 +82,9 @@ restored.
    fail: `test_rule_30_a_member_that_isnt_the_clients_is_refused_and_adds_nothing` and both
    `test_the_path_meets_its_contract_*`, whose reason is "a member that isn't the client's isn't
    refused as one".
-2. **The member dropped from the stored body.** `_requested_body` leaves out `member`. 166 tests
-   fail and 46 error, across the record's round trip and conformance and the intake tests.
+2. **The member dropped from the stored body.** `_requested_body` leaves out `member`, and
+   `_requested` reads it back as `""`. 166 tests fail and 46 error, across the record's round trip
+   and conformance and the intake tests.
 3. **The members read before the token.** `members_in` runs before `_checked`. Four tests fail:
    `test_rule_30_a_refused_token_never_reads_the_members`,
    `test_rule_30_a_refused_request_says_nothing_about_the_members`, and both
@@ -116,7 +120,9 @@ the sample in `every_kind` carries the new fields through them.
 - **Review finding: a repeat after the member leaves the portfolio.** A request stored for a member
   that's since left the portfolio is refused as `NOT_A_MEMBER` when sent again, and gives couldn't
   check when the members are unread. That follows the handoff's order: the members are checked
-  before the record. The retry does no harm (rule 21), but it isn't answered "stored". If HQ wants
+  before the record, and the model's D-107 bullet: Intake "refuses the request otherwise". The
+  retry does no harm (rule 21), but it isn't answered "stored". A member leaving is left until after
+  Phase 2 in the model. If HQ wants
   a repeat answered "stored" whatever the members say, the record must be read before the members.
   That reverses part of the order and is HQ's call.
 - **Review finding: the client's name isn't held to a column's characters.** It comes from a
@@ -147,6 +153,10 @@ the sample in `every_kind` carries the new fields through them.
   `sds_test_hq_w_394`, which I created. It's left in place; drop it with `dropdb sds_test_hq_w_394`.
 - **The tests check's time in CI is 13 minutes 5 seconds**, within 2 minutes of the 15-minute
   revisit line. This change adds 23 tests; the time is mostly the existing suite.
+- **No broken path isolates another member under a stored name.** The conformance point
+  `_a_conflict_is_refused` checks it, but the existing conflict breakers fail on the text case
+  first. `test_another_member_under_a_stored_name_is_a_conflict_and_the_same_one_adds_nothing`
+  covers the behavior.
 - No standard was missing for this work: it adds no logging, and touches no infrastructure.
 
 ## Rules followed
