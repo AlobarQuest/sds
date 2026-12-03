@@ -29,9 +29,9 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import ProposalVersion
-from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch, kind_named
+from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMayTouch, entry_of
 from sds.record.call_bodies import body_of_call, call_of
-from sds.record.fields import Fields, as_texts
+from sds.record.fields import FieldError, Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 
 
@@ -123,8 +123,11 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
 
 
 def _may_touch_entry(value: object) -> tuple[ItemKind, str]:
-    kind, item = as_texts(value, 2)
-    return kind_named(kind), item
+    """The list's own reader, whose refusal names why and repeats nothing, so the row says it."""
+    try:
+        return entry_of(value)
+    except EntryRefusedError as error:
+        raise FieldError(str(error)) from None
 
 
 def _stopped_body(entry: Stopped) -> dict[str, object]:
