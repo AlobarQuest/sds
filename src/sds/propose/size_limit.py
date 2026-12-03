@@ -1,7 +1,8 @@
 """The size limit: the most items a draft's list of what the change may touch can name (D-116).
 
-It has no default: an instance doesn't start without it (rule 20). Its ceiling is the most entries a
-proposal version's content can hold, so a value above it couldn't narrow anything (rule 32).
+It has no default: an instance doesn't start without it (rule 20). Its ceiling is a bound no
+proposal version's content can pass, the bytes it holds over the shortest entry, so a value above it
+couldn't narrow anything (rule 32). The other parts take bytes too, so a list can't reach it.
 """
 
 import json

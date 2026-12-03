@@ -35,7 +35,7 @@ def test_rule_32_a_limit_that_cannot_be_read_refuses(tmp_path, value):
     assert problem.startswith("proposal_size_limit: ")
 
 
-def test_rule_32_the_ceiling_is_the_most_items_a_proposal_versions_content_can_hold():
+def test_rule_32_the_ceiling_is_a_bound_no_proposal_versions_content_can_pass():
     # The shortest entry is a database named by one character, and a comma after it.
     shortest = len(b'["a database","a"],')
     assert MOST_ITEMS == 262_144 // shortest

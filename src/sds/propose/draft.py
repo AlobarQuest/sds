@@ -6,7 +6,10 @@ member, which the caller gives from the work's request; or it's a flag, `{"comes
 
 A model's flag is only a flag: the work comes to the Warden, called by a model. The size check
 counts the items on what the change may touch before any proposal version is built (D-116): over
-the size limit, the work comes to the Warden as too big, called by a module.
+the size limit, the work comes to the Warden as too big, called by a module. The list is checked
+whole before it's counted, so one that isn't a list is refused, never counted. The other parts are
+read only for their shape before the count; their content is the proposal version's to check, and
+it isn't built over the limit.
 """
 
 import json
