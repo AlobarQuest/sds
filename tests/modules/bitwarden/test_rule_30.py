@@ -1,7 +1,8 @@
 """Rule 30, the Bitwarden store's part: every reply is checked before it's used.
 
 A read's reply is used only when it's the SDK's documented shape, it's for the ID asked for, it's
-in the client's organization, and its value isn't empty. A login's reply is used only when it
+in the client's organization and project, and its value isn't empty. The project's cases are in
+`test_store.py`. A login's reply is used only when it
 says the login worked. Anything else couldn't check, and is never read as not there.
 """
 

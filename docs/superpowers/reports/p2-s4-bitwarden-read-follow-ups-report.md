@@ -57,7 +57,10 @@ https://github.com/AlobarQuest/sds/pull/45 (open, not merged). Worker: W-403.
   - `store.py`'s docstring says the store uses a reply only in the client's organization and
     project, and that a late failure from an older session leaves a newer one.
   - `replies.py`'s docstring cites the sources in the preceding list.
-  - `test_rule_12.py`'s docstring points at the project check's tests.
+  - The package docstring (`bitwarden/__init__.py`) says a reply is used only for the secret asked
+    for, in the client's organization and project. I read the handoff's "the adapter's module
+    docstring" as this one, and updated `store.py`'s too.
+  - `test_rule_12.py`'s and `test_rule_30.py`'s docstrings point at the project check's tests.
 
 ## Tests and checks run
 
@@ -113,8 +116,9 @@ the session and still does, as the preceding section explains.
 - `tests/modules/bitwarden/test_store.py`: project-ID rows, the project-check tests, the
   parametrized session-drop test, and the late-failure test.
 - `tests/modules/bitwarden/test_rule_23.py`: a project-ID row in the refused-part test.
-- `tests/modules/bitwarden/test_rule_30.py`: the fixture calls pass the project.
+- `tests/modules/bitwarden/test_rule_30.py`: the fixture calls pass the project, and the docstring.
 - `tests/modules/bitwarden/test_rule_12.py`: the docstring.
+- `src/sds/modules/bitwarden/__init__.py`: the package docstring.
 
 `src/sds/modules/bitwarden/sdk.py` needed no change: the project is in the reply the SDK's
 `get` already returns.
@@ -161,7 +165,13 @@ the session and still does, as the preceding section explains.
 3. **The test database's name.** The worker instructions name `orchestrator_test_hq_w_403`, but
    sds's record tests accept only a name that is `sds_test` or starts with `sds_test_`. I used
    `sds_test_hq_w_403`, as earlier sds workers did.
-4. **Session drops on a 429 or 5xx (follow-up 8) remain** until the SDK reports a failure's
+4. **I may have stopped another worker's check.** I started a stray `make check` by mistake
+   (without the test database) and stopped it with `TaskStop`. I then ran
+   `pkill -f "sds.checks.own_checks"`, which wasn't scoped to my worktree. Any other worker's
+   `make check` running at that moment (2026-12-03, shortly before 21:05 UTC)
+   would have stopped without an answer. A worker that saw "the runner stopped" then has this as
+   the cause; rerunning its check is safe.
+5. **Session drops on a 429 or 5xx (follow-up 8) remain** until the SDK reports a failure's
    status in a form other than its text.
 
 ## Rules followed
