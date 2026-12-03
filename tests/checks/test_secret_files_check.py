@@ -25,6 +25,9 @@ def tree(tmp_path, monkeypatch):
     repository = tmp_path / "tree"
     repository.mkdir()
     subprocess.run(["git", "init", "--quiet"], cwd=repository, check=True)
+    # git sets it on a folding file system such as macOS's; CI's Linux doesn't. Tests that need it
+    # set it themselves.
+    subprocess.run(["git", "config", "core.ignoreCase", "false"], cwd=repository, check=True)
     return repository
 
 
@@ -386,7 +389,7 @@ def test_rules_that_ignore_every_probe_but_not_every_depth_are_failed(tree):
     )
 
 
-@pytest.mark.parametrize("rule", ["x.key", "x*", "?.key", "*.KEY", "*.[k]ey", "*[x]*"])
+@pytest.mark.parametrize("rule", ["x.key", "x*", "?.key", "*.[k]ey", "*[x]*"])
 def test_a_rule_that_ignores_the_probes_but_not_every_name_is_failed(tree, rule):
     checked = result(tree, ignored_except_keys([rule]))
     assert checked.answer is Answer.FAILED
