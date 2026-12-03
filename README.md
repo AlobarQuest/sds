@@ -79,7 +79,11 @@ path the pattern names at the root and in two folders, such as `x.env`, `x/x.env
 `sds-probe/x.env`, so a pattern anchored to the root, or a rule for one folder, fails. A path
 counts only when the pattern that decides it is in a `.gitignore` in the tree and isn't a negation
 such as `!x.env`: `.git/info/exclude` and a person's own excludes files don't travel with the
-repository. It also fails on a negation in any of the tree's `.gitignore` files, listed by
+repository. That pattern must also be in the root `.gitignore`, be bound to no folder, and match
+every name the listed pattern matches, as `*.env`, `**/*.env`, and `*` do and `/*.env`,
+`config/*.env`, and `x.env` don't; git names only the last pattern that matches, so `*.env`
+followed by `/*.env` fails, and the finding names each path a narrower pattern ignores with its
+file and line. It also fails on a negation in any of the tree's `.gitignore` files, listed by
 `git ls-files`, when some name, in any case, matches both its last path part and a pattern, such
 as `!production.env`, `!config/*.env`, or `!prod*`. A finding names the pattern and the paths
 that aren't ignored, or the pattern and the negation's file and line. It gives couldn't check when the tree isn't the top of a git
