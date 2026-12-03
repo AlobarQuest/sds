@@ -16,7 +16,12 @@ import pytest
 
 from sds.identity_and_secrets.commands import command
 from sds.identity_and_secrets.login_settings import login_token_checker
-from sds.identity_and_secrets.login_tokens import Checked, LoginTokenChecker
+from sds.identity_and_secrets.login_tokens import (
+    Checked,
+    CheckerRefusedError,
+    LoginTokenChecker,
+    Part,
+)
 from sds.identity_and_secrets.machine_callers import (
     MachineCallers,
     MachineCredential,
@@ -243,4 +248,61 @@ def test_rule_23_an_issuer_the_checker_refuses_is_named_without_its_value(
     assert cause is not None
     said = f"{refusal.value} {refusal.value.problems} {cause} {cause.args} {vars(cause)}"
     assert said.startswith("login_service: ")
+    assert HIDDEN not in said
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        f"https://login.example.test/{HIDDEN}/../b/",
+        f"https://login.example.test/{HIDDEN}/%2e%2e/b/",
+    ],
+)
+def test_rule_23_an_issuer_with_a_dot_segment_is_named_without_its_value(
+    read_login_settings, outbound, issuer
+):
+    settings = read_login_settings(login_service=issuer)
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(settings, outbound)
+    cause = refusal.value.__cause__
+    assert cause is not None
+    said = f"{refusal.value} {refusal.value.problems} {cause} {cause.args} {vars(cause)}"
+    assert said.startswith("login_service: ")
+    assert HIDDEN not in said
+
+
+def test_rule_23_a_bad_host_both_addresses_share_is_named_without_its_value(
+    read_login_settings, outbound
+):
+    bad_host = f"{HIDDEN}_x.example.test"
+    settings = read_login_settings(
+        login_service=f"https://{bad_host}/a/",
+        login_service_published_keys=f"https://{bad_host}/jwks/",
+    )
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(settings, outbound)
+    cause = refusal.value.__cause__
+    assert cause is not None
+    said = f"{refusal.value} {refusal.value.problems} {cause} {cause.args} {vars(cause)}"
+    assert said.startswith("login_service: ")
+    assert HIDDEN not in said
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("issuer", f"https://login.example.test/{HIDDEN}\t/"),
+        ("issuer", f"https://login.example.test/{HIDDEN}\x7f/"),
+        ("keys_address", f"https://login.example.test/{HIDDEN}\n/jwks/"),
+        ("keys_address", f"https://login.example.test/{HIDDEN}\r/jwks/"),
+        ("issuer", f"\x01https://login.example.test/{HIDDEN}/"),
+        ("issuer", f"https://login.example.test:8443/{HIDDEN}/"),
+    ],
+)
+def test_rule_23_an_address_the_checker_refuses_is_named_without_its_value(outbound, part, value):
+    parts = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**parts | {part: value}, outbound=outbound)
+    said = f"{refusal.value} {refusal.value.args} {vars(refusal.value)}"
+    assert refusal.value.part is Part(part.replace("_", " "))
     assert HIDDEN not in said

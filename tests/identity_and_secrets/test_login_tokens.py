@@ -38,6 +38,18 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
         ("issuer", " https://login.example.test/a/"),
         ("issuer", 42),
         ("issuer", "https://login.example.test/a\\b/"),
+        ("issuer", "https://login.example.test/a/../b/"),
+        ("issuer", "https://login.example.test/a/./b/"),
+        ("issuer", "https://login.example.test/a/.."),
+        ("issuer", "https://login.example.test/a/%2e%2e/b/"),
+        ("issuer", "https://login.example.test/a/%2E/b/"),
+        ("issuer", "https://LOGIN.example.test/a/"),
+        ("issuer", "https://login.example.test:8443/a/"),
+        ("issuer", "https://login.example.test/a/\tb/"),
+        ("issuer", "https://login.example.test/a/\rb/"),
+        ("issuer", "https://login.example.test/a/\nb/"),
+        ("issuer", "https://login.example.test/a/\x7fb/"),
+        ("issuer", "\x01https://login.example.test/a/"),
         ("keys_address", "http://login.example.test/jwks/"),
         ("keys_address", "https://another.example.test/jwks/"),
         ("keys_address", "https://login.example.test:8443/jwks/"),
@@ -47,6 +59,11 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
         ("keys_address", "https://LOGIN.example.test/jwks/"),
         ("keys_address", "https://login.example.test/a/%2e%2e/jwks/"),
         ("keys_address", "https://login.example.test/a/%2E/jwks/"),
+        ("keys_address", "https://login.example.test/jw\tks/"),
+        ("keys_address", "https://login.example.test/jw\rks/"),
+        ("keys_address", "https://login.example.test/jw\nks/"),
+        ("keys_address", "https://login.example.test/jwks/\x7f"),
+        ("keys_address", "\x02https://login.example.test/jwks/"),
         ("audience", ""),
         ("audience", "   "),
         ("audience", None),
@@ -59,6 +76,16 @@ def test_a_bad_part_is_refused_by_name(outbound, part, value):
     with pytest.raises(CheckerRefusedError, match=part.replace("_", " ")) as refusal:
         LoginTokenChecker(**{**GOOD, part: value}, outbound=outbound)
     assert refusal.value.part is Part(part.replace("_", " "))
+
+
+def test_a_bad_host_the_issuer_and_keys_address_share_is_refused_as_the_issuers(outbound):
+    bad_host = "login_service.example.test"
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(
+            **GOOD | {"issuer": f"https://{bad_host}/a/", "keys_address": f"https://{bad_host}/k/"},
+            outbound=outbound,
+        )
+    assert refusal.value.part is Part.ISSUER
 
 
 def test_a_refusal_is_still_a_value_error():

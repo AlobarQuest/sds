@@ -52,6 +52,36 @@ def test_rule_20_an_issuer_with_a_backslash_in_its_path_is_named(read_login_sett
     assert said.startswith(f"{LOGIN_SERVICE.name}: the issuer ")
 
 
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "https://login.example.test/a/../b/",
+        "https://login.example.test/a/%2e%2e/b/",
+        "https://login.example.test/a/./b/",
+    ],
+)
+def test_rule_20_an_issuer_with_a_dot_segment_in_its_path_is_named(
+    read_login_settings, outbound, issuer
+):
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(read_login_settings(**{LOGIN_SERVICE.name: issuer}), outbound)
+    (said,) = refusal.value.problems
+    assert said.startswith(f"{LOGIN_SERVICE.name}: the issuer ")
+
+
+def test_rule_20_a_bad_host_both_addresses_share_is_named_as_the_login_service(
+    read_login_settings, outbound
+):
+    bad_host = "login_service.example.test"
+    settings = read_login_settings(
+        **{LOGIN_SERVICE.name: f"https://{bad_host}/a/", KEYS: f"https://{bad_host}/jwks/"}
+    )
+    with pytest.raises(SettingsRefusedError) as refusal:
+        login_token_checker(settings, outbound)
+    (said,) = refusal.value.problems
+    assert said.startswith(f"{LOGIN_SERVICE.name}: the issuer ")
+
+
 GOOD = {
     LOGIN_SERVICE: ISSUER,
     PUBLISHED_KEYS: KEYS_ADDRESS,
@@ -66,6 +96,9 @@ GOOD = {
         (LOGIN_SERVICE, "http://login.example.test/application/o/made-up-change-manager/"),
         (LOGIN_SERVICE, "https://someone@login.example.test/a/"),
         (LOGIN_SERVICE, 42),
+        (LOGIN_SERVICE, "https://LOGIN.example.test/application/o/made-up-change-manager/"),
+        (LOGIN_SERVICE, "https://login.example.test/application/o/made-up\tchange-manager/"),
+        (PUBLISHED_KEYS, "https://login.example.test/application/o/made-up\nchange-manager/jwks/"),
         (PUBLISHED_KEYS, "http://login.example.test/jwks/"),
         (PUBLISHED_KEYS, "https://login.example.test:8443/jwks/"),
         (CHANGE_MANAGER, ""),
