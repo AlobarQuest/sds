@@ -2,9 +2,11 @@
 
 It stores requests in the record it's given, and nothing removes them, so that record is one made to
 be checked, and it meets `sds.orchestrator.record.Record`. The checkers here are stand-ins that give
-one answer each, as `ChecksALogin` allows; the token is made when the check runs.
+one answer each, as `ChecksALogin` allows; the token is made when the check runs. The client's
+members are a portfolio made for the check, with two members.
 """
 
+import itertools
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -16,6 +18,8 @@ from sds.identity_and_secrets.login_tokens import Refusal as LoginRefusal
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.add_a_request import AddARequest, ChecksALogin, Request
 from sds.intake.answers import IntakeAnswer, Refusal, Taken
+from sds.members_and_directives.coverage import Unread
+from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, Moved, Requested
 from sds.orchestrator.record import Record
@@ -27,6 +31,10 @@ from sds.record.secret_samples import SECRET_SAMPLES
 
 ASKER = Actor(ActorKind.PERSON_AT_THE_CLIENT, "request-check-login")
 ANOTHER = Actor(ActorKind.PERSON_AT_THE_CLIENT, "request-check-another-login")
+CLIENT = Client(name="request-check-client", identification="a passkey")
+MEMBER, OTHER = (Member(name=f"request-check-member-{each}", client=CLIENT) for each in (1, 2))
+PORTFOLIO = Portfolio(CLIENT, [MEMBER, OTHER])
+UNREAD = (Unread("the client's members couldn't be fetched"), None)
 
 
 @dataclass(frozen=True)
@@ -76,12 +84,21 @@ def check_add_a_request(path: AddARequest, record: Record, work: str) -> Result:
 
 def _request(name: str) -> Request:
     token = SecretValue(f"request-check-token-{secrets.token_hex(8)}")
-    return Request(name=name, text="Add a page that lists bookings.", token=token, at=NOON)
+    return Request(
+        name=name, text="Add a page that lists bookings.", member=MEMBER.name, token=token, at=NOON
+    )
 
 
 def _entry(request: Request, by: Actor = ASKER) -> Requested:
     return Requested(
-        work=request.name, stage=Stage.INTAKE, round=1, by=by, at=request.at, text=request.text
+        work=request.name,
+        stage=Stage.INTAKE,
+        round=1,
+        by=by,
+        at=request.at,
+        text=request.text,
+        client=CLIENT.name,
+        member=request.member,
     )
 
 
@@ -91,8 +108,10 @@ def _is(answer: object, taken: Taken, refusal: Refusal | None = None) -> bool:
     return answer.taken is taken and answer.refusal is refusal
 
 
-def _ask(given: _Given, checker: ChecksALogin, request: object) -> object:
-    return given.path(given.record, checker, request)
+def _ask(
+    given: _Given, checker: ChecksALogin, request: object, members: object = PORTFOLIO
+) -> object:
+    return given.path(given.record, checker, members, request)
 
 
 def _kept_only(given: _Given, name: str, *entries: Entry) -> list[str]:
@@ -122,7 +141,11 @@ def _a_repeat_is_stored_once(given: _Given, name: str) -> list[str]:
 def _a_conflict_is_refused(given: _Given, name: str) -> list[str]:
     request = _request(name)
     _ask(given, WHO, request)
-    for checker, other in ((WHO, replace(request, text="Remove it.")), (WHO_ELSE, request)):
+    for checker, other in (
+        (WHO, replace(request, text="Remove it.")),
+        (WHO_ELSE, request),
+        (WHO, replace(request, member=OTHER.name)),
+    ):
         if not _is(_ask(given, checker, other), Taken.REFUSED, Refusal.ANOTHER_REQUEST):
             return ["another request under a stored name isn't refused as a conflict"]
     return _kept_only(given, name, _entry(request))
@@ -147,9 +170,10 @@ def _a_repeat_after_the_move_is_stored_once(given: _Given, name: str) -> list[st
 
 
 def _a_refused_login_adds_nothing(given: _Given, name: str) -> list[str]:
-    answer = _ask(given, REFUSES, _request(name))
-    if not _is(answer, Taken.REFUSED, Refusal.LOGIN_REFUSED):
-        return ["a request whose login is refused isn't refused for it"]
+    for members in (PORTFOLIO, *UNREAD):
+        answer = _ask(given, REFUSES, _request(name), members)
+        if not _is(answer, Taken.REFUSED, Refusal.LOGIN_REFUSED):
+            return ["a request whose login is refused isn't refused for it, whatever the members"]
     return _kept_only(given, name)
 
 
@@ -165,7 +189,7 @@ def _an_unchecked_login_adds_nothing(given: _Given, name: str) -> list[str]:
 
 
 def _an_unreached_record_couldnt_check(given: _Given, name: str) -> list[str]:
-    if not _is(given.path(_Unreached(), WHO, _request(name)), Taken.COULDNT_CHECK):
+    if not _is(given.path(_Unreached(), WHO, PORTFOLIO, _request(name)), Taken.COULDNT_CHECK):
         return ["a record that gives no answer doesn't give couldn't check"]
     return []
 
@@ -178,11 +202,30 @@ def _a_wrong_field_is_refused(given: _Given, name: str) -> list[str]:
         replace(request, text=7),
         replace(request, at=NOON.replace(tzinfo=None)),
         replace(request, token=request.token.reveal()),
+        replace(request, member=" "),
         "Add a page.",
     )
     for each in wrong:
-        if not _is(_ask(given, WHO, each), Taken.REFUSED, Refusal.NOT_A_REQUEST):
-            return ["a field of the wrong type, or blank, isn't refused"]
+        for members in (PORTFOLIO, *UNREAD):
+            if not _is(_ask(given, WHO, each, members), Taken.REFUSED, Refusal.NOT_A_REQUEST):
+                return ["a field of the wrong type, or blank, isn't refused, whatever the members"]
+    return _kept_only(given, name)
+
+
+def _a_member_that_isnt_the_clients_is_refused(given: _Given, name: str) -> list[str]:
+    stranger = "request-check-member-3"
+    answer = _ask(given, WHO, replace(_request(name), member=stranger))
+    if not _is(answer, Taken.REFUSED, Refusal.NOT_A_MEMBER):
+        return ["a member that isn't the client's isn't refused as one"]
+    if stranger in repr(answer):
+        return ["the answer repeats the member that arrived"]
+    return _kept_only(given, name)
+
+
+def _unread_members_couldnt_check(given: _Given, name: str) -> list[str]:
+    for members in UNREAD:
+        if not _is(_ask(given, WHO, _request(name), members), Taken.COULDNT_CHECK):
+            return ["members that can't be read don't give couldn't check"]
     return _kept_only(given, name)
 
 
@@ -202,11 +245,15 @@ def _a_secret_is_refused(given: _Given, name: str) -> list[str]:
     held = [(kind, value) for kind, value in SECRET_SAMPLES]
     held.append(("login token", request.token.reveal()))
     for kind, value in held:
-        for each in (
-            replace(request, text=f"Use {value}."),
-            replace(request, name=f"{name} {value}"),
+        for each, members in itertools.product(
+            (
+                replace(request, text=f"Use {value}."),
+                replace(request, name=f"{name} {value}"),
+                replace(request, member=f"member {value}"),
+            ),
+            (PORTFOLIO, *UNREAD),
         ):
-            answer = _ask(given, WHO, each)
+            answer = _ask(given, WHO, each, members)
             if not _is(answer, Taken.REFUSED, Refusal.A_SECRET):
                 problems.append(f"a {kind} in a request isn't refused")
             elif value in repr(answer):
@@ -224,6 +271,8 @@ POINTS: tuple[Callable[[_Given, str], list[str]], ...] = (
     _an_unchecked_login_adds_nothing,
     _an_unreached_record_couldnt_check,
     _a_wrong_field_is_refused,
+    _a_member_that_isnt_the_clients_is_refused,
+    _unread_members_couldnt_check,
     _what_cant_be_kept_is_refused,
     _a_secret_is_refused,
 )

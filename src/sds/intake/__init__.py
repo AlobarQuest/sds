@@ -10,9 +10,10 @@ client's members, read whole or unread. It also gives out a check of whether a d
 contract, in one of three answers.
 
 Through the "add a request" path, the "someone asked" door: a request a person at the client typed,
-with their login token, checked by the login token checker it's given, then checked itself, and
-stored as typed as the first entry of the work named from the request's own name. It gives one of
-three answers: stored (a request sent again is stored again and adds nothing), refused with its
-refusal by name, or couldn't check with a reason. It also gives out a check of whether a path meets
-that contract, in one of three answers.
+about one member, with their login token, checked by the login token checker it's given, then
+checked itself, then checked to be about one of the client's members, and stored as typed as the
+first entry of the work named from the request's own name, naming that member. It takes the
+client's members, read whole or unread. It gives one of three answers: stored (a request sent again
+is stored again and adds nothing), refused with its refusal by name, or couldn't check with a
+reason. It also gives out a check of whether a path meets that contract, in one of three answers.
 """

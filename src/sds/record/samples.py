@@ -51,6 +51,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             by=CLIENT,
             at=WEST,
             text='  a request: "é", \U0001f600, \\, and a second\nline\n',
+            client='a client: "é"',
+            member="member-1, \U0001f600",
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         StageLine(

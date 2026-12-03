@@ -1,7 +1,7 @@
 """Rule 30 at Intake's two doors: what arrives is checked before the record sees it.
 
-On the "add a request" path the token is checked first, then the request, and the text is stored
-as typed.
+On the "add a request" path the token is checked first, then the request, then the client's
+members, and the text is stored as typed, with the member the portfolio holds.
 """
 
 from dataclasses import replace
@@ -13,9 +13,11 @@ from sds.intake.add_a_request import REQUEST_TEXT_BYTES, add_a_request
 from sds.intake.answers import Refusal, Taken
 from sds.intake.something_happened import something_happened
 from sds.members_and_directives.coverage import Unread
+from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
 from sds.record.samples import MODULE, NOON
+from sds.record.secret_samples import SECRET_SAMPLES
 
 
 class _Fixed(tzinfo):
@@ -196,34 +198,39 @@ WRONG_REQUEST = {
     "an empty text": {"text": ""},
     "a time that isn't a time": {"at": "2026-01-01T12:00:00+00:00"},
     "a time without a zone": {"at": NOON.replace(tzinfo=None)},
+    "a member that isn't text": {"member": MemberName(client="client", name="member-1")},
+    "a blank member": {"member": " \t"},
+    "an empty member": {"member": ""},
 }
 
 
 @pytest.mark.parametrize("changes", WRONG_REQUEST.values(), ids=WRONG_REQUEST.keys())
 def test_rule_30_a_request_field_of_the_wrong_type_or_blank_is_refused(
-    work_spy, checker, asked, changes
+    portfolio, work_spy, checker, asked, changes
 ):
-    answer = add_a_request(work_spy, checker, asked(**changes))
+    answer = add_a_request(work_spy, checker, portfolio, asked(**changes))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.NOT_A_REQUEST
     assert work_spy.calls == []
 
 
 def test_rule_30_something_that_isnt_a_request_is_refused_and_no_token_is_checked(
-    work_spy, checker, asked
+    portfolio, work_spy, checker, asked
 ):
     asking = Asked(checker)
     for arrived in (None, "Add a page.", vars(asked()), asked(token=asked().token.reveal())):
-        answer = add_a_request(work_spy, asking, arrived)
+        answer = add_a_request(work_spy, asking, portfolio, arrived)
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.NOT_A_REQUEST
     assert asking.tokens == []
     assert work_spy.calls == []
 
 
-def test_rule_30_the_token_is_checked_before_the_request(work_spy, checker, login_service, asked):
+def test_rule_30_the_token_is_checked_before_the_request(
+    portfolio, work_spy, checker, login_service, asked
+):
     expired = login_service.token(login_service.claims(exp=1))
-    answer = add_a_request(work_spy, checker, asked(text=" ", token=expired))
+    answer = add_a_request(work_spy, checker, portfolio, asked(text=" ", token=expired))
     assert answer.refusal is Refusal.LOGIN_REFUSED
     assert work_spy.calls == []
 
@@ -238,6 +245,9 @@ def test_rule_30_the_token_is_checked_before_the_request(work_spy, checker, logi
         {"name": "é" * 257},
         {"text": "a" * (REQUEST_TEXT_BYTES + 1)},
         {"text": "é" * (REQUEST_TEXT_BYTES // 2 + 1)},
+        {"member": "member\x00"},
+        {"member": "member \ud800"},
+        {"member": "é" * 257},
     ],
     ids=[
         "a NUL in its text",
@@ -247,33 +257,36 @@ def test_rule_30_the_token_is_checked_before_the_request(work_spy, checker, logi
         "a name too long for the record's index",
         "a text past the cap",
         "a text past the cap in bytes",
+        "a NUL in its member",
+        "half a pair in its member",
+        "a member past the cap for a name",
     ],
 )
 def test_rule_30_what_the_record_cant_keep_is_refused_by_name_before_the_record_sees_it(
-    work_spy, checker, asked, changes
+    portfolio, work_spy, checker, asked, changes
 ):
-    answer = add_a_request(work_spy, checker, asked(**changes))
+    answer = add_a_request(work_spy, checker, portfolio, asked(**changes))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.CANT_BE_KEPT
     assert "too big" not in answer.reason
     assert work_spy.calls == []
 
 
-def test_rule_30_a_text_at_the_cap_is_stored(work_record, checker, asked):
+def test_rule_30_a_text_at_the_cap_is_stored(portfolio, work_record, checker, asked):
     request = asked(text="a" * REQUEST_TEXT_BYTES)
-    assert add_a_request(work_record, checker, request).taken is Taken.STORED
+    assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
 
 
-def test_rule_30_the_text_is_stored_as_typed(postgres_work_record, checker, asked):
+def test_rule_30_the_text_is_stored_as_typed(portfolio, postgres_work_record, checker, asked):
     typed = '  Add a page:\n\t"é", \U0001f600, \\, and a blank line\n\n'
     request = asked(text=typed, at=datetime(2026, 1, 1, 7, 30, tzinfo=NOON.tzinfo))
-    assert add_a_request(postgres_work_record, checker, request).taken is Taken.STORED
+    assert add_a_request(postgres_work_record, checker, portfolio, request).taken is Taken.STORED
     [entry] = postgres_work_record.entries(request.name)
     assert entry.text == typed
     assert entry.at == request.at
 
 
-def test_rule_30_a_record_that_cant_be_read_gives_couldnt_check(checker, asked):
+def test_rule_30_a_record_that_cant_be_read_gives_couldnt_check(portfolio, checker, asked):
     class Unread:
         def entries(self, work):
             raise RuntimeError(f"no answer for {work}")
@@ -282,7 +295,77 @@ def test_rule_30_a_record_that_cant_be_read_gives_couldnt_check(checker, asked):
             raise AssertionError("nothing is added to a record that couldn't be read")
 
     request = asked()
-    answer = add_a_request(Unread(), checker, request)
+    answer = add_a_request(Unread(), checker, portfolio, request)
     assert answer.taken is Taken.COULDNT_CHECK
     assert "couldn't be read" in answer.reason
     assert request.name not in answer.reason
+
+
+def _every_kind_of_members(portfolio, member):
+    """The client's members, read whole with the member and without it, unread, and not members."""
+    return (
+        portfolio,
+        Portfolio(member.client, []),
+        Unread("the client's members couldn't be fetched"),
+        None,
+        _bypassed(Portfolio, client=member.client, members=frozenset({"member-1"})),
+    )
+
+
+def test_rule_30_a_member_that_isnt_the_clients_is_refused_and_adds_nothing(
+    work_spy, checker, portfolio, asked
+):
+    answer = add_a_request(work_spy, checker, portfolio, asked(member="member-3"))
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.NOT_A_MEMBER
+    assert "member-3" not in answer.reason
+    assert work_spy.calls == []
+
+
+def test_rule_30_members_that_cant_be_read_give_couldnt_check_and_add_nothing(
+    work_spy, checker, portfolio, member, asked
+):
+    for members in _every_kind_of_members(portfolio, member)[2:]:
+        answer = add_a_request(work_spy, checker, members, asked())
+        assert answer.taken is Taken.COULDNT_CHECK
+        assert "members" in answer.reason
+    assert work_spy.calls == []
+
+
+def test_rule_30_a_refused_token_never_reads_the_members(
+    work_spy, checker, login_service, portfolio, member, asked
+):
+    expired = asked(token=login_service.token(login_service.claims(exp=1)))
+    for members in _every_kind_of_members(portfolio, member):
+        answer = add_a_request(work_spy, checker, members, expired)
+        assert answer.refusal is Refusal.LOGIN_REFUSED
+    assert work_spy.calls == []
+
+
+def test_rule_30_a_refused_request_says_nothing_about_the_members(
+    work_spy, checker, portfolio, member, asked
+):
+    (kind, value), *_ = SECRET_SAMPLES
+    for changes, refusal in (
+        ({"text": " "}, Refusal.NOT_A_REQUEST),
+        ({"member": " "}, Refusal.NOT_A_REQUEST),
+        ({"member": "é" * 257}, Refusal.CANT_BE_KEPT),
+        ({"member": f"member {value}"}, Refusal.A_SECRET),
+    ):
+        request = asked(**changes)
+        answers = {
+            add_a_request(work_spy, checker, members, request)
+            for members in _every_kind_of_members(portfolio, member)
+        }
+        assert {answer.refusal for answer in answers} == {refusal}, kind
+        assert len(answers) == 1
+    assert work_spy.calls == []
+
+
+def test_rule_30_the_stored_request_names_the_member_the_portfolio_holds(
+    work_record, checker, client, portfolio, member, asked
+):
+    request = asked()
+    assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
+    [entry] = work_record.entries(request.name)
+    assert (entry.client, entry.member) == (client.name, member.name)

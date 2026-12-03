@@ -93,11 +93,11 @@ def _all_kept(record, request):
 
 
 def test_rule_23_the_token_is_never_kept_in_the_entry_or_said_in_the_answer(
-    work_record, checker, asked, caplog
+    portfolio, work_record, checker, asked, caplog
 ):
     caplog.set_level(logging.DEBUG)
     request = asked()
-    answer = add_a_request(work_record, checker, request)
+    answer = add_a_request(work_record, checker, portfolio, request)
     assert answer.taken is Taken.STORED
     secret = request.token.reveal()
     assert secret not in _all_kept(work_record, request)
@@ -107,20 +107,22 @@ def test_rule_23_the_token_is_never_kept_in_the_entry_or_said_in_the_answer(
 
 
 def test_rule_23_the_token_is_kept_nowhere_in_the_database(
-    postgres_work_record, database, checker, asked
+    portfolio, postgres_work_record, database, checker, asked
 ):
     request = asked()
-    assert add_a_request(postgres_work_record, checker, request).taken is Taken.STORED
+    assert add_a_request(postgres_work_record, checker, portfolio, request).taken is Taken.STORED
     rows = database.rows(request.name)
     assert len(rows) == 1
     assert request.token.reveal() not in repr(rows)
 
 
 @pytest.mark.parametrize("checker", [Raises(), SaysCouldntCheck()], ids=["raises", "says"])
-def test_rule_23_a_checkers_words_never_repeat_the_token(work_record, asked, checker, caplog):
+def test_rule_23_a_checkers_words_never_repeat_the_token(
+    portfolio, work_record, asked, checker, caplog
+):
     caplog.set_level(logging.DEBUG)
     request = asked()
-    answer = add_a_request(work_record, checker, request)
+    answer = add_a_request(work_record, checker, portfolio, request)
     assert answer.taken is Taken.COULDNT_CHECK
     assert request.token.reveal() not in repr(answer)
     assert request.token.reveal() not in caplog.text
@@ -129,11 +131,11 @@ def test_rule_23_a_checkers_words_never_repeat_the_token(work_record, asked, che
 
 @pytest.mark.parametrize(("kind", "value"), SECRET_SAMPLES, ids=[k for k, _ in SECRET_SAMPLES])
 def test_rule_23_a_secrets_shape_in_the_text_or_the_name_is_refused_and_never_repeated(
-    work_spy, checker, asked, caplog, kind, value
+    portfolio, work_spy, checker, asked, caplog, kind, value
 ):
     caplog.set_level(logging.DEBUG)
     for request in (asked(text=f"Use {value} to log in."), asked(name=f"request {value}")):
-        answer = add_a_request(work_spy, checker, request)
+        answer = add_a_request(work_spy, checker, portfolio, request)
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.A_SECRET
         assert kind in answer.reason
@@ -143,7 +145,7 @@ def test_rule_23_a_secrets_shape_in_the_text_or_the_name_is_refused_and_never_re
 
 
 def test_rule_23_a_request_that_holds_its_own_login_token_is_refused_and_never_repeated(
-    work_spy, checker, asked
+    portfolio, work_spy, checker, asked
 ):
     """A name that holds the token is over the key's cap too, which is checked first."""
     request = asked()
@@ -152,7 +154,7 @@ def test_rule_23_a_request_that_holds_its_own_login_token_is_refused_and_never_r
         (asked(text=f"My token is {secret}"), Refusal.A_SECRET),
         (asked(name=f"request {secret}"), Refusal.CANT_BE_KEPT),
     ):
-        answer = add_a_request(work_spy, checker, holding)
+        answer = add_a_request(work_spy, checker, portfolio, holding)
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is refusal
         assert secret not in repr(answer)

@@ -59,19 +59,21 @@ class Says:
         return self.answer
 
 
-def test_rule_11_the_stored_request_names_the_person_the_checker_names(work_record, checker, asked):
+def test_rule_11_the_stored_request_names_the_person_the_checker_names(
+    portfolio, work_record, checker, asked
+):
     request = asked()
-    assert add_a_request(work_record, checker, request).taken is Taken.STORED
+    assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
     [entry] = work_record.entries(request.name)
     assert type(entry) is Requested
     assert entry.by == WHO_ASKED
 
 
-def test_rule_11_who_asked_comes_from_the_checker_alone(work_record, asked):
+def test_rule_11_who_asked_comes_from_the_checker_alone(portfolio, work_record, asked):
     someone = Actor(ActorKind.PERSON_AT_THE_CLIENT, "someone-else-at-the-client")
     request = asked()
     answer = add_a_request(
-        work_record, Says(TokenAnswer(Checked.WHO_IT_IS, actor=someone)), request
+        work_record, Says(TokenAnswer(Checked.WHO_IT_IS, actor=someone)), portfolio, request
     )
     assert answer.taken is Taken.STORED
     [entry] = work_record.entries(request.name)
@@ -79,31 +81,33 @@ def test_rule_11_who_asked_comes_from_the_checker_alone(work_record, asked):
 
 
 def test_rule_11_a_refused_login_is_refused_and_names_no_one(
-    work_record, checker, login_service, asked
+    portfolio, work_record, checker, login_service, asked
 ):
     expired = login_service.token(login_service.claims(exp=1))
     request = asked(token=expired)
-    answer = add_a_request(work_record, checker, request)
+    answer = add_a_request(work_record, checker, portfolio, request)
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.LOGIN_REFUSED
     assert work_record.entries(request.name) == ()
 
 
 def test_rule_11_a_login_that_couldnt_be_checked_names_no_one(
-    work_record, checker, unchecked, asked
+    portfolio, work_record, checker, unchecked, asked
 ):
     request = asked()
-    answer = add_a_request(work_record, checker, request)
+    answer = add_a_request(work_record, checker, portfolio, request)
     assert answer.taken is Taken.COULDNT_CHECK
     assert work_record.entries(request.name) == ()
 
 
-def test_rule_11_the_same_request_from_another_person_is_a_conflict(work_record, checker, asked):
+def test_rule_11_the_same_request_from_another_person_is_a_conflict(
+    portfolio, work_record, checker, asked
+):
     request = asked()
-    assert add_a_request(work_record, checker, request).taken is Taken.STORED
+    assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
     someone = Actor(ActorKind.PERSON_AT_THE_CLIENT, "someone-else-at-the-client")
     other = Says(TokenAnswer(Checked.WHO_IT_IS, actor=someone))
-    answer = add_a_request(work_record, other, replace(request))
+    answer = add_a_request(work_record, other, portfolio, replace(request))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.ANOTHER_REQUEST
     [entry] = work_record.entries(request.name)
