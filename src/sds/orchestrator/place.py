@@ -19,6 +19,9 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import LAST, Stage
 
+# What approved work the client may cancel: the client, or one of their directives (D-109).
+THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
+
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
@@ -29,7 +32,8 @@ class Place:
 
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
     the client's cancel, when it came before that arrival, before any stop, and before Decide's line
-    named a house rule. A cancel added after any of them lost the race to it, and has no effect.
+    named an approval that isn't the client's or can't be read. A cancel added after any of them
+    lost the race to it, and has no effect.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
@@ -93,14 +97,22 @@ def _starts_release(entry: Entry) -> bool:
 
 def _cancelled(entries: Sequence[Entry]) -> Cancelled | None:
     """The first cancel, if nothing that ends the client's say came before it in the record: a stop,
-    the move to Release, or Decide's line naming a house rule (rule 8)."""
+    the move to Release, or Decide's line naming an approval that isn't the client's, or whose
+    approval can't be read (rule 8)."""
     for number, entry in enumerate(entries):
         if isinstance(entry, Stopped) or _starts_release(entry):
             return None
         if isinstance(entry, Cancelled):
-            house_rule = _approved_by(entries[:number]) is Approval.A_HOUSE_RULE
-            return None if house_rule else entry
+            return None if _approved_by_another(entries[:number]) else entry
     return None
+
+
+def _approved_by_another(entries: Sequence[Entry]) -> bool:
+    """Whether Decide's line says the work was approved, and not by the client or a directive."""
+    line = _line(entries, APPROVED_BY.stage, 1)
+    if line is None or line.outcome not in APPROVED_BY.only_when:
+        return False
+    return _approved_by(entries) not in THE_CLIENTS
 
 
 def _line(entries: Sequence[Entry], stage: Stage, round: int) -> StageLine | None:

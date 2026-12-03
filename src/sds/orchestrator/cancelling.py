@@ -11,9 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
-from sds.orchestrator.place import Place
-
-THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
+from sds.orchestrator.place import THE_CLIENTS, Place
 
 
 class CantCancel(Enum):

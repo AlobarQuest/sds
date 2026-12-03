@@ -229,3 +229,21 @@ def test_a_cancel_that_wins_the_race_to_release_stops_the_work(flow, cancel):
     assert placed(flow).cancelled is not None
     assert flow.step().kind is StepKind.CANCELLED
     assert flow.stages[Stage.RELEASE].given == []
+
+
+def test_a_cancel_that_loses_the_race_to_an_unreadable_approval_is_couldnt_check(flow, cancel):
+    """Decide's line, whose approval can't be read, is added between the path's read and its add."""
+    flow.stages[Stage.DECIDE].default_facts = False
+    flow.run_to(Stage.DECIDE)
+
+    class DecidesFirst(Spy):
+        def add(self, entry):
+            flow.step()
+            super().add(entry)
+
+    answer = cancel(record=DecidesFirst(flow.record))
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert "Decide" in answer.reason
+    assert len(flow.of(Cancelled)) == 1
+    assert placed(flow).cancelled is None
+    assert flow.step().kind is not StepKind.CANCELLED

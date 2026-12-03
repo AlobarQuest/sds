@@ -7,10 +7,11 @@ the client may cancel the work (`sds.orchestrator.cancelling`), and then one ent
 names (rule 11). It touches nothing outside the record.
 
 The read and the add are two acts, so between them the conveyor can move the work to Release, stop
-it, or add Decide's line naming a house rule, and another cancel can come in. The earlier entry in
-the record wins, so the path reads the record again after its add, or after the record refuses it
-as another cancel in the same place, and answers from it: a cancel that came after any of them is
-kept, has no effect, and is refused.
+it, or add Decide's line naming an approval that isn't the client's, and another cancel can come
+in. The earlier entry in the record wins, so the path reads the record again after its add, or
+after the record refuses it as another cancel in the same place, and answers from it. A cancel that
+came after any of them is kept with no effect, and is refused by name, or is couldn't check when
+the approval can't be read.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
