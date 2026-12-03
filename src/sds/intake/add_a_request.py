@@ -217,8 +217,10 @@ def _holds(token: SecretValue, *texts: str) -> bool:
 
 
 def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
-    """Checked before anything else reads the name, the text, or the member whole. The member's name
-    is held to a key text's cap, as a member's name is in a member's record."""
+    """Checked before anything else reads the name, the text, or the member whole.
+
+    The member's name is held to a key text's cap, as it is in a member's own record.
+    """
     for what, value, cap in (
         ("name", arrived.name, KEY_TEXT_BYTES),
         ("text", arrived.text, REQUEST_TEXT_BYTES),
