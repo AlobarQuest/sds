@@ -21,6 +21,7 @@ from bitwarden_sdk import (
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.store import BitwardenStore
+from sds.modules.bitwarden.writer import BitwardenWriter
 
 API = "https://api.made-up.example"
 IDENTITY = "https://identity.made-up.example"
@@ -42,18 +43,23 @@ def logged_in() -> ResponseForAccessTokenLoginResponse:
 
 
 def secret(
-    secret_id: str, organization_id: str, project_id: str, value: str = MADE_UP_VALUE
+    secret_id: str,
+    organization_id: str,
+    project_id: str | None,
+    value: str = MADE_UP_VALUE,
+    key: str = "made_up_key",
+    note: str = "",
 ) -> object:
     now = datetime.now(UTC)
     data = SecretResponse(
         now,
         uuid.UUID(secret_id),
-        "made_up_key",
-        "",
+        key,
+        note,
         uuid.UUID(organization_id),
         now,
         value,
-        uuid.UUID(project_id),
+        None if project_id is None else uuid.UUID(project_id),
     )
     return ResponseForSecretResponse(True, data)
 
@@ -61,11 +67,34 @@ def secret(
 @dataclass
 class FakeSdk:
     """Answers a read from `replies` by ID; an ID it doesn't hold gets Bitwarden's 404. A reply
-    that's an exception is raised. Every call is kept in `calls`, in order."""
+    that's an exception is raised. Every call is kept in `calls`, in order.
+
+    An update is answered from `update_replies` when it holds the ID. Otherwise it does what
+    Bitwarden's server does: an ID it doesn't hold gets the 404, and one it holds gets the key,
+    note, and value sent, in the first project sent or in no project when none is sent
+    (bitwarden/server, `SecretUpdateRequestModel.ToSecret`); it's read that way after, and its
+    reply is the secret as it now is.
+    """
 
     replies: dict[str, object] = field(default_factory=dict)
+    update_replies: dict[str, object] = field(default_factory=dict)
     login_reply: object = field(default_factory=logged_in)
     calls: list[tuple[str, tuple[object, ...], dict[str, object]]] = field(default_factory=list)
+
+    def update(self, *args: object, **kwargs: object) -> object:
+        self.calls.append(("update", args, kwargs))
+        organization_id, secret_id, key, value, note, project_ids = args
+        if str(secret_id) in self.update_replies:
+            return _given(self.update_replies[str(secret_id)])
+        if not isinstance(self.replies.get(str(secret_id)), ResponseForSecretResponse):
+            raise not_found()
+        projects = project_ids if isinstance(project_ids, list) else []
+        project = str(projects[0]) if projects else None
+        updated = secret(
+            str(secret_id), str(organization_id), project, str(value), str(key), str(note)
+        )
+        self.replies[str(secret_id)] = updated
+        return updated
 
     def login(self, *args: object, **kwargs: object) -> object:
         self.calls.append(("login", args, kwargs))
@@ -114,15 +143,41 @@ class Made:
         parts.update(changed)
         return BitwardenStore(**parts)
 
+    def writer(self, **changed: object) -> BitwardenWriter:
+        # Any: as for `store`.
+        parts: dict[str, Any] = {
+            "client": self.client,
+            "organization_id": self.organization_id,
+            "project_id": self.project_id,
+            "ids": self.ids,
+            "writable": {"database_password"},
+            "token": self.token,
+            "api_url": API,
+            "identity_url": IDENTITY,
+            "sdk": self.factory,
+        }
+        parts.update(changed)
+        return BitwardenWriter(**parts)
+
     an_id = staticmethod(an_id)
     secret = staticmethod(secret)
 
-    def holds(self, name: str, value: str = MADE_UP_VALUE) -> str:
-        """Puts `value` at Bitwarden under the ID the map gives `name`, and returns that ID."""
+    def holds(
+        self, name: str, value: str = MADE_UP_VALUE, key: str = "made_up_key", note: str = ""
+    ) -> str:
+        """Puts `value`, with `key` and `note`, at Bitwarden under the ID the map gives `name`,
+        and returns that ID."""
         self.sdk.replies[self.ids[name]] = self.secret(
-            self.ids[name], self.organization_id, self.project_id, value
+            self.ids[name], self.organization_id, self.project_id, value, key, note
         )
         return self.ids[name]
+
+    def value_at(self, name: str) -> str:
+        """The value the fake Bitwarden holds for `name`."""
+        reply = self.sdk.replies[self.ids[name]]
+        assert isinstance(reply, ResponseForSecretResponse)
+        assert isinstance(reply.data, SecretResponse)
+        return reply.data.value
 
 
 @pytest.fixture

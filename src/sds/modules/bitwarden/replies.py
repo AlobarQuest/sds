@@ -1,8 +1,9 @@
 """Bitwarden's replies, checked before they're used (rule 30).
 
 The shapes are the SDK's own, `bitwarden-sdk` 2.1.0's `schemas.py`: a login answers with a
-`ResponseForAccessTokenLoginResponse`, and a read with a `ResponseForSecretResponse` whose data is
-a `SecretResponse`. Each field used is checked by its type, not trusted from the SDK's class.
+`ResponseForAccessTokenLoginResponse`, and a read and an update each with a
+`ResponseForSecretResponse` whose data is a `SecretResponse`. Each field used is checked by its
+type, not trusted from the SDK's class.
 
 A read's reply names at most one project: `SecretResponse.project_id` is one optional UUID
 (`schemas.py`, lines 1085 and 1097), which the SDK's core fills with the first of the server's
@@ -20,6 +21,7 @@ from anything else, such as a wrong address, couldn't check.
 """
 
 import json
+from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
@@ -29,6 +31,8 @@ from bitwarden_sdk import (
     ResponseForSecretResponse,
     SecretResponse,
 )
+
+from sds.identity_and_secrets.values import SecretValue
 
 NOT_FOUND: Final = "Received error message from server: [404 Not Found] "
 NOT_FOUND_MESSAGE: Final = "Resource not found."
@@ -61,6 +65,53 @@ def value_in(reply: object, secret_id: str, organization_id: str, project_id: st
     """The secret's value from a read's reply. Raises `Unusable`, naming what's wrong, when the
     reply isn't for `secret_id` in `organization_id` and `project_id`, or its value isn't usable
     text."""
+    data = _secret_in(reply, secret_id, organization_id, project_id)
+    if not data.value:
+        raise Unusable("Bitwarden's secret has an empty value")
+    if data.value != data.value.strip():
+        raise Unusable("Bitwarden's secret has space around its value")
+    return data.value
+
+
+@dataclass(frozen=True)
+class Slot:
+    """A secret's key and note, which a write sends back unchanged. Never its value."""
+
+    key: str
+    note: str
+
+
+def slot_in(reply: object, secret_id: str, organization_id: str, project_id: str) -> Slot:
+    """The key and note from a read's reply, for a write. Raises `Unusable` when the reply isn't
+    for `secret_id` in `organization_id` and `project_id`, or the SDK would trim its key or note.
+    The value isn't looked at: a write lands whatever the slot holds."""
+    data = _secret_in(reply, secret_id, organization_id, project_id)
+    if data.key != data.key.strip() or data.note != data.note.strip():
+        raise Unusable("Bitwarden's secret has space around its key or note")
+    return Slot(data.key, data.note)
+
+
+def check_landed(
+    reply: object,
+    secret_id: str,
+    organization_id: str,
+    project_id: str,
+    slot: Slot,
+    value: SecretValue,
+) -> None:
+    """Raises `Unusable` unless an update's reply is for `secret_id` in `organization_id` and
+    `project_id`, with `slot`'s key and note and the value sent."""
+    data = _secret_in(reply, secret_id, organization_id, project_id)
+    if Slot(data.key, data.note) != slot:
+        raise Unusable("Bitwarden's reply to the write changed the key or note")
+    # A reply that can't be a `SecretValue` can't be the value sent, which always is one.
+    if data.value != data.value.strip() or not data.value or SecretValue(data.value) != value:
+        raise Unusable("Bitwarden's reply to the write didn't show the value")
+
+
+def _secret_in(
+    reply: object, secret_id: str, organization_id: str, project_id: str
+) -> SecretResponse:
     if not isinstance(reply, ResponseForSecretResponse) or reply.success is not True:
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     data = reply.data
@@ -68,16 +119,14 @@ def value_in(reply: object, secret_id: str, organization_id: str, project_id: st
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     if not isinstance(data.organization_id, UUID) or not isinstance(data.value, str):
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    if not isinstance(data.key, str) or not isinstance(data.note, str):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     if data.id != UUID(secret_id):
         raise Unusable("Bitwarden answered for another secret")
     if data.organization_id != UUID(organization_id):
         raise Unusable("Bitwarden's secret is in another organization")
     _check_project(data.project_id, project_id)
-    if not data.value:
-        raise Unusable("Bitwarden's secret has an empty value")
-    if data.value != data.value.strip():
-        raise Unusable("Bitwarden's secret has space around its value")
-    return data.value
+    return data
 
 
 def _check_project(project: object, project_id: str) -> None:
