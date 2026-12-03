@@ -2,7 +2,7 @@ Outcome: done
 
 # Report: the secret files check, two gaps closed (sds #39's follow-ups 1 and 2)
 
-Worker W-397. Branch `hq/p2-s4-secret-files-gaps`, PR [#41](https://github.com/AlobarQuest/sds/pull/41), not merged. The final code is `a198c6d`; the commits after it change only this report.
+Worker W-397. Branch `hq/p2-s4-secret-files-gaps`, PR [#41](https://github.com/AlobarQuest/sds/pull/41), not merged. The check's final code is `a198c6d`. `6ef8675` fixes one test for CI, and the commits after it change only this report.
 
 ## Summary
 
@@ -79,8 +79,8 @@ Each wrong passed that a review found was reproduced before its fix: git's `chec
 
 | Check | Result |
 |---|---|
-| `tests/checks/test_secret_files_check.py` | 65 passed |
-| `make check` on `a198c6d`, which holds `main` at `0de9438` | `all checks: passed` (the output follows) |
+| `tests/checks/test_secret_files_check.py` | 65 passed, also with `user.useConfigOnly=true`, which stops git guessing an identity as CI's does |
+| `make check` on `a198c6d`, which holds `main` at `0de9438` | `all checks: passed` (the output follows). The same on `955ba76`, after the test fix |
 | `code-standards risk` | `high-risk` (`secrets:` both changed files), so `vendor-review` ran |
 | `vendor-review` 1, on `dde2c45` (Claude and Codex; agy off by configuration) | Exit 0. One merged finding, high, reproduced, fixed in `7ffaccc` |
 | `/code-review` 1 (medium), on `7ffaccc` | Two important and three nits, reproduced. Fixed in `3c96773` |
@@ -88,7 +88,8 @@ Each wrong passed that a review found was reproduced before its fix: git's `chec
 | Advisor review, on `779f19c` | A wrong passed (`[!E]` folded) and an unlisted ignored `.gitignore`, both reproduced. Fixed in `a198c6d` |
 | `vendor-review` 3, on `a198c6d` (Claude and Codex; agy off by configuration) | Exit 0. Three findings, all reproduced: the depth limit (concern 1), a bracket over-report (concern 2, Codex medium), and the symlink read-through (concern 4) |
 | `/code-review` 2 (medium), on `a198c6d` | Three nits. An escaped `\/` splits the last part (an over-report, concern 5). A tracked `.gitignore` deleted from the tree gives couldn't check (deliberate and tested). A trailing `\r` is dropped: the reviewer says git keeps it, but git reads a CRLF negation as a negation, which I confirmed, so no change |
-| CI, PR #41, on `a198c6d` | CI_RESULT |
+| CI, PR #41, on `a198c6d` ([run 47155893168](https://github.com/AlobarQuest/sds/actions/runs/47155893168)) | Failed. `test_a_gitignore_with_unmerged_changes_is_read_once` ran `git merge` with no committer identity under the fixture's empty `HOME`. macOS git guesses an identity; CI's refuses, so the merge never ran. Two `make check` proofs failed with it, because they run the same test in a copy. `6ef8675` names a committer and asserts the merge stops on a conflict (exit 1) |
+| CI, PR #41, on `955ba76` ([run 47158363681](https://github.com/AlobarQuest/sds/actions/runs/47158363681)) | Passed. 3,881 collected. The tests check took 9m03s (from `types` passing at 17:06:26 to `tests` passing at 17:15:29 UTC); the job took 10m03s. Earlier runs on this branch: 13m45s on `8b1dec1` with 3,874 collected, and #39's 13m56s. Runner time varies more than this change adds |
 
 `make check` on `a198c6d`:
 
@@ -183,7 +184,7 @@ Earlier rounds' mutations exposed three pieces of dead code, which I removed: a 
 3. **Case folding over-reports on a case-sensitive repository.** `!PRODUCTION.ENV` fails everywhere, though on Linux git doesn't match `PRODUCTION.ENV` with `*.env`. Folding gives the same answer on every machine; reading `core.ignoreCase` would make the answer depend on the clone.
 4. **A `.gitignore` that's a symlink is read through its link.** git doesn't read a symlinked `.gitignore`, so a negation in the linked file fails the check, though git ignores it. This was my finding in the second and third reviews, and I reproduced it.
 5. **An escaped `\/` counts as a path separator.** `/code-review` found this one: `!a\/.env` reads as folder `a` and name `.env`. It's an over-report and can't happen with the listed patterns.
-6. **The tests check in CI:** CI_TIME_CONCERN
+6. **The tests check in CI:** 9m03s on `955ba76` and 13m45s on `8b1dec1`, both under the 15-minute line. This change adds 48 tests to `test_secret_files_check.py`, which take about 6 seconds, and no new proof in `test_make_check.py`. The gap between the two runs is the runner, not the change.
 7. **Left out on purpose:** #39's follow-up 4, the other names in sds's `.gitignore` (`.env`, `.env.*`, `.envrc`, `.pypirc`). Also follow-up 5, a relative `core.excludesFile` named `.gitignore`. The last-part rule and its test are ready for a pattern like `.env`.
 8. **`vendor-review` ran Claude and Codex all three times; agy is off by configuration.** No seat failed.
 9. **Processes:** the first `/code-review` fork started its own `make check` and didn't say with which database. I stopped only my own `make check` runs, by task id, after later commits made them out of date.
@@ -198,7 +199,7 @@ This is version 1's code (the checks foundation), so I wrote ordinary tests, not
 | 6 | Doesn't apply to this code: no stage record is written. |
 | 21 | Every git call runs with the runner's 120-second limit. Past it the answer is couldn't check, and a test proves it for `check-ignore` and `ls-files` without waiting. The check writes nothing, so running it twice does no harm. |
 | 30 | What comes from outside SDS is checked before use. git's `check-ignore` output must hold four fields for each probe. `ls-files` paths are kept only when named `.gitignore`. A file that can't be read is couldn't check. |
-| 9 | The check blocks at Verify through `make check`. Every existing test and proof still passes. |
+| 9 | The check blocks at Verify through `make check`. Every existing test and proof still passes, locally and in CI. |
 | 10 | It's a machine's check at Verify and gives one of three answers. |
 | 16 | The check asks git which paths it ignores, and reads the files git lists, rather than trusting what a `.gitignore` seems to say. |
 | 27 | Doesn't apply: no Release. |
