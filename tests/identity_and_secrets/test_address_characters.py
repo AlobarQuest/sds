@@ -6,6 +6,7 @@ import pytest
 from sds.identity_and_secrets.address_characters import (
     QUERY_OR_FRAGMENT,
     holds_only_address_characters,
+    starts_with_https_scheme,
 )
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.instance.kinds import HttpsAddress
@@ -72,3 +73,28 @@ def test_the_kind_and_the_checker_both_refuse_an_address_outside_the_test(outbou
     with pytest.raises(CheckerRefusedError) as refusal:
         LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
     assert refusal.value.part is Part(part.replace("_", " "))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "HTTPS://login.example.test/a/",
+        "Https://login.example.test/a/",
+        "https://login.example.test:/a/",
+        "https://login.example.test:8443/a/",
+    ],
+)
+@pytest.mark.parametrize("part", ["issuer", "keys_address"])
+def test_the_kind_and_the_checker_both_refuse_another_scheme_or_a_port(outbound, value, part):
+    assert ADDRESS.allows(value) is False
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+    assert refusal.value.part is Part(part.replace("_", " "))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(ALOBAR_ID_FORM, True), ("HTTPS://a.example.test/", False), ("http://a.example.test/", False)],
+)
+def test_an_https_address_starts_with_a_lowercase_https_scheme(value, expected):
+    assert starts_with_https_scheme(value) is expected
