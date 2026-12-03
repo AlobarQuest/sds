@@ -9,7 +9,9 @@ from datetime import timedelta
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.instance.alarm import Alarm, Answer, Condition
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import Step, StepKind
+from sds.orchestrator.entries import Cancelled
 from sds.orchestrator.stages import Stage
 
 
@@ -163,3 +165,13 @@ def test_rule_21_an_alert_the_sender_refuses_is_couldnt_send(orchestrator, sende
     [answer] = Alarm(orchestrator, sender, CountingKey()).run(late, ["work-a"])
     assert answer.answer is Answer.COULDNT_SEND
     assert answer.reason.startswith("refused: a key holds no time")
+
+
+def test_rule_21_cancelled_work_long_past_its_limit_sends_nothing(alarm, record, hub, start):
+    record.arrived("work-a", Stage.VERIFY)
+    client = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
+    record.add(Cancelled(work="work-a", stage=Stage.VERIFY, round=1, by=client, at=start))
+    step = Step(StepKind.CANCELLED)
+    [answer] = alarm.run(start + timedelta(days=30), ["work-a"], {"work-a": step})
+    assert answer.answer is Answer.NOTHING_TO_RAISE
+    assert hub.sent == []
