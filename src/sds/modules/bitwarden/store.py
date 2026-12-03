@@ -3,8 +3,13 @@
 A `BitwardenStore` is a `SecretStore`: `read` asks it for a secret by the name the code uses, and
 it asks Bitwarden for the ID its map gives that name, and for nothing else. It holds the client's
 access token, which goes only into the SDK's login. It logs in at the first read that needs
-Bitwarden and keeps that session until a read fails, when the next read logs in again; a login or
-a read is made once per read, and couldn't check if it fails. Reads at once share one login.
+Bitwarden and keeps that session until a read with it fails, when the next read logs in again; a
+late failure from an older session leaves a newer one. A login or a read is made once per read,
+and couldn't check if it fails. Reads at once share one login.
+
+A reply is used only for the secret asked for, in the client's organization and in the client's
+project. Every client's project is in one organization, so the project is what keeps one client's
+store from reading another client's secret (rule 12).
 
 Every part is checked when the store is built, and a bad one is refused by naming the part, never
 its value: IDs are UUIDs in lowercase hex, names pass `is_a_name`, and addresses are `https://`
@@ -26,8 +31,8 @@ from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.replies import Unusable, is_not_found, login_worked, value_in
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
+from sds.modules.uuids import UUID_HEX
 
-UUID_HEX: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # Printable ASCII other than a space or a backslash.
 ADDRESS_CHARACTERS: Final = re.compile(r"[!-\[\]-~]+")
 LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
@@ -38,6 +43,7 @@ class BitwardenStore:
     __slots__ = (
         "client",
         "_organization_id",
+        "_project_id",
         "_ids",
         "_token",
         "_addresses",
@@ -50,6 +56,7 @@ class BitwardenStore:
         self,
         client: Client,
         organization_id: str,
+        project_id: str,
         ids: Mapping[str, str],
         token: SecretValue,
         api_url: str,
@@ -60,10 +67,13 @@ class BitwardenStore:
             raise ValueError("a Bitwarden store serves one client")
         if not _is_an_id(organization_id):
             raise ValueError("the organization's ID isn't a UUID in lowercase hex")
+        if not _is_an_id(project_id):
+            raise ValueError("the project's ID isn't a UUID in lowercase hex")
         if not isinstance(token, SecretValue):
             raise ValueError("the access token isn't a secret's value")
         self.client = client
         self._organization_id = organization_id
+        self._project_id = project_id
         self._ids = _checked_map(ids)
         self._token = token
         self._addresses = (
@@ -79,7 +89,8 @@ class BitwardenStore:
         if secret_id is None:
             return StoreAnswer(name, Read.NOT_THERE)
         try:
-            value = value_in(self._read(secret_id), secret_id, self._organization_id)
+            reply = self._read(secret_id)
+            value = value_in(reply, secret_id, self._organization_id, self._project_id)
         except _NotThere:
             return StoreAnswer(name, Read.NOT_THERE)
         except Unusable as unusable:
@@ -101,7 +112,10 @@ class BitwardenStore:
         except Exception as error:
             if is_not_found(error):
                 raise _NotThere from None
-            self._session = None
+            # The SDK raises every other failure as a bare `Exception` that says what went wrong
+            # only in its text, so a rate limit or a server error can't be told from a session
+            # that's no good: each drops the session.
+            self._drop(session)
             raise Unusable(f"Bitwarden's read raised {type(error).__name__}") from None
 
     def _logged_in(self) -> Sdk:
@@ -109,6 +123,13 @@ class BitwardenStore:
             if self._session is None:
                 self._session = self._login()
             return self._session
+
+    def _drop(self, session: Sdk) -> None:
+        """Drops `session` only while it's still the store's, so a late failure from an older
+        session leaves a newer one."""
+        with self._login_lock:
+            if self._session is session:
+                self._session = None
 
     def _login(self) -> Sdk:
         try:

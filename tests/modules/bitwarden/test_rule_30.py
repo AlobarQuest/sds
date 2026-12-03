@@ -1,7 +1,8 @@
 """Rule 30, the Bitwarden store's part: every reply is checked before it's used.
 
 A read's reply is used only when it's the SDK's documented shape, it's for the ID asked for, it's
-in the client's organization, and its value isn't empty. A login's reply is used only when it
+in the client's organization and project, and its value isn't empty. The project's cases are in
+`test_store.py`. A login's reply is used only when it
 says the login worked. Anything else couldn't check, and is never read as not there.
 """
 
@@ -23,10 +24,10 @@ def _changed(reply, **fields):
 
 
 def _replies(made, asked):
-    good = made.secret(asked, made.organization_id)
+    good = made.secret(asked, made.organization_id, made.project_id)
     return {
-        "another secret": made.secret(made.an_id(), made.organization_id),
-        "another organization": made.secret(asked, made.an_id()),
+        "another secret": made.secret(made.an_id(), made.organization_id, made.project_id),
+        "another organization": made.secret(asked, made.an_id(), made.project_id),
         "an empty value": _changed(good, value=""),
         "a value with space around it": _changed(good, value=" made-up-value "),
         "a value that isn't text": _changed(good, value=7),
