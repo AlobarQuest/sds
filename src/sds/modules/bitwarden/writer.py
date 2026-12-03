@@ -2,23 +2,25 @@
 
 A `BitwardenWriter` is a `SecretWriter`: `write` hands it a secret's name and a `SecretValue`. It
 writes only the names it was built with, each in its map, and refuses every other name before
-Bitwarden is asked. That's SDS's side of "the token writes only the secrets SDS makes for itself";
-Bitwarden's grant, secret by secret, is the other side. It writes into a secret that's already
-there, by the ID its map gives, and never makes or deletes one.
+Bitwarden is asked. That's SDS's side of writing only the secrets SDS makes for itself; Bitwarden's
+side is the token's access to SDS's own project for the client, the project the writer is built
+with. It writes into a secret that's already there, by the ID its map gives, and never makes or
+deletes one.
 
 `bitwarden-sdk` 2.1.0's update replaces the key, the value, and the note together
-(`bitwarden_client.py`, `SecretsClient.update`). So a write reads the slot first and checks only
-that it's the secret asked for, in the client's organization and project, whatever value it holds;
-it then sends the slot's key and note unchanged, with the client's project. The SDK trims the key
-and note before it sends them (`bitwarden-sm` 3.0.0, `src/secrets/update.rs`), so a slot whose key
-or note has space around it would change: that's couldn't check, and nothing is sent.
+(`bitwarden_client.py`, `SecretsClient.update`). So a write reads the secret first and checks only
+that it's the secret asked for, in the client's organization and SDS's own project for the client,
+whatever value it holds; it then sends the secret's key and note unchanged, with that project. The
+SDK trims the key and note before it sends them (`bitwarden-sm` 3.0.0, `src/secrets/update.rs`), so
+a secret whose key or note has space around it would change: that's couldn't check, and nothing is
+sent.
 
 Bitwarden's update has no condition, so a key or note edited between the read and the update is
 put back as it was read.
 
-The update's reply must be the same secret, in the client's project, with the key and note sent
-and the value sent; anything else is couldn't check. Once the update is sent, a failure is
-couldn't check, never refused, because the write may have landed. A write is safe to repeat.
+The update's reply must be the same secret, in SDS's own project for the client, with the key and
+note sent and the value sent; anything else is couldn't check. Once the update is sent, a failure
+is couldn't check, never refused, because the write may have landed. A write is safe to repeat.
 """
 
 from collections.abc import Callable, Mapping, Set
@@ -29,11 +31,11 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.account import Account, NotThere
-from sds.modules.bitwarden.replies import Unusable, check_landed, slot_in
+from sds.modules.bitwarden.replies import Unusable, check_landed, key_and_note_in
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
 
 NOT_WRITABLE: Final = "this store doesn't write that secret"
-NO_SLOT: Final = "Bitwarden holds no secret with its ID that the token can read"
+NO_SECRET: Final = "Bitwarden holds no secret with its ID that the token can read"
 
 
 class BitwardenWriter:
@@ -64,16 +66,16 @@ class BitwardenWriter:
         secret_id = account.ids[name]
         place = (secret_id, account.organization_id, account.project_id)
         try:
-            slot = slot_in(account.get(secret_id), *place)
+            held = key_and_note_in(account.get(secret_id), *place)
         except NotThere:
-            return WriteAnswer(name, Write.REFUSED, reason=NO_SLOT)
+            return WriteAnswer(name, Write.REFUSED, reason=NO_SECRET)
         except Unusable as unusable:
             # Not swallowed: nothing was sent, and couldn't check is the third answer, with its
             # reason, which names what's wrong and never a field's text. Nothing here logs.
             return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
         try:
-            reply = account.update(secret_id, slot.key, value, slot.note)
-            check_landed(reply, *place, slot, value)
+            reply = account.update(secret_id, held.key, value, held.note)
+            check_landed(reply, *place, held, value)
         except Unusable as unusable:
             # Not swallowed, as above. The update may have landed, so this is never refused.
             return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))

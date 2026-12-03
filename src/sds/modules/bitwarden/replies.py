@@ -74,21 +74,23 @@ def value_in(reply: object, secret_id: str, organization_id: str, project_id: st
 
 
 @dataclass(frozen=True)
-class Slot:
+class KeyAndNote:
     """A secret's key and note, which a write sends back unchanged. Never its value."""
 
     key: str
     note: str
 
 
-def slot_in(reply: object, secret_id: str, organization_id: str, project_id: str) -> Slot:
+def key_and_note_in(
+    reply: object, secret_id: str, organization_id: str, project_id: str
+) -> KeyAndNote:
     """The key and note from a read's reply, for a write. Raises `Unusable` when the reply isn't
     for `secret_id` in `organization_id` and `project_id`, or the SDK would trim its key or note.
-    The value isn't looked at: a write lands whatever the slot holds."""
+    The value isn't looked at: a write lands whatever the secret holds."""
     data = _secret_in(reply, secret_id, organization_id, project_id)
     if data.key != data.key.strip() or data.note != data.note.strip():
         raise Unusable("Bitwarden's secret has space around its key or note")
-    return Slot(data.key, data.note)
+    return KeyAndNote(data.key, data.note)
 
 
 def check_landed(
@@ -96,13 +98,13 @@ def check_landed(
     secret_id: str,
     organization_id: str,
     project_id: str,
-    slot: Slot,
+    key_and_note: KeyAndNote,
     value: SecretValue,
 ) -> None:
     """Raises `Unusable` unless an update's reply is for `secret_id` in `organization_id` and
-    `project_id`, with `slot`'s key and note and the value sent."""
+    `project_id`, with `key_and_note`'s key and note and the value sent."""
     data = _secret_in(reply, secret_id, organization_id, project_id)
-    if Slot(data.key, data.note) != slot:
+    if KeyAndNote(data.key, data.note) != key_and_note:
         raise Unusable("Bitwarden's reply to the write changed the key or note")
     # A reply that can't be a `SecretValue` can't be the value sent, which always is one.
     if data.value != data.value.strip() or not data.value or SecretValue(data.value) != value:

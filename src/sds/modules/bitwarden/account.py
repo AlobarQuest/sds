@@ -96,8 +96,9 @@ class Account:
             raise Unusable(f"Bitwarden's read raised {type(error).__name__}") from None
 
     def update(self, secret_id: str, key: str, value: SecretValue, note: str) -> object:
-        """Bitwarden's reply to writing `value` into `secret_id`, with `key` and `note`, in the
-        client's project. Raises `Unusable` when the login or the update fails.
+        """Bitwarden's reply to writing `value` into `secret_id`, with `key` and `note`, in SDS's
+        own project for the client, the project the writer builds its account with. Raises
+        `Unusable` when the login or the update fails.
 
         The project is always sent: an update with no project takes the secret out of its project
         (bitwarden/server, `SecretUpdateRequestModel.ToSecret` and `SecretRepository.UpdateAsync`).

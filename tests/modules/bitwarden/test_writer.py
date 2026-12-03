@@ -51,7 +51,7 @@ def test_the_parts_a_store_is_built_from_are_checked_for_a_writer_too(made):
         made.writer(token="made-up-token-as-text")
 
 
-def test_a_write_reads_the_slot_then_updates_it_in_the_clients_project(made, new_value):
+def test_a_write_reads_the_secret_then_updates_it_in_sdss_own_project(made, new_value):
     made.holds("database_password")
     answer = write(made.writer(), made.client, "database_password", new_value)
     assert answer == WriteAnswer("database_password", Write.WRITTEN)
@@ -63,16 +63,16 @@ def test_a_write_reads_the_slot_then_updates_it_in_the_clients_project(made, new
     assert made.value_at("database_password") == new_value.reveal()
 
 
-def test_a_write_sends_the_slots_key_and_note_unchanged(made, new_value):
+def test_a_write_sends_the_secrets_key_and_note_unchanged(made, new_value):
     made.holds("database_password", key="made_up_slot_key", note="a made-up note")
     answer = write(made.writer(), made.client, "database_password", new_value)
     assert answer.answer is Write.WRITTEN
     assert made.sdk.calls[-1] == _update_call(made, new_value, "made_up_slot_key", "a made-up note")
 
 
-# The pre-read checks the slot's identity only: a write lands whatever the slot holds.
+# The pre-read checks the secret's identity only: a write lands whatever the secret holds.
 @pytest.mark.parametrize("held", ["made-up-previous-value", "", "   ", " made-up-padded-value "])
-def test_a_write_lands_whatever_the_slot_holds(made, new_value, held):
+def test_a_write_lands_whatever_the_secret_holds(made, new_value, held):
     made.holds("database_password", held)
     answer = write(made.writer(), made.client, "database_password", new_value)
     assert answer.answer is Write.WRITTEN
@@ -105,7 +105,7 @@ def test_the_writable_set_is_copied_when_the_writer_is_built(made, new_value):
     assert made.sdk.calls == []
 
 
-def test_a_slot_bitwarden_doesnt_hold_is_refused_and_nothing_is_sent(made, new_value):
+def test_a_secret_bitwarden_doesnt_hold_is_refused_and_nothing_is_sent(made, new_value):
     answer = write(made.writer(), made.client, "database_password", new_value)
     assert answer == WriteAnswer(
         "database_password",
@@ -127,7 +127,7 @@ def test_a_slot_bitwarden_doesnt_hold_is_refused_and_nothing_is_sent(made, new_v
         ({"note": None}, "Bitwarden's reply wasn't the SDK's documented shape"),
     ],
 )
-def test_a_slot_that_isnt_the_one_asked_for_couldnt_check_and_nothing_is_sent(
+def test_a_secret_that_isnt_the_one_asked_for_couldnt_check_and_nothing_is_sent(
     made, new_value, change, reason
 ):
     made.holds("database_password")
