@@ -41,7 +41,7 @@ ALREADY = read_recorded_failures(ROOT)
 FILTERED = PurePosixPath("tests/checks/test_result.py")
 READS_THE_WORDS = PurePosixPath("tests/checks/test_word_list.py")
 KEPT = {FILTERED, READS_THE_WORDS}
-NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets")
+NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets", "secret files")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
 MAKE_ERROR = re.compile(
@@ -455,6 +455,14 @@ def test_a_secret_shape_in_the_history_is_failed_and_names_the_commit(copy):
     finding = f"docs/notes.md in commit {added[:12]} holds a secret's shape: GitHub token"
     assert finding in checked.line("secrets")
     assert GITHUB_TOKEN not in "\n".join(checked.lines)
+
+
+def test_a_secret_files_pattern_left_out_of_gitignore_is_failed_and_named(copy):
+    ignored = copy / ".gitignore"
+    ignored.write_text(ignored.read_text().replace("*.key\n", ""))
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", **{"secret files": "failed"})
+    assert "*.key isn't ignored: x.key, x/x.key" in checked.line("secret files")
 
 
 @pytest.mark.parametrize("runner", ["raise RuntimeError\n", "", "import sys\n\nsys.exit(0)\n"])
