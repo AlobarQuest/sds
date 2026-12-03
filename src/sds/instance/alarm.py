@@ -2,10 +2,9 @@
 
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
 step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
-work came to the Warden. Each condition it finds is
-sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come from
-the caller, from the work and the condition alone, so a pass run again sends the same alerts, and
-alert-hub counts each as a repeat.
+work came to the Warden. Each condition it finds is sent once, as a firing alert, through the
+caller's `AlertSender`. The key and the severity come from the caller, from the work and the
+condition alone, so a pass run again sends the same alerts, and alert-hub counts each as a repeat.
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.

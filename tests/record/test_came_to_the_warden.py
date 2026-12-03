@@ -5,11 +5,13 @@ from dataclasses import replace
 
 import pytest
 
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import CameToTheWarden, CaseForTheWarden, ConflictError
 from sds.orchestrator.stages import Stage
-from sds.record.errors import UnreadableEntryError
+from sds.record.errors import SecretInEntryError, UnreadableEntryError
 from sds.record.rows import entry_of, is_same_entry, row_of
 from sds.record.samples import MODEL, MODULE, NOON
+from sds.record.secret_samples import SECRET_SAMPLES
 from tests.orchestrator.conftest import InMemoryRecord
 
 
@@ -65,3 +67,16 @@ def test_another_in_the_same_place_is_a_conflict(either, work, other):
     with pytest.raises(ConflictError):
         either.add(replace(entry, **other))
     assert list(either.entries(work)) == [entry]
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"), SECRET_SAMPLES, ids=[kind for kind, _ in SECRET_SAMPLES]
+)
+def test_a_caller_named_with_a_secrets_shape_is_refused_and_not_repeated(either, work, kind, value):
+    """The caller's name goes into the Warden's alert, so the record keeps none with a secret's
+    shape (rule 23)."""
+    with pytest.raises(SecretInEntryError) as refused:
+        either.add(_came(work, by=Actor(ActorKind.MODEL, f"model {value}")))
+    assert kind in str(refused.value)
+    assert value not in str(refused.value)
+    assert list(either.entries(work)) == []
