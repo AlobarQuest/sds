@@ -1,7 +1,8 @@
 """What a proposal version may touch: a list, each entry of a closed set of kinds, naming its item.
 
 Verify compares a candidate against the list; `covers` is the one place that says whether an item is
-on it. No refusal here repeats the text it refused (rules 23 and 30).
+on it. `entry_of` is the one reader of an entry as the record stores it and a model's draft gives
+it. No refusal here repeats the text it refused (rules 23 and 30).
 """
 
 from dataclasses import dataclass
@@ -16,12 +17,31 @@ class ItemKind(Enum):
     DATABASE = "a database"
 
 
+class EntryRefusedError(ValueError):
+    """An entry that can't be read. The message names why, and never repeats the entry."""
+
+
+class UndeclaredKindError(EntryRefusedError):
+    """An entry whose kind isn't one of `ItemKind`."""
+
+
 def kind_named(value: object) -> ItemKind:
     """The kind whose value is `value`. The refusal doesn't repeat it."""
     kind = next((kind for kind in ItemKind if kind.value == value), None)
     if kind is None:
-        raise ValueError("what it may touch has a kind that isn't declared")
+        raise UndeclaredKindError("what it may touch has a kind that isn't declared")
     return kind
+
+
+def entry_of(value: object) -> tuple[ItemKind, str]:
+    """An entry written as JSON holds it: `[kind, item]`, the kind by its value. The list checks the
+    item when it's made."""
+    if type(value) is not list or len(value) != 2 or any(type(part) is not str for part in value):
+        raise EntryRefusedError(
+            "what it may touch has an entry that isn't a kind and an item, as two texts"
+        )
+    kind, item = value
+    return kind_named(kind), item
 
 
 def check_text(text: object, what: str) -> None:
@@ -62,6 +82,11 @@ class WhatItMayTouch:
             _check_entry(entry, f"what it may touch, entry {number}")
         if len(set(self.items)) != len(self.items):
             raise ValueError("what it may touch has an entry twice")
+
+    @property
+    def count(self) -> int:
+        """How many items it names. Each entry is one item, and a folder is one entry."""
+        return len(self.items)
 
     def covers(self, kind: ItemKind, item: str) -> bool:
         """Whether `item` of `kind` is on the list. A folder covers what's under it.

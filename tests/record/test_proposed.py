@@ -110,3 +110,25 @@ def test_a_row_with_a_kind_that_isnt_declared_cant_be_read_and_isnt_repeated(wor
     with pytest.raises(UnreadableEntryError) as refused:
         entry_of(row | {"body": body, "number": 1})
     assert "secret-ish" not in str(refused.value)
+
+
+NOT_AN_ENTRY = "what it may touch has an entry that isn't a kind and an item, as two texts"
+
+
+@pytest.mark.parametrize(
+    ("entry", "why"),
+    [
+        ("secret-ish", NOT_AN_ENTRY),
+        (["a database"], NOT_AN_ENTRY),
+        (["a database", "secret-ish", "x"], NOT_AN_ENTRY),
+        (["a database", 7], NOT_AN_ENTRY),
+        (["a secret-ish kind", "app"], "what it may touch has a kind that isn't declared"),
+    ],
+)
+def test_a_row_whose_list_entry_cant_be_read_names_why_and_doesnt_repeat_it(work, entry, why):
+    row = row_of(_proposed(work))
+    body = VERSION.content() | {"may_touch": [entry]}
+    with pytest.raises(UnreadableEntryError) as refused:
+        entry_of(row | {"body": body, "number": 1})
+    assert str(refused.value).endswith(f"can't be read: {why}")
+    assert "secret-ish" not in str(refused.value)

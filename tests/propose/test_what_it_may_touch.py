@@ -2,7 +2,14 @@
 
 import pytest
 
-from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch, kind_named
+from sds.propose.what_it_may_touch import (
+    EntryRefusedError,
+    ItemKind,
+    UndeclaredKindError,
+    WhatItMayTouch,
+    entry_of,
+    kind_named,
+)
 
 FILE, SETTING, DATABASE = ItemKind.FILE_PATH, ItemKind.SETTING, ItemKind.DATABASE
 
@@ -89,3 +96,32 @@ def test_the_order_given_is_kept():
     items = ((DATABASE, "app"), (FILE, "a"))
     assert WhatItMayTouch(items).items == items
     assert WhatItMayTouch(items) != WhatItMayTouch(items[::-1])
+
+
+@pytest.mark.parametrize("kind", ItemKind)
+def test_an_entry_is_read_from_its_kinds_value_and_its_item(kind):
+    assert entry_of([kind.value, "app/"]) == (kind, "app/")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "app/",
+        ("a database", "x"),
+        ["a database"],
+        ["a database", "x", "y"],
+        ["a database", 7],
+        [7, "x"],
+    ],
+)
+def test_a_value_that_isnt_a_kind_and_an_item_is_refused_as_not_an_entry(value):
+    with pytest.raises(EntryRefusedError, match="isn't a kind and an item") as refused:
+        entry_of(value)
+    assert type(refused.value) is EntryRefusedError
+
+
+def test_an_entry_of_a_kind_that_isnt_declared_is_refused_as_such():
+    with pytest.raises(UndeclaredKindError, match="kind that isn't declared") as refused:
+        entry_of(["a made-up kind", "x"])
+    assert "made-up" not in str(refused.value)
