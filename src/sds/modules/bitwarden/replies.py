@@ -4,6 +4,13 @@ The shapes are the SDK's own, `bitwarden-sdk` 2.1.0's `schemas.py`: a login answ
 `ResponseForAccessTokenLoginResponse`, and a read with a `ResponseForSecretResponse` whose data is
 a `SecretResponse`. Each field used is checked by its type, not trusted from the SDK's class.
 
+A read's reply names at most one project: `SecretResponse.project_id` is one optional UUID
+(`schemas.py`, lines 1085 and 1097), which the SDK's core fills with the first of the server's
+projects for the secret (`bitwarden-sm` 3.0.0, `src/secrets/secret_response.rs`, lines 70-73).
+Bitwarden's server refuses to put a secret in more than one project ("Only one project assignment
+is supported.", bitwarden/server, `SecretCreateRequestModel.cs` line 46 and
+`SecretUpdateRequestModel.cs` line 56). So a reply's project is the client's, another, or none.
+
 Bitwarden's server answers 404 with the message `Resource not found.` for a secret's ID it doesn't
 hold, and also for one the token can't read (bitwarden/server, `SecretsController.GetAsync` and
 `ExceptionHandlerFilterAttribute`). The SDK raises a bare `Exception` with
@@ -50,9 +57,10 @@ def login_worked(reply: object) -> bool:
     )
 
 
-def value_in(reply: object, secret_id: str, organization_id: str) -> str:
+def value_in(reply: object, secret_id: str, organization_id: str, project_id: str) -> str:
     """The secret's value from a read's reply. Raises `Unusable`, naming what's wrong, when the
-    reply isn't for `secret_id` in `organization_id`, or its value isn't usable text."""
+    reply isn't for `secret_id` in `organization_id` and `project_id`, or its value isn't usable
+    text."""
     if not isinstance(reply, ResponseForSecretResponse) or reply.success is not True:
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     data = reply.data
@@ -64,11 +72,21 @@ def value_in(reply: object, secret_id: str, organization_id: str) -> str:
         raise Unusable("Bitwarden answered for another secret")
     if data.organization_id != UUID(organization_id):
         raise Unusable("Bitwarden's secret is in another organization")
+    _check_project(data.project_id, project_id)
     if not data.value:
         raise Unusable("Bitwarden's secret has an empty value")
     if data.value != data.value.strip():
         raise Unusable("Bitwarden's secret has space around its value")
     return data.value
+
+
+def _check_project(project: object, project_id: str) -> None:
+    if project is None:
+        raise Unusable("Bitwarden's secret is in no project")
+    if not isinstance(project, UUID):
+        raise Unusable("Bitwarden's reply's project wasn't one project's ID")
+    if project != UUID(project_id):
+        raise Unusable("Bitwarden's secret is in another project")
 
 
 class Unusable(Exception):

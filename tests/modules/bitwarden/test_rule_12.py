@@ -2,7 +2,8 @@
 
 A name asked for another client is refused through `read` before Bitwarden is built, logged in to,
 or asked. Bitwarden's own scoping (each client's machine account reads only its client's project)
-is set up outside the code; one client's secrets rotated alone waits for an instance (step 6).
+is set up outside the code, and the store checks each reply's project (`test_store.py`); one
+client's secrets rotated alone waits for an instance (step 6).
 """
 
 import pytest

@@ -1,12 +1,15 @@
 """The Bitwarden store: the parts it's built from, and its three answers."""
 
+import dataclasses
 import threading
 import uuid
 
 import pytest
+from bitwarden_sdk import ResponseForSecretResponse
 
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.identity_and_secrets.values import SecretValue
+from tests.modules.bitwarden.conftest import FakeSdk
 
 
 @pytest.mark.parametrize(
@@ -16,6 +19,9 @@ from sds.identity_and_secrets.values import SecretValue
         ("organization_id", "not-a-uuid", "organization's ID"),
         ("organization_id", str(uuid.uuid4()).upper(), "organization's ID"),
         ("organization_id", None, "organization's ID"),
+        ("project_id", "not-a-uuid", "project's ID"),
+        ("project_id", str(uuid.uuid4()).upper(), "project's ID"),
+        ("project_id", None, "project's ID"),
         ("ids", [("database_password", "x")], "map"),
         ("ids", {"Database-Password": str(uuid.uuid4())}, "name"),
         ("ids", {"database_password": "not-a-uuid"}, "database_password"),
@@ -104,8 +110,19 @@ def test_the_map_is_copied_when_the_store_is_built(made):
     assert made.sdk.calls == []
 
 
-def test_a_failed_read_drops_the_session_so_the_next_read_logs_in_again(made):
-    made.sdk.replies[made.ids["database_password"]] = Exception("made-up failure")
+# The SDK gives every failure as a bare `Exception` with only its text, so a 429 or a 5xx can't
+# be told from a session that's no good without reading that text: each drops the session.
+@pytest.mark.parametrize(
+    "error",
+    [
+        Exception("made-up failure"),
+        Exception("Received error message from server: [401 Unauthorized] {}"),
+        Exception("Received error message from server: [429 Too Many Requests] {}"),
+        Exception("Received error message from server: [503 Service Unavailable] {}"),
+    ],
+)
+def test_a_failed_read_drops_the_session_so_the_next_read_logs_in_again(made, error):
+    made.sdk.replies[made.ids["database_password"]] = error
     store = made.store()
     assert read(store, made.client, "database_password").answer is Read.COULDNT_CHECK
     made.holds("database_password")
@@ -155,3 +172,62 @@ def test_reads_at_once_on_a_new_store_log_in_once(made):
     assert [answer.answer for answer in answers] == [Read.THE_VALUE, Read.THE_VALUE]
     assert [call[0] for call in made.sdk.calls] == ["login", "get", "get"]
     assert len(made.built_for) == 1
+
+
+def test_a_late_failure_from_an_old_session_keeps_the_new_one(made):
+    first = FakeSdk(replies={made.ids["api_key"]: Exception("made-up failure")})
+    second = FakeSdk()
+    to_build = [first, second]
+    store = made.store(sdk=lambda api_url, identity_url: to_build.pop(0))
+    made.sdk = second
+    made.holds("api_key")
+    meanwhile = []
+    get = first.get
+
+    def late_failure(*args, **kwargs):
+        if args[0] != made.ids["database_password"]:
+            return get(*args, **kwargs)
+        # While this read waits, another read fails with the same session and drops it, and the
+        # next read logs in again.
+        meanwhile.append(read(store, made.client, "api_key").answer)
+        meanwhile.append(read(store, made.client, "api_key").answer)
+        raise Exception("made-up late failure")
+
+    first.get = late_failure
+    assert read(store, made.client, "database_password").answer is Read.COULDNT_CHECK
+    assert meanwhile == [Read.COULDNT_CHECK, Read.THE_VALUE]
+    assert read(store, made.client, "api_key").answer is Read.THE_VALUE
+    assert [call[0] for call in second.calls] == ["login", "get", "get"]
+    assert to_build == []
+
+
+def _with_project(made, project_id):
+    made.holds("database_password")
+    reply = made.sdk.replies[made.ids["database_password"]]
+    data = dataclasses.replace(reply.data, project_id=project_id)
+    made.sdk.replies[made.ids["database_password"]] = ResponseForSecretResponse(True, data)
+
+
+def test_a_secret_in_the_clients_project_is_read(made):
+    _with_project(made, uuid.UUID(made.project_id))
+    assert read(made.store(), made.client, "database_password").answer is Read.THE_VALUE
+
+
+@pytest.mark.parametrize(
+    ("project", "reason"),
+    [
+        (lambda made: uuid.uuid4(), "Bitwarden's secret is in another project"),
+        (lambda made: None, "Bitwarden's secret is in no project"),
+        (lambda made: made.project_id, "Bitwarden's reply's project wasn't one project's ID"),
+        (
+            lambda made: [uuid.UUID(made.project_id), uuid.uuid4()],
+            "Bitwarden's reply's project wasn't one project's ID",
+        ),
+    ],
+)
+def test_a_secret_outside_the_clients_project_couldnt_check_and_says_why(made, project, reason):
+    _with_project(made, project(made))
+    answer = read(made.store(), made.client, "database_password")
+    assert answer.answer is Read.COULDNT_CHECK
+    assert answer.value is None
+    assert answer.reason == reason
