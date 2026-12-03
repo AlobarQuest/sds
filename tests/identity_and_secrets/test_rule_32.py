@@ -4,7 +4,7 @@ An address that would be read as another one, because reading it drops a charact
 resolves its path to another path, never builds a checker: it's refused by the part's name.
 """
 
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -44,3 +44,33 @@ def test_rule_32_an_issuer_whose_path_resolves_to_another_refuses(outbound, issu
     with pytest.raises(CheckerRefusedError) as refusal:
         LoginTokenChecker(**GOOD | {"issuer": issuer}, outbound=outbound)
     assert refusal.value.part is Part.ISSUER
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("issuer", "https://login.example.test/application/o/made-up%0Achange-manager/"),
+        ("keys_address", "https://login.example.test/application/o/made-up%00/jwks/"),
+    ],
+)
+def test_rule_32_an_address_holding_an_escaped_control_character_refuses(outbound, part, value):
+    assert "\n" in unquote(value) or "\x00" in unquote(value)
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+    assert refusal.value.part is Part(part.replace("_", " "))
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("issuer", "https://login.example.test/application/o/made-up-change-manager/?"),
+        ("issuer", "https://login.example.test/application/o/made-up-change-manager/#"),
+        ("keys_address", "https://login.example.test/application/o/made-up/jwks/?"),
+        ("keys_address", "https://login.example.test/application/o/made-up/jwks/#"),
+    ],
+)
+def test_rule_32_an_address_with_an_empty_query_or_fragment_refuses(outbound, part, value):
+    assert urlsplit(value).geturl() != value
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+    assert refusal.value.part is Part(part.replace("_", " "))
