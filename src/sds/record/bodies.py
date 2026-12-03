@@ -18,12 +18,15 @@ from sds.orchestrator.entries import (
     Entry,
     Moved,
     Outcome,
+    Proposed,
     Replied,
     Requested,
     StageLine,
     Stopped,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.proposal_version import ProposalVersion
+from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch, kind_named
 from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
@@ -82,6 +85,31 @@ def _requested(common: Common, name: str, fields: Fields) -> Entry:
         client=fields.text("client"),
         member=fields.text("member"),
     )
+
+
+def _proposed_body(entry: Proposed) -> dict[str, object]:
+    """The version's stored content, and nothing more: its number is the entry's name."""
+    return entry.version.content()
+
+
+def _proposed(common: Common, name: str, fields: Fields) -> Entry:
+    """`int` takes a name such as "01"; reading the row then finds that its name doesn't match."""
+    version = ProposalVersion(
+        restatement=fields.text("restatement"),
+        what_would_change=fields.text("what_would_change"),
+        may_touch=WhatItMayTouch(fields.each("may_touch", _may_touch_entry)),
+        client=fields.text("client"),
+        member=fields.text("member"),
+        what_the_client_sees=fields.text("what_the_client_sees"),
+        breaks_asked_for=fields.texts("breaks_asked_for"),
+        follow_ups=fields.texts("follow_ups"),
+    )
+    return Proposed(**common, number=int(name), version=version)
+
+
+def _may_touch_entry(value: object) -> tuple[ItemKind, str]:
+    kind, item = as_texts(value, 2)
+    return kind_named(kind), item
 
 
 def _stopped_body(entry: Stopped) -> dict[str, object]:
@@ -155,6 +183,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
+    Proposed: Kind(_proposed_body, _proposed),
     Accepted: Kind(_no_body, _accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     Stopped: Kind(_stopped_body, _stopped),

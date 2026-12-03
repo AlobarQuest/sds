@@ -1,0 +1,103 @@
+"""A proposal version's fingerprint: SHA-256 of a stated encoding of its stored content alone."""
+
+import hashlib
+import json
+from dataclasses import replace
+
+import pytest
+
+from sds.identity_and_secrets.values import Fingerprint
+from sds.propose.proposal_version import PARTS, encoding_of, fingerprint
+from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
+from sds.record.samples import VERSION
+
+OTHER_LIST = WhatItMayTouch(((ItemKind.DATABASE, "another"),))
+
+
+def test_the_encoding_is_the_one_stated():
+    version = replace(
+        VERSION,
+        restatement="é\n",
+        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "a/"), (ItemKind.SETTING, "S"))),
+        breaks_asked_for=(),
+        follow_ups=("f",),
+    )
+    assert version.encoding() == (
+        '{"restatement":"é\\n","what_would_change":"a page and a link",'
+        '"may_touch":[["a file path in the member","a/"],["a named setting","S"]],'
+        '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
+        '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"]}'
+    )
+
+
+def test_the_fingerprint_is_the_sha256_of_the_encoding_as_utf_8():
+    expected = hashlib.sha256(VERSION.encoding().encode("utf-8")).hexdigest()
+    assert fingerprint(VERSION) == Fingerprint(expected)
+
+
+def test_the_keys_are_in_their_fixed_order_whatever_order_the_content_is_given_in():
+    content = VERSION.content()
+    backwards = dict(reversed(content.items()))
+    assert list(backwards) != list(PARTS)
+    assert encoding_of(backwards) == VERSION.encoding()
+    assert list(json.loads(VERSION.encoding())) == list(PARTS)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        {name: value for name, value in VERSION.content().items() if name != "follow_ups"},
+        VERSION.content() | {"number": 1},
+        VERSION.content() | {"fingerprint": "x"},
+    ],
+)
+def test_content_without_exactly_its_parts_has_no_encoding(content):
+    with pytest.raises(ValueError, match="exactly its parts"):
+        encoding_of(content)
+
+
+CHANGED = {
+    "restatement": "Add another page",
+    "what_would_change": "another page",
+    "may_touch": OTHER_LIST,
+    "client": "another client",
+    "member": "another member",
+    "what_the_client_sees": "another page",
+    "breaks_asked_for": ("another break",),
+    "follow_ups": ("another follow-up",),
+}
+
+
+def test_every_part_is_changed_here():
+    assert set(CHANGED) == set(PARTS)
+
+
+@pytest.mark.parametrize("part", CHANGED)
+def test_each_part_changes_the_fingerprint(part):
+    assert fingerprint(replace(VERSION, **{part: CHANGED[part]})) != fingerprint(VERSION)
+
+
+@pytest.mark.parametrize("part", ["breaks_asked_for", "follow_ups"])
+def test_an_empty_list_and_a_filled_one_differ(part):
+    assert fingerprint(replace(VERSION, **{part: ()})) != fingerprint(VERSION)
+
+
+def test_the_order_of_a_list_of_texts_matters():
+    reordered = replace(VERSION, follow_ups=VERSION.follow_ups[::-1])
+    assert fingerprint(reordered) != fingerprint(VERSION)
+
+
+def test_the_order_of_what_it_may_touch_matters():
+    reordered = replace(VERSION, may_touch=WhatItMayTouch(VERSION.may_touch.items[::-1]))
+    assert fingerprint(reordered) != fingerprint(VERSION)
+
+
+def test_the_same_content_gives_the_same_fingerprint():
+    assert fingerprint(replace(VERSION)) == fingerprint(VERSION)
+
+
+def test_a_part_moved_into_another_changes_the_fingerprint():
+    """The encoding keeps each part apart, so text can't move across a boundary unseen."""
+    one = replace(VERSION, client="a", member="bc")
+    other = replace(VERSION, client="ab", member="c")
+    assert fingerprint(one) != fingerprint(other)

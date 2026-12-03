@@ -13,6 +13,7 @@ from typing import ClassVar
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
 from sds.orchestrator.stages import Stage
+from sds.propose.proposal_version import ProposalVersion
 
 
 class Outcome(Enum):
@@ -98,6 +99,33 @@ class Requested(Entry):
     @property
     def name(self) -> str:
         return self.work
+
+
+@dataclass(frozen=True, kw_only=True)
+class Proposed(Entry):
+    """One proposal version, at Propose, written by a model or by the Warden standing in for one.
+
+    Its name is its number, so a new version is a new entry under the next number, and none is
+    changed. Its fingerprint isn't kept: it's derived from the version.
+    """
+
+    by_whom = frozenset({ActorKind.MODEL, ActorKind.WARDEN})
+
+    number: int
+    version: ProposalVersion
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.PROPOSE:
+            raise ValueError("a proposal version is written at Propose")
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a proposal version's number is a whole number from 1")
+        if type(self.version) is not ProposalVersion:
+            raise ValueError("a proposal version's entry holds a proposal version")
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
 
 
 @dataclass(frozen=True, kw_only=True)

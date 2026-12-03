@@ -15,12 +15,15 @@ from sds.orchestrator.entries import (
     Entry,
     Moved,
     Outcome,
+    Proposed,
     Replied,
     Requested,
     StageLine,
     Stopped,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.proposal_version import ProposalVersion
+from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.member_entries import MemberName, Reported
 
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
@@ -34,6 +37,34 @@ WEST = NOON.astimezone(timezone(timedelta(hours=-5)))
 ODD = NOON.astimezone(timezone(timedelta(hours=5, minutes=45, seconds=7)))
 # The second of the two times that the clock shows 01:30 on that day.
 NAMED = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ZoneInfo("America/New_York"))
+
+
+# Every part filled, and every kind of item, so that each of its texts is screened.
+VERSION = ProposalVersion(
+    restatement='Add a page: "é", \U0001f600, \\, and a second\nline',
+    what_would_change="a page and a link",
+    may_touch=WhatItMayTouch(
+        (
+            (ItemKind.FILE_PATH, "app/pages/"),
+            (ItemKind.FILE_PATH, "app/menu.py"),
+            (ItemKind.SETTING, "PAGE_SIZE"),
+            (ItemKind.DATABASE, "app"),
+        )
+    ),
+    client='a client: "é"',
+    member="member-1, \U0001f600",
+    what_the_client_sees="an invoices page",
+    breaks_asked_for=("the old page goes",),
+    follow_ups=("add a filter", "add a search"),
+)
+VERSION_2 = ProposalVersion(
+    restatement="Add a page",
+    what_would_change="a page",
+    may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "app/pages/invoices.py"),)),
+    client='a client: "é"',
+    member="member-1, \U0001f600",
+    what_the_client_sees="an invoices page",
+)
 
 
 def every_kind(work: str) -> tuple[Entry, ...]:
@@ -65,6 +96,12 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             line='done: "é", \U0001f600, \\, and a second\nline',
             names=("app", "database"),
             facts=(("version", "1.0"), ("empty", "")),
+        ),
+        Proposed(
+            work=work, stage=Stage.PROPOSE, round=1, by=MODEL, at=NOON, number=1, version=VERSION
+        ),
+        Proposed(
+            work=work, stage=Stage.PROPOSE, round=1, by=WARDEN, at=ODD, number=2, version=VERSION_2
         ),
         *_calls(work),
         _line(work, Stage.VERIFY, Outcome.FAILED),

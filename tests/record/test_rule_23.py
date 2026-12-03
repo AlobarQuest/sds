@@ -14,6 +14,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
 from sds.orchestrator.entries import Moved, Outcome, StageLine, Stopped
 from sds.orchestrator.stages import Stage
+from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.rows import MEMBER_ROWS, row_of
@@ -25,7 +26,7 @@ from tests.record.conftest import InMemoryMemberRecord
 
 # What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
 FIXED = {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)} | {
-    member.value for enumeration in (Stage, Outcome, ActorKind) for member in enumeration
+    member.value for enumeration in (Stage, Outcome, ActorKind, ItemKind) for member in enumeration
 }
 SHAPES = range(len(SECRET_SAMPLES))
 
