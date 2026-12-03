@@ -10,6 +10,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import (
     Accepted,
     Called,
+    Cancelled,
     ConflictError,
     Moved,
     Outcome,
@@ -185,3 +186,10 @@ def test_rule_21_stopped_work_is_still_past_its_limit(flow):
     flow.stages[Stage.VERIFY].always(Outcome.FAILED)
     assert flow.run().kind is StepKind.STOPPED
     assert flow.orchestrator.past_limit(flow.work, flow.start + 2 * HOUR) is not None
+
+
+@pytest.mark.parametrize("stage", [Stage.INTAKE, Stage.DECIDE, Stage.VERIFY])
+def test_rule_21_cancelled_work_is_not_waiting(flow, stage):
+    flow.run_to(stage)
+    flow.record.add(Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start))
+    assert flow.orchestrator.past_limit(flow.work, flow.start + 100 * HOUR) is None

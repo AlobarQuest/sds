@@ -8,6 +8,7 @@ from sds.orchestrator.calls import ModelCall
 from sds.orchestrator.entries import (
     Accepted,
     Called,
+    Cancelled,
     Entry,
     Moved,
     Outcome,
@@ -26,6 +27,10 @@ class Place:
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round.
 
+    `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
+    the client's cancel, when it came before that arrival and before any stop. A cancel added after
+    either lost the race to it, and has no effect.
+
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
 
@@ -36,6 +41,8 @@ class Place:
     line: StageLine | None = None
     unanswered: Called | None = None
     stopped: Stopped | None = None
+    cancelled: Cancelled | None = None
+    release_started: bool = False
     decided: Outcome | None = None
     made: Outcome | None = None
     door: Door | None = None
@@ -68,6 +75,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
+        cancelled=_cancelled(entries),
+        release_started=any(_starts_release(entry) for entry in entries),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
         door=_door(entries),
@@ -76,6 +85,20 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         model_calls=_model_calls(entries),
         cost=_cost(entries),
     )
+
+
+def _starts_release(entry: Entry) -> bool:
+    return isinstance(entry, Moved) and entry.stage in Cancelled.too_late
+
+
+def _cancelled(entries: Sequence[Entry]) -> Cancelled | None:
+    """The first cancel, if nothing that ends the client's say came before it in the record."""
+    for entry in entries:
+        if isinstance(entry, Stopped) or _starts_release(entry):
+            return None
+        if isinstance(entry, Cancelled):
+            return entry
+    return None
 
 
 def _line(entries: Sequence[Entry], stage: Stage, round: int) -> StageLine | None:
