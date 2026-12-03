@@ -11,8 +11,7 @@ from typing import Protocol
 
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import has_a_zone, is_text, key_columns, refusal_of, refusal_of_adding
-from sds.members_and_directives.coverage import Unread
-from sds.members_and_directives.people import Member, Portfolio
+from sds.intake.members import CantReadMembers, members_in
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
@@ -71,8 +70,8 @@ def something_happened(record: MemberRecord, members: object, reported: object) 
     if refusal is not None:
         return refusal
     try:
-        listed = _members_in(members)
-    except _CantRead as error:
+        listed = members_in(members)
+    except CantReadMembers as error:
         # Not swallowed: the answer is couldn't check, and its reason is the error's.
         return couldnt_check(str(error))
     if entry.member not in listed:
@@ -95,21 +94,6 @@ def _not_whole(reported: ReportedFact) -> str:
 
 def _names(holder: object, *names: str) -> bool:
     return all(is_text(getattr(holder, name, None)) for name in names)
-
-
-class _CantRead(Exception):
-    """The client's members aren't read whole. The message is the reason, and holds no secret."""
-
-
-def _members_in(members: object) -> frozenset[MemberName]:
-    if isinstance(members, Unread):
-        raise _CantRead(f"the client's members can't be read: {members.reason}")
-    if type(members) is not Portfolio:
-        raise _CantRead(f"the client's members are a {type(members).__name__}, not a portfolio")
-    listed = getattr(members, "members", None)
-    if type(listed) is not frozenset or not all(type(each) is Member for each in listed):
-        raise _CantRead("the client's members hold something that isn't a member")
-    return frozenset(MemberName.of(each) for each in listed)
 
 
 def _add(record: MemberRecord, entry: Reported) -> IntakeAnswer:

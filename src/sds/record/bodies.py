@@ -72,11 +72,16 @@ def _accepted_by_check(common: Common, name: str, fields: Fields) -> Entry:
 
 
 def _requested_body(entry: Requested) -> dict[str, object]:
-    return {"text": entry.text}
+    return {"text": entry.text, "client": entry.client, "member": entry.member}
 
 
 def _requested(common: Common, name: str, fields: Fields) -> Entry:
-    return Requested(**common, text=fields.text("text"))
+    return Requested(
+        **common,
+        text=fields.text("text"),
+        client=fields.text("client"),
+        member=fields.text("member"),
+    )
 
 
 def _stopped_body(entry: Stopped) -> dict[str, object]:

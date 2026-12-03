@@ -20,16 +20,18 @@ def flow(request_named):
     return flow
 
 
-def test_the_conveyors_first_step_moves_the_stored_request_to_intake(flow, checker, asked):
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.STORED
+def test_the_conveyors_first_step_moves_the_stored_request_to_intake(
+    portfolio, flow, checker, asked
+):
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.STORED
     assert [type(entry) for entry in flow.record.entries(flow.work)] == [Requested]
     assert flow.step().kind is StepKind.MOVED
     assert flow.visits() == [(Stage.INTAKE, 1)]
     assert [type(entry) for entry in flow.record.entries(flow.work)] == [Requested, Moved]
 
 
-def test_the_stored_request_approves_nothing(flow, checker, asked):
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.STORED
+def test_the_stored_request_approves_nothing(portfolio, flow, checker, asked):
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.STORED
     flow.step()
     assert flow.of(StageLine) == []
     assert not any(
@@ -39,32 +41,69 @@ def test_the_stored_request_approves_nothing(flow, checker, asked):
     )
 
 
-def test_a_request_under_the_name_of_a_work_no_request_started_is_refused(flow, checker, asked):
+def test_a_request_under_the_name_of_a_work_no_request_started_is_refused(
+    portfolio, flow, checker, asked
+):
     flow.step()
     kept = flow.record.entries(flow.work)
-    answer = add_a_request(flow.record, checker, asked())
+    answer = add_a_request(flow.record, checker, portfolio, asked())
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.ANOTHER_WORK
     assert flow.record.entries(flow.work) == kept
 
 
-def test_a_request_sent_again_after_its_work_moved_adds_nothing(flow, checker, asked):
+def test_a_request_sent_again_after_its_work_moved_adds_nothing(portfolio, flow, checker, asked):
     request = asked()
-    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    assert add_a_request(flow.record, checker, portfolio, request).taken is Taken.STORED
     flow.step()
     kept = flow.record.entries(flow.work)
-    assert add_a_request(flow.record, checker, request).taken is Taken.STORED
+    assert add_a_request(flow.record, checker, portfolio, request).taken is Taken.STORED
     assert flow.record.entries(flow.work) == kept
 
 
 def test_a_refused_or_unchecked_login_starts_no_work(
-    flow, checker, login_service, asked, keys_sender
+    portfolio, flow, checker, login_service, asked, keys_sender
 ):
     expired = asked(token=login_service.token(login_service.claims(exp=1)))
-    assert add_a_request(flow.record, checker, expired).taken is Taken.REFUSED
+    assert add_a_request(flow.record, checker, portfolio, expired).taken is Taken.REFUSED
     keys_sender.reply = Reply(500, b"{}")
-    assert add_a_request(flow.record, checker, asked()).taken is Taken.COULDNT_CHECK
+    assert add_a_request(flow.record, checker, portfolio, asked()).taken is Taken.COULDNT_CHECK
     assert flow.record.entries(flow.work) == ()
+
+
+def test_the_stored_request_names_its_member_and_reads_back_with_it(
+    postgres_work_record, checker, client, portfolio, asked
+):
+    request = asked(member="member-2")
+    assert add_a_request(postgres_work_record, checker, portfolio, request).taken is Taken.STORED
+    [entry] = postgres_work_record.entries(request.name)
+    assert (entry.client, entry.member) == (client.name, "member-2")
+
+
+def test_another_member_under_a_stored_name_is_a_conflict_and_the_same_one_adds_nothing(
+    work_record, checker, portfolio, asked
+):
+    request = asked()
+    for _ in range(2):
+        assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
+    kept = work_record.entries(request.name)
+    answer = add_a_request(work_record, checker, portfolio, asked(member="member-2"))
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.ANOTHER_REQUEST
+    assert work_record.entries(request.name) == kept
+    assert [entry.member for entry in kept] == [request.member]
+
+
+WHOLE = {
+    "work": "request-1",
+    "stage": Stage.INTAKE,
+    "round": 1,
+    "by": CLIENT,
+    "at": NOON,
+    "text": "Add a page.",
+    "client": "client-1",
+    "member": "member-1",
+}
 
 
 @pytest.mark.parametrize(
@@ -75,15 +114,28 @@ def test_a_refused_or_unchecked_login_starts_no_work(
         {"by": INSTANCE},
         {"text": " "},
         {"text": None},
+        {"client": " "},
+        {"client": None},
+        {"member": ""},
+        {"member": None},
     ],
-    ids=["another stage", "another round", "not a person at the client", "blank", "no text"],
+    ids=[
+        "another stage",
+        "another round",
+        "not a person at the client",
+        "blank",
+        "no text",
+        "a blank client",
+        "no client",
+        "a blank member",
+        "no member",
+    ],
 )
-def test_a_request_entry_is_at_intake_round_one_by_a_person_at_the_client(changes):
-    whole = {"work": "request-1", "stage": Stage.INTAKE, "round": 1, "by": CLIENT, "at": NOON}
+def test_a_request_entry_is_at_intake_round_one_by_a_person_at_the_client_about_a_member(changes):
     with pytest.raises(ValueError):
-        Requested(**{**whole, "text": "Add a page.", **changes})
+        Requested(**{**WHOLE, **changes})
 
 
 def test_a_request_entrys_name_is_its_work():
-    entry = Requested(work="request-1", stage=Stage.INTAKE, round=1, by=CLIENT, at=NOON, text="?")
+    entry = Requested(**WHOLE)
     assert entry.key.name == entry.work == "request-1"
