@@ -257,24 +257,22 @@ def test_a_negation_in_an_ignored_gitignore_is_failed(tree):
 
 
 def test_a_gitignore_with_unmerged_changes_is_read_once(tree):
+    # Named here: the fixture's empty HOME leaves git no identity, and CI's git won't guess one.
     def git(*arguments):
-        subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *arguments],
-            cwd=tree,
-            check=True,
-            capture_output=True,
-        )
+        named = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "merge.conflictStyle=merge")
+        return subprocess.run(["git", *named, *arguments], cwd=tree, capture_output=True)
 
     (tree / ".gitignore").write_text(ALL)
-    git("add", ".gitignore")
-    git("commit", "-q", "-m", "base")
-    git("checkout", "-q", "-b", "other")
+    assert git("add", ".gitignore").returncode == 0
+    assert git("commit", "-q", "-m", "base").returncode == 0
+    assert git("checkout", "-q", "-b", "other").returncode == 0
     (tree / ".gitignore").write_text(f"{ALL}!a.env\n")
-    git("commit", "-q", "-am", "other")
-    git("checkout", "-q", "-")
+    assert git("commit", "-q", "-am", "other").returncode == 0
+    assert git("checkout", "-q", "-").returncode == 0
     (tree / ".gitignore").write_text(f"{ALL}!b.env\n")
-    git("commit", "-q", "-am", "this")
-    subprocess.run(["git", "merge", "-q", "other"], cwd=tree, capture_output=True)
+    assert git("commit", "-q", "-am", "this").returncode == 0
+    # Exit 1: the merge stopped on a conflict, which leaves the file unmerged.
+    assert git("merge", "-q", "other").returncode == 1
     checked = run_check("secret files", lambda: check_secret_files_ignored(tree))
     assert checked.answer is Answer.FAILED
     # The file holds both sides between conflict markers, and git lists it once for each version.
