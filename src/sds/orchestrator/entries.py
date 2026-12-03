@@ -12,7 +12,7 @@ from typing import ClassVar
 
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
-from sds.orchestrator.stages import Stage
+from sds.orchestrator.stages import ORDER, Stage
 from sds.propose.proposal_version import ProposalVersion
 
 
@@ -222,6 +222,23 @@ class Stopped(Entry):
     by_whom = frozenset({ActorKind.INSTANCE})
 
     reason: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Cancelled(Entry):
+    """A person at the client cancels their own work, at the stage and round where it stands.
+
+    A cancel comes before Release starts, so its stage is before Release. It holds no text of its
+    own, and its key has no name, so a work has one cancel in one place.
+    """
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+    too_late: ClassVar[tuple[Stage, ...]] = ORDER[ORDER.index(Stage.RELEASE) :]
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage in self.too_late:
+            raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
 def check_time(at: object) -> None:
