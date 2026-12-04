@@ -11,8 +11,10 @@ from sds.checks.run_check import CouldntCheckError, Found
 from sds.checks.tree import files_in, text_of
 from sds.checks.word_exceptions import (
     EXCEPTIONS,
+    AssignedName,
     WordException,
     is_a_declaration,
+    read_assigned_names,
     read_exceptions,
 )
 from sds.checks.word_list import LIST, Word, read_list
@@ -27,7 +29,9 @@ LEFT_OUT = (LIST, Path("uv.lock"), Path("docs/superpowers/reports"))
 class _Search:
     words: tuple[Word, ...]
     entries: list[WordException]
+    names: list[AssignedName]
     used: set[int] = field(default_factory=set)
+    used_names: set[int] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
 
     def examine(self, path: Path, text: str, *, is_name: bool = False) -> None:
@@ -38,8 +42,17 @@ class _Search:
                 self.problems.append(f"{place} says {_advice(match.word)}")
 
     def _is_excused(self, path: Path, text: str, match: Match, is_name: bool) -> bool:
-        if path == EXCEPTIONS and not is_name and is_a_declaration(self.entries, text, match):
+        if is_name:
+            return self._is_excused_by_a_phrase(path, text, match)
+        if path == EXCEPTIONS and is_a_declaration([*self.entries, *self.names], text, match):
             return True
+        for number, name in enumerate(self.names):
+            if name.covers(path) and name.excuses(text, match):
+                self.used_names.add(number)
+                return True
+        return self._is_excused_by_a_phrase(path, text, match)
+
+    def _is_excused_by_a_phrase(self, path: Path, text: str, match: Match) -> bool:
         for number, entry in enumerate(self.entries):
             if entry.file != path.as_posix() or self.is_bare(entry):
                 continue
@@ -68,11 +81,16 @@ class _Search:
             else:
                 reason = "excuses nothing"
             problems.append(f"the exception for {entry.file} {reason}: {entry.phrase!r}")
+        for number, name in enumerate(self.names):
+            if number in self.used_names or any(_folder(file) == name.folder for file in unread):
+                continue
+            place = f"the name {name.name} in {name.folder}"
+            problems.append(f"the exception for {place} excuses nothing")
         return problems
 
 
 def check_words(root: Path) -> Found:
-    search = _Search(read_list(root).words, read_exceptions(root))
+    search = _Search(read_list(root).words, read_exceptions(root), read_assigned_names(root))
     paths = [path for path in files_in(root) if not _is_left_out(path)]
     for path in sorted(_names(paths)):
         search.examine(path, path.name, is_name=True)
@@ -90,6 +108,10 @@ def check_words(root: Path) -> Found:
 
 def _is_left_out(path: Path) -> bool:
     return any(path.is_relative_to(left_out) for left_out in LEFT_OUT)
+
+
+def _folder(file: str) -> str:
+    return Path(file).parent.as_posix()
 
 
 def _names(paths: list[Path]) -> set[Path]:
