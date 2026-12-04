@@ -119,8 +119,8 @@ def test_a_create_inside_anothers_create_writes_into_its_secret_and_both_answer_
 ):
     """A second create for the same work and name runs whole between the first's create and its
     list after: it finds the first's secret and writes its own value into it. Both answer created
-    with one ID, and the secret holds the second's value. One create for each work and name at a
-    time is the caller's to ensure."""
+    with one ID, and the secret holds the second's value. This is what happens today, not a rule:
+    one create for each work and name at a time is the caller's to ensure."""
     second_value = SecretValue(f"made-up-second-value-{uuid.uuid4().hex}")
     create = made.sdk.create
     second = []

@@ -21,8 +21,8 @@ and nothing is sent. A list that fails is couldn't check, never none.
 A create that answers created names a secret with that key, in SDS's own project, that was the
 only one listed with that key when it answered. That doesn't rule out a create for the same work
 and name at the same time writing a different value into it, or making a second secret later. One
-create for each work and name at a time is the caller's to ensure: Make's piece claims the step in
-the record first.
+create for each work and name at a time is the caller's to ensure: Make's piece must claim the
+step in the record first.
 
 A read, a write, or a delete by ID refuses, before Bitwarden is asked, an ID that isn't a UUID or
 that is one of the map's IDs, so a main secret is never deleted. It then reads the secret and

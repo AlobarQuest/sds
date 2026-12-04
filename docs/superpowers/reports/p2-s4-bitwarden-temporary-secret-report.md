@@ -30,7 +30,7 @@ this report.
       and a list that shows another one gets "more than one".
     - So a create that answers created names a secret with that key, in SDS's own project, that was the only one listed with that key
       when it answered. That doesn't rule out a create for the same work and name at the same time writing a different value into it,
-      or making a second secret later. One create for each work and name at a time is the caller's to ensure (see the concerns).
+      or making a second secret later. One create for each work and name at a time is the caller's to ensure: Make's piece must claim the step in the record first (see the concerns).
     - One found: it reads that secret by `get`, checks the key and project, and writes the value through the writer's write path.
     - More than one: couldn't check, and nothing is sent.
     - A list that fails or is malformed is couldn't check, never "none found".
@@ -102,7 +102,7 @@ The following table lists each mutation, applied alone to the code and run again
 | A failure after the delete is sent gives refused | 9 failed |
 | The contract lets a reason hold the value | 4 failed: `test_a_reason_that_holds_the_value_sent_couldnt_check[create…]` and `[write…]`, among others |
 | The adapter's reason holds the error's text | 6 failed, including `test_a_reason_never_holds_the_value_or_the_token` |
-| The list after a create is removed | 3 failed, including `test_two_creates_at_once_never_both_answer_created` (renamed in fix round 1 to `test_a_create_whose_list_after_shows_a_second_secret_couldnt_check`) |
+| The list after a create is removed | 3 failed, including `test_a_create_whose_list_after_shows_a_second_secret_couldnt_check` (named `test_two_creates_at_once_never_both_answer_created` when the mutation ran) |
 
 The first 12 rows ran on `6c639d8`. Removing the "didn't show the new secret" check on `1b148b1` makes
 `test_a_create_the_list_after_doesnt_show_couldnt_check` fail, since that create then gets the "more than one" reason. The last row and a rerun of the first row (20 failed) ran on `b9bceb0`, after the list after a
