@@ -75,7 +75,7 @@ def test_rule_30_each_disagreement_stops_the_work_by_name(fact_flow, case):
     assert fact_flow.of(Proposed) == []
 
 
-@pytest.mark.parametrize("value", [PLAIN, "secret"], ids=["plain", "secret-shaped"])
+@pytest.mark.parametrize("value", ["plain", "secret-shaped"])
 @pytest.mark.parametrize(
     "case",
     [
