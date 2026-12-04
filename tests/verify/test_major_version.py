@@ -1,0 +1,114 @@
+"""Verify's comparisons of a dependency's old and new version (D-122): within its major version,
+and to a new major version."""
+
+from collections.abc import Callable
+
+import pytest
+
+from sds.checks.result import Answer, Result
+from sds.checks.run_check import Found, run_check
+from sds.verify.major_version import to_a_new_major_version, within_its_major_version
+
+type Comparison = Callable[[str, str], Found]
+
+COMPARISONS = (within_its_major_version, to_a_new_major_version)
+
+# Distinctive, so a test can show no part of a version text appears in a result.
+MARKED = "7.31.4-zq"
+MARKED_NEWER = "8.31.4-zq"
+MARKED_UNREADABLE = "v7.31.4-zq"
+
+
+def answer_of(comparison: Comparison, old: str, new: str) -> Result:
+    return run_check("made-up check", lambda: comparison(old, new))
+
+
+def fields(result: Result) -> tuple[str, ...]:
+    return (result.check, result.reason, result.examined, *result.notes, str(result))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("1.2.3", "1.4.0", Answer.PASSED),
+        ("1.2.3", "2.0.0", Answer.FAILED),
+        ("2.0.0", "1.9.9", Answer.FAILED),
+        ("1.0.0-rc.1+b5", "1.0.1", Answer.PASSED),
+        ("1.0.0", "2.0.0-rc.1+b5", Answer.FAILED),
+    ],
+)
+def test_within_its_major_version_passes_only_when_the_major_numbers_are_equal(old, new, expected):
+    assert answer_of(within_its_major_version, old, new).answer is expected
+
+
+def test_within_its_major_version_passes_an_unchanged_or_lower_version_with_the_same_major():
+    # D-122 as written. 4b-2 settles an unchanged or lowered version, and this test changes then.
+    assert answer_of(within_its_major_version, "1.2.3", "1.2.3").answer is Answer.PASSED
+    assert answer_of(within_its_major_version, "1.4.0", "1.2.3").answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("1.2.3", "2.0.0", Answer.PASSED),
+        ("1.2.3", "1.9.0", Answer.FAILED),
+        ("3.0.0", "2.0.0", Answer.FAILED),
+        ("0.9.0", "1.0.0", Answer.PASSED),
+        ("9.0.0", "10.0.0", Answer.PASSED),
+        ("10.0.0", "9.0.0", Answer.FAILED),
+        ("1.0.0-rc.1+b5", "2.0.0-alpha+exp.sha.5114f85", Answer.PASSED),
+    ],
+)
+def test_to_a_new_major_version_passes_only_when_the_new_major_is_greater(old, new, expected):
+    assert answer_of(to_a_new_major_version, old, new).answer is expected
+
+
+def test_each_comparison_examines_one_version_change():
+    for comparison in COMPARISONS:
+        found = comparison("1.2.3", "2.0.0")
+        assert found.count == 1
+        assert len(found.problems) <= 1
+        assert found.unchecked == ()
+
+
+def test_a_failed_comparison_says_why():
+    within = answer_of(within_its_major_version, "1.2.3", "2.0.0")
+    assert within.reason == "the new major number isn't the old one's"
+    new_major = answer_of(to_a_new_major_version, "2.0.0", "1.0.0")
+    assert new_major.reason == "the new major number isn't greater than the old one's"
+
+
+@pytest.mark.parametrize("comparison", COMPARISONS)
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (MARKED, MARKED),
+        (MARKED, MARKED_NEWER),
+        (MARKED_NEWER, MARKED),
+        (MARKED_UNREADABLE, MARKED),
+        (MARKED, MARKED_UNREADABLE),
+    ],
+)
+def test_no_result_repeats_a_version_text(comparison, old, new):
+    result = answer_of(comparison, old, new)
+    texts = {old, new, "7.31.4", "8.31.4", "zq", "31"}
+    assert all(text not in each for each in fields(result) for text in texts)
+
+
+@pytest.mark.parametrize("comparison", COMPARISONS)
+@pytest.mark.parametrize("wrong", [None, 1, 1.0, b"1.2.3", ["1.2.3"]])
+def test_a_version_that_isnt_text_is_the_callers_mistake(comparison, wrong):
+    for old, new in ((wrong, "1.2.3"), ("1.2.3", wrong)):
+        with pytest.raises(ValueError) as raised:
+            comparison(old, new)
+        assert "1.2.3" not in str(raised.value)
+        assert repr(wrong) not in str(raised.value)
+
+
+@pytest.mark.parametrize("comparison", COMPARISONS)
+def test_a_subclass_of_text_is_the_callers_mistake(comparison):
+    class Text(str):
+        pass
+
+    with pytest.raises(ValueError):
+        comparison(Text("1.2.3"), "2.0.0")
