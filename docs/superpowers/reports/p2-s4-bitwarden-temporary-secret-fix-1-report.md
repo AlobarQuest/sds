@@ -145,4 +145,11 @@ Nothing of W-410's is touched. `recorded_failures.toml` and `word_exceptions.tom
 
 ## CI on the new head
 
-Filled in after the push.
+The `Check` run on PR #50 for `08033be` (run 47253749358) succeeded. Its log shows `tests: passed (4843 tests collected,
+4842 passed`, `recorded failures: 1 failed` (rule 2's, `tests/orchestrator/test_rule_2.py::test_rule_2_work_nothing_covers_waits_and_raises_an_alert`),
+`words: passed (328 files)`, and `all checks: passed`.
+
+The count is 4,843, not the handoff's 4,787, because CI checks the PR merged into `main` (`f3a3db2`, merging `08033be` into
+`753a097`). `main` gained #51 (`753a097`, W-410's Propose work) after the handoff was written, which adds 56 tests. The branch
+alone collects 4,787 (local `make check`). I didn't merge `main` into the branch; the handoff asks for a fast-forward with this
+round's commits only. The commit that adds this section changes only this report.
