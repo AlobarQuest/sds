@@ -141,7 +141,7 @@ The tests were written first, and collection failed before the module existed.
    is built in one place.
 2. Couldn't check is never reported as fine: every unreadable text, including the too-long major,
    gives couldn't check through `run_check`, and the code never says passed.
-3. One part does one job: one 55-line module with two comparisons and one parse.
+3. One part does one job: one 53-line module with two comparisons and one parse.
 4. Parts talk through a stated contract: each comparison returns a `Found` for `run_check`, as the
    area docstring states, and the tests check it through `run_check`.
 5. Tests prove behavior and they run: 173 tests, and three mutations each caught.
