@@ -158,6 +158,7 @@ def orchestrator(record):
         stop=never,
         budget=Budget(attempts=1, cost=0),
         limits=TimeLimits({stage: LIMIT for stage in Stage}),
+        size_limit=3,
     )
 
 

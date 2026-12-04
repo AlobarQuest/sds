@@ -148,6 +148,7 @@ class Flow:
         self.modules = {"module-1": self.module}
         self.budget = Budget(attempts=3, cost=100)
         self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
+        self.size_limit = 3
         self.now = START
 
     @property
@@ -160,6 +161,7 @@ class Flow:
             stop=self.stop,
             budget=self.budget,
             limits=self.limits,
+            size_limit=self.size_limit,
         )
 
     def step(self):
