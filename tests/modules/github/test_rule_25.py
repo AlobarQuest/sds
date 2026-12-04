@@ -10,10 +10,17 @@ from sds.identity_and_secrets.outbound import Refused
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository import API_HOST, Repository, permit_for
 
-READS = {"check_run", "is_ancestor", "pull_request", "workflow_runs", "required_checks"}
+READS = {
+    "check_run",
+    "is_ancestor",
+    "files_changed",
+    "pull_request",
+    "workflow_runs",
+    "required_checks",
+}
 
 
-def test_rule_25_the_reader_has_the_five_reads_and_no_other_method():
+def test_rule_25_the_reader_has_its_reads_and_no_other_method():
     public = {name for name in dir(GitHubReader) if not name.startswith("_")}
     assert public == READS
 
@@ -24,6 +31,7 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
     made.on_commit(github, made.COMMIT)
     reader.check_run(made.COMMIT, "tests", page_limit=2)
     reader.is_ancestor(made.COMMIT, made.OTHER_COMMIT)
+    reader.files_changed(made.COMMIT, made.OTHER_COMMIT)
     reader.pull_request(7)
     reader.workflow_runs(made.COMMIT, page_limit=2)
     reader.required_checks("main")

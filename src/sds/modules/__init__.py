@@ -23,8 +23,10 @@ write.
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
 one name concluded at a commit; whether one commit is an ancestor of another; a pull request's
-state, head commit, and merge commit; the workflow runs at a commit; and the status checks a
-branch's protection requires.
+state, head commit, and merge commit; the workflow runs at a commit; the status checks a
+branch's protection requires; and every path a candidate commit changed from a base commit that is
+its ancestor, a rename's old and new path both, with a list as long as GitHub's limit of files
+couldn't check.
 For each GitHub write, done with the commit the default branch now holds; refused, with why (the
 default branch moved, the candidate isn't built on the commit Verify saw, or GitHub refused) and
 the reason; already there, with the commit; or couldn't check with a reason. The write is sent at
