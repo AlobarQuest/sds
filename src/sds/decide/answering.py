@@ -32,10 +32,9 @@ def version_to_answer(
     place: Place, entries: Sequence[Entry], number: int
 ) -> Proposed | CantAnswer | CouldntRead:
     """The stored proposal version with this number, in the round the work came to Decide in."""
-    if place.door is None:
-        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
-    if place.door is not Door.SOMEONE_ASKED:
-        return CantAnswer.SOMETHING_HAPPENED
+    door = door_refusal(place)
+    if door is not None:
+        return door
     round = decide_round(entries)
     if round is None:
         return CantAnswer.NOT_AT_DECIDE
@@ -43,6 +42,15 @@ def version_to_answer(
         if type(entry) is Proposed and (entry.round, entry.number) == (round, number):
             return entry
     return CantAnswer.NO_SUCH_VERSION
+
+
+def door_refusal(place: Place) -> CantAnswer | CouldntRead | None:
+    """None: the work came in because someone asked, so it has a proposal version to answer."""
+    if place.door is None:
+        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
+    if place.door is not Door.SOMEONE_ASKED:
+        return CantAnswer.SOMETHING_HAPPENED
+    return None
 
 
 def decide_round(entries: Sequence[Entry]) -> int | None:

@@ -4,9 +4,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sds.orchestrator.calls import ModelCall
+from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
     Accepted,
+    Answered,
     Called,
     CameToTheWarden,
     Cancelled,
@@ -163,12 +165,26 @@ def _approved_by(entries: Sequence[Entry]) -> Approval | None:
 
 
 def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | None:
+    """A call with no reply of its name. A call to a person at the client at Decide is answered
+    by the client's answer in its round too, whatever the call's name."""
     here = [entry for entry in entries if (entry.stage, entry.round) == (stage, round)]
     answered = {entry.name for entry in here if isinstance(entry, Replied)}
+    client_answered = any(isinstance(entry, Answered) for entry in here)
     for entry in here:
-        if isinstance(entry, Called) and entry.name not in answered:
+        if not isinstance(entry, Called) or entry.name in answered:
+            continue
+        if not (client_answered and _asks_the_client_at_decide(entry)):
             return entry
     return None
+
+
+def _asks_the_client_at_decide(called: Called) -> bool:
+    call = called.call
+    return (
+        called.stage is Stage.DECIDE
+        and isinstance(call, PersonCall)
+        and call.of is ActorKind.PERSON_AT_THE_CLIENT
+    )
 
 
 def _accepted(entries: Sequence[Entry], round: int) -> bool:
