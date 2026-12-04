@@ -2,4 +2,5 @@
 
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs.
 `writer.GitHubWriter` holds the one write: a candidate commit put onto the default branch.
+`files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
 """
