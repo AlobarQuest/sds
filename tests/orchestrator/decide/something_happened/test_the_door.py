@@ -100,11 +100,15 @@ def test_a_kind_that_isnt_declared_raises_by_name(happening):
 @pytest.mark.parametrize("by", ["model_actor", "warden"])
 def test_a_version_not_by_a_module_at_this_door_raises_by_name(happening, by):
     flow = happening.flow
-    proposed = happening.version(by=getattr(flow, by), kind=None)
+    writer = getattr(flow, by)
+    proposed = happening.version(by=writer, kind=None)
     reads = Reads((THE_MEMBER, known([directive()])))
     happening.to_decide(reads, proposed=proposed)
     error = happening.raised()
     assert isinstance(error, VersionNotOfTheDoorError)
+    assert f"proposal version 1 is by {writer.kind.value}, and the work came in because" in str(
+        error
+    )
     assert reads.asked == []
     assert nothing_added(flow)
 
@@ -116,6 +120,7 @@ def test_a_version_by_a_module_at_the_door_someone_asked_raises_by_name(happenin
     happening.to_decide(reads)
     error = happening.raised()
     assert isinstance(error, VersionNotOfTheDoorError)
+    assert "is by a module, and the work came in because someone asked" in str(error)
     assert reads.asked == []
     assert nothing_added(flow)
 

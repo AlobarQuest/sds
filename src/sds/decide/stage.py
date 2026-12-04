@@ -62,7 +62,7 @@ class VersionNotOfTheDoorError(Exception):
 
     def __init__(self, work: str, stored: Proposed, door: Door) -> None:
         super().__init__(
-            f"{work}: proposal version {stored.number} is by a {stored.by.kind.value}, and the "
+            f"{work}: proposal version {stored.number} is by {stored.by.kind.value}, and the "
             f"work came in because {door.value}"
         )
 
