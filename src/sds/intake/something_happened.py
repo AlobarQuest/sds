@@ -13,7 +13,7 @@ is stored. No answer repeats what happened or a value.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final, Protocol
 
@@ -218,7 +218,8 @@ def _add_and_start(
 ) -> IntakeAnswer:
     """Runs the kind's rule, then stores the fact, then starts its work when the rule gives a kind.
 
-    Can't tell is couldn't check, and stores nothing, so the fact sent again runs it all again.
+    Can't tell is couldn't check, and stores nothing, so the fact sent again runs it all again. When
+    the fact is stored and its work isn't started, the answer says so; sent again, it starts it.
     """
     try:
         change = kind_of_change(kind, entry.values, changes)
@@ -234,7 +235,11 @@ def _add_and_start(
     stored = _add(record, entry)
     if stored.taken is not Taken.STORED:
         return stored
-    return _start(works, first)
+    answer = _start(works, first)
+    if answer.taken is Taken.STORED:
+        return answer
+    said = f"the fact is stored, and its work isn't started: {answer.reason}"
+    return replace(answer, reason=said)
 
 
 def _first(entry: Reported, change: KindOfChange) -> Happened | IntakeAnswer:

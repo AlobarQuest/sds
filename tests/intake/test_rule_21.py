@@ -69,6 +69,9 @@ def test_rule_21_a_fact_stored_whose_work_wasnt_added_starts_it_when_sent_again(
     work = facts_work(fact.member, fact.fact)
     first = happened(in_memory, portfolio, fact, works)
     assert first.taken is Taken.COULDNT_CHECK
+    assert first.reason == (
+        "the fact is stored, and its work isn't started: the record didn't take it: NotAddedError"
+    )
     assert first.work is None
     assert len(in_memory.entries(fact.member)) == 1
     assert works.entries(work) == ()
@@ -85,6 +88,8 @@ def test_rule_21_another_entry_first_under_the_works_name_is_refused_as_another_
     work_record.add(Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON))
     answer = happened(in_memory, portfolio, fact, work_record)
     assert answer.refusal is Refusal.ANOTHER_WORK
+    assert answer.reason.startswith("the fact is stored, and its work isn't started: ")
+    assert len(in_memory.entries(fact.member)) == 1
     assert len(work_record.entries(work)) == 1
 
 
