@@ -2,7 +2,7 @@ Outcome: done
 
 # Build report: Make's entry for what it made (the candidate's commit and base, and the statement, D-121)
 
-PR: PR_URL (branch `hq/p2-s4-make-entry-made`, from `origin/main` at `6f96365`; not merged).
+PR: https://github.com/AlobarQuest/sds/pull/68 (branch `hq/p2-s4-make-entry-made`, from `origin/main` at `6f96365`; not merged).
 
 ## What changed
 
@@ -120,8 +120,13 @@ Nothing in `conveyor.py`, `place.py`, `next_move.py`, or any stage reads or writ
 ## CI
 
 - Before (`6f96365`, locally): `all checks: passed`, 5,422 tests collected, 5,422 passed.
-- After (locally): AFTER_LOCAL
-- CI on the PR: CI_RESULT
+- After (`0b6d954`, locally, with `SDS_TEST_DATABASE` naming my test database `sds_test_hq_w_429`):
+  `all checks: passed`, 5,543 tests collected, 5,543 passed. Lint, format, and types passed on 396 Python
+  files; areas passed (397 files of code); words passed (405 files). An earlier run failed one test,
+  `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`, because I wrote this report
+  while the run was going; the rerun on the committed tree passed.
+- CI on the PR (run 47396043560, `0b6d954`): `all checks: passed`, 5,543 tests collected, 5,543 passed. The
+  commit after it changes only this report.
 
 ## Follow-ups
 
