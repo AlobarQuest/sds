@@ -40,6 +40,12 @@ HEADERS: Final = {
 # How a comparison of `ancestor...descendant` says whether the first is an ancestor of the second,
 # and which of the two its merge base has to be for the status to agree with itself.
 ANCESTRY: Final = {"ahead": True, "identical": True, "behind": False, "diverged": False}
+# A comparison's file statuses, from GitHub's REST reference for comparing two commits.
+FILE_STATUSES: Final = frozenset(
+    {"added", "removed", "modified", "changed", "copied", "renamed", "unchanged"}
+)
+# GitHub's REST reference: a comparison lists at most 300 files, and gives no count of the rest.
+FILE_LIMIT: Final = 300
 
 
 @dataclass(frozen=True)
@@ -122,14 +128,33 @@ class GitHubReader:
 
         def read() -> GitHubAnswer[bool]:
             body = self._get(f"compare/{ancestor}...{descendant}", ())
-            status = replies.one_of(body, "status", frozenset(ANCESTRY))
-            merge_base = replies.commit(replies.field(body, "merge_base_commit"), "sha")
-            expected = {"ahead": ancestor, "identical": ancestor, "behind": descendant}
-            if status in expected and merge_base != expected[status]:
-                raise CouldntCheck(f"GitHub's comparison says {status} with another merge base")
-            if status == "diverged" and merge_base in {ancestor, descendant}:
-                raise CouldntCheck("GitHub's comparison says diverged at one of the two commits")
-            return GitHubAnswer(asked, Read.THE_ANSWER, ANCESTRY[status])
+            return GitHubAnswer(asked, Read.THE_ANSWER, _ancestry(body, ancestor, descendant))
+
+        return self._answer(asked, read)
+
+    def files_changed(self, base: str, candidate: str) -> GitHubAnswer[frozenset[str]]:
+        """Every path `candidate` adds, changes, or deletes from `base`. Never not there.
+
+        A rename gives its old and new path. `base` has to be an ancestor of `candidate`, or is
+        it, so that the comparison's files are what `candidate` changed; anything else, and a
+        list as long as GitHub's limit, is couldn't check.
+        """
+        a_commit(base)
+        a_commit(candidate)
+
+        asked = f"the files {candidate} changed from {base}"
+
+        def read() -> GitHubAnswer[frozenset[str]]:
+            body = self._get(f"compare/{base}...{candidate}", ())
+            if not _ancestry(body, base, candidate):
+                raise CouldntCheck("the candidate isn't built on its base")
+            files = replies.items(body, "files")
+            if len(files) >= FILE_LIMIT:
+                raise CouldntCheck(
+                    f"GitHub's comparison lists {len(files)} files, and may leave files out"
+                )
+            paths = frozenset(path for listed in files for path in _paths(listed))
+            return GitHubAnswer(asked, Read.THE_ANSWER, paths)
 
         return self._answer(asked, read)
 
@@ -257,6 +282,29 @@ class GitHubReader:
         """Raises unless GitHub shows `commit` exists, so that an empty list proves absence."""
         if replies.commit(self._get(f"commits/{commit}", ()), "sha") != commit:
             raise CouldntCheck("GitHub answered for another commit")
+
+
+def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> bool:
+    """Whether a comparison of `ancestor...descendant` says the first is an ancestor, or is it.
+
+    Its merge base has to agree with its status, or it's couldn't check.
+    """
+    status = replies.one_of(comparison, "status", frozenset(ANCESTRY))
+    merge_base = replies.commit(replies.field(comparison, "merge_base_commit"), "sha")
+    expected = {"ahead": ancestor, "identical": ancestor, "behind": descendant}
+    if status in expected and merge_base != expected[status]:
+        raise CouldntCheck(f"GitHub's comparison says {status} with another merge base")
+    if status == "diverged" and merge_base in {ancestor, descendant}:
+        raise CouldntCheck("GitHub's comparison says diverged at one of the two commits")
+    return ANCESTRY[status]
+
+
+def _paths(listed: object) -> tuple[str, ...]:
+    """The paths one file in a comparison gives: a rename's old and new path, else its own."""
+    path = replies.text(listed, "filename")
+    if replies.one_of(listed, "status", FILE_STATUSES) == "renamed":
+        return path, replies.text(listed, "previous_filename")
+    return (path,)
 
 
 def _check_run(run: object, commit: str, name: str) -> CheckRun:
