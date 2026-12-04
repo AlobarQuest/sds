@@ -48,7 +48,7 @@ VERSION = ProposalVersion(
     what_would_change="a page and a link",
     may_touch=WhatItMayTouch(
         (
-            (ItemKind.FILE_PATH, "app/pages/"),
+            (ItemKind.FILE_PATH, "app/pages/invoices.py"),
             (ItemKind.FILE_PATH, "app/menu.py"),
             (ItemKind.SETTING, "PAGE_SIZE"),
             (ItemKind.DATABASE, "app"),

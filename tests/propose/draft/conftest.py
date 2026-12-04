@@ -16,7 +16,7 @@ def parts(**changed: object) -> dict[str, object]:
     given: dict[str, object] = {
         "restatement": "Add a page that lists the open invoices.",
         "what_would_change": "A new page, and a link to it from the menu.",
-        "may_touch": [["a file path in the member", "app/pages/"]],
+        "may_touch": [["a file path in the member", "app/pages/invoices.py"]],
         "what_the_client_sees": "An invoices page.",
         "breaks_asked_for": [],
         "follow_ups": [],

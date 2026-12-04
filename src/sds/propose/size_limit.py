@@ -22,8 +22,8 @@ MOST_ITEMS: Final = CONTENT_BYTES // _SHORTEST_ENTRY
 SIZE_LIMIT: Final = WholeNumber(
     name="proposal_size_limit",
     meaning=(
-        "The most items a proposal's list of what the change may touch can name, a folder"
-        " counting as one. A draft over it comes to the Warden as too big."
+        "The most items a proposal's list of what the change may touch can name. A draft over"
+        " it comes to the Warden as too big."
     ),
     lowest=1,
     highest=MOST_ITEMS,
