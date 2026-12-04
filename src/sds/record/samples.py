@@ -19,6 +19,7 @@ from sds.orchestrator.entries import (
     Cancelled,
     CaseForTheWarden,
     Entry,
+    Happened,
     Moved,
     Outcome,
     Proposed,
@@ -80,7 +81,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
     """One of each kind. `Moved` is first, where the record's tests read it.
 
     The rest are in the order that the work could add them. In the flow, the request comes before
-    the move, since it starts the work.
+    the move, since it starts the work. A work starts with a request or with a reported fact
+    (`Happened`), never both; each is here so the record keeps one of each kind.
     """
     return (
         Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON),
@@ -93,6 +95,17 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             text='  a request: "é", \U0001f600, \\, and a second\nline\n',
             client='a client: "é"',
             member="member-1, \U0001f600",
+        ),
+        Happened(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=MODULE,
+            at=ODD,
+            client='a client: "é"',
+            member="member-1, \U0001f600",
+            fact='dependency update: "é", \U0001f600, \\, and a second\nline',
+            kind="kind-made-up",
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         Proposed(
@@ -220,7 +233,8 @@ def replied(work: str, call_name: str, reply: Reply, stood_in_for: str | None = 
 
 
 def about_member(member: MemberName) -> tuple[Reported, ...]:
-    """In the order that they could be reported. The first two are one fact on two nights."""
+    """In the order that they could be reported. The first two are one fact on two nights. The
+    last has a kind, so a module reports it."""
     return (
         _reported(member, "backup 2026-01-01", "a backup ran", MODULE, NOON),
         _reported(member, "backup 2026-01-02", "a backup ran", MODULE, WEST),
@@ -235,6 +249,16 @@ def about_member(member: MemberName) -> tuple[Reported, ...]:
         _reported(member, "asked", "the client said so", CLIENT, NOON),
         # A model's words are kept as they are, whatever text they hold.
         _reported(member, "read", "words \x00 \ud800 {}", MODEL, NOON),
+        # Its kind and values are made up. It's given out of order; it's held in its names' order.
+        Reported(
+            member=member,
+            fact="dependency update 8",
+            happened="a dependency update is open",
+            by=MODULE,
+            at=WEST,
+            kind="kind-of-fact-made-up",
+            values=(("to", '2.0: "é", \U0001f600, \\, and a second\nline'), ("from", "1.9")),
+        ),
     )
 
 

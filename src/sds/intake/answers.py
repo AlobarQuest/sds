@@ -1,4 +1,5 @@
-"""What Intake's doors give back: stored, refused, or couldn't check.
+"""What Intake's doors give back: stored, refused, or couldn't check. Stored may name the work it
+started.
 
 No reason repeats what a fact or a request held, nor a request's login token.
 """
@@ -42,15 +43,24 @@ class Refusal(Enum):
     CANT_ANSWER = "the client can't answer the work"
     NOT_THE_VERSION = "its fingerprint isn't the proposal version's"
     ANOTHER_ANSWER = "another answer is stored for its proposal version"
+    NOT_A_KIND = "its kind of fact isn't declared"
+    NOT_ITS_VALUES = "its values aren't the ones its kind of fact names"
+    NOT_BY_A_MODULE = "a fact with a kind is reported by a module"
+    A_FACTS_NAME = "its name is kept for the work a reported fact starts"
 
 
 @dataclass(frozen=True)
 class IntakeAnswer:
-    """Refused names its refusal. Refused and couldn't check give a reason; stored gives neither."""
+    """Refused names its refusal. Refused and couldn't check give a reason; stored gives neither.
+
+    Stored names `work` when what was stored started a work, or found the one it had started: the
+    work's name. Otherwise it's None.
+    """
 
     taken: Taken
     refusal: Refusal | None = None
     reason: str = ""
+    work: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.taken, Taken):
@@ -59,12 +69,21 @@ class IntakeAnswer:
             raise ValueError("refused, and only refused, names its refusal")
         if (self.taken is Taken.STORED) is bool(self.reason.strip()):
             raise ValueError("stored gives no reason; refused and couldn't check give one")
+        if self.work is None:
+            return
+        if self.taken is not Taken.STORED or type(self.work) is not str or not self.work.strip():
+            raise ValueError("only stored names a work, by its name")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("an answer has three values; compare its `taken` with `is`")
 
 
 STORED = IntakeAnswer(Taken.STORED)
+
+
+def started(work: str) -> IntakeAnswer:
+    """Stored, and the work it starts is `work`."""
+    return IntakeAnswer(Taken.STORED, work=work)
 
 
 def refused(refusal: Refusal, detail: str = "") -> IntakeAnswer:

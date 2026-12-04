@@ -23,6 +23,7 @@ from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.member_entries import MemberEntry
 from sds.record.rows import rows_for
 from sds.record.secret_screen import screen
+from sds.record.table import ENTRIES, MEMBER_ENTRIES
 
 # An index refuses a row past about 2,700 bytes, so each text in a key is held to version 1's limit
 # for a reference, and the key fits with room to spare.
@@ -42,6 +43,11 @@ def key_columns(table: Table, key: str) -> frozenset[str]:
         if isinstance(each, UniqueConstraint) and each.name == key
         for name in each.columns.keys()
     )
+
+
+# The columns of each table's key: a work's entries, and a member's.
+WORK_KEYS = key_columns(ENTRIES, "entries_by_key")
+MEMBER_KEYS = key_columns(MEMBER_ENTRIES, "member_entries_by_key")
 
 
 def is_text(value: object) -> bool:

@@ -12,7 +12,8 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.intake.add_a_request import Request
-from sds.intake.something_happened import ReportedFact
+from sds.intake.conformance import CHANGES, FACT, FACTS
+from sds.intake.something_happened import ReportedFact, something_happened
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
@@ -29,6 +30,15 @@ from tests.record.conftest import InMemoryMemberRecord, database, server
 
 __all__ = ["checker", "database", "keys_sender", "login_service", "outbound", "server"]
 WHO_ASKED = Actor(ActorKind.PERSON_AT_THE_CLIENT, LOGIN)
+
+
+def happened(
+    record, members, reported, works=None, facts: object = FACTS, changes: object = CHANGES
+):
+    """The door, on a work's record of its own unless `works` is given, with the made-up kinds that
+    `sds.intake.conformance` declares unless others are given."""
+    works = InMemoryRecord() if works is None else works
+    return something_happened(record, works, members, facts, changes, reported)
 
 
 @pytest.fixture
@@ -67,6 +77,18 @@ def reported(member):
         happened="a backup ran",
         by=MODULE,
         at=NOON,
+    )
+    return lambda **changes: replace(fact, **changes)
+
+
+@pytest.fixture
+def of_a_kind(reported):
+    """A fact of the made-up kind, by a module, whose rule gives the made-up kind of change; with
+    any of its fields changed."""
+    fact = reported(
+        fact="dependency update 8",
+        kind=FACT.name,
+        values=(("to", "2.0"), ("from", "1.9")),
     )
     return lambda **changes: replace(fact, **changes)
 

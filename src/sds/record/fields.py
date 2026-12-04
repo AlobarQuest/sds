@@ -14,6 +14,10 @@ class Fields:
             raise FieldError("it isn't an object")
         self._left = dict(values)
 
+    def has(self, name: str) -> bool:
+        """Whether `name` is there and not yet read."""
+        return name in self._left
+
     def take[T](self, name: str, kind: type[T]) -> T:
         if name not in self._left:
             raise FieldError(f"it has no {name}")

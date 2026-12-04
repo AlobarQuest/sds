@@ -8,21 +8,21 @@ from sds.intake import add_a_request as path
 from sds.intake import something_happened as door
 from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import Refusal, Taken
-from sds.intake.something_happened import something_happened
 from sds.record.samples import WARDEN
+from tests.intake.conftest import happened
 
 
 def test_rule_28_a_different_fact_under_a_stored_name_changes_nothing(
     in_memory, portfolio, reported
 ):
     first = reported()
-    assert something_happened(in_memory, portfolio, first).taken is Taken.STORED
+    assert happened(in_memory, portfolio, first).taken is Taken.STORED
     kept = in_memory.entries(first.member)
     for changed in (
         reported(happened="a backup failed"),
         reported(by=WARDEN),
     ):
-        answer = something_happened(in_memory, portfolio, changed)
+        answer = happened(in_memory, portfolio, changed)
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.A_CONFLICT
         assert in_memory.entries(first.member) == kept
@@ -32,7 +32,7 @@ def test_rule_28_a_correction_is_a_new_entry_and_the_first_stays(in_memory, port
     first = reported()
     correction = reported(fact="backup 2026-01-01, corrected", happened="the backup failed")
     for fact in (first, correction):
-        assert something_happened(in_memory, portfolio, fact).taken is Taken.STORED
+        assert happened(in_memory, portfolio, fact).taken is Taken.STORED
     entries = in_memory.entries(first.member)
     assert [(entry.fact, entry.happened) for entry in entries] == [
         (first.fact, first.happened),
@@ -41,7 +41,7 @@ def test_rule_28_a_correction_is_a_new_entry_and_the_first_stays(in_memory, port
 
 
 def test_rule_28_every_refusal_leaves_the_record_as_it_was(in_memory, portfolio, reported):
-    assert something_happened(in_memory, portfolio, reported()).taken is Taken.STORED
+    assert happened(in_memory, portfolio, reported()).taken is Taken.STORED
     kept = in_memory.entries(reported().member)
     for refused in (
         reported(fact=" "),
@@ -49,7 +49,7 @@ def test_rule_28_every_refusal_leaves_the_record_as_it_was(in_memory, portfolio,
         reported(member=replace(reported().member, name="member-3")),
         reported(fact="backup\x00"),
     ):
-        assert something_happened(in_memory, portfolio, refused).taken is Taken.REFUSED
+        assert happened(in_memory, portfolio, refused).taken is Taken.REFUSED
         assert in_memory.entries(reported().member) == kept
 
 

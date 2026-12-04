@@ -11,14 +11,18 @@ import pytest
 
 from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import Refusal, Taken
+from sds.intake.conformance import CHANGES, FACT, FACTS
 from sds.intake.keeping import REQUEST_TEXT_BYTES
-from sds.intake.something_happened import something_happened
+from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.coverage import Unread
+from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
 from sds.record.samples import MODULE, NOON
 from sds.record.secret_samples import SECRET_SAMPLES
+from tests.intake.conftest import happened
 
 
 class _Fixed(tzinfo):
@@ -73,7 +77,7 @@ WRONG = {
 def test_rule_30_a_field_of_the_wrong_type_or_blank_is_refused_before_the_record_sees_it(
     spy, portfolio, reported, changes
 ):
-    answer = something_happened(spy, portfolio, reported(**changes))
+    answer = happened(spy, portfolio, reported(**changes))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.NOT_WHOLE
     assert spy.calls == []
@@ -81,7 +85,7 @@ def test_rule_30_a_field_of_the_wrong_type_or_blank_is_refused_before_the_record
 
 def test_rule_30_something_that_isnt_a_reported_fact_is_refused(spy, portfolio, reported):
     for arrived in (None, "a backup ran", vars(reported())):
-        answer = something_happened(spy, portfolio, arrived)
+        answer = happened(spy, portfolio, arrived)
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.NOT_WHOLE
     assert spy.calls == []
@@ -100,7 +104,7 @@ def test_rule_30_something_that_isnt_a_reported_fact_is_refused(spy, portfolio, 
 def test_rule_30_what_the_record_cant_keep_is_refused_by_name_at_the_door(
     spy, portfolio, reported, changes
 ):
-    answer = something_happened(spy, portfolio, reported(**changes))
+    answer = happened(spy, portfolio, reported(**changes))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.CANT_BE_KEPT
     assert spy.calls == []
@@ -109,7 +113,7 @@ def test_rule_30_what_the_record_cant_keep_is_refused_by_name_at_the_door(
 def test_rule_30_a_zone_the_record_cant_keep_is_refused_by_name_at_the_door(
     spy, portfolio, reported
 ):
-    answer = something_happened(spy, portfolio, reported(at=datetime(2026, 1, 1, tzinfo=_Fixed())))
+    answer = happened(spy, portfolio, reported(at=datetime(2026, 1, 1, tzinfo=_Fixed())))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.CANT_BE_KEPT
     assert spy.calls == []
@@ -121,7 +125,7 @@ def test_rule_30_a_zone_the_record_cant_keep_is_refused_by_name_at_the_door(
     ids=["unread", "nothing", "a list", "text"],
 )
 def test_rule_30_members_not_read_whole_give_couldnt_check(spy, reported, members):
-    answer = something_happened(spy, members, reported())
+    answer = happened(spy, members, reported())
     assert answer.taken is Taken.COULDNT_CHECK
     assert answer.reason.strip()
     assert spy.calls == []
@@ -131,7 +135,7 @@ def test_rule_30_a_list_of_members_that_holds_something_else_gives_couldnt_check
     spy, portfolio, reported
 ):
     portfolio.members = frozenset({*portfolio.members, "member-3"})
-    answer = something_happened(spy, portfolio, reported())
+    answer = happened(spy, portfolio, reported())
     assert answer.taken is Taken.COULDNT_CHECK
     assert spy.calls == []
 
@@ -141,14 +145,14 @@ def test_rule_30_a_fact_about_a_member_not_in_the_list_is_refused(spy, portfolio
         replace(reported().member, name="member-3"),
         replace(reported().member, client="another client"),
     ):
-        answer = something_happened(spy, portfolio, reported(member=name))
+        answer = happened(spy, portfolio, reported(member=name))
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.NOT_A_MEMBER
     assert spy.calls == []
 
 
 def test_rule_30_a_whole_fact_about_a_listed_member_reaches_the_record(spy, portfolio, reported):
-    answer = something_happened(spy, portfolio, reported())
+    answer = happened(spy, portfolio, reported())
     assert answer.taken is Taken.STORED
     assert spy.calls == ["add"]
     assert spy.kept[0].by == MODULE
@@ -166,7 +170,7 @@ def test_rule_30_a_whole_fact_about_a_listed_member_reaches_the_record(spy, port
 def test_rule_30_a_key_text_too_long_for_the_records_index_is_refused_by_name(
     spy, portfolio, reported, changes
 ):
-    answer = something_happened(spy, portfolio, reported(**changes))
+    answer = happened(spy, portfolio, reported(**changes))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.CANT_BE_KEPT
     assert "512 bytes" in answer.reason
@@ -174,7 +178,7 @@ def test_rule_30_a_key_text_too_long_for_the_records_index_is_refused_by_name(
 
 
 def test_rule_30_a_key_text_at_the_limit_is_stored(spy, portfolio, reported):
-    answer = something_happened(spy, portfolio, reported(fact="é" * 256))
+    answer = happened(spy, portfolio, reported(fact="é" * 256))
     assert answer.taken is Taken.STORED
 
 
@@ -370,3 +374,113 @@ def test_rule_30_the_stored_request_names_the_member_the_portfolio_holds(
     assert add_a_request(work_record, checker, portfolio, request).taken is Taken.STORED
     [entry] = work_record.entries(request.name)
     assert (entry.client, entry.member) == (client.name, member.name)
+
+
+def _to(text):
+    """The made-up kind's values, `to` being `text`."""
+    return {"values": (("from", "1.9"), ("to", text))}
+
+
+WRONG_OF_A_KIND = {
+    "a kind that isn't declared": ({"kind": "another made-up fact"}, Refusal.NOT_A_KIND),
+    "a value missing": ({"values": (("from", "1.9"),)}, Refusal.NOT_ITS_VALUES),
+    "a value more": (
+        {"values": (("from", "1.9"), ("to", "2.0"), ("more", "a value"))},
+        Refusal.NOT_ITS_VALUES,
+    ),
+    "a value twice": (
+        {"values": (("from", "1.9"), ("to", "2.0"), ("to", "a value"))},
+        Refusal.NOT_ITS_VALUES,
+    ),
+    "a value under another name": (
+        {"values": (("from", "1.9"), ("into", "a value"))},
+        Refusal.NOT_ITS_VALUES,
+    ),
+    "a blank value": (_to(" \n"), Refusal.NOT_WHOLE),
+    "a value that isn't text": (_to(2.0), Refusal.NOT_WHOLE),
+    "a value over its cap": (
+        _to("é" * 257),
+        Refusal.CANT_BE_KEPT,
+    ),
+    "a NUL in a value": (
+        _to("a value\x00"),
+        Refusal.CANT_BE_KEPT,
+    ),
+    "half a pair in a value": (
+        _to("a value \ud800"),
+        Refusal.CANT_BE_KEPT,
+    ),
+    "values that aren't pairs": ({"values": ("from", "to")}, Refusal.NOT_WHOLE),
+    "values in a list": ({"values": [("from", "1.9"), ("to", "a value")]}, Refusal.NOT_WHOLE),
+    "a kind that isn't text": ({"kind": 7}, Refusal.NOT_WHOLE),
+    "a blank kind": ({"kind": " "}, Refusal.NOT_WHOLE),
+    "values with no kind": ({"kind": None}, Refusal.NOT_WHOLE),
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "refusal"), WRONG_OF_A_KIND.values(), ids=WRONG_OF_A_KIND.keys()
+)
+def test_rule_30_a_fact_of_a_kind_that_isnt_its_kinds_is_refused_by_name_and_stores_nothing(
+    spy, work_spy, portfolio, of_a_kind, changes, refusal
+):
+    answer = happened(spy, portfolio, of_a_kind(**changes), work_spy)
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is refusal
+    assert "a value" not in answer.reason
+    assert "another made-up" not in answer.reason
+    assert (spy.calls, work_spy.calls) == ([], [])
+
+
+def test_rule_30_a_value_at_its_cap_is_stored(in_memory, work_record, portfolio, of_a_kind):
+    fact = of_a_kind(values=(("from", "1.9"), ("to", "é" * 256)))
+    assert happened(in_memory, portfolio, fact, work_record).taken is Taken.STORED
+
+
+def _gives(given):
+    return lambda values: given
+
+
+def _raises(values):
+    raise ValueError(f"no version: {values['to']}")
+
+
+CANT_TELL = {
+    "a rule that raises": _raises,
+    "an undeclared kind of change": _gives(KindOfChange("an undeclared change")),
+    "a kind of change's name": _gives("made-up change"),
+    "something else that's false": _gives(False),
+    "an empty text": _gives(""),
+}
+
+
+@pytest.mark.parametrize("rule", CANT_TELL.values(), ids=CANT_TELL.keys())
+def test_rule_30_a_rule_that_cant_tell_gives_couldnt_check_and_stores_nothing(
+    spy, work_spy, portfolio, of_a_kind, rule
+):
+    kind = KindOfFact(FACT.name, FACT.values, rule)
+    facts = Declared("kind of fact", [kind])
+    answer = happened(spy, portfolio, of_a_kind(), work_spy, facts=facts)
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert answer.reason.startswith("its kind of fact's rule can't tell: ")
+    assert "2.0" not in answer.reason
+    assert "an undeclared change" not in answer.reason
+    assert (spy.calls, work_spy.calls) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("facts", "changes"),
+    [(None, CHANGES), (FACTS, None), ([FACT], CHANGES), (FACTS, {"made-up change"})],
+    ids=["no kinds of fact", "no kinds of change", "a list", "a set"],
+)
+def test_rule_30_kinds_that_arent_declared_lists_give_couldnt_check(
+    spy, work_spy, portfolio, of_a_kind, facts, changes
+):
+    answer = happened(spy, portfolio, of_a_kind(), work_spy, facts=facts, changes=changes)
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert (spy.calls, work_spy.calls) == ([], [])
+
+
+def test_rule_30_a_fact_with_no_kind_needs_no_declared_kinds(spy, portfolio, reported):
+    answer = happened(spy, portfolio, reported(), facts=None, changes=None)
+    assert answer.taken is Taken.STORED

@@ -61,22 +61,56 @@ class Reported(MemberEntry):
 
     `fact` is its own name. A fact that recurs has a new one each time, so the second night's
     backup isn't the first night's.
+
+    A fact may hold its kind of fact's name, `kind`, and its values: name and text pairs, held in
+    the order of their names, so the same fact sent again is the same entry. A fact with no kind
+    holds no values, and any actor may report it. A fact with a kind can start work, so only a
+    module reports one (rule 22): a model never does, nor does a person. Whether the kind is
+    declared, and its values are its kind's, is Intake's to check.
     """
 
     by_whom = frozenset(ActorKind)
 
     fact: str
     happened: str
+    kind: str | None = None
+    values: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
         for what, text in (("its name", self.fact), ("what happened", self.happened)):
-            if type(text) is not str or not text.strip():
+            if not _is_text(text):
                 raise ValueError(f"a reported fact says {what}")
+        if self.kind is None:
+            if self.values != ():
+                raise ValueError("a reported fact with no kind holds no values")
+            return
+        if not _is_text(self.kind):
+            raise ValueError("a reported fact's kind is a name, or there's none")
+        if self.by.kind is not ActorKind.MODULE:
+            raise ValueError("a reported fact with a kind is by a module")
+        object.__setattr__(self, "values", _in_order(self.values))
 
     @property
     def name(self) -> str:
         return self.fact
+
+
+def _is_text(value: object) -> bool:
+    return type(value) is str and bool(value.strip())
+
+
+def _in_order(values: object) -> tuple[tuple[str, str], ...]:
+    """The values in their names' order. Each is a pair of texts, and no name is there twice."""
+    if type(values) is not tuple:
+        raise ValueError("a reported fact's values are a tuple of pairs")
+    for pair in values:
+        if type(pair) is not tuple or len(pair) != 2 or not all(_is_text(each) for each in pair):
+            raise ValueError("each of a reported fact's values is its name and its text")
+    names = [name for name, _ in values]
+    if len(set(names)) != len(names):
+        raise ValueError("a reported fact names each of its values once")
+    return tuple(sorted(values))
 
 
 def is_repeat(kept: Iterable[MemberEntry], entry: MemberEntry) -> bool:
