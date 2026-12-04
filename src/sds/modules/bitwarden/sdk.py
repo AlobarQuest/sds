@@ -1,20 +1,21 @@
-"""The two calls the store makes to Bitwarden's SDK, and the one function that builds the real one.
+"""The calls the store and the writer make to Bitwarden's SDK, and what builds the real one.
 
 The SDK is `bitwarden-sdk` 2.1.0. Its client takes the API and identity servers' addresses as
 settings and makes its own HTTPS calls, so it can't send through the outbound guard; the addresses
 it's given are what confine it.
 
-The store uses the login with an access token and the read of one secret by its ID, and nothing
-else. The login is given no state file, so every process starts a fresh login and no session
-outlives a revoked token (version 1's lesson, orchestrator ADR-0055 amendment 1). With no state
-file the SDK writes nothing to disk. In `bitwarden-sdk` 2.1.0, `AccessTokenLoginRequest.to_dict`
-leaves `stateFile` out when it's `None` (`bitwarden_sdk/schemas.py`, lines 335-336). In
-`bitwarden-core` 3.0.0, the login reads and writes a state file only inside
-`if let Some(state_file)` (`src/auth/login/access_token.rs`, lines 31-32 and 79-82), and so does
-renewing the session (`src/auth/renew.rs`, line 72).
+The store and the writer use the login with an access token, the read of one secret by its ID, and
+the update of one secret by its ID, and nothing else. The login is given no state file, so every
+process starts a fresh login and no session outlives a revoked token (version 1's lesson,
+orchestrator ADR-0055 amendment 1). With no state file the SDK writes nothing to disk. In
+`bitwarden-sdk` 2.1.0, `AccessTokenLoginRequest.to_dict` leaves `stateFile` out when it's `None`
+(`bitwarden_sdk/schemas.py`, lines 335-336). In `bitwarden-core` 3.0.0, the login reads and writes a
+state file only inside `if let Some(state_file)` (`src/auth/login/access_token.rs`, lines 31-32 and
+79-82), and so does renewing the session (`src/auth/renew.rs`, line 72).
 """
 
 from typing import Protocol
+from uuid import UUID
 
 from bitwarden_sdk import BitwardenClient, ClientSettings
 
@@ -26,9 +27,19 @@ class Sdk(Protocol):
 
     def get(self, secret_id: str) -> object: ...
 
+    def update(
+        self,
+        organization_id: str,
+        secret_id: str,
+        key: str,
+        value: str,
+        note: str,
+        project_ids: list[UUID],
+    ) -> object: ...
+
 
 class RealSdk:
-    """The SDK's client, asked for the two calls only."""
+    """The SDK's client, asked for the three calls only."""
 
     def __init__(self, client: BitwardenClient) -> None:
         self._client = client
@@ -38,6 +49,19 @@ class RealSdk:
 
     def get(self, secret_id: str) -> object:
         return self._client.secrets().get(secret_id)
+
+    def update(
+        self,
+        organization_id: str,
+        secret_id: str,
+        key: str,
+        value: str,
+        note: str,
+        project_ids: list[UUID],
+    ) -> object:
+        return self._client.secrets().update(
+            organization_id, secret_id, key, value, note, project_ids
+        )
 
 
 def settings_for(api_url: str, identity_url: str) -> ClientSettings:

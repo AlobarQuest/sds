@@ -12,6 +12,9 @@ severity, title, and message.
 For the Bitwarden store: the client it serves, the client's Bitwarden organization and project
 IDs, a map from each secret's name to its Bitwarden ID, the access token as a secret's value, and
 the Bitwarden API and identity servers' addresses; and for each read, a secret's name.
+For the Bitwarden writer: the same parts, except that its project is SDS's own project for the
+client, and the set of names in its map it may write; and for each write, a secret's name and the
+value to write as a secret's value.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -27,4 +30,9 @@ with a reason, or couldn't send with a reason. A send can be repeated without ha
 For each Bitwarden read, the secret's value; not there, when the map doesn't name it or Bitwarden
 answers that it has no secret with its ID that the token can read; or couldn't check with a reason.
 The store asks Bitwarden only to log in and to read one secret by ID.
+For each Bitwarden write, written; refused, when the writer may not write the name or Bitwarden
+answers that it has no secret with its ID that the token can read; or couldn't check with a
+reason, which is also the answer for any failure once the update is sent. The writer asks
+Bitwarden only to log in, to read the secret by ID, and to update that secret's value, sending its
+key and note unchanged, in SDS's own project for the client. It never makes or deletes a secret.
 """
