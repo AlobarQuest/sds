@@ -94,9 +94,24 @@ def test_a_create_lists_then_makes_the_temporary_secret_in_sdss_own_project(made
             ),
             {},
         ),
+        ("list_secrets", (made.organization_id,), {}),
     ]
     assert held.project_id == uuid.UUID(made.project_id)
     assert held.value == new_value.reveal()
+
+
+def test_two_creates_at_once_never_both_answer_created(made, new_value):
+    """Another create for the same work and name lands between this create's list and its create,
+    so the list after it shows two: couldn't check, never created."""
+    made.sdk.list_reply = [made.sdk.list_secrets(made.organization_id)]
+    made.holds_temporary()
+    answer = create_temporary(made.temporary(), made.client, WORK, NAME, new_value)
+    assert len(_temporary_secrets(made)) == 2
+    assert answer == CreateAnswer(
+        NAME,
+        Create.COULDNT_CHECK,
+        reason="Bitwarden holds more than one temporary secret for that work and name",
+    )
 
 
 def test_a_create_repeated_after_its_reply_was_lost_makes_no_second_secret(made, new_value):
@@ -128,7 +143,7 @@ def test_a_create_ignores_the_same_key_in_another_project(made, new_value):
     answer = create_temporary(made.temporary(), made.client, WORK, NAME, new_value)
     assert answer.answer is Create.CREATED
     assert answer.secret_id != elsewhere
-    assert _sent(made) == ["login", "list_secrets", "create"]
+    assert _sent(made) == ["login", "list_secrets", "create", "list_secrets"]
 
 
 def test_a_create_that_finds_two_temporary_secrets_couldnt_check_and_sends_nothing(made, new_value):

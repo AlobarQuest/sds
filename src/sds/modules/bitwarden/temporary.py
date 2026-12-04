@@ -14,8 +14,10 @@ fingerprint. It holds no value and nothing the work's name holds, and a retry gi
 A create first lists the organization's secrets and keeps those with that key whose projects are
 exactly SDS's own project, since Bitwarden's create has no condition and one whose reply is lost
 may have landed (rule 21). None: it makes the secret, with that key and no note, in SDS's own
-project. One: it reads that secret to check it, then writes the value into it. More: couldn't
-check, and nothing is sent. A list that fails is couldn't check, never none.
+project, then lists again: unless the new secret is the only one with that key there, it's couldn't
+check, so two creates for one work and name at once never both answer created. One: it reads that
+secret to check it, then writes the value into it. More: couldn't check, and nothing is sent. A
+list that fails is couldn't check, never none.
 
 A read, a write, or a delete by ID refuses, before Bitwarden is asked, an ID that isn't a UUID or
 that is one of the map's IDs, so a main secret is never deleted. It then reads the secret and
@@ -106,11 +108,7 @@ class BitwardenTemporarySecrets:
         account = self._account
         key = temporary_key(work, name)
         try:
-            found = [
-                each.secret_id
-                for each in identifiers_in(account.identifiers(), account.organization_id)
-                if each.key == key and each.project_ids == (UUID(account.project_id),)
-            ]
+            found = self._found(key)
             if len(found) > 1:
                 raise Unusable(MORE_THAN_ONE)
             if found:
@@ -118,13 +116,15 @@ class BitwardenTemporarySecrets:
             secret_id = created_in(
                 account.create(key, value), account.organization_id, account.project_id, key, value
             )
+            if secret_id in account.ids.values():
+                raise Unusable(CREATED_A_MAIN_SECRET)
+            if self._found(key) != [secret_id]:
+                raise Unusable(MORE_THAN_ONE)
         except Unusable as unusable:
             # Not swallowed: couldn't check is the third answer, with its reason, which names
             # what's wrong and never a field's text. Once the create is sent it may have landed,
             # so this is never refused. Nothing here logs.
             return CreateAnswer(name, Create.COULDNT_CHECK, reason=account.reason(unusable))
-        if secret_id in account.ids.values():
-            return CreateAnswer(name, Create.COULDNT_CHECK, reason=CREATED_A_MAIN_SECRET)
         return CreateAnswer(name, Create.CREATED, secret_id=secret_id)
 
     def read_temporary(self, work: str, name: str, secret_id: str) -> TemporaryReadAnswer:
@@ -183,6 +183,15 @@ class BitwardenTemporarySecrets:
             # Not swallowed: as above. The delete may have landed, so this is never refused.
             return DeleteAnswer(name, Delete.COULDNT_CHECK, reason=account.reason(unusable))
         return DeleteAnswer(name, Delete.DELETED)
+
+    def _found(self, key: str) -> list[str]:
+        """The IDs of the secrets with `key` whose projects are exactly SDS's own project."""
+        account = self._account
+        return [
+            each.secret_id
+            for each in identifiers_in(account.identifiers(), account.organization_id)
+            if each.key == key and each.project_ids == (UUID(account.project_id),)
+        ]
 
     def _refused_before_asking(self, name: str, secret_id: str) -> str:
         """Why a step by ID is refused before Bitwarden is asked, or nothing."""
