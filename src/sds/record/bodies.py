@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, TypedDict
 
 from sds.identity_and_secrets.values import Fingerprint
+from sds.make.candidate import Candidate, CandidateRefusedError
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
@@ -22,6 +23,7 @@ from sds.orchestrator.entries import (
     Cancelled,
     Entry,
     Happened,
+    Made,
     Moved,
     Outcome,
     Proposed,
@@ -149,6 +151,24 @@ def _may_touch_entry(value: object) -> tuple[ItemKind, str]:
         raise FieldError(str(error)) from None
 
 
+def _made_body(entry: Made) -> dict[str, object]:
+    """The candidate's content, with a missing commit and base as null."""
+    return entry.candidate.content()
+
+
+def _made(common: Common, name: str, fields: Fields) -> Entry:
+    """The candidate's own refusal names why and repeats nothing, so the row says it."""
+    try:
+        candidate = Candidate(
+            commit=fields.text_or_none("commit"),
+            base=fields.text_or_none("base"),
+            statement=fields.each("statement", _may_touch_entry),
+        )
+    except CandidateRefusedError as error:
+        raise FieldError(str(error)) from None
+    return Made(**common, candidate=candidate)
+
+
 def _answered_body(entry: Answered) -> dict[str, object]:
     """Its number is the entry's name."""
     return {
@@ -242,6 +262,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Replied: Kind(_replied_body, _replied),
     Proposed: Kind(_proposed_body, _proposed),
     Answered: Kind(_answered_body, _answered),
+    Made: Kind(_made_body, _made),
     Accepted: Kind(_no_body, _accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),

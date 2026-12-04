@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from sds.make.candidate import Candidate
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -20,6 +21,7 @@ from sds.orchestrator.entries import (
     CaseForTheWarden,
     Entry,
     Happened,
+    Made,
     Moved,
     Outcome,
     Proposed,
@@ -75,6 +77,15 @@ VERSION_2 = ProposalVersion(
 
 # A module's, for work that came in because something happened. The kind's name is made up.
 VERSION_WITH_A_KIND = replace(VERSION_2, kind="kind-made-up")
+
+# A statement only, so that each of its texts is screened. A commit and its base are 40 hex
+# characters, checked when they're made, so they can't hold a secret's shape.
+CANDIDATE = Candidate(
+    statement=(
+        (ItemKind.SETTING, 'PAGE_SIZE: "é", \U0001f600, \\, and a second\nline'),
+        (ItemKind.DATABASE, "app"),
+    )
+)
 
 
 def every_kind(work: str) -> tuple[Entry, ...]:
@@ -156,6 +167,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             answer=Answer.APPROVE,
         ),
         *_calls(work),
+        Made(work=work, stage=Stage.MAKE, round=1, by=MODULE, at=ODD, candidate=CANDIDATE),
         _line(work, Stage.VERIFY, Outcome.FAILED),
         Accepted(work=work, stage=Stage.RELEASE, round=2, by=CLIENT, at=NAMED),
         AcceptedByCheck(work=work, stage=Stage.RELEASE, round=2, by=INSTANCE, at=NAMED),
