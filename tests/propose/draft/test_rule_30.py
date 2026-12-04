@@ -160,3 +160,9 @@ def test_rule_30_a_folder_entry_is_refused_before_any_proposal_version_is_built(
     answer = read(reply(may_touch=[[FILE, f"app/{WORDS}/"]]))
     assert answer == Refused(Refusal.WRONG_SHAPE)
     assert WORDS not in repr(answer)
+
+
+def test_rule_30_a_folder_entry_is_refused_ahead_of_a_part_only_the_version_would_refuse():
+    folder = [[FILE, "app/pages/"]]
+    assert read(reply(restatement=" ")) == Refused(Refusal.NOT_A_PROPOSAL)
+    assert read(reply(may_touch=folder, restatement=" ")) == Refused(Refusal.WRONG_SHAPE)
