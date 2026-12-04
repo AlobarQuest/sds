@@ -100,7 +100,7 @@ def test_a_create_lists_then_makes_the_temporary_secret_in_sdss_own_project(made
     assert held.value == new_value.reveal()
 
 
-def test_two_creates_at_once_never_both_answer_created(made, new_value):
+def test_a_create_whose_list_after_shows_a_second_secret_couldnt_check(made, new_value):
     """Another create for the same work and name lands between this create's list and its create,
     so the list after it shows two: couldn't check, never created."""
     made.sdk.list_reply = [made.sdk.list_secrets(made.organization_id)]
@@ -112,6 +112,40 @@ def test_two_creates_at_once_never_both_answer_created(made, new_value):
         Create.COULDNT_CHECK,
         reason="Bitwarden holds more than one temporary secret for that work and name",
     )
+
+
+def test_a_create_inside_anothers_create_writes_into_its_secret_and_both_answer_created(
+    made, new_value, monkeypatch
+):
+    """A second create for the same work and name runs whole between the first's create and its
+    list after: it finds the first's secret and writes its own value into it. Both answer created
+    with one ID, and the secret holds the second's value. One create for each work and name at a
+    time is the caller's to ensure."""
+    second_value = SecretValue(f"made-up-second-value-{uuid.uuid4().hex}")
+    create = made.sdk.create
+    second = []
+
+    def create_then_the_second(*args, **kwargs):
+        reply = create(*args, **kwargs)
+        second.append(create_temporary(made.temporary(), made.client, WORK, NAME, second_value))
+        return reply
+
+    monkeypatch.setattr(made.sdk, "create", create_then_the_second)
+    first = create_temporary(made.temporary(), made.client, WORK, NAME, new_value)
+    (held,) = _temporary_secrets(made)
+    assert first == CreateAnswer(NAME, Create.CREATED, secret_id=str(held.id))
+    assert second == [first]
+    assert held.value == second_value.reveal()
+    assert _sent(made) == [
+        "login",
+        "list_secrets",
+        "create",
+        "login",
+        "list_secrets",
+        "get",
+        "update",
+        "list_secrets",
+    ]
 
 
 def test_a_create_the_list_after_doesnt_show_couldnt_check(made, new_value):

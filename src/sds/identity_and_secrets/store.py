@@ -266,7 +266,8 @@ def create_temporary(
     store: TemporarySecrets, client: Client, work: str, name: str, value: SecretValue
 ) -> CreateAnswer:
     """Makes `client`'s temporary secret for `work` and its secret `name`, holding `value`:
-    created with its ID, refused, or couldn't check. Repeated, it makes no second one.
+    created with its ID, refused, or couldn't check. Repeated after an earlier create ends, it makes
+    no second one. One create for each work and name at a time is the caller's to ensure.
 
     The work, the name, the client, and the value are checked before the store is asked.
     """

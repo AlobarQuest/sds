@@ -42,11 +42,14 @@ key and note unchanged, in SDS's own project for the client. It never makes or d
 For each temporary secret's create, created with its Bitwarden ID; refused, when the main secret's
 name isn't one it may write; or couldn't check with a reason, which is also the answer when more
 than one temporary secret for the work and name is found, and for any failure once the create or
-write is sent. A repeated create makes no second secret: it lists the organization's secrets' IDs,
-keys, and projects first, and writes into the one it finds in SDS's own project for the client;
-after a create it lists again, and anything but the new secret alone with its key there is
-couldn't check. For each read, write, or delete by ID: the value, written, or deleted; refused,
-when the name isn't one it may write, the ID is a main secret's, or the secret read by that ID
+write is sent. A create repeated after an earlier one ends makes no second secret: it lists the
+organization's secrets' IDs, keys, and projects first, and writes into the one it finds in SDS's
+own project for the client; after a create it lists again, and anything but the new secret alone
+with its key there is couldn't check. Two creates for the same work and name at the same time can
+both answer created with one ID, the secret holding whichever value was written last, or can make
+a second secret; one create for each work and name at a time is the caller's to ensure. For each
+read, write, or delete by ID: the value, written, or deleted; refused, when the name isn't one it
+may write, the ID is a main secret's, or the secret read by that ID
 isn't in SDS's own project for the client or isn't the temporary secret for that work and name;
 not there, for a delete of an ID the token can't read; or couldn't check with a reason. The
 temporary secrets' part asks Bitwarden only to log in, to list, to read one secret by ID, to make

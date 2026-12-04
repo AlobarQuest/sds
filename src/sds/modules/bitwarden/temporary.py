@@ -15,9 +15,14 @@ A create first lists the organization's secrets and keeps those with that key wh
 exactly SDS's own project, since Bitwarden's create has no condition and one whose reply is lost
 may have landed (rule 21). None: it makes the secret, with that key and no note, in SDS's own
 project, then lists again: unless the new secret is the only one with that key there, it's couldn't
-check, so two creates for one work and name at once never both answer created. One: it reads that
-secret to check it, then writes the value into it. More: couldn't check, and nothing is sent. A
-list that fails is couldn't check, never none.
+check. One: it reads that secret to check it, then writes the value into it. More: couldn't check,
+and nothing is sent. A list that fails is couldn't check, never none.
+
+A create that answers created names a secret with that key, in SDS's own project, that was the
+only one listed with that key when it answered. That doesn't rule out a create for the same work
+and name at the same time writing a different value into it, or making a second secret later. One
+create for each work and name at a time is the caller's to ensure: Make's piece claims the step in
+the record first.
 
 A read, a write, or a delete by ID refuses, before Bitwarden is asked, an ID that isn't a UUID or
 that is one of the map's IDs, so a main secret is never deleted. It then reads the secret and

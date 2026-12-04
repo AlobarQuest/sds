@@ -27,7 +27,10 @@ this report.
     - None found: it creates the secret with that key, no note, and the value, in SDS's own project. It checks the reply's shape,
       organization, project, key, note, and value, and that the new ID isn't one of the map's IDs. Then it lists again. Unless the new
       ID is the only secret holding that key, the answer is couldn't check. A list that doesn't show the new secret gets its own reason,
-      and a list that shows another one gets "more than one" (see the concerns).
+      and a list that shows another one gets "more than one".
+    - So a create that answers created names a secret with that key, in SDS's own project, that was the only one listed with that key
+      when it answered. That doesn't rule out a create for the same work and name at the same time writing a different value into it,
+      or making a second secret later. One create for each work and name at a time is the caller's to ensure (see the concerns).
     - One found: it reads that secret by `get`, checks the key and project, and writes the value through the writer's write path.
     - More than one: couldn't check, and nothing is sent.
     - A list that fails or is malformed is couldn't check, never "none found".
@@ -99,7 +102,7 @@ The following table lists each mutation, applied alone to the code and run again
 | A failure after the delete is sent gives refused | 9 failed |
 | The contract lets a reason hold the value | 4 failed: `test_a_reason_that_holds_the_value_sent_couldnt_check[create…]` and `[write…]`, among others |
 | The adapter's reason holds the error's text | 6 failed, including `test_a_reason_never_holds_the_value_or_the_token` |
-| The list after a create is removed | 3 failed, including `test_two_creates_at_once_never_both_answer_created` |
+| The list after a create is removed | 3 failed, including `test_two_creates_at_once_never_both_answer_created` (renamed in fix round 1 to `test_a_create_whose_list_after_shows_a_second_secret_couldnt_check`) |
 
 The first 12 rows ran on `6c639d8`. Removing the "didn't show the new secret" check on `1b148b1` makes
 `test_a_create_the_list_after_doesnt_show_couldnt_check` fail, since that create then gets the "more than one" reason. The last row and a rerun of the first row (20 failed) ran on `b9bceb0`, after the list after a
@@ -120,13 +123,16 @@ create was added.
   and nothing was dropped: two creates at once for one work and name can each list none and each create. I reproduced it with a test
   in the review directory's `repro/`, run inside the repo's test tree and removed after: two secrets were held, and both answered
   created. The fix is `b9bceb0`. A create now lists again after creating and answers couldn't check unless its new ID is the only one
-  with the key. Whichever create lands second always sees both, so two creates never both answer created.
+  with the key. That catches the case where both creates make a secret, but it doesn't stop two creates from both answering created:
+  a second create that runs between the first's create and its list after finds the first's secret and writes its own value into it,
+  and both answer created with one ID (HQ's review, fix round 1; see concern 1).
 - **`vendor-review`, second run** (on `99da4ac`, new directory; `1b148b1` came after it and changes only a reason, a test, and
   the area statement): Claude and Codex both ran; agy was off by configuration. Both raised
   the same issue, now at the list after the create: duplicates are caught but not prevented. Codex rated it high and recommended
   durable serialization for each work and name. Its `report.md` gives the verdicts: claude approve, codex needs-attention, so the
   vendor review didn't approve. I labeled the finding `cited`, not `reproduced`: I wrote no failing repro for that run, and
-  `test_two_creates_at_once_never_both_answer_created` shows the interleaving with a passing test. I'm reporting it as a concern rather than blocking,
+  `test_a_create_whose_list_after_shows_a_second_secret_couldnt_check` (named `test_two_creates_at_once_never_both_answer_created`
+  until fix round 1) shows the case where a second secret lands with a passing test. I'm reporting it as a concern rather than blocking,
   because the remedy is in the caller's piece, which the handoff leaves out.
 
 ## Files changed
@@ -171,13 +177,22 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 
 ## Concerns
 
-1. **Overlapping creates are caught, not prevented.** Both review seats raised this; Codex rated it high. Bitwarden's create has no
-   condition. Two creates for the same work and name at the same moment can each find none and each create. The list after a create
-   makes the later one answer couldn't check, so it's never silent, but two secrets then exist. Every later create answers couldn't
-   check ("more than one") until a person removes one, and one of them has no ID in the record. Prevention needs one create per work
-   and name at a time, across processes. That belongs to the record entry that creates the temporary secret, or to Make's step, which
-   this handoff leaves out. I recommend Make's piece claim the step in the record before calling `create_temporary`, and raise an
-   alert on its couldn't check.
+1. **Overlapping creates aren't prevented, and not every outcome is caught.** Both review seats raised this; Codex rated it high, and
+   HQ's review of `b64c544` found the case the first wording missed. Bitwarden's create has no condition. A create that answers
+   created names a secret with the temporary key, in SDS's own project, that was the only one listed with that key when it answered.
+   Two creates for the same work and name at the same time can still go any of the following ways:
+   - **Both answer created, with one ID.** One create lists none and makes its secret; the other lists, finds that secret, and writes
+     its own value into it; the first's list after shows only its secret. The secret holds whichever value was written last, not
+     necessarily the value the first create sent, and nothing answers couldn't check.
+     `test_a_create_inside_anothers_create_writes_into_its_secret_and_both_answer_created` shows it.
+   - **Both answer couldn't check, and two secrets exist.** Each lists none and each creates; each list after shows two.
+   - **One answers created, and the other later makes a second secret and answers couldn't check.**
+
+   After either of the last two, every later create answers couldn't check ("more than one") until a person removes one, and one of
+   them has no ID in the record. Prevention needs one create for each work and name at a time, across processes, and that's the
+   caller's to ensure. It belongs to the record entry that creates the temporary secret, or to Make's step, which this handoff leaves
+   out. I recommend Make's piece claim the step in the record before calling `create_temporary`, and raise an alert on its couldn't
+   check.
 2. **A by-name read in the other project answers couldn't check, not refused.** The handoff asked for a test that "refuses both in
    the client's other project". The by-ID read refuses. The existing by-name read answers couldn't check, and I left that alone
    because changing it would change the reader's contract. Neither gives a value.
