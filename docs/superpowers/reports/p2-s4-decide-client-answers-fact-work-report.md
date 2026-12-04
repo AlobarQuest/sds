@@ -4,7 +4,8 @@ Outcome: done
 
 Worker W-426. Branch `hq/p2-s4-decide-client-answers-fact-work`, PR
 [AlobarQuest/sds#65](https://github.com/AlobarQuest/sds/pull/65), based on `origin/main` at `c08c4c5`.
-`origin/main` hadn't moved by the final push.
+Before the final push I merged `origin/main` at `8a35448` (#64, piece 2b), which merged with no
+conflict.
 
 ## What I built
 
@@ -40,7 +41,9 @@ I updated the docstrings that went stale: `answering.py`'s module docstring (it 
 - `make check` with `SDS_TEST_DATABASE` on `sds_test_hq_w_426` (local PostgreSQL 16) ended
   `all checks: passed`. Every check passed: lint, format, types, tests, areas, words, secrets, and secret
   files. `recorded failures: 0 failed`.
-- **Collected tests:** 5,301 at `c08c4c5`, 5,321 after.
+- **Collected tests:** 5,301 at `c08c4c5`, and 5,323 on this branch before the merge, so 22 are new.
+  After merging `origin/main` at `8a35448`, which brings #64's tests, 5,417 were collected and all
+  5,417 passed, locally and in CI.
 - **Before the code:** I ran the new and changed tests first, and 23 failed. Four errors were the
   PostgreSQL tests, run without the variable at that point. All passed after the change.
 - **Mutation 1:** I made `refusal_to_answer` accept an answer with no call (`if False:`). 10 tests
@@ -49,20 +52,23 @@ I updated the docstrings that went stale: `answering.py`'s module docstring (it 
 - **Mutation 2:** I made the stage read coverage before the kept answer, returning covered first. 5
   tests failed: `test_rule_7`'s reader that fails if read (both answers), the directive-after-the-call
   refusal test, `test_rule_31`'s client approval with a covering directive, and the answer before the
-  stage runs with coverage. I restored both files and checked that `git diff` was empty.
-- **CI:** on run 47366674481, on the code commit, `make check` ended `all checks: passed`, with
-  `tests: passed (5321 tests collected, 5321 passed)` and `recorded failures: 0 failed`. The following
-  section gives the timing.
-- `code-standards risk --repo .` gave `normal`, so I didn't run `vendor-review`.
+  stage runs with coverage. I restored both files from copies I'd made before the mutations. The
+Decide tests and `make check` then passed. The mutations were run before the PostgreSQL path tests
+were added.
+- **CI:** passed on the merged code commit. The following section gives the run and its timing.
+- `code-standards risk --repo .` gave `normal` on the first commit and again on the final code
+  commit, so I didn't run `vendor-review`.
 - `/code-review` (high) found no correctness bug and five nits. The following section says what I did
   with each.
 
 ### CI
 
-Run [47366674481](https://github.com/AlobarQuest/sds/actions/runs/47366674481) ran on the code
-commit, before this report was added. It passed, and its tests check took about 6 min 37 s: the
-types line printed at 15:37:04 UTC, and the tests line at 15:43:41 UTC. The whole `make check` step
-took 6 min 56 s.
+Run [47371852352](https://github.com/AlobarQuest/sds/actions/runs/47371852352) ran on `e835b82`,
+the final code commit, merged with `origin/main`, before this report's last edit. `make check` ended
+`all checks: passed`, with `tests: passed (5417 tests collected, 5417 passed)` and
+`recorded failures: 0 failed`. The tests check took about 4 min 7 s: the types line printed at
+16:05:15 UTC, and the tests line at 16:09:22 UTC. The whole `make check` step took 4 min 19 s. An
+earlier run, 47366674481, passed on the first code commit with 5,321 tests.
 
 ## Tests added or changed
 
@@ -71,14 +77,18 @@ took 6 min 56 s.
   - After a call that doesn't ask the client at Decide in this round, it's refused the same way. The
     call is at Propose, in round 2, to the Warden, or to a model.
   - After Decide's call, approve and refuse are each stored.
-  - The same answer sent again adds nothing (rule 21).
   - A second, different answer is refused, and the first stands.
   - An `Answered` built into the record by hand before the call is refused by name, even with a call
     after it.
-- `tests/decide/test_add_an_answer.py`: the line-109 test now asserts `CantAnswer.NOT_ASKED`, the
-  no-call case, and is renamed `..._is_refused_before_decides_call`. Its `cant_answer` helper moved to
-  `tests/decide/conftest.py`, so both files share one copy. That's an import change in this file, and
-  no other assertion changed.
+- `tests/decide/test_rule_21.py`: at this door, after Decide's call, the same answer sent again is
+  stored and adds nothing.
+- `tests/decide/test_the_door_something_happened_on_postgresql.py` (new): on the PostgreSQL record,
+  an answer before Decide's call adds no row. After the call, the first answer is kept and a
+  different one is refused.
+- `tests/decide/conftest.py`: `called`, and the `happened` and `asked` fixtures, shared by the three
+  files in the preceding items, and a `cant_answer` helper for them.
+- `tests/decide/test_add_an_answer.py`: only the line-109 test changed. It asserts
+  `CantAnswer.NOT_ASKED`, the no-call case, and is renamed `..._is_refused_before_decides_call`.
 - `tests/orchestrator/decide/something_happened/`, through the conveyor:
   - `test_a_refusal.py` (new): the client's refusal after the call gives nothing needed with the
     fingerprint. The steps are ran, moved, finished, and finished, ending at Watch and report, and no
@@ -106,8 +116,9 @@ took 6 min 56 s.
 ## Files changed
 
 - `src/sds/decide/answering.py`, `src/sds/decide/stage.py`, `src/sds/decide/__init__.py` (docstring)
-- `tests/decide/conftest.py` (the shared `cant_answer`), `tests/decide/test_add_an_answer.py`, and
-  `tests/decide/test_the_door_something_happened.py` (new)
+- `tests/decide/conftest.py`, `tests/decide/test_add_an_answer.py`, `tests/decide/test_rule_21.py`,
+  `tests/decide/test_the_door_something_happened.py` (new), and
+  `tests/decide/test_the_door_something_happened_on_postgresql.py` (new)
 - `tests/orchestrator/decide/conftest.py`
 - In `tests/orchestrator/decide/something_happened/`: `test_a_refusal.py` (new), `test_rule_6.py`,
   `test_rule_7.py`, `test_rule_21.py`, `test_rule_31.py`, and `test_the_door.py`
@@ -127,7 +138,11 @@ The review's five nits, and what I did with each:
 2. **The error's name.** Fixed: renamed to `AnsweredWithNoCallError`. The handoff allowed a rename.
 3. **A test name said "couldn't check" while the test asserts `NotTheStoredVersionError`.** Fixed:
    renamed to `..._raises_by_name`.
-4. **`cant_answer` was copied in two test files.** Fixed: one copy, in `tests/decide/conftest.py`.
+4. **`cant_answer` was copied in two test files.** I first moved it into `tests/decide/conftest.py`
+   and removed it from `test_add_an_answer.py`. Then I put `test_add_an_answer.py` back to its one
+   pre-authorized change, because the handoff allows "that test only" there. So the helper has two
+   copies: `test_add_an_answer.py`'s, and the conftest's that the new files use. Making that file
+   import the shared one is a follow-up for HQ to authorize.
 5. **An earlier report is stale.** `docs/superpowers/reports/p2-s4-decide-coverage-report.md` says work
    that came in because something happened has no proposal version for the client to answer. This
    piece makes that false. I didn't edit an earlier report; this report records the change.
@@ -148,13 +163,28 @@ The review's five nits, and what I did with each:
 
 ## Concerns
 
-- **Files beyond the handoff's list.** The handoff named `tests/decide/` "fixtures" and the one test
-  at line ~109. I also changed `tests/decide/conftest.py` (I added `cant_answer`) and removed the local
-  `cant_answer` definition from `test_add_an_answer.py`, after the review found it copied. No assertion
-  outside the named ones changed.
-- **Test names and docstrings.** The handoff pre-authorized the assertions at lines ~134 and ~145. I
-  also renamed the ~145 test and updated `test_the_door.py`'s module docstring, because the old ones
-  said the test raises.
+- **Changes to existing test files.** The handoff pre-authorized assertion changes in one test in
+  `test_add_an_answer.py` and two in `test_the_door.py`. Only those changed among existing tests'
+  assertions. I also did the following:
+  - Renamed the ~145 test, and updated `test_the_door.py`'s module docstring, because both said the
+    test raises.
+  - Added new tests to existing rule files (`test_rule_6.py`, `test_rule_7.py`, `test_rule_21.py`,
+    and `test_rule_31.py` under `something_happened/`, and `tests/decide/test_rule_21.py`). A rule's
+    test has to be in its `test_rule_<n>.py`. I widened those files' module docstrings to say what the
+    new tests prove.
+  - Added `called`, `happened`, `asked`, and `cant_answer` to `tests/decide/conftest.py`, and
+    `to_the_call`, `answer`, and `FailsIfReadAfterTheAnswer` to `tests/orchestrator/decide/conftest.py`.
+- **"The real record".** I read the handoff's "with the real record as the existing tests use it" as
+  the flow's record, which `test_add_an_answer.py` uses. To be sure, I added PostgreSQL cases too, in
+  the same shape as `test_with_the_login_checker.py`.
+- **The duplicate `cant_answer`.** It has two copies, because `test_add_an_answer.py` is limited to
+  one change. Making it import the conftest's copy is a follow-up for HQ.
+- **Stale prose outside this piece.** I searched `src/` for text that says the client can't answer at
+  this door. There's none outside `src/sds/decide/`. The earlier build report
+  `p2-s4-decide-coverage-report.md` still says it; this report is the correction.
+- **`/tmp` files.** During the mutations I wrote backup copies and a check log directly in `/tmp`, not
+  in a new directory. I removed each of them. Later logs went in a new `mktemp -d` directory, which I
+  removed after use.
 - **No standards gap.** The concerns this touches (error handling by name, and an outside arrival
   already checked by the path) are covered by the handoff's standards.
 
@@ -209,7 +239,7 @@ The review's five nits, and what I did with each:
    `_by_what_covers` reads coverage, and `_answer_to` finds the kept answer.
 4. **Parts talk through a stated contract.** The path and the stage share `standing_of`, and tests on
    both sides check it.
-5. **Tests prove behavior, and they run.** There are 20 new collected tests, and two mutations each
+5. **Tests prove behavior, and they run.** There are 22 new collected tests, and two mutations each
    make tests fail.
 6. **Nothing dead stays.** `door_refusal` and `CantAnswer.SOMETHING_HAPPENED` are removed.
 7. **A document says what the code does.** I corrected the stale docstrings in `answering.py`,
