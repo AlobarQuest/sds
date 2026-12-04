@@ -168,7 +168,7 @@ class Happening:
             number=1,
             version=ProposalVersion(
                 restatement="Apply the update the module reported.",
-                what_would_change="One package's version.",
+                what_would_change="One dependency's version.",
                 may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "uv.lock"),)),
                 client=CLIENT,
                 member=MEMBER,
