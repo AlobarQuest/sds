@@ -150,10 +150,14 @@ class Made:
         }
 
     @staticmethod
-    def comparison(status, merge_base, files=None):
-        """A comparison, with the list of files it changed when one is given."""
-        body = {"status": status, "merge_base_commit": {"sha": merge_base}}
-        return body if files is None else {**body, "files": list(files)}
+    def comparison(status, merge_base, files=None, commits=None):
+        """A comparison, with the list of files it changed and of its commits when given."""
+        body: dict[str, object] = {"status": status, "merge_base_commit": {"sha": merge_base}}
+        if files is not None:
+            body["files"] = list(files)
+        if commits is not None:
+            body["commits"] = commits
+        return body
 
     @staticmethod
     def file(filename, status="modified", **more):
