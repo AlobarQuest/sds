@@ -3,12 +3,7 @@ refusal, and the errors it raises by name in place of an outcome."""
 
 import pytest
 
-from sds.decide.stage import (
-    APPROVAL_CALL,
-    CouldntCheckError,
-    DecideStage,
-    SomethingHappenedNotSettledError,
-)
+from sds.decide.stage import APPROVAL_CALL, CouldntCheckError, DecideStage
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall
 from sds.orchestrator.conveyor import StepKind
@@ -85,9 +80,9 @@ def test_a_refusal_is_a_nothing_was_needed_line_that_names_the_fingerprint(
     assert flow.stages[Stage.MAKE].given == []
 
 
-def test_work_that_something_happened_to_start_raises_its_error(flow, deciding):
+def test_work_that_something_happened_to_start_with_no_version_is_couldnt_check(flow, deciding):
     """The real Propose writes such work no version, so its entries before Decide are built by a
-    scripted Intake and Propose."""
+    scripted Intake and Propose, and no version is stored."""
     flow.stages[Stage.INTAKE].script = lambda given: Returned(
         Outcome.DONE, "it came in", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)
     )
@@ -95,7 +90,8 @@ def test_work_that_something_happened_to_start_raises_its_error(flow, deciding):
     flow.record.kept = []
     deciding.to_decide()
     error = deciding.raised()
-    assert isinstance(error, SomethingHappenedNotSettledError)
+    assert isinstance(error, CouldntCheckError)
+    assert "proposal version" in str(error)
     assert decide_lines(flow) == [] and decide_calls(flow) == []
 
 
