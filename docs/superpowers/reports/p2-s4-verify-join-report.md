@@ -104,12 +104,21 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
     stage calls the check-level one only as `run_check.CouldntCheckError`.
   - "`round` shadows the builtin": the orchestrator names it `round` throughout.
   - "`PROPOSED_IN = 1` is fixed": HQ's choice 2.
-- **`make check`**: see the "Final check" section that follows.
+- **`make check`**: see the following "Final check" section.
 
 ## Final check
 
-Local, `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`, on the commit that adds this
-report: filled in after the run.
+- Local: on `9281f67`, the commit that added this report, I ran `make check` with
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`. It gave `all checks: passed`:
+  `tests: passed (5740 tests collected, 5740 passed)`, `recorded failures: 0 failed`,
+  `areas: passed (415 files of code)`, and `words: passed (423 files)`. The tests are 5,640 at
+  `201ae46` plus the 100 new ones.
+- CI on PR #71: run 47435845817 on `9281f67` gave `success`. Its log has the same lines:
+  `all checks: passed`, `tests: passed (5740 tests collected, 5740 passed)`,
+  `recorded failures: 0 failed`, `areas: passed (415 files of code)`, and
+  `words: passed (423 files)`.
+- `origin/main` was still at `201ae46` when I merged it before pushing, so the merge changed
+  nothing. This commit changes only this report, and CI runs again on it.
 
 ## Files changed
 
