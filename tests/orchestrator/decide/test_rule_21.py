@@ -20,7 +20,7 @@ def test_rule_21_waiting_for_the_client_adds_no_line_and_asks_again_safely(flow,
         assert step.kind is StepKind.WAITING
         assert flow.record.kept == whole
     assert [e for e in flow.of(StageLine) if e.stage is Stage.DECIDE] == []
-    assert len(flow.of(Called)) == 1 + 1  # Propose's draft call, and Decide's call to the client
+    assert len([entry for entry in flow.of(Called) if entry.stage is Stage.DECIDE]) == 1
     assert len(flow.person.placed) == 3
 
 

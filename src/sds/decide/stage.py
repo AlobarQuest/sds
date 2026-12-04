@@ -41,7 +41,9 @@ class SomethingHappenedNotSettledError(Exception):
     """The work came in because something happened: what Decide takes in for it isn't settled."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: what Decide takes in for work that something happened to start")
+        super().__init__(
+            f"{work}: what Decide takes in for work that something happened to start isn't settled"
+        )
 
 
 class RefusalNotSettledError(Exception):
