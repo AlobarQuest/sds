@@ -9,8 +9,8 @@ import secrets
 from dataclasses import replace
 
 import pytest
-from sds.decide.add_an_answer import AnswerArrival, add_an_answer
 
+from sds.decide.add_an_answer import AnswerArrival, add_an_answer
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.orchestrator.actors import Actor, ActorKind

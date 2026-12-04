@@ -4,8 +4,8 @@ for each proposal version, and the races with the conveyor and with another answ
 import secrets
 
 import pytest
-from sds.decide.answering import CantAnswer
 
+from sds.decide.answering import CantAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.entries import (

@@ -6,8 +6,8 @@ joined from pieces when the tests run.
 import logging
 
 import pytest
-from sds.decide.add_an_answer import add_an_answer
 
+from sds.decide.add_an_answer import add_an_answer
 from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.intake.answers import Refusal, Taken

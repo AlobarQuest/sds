@@ -2,8 +2,8 @@
 else gives one."""
 
 import pytest
-from sds.decide.add_an_answer import add_an_answer
 
+from sds.decide.add_an_answer import add_an_answer
 from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.intake.answers import Taken
 from sds.orchestrator.entries import Answer, Answered

@@ -7,7 +7,6 @@ check is the tie: the entry names the person the checker names, and nothing else
 import secrets
 
 from sds.decide.add_an_answer import add_an_answer
-
 from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, Refusal, Taken
