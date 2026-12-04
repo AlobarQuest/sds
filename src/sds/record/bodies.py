@@ -21,6 +21,7 @@ from sds.orchestrator.entries import (
     CameToTheWarden,
     Cancelled,
     Entry,
+    Happened,
     Moved,
     Outcome,
     Proposed,
@@ -105,6 +106,20 @@ def _requested(common: Common, name: str, fields: Fields) -> Entry:
     )
 
 
+def _happened_body(entry: Happened) -> dict[str, object]:
+    return {"client": entry.client, "member": entry.member, "fact": entry.fact, "kind": entry.kind}
+
+
+def _happened(common: Common, name: str, fields: Fields) -> Entry:
+    return Happened(
+        **common,
+        client=fields.text("client"),
+        member=fields.text("member"),
+        fact=fields.text("fact"),
+        kind=fields.text("kind"),
+    )
+
+
 def _proposed_body(entry: Proposed) -> dict[str, object]:
     """The version's stored content, and nothing more: its number is the entry's name."""
     return entry.version.content()
@@ -176,11 +191,11 @@ def _line(common: Common, name: str, fields: Fields) -> Entry:
         outcome=Outcome(fields.text("outcome")),
         line=fields.text("line"),
         names=fields.texts("names"),
-        facts=fields.each("facts", _fact),
+        facts=fields.each("facts", _pair),
     )
 
 
-def _fact(value: object) -> tuple[str, str]:
+def _pair(value: object) -> tuple[str, str]:
     name, said = as_texts(value, 2)
     return name, said
 
@@ -220,6 +235,7 @@ def _replied(common: Common, name: str, fields: Fields) -> Entry:
 
 KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Requested: Kind(_requested_body, _requested),
+    Happened: Kind(_happened_body, _happened),
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),
@@ -235,11 +251,22 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
 
 
 def _reported_body(entry: Reported) -> dict[str, object]:
-    return {"happened": entry.happened}
+    """Its kind is null, and its values empty, when it has none."""
+    return {
+        "happened": entry.happened,
+        "kind": entry.kind,
+        "values": [list(value) for value in entry.values],
+    }
 
 
 def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
-    return Reported(**common, fact=name, happened=fields.text("happened"))
+    return Reported(
+        **common,
+        fact=name,
+        happened=fields.text("happened"),
+        kind=fields.text_or_none("kind"),
+        values=fields.each("values", _pair),
+    )
 
 
 MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {

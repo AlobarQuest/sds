@@ -103,6 +103,42 @@ class Requested(Entry):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Happened(Entry):
+    """A reported fact whose kind named a kind of change, at Intake: the work it starts.
+
+    It's the "something happened" door's first entry, as `Requested` is the "someone asked" door's.
+    It's by the module that reported the fact. It names the client, the member, the fact's own
+    name, and the kind of change the fact's rule gave, so the work keeps the kind that started it.
+    The fact's values stay in the member's record, in its `Reported`. Its name is its work's, and it
+    approves nothing.
+    """
+
+    by_whom = frozenset({ActorKind.MODULE})
+
+    client: str
+    member: str
+    fact: str
+    kind: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.stage, self.round) != (Stage.INTAKE, 1):
+            raise ValueError("a reported fact starts its work, so it's at Intake, round 1")
+        for what, name in (
+            ("a client", self.client),
+            ("a member", self.member),
+            ("its fact", self.fact),
+            ("its kind of change", self.kind),
+        ):
+            if type(name) is not str or not name.strip():
+                raise ValueError(f"the work a fact starts names {what}")
+
+    @property
+    def name(self) -> str:
+        return self.work
+
+
+@dataclass(frozen=True, kw_only=True)
 class Proposed(Entry):
     """One proposal version, at Propose.
 
