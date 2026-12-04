@@ -31,7 +31,7 @@ not merged.
 ## Tests and checks
 
 I wrote the tests before the code and saw each fail first. Before the code, the Decide test and the changed conveyor test
-failed, rule 2's listed test failed, and the alarm test couldn't import `waits_for_the_client`.
+failed, rule 2's listed test failed, and the alarm test failed at collection with a `TypeError` (`Step` took no `waits_for_the_client`).
 
 | What | Result |
 |---|---|
@@ -68,7 +68,8 @@ again; it changes no code.
 - `src/sds/orchestrator/place.py`: `asks_the_client_at_decide` is public, and `Place`'s docstring is updated.
 - `src/sds/instance/alarm.py`: the new condition, its mapping, its text, and the docstrings.
 - `src/sds/checks/recorded_failures.toml`: rule 2's entry is removed.
-- `tests/orchestrator/test_conveyor.py`: choice 5's assertion and its negatives.
+- `tests/orchestrator/test_conveyor.py`: choice 5's assertion and its negatives, and
+  `test_a_wait_for_acceptance_isnt_an_alert`, which guards choice 3 (see Concerns).
 - `tests/orchestrator/decide/test_rule_2.py` and `tests/instance/test_rule_2.py` are new.
 - This report.
 
@@ -76,11 +77,12 @@ again; it changes no code.
 
 `/code-review` (medium) gave three nits. I left the code as it is for each, for the following reasons:
 
-1. **A step that's stale when the alarm reads it gives couldn't check, not nothing to raise.** Suppose the client answers between
-   the step and the alarm's pass. The record then no longer holds the wait, and the work gives couldn't check. A stale stopped
-   step or came-to-the-Warden step does the same, so I matched that. This is a small choice the handoff leaves open, and
-   `test_rule_2_a_wait_the_record_doesnt_hold_is_couldnt_check` tests it. If HQ wants a stale wait to give nothing to raise, the
-   change is one branch in `_from_step`.
+1. **A wait that ends before the alarm's pass gives couldn't check, not nothing to raise.** HQ chooses this one. A stop can't
+   end, so a stopped step the record doesn't hold is the caller's mistake. A wait can end. If the client answers between the
+   step and the alarm's pass, the record no longer holds the wait, and the work gives couldn't check in normal running. I kept
+   the stop's and came-to-the-Warden's behavior (raise `StepNotInRecordError`), and
+   `test_rule_2_a_wait_the_record_doesnt_hold_is_couldnt_check` tests it. If HQ wants nothing to raise there, the change is one
+   branch in `_from_step` and that test's assertion.
 2. **Two paths map a step to a condition: the field, then the kind.** Choice 4 asks for a mapping keyed on more than the kind,
    and the field is that key. `Step.__post_init__` holds the field to `WAITING`, so the paths can't overlap.
 3. **The wait alerts on every step, from the first one.** Rule 2 says SDS "waits and raises an alert", and the alarm's key comes
@@ -96,7 +98,21 @@ again; it changes no code.
 - **Throwaway files.** `/tmp/w416-base.aW5m` (a `git archive` of `origin/main`, used for the before count) and
   `/tmp/w416-check.DadS` (`make check` logs) are mine. The permission settings denied `rm -rf`, so they're still there. The local
   database `sds_test_hq_w_416` is mine too, and I left it in place.
+- **A test for choice 3 sits in `test_conveyor.py`,** which the handoff gave me for choice 5 only.
+  `test_a_wait_for_acceptance_isnt_an_alert` checks that `_go_on`'s wait for acceptance stays `alert False`. It changes no
+  existing assertion. If HQ wants it elsewhere, it moves as it is.
 - The Standards section covers every concern this change touches.
+
+## Small choices made
+
+- The field's name: `Step.waits_for_the_client`.
+- The condition: `Condition.WAITING_FOR_THE_CLIENT`, with the value `"waiting for the client's approval"`.
+- The alert's wording: title `Work waiting for the client's approval at Decide: <work>`, and message
+  `<work> waits at Decide for the client's approval.`
+- A wait the record no longer holds gives couldn't check (self-review item 1).
+- `Step` refuses `waits_for_the_client` on any kind but `WAITING`.
+- `condition_of` maps from the field ahead of the `STEP_CONDITIONS` lookup, and `STEP_CONDITIONS` stays keyed on kind alone.
+- The wait for acceptance has its own negative test, in `test_conveyor.py`.
 
 ## Rules followed
 
