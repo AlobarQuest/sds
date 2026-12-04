@@ -54,7 +54,9 @@ def test_a_file_covers_itself(path):
     assert LIST.covers(FILE, path) is True
 
 
-@pytest.mark.parametrize("path", ["src/b/c.py", "src/bx", "src", "app/menu.pyc", "app/menu", "app"])
+@pytest.mark.parametrize(
+    "path", ["src/b/c.py", "src/bx", "src", "app/menu.pyc", "app/menu.py/x", "app/menu", "app"]
+)
 def test_a_file_path_covers_only_itself_never_a_path_under_it_or_over_it(path):
     assert LIST.covers(FILE, path) is False
 
