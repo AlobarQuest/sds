@@ -101,8 +101,10 @@ Worker W-413, branch `hq/p2-s4-add-an-answer`, from `753a097`, with `origin/main
     `types` passed (332 Python files); `tests: passed (4987 tests collected, 4986 passed`, the one
     other being rule 2's listed test; `recorded failures: 1 failed`, rule 2's only;
     `areas: passed`; `words: passed (341 files)`; `secrets: passed`; `secret files: passed`.
-- The tests check's time in CI: see the PR's run (the PR number and time are in the section
-  "Pull request" that follows).
+- CI on PR #52 (run `47264362442`): `all checks: passed`, 4,987 collected. The tests check took
+  **14m23s** (from `types` at 04:09:18 to `tests` at 04:23:41 UTC), and the job took 15m2s. Main's
+  latest run (`47261815082`, 4,843 collected) took 13m21s for the tests check. So this branch adds
+  about a minute, which puts it 37 seconds under the 15-minute revisit line. See Concerns.
 - `/code-review` (medium): no bugs. It gave three nits, none of which needed a change:
   - That `version_to_answer` doesn't check the `Proposed`'s stage. `Proposed` refuses any stage
     but Propose.
@@ -150,6 +152,11 @@ every kind from `every_kind`, so they now add, repeat, and screen the two answer
 
 ## Concerns
 
+- **The tests check's time in CI is 14m23s, near the 15-minute revisit line.** It's about a
+  minute more than main. The new kind runs through every PostgreSQL record test that walks
+  `every_kind`, twice over (two sample answers), including rule 23's test that tries each
+  secret's shape in every string. The next piece will likely cross the line, so HQ may want the
+  revisit now.
 - **The review directory.** The handoff asks for the `vendor-review` directory under the worktree,
   but `review-prepare` refuses any `--out` inside the repository ("--out must be outside the
   repository"). I used a new directory, `/tmp/w413-review.rWhL`, which the handoff's setup allows
