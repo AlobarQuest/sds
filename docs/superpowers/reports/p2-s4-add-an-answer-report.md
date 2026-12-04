@@ -101,10 +101,11 @@ Worker W-413, branch `hq/p2-s4-add-an-answer`, from `753a097`, with `origin/main
     `types` passed (332 Python files); `tests: passed (4987 tests collected, 4986 passed`, the one
     other being rule 2's listed test; `recorded failures: 1 failed`, rule 2's only;
     `areas: passed`; `words: passed (341 files)`; `secrets: passed`; `secret files: passed`.
-- CI on PR #52 (run `47264362442`): `all checks: passed`, 4,987 collected. The tests check took
+- CI on PR #52, run `47264362442` on `348cd02` (the code as it stands; later commits change only
+  this report): `all checks: passed`, 4,987 collected. The tests check took
   **14m23s** (from `types` at 04:09:18 to `tests` at 04:23:41 UTC), and the job took 15m2s. Main's
-  latest run (`47261815082`, 4,843 collected) took 13m21s for the tests check. So this branch adds
-  about a minute, which puts it 37 seconds under the 15-minute revisit line. See Concerns.
+  latest run (`47261815082`, 4,843 collected) took 13m21s for the tests check. That's 37 seconds
+  under the 15-minute revisit line. See Concerns.
 - `/code-review` (medium): no bugs. It gave three nits, none of which needed a change:
   - That `version_to_answer` doesn't check the `Proposed`'s stage. `Proposed` refuses any stage
     but Propose.
@@ -114,8 +115,9 @@ Worker W-413, branch `hq/p2-s4-add-an-answer`, from `753a097`, with `origin/main
     repeats what the record holds.
 - `code-standards risk`: `high-risk`, matched rule `auth` on
   `tests/decide/test_with_the_login_checker.py`.
-- `vendor-review`: complete for the seats that ran, Claude and Codex; agy is off by configuration.
-  Claude approved. Codex gave `needs-attention` with one kept finding (medium): an answer stored in
+- `vendor-review`: **not approved.** The review is complete for the seats that ran, Claude and
+  Codex; agy is off by configuration. The Claude seat was my own review of my own diff, and it
+  approved. Codex gave `needs-attention` with one kept finding (medium): an answer stored in
   an earlier Decide round can't be resolved on a retry once the work comes to Decide again.
   Labelled **cited, not reproduced**. Work never comes to Decide a second time: a new round starts
   at Make (`next_move.py`, `MoveTo(Stage.MAKE, place.round + 1, ...)`), and rule 5 says nothing
@@ -152,11 +154,25 @@ every kind from `every_kind`, so they now add, repeat, and screen the two answer
 
 ## Concerns
 
-- **The tests check's time in CI is 14m23s, near the 15-minute revisit line.** It's about a
-  minute more than main. The new kind runs through every PostgreSQL record test that walks
-  `every_kind`, twice over (two sample answers), including rule 23's test that tries each
-  secret's shape in every string. The next piece will likely cross the line, so HQ may want the
-  revisit now.
+- **The tests check's time in CI is 14m23s, near the 15-minute revisit line,** against 13m21s on
+  main's latest run. I didn't measure where the extra minute goes, and one run on each branch
+  can't separate it from the runner's own variance. One cause to check: the two sample answers in
+  `every_kind` pass through every record test that walks it, on PostgreSQL too, including rule
+  23's test that tries each secret's shape in every string.
+- **Departures from the handoff's literal text, for HQ to confirm:**
+  - The same answer sent again is stored with no second entry even after the work has left
+    Decide, though item 4 refuses work at any other stage. A held answer equal to the arrival is
+    judged by the entries before it, so a retry is always safe (rule 21). A new or different
+    answer to work that has left Decide is refused.
+  - The door is read from Intake's line (`place.door`), not from a `Requested` entry, which item 4
+    names. The reasons are in "Choices I made".
+  - In `src/sds/intake/answers.py`, besides the four new `Refusal` members, `Refusal`'s docstring
+    now names an answer and `CantAnswer`.
+- **Review scope.** I ran `/code-review` as `main...HEAD` while my local `main` was stale, so its
+  diff had 66 files, this branch's 20 among them. It also ran before `b341a22`, which only
+  re-sorts imports and changes one word.
+- **A path outside the setup's rule.** The first `make check` log was a bare file,
+  `/tmp/w413-check.log`, not in a new `/tmp` directory. Later runs used new directories.
 - **The review directory.** The handoff asks for the `vendor-review` directory under the worktree,
   but `review-prepare` refuses any `--out` inside the repository ("--out must be outside the
   repository"). I used a new directory, `/tmp/w413-review.rWhL`, which the handoff's setup allows
