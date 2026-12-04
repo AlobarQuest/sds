@@ -28,9 +28,10 @@ this report.
       organization, project, key, note, and value, and that the new ID isn't one of the map's IDs. Then it lists again. Unless the new
       ID is the only secret holding that key, the answer is couldn't check. A list that doesn't show the new secret gets its own reason,
       and a list that shows another one gets "more than one".
-    - So a create that answers created names a secret with that key, in SDS's own project, that was the only one listed with that key
-      when it answered. That doesn't rule out a create for the same work and name at the same time writing a different value into it,
-      or making a second secret later. One create for each work and name at a time is the caller's to ensure: Make's piece must claim the step in the record first (see the concerns).
+    - So a create that answers created names a secret with that key, in SDS's own project, that was the only one with that key there
+      in its last list. That doesn't rule out a create for the same work and name at the same time writing a different value into it,
+      or making a second secret later. One create for each work and name at a time is the caller's to ensure; how isn't settled (see
+      the concerns).
     - One found: it reads that secret by `get`, checks the key and project, and writes the value through the writer's write path.
     - More than one: couldn't check, and nothing is sent.
     - A list that fails or is malformed is couldn't check, never "none found".
@@ -179,7 +180,7 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 
 1. **Overlapping creates aren't prevented, and not every outcome is caught.** Both review seats raised this; Codex rated it high, and
    HQ's review of `b64c544` found the case the first wording missed. Bitwarden's create has no condition. A create that answers
-   created names a secret with the temporary key, in SDS's own project, that was the only one listed with that key when it answered.
+   created names a secret with the temporary key, in SDS's own project, that was the only one with that key there in its last list.
    Two creates for the same work and name at the same time can still go any of the following ways:
    - **Both answer created, with one ID.** One create lists none and makes its secret; the other lists, finds that secret, and writes
      its own value into it; the first's list after shows only its secret. The secret holds whichever value was written last, not
@@ -190,9 +191,8 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 
    After either of the last two, every later create answers couldn't check ("more than one") until a person removes one, and one of
    them has no ID in the record. Prevention needs one create for each work and name at a time, across processes, and that's the
-   caller's to ensure. It belongs to the record entry that creates the temporary secret, or to Make's step, which this handoff leaves
-   out. I recommend Make's piece claim the step in the record before calling `create_temporary`, and raise an alert on its couldn't
-   check.
+   caller's to ensure. How the caller ensures it isn't settled, and this handoff leaves Make's step out. One option for Make's piece,
+   not settled, is to claim the step in the record before calling `create_temporary`, and raise an alert on its couldn't check.
 2. **A by-name read in the other project answers couldn't check, not refused.** The handoff asked for a test that "refuses both in
    the client's other project". The by-ID read refuses. The existing by-name read answers couldn't check, and I left that alone
    because changing it would change the reader's contract. Neither gives a value.

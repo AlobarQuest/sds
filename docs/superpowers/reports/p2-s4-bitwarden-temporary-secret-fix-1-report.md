@@ -19,10 +19,11 @@ This round's commits:
 The changes are the following:
 
 1. **Item 1, the false claim.** `temporary.py`'s module docstring no longer says two creates never both answer created. It
-   says a create that answers created names a secret with the temporary key, in SDS's own project, that was the only one listed
-   with that key when it answered. It says that doesn't rule out a create for the same work and name at the same time writing a
+   says a create that answers created names a secret with the temporary key, in SDS's own project, that was the only one with
+   that key there in its last list. It says that doesn't rule out a create for the same work and name at the same time writing a
    different value into it, or making a second secret later, and that one create for each work and name at a time is the
-   caller's to ensure: Make's piece must claim the step in the record first. The other copies in the PR's diff are fixed too:
+   caller's to ensure. (Fix round 2 gave this wording; round 1's also said how the caller ensures it, which isn't settled.) The
+   other copies in the PR's diff are fixed too:
    - `src/sds/modules/__init__.py`, the area statement: "A repeated create makes no second secret" became "A create repeated
      after an earlier one ends makes no second secret", followed by a sentence naming the overlapping outcomes and the
      caller's duty.
@@ -72,8 +73,8 @@ After:
 - **The two tests alone:** both passed before the prose changed.
 - **CI:** see "CI on the new head".
 - **`/code-review`** (medium) on `b64c544..f00bc1d`: three nits, no bugs.
-  - The docstring stated "Make's piece claims the step in the record first" as fact, though Make's piece doesn't exist yet. I
-    reworded it to "must claim", in the docstring and the report.
+  - The docstring stated how Make's piece ensures one create at a time as fact, though Make's piece doesn't exist yet. I
+    reworded it as a duty; fix round 2 removed the clause, because how the caller ensures it isn't settled.
   - The new test passes only while the overlap is unprevented, and a later fix would make it fail. I added "This is what
     happens today, not a rule" to its docstring. I didn't mark it xfail: this repository's `CLAUDE.md` forbids skips and marks,
     and the handoff asks for a test that asserts today's behavior. Whoever adds serialization changes this test with it.
@@ -108,8 +109,8 @@ Nothing of W-410's is touched. `recorded_failures.toml` and `word_exceptions.tom
    `git checkout -B`. The push was a fast-forward of the named branch, with no force.
 2. **The new test pins behavior that a later fix changes.** When Make's piece or the store adds one create for each work and
    name at a time, this test fails and must change with it. Its docstring says so.
-3. **The caller's duty isn't built yet.** The docstrings now say Make's piece must claim the step in the record first. Until
-   that piece exists, nothing enforces it; W-409's concern 1 has the recommendation.
+3. **The caller's duty isn't built yet.** The docstrings say one create for each work and name at a time is the caller's to
+   ensure. How isn't settled, and nothing enforces it yet; W-409's concern 1 names one option, not settled.
 4. **No standard covers serializing calls to a vendor with no conditional create,** as W-409 reported.
 
 ## Rules followed
