@@ -69,6 +69,7 @@ NOT_THE_TEMPORARY_SECRET: Final = (
     "Bitwarden's secret isn't the temporary secret for that work and name"
 )
 MORE_THAN_ONE: Final = "Bitwarden holds more than one temporary secret for that work and name"
+NOT_LISTED: Final = "Bitwarden's list after the create didn't show the new secret"
 CREATED_A_MAIN_SECRET: Final = "Bitwarden's reply to the create named a main secret"
 
 
@@ -118,7 +119,10 @@ class BitwardenTemporarySecrets:
             )
             if secret_id in account.ids.values():
                 raise Unusable(CREATED_A_MAIN_SECRET)
-            if self._found(key) != [secret_id]:
+            after = self._found(key)
+            if secret_id not in after:
+                raise Unusable(NOT_LISTED)
+            if after != [secret_id]:
                 raise Unusable(MORE_THAN_ONE)
         except Unusable as unusable:
             # Not swallowed: couldn't check is the third answer, with its reason, which names

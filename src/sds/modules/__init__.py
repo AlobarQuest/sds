@@ -39,4 +39,17 @@ answers that it has no secret with its ID that the token can read; or couldn't c
 reason, which is also the answer for any failure once the update is sent. The writer asks
 Bitwarden only to log in, to read the secret by ID, and to update that secret's value, sending its
 key and note unchanged, in SDS's own project for the client. It never makes or deletes a secret.
+For each temporary secret's create, created with its Bitwarden ID; refused, when the main secret's
+name isn't one it may write; or couldn't check with a reason, which is also the answer when more
+than one temporary secret for the work and name is found, and for any failure once the create or
+write is sent. A repeated create makes no second secret: it lists the organization's secrets' IDs,
+keys, and projects first, and writes into the one it finds in SDS's own project for the client;
+after a create it lists again, and anything but the new secret alone with its key there is
+couldn't check. For each read, write, or delete by ID: the value, written, or deleted; refused,
+when the name isn't one it may write, the ID is a main secret's, or the secret read by that ID
+isn't in SDS's own project for the client or isn't the temporary secret for that work and name;
+not there, for a delete of an ID the token can't read; or couldn't check with a reason. The
+temporary secrets' part asks Bitwarden only to log in, to list, to read one secret by ID, to make
+one secret, to update one, and to delete one by ID, and makes, updates, and deletes only in SDS's
+own project for the client.
 """

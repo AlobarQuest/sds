@@ -114,6 +114,17 @@ def test_two_creates_at_once_never_both_answer_created(made, new_value):
     )
 
 
+def test_a_create_the_list_after_doesnt_show_couldnt_check(made, new_value):
+    empty = made.sdk.list_secrets(made.organization_id)
+    made.sdk.list_reply = [empty, empty]
+    answer = create_temporary(made.temporary(), made.client, WORK, NAME, new_value)
+    assert answer == CreateAnswer(
+        NAME,
+        Create.COULDNT_CHECK,
+        reason="Bitwarden's list after the create didn't show the new secret",
+    )
+
+
 def test_a_create_repeated_after_its_reply_was_lost_makes_no_second_secret(made, new_value):
     temporary = made.temporary()
     made.sdk.create_reply = TimeoutError("made-up lost reply")
