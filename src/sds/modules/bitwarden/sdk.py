@@ -1,14 +1,16 @@
-"""The calls the store and the writer make to Bitwarden's SDK, and what builds the real one.
+"""The calls the store, the writer, and the temporary secrets' part make to Bitwarden's SDK, and
+what builds the real one.
 
 The SDK is `bitwarden-sdk` 2.1.0. Its client takes the API and identity servers' addresses as
 settings and makes its own HTTPS calls, so it can't send through the outbound guard; the addresses
 it's given are what confine it.
 
-The store and the writer use the login with an access token, the read of one secret by its ID, and
-the update of one secret by its ID, and nothing else. The login is given no state file, so every
-process starts a fresh login and no session outlives a revoked token (version 1's lesson,
-orchestrator ADR-0055 amendment 1). With no state file the SDK writes nothing to disk. In
-`bitwarden-sdk` 2.1.0, `AccessTokenLoginRequest.to_dict` leaves `stateFile` out when it's `None`
+They use the login with an access token, the read of one secret by its ID, the update of one secret
+by its ID, the list of the organization's secrets' IDs, keys, and projects, the create of one secret
+in one project, and the delete of secrets by their IDs, and nothing else. The login is given no
+state file, so every process starts a fresh login and no session outlives a revoked token (version
+1's lesson, orchestrator ADR-0055 amendment 1). With no state file the SDK writes nothing to disk.
+In `bitwarden-sdk` 2.1.0, `AccessTokenLoginRequest.to_dict` leaves `stateFile` out when it's `None`
 (`bitwarden_sdk/schemas.py`, lines 335-336). In `bitwarden-core` 3.0.0, the login reads and writes a
 state file only inside `if let Some(state_file)` (`src/auth/login/access_token.rs`, lines 31-32 and
 79-82), and so does renewing the session (`src/auth/renew.rs`, line 72).
@@ -37,9 +39,17 @@ class Sdk(Protocol):
         project_ids: list[UUID],
     ) -> object: ...
 
+    def list_secrets(self, organization_id: str) -> object: ...
+
+    def create(
+        self, organization_id: str, key: str, value: str, note: str, project_ids: list[UUID]
+    ) -> object: ...
+
+    def delete(self, secret_ids: list[str]) -> object: ...
+
 
 class RealSdk:
-    """The SDK's client, asked for the three calls only."""
+    """The SDK's client, asked for those calls only."""
 
     def __init__(self, client: BitwardenClient) -> None:
         self._client = client
@@ -62,6 +72,19 @@ class RealSdk:
         return self._client.secrets().update(
             organization_id, secret_id, key, value, note, project_ids
         )
+
+    def list_secrets(self, organization_id: str) -> object:
+        return self._client.secrets().list(organization_id)
+
+    def create(
+        self, organization_id: str, key: str, value: str, note: str, project_ids: list[UUID]
+    ) -> object:
+        # The SDK's annotation asks for a UUID, and its request sends `str()` of whatever it's
+        # given (`schemas.py`, `SecretCreateRequest.to_dict`), so the ID's text is sent as is.
+        return self._client.secrets().create(UUID(organization_id), key, value, note, project_ids)
+
+    def delete(self, secret_ids: list[str]) -> object:
+        return self._client.secrets().delete(secret_ids)
 
 
 def settings_for(api_url: str, identity_url: str) -> ClientSettings:

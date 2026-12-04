@@ -3,15 +3,20 @@
 Takes in:
 A secret's value as text; a client's name for one of its secrets, with the store that serves that
 client; for a write, a client's name for one of its secrets and a secret's value, with the writer
-that serves that client; the credential a machine caller presents, with the instance's list of known
-machine credentials, each a fingerprint and the instance or module it stands for; and a command's
-arguments and environment.
+that serves that client; for a rotation's temporary secret, the work, the name of the client's
+secret it rotates, the temporary secret's ID once it's made, and, for a create or a write, a
+secret's value, with the temporary secrets' part that serves that client; the credential a machine
+caller presents, with the instance's list of known machine credentials, each a fingerprint and the
+instance or module it stands for; and a command's arguments and environment.
 
 Gives out:
 A secret's value that never shows as text, its fingerprint, and text with held values scrubbed; a
 read of one secret: the value, not there, or couldn't check; a write of one secret: written, refused
-with a reason, or couldn't check with a reason, no reason holding the value; the instance or module
-a machine caller is, or a refusal; and a command whose arguments hold no secret's value.
+with a reason, or couldn't check with a reason, no reason holding the value; for a temporary secret,
+created with its ID, its value, written, or deleted; refused with a reason; not there, for a delete
+of an ID the store can't read; or couldn't check with a reason, no reason holding the value sent;
+the instance or module a machine caller is, or a refusal; and a command whose arguments hold no
+secret's value.
 
 The outbound guard takes a request with the caller's permit, and gives out the reply or a refusal:
 it sends only what the permit allows, puts a secret's value only in the Authorization header, and

@@ -1,15 +1,15 @@
 """One client's account at Bitwarden: the parts it's built from, its login, and its calls.
 
-The store and the writer each hold one. Every part is checked when it's built, and a bad one is
-refused by naming the part, never its value: IDs are UUIDs in lowercase hex, names pass
-`is_a_name`, and addresses are `https://` with a host name and nothing that can hold a credential
-or change what's asked: no user, query, or fragment, and no space, control character, or
-backslash, which a URL parser drops or reads another way.
+The store, the writer, and the temporary secrets' part each hold one. Every part is checked when
+it's built, and a bad one is refused by naming the part, never its value: IDs are UUIDs in lowercase
+hex, names pass `is_a_name`, and addresses are `https://` with a host name and nothing that can hold
+a credential or change what's asked: no user, query, or fragment, and no space, control character,
+or backslash, which a URL parser drops or reads another way.
 
 It holds the client's access token, which goes only into the SDK's login. It logs in at the first
 call that needs Bitwarden and keeps that session until a call with it fails, when the next call
 logs in again; a late failure from an older session leaves a newer one. Calls at once share one
-login. A login, a read, or an update is made once per call.
+login. A login, a read, an update, a list, a create, or a delete is made once per call.
 
 An SDK error's text can hold what was sent, so a failure's reason names only the error's type.
 """
@@ -61,9 +61,9 @@ class Account:
     ) -> None:
         if not isinstance(client, Client):
             raise ValueError("a Bitwarden store serves one client")
-        if not _is_an_id(organization_id):
+        if not is_an_id(organization_id):
             raise ValueError("the organization's ID isn't a UUID in lowercase hex")
-        if not _is_an_id(project_id):
+        if not is_an_id(project_id):
             raise ValueError("the project's ID isn't a UUID in lowercase hex")
         if not isinstance(token, SecretValue):
             raise ValueError("the access token isn't a secret's value")
@@ -103,27 +103,65 @@ class Account:
         The project is always sent: an update with no project takes the secret out of its project
         (bitwarden/server, `SecretUpdateRequestModel.ToSecret` and `SecretRepository.UpdateAsync`).
         """
-        session = self._logged_in()
-        project = [UUID(self.project_id)]
-        try:
-            return session.update(
-                self.organization_id, secret_id, key, value.reveal(), note, project
-            )
-        except Exception as error:
-            if is_not_found(error):
-                # The server answers not found for a secret the token may read but not write
-                # (bitwarden/server, `SecretsController.UpdateSecretAsync`).
-                not_found = "Bitwarden answered the write with not found"
-                raise Unusable(
-                    f"{not_found}: the secret is gone or the token may not write it"
-                ) from None
-            self._drop(session)
-            raise Unusable(f"Bitwarden's write raised {type(error).__name__}") from None
+        # The server answers not found for a secret the token may read but not write
+        # (bitwarden/server, `SecretsController.UpdateSecretAsync`).
+        not_found = (
+            "Bitwarden answered the write with not found: "
+            "the secret is gone or the token may not write it"
+        )
+        return self._sent(
+            "write",
+            lambda session: session.update(
+                self.organization_id, secret_id, key, value.reveal(), note, self._project()
+            ),
+            not_found,
+        )
+
+    def identifiers(self) -> object:
+        """Bitwarden's reply listing the ID, key, and projects of each of the organization's
+        secrets that the token can read. Never a value. Raises `Unusable` when the login or the
+        list fails."""
+        return self._sent("list", lambda session: session.list_secrets(self.organization_id))
+
+    def create(self, key: str, value: SecretValue) -> object:
+        """Bitwarden's reply to making a secret holding `value`, with `key` and no note, in the
+        account's project. Raises `Unusable` when the login or the create fails."""
+        return self._sent(
+            "create",
+            lambda session: session.create(
+                self.organization_id, key, value.reveal(), "", self._project()
+            ),
+        )
+
+    def delete(self, secret_id: str) -> object:
+        """Bitwarden's reply to deleting the one secret `secret_id`. Raises `Unusable` when the
+        login or the delete fails."""
+        return self._sent("delete", lambda session: session.delete([secret_id]))
 
     def reason(self, unusable: Unusable) -> str:
         """`unusable`'s text as an answer's reason. It names what's wrong and never a field's
         text; the token is scrubbed from it all the same."""
         return scrub(str(unusable), [self._token])
+
+    def _project(self) -> list[UUID]:
+        return [UUID(self.project_id)]
+
+    def _sent(
+        self, what: str, call: Callable[[Sdk], object], not_found: str | None = None
+    ) -> object:
+        """`call`'s reply, made once with the logged-in session. Raises `Unusable` naming `what`
+        when it fails; Bitwarden's 404 keeps the session, and any other failure drops it."""
+        session = self._logged_in()
+        try:
+            return call(session)
+        except Exception as error:
+            if is_not_found(error):
+                raise Unusable(
+                    not_found or f"Bitwarden answered the {what} with not found"
+                ) from None
+            # As for `get`, a failure the SDK raises as a bare `Exception` drops the session.
+            self._drop(session)
+            raise Unusable(f"Bitwarden's {what} raised {type(error).__name__}") from None
 
     def _logged_in(self) -> Sdk:
         with self._login_lock:
@@ -161,7 +199,7 @@ class NotThere(Exception):
     """Bitwarden said it holds no secret with the ID."""
 
 
-def _is_an_id(text: object) -> bool:
+def is_an_id(text: object) -> bool:
     return isinstance(text, str) and UUID_HEX.fullmatch(text) is not None
 
 
@@ -172,7 +210,7 @@ def _checked_map(ids: object) -> Mapping[str, str]:
     for name, secret_id in copied.items():
         if not is_a_name(name):
             raise ValueError("a name in the map isn't a secret's name")
-        if not _is_an_id(secret_id):
+        if not is_an_id(secret_id):
             raise ValueError(f"the Bitwarden ID for {name} isn't a UUID in lowercase hex")
     return MappingProxyType(copied)
 

@@ -5,7 +5,8 @@ writes only the names it was built with, each in its map, and refuses every othe
 Bitwarden is asked. That's SDS's side of writing only the secrets SDS makes for itself; Bitwarden's
 side is the token's access to SDS's own project for the client, the project the writer is built
 with. It writes into a secret that's already there, by the ID its map gives, and never makes or
-deletes one.
+deletes one; `temporary.BitwardenTemporarySecrets` makes and deletes a rotation's temporary secret,
+and writes into it with this module's `write_into`.
 
 `bitwarden-sdk` 2.1.0's update replaces the key, the value, and the note together
 (`bitwarden_client.py`, `SecretsClient.update`). So a write reads the secret first and checks only
@@ -31,7 +32,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.account import Account, NotThere
-from sds.modules.bitwarden.replies import Unusable, check_landed, key_and_note_in
+from sds.modules.bitwarden.replies import KeyAndNote, Unusable, check_landed, key_and_note_in
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
 
 NOT_WRITABLE: Final = "this store doesn't write that secret"
@@ -57,7 +58,7 @@ class BitwardenWriter:
             client, organization_id, project_id, ids, token, api_url, identity_url, sdk
         )
         self.client = client
-        self._writable = _checked_writable(writable, self._account.ids)
+        self._writable = checked_writable(writable, self._account.ids)
 
     def write_value(self, name: str, value: SecretValue) -> WriteAnswer:
         if name not in self._writable:
@@ -73,13 +74,7 @@ class BitwardenWriter:
             # Not swallowed: nothing was sent, and couldn't check is the third answer, with its
             # reason, which names what's wrong and never a field's text. Nothing here logs.
             return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
-        try:
-            reply = account.update(secret_id, held.key, value, held.note)
-            check_landed(reply, *place, held, value)
-        except Unusable as unusable:
-            # Not swallowed, as above. The update may have landed, so this is never refused.
-            return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
-        return WriteAnswer(name, Write.WRITTEN)
+        return write_into(account, name, secret_id, held, value)
 
     def __repr__(self) -> str:
         return f"BitwardenWriter(client={self.client.name!r})"
@@ -87,7 +82,23 @@ class BitwardenWriter:
     __str__ = __repr__
 
 
-def _checked_writable(writable: object, ids: Mapping[str, str]) -> frozenset[str]:
+def write_into(
+    account: Account, name: str, secret_id: str, held: KeyAndNote, value: SecretValue
+) -> WriteAnswer:
+    """Sends `value` into `secret_id`, read before as holding `held`, with that key and note, and
+    checks the reply: written, or couldn't check. The one write a name's secret and a temporary
+    secret share."""
+    try:
+        reply = account.update(secret_id, held.key, value, held.note)
+        check_landed(reply, secret_id, account.organization_id, account.project_id, held, value)
+    except Unusable as unusable:
+        # Not swallowed: couldn't check is the third answer, with its reason, which names what's
+        # wrong and never a field's text. The update may have landed, so this is never refused.
+        return WriteAnswer(name, Write.COULDNT_CHECK, reason=account.reason(unusable))
+    return WriteAnswer(name, Write.WRITTEN)
+
+
+def checked_writable(writable: object, ids: Mapping[str, str]) -> frozenset[str]:
     if not isinstance(writable, Set):
         raise ValueError("the names the store may write aren't a set of names")
     copied = frozenset(writable)
