@@ -34,14 +34,17 @@ def kind_named(value: object) -> ItemKind:
 
 
 def entry_of(value: object) -> tuple[ItemKind, str]:
-    """An entry written as JSON holds it: `[kind, item]`, the kind by its value. The list checks the
-    item when it's made."""
+    """An entry written as JSON holds it: `[kind, item]`, the kind by its value. A file path that
+    names a folder is refused here; the list checks the rest of the item when it's made."""
     if type(value) is not list or len(value) != 2 or any(type(part) is not str for part in value):
         raise EntryRefusedError(
             "what it may touch has an entry that isn't a kind and an item, as two texts"
         )
-    kind, item = value
-    return kind_named(kind), item
+    kind_value, item = value
+    kind = kind_named(kind_value)
+    if kind is ItemKind.FILE_PATH:
+        _refuse_a_folder(item, "what it may touch has an entry that")
+    return kind, item
 
 
 def check_text(text: object, what: str) -> None:
@@ -56,10 +59,12 @@ def check_text(text: object, what: str) -> None:
 
 
 def check_path(path: str, what: str) -> None:
-    """POSIX, relative to the member's root. A path that ends in `/` names a folder."""
+    """POSIX, relative to the member's root, naming a file: a path that ends in `/` names a folder,
+    and is refused (D-117). A file that Make will create is named by its path."""
     if path.startswith("/"):
         raise ValueError(f"{what} is an absolute path")
-    segments = path.removesuffix("/").split("/")
+    _refuse_a_folder(path, what)
+    segments = path.split("/")
     if "" in segments:
         raise ValueError(f"{what} has an empty segment")
     if "." in segments or ".." in segments:
@@ -68,10 +73,7 @@ def check_path(path: str, what: str) -> None:
 
 @dataclass(frozen=True)
 class WhatItMayTouch:
-    """In the order the proposal gives it. A file and a folder of one name are two entries.
-
-    Only an entry given twice is a duplicate: a folder and a path under it are both kept.
-    """
+    """In the order the proposal gives it. Only an entry given twice is a duplicate."""
 
     items: tuple[tuple[ItemKind, str], ...]
 
@@ -85,21 +87,16 @@ class WhatItMayTouch:
 
     @property
     def count(self) -> int:
-        """How many items it names. Each entry is one item, and a folder is one entry."""
+        """How many items it names: each entry is one item."""
         return len(self.items)
 
     def covers(self, kind: ItemKind, item: str) -> bool:
-        """Whether `item` of `kind` is on the list. A folder covers what's under it.
+        """Whether `item` of `kind` is on the list: an entry of that kind names exactly it.
 
         A query the list itself would refuse is refused, never answered "not covered".
         """
         _check_entry((kind, item), "what is asked about")
-        for listed_kind, listed in self.items:
-            if listed_kind is not kind:
-                continue
-            if listed == item or (kind is ItemKind.FILE_PATH and _is_under(item, listed)):
-                return True
-        return False
+        return (kind, item) in self.items
 
 
 def _check_entry(entry: object, what: str) -> None:
@@ -113,5 +110,6 @@ def _check_entry(entry: object, what: str) -> None:
         check_path(item, f"{what}, {kind.value},")
 
 
-def _is_under(path: str, folder: str) -> bool:
-    return folder.endswith("/") and path.startswith(folder)
+def _refuse_a_folder(path: str, what: str) -> None:
+    if path.endswith("/"):
+        raise EntryRefusedError(f"{what} names a folder")

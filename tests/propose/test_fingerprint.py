@@ -18,13 +18,13 @@ def test_the_encoding_is_the_one_stated():
     version = replace(
         VERSION,
         restatement="é\n",
-        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "a/"), (ItemKind.SETTING, "S"))),
+        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "a/b.py"), (ItemKind.SETTING, "S"))),
         breaks_asked_for=(),
         follow_ups=("f",),
     )
     assert version.encoding() == (
         '{"restatement":"é\\n","what_would_change":"a page and a link",'
-        '"may_touch":[["a file path in the member","a/"],["a named setting","S"]],'
+        '"may_touch":[["a file path in the member","a/b.py"],["a named setting","S"]],'
         '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
         '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"]}'
     )
