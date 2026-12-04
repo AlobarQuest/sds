@@ -32,9 +32,9 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
   - `sds.checks.result.combine` ranks the answers. Failed gives `Outcome.FAILED`. Couldn't check
     raises `CouldntCheckError` naming the checks by their `CHECK` names, with no line or
     outcome. Otherwise the outcome is `Outcome.DONE`.
-  - Each line lists each check's `CHECK` name, its answer, and its `examined` text, which is the
-    count and the fixed name of the things counted. A line never holds a reason, a note, a path,
-    an item, or a reply's reason.
+  - Each line lists each check's `CHECK` name, its answer, and its examined count, as
+    "(N examined)": the count `run_check` puts first in `examined`. A line never holds a reason,
+    a note, a check's own words for what it examined, a path, an item, or a reply's text.
 - **`src/sds/modules/github/files_changed_call.py`: the call's contract, in one home.** It holds
   the following:
   - `MODULE = "github"`.
@@ -64,10 +64,10 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
 
 ## Tests and checks run
 
-- New tests: 100 in total.
+- New tests: 101 in total.
   - 45 in `tests/modules/github/test_files_changed_call.py`: the ask round trip and its
     refusals, each reply answer's round trip, and 27 malformed shapes, each couldn't check.
-  - 55 under `tests/orchestrator/verify/`:
+  - 56 under `tests/orchestrator/verify/`:
     - `test_the_stage.py`: the call, each answer, failed outranking couldn't check, every
       couldn't-check path raising with nothing added to the record, no commit, a request,
       purity, and no version.
@@ -91,6 +91,13 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
   4. Any round's reply answers this round (the round dropped from the match): 3 tests failed.
   5. The decode ignores the expected base and commit: 10 tests failed.
   6. The decode lets `NOT_THERE` through: 3 tests failed.
+  7. A result's reason added to the line: 4 rule 23 tests failed.
+  8. The results' reasons put into the couldn't-check error: 2 rule 23 tests failed.
+  9. The whole `examined` text, holding a kind check's own words, put into the line: 9 rule 23
+     tests failed.
+  10. The reply's whole text used as the files read's reason: no test failed. That reason
+      reaches only the `Result`, which no line or error shows, so nothing changes that a test
+      could see. If a later change put reasons into the error, mutation 8 shows a test fails.
 - `code-standards risk --repo .` gave `normal`, so I didn't run `vendor-review`.
 - `/code-review` (high) on the branch found no correctness bugs and seven nits. I fixed three:
   - `allow_nan=False` in the reply's encode.
@@ -108,17 +115,13 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
 
 ## Final check
 
-- Local: on `9281f67`, the commit that added this report, I ran `make check` with
-  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`. It gave `all checks: passed`:
+- Local: on the commit that changes the line to the examined count, I ran `make check` with
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`. Result: FILLED.
+- CI on PR #71: the result for the final head is given in the PR's checks. An earlier run,
+  47435845817 on `9281f67`, gave `success`, with `all checks: passed`,
   `tests: passed (5740 tests collected, 5740 passed)`, `recorded failures: 0 failed`,
-  `areas: passed (415 files of code)`, and `words: passed (423 files)`. The tests are 5,640 at
-  `201ae46` plus the 100 new ones.
-- CI on PR #71: run 47435845817 on `9281f67` gave `success`. Its log has the same lines:
-  `all checks: passed`, `tests: passed (5740 tests collected, 5740 passed)`,
-  `recorded failures: 0 failed`, `areas: passed (415 files of code)`, and
-  `words: passed (423 files)`.
-- `origin/main` was still at `201ae46` when I merged it before pushing, so the merge changed
-  nothing. This commit changes only this report, and CI runs again on it.
+  `areas: passed (415 files of code)`, and `words: passed (423 files)`.
+- `origin/main` is still at `201ae46`, so the merge before pushing changed nothing.
 
 ## Files changed
 
@@ -142,21 +145,25 @@ registration, and there's no recorded failure.
   - The contract file is `files_changed_call.py`.
   - Make's line and `Made` disagreeing raises `MakesLineError`, an error of its own, so it's told
     apart from a couldn't check.
-  - The line prints each result's `examined` text. That text is the count with the check's
-    fixed name for what it counted, and for the kind check, the declared check's own words.
-    Reasons and notes never appear. `test_rule_23` puts a marker in a kind check's problems,
-    unchecked, and notes, and shows it never appears.
-  - The kind check's `examined` comes from a declared check's code. `kind_check.py` already
-    holds declared checks to rule 23.
+  - Choice 10's "examined count": the line prints only the count, read as the leading number of
+    `Result.examined`, which `run_check` writes as the count and then the check's words. A
+    result with no count, which only a couldn't check can be, prints none. `test_rule_23` puts
+    a marker in a kind check's words for what it examined, and in its problems, unchecked
+    items, and notes, and shows the marker never appears.
   - `asked(text)`, the ask's decode, has no caller in `src/` yet. The station that will call it
     is left out, so this sits against build quality 6. It exists so the ask's round trip can be
     tested, and it's the decode the station needs.
 - **Not built, as the handoff says:** the station that calls `files_changed`, Make's join, real
   kinds, a retry, the `names` shape, one shared home for the couldn't-check errors and
   `NoKindCheck` or `NoStatement`, and the 250-commit question.
-- **The test-drive order.** I wrote each test file before the code it guards. I didn't run the
-  contract's tests red before writing the contract, because the import was missing. The
-  mutations show each guard is load-bearing.
+- **The test-drive order.** I wrote the contract's tests, `test_the_stage.py`, and the
+  round-2 and choice-8 tests before the code they guard. I didn't run them red first, because
+  the imports were missing. I wrote `test_rule_6.py`'s and `test_rule_21.py`'s second tests and
+  `test_rule_10.py`, `test_rule_16.py`, `test_rule_23.py`, and `test_rule_25.py` after
+  `stage.py` existed, and never saw them red. To make up for that, mutations 3 and 7 to 9 show
+  the rule 16 and rule 23 tests fail when their guard is removed. No mutation was run for the
+  rule 10 and rule 25 tests: they test the conveyor's handling of the stage's outcome and call,
+  and the stage adds no code of its own for either.
 
 ## Concerns
 
@@ -224,7 +231,7 @@ registration, and there's no recorded failure.
    each check stays in its own module.
 4. **A stated contract, checked:** the call's contract has round-trip and malformed-shape tests,
    and the stage's return passes `contract_problems`.
-5. **Tests prove behavior and run:** 100 new tests, run by `make check`, with mutations shown.
+5. **Tests prove behavior and run:** 101 new tests, run by `make check`, with mutations shown.
 6. **Nothing dead:** `asked` has no caller in `src/` yet (see the self-review). Nothing else is
    unused.
 7. **Documents say what the code does:** both area and module docstrings describe the stage and
