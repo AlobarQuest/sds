@@ -3,7 +3,8 @@ Outcome: done
 # Report: a rotation's temporary secret in the secret store
 
 Worker W-409. Branch `hq/p2-s4-bitwarden-temporary-secret`, PR AlobarQuest/sds#50 (open, not merged). The branch was built from `aed4698`, with
-`origin/main` (`3e6a9b2`, #49) merged in before the final push. Head: `99da4ac`, plus this report.
+`origin/main` (`3e6a9b2`, #49) merged in before the final push; a fetch before that push found no newer commit. Head: `1b148b1`, plus
+this report.
 
 ## What I built
 
@@ -25,7 +26,8 @@ Worker W-409. Branch `hq/p2-s4-bitwarden-temporary-secret`, PR AlobarQuest/sds#5
     SDS's own project.
     - None found: it creates the secret with that key, no note, and the value, in SDS's own project. It checks the reply's shape,
       organization, project, key, note, and value, and that the new ID isn't one of the map's IDs. Then it lists again. Unless the new
-      ID is the only secret holding that key, the answer is couldn't check (see the concerns).
+      ID is the only secret holding that key, the answer is couldn't check. A list that doesn't show the new secret gets its own reason,
+      and a list that shows another one gets "more than one" (see the concerns).
     - One found: it reads that secret by `get`, checks the key and project, and writes the value through the writer's write path.
     - More than one: couldn't check, and nothing is sent.
     - A list that fails or is malformed is couldn't check, never "none found".
@@ -68,11 +70,11 @@ Worker W-409. Branch `hq/p2-s4-bitwarden-temporary-secret`, PR AlobarQuest/sds#5
 
 ## Tests and checks
 
-- **`make check` on `99da4ac`** with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_409`: `all checks: passed`. Lint, format,
-  types, tests, areas, words, secrets, and secret files all passed. `tests: passed (4785 tests collected, 4784 passed)`, and the one
+- **`make check` on `1b148b1`** with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_409`: `all checks: passed`. Lint, format,
+  types, tests, areas, words, secrets, and secret files all passed. `tests: passed (4786 tests collected, 4785 passed)`, and the one
   failure is rule 2's listed recorded failure.
-- **CI on PR #50** (`make check` job, run 47244863575): pass. The log shows `4785 tests collected, 4784 passed` and `all checks: passed`.
-- **Collected tests:** 4,585 at `aed4698`, 4,785 at head. This change adds 187: `test_store_temporary.py` 86, `test_temporary.py` 100,
+- **CI on PR #50:** see "CI on the final head" at the end.
+- **Collected tests:** 4,585 at `aed4698`, 4,786 at head. This change adds 188: `test_store_temporary.py` 86, `test_temporary.py` 101,
   and `test_sdk.py` 1. The other 13 came with the merge of `origin/main`.
 - **SDK stop point cleared:** `test_the_real_sdk_sends_a_create_in_one_project_a_list_and_a_delete_of_one_id` asserts that
   `bitwarden-sdk` 2.1.0 sends a create naming one project, a list naming the organization, and a delete of exactly one ID. The
@@ -99,7 +101,8 @@ The following table lists each mutation, applied alone to the code and run again
 | The adapter's reason holds the error's text | 6 failed, including `test_a_reason_never_holds_the_value_or_the_token` |
 | The list after a create is removed | 3 failed, including `test_two_creates_at_once_never_both_answer_created` |
 
-The first 12 rows ran on `6c639d8`. The last row and a rerun of the first row (20 failed) ran on `b9bceb0`, after the list after a
+The first 12 rows ran on `6c639d8`. Removing the "didn't show the new secret" check on `1b148b1` makes
+`test_a_create_the_list_after_doesnt_show_couldnt_check` fail, since that create then gets the "more than one" reason. The last row and a rerun of the first row (20 failed) ran on `b9bceb0`, after the list after a
 create was added.
 
 ### Reviews
@@ -118,10 +121,12 @@ create was added.
   in the review directory's `repro/`, run inside the repo's test tree and removed after: two secrets were held, and both answered
   created. The fix is `b9bceb0`. A create now lists again after creating and answers couldn't check unless its new ID is the only one
   with the key. Whichever create lands second always sees both, so two creates never both answer created.
-- **`vendor-review`, second run** (on `99da4ac`, new directory): Claude and Codex both ran; agy was off by configuration. Both raised
+- **`vendor-review`, second run** (on `99da4ac`, new directory; `1b148b1` came after it and changes only a reason, a test, and
+  the area statement): Claude and Codex both ran; agy was off by configuration. Both raised
   the same issue, now at the list after the create: duplicates are caught but not prevented. Codex rated it high and recommended
-  durable serialization for each work and name. `test_two_creates_at_once_never_both_answer_created` reproduces the interleaving.
-  Codex's verdict was needs-attention, so the vendor review didn't approve. I'm reporting it as a concern rather than blocking,
+  durable serialization for each work and name. Its `report.md` gives the verdicts: claude approve, codex needs-attention, so the
+  vendor review didn't approve. I labeled the finding `cited`, not `reproduced`: I wrote no failing repro for that run, and
+  `test_two_creates_at_once_never_both_answer_created` shows the interleaving with a passing test. I'm reporting it as a concern rather than blocking,
   because the remedy is in the caller's piece, which the handoff leaves out.
 
 ## Files changed
@@ -154,6 +159,8 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 - No logging. No reason holds a value, a token, an SDK error's text, the work's name, or the ID.
 - Each deliberate catch carries a "Not swallowed" comment that says why.
 - `Elsewhere` changes no by-name behavior: the existing tests pass unchanged.
+- Prose: the "Gives out" text for the temporary secrets' part in `modules/__init__.py` didn't land at first, because my scripted
+  replacement didn't match and failed silently. I found the gap and added the text in `1b148b1`.
 - Prose: both area statements, the Bitwarden module's docstring, and the docstrings of `sdk.py`, `account.py`, `replies.py`, `store.py`,
   `writer.py`, and `temporary.py` say what's created, read, written, and deleted, and in which project. `temporary.py`'s docstring
   says the caller writes the delete's record entry first (rule 25), and keeps the ID in the record, never in settings.
@@ -222,7 +229,7 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 - **Build quality 3 (one part, one job):** Each step has its own part, and `temporary.py` is about 250 lines.
 - **Build quality 4 (a stated contract that something checks):** The `TemporarySecrets` protocol and the four contract functions
   check every reply.
-- **Build quality 5 (tests prove behavior, and they run):** 187 new tests, and the mutation table.
+- **Build quality 5 (tests prove behavior, and they run):** 188 new tests, and the mutation table.
 - **Build quality 6 (nothing dead stays):** No dead code was left.
 - **Build quality 7 (a document says what the code does):** See the self-review.
 - **Build quality 8 (a standard that matters is checked by a machine):** No new standard was introduced.
@@ -244,3 +251,8 @@ Nothing of W-408's is touched, nor any file on the handoff's do-not-touch list.
 - **Security standards:** No secret is printed, logged, committed, or put on a command line.
 - **Roads `linting-formatting`, `ci-gate`, and `testing-strategy`:** `make check` passes locally and in CI, with tests in the area's
   test directories and no skips.
+
+## CI on the final head
+
+The `make check` job on PR #50 for `1b148b1` (run 47248757539) succeeded. Its log shows `tests: passed (4786 tests collected,
+4785 passed` and `all checks: passed`. Earlier runs passed on `99da4ac` (run 47244863575) and on `844b313` (run 47247216189).
