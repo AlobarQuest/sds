@@ -29,7 +29,8 @@ THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
-    """`made` is Make's outcome in this round. `unanswered` is a call with no reply.
+    """`made` is Make's outcome in this round. `unanswered` is a call with no reply, and for a
+    call that asks the client at Decide, with no answer from the client in its round either.
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round.
@@ -173,12 +174,12 @@ def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | 
     for entry in here:
         if not isinstance(entry, Called) or entry.name in answered:
             continue
-        if not (client_answered and _asks_the_client_at_decide(entry)):
+        if not (client_answered and asks_the_client_at_decide(entry)):
             return entry
     return None
 
 
-def _asks_the_client_at_decide(called: Called) -> bool:
+def asks_the_client_at_decide(called: Called) -> bool:
     call = called.call
     return (
         called.stage is Stage.DECIDE

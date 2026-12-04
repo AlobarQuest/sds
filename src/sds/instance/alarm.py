@@ -2,9 +2,10 @@
 
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
 step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
-work came to the Warden. Each condition it finds is sent once, as a firing alert, through the
-caller's `AlertSender`. The key and the severity come from the caller, from the work and the
-condition alone, so a pass run again sends the same alerts, and alert-hub counts each as a repeat.
+work came to the Warden, or that it waits for the client's approval at Decide (rule 2). Each
+condition it finds is sent once, as a firing alert, through the caller's `AlertSender`. The key and
+the severity come from the caller, from the work and the condition alone, so a pass run again sends
+the same alerts, and alert-hub counts each as a repeat.
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
@@ -22,7 +23,7 @@ from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
 from sds.orchestrator.entries import check_time
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.place import asks_the_client_at_decide, where_it_stands
 
 
 class Condition(Enum):
@@ -30,6 +31,7 @@ class Condition(Enum):
     REFUSED = "refused"
     STOPPED = "stopped"
     CAME_TO_THE_WARDEN = "came to the Warden"
+    WAITING_FOR_THE_CLIENT = "waiting for the client's approval"
 
 
 STEP_CONDITIONS: Final = {
@@ -79,7 +81,8 @@ class WorkAnswer:
 
 
 class StepNotInRecordError(Exception):
-    """The caller's step says the work stopped or came to the Warden, and the record doesn't."""
+    """The caller's step says the work stopped, came to the Warden, or waits for the client, and
+    the record doesn't."""
 
 
 class AlertSetup(Protocol):
@@ -157,9 +160,10 @@ class Alarm:
         return tuple(found)
 
     def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
-        """A stop, and work that came to the Warden, are said from the record's entry, which the
-        record screened, and a step the record doesn't hold raises. A refusal isn't in the record,
-        so it's said from the step."""
+        """A stop, work that came to the Warden, and work that waits for the client are said from
+        the record, which the record screened, and a step the record doesn't hold raises. A refusal
+        isn't in the record, so it's said from the step. A wait for the client names the work and
+        the stage only, never the call's ask."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
@@ -178,6 +182,15 @@ class Alarm:
             stage = came.stage.value
             title = f"Work came to the Warden at {stage}: {work}"
             message = f"{work} came to the Warden at {stage}: {came.said}"
+        elif condition is Condition.WAITING_FOR_THE_CLIENT:
+            waits = place.unanswered
+            if waits is None or not asks_the_client_at_decide(waits):
+                raise StepNotInRecordError(
+                    "the step says it waits for the client; the record doesn't"
+                )
+            stage = waits.stage.value
+            title = f"Work waiting for the client's approval at {stage}: {work}"
+            message = f"{work} waits at {stage} for the client's approval."
         else:
             stage = place.stage.value
             title = f"Work refused at {stage}: {work}"
@@ -221,6 +234,8 @@ def condition_of(step: Step) -> Condition | None:
         raise ValueError(f"not a step: {type(step).__name__}")
     if not step.alert:
         return None
+    if step.waits_for_the_client:
+        return Condition.WAITING_FOR_THE_CLIENT
     condition = STEP_CONDITIONS.get(step.kind)
     if condition is None:
         raise ValueError(f"a step that's an alert of a kind the alarm doesn't know: {step.kind}")
