@@ -3,10 +3,11 @@ something other than the stored version, the work never reaches Make."""
 
 import pytest
 
-from sds.decide.stage import NotTheStoredVersionError, RefusalNotSettledError
+from sds.decide.stage import NotTheStoredVersionError
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Answer, StageLine
+from sds.orchestrator.entries import Answer, Outcome, StageLine
+from sds.orchestrator.kind_of_work import APPROVED_BY
 from sds.orchestrator.stages import Stage
 
 
@@ -28,8 +29,12 @@ def test_rule_1_a_refusal_never_reaches_make(flow, deciding):
     deciding.to_decide()
     flow.step()
     deciding.answer(Answer.REFUSE)
-    assert isinstance(deciding.raised(), RefusalNotSettledError)
-    no_line_at_decide_and_no_make(flow)
+    assert flow.run().kind is StepKind.FINISHED
+    decide = [entry for entry in flow.of(StageLine) if entry.stage is Stage.DECIDE]
+    assert [line.outcome for line in decide] == [Outcome.NOTHING_NEEDED]
+    assert [line for line in flow.of(StageLine) if APPROVED_BY.name in dict(line.facts)] == []
+    assert Stage.MAKE not in [stage for stage, _ in flow.visits()]
+    assert flow.stages[Stage.MAKE].given == []
 
 
 @pytest.mark.parametrize("kept_before_the_call", [True, False])
