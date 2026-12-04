@@ -138,3 +138,12 @@ Fixtures changed (fake replies gaining `commits`, and routes gaining the first p
 - **Roads `linting-formatting`, `ci-gate`, `testing-strategy`:** Ruff lint and format pass, types pass, `make check` is the
   gate, and the tests were written first with mutations shown.
 - Infra Brain: no infrastructure touched.
+
+## CI on PR #66
+
+- Run 47378111861 on `42eeb61` (the code, the tests, and this report before this section): `make check` succeeded.
+  `tests: passed (5400 tests collected, 5400 passed)`, `recorded failures: 0 failed`, words and secrets passed, and
+  `all checks: passed`.
+- The tests check took about 6 minutes 23 seconds (from `types: passed` at 16:38:31 UTC to `tests: passed` at 16:44:55 UTC),
+  under the 15-minute revisit line. The whole job took 7 minutes 4 seconds.
+- The commit after `42eeb61` adds only this section.
