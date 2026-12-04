@@ -66,7 +66,12 @@ The tests were written first, and collection failed before the module existed.
   - `areas: passed (418 files of code)`
   - `words: passed (426 files)`
   - `all checks: passed`
-- CI: see the PR. The CI lines are added in the PR comment once the run finishes.
+- CI on PR #72 (run 47445919229, commit before this report update) gave these lines:
+  - `tests: passed (5914 tests collected, 5914 passed)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (418 files of code)`
+  - `words: passed (426 files)`
+  - `all checks: passed`
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium) gave three nits and no bugs. All three are D-122's literal behavior,
   which the handoff says to build as written. They're listed under concerns.
