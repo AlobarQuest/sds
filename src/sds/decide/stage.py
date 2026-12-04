@@ -12,15 +12,17 @@ version's member through its reader, and asks what covers that kind. Covered, it
 that names the version, its fingerprint, and each directive's kind and house rule's number that
 covers; the approval is a house rule's when any house rule covers, since house rule 7 applies
 whether or not the client has a directive, and a directive's otherwise. Not covered, it asks the
-client, as for a request. The client's answer to such work isn't read yet: one in the record is an
-error by name.
+client, as for a request. Once the client has answered after that call, their answer decides, as for
+a request, and what covers isn't read again: a directive that covers by then neither overrides
+their refusal nor stands in for their approval. An answer with no call before it is an error by
+name; the "add an answer" path never adds one.
 
 It reads only the record and, for work that came in because something happened, its reader. The
 client's answer is an `Answered` entry, added by the "add an answer" path, and it's the approval:
 the stage gives a client's done line only from it, and only when its fingerprint is the one computed
 from the stored version. A reply to the stage's call is never an approval. The client's answer ends
-the call (`sds.orchestrator.place`), so the next step runs the stage again; an answer kept before
-the stage first runs means no call is made.
+the call (`sds.orchestrator.place`), so the next step runs the stage again; for a request, an answer
+kept before the stage first runs means no call is made.
 
 For a version its door doesn't allow, a kind SDS's code doesn't declare, and an answer that isn't
 the stored version's, the stage raises an error by name in place of an outcome, and adds no line. So
@@ -31,7 +33,7 @@ line repeats an answer's reason.
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
-from sds.decide.answering import standing_of
+from sds.decide.answering import CantAnswer, standing_of
 from sds.decide.whats_known import NothingStored, ReadsWhatsKnown
 from sds.members_and_directives.coverage import Coverage, Known, Unread, what_covers
 from sds.members_and_directives.directives import Directive, KindOfChange
@@ -77,14 +79,14 @@ class UndeclaredKindError(Exception):
         )
 
 
-class AnsweredAtThisDoorError(Exception):
-    """The record holds the client's answer to work that came in because something happened, and
-    Decide doesn't read one there yet."""
+class AnsweredWithNoCallError(Exception):
+    """The record holds the client's answer to work that came in because something happened, with
+    no call from Decide to the client before it in its round."""
 
     def __init__(self, work: str) -> None:
         super().__init__(
-            f"{work}: Decide doesn't read the client's answer to work that came in because "
-            "something happened"
+            f"{work}: the client's answer to work that came in because something happened has no "
+            "call before it"
         )
 
 
@@ -114,28 +116,14 @@ class DecideStage:
     def run(self, given: Given) -> Returned:
         door = _door(given)
         stored = _stored_version(given, door)
+        answer = _answer_to(given, stored)
+        if answer is not None:
+            return _judged(given, stored, answer)
         if door is Door.SOMETHING_HAPPENED:
             return self._by_what_covers(given, stored)
-        answer = _answer_to(given, stored)
-        if answer is None:
-            return _call_the_client(given, stored)
-        computed = fingerprint(stored.version)
-        if answer.fingerprint != computed:
-            raise NotTheStoredVersionError(given.work, stored.number)
-        if answer.answer is Answer.REFUSE:
-            return Returned(
-                Outcome.NOTHING_NEEDED,
-                f"the client refused proposal version {stored.number} ({computed})",
-            )
-        return Returned(
-            Outcome.DONE,
-            f"the client approved proposal version {stored.number}",
-            facts=(APPROVED_BY.said(Approval.THE_CLIENT),),
-        )
+        return _call_the_client(given, stored)
 
     def _by_what_covers(self, given: Given, stored: Proposed) -> Returned:
-        if any(isinstance(entry, Answered) for entry in given.entries):
-            raise AnsweredAtThisDoorError(given.work)
         kind = next((each for each in self.kinds if each.name == stored.version.kind), None)
         if kind is None:
             raise UndeclaredKindError(given.work, stored)
@@ -196,6 +184,24 @@ def _covered(stored: Proposed, by: tuple[Directive | HouseRule, ...]) -> Returne
     )
 
 
+def _judged(given: Given, stored: Proposed, answer: Answered) -> Returned:
+    """Decide's line from the client's answer, at either door: done, naming the client, on their
+    approval; nothing needed, naming the version and its fingerprint, on their refusal."""
+    computed = fingerprint(stored.version)
+    if answer.fingerprint != computed:
+        raise NotTheStoredVersionError(given.work, stored.number)
+    if answer.answer is Answer.REFUSE:
+        return Returned(
+            Outcome.NOTHING_NEEDED,
+            f"the client refused proposal version {stored.number} ({computed})",
+        )
+    return Returned(
+        Outcome.DONE,
+        f"the client approved proposal version {stored.number}",
+        facts=(APPROVED_BY.said(Approval.THE_CLIENT),),
+    )
+
+
 def _answer_to(given: Given, stored: Proposed) -> Answered | None:
     """The client's answer kept for the stored version, judged by the entries before it. None: no
     answer is in the record for this round."""
@@ -210,6 +216,8 @@ def _answer_to(given: Given, stored: Proposed) -> Answered | None:
     if kept is None:
         raise CouldntCheckError(given.work, "the answer in the record is to no stored version")
     standing = standing_of(given.entries, kept)
+    if standing is CantAnswer.NOT_ASKED:
+        raise AnsweredWithNoCallError(given.work)
     if not isinstance(standing, Answered):
         why = "it can't be read" if standing is None else standing.value
         raise CouldntCheckError(given.work, f"the answer in the record has no effect: {why}")

@@ -24,8 +24,9 @@ from sds.members_and_directives.people import Client, Member
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import StageRaisedError
-from sds.orchestrator.entries import Answer, Answered, Outcome, Proposed
+from sds.orchestrator.entries import Answer, Answered, Called, Outcome, Proposed
 from sds.orchestrator.kind_of_work import DOOR, Door
+from sds.orchestrator.place import asks_the_client_at_decide
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import ProposalVersion, fingerprint
@@ -149,12 +150,18 @@ class FailsIfRead:
         pytest.fail("Decide read what's known for work the client asked for")
 
 
+class FailsIfReadAfterTheAnswer:
+    def read(self, client, member):
+        pytest.fail("Decide read what's known after the client's answer")
+
+
 class Happening:
     """Work that came in because something happened: a scripted Intake says the door, a scripted
     Propose is done, and the module's proposal version is added at Propose by hand."""
 
     def __init__(self, flow):
         self.flow = flow
+        self.client = Deciding(flow)
 
     def version(self, by=None, kind=KIND.name):
         """The module's proposal version, or one by `by`, which holds `kind`."""
@@ -187,6 +194,18 @@ class Happening:
         flow.record.add(proposed or self.version())
         flow.run_to(Stage.DECIDE)
         return flow
+
+    def to_the_call(self, reads=None):
+        """Step until Decide has called the client, with `reads` or one that covers nothing."""
+        flow = self.to_decide(reads or Reads((THE_MEMBER, known([directive(OTHER_KIND)]))))
+        flow.step()
+        [called] = [entry for entry in flow.of(Called) if entry.stage is Stage.DECIDE]
+        assert asks_the_client_at_decide(called)
+        return flow
+
+    def answer(self, answer=Answer.APPROVE):
+        """Send the client's answer to the stored version through the path."""
+        return self.client.answer(answer)
 
     def stored(self):
         [proposed] = self.flow.of(Proposed)
