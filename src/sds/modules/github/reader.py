@@ -46,6 +46,10 @@ FILE_STATUSES: Final = frozenset(
 )
 # GitHub's REST reference: a comparison lists at most 300 files, and gives no count of the rest.
 FILE_LIMIT: Final = 300
+# GitHub's REST reference (https://docs.github.com/en/rest/commits/commits#compare-two-commits):
+# "the list of changed files is only shown on the first page of results". So the files read asks
+# for that page, with one commit on it, since the commits listed are never used.
+FIRST_PAGE: Final = (("page", "1"), ("per_page", "1"))
 
 
 @dataclass(frozen=True)
@@ -135,9 +139,10 @@ class GitHubReader:
     def files_changed(self, base: str, candidate: str) -> GitHubAnswer[frozenset[str]]:
         """Every path `candidate` adds, changes, or deletes from `base`. Never not there.
 
-        A rename gives its old and new path. `base` has to be an ancestor of `candidate`, or is
-        it, so that the comparison's files are what `candidate` changed; anything else, and a
-        list as long as GitHub's limit, is couldn't check.
+        A rename gives its old and new path. `base` has to be `candidate` or an ancestor of it,
+        so that the comparison's files are what `candidate` changed; anything else, and a list as
+        long as GitHub's limit, is couldn't check. The read asks for the comparison's first page,
+        the only page GitHub documents as listing the whole comparison's files.
         """
         a_commit(base)
         a_commit(candidate)
@@ -145,9 +150,11 @@ class GitHubReader:
         asked = f"the files {candidate} changed from {base}"
 
         def read() -> GitHubAnswer[frozenset[str]]:
-            body = self._get(f"compare/{base}...{candidate}", ())
+            body = self._get(f"compare/{base}...{candidate}", FIRST_PAGE)
             if not _ancestry(body, base, candidate):
                 raise CouldntCheck("the candidate isn't built on its base")
+            if len(replies.items(body, "commits")) > 1:
+                raise CouldntCheck("GitHub's comparison didn't come back as its first page")
             files = replies.items(body, "files")
             if len(files) >= FILE_LIMIT:
                 raise CouldntCheck(
