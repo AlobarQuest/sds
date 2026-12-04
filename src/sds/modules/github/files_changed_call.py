@@ -135,4 +135,4 @@ def _once_each(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def _text(body: Mapping[str, object]) -> str:
-    return json.dumps(body, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(body, separators=(",", ":"), ensure_ascii=False, allow_nan=False)

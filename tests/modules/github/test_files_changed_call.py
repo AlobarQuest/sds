@@ -6,7 +6,14 @@ import secrets
 import pytest
 
 from sds.modules.github.answers import GitHubAnswer, Read
-from sds.modules.github.files_changed_call import ASKED, ask, asked, read_reply, reply
+from sds.modules.github.files_changed_call import (
+    ASKED,
+    COULDNT_READ,
+    ask,
+    asked,
+    read_reply,
+    reply,
+)
 
 BASE = "a" * 40
 COMMIT = "b" * 40
@@ -75,6 +82,7 @@ def test_couldnt_check_comes_back_as_couldnt_check_with_no_paths():
     read = read_reply(text, BASE, COMMIT)
     assert read.answer is Read.COULDNT_CHECK
     assert read.value is None
+    assert read.reason == COULDNT_READ
 
 
 def test_the_same_read_gives_the_same_text():
@@ -138,9 +146,25 @@ def test_a_reply_that_compares_the_commits_the_other_way_is_couldnt_check():
     assert read_reply(swapped, BASE, COMMIT).answer is Read.COULDNT_CHECK
 
 
-def test_each_refusal_says_why_in_its_own_words():
-    reasons = {read_reply(text, BASE, COMMIT).reason for text in MALFORMED.values()}
-    assert len(reasons) > 5
+def test_each_kind_of_refusal_says_why_in_its_own_words():
+    def reason(name):
+        return read_reply(MALFORMED[name], BASE, COMMIT).reason
+
+    kinds = [
+        "not JSON",
+        "a list",
+        "an unknown key",
+        "an unknown answer",
+        "a duplicate path",
+        "an empty path",
+        "paths that aren't a list",
+        "a commit that isn't a commit",
+        "not there",
+        "another commit",
+    ]
+    assert len({reason(name) for name in kinds}) == len(kinds)
+    assert reason("another base") == reason("another commit")
+    assert COULDNT_READ not in {reason(name) for name in kinds}
 
 
 def test_no_reason_repeats_the_reply():

@@ -1,9 +1,9 @@
 """Verify.
 
-Takes in: Verify's stage takes what the record holds for the work: the approved proposal version,
-which is Propose's in round 1; Make's line and its candidate in this round; and the GitHub module's
-reply to the files read of the candidate's commit. It's joined with the declared kinds of change
-and the check declared for each. Its checks each take their part. The check that the candidate
+Takes in: For the stage, what the record holds for the work: the approved proposal version, which
+is Propose's in round 1; Make's line and its candidate in this round; and the GitHub module's reply
+to the files read of the candidate's commit. The stage is joined with the declared kinds of change
+and the check declared for each. The check that the candidate
 touches only the files it may touch takes the approved version's list of what it may touch and the
 paths of the files the candidate touches. The check that the candidate is of its kind of change
 takes the proposal version, the candidate, and the declared kinds of change with their checks. The
