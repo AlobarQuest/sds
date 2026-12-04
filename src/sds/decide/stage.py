@@ -31,7 +31,7 @@ line repeats an answer's reason.
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
-from sds.decide.answering import door_refusal, standing_of
+from sds.decide.answering import standing_of
 from sds.decide.whats_known import NothingStored, ReadsWhatsKnown
 from sds.members_and_directives.coverage import Coverage, Known, Unread, what_covers
 from sds.members_and_directives.directives import Directive, KindOfChange
@@ -39,9 +39,8 @@ from sds.members_and_directives.house_rules import HouseRule
 from sds.members_and_directives.people import Member
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall
-from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Answer, Answered, Outcome, Proposed
-from sds.orchestrator.kind_of_work import APPROVED_BY, Approval, Door
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import proposed_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
@@ -134,7 +133,6 @@ class DecideStage:
             facts=(APPROVED_BY.said(Approval.THE_CLIENT),),
         )
 
-
     def _by_what_covers(self, given: Given, stored: Proposed) -> Returned:
         if any(isinstance(entry, Answered) for entry in given.entries):
             raise AnsweredAtThisDoorError(given.work)
@@ -151,28 +149,25 @@ class DecideStage:
 
     def _whats_known(self, given: Given, stored: Proposed) -> tuple[Member, Known]:
         """What the reader gives back for the version's member, checked before it's used."""
-        version = stored.version
-        read = self.reads.read(version.client, version.member)
-        if isinstance(read, Unread):
-            raise CouldntCheckError(given.work, f"what's known of the member: {read.reason}")
-        match read:
+        names = (stored.version.client, stored.version.member)
+        match self.reads.read(*names):
+            case Unread(reason=reason):
+                raise CouldntCheckError(given.work, f"what's known of the member: {reason}")
             case (Member() as member, Known() as known):
-                pass
+                if (member.client.name, member.name) != names:
+                    raise CouldntCheckError(given.work, "what's known is of another member")
+                return member, known
             case _:
                 raise CouldntCheckError(given.work, "what's known isn't a member and its parts")
-        if (member.client.name, member.name) != (version.client, version.member):
-            raise CouldntCheckError(given.work, "what's known is of another member")
-        return member, known
 
 
 def _door(given: Given) -> Door:
     place = where_it_stands(given.work, given.entries)
     if place is None:
         raise CouldntCheckError(given.work, "where the work stands couldn't be read")
-    refused = door_refusal(place)
-    if isinstance(refused, CouldntRead):
-        raise CouldntCheckError(given.work, refused.reason)
-    return Door.SOMEONE_ASKED if refused is None else Door.SOMETHING_HAPPENED
+    if place.door is None:
+        raise CouldntCheckError(given.work, f"Intake's {DOOR.name} couldn't be read")
+    return place.door
 
 
 def _stored_version(given: Given, door: Door) -> Proposed:
