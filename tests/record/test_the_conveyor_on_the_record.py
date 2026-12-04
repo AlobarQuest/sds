@@ -77,6 +77,7 @@ def orchestrator(record, fails=()):
         stop=Clear(),
         budget=Budget(attempts=10, cost=100),
         limits=TimeLimits({stage: timedelta(hours=1) for stage in Stage}),
+        size_limit=3,
     )
 
 

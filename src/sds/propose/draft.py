@@ -87,14 +87,15 @@ def read_draft(reply: object, *, client: str, member: str, size_limit: int) -> D
     and a value of theirs that can't be used is raised as the caller's mistake."""
     check_text(client, "the client")
     check_text(member, "the member")
-    _check_limit(size_limit)
+    check_size_limit(size_limit)
     try:
         return _answer(_object_of(reply), client, member, size_limit)
     except _RefusedError as refused:
         return Refused(refused.reason)
 
 
-def _check_limit(size_limit: object) -> None:
+def check_size_limit(size_limit: object) -> None:
+    """Raise, naming the setting, for a size limit the setting doesn't allow."""
     try:
         allowed = SIZE_LIMIT.allows(SIZE_LIMIT.typed(size_limit))
     except WrongTypeError:

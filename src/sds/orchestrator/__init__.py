@@ -2,7 +2,8 @@
 
 Takes in:
 One piece of work's identity, what the record holds about it, and the time. From each stage it takes
-one outcome and what that stage adds to the record. From each station it takes a reply. On the
+one outcome and what that stage adds to the record. From each station it takes a reply. It takes
+the value of Propose's size limit, checked when it's built. On the
 "cancel my work" path, it takes a person at the client's cancel: the work's name, their login token,
 checked by the login token checker it's given, and when it arrived.
 
@@ -14,6 +15,11 @@ Release, whatever approved it. Work something happened to start is accepted by S
 Verify, whatever approved it, and the record names that acceptance as a machine's. When the work
 can't go on, it gives out the reason and whether that's an alert. Sending the alert is another
 part's job.
+
+At Propose, it reads the model's draft from the stored reply, with Propose's draft reader and the
+size limit's value its caller gives, and adds one entry: proposal version 1, by the model; or the
+request's coming to the Warden, called by the model or by the size check. A refused draft stops the
+work, for a reason in fixed words, and the reply stays in the record.
 
 A request that's too big, too vague, or not offered comes to the Warden at Propose. Its entry names
 the case, and names a model or a module as who called it. Such work gets no line at Propose and

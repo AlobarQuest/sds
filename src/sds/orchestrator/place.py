@@ -13,6 +13,7 @@ from sds.orchestrator.entries import (
     Entry,
     Moved,
     Outcome,
+    Proposed,
     Replied,
     StageLine,
     Stopped,
@@ -36,8 +37,8 @@ class Place:
     named an approval that isn't the client's or can't be read. A cancel added after any of them
     lost the race to it, and has no effect.
 
-    `came_to_the_warden` is the entry that says the request came to the Warden, when it's where the
-    work stands: at Propose, in this round.
+    `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
+    the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
@@ -49,6 +50,7 @@ class Place:
     line: StageLine | None = None
     unanswered: Called | None = None
     came_to_the_warden: CameToTheWarden | None = None
+    proposed: Proposed | None = None
     stopped: Stopped | None = None
     cancelled: Cancelled | None = None
     release_started: bool = False
@@ -83,7 +85,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         arrived_at=arrival.at,
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
-        came_to_the_warden=_came_to_the_warden(entries, stage, round),
+        came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
+        proposed=proposed_here(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
         cancelled=_cancelled(entries),
         release_started=any(_starts_release(entry) for entry in entries),
@@ -128,11 +131,14 @@ def _line(entries: Sequence[Entry], stage: Stage, round: int) -> StageLine | Non
     return None
 
 
-def _came_to_the_warden(
-    entries: Sequence[Entry], stage: Stage, round: int
-) -> CameToTheWarden | None:
+def proposed_here(entries: Sequence[Entry], stage: Stage, round: int) -> Proposed | None:
+    """The proposal version at this stage and round. Only Propose holds one."""
+    return _here(entries, Proposed, stage, round)
+
+
+def _here[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round: int) -> E | None:
     for entry in entries:
-        if isinstance(entry, CameToTheWarden) and (entry.stage, entry.round) == (stage, round):
+        if isinstance(entry, kind) and (entry.stage, entry.round) == (stage, round):
             return entry
     return None
 

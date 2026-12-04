@@ -6,6 +6,10 @@ cancelled, stopped work, and finished work are answered without an act. So is wo
 Warden at Propose, once the Warden's stop is clear: it stays at Propose, with no line, until the
 Warden acts.
 
+At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
+proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
+step reads a model's reply; a stage never does (rule 22).
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -24,9 +28,11 @@ from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
 from sds.orchestrator.entries import (
     AcceptedByCheck,
     Called,
+    CameToTheWarden,
     Entry,
     Moved,
     Outcome,
+    Proposed,
     Replied,
     StageLine,
     Stopped,
@@ -45,6 +51,8 @@ from sds.orchestrator.stage_contract import (
 from sds.orchestrator.stages import FIRST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
+from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.record.errors import SecretInEntryError
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -83,6 +91,8 @@ class StationRaisedError(Exception):
 
 @dataclass(frozen=True, kw_only=True)
 class Orchestrator:
+    """`size_limit` is the value of Propose's size limit, the caller's to read."""
+
     instance: Actor
     record: Record
     stages: Mapping[Stage, StageContract]
@@ -90,6 +100,7 @@ class Orchestrator:
     stop: WardensStop
     budget: Budget
     limits: TimeLimits
+    size_limit: int
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -100,6 +111,7 @@ class Orchestrator:
             raise ValueError("the orchestrator needs a budget")
         if not isinstance(self.limits, TimeLimits):
             raise ValueError("the orchestrator needs its limits")
+        check_size_limit(self.size_limit)
         for name, stage in self.stages.items():
             if stage.stage is not name:
                 raise ValueError(f"the stage joined as {name.value} says it's another")
@@ -132,6 +144,9 @@ class Orchestrator:
             return self._go_on(place, place.line, now)
         if place.unanswered is not None:
             return self._ask(place, place.unanswered, entries, now)
+        draft = _draft_to_read(place, entries)
+        if draft is not None:
+            return self._read_draft(place, draft, entries, now)
         return self._run(place, entries, now)
 
     def _move(self, work: str, stage: Stage, round: int, now: datetime) -> Step:
@@ -295,6 +310,43 @@ class Orchestrator:
         stops = self._keep(place, replied, f"the reply to {call.name}", now)
         return stops or Step(StepKind.REPLIED)
 
+    def _read_draft(
+        self, place: Place, draft: Replied, entries: Sequence[Entry], now: datetime
+    ) -> Step:
+        """Read the model's draft and add one entry: a proposal version by the model, or the
+        request's coming to the Warden, called by the model or by the size check.
+
+        A refused draft stops the work, for a reason in fixed words that holds nothing from the
+        reply. Its `Replied` stays in the record. That differs from a reply `_ask` refuses, which
+        stops the work before any `Replied` is kept.
+        """
+        request = request_of(place.work, entries)
+        answer = read_draft(
+            draft.reply.data,
+            client=request.client,
+            member=request.member,
+            size_limit=self.size_limit,
+        )
+        if isinstance(answer, Refused):
+            return self._stop(place, f"the draft is refused: {answer.reason.value}", now)
+        work, stage, round = place.work, place.stage, place.round
+        if isinstance(answer, Drafted):
+            proposed = Proposed(
+                work=work,
+                stage=stage,
+                round=round,
+                by=draft.by,
+                at=now,
+                number=1,
+                version=answer.version,
+            )
+            stops = self._keep(place, proposed, "the proposal version", now)
+            return stops or Step(StepKind.RAN)
+        by = draft.by if answer.by is ActorKind.MODEL else SIZE_CHECK
+        came = CameToTheWarden(work=work, stage=stage, round=round, by=by, at=now, case=answer.case)
+        stops = self._keep(place, came, "the request's coming to the Warden", now)
+        return stops or Step(StepKind.CAME_TO_THE_WARDEN, came.said)
+
     def _what_is_asked(self, place: Place, called: Called, entries: Sequence[Entry]) -> Asked:
         call = called.call
         said = {entry.key: entry.reply.data for entry in entries if isinstance(entry, Replied)}
@@ -308,6 +360,24 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _draft_to_read(place: Place, entries: Sequence[Entry]) -> Replied | None:
+    """The model's reply to Propose's draft call in this round, while nothing has been read from it.
+
+    A request that came to the Warden is answered before this is asked.
+    """
+    if place.stage is not Stage.PROPOSE or place.proposed is not None:
+        return None
+    here = (Stage.PROPOSE, place.round, DRAFT_CALL)
+    return next(
+        (
+            entry
+            for entry in entries
+            if isinstance(entry, Replied) and (entry.stage, entry.round, entry.name) == here
+        ),
+        None,
+    )
 
 
 def kinds_named(refused: SecretInEntryError) -> str:
