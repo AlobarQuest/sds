@@ -109,12 +109,19 @@ The commit that adds this report runs CI again; it changes only this file.
 - Where the new tests live: the conveyor proofs that are rule proofs are in `test_rule_6.py`,
   `test_rule_21.py`, and a new `test_rule_23.py`, as rule tests named `test_rule_<n>_...`. The stations and
   acceptance proof is in a new `test_a_refusal.py`, because it proves D-119's outcome rather than one rule.
-  Adding a test function to `test_rule_6.py` and `test_rule_21.py` is a new test under
-  `tests/orchestrator/decide/`; no existing assertion in them changed.
+  See the first concern for the files this touches beyond those the handoff names.
 - `conftest.py` is unchanged; each new test uses the existing `flow` and `deciding` fixtures.
 
 ## Concerns
 
+- **Files touched beyond the handoff's list.** The handoff names the refusal assertions in
+  `test_the_stage.py` and `test_rule_1.py`, and new tests under `tests/orchestrator/decide/`. Beyond those:
+  - `test_rule_6.py` and `test_rule_21.py` each gained one test function, its imports, and a longer module
+    docstring. The repository names a rule test `test_rule_<n>.py::test_rule_<n>_...`, so a rule 6 or rule
+    21 proof in this directory has to go in those existing files. No existing assertion in them changed.
+  - In `test_the_stage.py` the refusal test is renamed (it no longer raises), and the module docstring
+    now names the refusal line. Both go past "these assertions only".
+  If HQ wants these elsewhere, the tests move without any change to the stage.
 - **Who refused isn't on Decide's line.** The record shows it through the `Answered` entry, which names the
   person, so no new fact was needed and I didn't stop. If a reader later needs it on the line or as a fact,
   that's a new fact kind (choice 3's stop point).
