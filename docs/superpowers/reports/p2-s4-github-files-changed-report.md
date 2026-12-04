@@ -27,7 +27,8 @@ Worker W-418. Branch `hq/p2-s4-github-files-changed`, PR #57 (open, not merged).
 
 Each reason comes from `replies` or the read itself, and names only commits, counts, and field
 names, never a path. `_answer` passes it through `scrub` (choice 6). The Modules area's statement in
-`src/sds/modules/__init__.py` names the new read in one sentence.
+`src/sds/modules/__init__.py` names the new read in one sentence. It says "GitHub's limit of files"
+without the number, so 300 has one home, `FILE_LIMIT`.
 
 ## Scope amendment from HQ
 
@@ -71,7 +72,8 @@ files, and `Made.file` builds one listed file. Existing callers get the same bod
     (`test_a_list_at_githubs_limit_may_leave_files_out_so_is_couldnt_check[0]`).
   - Drop `previous_filename` (a rename returns `(path,)`): 4 failed (the rename test, the
     every-file test, and the two rename-shape cases).
-- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_418 make check` on the final code: `all
+- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_418 make check` on the final tree, with
+  this report: `all
   checks: passed`. It also reported `recorded failures: 0 failed`, `words: passed`, `secrets:
   passed`, and `tests: passed (5117 tests collected, 5117 passed)`.
 - Collected tests: 5083 before, from `35a2668` (5117 less the 34 new; matches #56's report). 5117
@@ -80,7 +82,7 @@ files, and `Made.file` builds one listed file. Existing callers get the same bod
   checks: passed`, `recorded failures: 0 failed`, `words: passed`, `secrets: passed`, and `tests:
   passed (5117 tests collected, 5117 passed)`. The tests check took about 13 minutes 59 seconds,
   from `types: passed` at 09:35:12 to `tests: passed` at 09:49:11 UTC. The whole `make check` step
-  took 14 minutes 17 seconds. The report commit that follows reruns CI on the same code.
+  took 14 minutes 17 seconds. The PR's final head reruns CI: FINAL_CI
 - `code-standards risk --repo .`: `normal`, so no vendor review.
 - `/code-review` (medium) on `origin/main...HEAD` found four nits:
   - I folded two overlapping tests into others. The behind and diverged reason test became rows
