@@ -248,7 +248,7 @@ the merge added nothing.
 ## Standards followed
 
 - **Code Brain 4 (BLOCK, never silently swallow an exception):** every `except` in the new code gives a
-  named refusal or couldn't check, or re-raises as `CantTellError`. Each carries an inline "Not
+  named refusal or couldn't check, or re-raises as `CantTellError`. Each has an inline "Not
   swallowed" reason, as the door's existing comments do. Nothing is logged, so there's no log line to add.
 - **Code Brain 5 (BLOCK, never log secrets or full bodies):** no logging is added, and no answer repeats a
   fact's values, what happened, or a rule's error text. Tests check this for secret samples and for
