@@ -61,10 +61,10 @@ and "-ing" forms, aren't examined.
   - An `[[exception]]` has a `file`, the exact `phrase`, and the `reason` a tool requires it. It
     excuses the phrase in that one file. Use it for a word that one file needs.
   - An `[[assigned_name]]` has a `folder`, a `name` that's a Python identifier, and the `reason`.
-    It excuses the name where a line starts by assigning it (`name = ...`), in each file directly
-    in that folder, and nowhere else. Use it for a variable that a tool reads from every file in a
-    folder, such as the two that Alembic requires in each migration. A new file there then needs
-    no entry.
+    It excuses the name where a line starts by assigning it with no annotation (`name = ...`), in
+    each file directly in that folder, and nowhere else. Use it for a variable that a tool reads
+    from every file in a folder, such as the two that Alembic requires in each migration. A new
+    file there then needs no entry.
 - `src/sds/checks/words_check.py` says what is left out, and why.
 
 The secrets check fails on the shape of a secret, such as a private key or an access token, in
