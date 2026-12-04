@@ -14,6 +14,9 @@ those tests show.
 A proof reads the answers of its own tests and of the files in `KEPT`, never those of the other
 tests in `tests/checks/`, so a cut-down copy doesn't run them: the clean tree's proof does. A proof
 that comes to rely on another test file adds it to `KEPT`.
+
+A proof whose `types` answer doesn't depend on real pyright may take `stand_in_copy`
+instead of `copy`. Real pyright is the default.
 """
 
 import os
@@ -178,6 +181,36 @@ def copy(cut_archive, tmp_path):
     yield from copy_of(cut_archive, tmp_path)
 
 
+# Pyright's passing report. The count is the types check's own count of the files on disk, so the
+# report never falls short of it.
+STAND_IN = """#!{python} -I
+import json
+from pathlib import Path
+
+from sds.checks.static_checks import _python_files
+
+count = len(_python_files(Path.cwd()))
+print(json.dumps({{"summary": {{"filesAnalyzed": count}}, "generalDiagnostics": []}}))
+"""
+
+
+@pytest.fixture
+def stand_in_copy(copy):
+    """A cut-down copy whose `.venv/bin/pyright` is a stand-in that passes every file.
+
+    Pyright takes most of a proof's time, and a proof that takes this fixture asserts on another
+    check, with a change that real pyright passes. `make check` still runs whole: only the tool at
+    the path the types check runs is different. A proof whose `types` answer matters must take
+    `copy`, which keeps real pyright, and so does a proof that's unsure: that only costs time.
+    """
+    tool = copy / ".venv" / "bin" / "pyright"
+    # uv can hard-link a tool to its cache, so writing into the file would break every .venv.
+    tool.unlink()
+    tool.write_text(STAND_IN.format(python=copy / ".venv" / "bin" / "python"))
+    tool.chmod(0o755)
+    return copy
+
+
 class Checked:
     def __init__(self, root, **environment):
         done = run("make", "check", cwd=root, **environment)
@@ -224,16 +257,16 @@ def test_the_clean_tree_is_passed(whole_copy):
     assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
 
 
-def test_lint_is_failed(copy):
-    (copy / "src/sds/verify/part.py").write_text("import os\n")
-    checked = Checked(copy)
+def test_lint_is_failed(stand_in_copy):
+    (stand_in_copy / "src/sds/verify/part.py").write_text("import os\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", lint="failed")
     assert "F401" in checked.line("lint")
 
 
-def test_format_is_failed(copy):
-    (copy / "src/sds/verify/part.py").write_text("x = [1,2]\n")
-    Checked(copy).assert_answers(1, "failed", format="failed")
+def test_format_is_failed(stand_in_copy):
+    (stand_in_copy / "src/sds/verify/part.py").write_text("x = [1,2]\n")
+    Checked(stand_in_copy).assert_answers(1, "failed", format="failed")
 
 
 def test_types_is_failed(copy):
@@ -247,32 +280,32 @@ def write_test(copy, text):
     path.write_text(text)
 
 
-def test_a_failing_test_is_failed(copy):
-    write_test(copy, "def test_bad():\n    assert 1 == 2\n")
-    checked = Checked(copy)
+def test_a_failing_test_is_failed(stand_in_copy):
+    write_test(stand_in_copy, "def test_bad():\n    assert 1 == 2\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert "test_bad" in checked.line("tests")
 
 
-def test_a_file_outside_the_areas_is_failed(copy):
-    (copy / "scripts").mkdir()
-    (copy / "scripts" / "part.py").write_text("x = 1\n")
-    checked = Checked(copy)
+def test_a_file_outside_the_areas_is_failed(stand_in_copy):
+    (stand_in_copy / "scripts").mkdir()
+    (stand_in_copy / "scripts" / "part.py").write_text("x = 1\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", areas="failed")
     assert "scripts/part.py" in checked.line("areas")
 
 
-def test_an_expected_failure_is_failed_and_named(copy):
+def test_an_expected_failure_is_failed_and_named(stand_in_copy):
     mark = "import pytest\n\n\n@pytest.mark.xfail\n"
-    write_test(copy, mark + "def test_bad():\n    assert 1 == 2\n")
-    checked = Checked(copy)
+    write_test(stand_in_copy, mark + "def test_bad():\n    assert 1 == 2\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert "test_bad" in checked.line("tests")
 
 
-def test_a_skipped_test_is_couldnt_check_and_named(copy):
-    write_test(copy, "import pytest\n\n\n@pytest.mark.skip\ndef test_bad():\n    pass\n")
-    checked = Checked(copy)
+def test_a_skipped_test_is_couldnt_check_and_named(stand_in_copy):
+    write_test(stand_in_copy, "import pytest\n\n\n@pytest.mark.skip\ndef test_bad():\n    pass\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert "test_bad" in checked.line("tests")
 
@@ -318,20 +351,20 @@ def test_a_file_that_pyright_passes_over_is_couldnt_check(copy):
 
 
 @pytest.mark.parametrize("force", ["", "force-exclude = true\n"])
-def test_a_setting_cannot_leave_a_file_out_of_lint_or_format(copy, force):
-    settings = copy / "pyproject.toml"
+def test_a_setting_cannot_leave_a_file_out_of_lint_or_format(stand_in_copy, force):
+    settings = stand_in_copy / "pyproject.toml"
     excluded = '\nexclude = ["part.py"]\n'
     text = settings.read_text().replace("[tool.ruff]\n", f"[tool.ruff]\n{force}")
     text = text.replace("[tool.ruff.lint]\n", f"[tool.ruff.lint]{excluded}")
     settings.write_text(text + f"\n[tool.ruff.format]{excluded}")
-    (copy / "src/sds/verify/part.py").write_text("import os\nx = [1,2]\n")
-    Checked(copy).assert_answers(1, "failed", lint="failed", format="failed")
+    (stand_in_copy / "src/sds/verify/part.py").write_text("import os\nx = [1,2]\n")
+    Checked(stand_in_copy).assert_answers(1, "failed", lint="failed", format="failed")
 
 
-def test_zero_tests_collected_is_couldnt_check(copy):
-    shutil.rmtree(copy / "tests")
-    (copy / "tests").mkdir()
-    checked = Checked(copy)
+def test_zero_tests_collected_is_couldnt_check(stand_in_copy):
+    shutil.rmtree(stand_in_copy / "tests")
+    (stand_in_copy / "tests").mkdir()
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert "0 tests collected" in checked.line("tests")
 
@@ -374,93 +407,93 @@ PART = "src/sds/verify/part.py"
     ],
     ids=["identifier", "comment", "docstring", "string", "file", "directory", "document", "other"],
 )
-def test_a_listed_word_is_failed_and_named(copy, path, text, place):
-    (copy / path).parent.mkdir(parents=True, exist_ok=True)
-    (copy / path).write_text(text)
-    checked = Checked(copy)
+def test_a_listed_word_is_failed_and_named(stand_in_copy, path, text, place):
+    (stand_in_copy / path).parent.mkdir(parents=True, exist_ok=True)
+    (stand_in_copy / path).write_text(text)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", words="failed")
     assert f'{place} says "{LISTED}"; use: launch' in checked.line("words")
 
 
-def test_a_word_that_only_holds_a_listed_one_is_passed(copy):
+def test_a_word_that_only_holds_a_listed_one_is_passed(stand_in_copy):
     assert "release".endswith(listed_word("claim (its expiry)"))
-    (copy / "docs" / "notes.md").write_text("Release and releases\n")
-    Checked(copy).assert_answers(0, "passed")
+    (stand_in_copy / "docs" / "notes.md").write_text("Release and releases\n")
+    Checked(stand_in_copy).assert_answers(0, "passed")
 
 
-def write_exception(copy, file, phrase):
+def write_exception(stand_in_copy, file, phrase):
     entry = f'\n[[exception]]\nfile = "{file}"\nphrase = "{phrase}"\nreason = "a proof"\n'
-    with (copy / EXCEPTIONS).open("a") as exceptions:
+    with (stand_in_copy / EXCEPTIONS).open("a") as exceptions:
         exceptions.write(entry)
 
 
-def test_an_exception_excuses_its_phrase(copy):
-    (copy / "docs" / "notes.md").write_text(f"Set `{LISTED} = 1`.\n")
-    write_exception(copy, "docs/notes.md", f"{LISTED} = 1")
-    Checked(copy).assert_answers(0, "passed")
+def test_an_exception_excuses_its_phrase(stand_in_copy):
+    (stand_in_copy / "docs" / "notes.md").write_text(f"Set `{LISTED} = 1`.\n")
+    write_exception(stand_in_copy, "docs/notes.md", f"{LISTED} = 1")
+    Checked(stand_in_copy).assert_answers(0, "passed")
 
 
-def test_a_dead_exception_is_failed(copy):
-    write_exception(copy, "docs/notes.md", f"{LISTED} = 1")
-    checked = Checked(copy)
+def test_a_dead_exception_is_failed(stand_in_copy):
+    write_exception(stand_in_copy, "docs/notes.md", f"{LISTED} = 1")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", words="failed")
     assert "the exception for docs/notes.md excuses nothing" in checked.line("words")
 
 
 @pytest.mark.parametrize("text", [None, "", '{"words": []}\n'])
-def test_a_missing_or_empty_list_of_words_is_couldnt_check(copy, text):
-    (copy / LIST).unlink()
+def test_a_missing_or_empty_list_of_words_is_couldnt_check(stand_in_copy, text):
+    (stand_in_copy / LIST).unlink()
     if text is not None:
-        (copy / LIST).write_text(text)
-    checked = Checked(copy)
+        (stand_in_copy / LIST).write_text(text)
+    checked = Checked(stand_in_copy)
     # The tests fail too, because one of them reads the list.
     checked.assert_answers(1, "failed", words=COULDNT, tests="failed")
     assert LIST.name in checked.line("words")
 
 
-def test_a_file_that_cant_be_opened_is_couldnt_check(copy):
-    path = copy / "docs" / "notes.md"
+def test_a_file_that_cant_be_opened_is_couldnt_check(stand_in_copy):
+    path = stand_in_copy / "docs" / "notes.md"
     path.write_text("a\n")
     path.chmod(0)
-    checked = Checked(copy)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, words=COULDNT, secrets=COULDNT)
     for name in ("words", "secrets"):
         assert "docs/notes.md" in checked.line(name)
 
 
-def test_a_file_that_isnt_text_is_couldnt_check(copy):
-    (copy / "docs" / "notes.md").write_bytes(b"\xff")
-    Checked(copy).assert_answers(3, COULDNT, words=COULDNT)
+def test_a_file_that_isnt_text_is_couldnt_check(stand_in_copy):
+    (stand_in_copy / "docs" / "notes.md").write_bytes(b"\xff")
+    Checked(stand_in_copy).assert_answers(3, COULDNT, words=COULDNT)
 
 
 # Joined when the proof runs, so that this file holds no secret's shape.
 GITHUB_TOKEN = "gh" + "p_" + "a1" * 18
 
 
-def test_a_secret_shape_in_a_file_is_failed_and_named(copy):
-    (copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
-    checked = Checked(copy)
+def test_a_secret_shape_in_a_file_is_failed_and_named(stand_in_copy):
+    (stand_in_copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", secrets="failed")
     assert "docs/notes.md holds a secret's shape: GitHub token" in checked.line("secrets")
     assert GITHUB_TOKEN not in "\n".join(checked.lines)
 
 
-def test_a_secret_shape_in_the_history_is_failed_and_names_the_commit(copy):
-    (copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
-    added = commit_all(copy, "Add notes.")
-    (copy / "docs" / "notes.md").unlink()
-    commit_all(copy, "Take the notes out.")
-    checked = Checked(copy)
+def test_a_secret_shape_in_the_history_is_failed_and_names_the_commit(stand_in_copy):
+    (stand_in_copy / "docs" / "notes.md").write_text(f"{GITHUB_TOKEN}\n")
+    added = commit_all(stand_in_copy, "Add notes.")
+    (stand_in_copy / "docs" / "notes.md").unlink()
+    commit_all(stand_in_copy, "Take the notes out.")
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", secrets="failed")
     finding = f"docs/notes.md in commit {added[:12]} holds a secret's shape: GitHub token"
     assert finding in checked.line("secrets")
     assert GITHUB_TOKEN not in "\n".join(checked.lines)
 
 
-def test_a_secret_files_pattern_left_out_of_gitignore_is_failed_and_named(copy):
-    ignored = copy / ".gitignore"
+def test_a_secret_files_pattern_left_out_of_gitignore_is_failed_and_named(stand_in_copy):
+    ignored = stand_in_copy / ".gitignore"
     ignored.write_text(ignored.read_text().replace("*.key\n", ""))
-    checked = Checked(copy)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", **{"secret files": "failed"})
     assert "*.key isn't ignored: x.key, x/x.key" in checked.line("secret files")
 
@@ -474,8 +507,8 @@ def test_a_runner_that_stops_is_couldnt_check(copy, runner):
 
 
 @pytest.mark.parametrize("option", [f"--ignore={FILTERED}", "-k combine"])
-def test_a_filter_from_the_caller_is_couldnt_check(copy, option):
-    checked = Checked(copy, PYTEST_ADDOPTS=option)
+def test_a_filter_from_the_caller_is_couldnt_check(stand_in_copy, option):
+    checked = Checked(stand_in_copy, PYTEST_ADDOPTS=option)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
 
 
@@ -569,10 +602,10 @@ def counts(checked):
     ("fix", "named"),
     [(FINDING, "finding ORCH-070"), ('step = 4\narea = "Verify"', "step 4, at Verify")],
 )
-def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(copy, fix, named):
-    write_rule_test(copy, FAILS)
-    write_list(copy, fix=fix)
-    checked = Checked(copy)
+def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(stand_in_copy, fix, named):
+    write_rule_test(stand_in_copy, FAILS)
+    write_list(stand_in_copy, fix=fix)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(0, "passed")
     collected, passed = counts(checked)
     assert passed == collected - len(ALREADY) - 1
@@ -580,18 +613,18 @@ def test_a_listed_rule_test_that_fails_in_its_call_is_a_recorded_failure(copy, f
     assert f"  {RULE_TEST}: fixed by {named}" in checked.lines[at + 1 : at + 2 + len(ALREADY)]
 
 
-def test_a_listed_rule_test_below_its_area_is_judged_as_one_at_its_top(copy):
+def test_a_listed_rule_test_below_its_area_is_judged_as_one_at_its_top(stand_in_copy):
     nested = RULE_FILE.replace("/verify/", "/verify/deeper/")
-    write_rule_test(copy, FAILS, nested)
-    write_list(copy, RULE_TEST.replace(RULE_FILE, nested))
-    checked = Checked(copy)
+    write_rule_test(stand_in_copy, FAILS, nested)
+    write_list(stand_in_copy, RULE_TEST.replace(RULE_FILE, nested))
+    checked = Checked(stand_in_copy)
     checked.assert_answers(0, "passed")
     assert f"{nested}::test_rule_5_bad" in recorded_tests(checked)
 
 
-def test_an_unlisted_failing_rule_test_is_failed(copy):
-    write_rule_test(copy, FAILS)
-    checked = Checked(copy)
+def test_an_unlisted_failing_rule_test_is_failed(stand_in_copy):
+    write_rule_test(stand_in_copy, FAILS)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert f"{RULE_TEST} failed" in checked.line("tests")
     assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
@@ -626,10 +659,10 @@ def test_an_unlisted_failing_rule_test_is_failed(copy):
         "failure and teardown error",
     ],
 )
-def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(copy, text, answer, reason):
-    write_rule_test(copy, text)
-    write_list(copy)
-    checked = Checked(copy)
+def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(stand_in_copy, text, answer, reason):
+    write_rule_test(stand_in_copy, text)
+    write_list(stand_in_copy)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1 if answer == "failed" else 3, answer, tests=answer)
     # A collection error's traceback runs onto the lines after the tests line.
     output = "\n".join(checked.lines)
@@ -643,11 +676,13 @@ def test_a_listed_rule_test_that_isnt_a_clean_failure_blocks(copy, text, answer,
     ("text", "reason"),
     [(None, "can't be read"), ("[[failure]\n", "isn't a list of recorded failures")],
 )
-def test_a_missing_or_unreadable_list_is_couldnt_check_and_counts_nothing(copy, text, reason):
-    (copy / RECORDED).unlink()
+def test_a_missing_or_unreadable_list_is_couldnt_check_and_counts_nothing(
+    stand_in_copy, text, reason
+):
+    (stand_in_copy / RECORDED).unlink()
     if text is not None:
-        (copy / RECORDED).write_text(text)
-    checked = Checked(copy)
+        (stand_in_copy / RECORDED).write_text(text)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert reason in checked.line("tests")
     assert not [line for line in checked.lines if line.startswith("recorded failures")]
@@ -658,19 +693,21 @@ def test_a_missing_or_unreadable_list_is_couldnt_check_and_counts_nothing(copy, 
     [RULE_FILE, "tests/verify/test_part.py::test_part_bad", "tests/verify/test_rule_5.py::test_*"],
     ids=["a whole file", "not a rule's test", "a pattern"],
 )
-def test_an_entry_for_anything_but_one_rule_test_is_refused(copy, test):
-    write_rule_test(copy, FAILS)
-    (copy / "tests/verify/test_part.py").write_text("def test_part_bad():\n    assert 1 == 2\n")
-    write_list(copy, test)
-    checked = Checked(copy)
+def test_an_entry_for_anything_but_one_rule_test_is_refused(stand_in_copy, test):
+    write_rule_test(stand_in_copy, FAILS)
+    (stand_in_copy / "tests/verify/test_part.py").write_text(
+        "def test_part_bad():\n    assert 1 == 2\n"
+    )
+    write_list(stand_in_copy, test)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert f"{test} isn't one rule's test" in checked.line("tests")
 
 
-def test_a_filter_that_leaves_out_a_listed_test_is_couldnt_check(copy):
-    write_rule_test(copy, FAILS)
-    write_list(copy)
-    checked = Checked(copy, PYTEST_ADDOPTS=f"--deselect {RULE_TEST}")
+def test_a_filter_that_leaves_out_a_listed_test_is_couldnt_check(stand_in_copy):
+    write_rule_test(stand_in_copy, FAILS)
+    write_list(stand_in_copy)
+    checked = Checked(stand_in_copy, PYTEST_ADDOPTS=f"--deselect {RULE_TEST}")
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert f"{RULE_TEST} was collected and didn't run" in checked.line("tests")
 
@@ -678,40 +715,40 @@ def test_a_filter_that_leaves_out_a_listed_test_is_couldnt_check(copy):
 # Nothing but the list excuses a failure: not a marker, a hook, a setting, or a variable.
 
 
-def test_a_setting_cannot_turn_a_marked_test_into_a_recorded_failure(copy):
-    settings = copy / "pyproject.toml"
+def test_a_setting_cannot_turn_a_marked_test_into_a_recorded_failure(stand_in_copy):
+    settings = stand_in_copy / "pyproject.toml"
     settings.write_text(
         settings.read_text().replace('"--strict-markers"', '"--strict-markers", "--runxfail"')
     )
-    write_rule_test(copy, XFAIL + FAILS)
-    write_list(copy)
-    checked = Checked(copy)
+    write_rule_test(stand_in_copy, XFAIL + FAILS)
+    write_list(stand_in_copy)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert "is marked as an expected failure" in checked.line("tests")
 
 
-def test_a_variable_cannot_turn_a_marked_test_into_a_recorded_failure(copy):
-    write_rule_test(copy, XFAIL + FAILS)
-    write_list(copy)
-    checked = Checked(copy, PYTEST_ADDOPTS="--runxfail")
+def test_a_variable_cannot_turn_a_marked_test_into_a_recorded_failure(stand_in_copy):
+    write_rule_test(stand_in_copy, XFAIL + FAILS)
+    write_list(stand_in_copy)
+    checked = Checked(stand_in_copy, PYTEST_ADDOPTS="--runxfail")
     checked.assert_answers(1, "failed", tests="failed")
     assert "is marked as an expected failure" in checked.line("tests")
 
 
-def test_a_hook_cannot_pass_a_failure_off_as_a_listed_one(copy):
-    write_rule_test(copy, FAILS.replace("_bad", "_other"))
+def test_a_hook_cannot_pass_a_failure_off_as_a_listed_one(stand_in_copy):
+    write_rule_test(stand_in_copy, FAILS.replace("_bad", "_other"))
     hook = f'def pytest_runtest_logreport(report):\n    report.nodeid = "{RULE_TEST}"\n'
-    (copy / "tests/verify/conftest.py").write_text(hook)
-    write_list(copy)
-    checked = Checked(copy)
+    (stand_in_copy / "tests/verify/conftest.py").write_text(hook)
+    write_list(stand_in_copy)
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, tests=COULDNT)
     assert f"{RULE_TEST} is on" in checked.line("tests")
     assert checked.line("recorded failures") == f"{len(ALREADY)} failed"
 
 
-def test_a_list_anywhere_else_excuses_nothing(copy):
-    write_rule_test(copy, FAILS)
-    (copy / "tests/verify/recorded_failures.toml").write_text(entry())
-    checked = Checked(copy)
+def test_a_list_anywhere_else_excuses_nothing(stand_in_copy):
+    write_rule_test(stand_in_copy, FAILS)
+    (stand_in_copy / "tests/verify/recorded_failures.toml").write_text(entry())
+    checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", tests="failed")
     assert f"{RULE_TEST} failed" in checked.line("tests")
