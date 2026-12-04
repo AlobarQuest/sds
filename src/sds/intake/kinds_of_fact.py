@@ -20,7 +20,7 @@ type Rule = Callable[[Mapping[str, str]], KindOfChange | None]
 
 
 class CantTellError(Exception):
-    """The rule can't say. The message names at most a type, never a value nor what the rule gave."""
+    """The rule can't say. Its message names at most a type: never a value, nor what it gave."""
 
 
 @dataclass(frozen=True)

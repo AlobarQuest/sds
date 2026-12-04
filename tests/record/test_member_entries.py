@@ -177,6 +177,11 @@ UNREADABLE = [
     {"body": '{"happened": 5}'},
     {"body": '{"happened": "a", "more": "a-secret"}'},
     {"body": "{}"},
+    {"body": '{"happened": "a", "kind": "k"}'},
+    {"body": '{"happened": "a", "values": [["from", "1.9"]]}'},
+    {"body": '{"happened": "a", "kind": null, "values": []}'},
+    {"body": '{"happened": "a", "kind": "k", "values": [["from"]]}'},
+    {"body": '{"happened": "a", "kind": "k", "values": [["a", "1"], ["a", "2"]]}'},
 ]
 
 
@@ -312,3 +317,39 @@ def test_other_members_and_work_do_not_wait(database, threads, held_member, memb
             threads.start(database.member_record().add, about_member(names[other])[0])
         threads.finish()
     assert threads.errors == []
+
+
+def test_a_row_with_a_kind_holds_its_kind_and_its_values_in_their_names_order(member):
+    entry = about_member(member)[-1]
+    body = MEMBER_ROWS.row_of(entry)["body"]
+    assert body == {
+        "happened": entry.happened,
+        "kind": "kind-of-fact-made-up",
+        "values": [["from", "1.9"], ["to", entry.values[1][1]]],
+    }
+
+
+def test_a_fact_with_a_kind_is_the_same_entry_whatever_order_its_values_arrive_in(member):
+    entry = about_member(member)[-1]
+    assert replace(entry, values=entry.values[::-1]) == entry
+    assert entry.values == tuple(sorted(entry.values))
+
+
+@pytest.mark.parametrize(
+    ("wrong", "message"),
+    [
+        ({"kind": None}, "no kind holds no values"),
+        ({"kind": " "}, "a name, or there's none"),
+        ({"kind": 7}, "a name, or there's none"),
+        ({"by": INSTANCE}, "by a module"),
+        ({"values": [("from", "1")]}, "tuple of pairs"),
+        ({"values": (("from", ""),)}, "its name and its text"),
+        ({"values": (("from", 1),)}, "its name and its text"),
+        ({"values": (("from",),)}, "its name and its text"),
+        ({"values": (("from", "1"), ("from", "2"))}, "each of its values once"),
+    ],
+    ids=str,
+)
+def test_a_fact_with_a_kind_that_isnt_whole_is_refused(member, wrong, message):
+    with pytest.raises(ValueError, match=message):
+        replace(about_member(member)[-1], **wrong)

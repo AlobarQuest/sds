@@ -11,11 +11,10 @@ import pytest
 from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import Refusal, Taken
-from sds.intake.something_happened import something_happened
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Requested
 from sds.record.member_entries import Reported
-from tests.intake.conftest import WHO_ASKED
+from tests.intake.conftest import WHO_ASKED, happened
 
 
 @pytest.mark.parametrize("kind", ActorKind)
@@ -23,7 +22,7 @@ def test_rule_11_the_stored_entry_names_the_actor_who_reported_it(
     in_memory, portfolio, reported, kind
 ):
     by = Actor(kind, f"{kind.name.lower()}-1")
-    answer = something_happened(in_memory, portfolio, reported(by=by))
+    answer = happened(in_memory, portfolio, reported(by=by))
     assert answer.taken is Taken.STORED
     [entry] = in_memory.entries(reported().member)
     assert type(entry) is Reported
@@ -32,7 +31,7 @@ def test_rule_11_the_stored_entry_names_the_actor_who_reported_it(
 
 def test_rule_11_a_fact_that_names_no_actor_is_refused(in_memory, portfolio, reported):
     for by in (None, "a module", ActorKind.MODULE):
-        answer = something_happened(in_memory, portfolio, reported(by=by))
+        answer = happened(in_memory, portfolio, reported(by=by))
         assert answer.taken is Taken.REFUSED
         assert answer.refusal is Refusal.NOT_WHOLE
     assert in_memory.entries(reported().member) == ()
@@ -40,9 +39,9 @@ def test_rule_11_a_fact_that_names_no_actor_is_refused(in_memory, portfolio, rep
 
 def test_rule_11_the_same_fact_from_another_actor_is_a_conflict(in_memory, portfolio, reported):
     """Who reported it is part of the fact, so a second reporter can't take it over."""
-    assert something_happened(in_memory, portfolio, reported()).taken is Taken.STORED
+    assert happened(in_memory, portfolio, reported()).taken is Taken.STORED
     other = Actor(ActorKind.INSTANCE, "instance-1")
-    answer = something_happened(in_memory, portfolio, reported(by=other))
+    answer = happened(in_memory, portfolio, reported(by=other))
     assert answer.taken is Taken.REFUSED
     assert answer.refusal is Refusal.A_CONFLICT
     [entry] = in_memory.entries(reported().member)
@@ -112,3 +111,14 @@ def test_rule_11_the_same_request_from_another_person_is_a_conflict(
     assert answer.refusal is Refusal.ANOTHER_REQUEST
     [entry] = work_record.entries(request.name)
     assert entry.by == WHO_ASKED
+
+
+def test_rule_11_the_works_first_entry_is_by_the_module_that_reported_the_fact(
+    in_memory, work_record, portfolio, of_a_kind
+):
+    by = Actor(ActorKind.MODULE, "module-7")
+    fact = of_a_kind(by=by)
+    answer = happened(in_memory, portfolio, fact, work_record)
+    [first] = work_record.entries(answer.work)
+    [reported] = in_memory.entries(fact.member)
+    assert first.by == reported.by == by

@@ -251,21 +251,21 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
 
 
 def _reported_body(entry: Reported) -> dict[str, object]:
-    """Its kind is null, and its values empty, when it has none."""
-    return {
-        "happened": entry.happened,
-        "kind": entry.kind,
-        "values": [list(value) for value in entry.values],
-    }
+    """A fact with no kind holds what it held before facts had kinds, so a row kept then reads."""
+    if entry.kind is None:
+        return {"happened": entry.happened}
+    values = [list(value) for value in entry.values]
+    return {"happened": entry.happened, "kind": entry.kind, "values": values}
 
 
 def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    """A body with its kind holds its values, and one with its values holds its kind."""
+    happened = fields.text("happened")
+    if not (fields.has("kind") or fields.has("values")):
+        return Reported(**common, fact=name, happened=happened)
+    kind = fields.text("kind")
     return Reported(
-        **common,
-        fact=name,
-        happened=fields.text("happened"),
-        kind=fields.text_or_none("kind"),
-        values=fields.each("values", _pair),
+        **common, fact=name, happened=happened, kind=kind, values=fields.each("values", _pair)
     )
 
 

@@ -9,7 +9,9 @@ names, and nothing that arrives says otherwise (rule 11). The text is stored as 
 the request approves nothing.
 
 The same request sent again is stored again and adds nothing; a different text, person, or member
-under a stored name is refused as a conflict, and so is a name that's already another work's. No
+under a stored name is refused as a conflict, and so is a name that's already another work's. A name
+that starts as the name of a work a reported fact starts is refused, so a request can never take a
+name that a fact's work needs. No
 answer repeats the token or the text (rule 23), nor the member a refusal is about.
 """
 
@@ -22,12 +24,12 @@ from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, ref
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     REQUEST_TEXT_BYTES,
+    WORK_KEYS,
     ChecksALogin,
     a_character_it_cant_keep,
     has_a_zone,
     holds_the_token,
     is_text,
-    key_columns,
     over_a_cap,
     refusal_of,
     refusal_of_adding,
@@ -35,14 +37,12 @@ from sds.intake.keeping import (
     wrong_or_blank,
 )
 from sds.intake.members import CantReadMembers, members_in
+from sds.intake.something_happened import FACTS_WORK
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.entries import Requested
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
-from sds.record.table import ENTRIES
-
-KEY_COLUMNS = key_columns(ENTRIES, "entries_by_key")
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,8 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[Request, Actor] | 
         return over
     if wrong := _not_whole(arrived):
         return refused(Refusal.NOT_A_REQUEST, wrong)
+    if arrived.name.startswith(FACTS_WORK):
+        return refused(Refusal.A_FACTS_NAME)
     if holds_the_token(token, arrived.name, arrived.text, arrived.member):
         return refused(Refusal.A_SECRET, "it holds its own login token")
     # Screened as it arrived. No client arrives, so the member's own name stands in for its
@@ -139,7 +141,7 @@ def _entry(request: Request, who: Actor, member: MemberName) -> Requested | Inta
             client=member.client,
             member=member.name,
         )
-        refusal = refusal_of(entry, KEY_COLUMNS)
+        refusal = refusal_of(entry, WORK_KEYS)
     except Exception as error:
         # Not swallowed: the answer is couldn't check, and it names the error. Not its text,
         # which can repeat what the request held.
