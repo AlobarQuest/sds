@@ -7,9 +7,8 @@ import pytest
 
 from sds.decide.add_an_answer import add_an_answer
 from sds.identity_and_secrets.values import fingerprint_of
-from sds.intake.add_a_request import REQUEST_TEXT_BYTES
 from sds.intake.answers import Refusal, Taken
-from sds.intake.keeping import KEY_TEXT_BYTES
+from sds.intake.keeping import KEY_TEXT_BYTES, REQUEST_TEXT_BYTES
 from sds.orchestrator.entries import Answered
 from sds.propose.proposal_version import fingerprint
 from sds.record.samples import VERSION

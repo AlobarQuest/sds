@@ -21,16 +21,18 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
+    REQUEST_TEXT_BYTES,
     ChecksALogin,
-    bytes_over,
-    fits_a_text_column,
+    a_character_it_cant_keep,
     has_a_zone,
     holds_the_token,
     is_text,
     key_columns,
+    over_a_cap,
     refusal_of,
     refusal_of_adding,
     who_asked,
+    wrong_or_blank,
 )
 from sds.intake.members import CantReadMembers, members_in
 from sds.orchestrator.actors import Actor
@@ -41,11 +43,6 @@ from sds.record.member_entries import MemberName
 from sds.record.table import ENTRIES
 
 KEY_COLUMNS = key_columns(ENTRIES, "entries_by_key")
-# The most a request's text holds, in bytes of UTF-8: about ten thousand words, more than a person
-# types into a form. It holds what one request adds to the record, what the secret screen reads,
-# and what a model reads at Propose, to a size that's known. The text is kept in the body as JSON,
-# which escapes a control character in six bytes, so the body can be up to six times the cap.
-REQUEST_TEXT_BYTES = 65_536
 
 
 @dataclass(frozen=True)
@@ -125,12 +122,8 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[Request, Actor] | 
     screened = _entry(arrived, who, as_it_arrived)
     if isinstance(screened, IntakeAnswer):
         return screened
-    for what, value in (("text", arrived.text), ("member", arrived.member)):
-        if not fits_a_text_column(value):
-            return refused(
-                Refusal.CANT_BE_KEPT, f"its {what} holds a character the record can't keep"
-            )
-    return arrived, who
+    kept = a_character_it_cant_keep(("text", arrived.text), ("member", arrived.member))
+    return (arrived, who) if kept is None else kept
 
 
 def _entry(request: Request, who: Actor, member: MemberName) -> Requested | IntakeAnswer:
@@ -177,13 +170,12 @@ def _store(record: Record, entry: Requested) -> IntakeAnswer:
 
 def _not_whole(arrived: Request) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
-    fields = (
+    return wrong_or_blank(
         ("its name", is_text(arrived.name)),
         ("its text", is_text(arrived.text)),
         ("its member", is_text(arrived.member)),
         ("its time", type(arrived.at) is datetime and has_a_zone(arrived.at)),
     )
-    return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
 
 
 def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
@@ -191,11 +183,8 @@ def _over_a_cap(arrived: Request) -> IntakeAnswer | None:
 
     The member's name is held to a key text's cap, as it is in a member's own record.
     """
-    for what, value, cap in (
+    return over_a_cap(
         ("name", arrived.name, KEY_TEXT_BYTES),
         ("text", arrived.text, REQUEST_TEXT_BYTES),
         ("member", arrived.member, KEY_TEXT_BYTES),
-    ):
-        if type(value) is str and bytes_over(value, cap):
-            return refused(Refusal.CANT_BE_KEPT, f"its {what} is over {cap} bytes")
-    return None
+    )
