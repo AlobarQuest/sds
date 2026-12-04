@@ -115,8 +115,11 @@ Worker W-433. Branch `hq/p2-s4-verify-join`, from `origin/main` at `201ae46`.
 
 ## Final check
 
-- Local: on the commit that changes the line to the examined count, I ran `make check` with
-  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`. Result: FILLED.
+- Local: on `3baeac7`, I ran `make check` with
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_433`. It gave `all checks: passed`:
+  `tests: passed (5741 tests collected, 5741 passed)`, `recorded failures: 0 failed`,
+  `areas: passed (415 files of code)`, and `words: passed (423 files)`. The tests are 5,640 at
+  `201ae46` plus the 101 new ones. The commit after it changes only this paragraph.
 - CI on PR #71: the result for the final head is given in the PR's checks. An earlier run,
   47435845817 on `9281f67`, gave `success`, with `all checks: passed`,
   `tests: passed (5740 tests collected, 5740 passed)`, `recorded failures: 0 failed`,
