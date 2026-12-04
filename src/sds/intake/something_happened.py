@@ -10,7 +10,14 @@ from datetime import datetime
 from typing import Protocol
 
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
-from sds.intake.keeping import has_a_zone, is_text, key_columns, refusal_of, refusal_of_adding
+from sds.intake.keeping import (
+    has_a_zone,
+    is_text,
+    key_columns,
+    refusal_of,
+    refusal_of_adding,
+    wrong_or_blank,
+)
 from sds.intake.members import CantReadMembers, members_in
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName, Reported
@@ -82,14 +89,13 @@ def something_happened(record: MemberRecord, members: object, reported: object) 
 def _not_whole(reported: ReportedFact) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
     member, by = reported.member, reported.by
-    fields = (
+    return wrong_or_blank(
         ("its member", type(member) is MemberName and _names(member, "client", "name")),
         ("its name", is_text(reported.fact)),
         ("what happened", is_text(reported.happened)),
         ("its actor", type(by) is Actor and type(by.kind) is ActorKind and _names(by, "name")),
         ("its time", type(reported.at) is datetime and has_a_zone(reported.at)),
     )
-    return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
 
 
 def _names(holder: object, *names: str) -> bool:

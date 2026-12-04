@@ -24,20 +24,21 @@ from typing import Final
 
 from sds.decide.answering import CantAnswer, standing_of, version_to_answer
 from sds.identity_and_secrets.values import Fingerprint, SecretValue
-from sds.intake.add_a_request import REQUEST_TEXT_BYTES
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
+    REQUEST_TEXT_BYTES,
     ChecksALogin,
-    bytes_over,
-    fits_a_text_column,
+    a_character_it_cant_keep,
     has_a_zone,
     holds_the_token,
     is_text,
     key_columns,
+    over_a_cap,
     refusal_of,
     refusal_of_adding,
     who_asked,
+    wrong_or_blank,
 )
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.cancelling import CouldntRead
@@ -124,9 +125,9 @@ def _texts_refusal(arrived: AnswerArrival, token: SecretValue) -> IntakeAnswer |
     texts = {"name": arrived.work}
     if arrived.reason is not None:
         texts["reason"] = arrived.reason
-    for what, value in texts.items():
-        if not fits_a_text_column(value):
-            return refused(Refusal.CANT_BE_KEPT, f"its {what} holds a character the record can't")
+    kept = a_character_it_cant_keep(*texts.items())
+    if kept is not None:
+        return kept
     if holds_the_token(token, *texts.values()):
         return refused(Refusal.A_SECRET, "it holds its own login token")
     return None
@@ -135,19 +136,15 @@ def _texts_refusal(arrived: AnswerArrival, token: SecretValue) -> IntakeAnswer |
 def _over_a_cap(arrived: AnswerArrival) -> IntakeAnswer | None:
     """Checked before anything else reads the name or the reason whole. The reason is held to a
     request's cap."""
-    for what, value, cap in (
-        ("name", arrived.work, KEY_TEXT_BYTES),
-        ("reason", arrived.reason, REQUEST_TEXT_BYTES),
-    ):
-        if type(value) is str and bytes_over(value, cap):
-            return refused(Refusal.CANT_BE_KEPT, f"its {what} is over {cap} bytes")
-    return None
+    return over_a_cap(
+        ("name", arrived.work, KEY_TEXT_BYTES), ("reason", arrived.reason, REQUEST_TEXT_BYTES)
+    )
 
 
 def _not_whole(arrived: AnswerArrival) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
     number = arrived.number
-    fields = (
+    return wrong_or_blank(
         ("its name", is_text(arrived.work)),
         ("its number", type(number) is int and 1 <= number <= LARGEST_NUMBER),
         ("its fingerprint", type(arrived.fingerprint) is Fingerprint),
@@ -155,7 +152,6 @@ def _not_whole(arrived: AnswerArrival) -> str:
         ("its reason", arrived.reason is None or is_text(arrived.reason)),
         ("its time", type(arrived.at) is datetime and has_a_zone(arrived.at)),
     )
-    return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
 
 
 def _screened(arrived: AnswerArrival, who: Actor) -> Answered:
