@@ -22,7 +22,7 @@ from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.samples import VERSION, VERSION_2
-from tests.decide.conftest import WHO_ANSWERED, cant_answer, proposed, requested, to_decide
+from tests.decide.conftest import WHO_ANSWERED, proposed, requested, to_decide
 
 
 class Spy:
@@ -56,6 +56,12 @@ class Failing:
 
     def add(self, entry):
         raise OSError("the database went away")
+
+
+def cant_answer(answer, why):
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is Refusal.CANT_ANSWER
+    assert why.value in answer.reason
 
 
 @pytest.mark.parametrize("said", Answer)

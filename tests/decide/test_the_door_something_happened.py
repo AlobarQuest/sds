@@ -1,6 +1,7 @@
 """The "add an answer" path at the door "something happened": the client may answer only once
 Decide has asked them, in the round the work came to Decide in. An answer before that is refused by
-name and never stored, so it can't use up the version's one answer."""
+name and never stored, so it can't use up the version's one answer. The same answer sent again is
+`test_rule_21.py`'s."""
 
 import pytest
 
@@ -8,34 +9,9 @@ from sds.decide.answering import CantAnswer
 from sds.intake.answers import STORED, Refusal
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
-from sds.orchestrator.entries import Answer, Answered, Called, Outcome
-from sds.orchestrator.kind_of_work import DOOR, Door
-from sds.orchestrator.stage_contract import Returned
+from sds.orchestrator.entries import Answer, Answered
 from sds.orchestrator.stages import Stage
-from tests.decide.conftest import WHO_ANSWERED, cant_answer, to_decide
-
-ASKS_THE_CLIENT = PersonCall(name="approval", ask="Answer.", of=ActorKind.PERSON_AT_THE_CLIENT)
-
-
-def called(flow, call=ASKS_THE_CLIENT, stage=Stage.DECIDE, round=1):
-    return Called(
-        work=flow.work, stage=stage, round=round, by=flow.instance, at=flow.now, call=call
-    )
-
-
-@pytest.fixture
-def happened(flow):
-    """The work, which came in because something happened, stands at Decide before Decide runs."""
-    flow.stages[Stage.INTAKE].script = lambda given: Returned(
-        Outcome.DONE, "intake was done", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)
-    )
-    return to_decide(flow)
-
-
-@pytest.fixture
-def asked(happened):
-    happened.record.add(called(happened))
-    return happened
+from tests.decide.conftest import WHO_ANSWERED, called, cant_answer
 
 
 def test_an_answer_before_decides_call_is_refused_and_nothing_is_added(happened, answer):
@@ -74,13 +50,6 @@ def test_an_answer_after_decides_call_is_stored(asked, answer, arrival, said):
         said,
         WHO_ANSWERED,
     )
-
-
-def test_the_same_answer_sent_again_adds_nothing(asked, answer):
-    assert answer() == STORED
-    kept = list(asked.record.kept)
-    assert answer() == STORED
-    assert asked.record.kept == kept
 
 
 def test_a_second_different_answer_is_refused_and_the_first_stands(asked, answer, arrival):
