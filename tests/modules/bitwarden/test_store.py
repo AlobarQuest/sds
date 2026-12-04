@@ -11,19 +11,21 @@ from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.identity_and_secrets.values import SecretValue
 from tests.modules.bitwarden.conftest import FakeSdk
 
+MADE_UP_ID = "4e7a1c9b-2f3d-4a5e-8b6c-0d1e2f3a4b5c"
+
 
 @pytest.mark.parametrize(
     ("part", "given", "named"),
     [
         ("client", "made_up_client", "client"),
         ("organization_id", "not-a-uuid", "organization's ID"),
-        ("organization_id", str(uuid.uuid4()).upper(), "organization's ID"),
+        ("organization_id", MADE_UP_ID.upper(), "organization's ID"),
         ("organization_id", None, "organization's ID"),
         ("project_id", "not-a-uuid", "project's ID"),
-        ("project_id", str(uuid.uuid4()).upper(), "project's ID"),
+        ("project_id", MADE_UP_ID.upper(), "project's ID"),
         ("project_id", None, "project's ID"),
         ("ids", [("database_password", "x")], "map"),
-        ("ids", {"Database-Password": str(uuid.uuid4())}, "name"),
+        ("ids", {"Database-Password": MADE_UP_ID}, "name"),
         ("ids", {"database_password": "not-a-uuid"}, "database_password"),
         ("token", "made-up-token-as-text", "access token"),
         ("api_url", "http://api.made-up.example", "API server"),
