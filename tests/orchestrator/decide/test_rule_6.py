@@ -1,8 +1,9 @@
 """Rule 6 at Decide: work that reaches Make has a done line at Decide that names what approved it,
-and here that's the client."""
+and here that's the client. Refused work changes nothing, and every stage says nothing was needed."""
 
 from sds.intake.answers import STORED
-from sds.orchestrator.entries import Moved, Outcome, StageLine
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Answer, Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
 from sds.orchestrator.stages import Stage
 
@@ -30,3 +31,21 @@ def test_rule_6_the_work_reaches_make_only_after_the_done_line(flow, deciding):
     make = next(n for n, e in enumerate(kept) if isinstance(e, Moved) and e.stage is Stage.MAKE)
     assert line < make
     assert flow.visits()[-1] == (Stage.MAKE, 1)
+
+
+def test_rule_6_refused_work_has_a_nothing_was_needed_line_at_decide_and_every_later_stage(
+    flow, deciding
+):
+    """Refused work changes nothing, so Decide's line says nothing was needed, and so does each
+    later stage's."""
+    deciding.to_decide()
+    deciding.answer(Answer.REFUSE)
+    assert flow.run().kind is StepKind.FINISHED
+    lines = {entry.stage: entry for entry in flow.of(StageLine)}
+    assert list(lines) == list(Stage)
+    assert lines[Stage.DECIDE].outcome is Outcome.NOTHING_NEEDED
+    assert lines[Stage.DECIDE].line.startswith("the client refused proposal version 1 (")
+    later = list(Stage)[list(Stage).index(Stage.DECIDE) + 1 :]
+    assert [(lines[stage].outcome, lines[stage].line) for stage in later] == [
+        (Outcome.NOTHING_NEEDED, "nothing was needed, because Decide needed nothing")
+    ] * len(later)

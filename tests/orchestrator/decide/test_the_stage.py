@@ -1,5 +1,5 @@
-"""Decide's stage on the conveyor: the call it makes, the answer it reads, and the errors it raises
-by name in place of an outcome."""
+"""Decide's stage on the conveyor: the call it makes, the answer it reads, the line it writes for a
+refusal, and the errors it raises by name in place of an outcome."""
 
 import pytest
 
@@ -7,7 +7,6 @@ from sds.decide.stage import (
     APPROVAL_CALL,
     CouldntCheckError,
     DecideStage,
-    RefusalNotSettledError,
     SomethingHappenedNotSettledError,
 )
 from sds.orchestrator.actors import ActorKind
@@ -18,6 +17,7 @@ from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import Returned, given_to_a_stage
 from sds.orchestrator.stages import Stage
+from sds.propose.proposal_version import fingerprint
 from tests.orchestrator.conftest import ScriptedStage
 
 
@@ -65,17 +65,24 @@ def test_an_answer_kept_before_the_stage_first_runs_makes_no_call(flow, deciding
 
 
 @pytest.mark.parametrize("called_first", [True, False])
-def test_a_refusal_raises_its_error_and_adds_nothing(flow, deciding, called_first):
+def test_a_refusal_is_a_nothing_was_needed_line_that_names_the_fingerprint(
+    flow, deciding, called_first
+):
     deciding.to_decide()
     if called_first:
         flow.step()
     deciding.answer(Answer.REFUSE, reason="not this one")
-    whole = list(flow.record.kept)
-    error = deciding.raised()
-    assert isinstance(error, RefusalNotSettledError)
-    assert "not this one" not in str(error)
-    assert flow.record.kept == whole
-    assert decide_lines(flow) == []
+    placed = list(flow.person.placed)
+    assert flow.step().kind is StepKind.RAN
+    [line] = decide_lines(flow)
+    stored = deciding.stored()
+    assert line.outcome is Outcome.NOTHING_NEEDED
+    assert line.line == (
+        f"the client refused proposal version {stored.number} ({fingerprint(stored.version)})"
+    )
+    assert line.facts == ()
+    assert "not this one" not in line.line
+    assert flow.person.placed == placed
     assert flow.stages[Stage.MAKE].given == []
 
 

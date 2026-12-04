@@ -1,12 +1,13 @@
 """Rule 21 at Decide: waiting for the client adds no line, a step run again while it waits adds
-nothing, every step run again later adds nothing twice, and the stage's time limit applies."""
+nothing, every step run again later adds nothing twice, after an approval or a refusal, and the
+stage's time limit applies."""
 
 from datetime import timedelta
 
 import pytest
 
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Answered, Called, StageLine
+from sds.orchestrator.entries import Answer, Answered, Called, StageLine
 from sds.orchestrator.stages import Stage
 
 
@@ -60,4 +61,24 @@ def test_rule_21_each_step_after_the_answer_run_again_later_adds_nothing(
         flow.record.kept = whole[:length]
         flow.now = flow.start + timedelta(minutes=length + 1)
         step_to_make(flow)
+        assert flow.record.kept == whole
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+def test_rule_21_each_step_after_a_refusal_run_again_later_adds_nothing(
+    flow, deciding, answer_first
+):
+    """Each cut ends before one of the steps after the refusal; the last cut is the finished work."""
+    deciding.to_decide()
+    if not answer_first:
+        flow.step()
+        flow.step()
+    deciding.answer(Answer.REFUSE)
+    assert flow.run().kind is StepKind.FINISHED
+    whole = list(flow.record.kept)
+    [answered] = flow.of(Answered)
+    for length in range(whole.index(answered) + 1, len(whole) + 1):
+        flow.record.kept = whole[:length]
+        flow.now = flow.start + timedelta(minutes=length + 1)
+        assert flow.run().kind is StepKind.FINISHED
         assert flow.record.kept == whole
