@@ -10,6 +10,13 @@ At Propose, a step reads the model's draft from its stored reply, once, and adds
 proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
 step reads a model's reply; a stage never does (rule 22).
 
+For work a reported fact started, a step at Propose writes the proposal version before the stage
+runs, as the module that reported the fact (D-120): from the fact's report in the member's record,
+which it only reads, the declared kinds of fact, and the declared proposal texts. No model is asked
+and no size check counts it. What isn't joined, or a member's record that raises, is refused with
+nothing stored, so a later step tries again. A record that disagrees with itself or with the
+declarations stops the work, by a reason in fixed words.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -22,6 +29,8 @@ from datetime import datetime
 from enum import Enum
 
 from sds.checks.secret_shapes import SECRET_SHAPES
+from sds.intake.kinds_of_fact import KindOfFact
+from sds.members_and_directives.declared import Declared
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
@@ -30,6 +39,7 @@ from sds.orchestrator.entries import (
     Called,
     CameToTheWarden,
     Entry,
+    Happened,
     Moved,
     Outcome,
     Proposed,
@@ -52,8 +62,11 @@ from sds.orchestrator.stages import FIRST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
+from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
+from sds.propose.proposal_texts import ProposalTexts
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.record.errors import SecretInEntryError
+from sds.record.member_record import MemberRecord
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
 
@@ -100,7 +113,12 @@ class StationRaisedError(Exception):
 
 @dataclass(frozen=True, kw_only=True)
 class Orchestrator:
-    """`size_limit` is the value of Propose's size limit, the caller's to read."""
+    """`size_limit` is the value of Propose's size limit, the caller's to read.
+
+    `members`, `facts`, and `texts` are what the step needs to write the proposal version of work a
+    fact started: the member's record, which it only reads, and the declared kinds of fact and
+    proposal texts. With any of them not joined, that step is refused.
+    """
 
     instance: Actor
     record: Record
@@ -110,6 +128,9 @@ class Orchestrator:
     budget: Budget
     limits: TimeLimits
     size_limit: int
+    members: MemberRecord | None = None
+    facts: Declared[KindOfFact] | None = None
+    texts: ProposalTexts | None = None
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -153,6 +174,14 @@ class Orchestrator:
             return self._go_on(place, place.line, now)
         if place.unanswered is not None:
             return self._ask(place, place.unanswered, entries, now)
+        return self._write_or_run(place, entries, now)
+
+    def _write_or_run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
+        """At Propose, write the version of work a fact started, or read the model's draft, before
+        the stage runs. Otherwise, run the stage."""
+        happened = _fact_to_propose(place, entries)
+        if happened is not None:
+            return self._propose_from_a_fact(place, happened, now)
         draft = _draft_to_read(place, entries)
         if draft is not None:
             return self._read_draft(place, draft, entries, now)
@@ -360,6 +389,44 @@ class Orchestrator:
         stops = self._keep(place, came, "the request's coming to the Warden", now)
         return stops or Step(StepKind.CAME_TO_THE_WARDEN, came.said)
 
+    def _propose_from_a_fact(self, place: Place, happened: Happened, now: datetime) -> Step:
+        """Write the proposal version of work a fact started, by the module that reported it."""
+        members, facts, texts = self.members, self.facts, self.texts
+        if members is None or facts is None or texts is None:
+            missing = [
+                what
+                for what, joined in (
+                    ("the member's record", members),
+                    ("the declared kinds of fact", facts),
+                    ("the declared proposal texts", texts),
+                )
+                if joined is None
+            ]
+            return Step(StepKind.REFUSED, f"writing the fact's version needs {', '.join(missing)}")
+        try:
+            about_the_member = tuple(members.entries(member_of(happened)))
+        except Exception as error:
+            # Not swallowed: refused, so a later step tries again (rule 21), naming the error's
+            # type. Not its text, which can repeat what the member's record holds.
+            return Step(
+                StepKind.REFUSED, f"the member's record couldn't be read: {type(error).__name__}"
+            )
+        version = version_from_a_fact(happened, about_the_member, facts, texts)
+        if isinstance(version, NotBuilt):
+            reason = f"the proposal version from the fact isn't written: {version.value}"
+            return self._stop(place, reason, now)
+        proposed = Proposed(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=happened.by,
+            at=now,
+            number=1,
+            version=version,
+        )
+        stops = self._keep(place, proposed, "the proposal version", now)
+        return stops or Step(StepKind.RAN)
+
     def _what_is_asked(self, place: Place, called: Called, entries: Sequence[Entry]) -> Asked:
         call = called.call
         said = {entry.key: entry.reply.data for entry in entries if isinstance(entry, Replied)}
@@ -373,6 +440,13 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _fact_to_propose(place: Place, entries: Sequence[Entry]) -> Happened | None:
+    """The work's `Happened`, while a fact's work is at Propose and its round holds no version."""
+    if place.stage is not Stage.PROPOSE or place.proposed is not None:
+        return None
+    return happened_of(entries)
 
 
 def _draft_to_read(place: Place, entries: Sequence[Entry]) -> Replied | None:
