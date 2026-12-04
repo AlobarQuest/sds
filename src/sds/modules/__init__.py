@@ -15,6 +15,10 @@ the Bitwarden API and identity servers' addresses; and for each read, a secret's
 For the Bitwarden writer: the same parts, except that its project is SDS's own project for the
 client, and the set of names in its map it may write; and for each write, a secret's name and the
 value to write as a secret's value.
+For the Bitwarden temporary secrets: the writer's parts; for each create, the work, the main
+secret's name, and the value as a secret's value; and for each read, write, or delete, the work,
+the main secret's name, and the temporary secret's ID from the work's record, with the value for a
+write.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of

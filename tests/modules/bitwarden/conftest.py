@@ -14,18 +14,26 @@ import pytest
 from bitwarden_sdk import (
     AccessTokenLoginResponse,
     ResponseForAccessTokenLoginResponse,
+    ResponseForSecretIdentifiersResponse,
     ResponseForSecretResponse,
+    ResponseForSecretsDeleteResponse,
+    SecretDeleteResponse,
+    SecretIdentifierResponse,
+    SecretIdentifiersResponse,
     SecretResponse,
+    SecretsDeleteResponse,
 )
 
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.store import BitwardenStore
+from sds.modules.bitwarden.temporary import BitwardenTemporarySecrets, temporary_key
 from sds.modules.bitwarden.writer import BitwardenWriter
 
 API = "https://api.made-up.example"
 IDENTITY = "https://identity.made-up.example"
 MADE_UP_VALUE = "made-up-database-password"
+WORK = "made-up rotation of the database password"
 
 
 def an_id() -> str:
@@ -74,12 +82,69 @@ class FakeSdk:
     note, and value sent, in the first project sent or in no project when none is sent
     (bitwarden/server, `SecretUpdateRequestModel.ToSecret`); it's read that way after, and its
     reply is the secret as it now is.
+
+    A list answers with every secret it holds, or with `list_reply` when that's set. A create
+    makes the secret under a new ID and answers with it; when `create_reply` is set, the secret is
+    made all the same and `create_reply` is the answer, so an exception there is a create that
+    landed and whose reply was lost. A delete of IDs it holds removes them and answers that each
+    was deleted, or answers with `delete_reply` when that's set; an ID it doesn't hold gets the
+    404.
     """
 
     replies: dict[str, object] = field(default_factory=dict)
     update_replies: dict[str, object] = field(default_factory=dict)
     login_reply: object = field(default_factory=logged_in)
+    list_reply: object = None
+    create_reply: object = None
+    delete_reply: object = None
     calls: list[tuple[str, tuple[object, ...], dict[str, object]]] = field(default_factory=list)
+
+    def list_secrets(self, *args: object, **kwargs: object) -> object:
+        self.calls.append(("list_secrets", args, kwargs))
+        if self.list_reply is not None:
+            return _given(self.list_reply)
+        held = [
+            SecretIdentifierResponse(
+                data.id,
+                data.key,
+                data.organization_id,
+                [] if data.project_id is None else [data.project_id],
+            )
+            for data in self.held()
+        ]
+        return ResponseForSecretIdentifiersResponse(True, SecretIdentifiersResponse(held))
+
+    def create(self, *args: object, **kwargs: object) -> object:
+        self.calls.append(("create", args, kwargs))
+        organization_id, key, value, note, project_ids = args
+        projects = project_ids if isinstance(project_ids, list) else []
+        project = str(projects[0]) if projects else None
+        new_id = an_id()
+        made = secret(new_id, str(organization_id), project, str(value), str(key), str(note))
+        self.replies[new_id] = made
+        return made if self.create_reply is None else _given(self.create_reply)
+
+    def delete(self, *args: object, **kwargs: object) -> object:
+        self.calls.append(("delete", args, kwargs))
+        (secret_ids,) = args
+        assert isinstance(secret_ids, list)
+        if not all(str(each) in self.replies for each in secret_ids):
+            raise not_found()
+        for each in secret_ids:
+            del self.replies[str(each)]
+        if self.delete_reply is not None:
+            return _given(self.delete_reply)
+        deleted = [SecretDeleteResponse(uuid.UUID(str(each))) for each in secret_ids]
+        return ResponseForSecretsDeleteResponse(True, SecretsDeleteResponse(deleted))
+
+    def held(self) -> list[SecretResponse]:
+        """Every secret the fake holds."""
+        return [
+            reply.data
+            for reply in self.replies.values()
+            if isinstance(reply, ResponseForSecretResponse)
+            and isinstance(reply.data, SecretResponse)
+        ]
 
     def update(self, *args: object, **kwargs: object) -> object:
         self.calls.append(("update", args, kwargs))
@@ -119,6 +184,7 @@ class Made:
     client: Client
     organization_id: str
     project_id: str
+    other_project_id: str
     ids: dict[str, str]
     token: SecretValue
     sdk: FakeSdk
@@ -159,6 +225,42 @@ class Made:
         parts.update(changed)
         return BitwardenWriter(**parts)
 
+    def temporary(self, **changed: object) -> BitwardenTemporarySecrets:
+        # Any: as for `store`.
+        parts: dict[str, Any] = {
+            "client": self.client,
+            "organization_id": self.organization_id,
+            "project_id": self.project_id,
+            "ids": self.ids,
+            "writable": {"database_password"},
+            "token": self.token,
+            "api_url": API,
+            "identity_url": IDENTITY,
+            "sdk": self.factory,
+        }
+        parts.update(changed)
+        return BitwardenTemporarySecrets(**parts)
+
+    def holds_temporary(
+        self,
+        work: str = WORK,
+        name: str = "database_password",
+        value: str = MADE_UP_VALUE,
+        project_id: str | None = None,
+        key: str | None = None,
+    ) -> str:
+        """Puts a temporary secret for `work` and `name` at Bitwarden, in SDS's own project unless
+        another is given, and returns its new ID."""
+        secret_id = an_id()
+        self.sdk.replies[secret_id] = self.secret(
+            secret_id,
+            self.organization_id,
+            self.project_id if project_id is None else project_id,
+            value,
+            temporary_key(work, name) if key is None else key,
+        )
+        return secret_id
+
     an_id = staticmethod(an_id)
     secret = staticmethod(secret)
 
@@ -186,6 +288,7 @@ def made() -> Made:
         client=Client("made_up_client", "made-up identification"),
         organization_id=an_id(),
         project_id=an_id(),
+        other_project_id=an_id(),
         ids={"database_password": an_id(), "api_key": an_id()},
         token=SecretValue(f"made-up-bitwarden-token-{uuid.uuid4().hex}"),
         sdk=FakeSdk(),
