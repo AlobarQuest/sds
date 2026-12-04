@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, TypedDict
 
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
     Accepted,
     AcceptedByCheck,
+    Answer,
+    Answered,
     Called,
     CameToTheWarden,
     Cancelled,
@@ -130,6 +133,25 @@ def _may_touch_entry(value: object) -> tuple[ItemKind, str]:
         raise FieldError(str(error)) from None
 
 
+def _answered_body(entry: Answered) -> dict[str, object]:
+    """Its number is the entry's name."""
+    return {
+        "fingerprint": entry.fingerprint.sha256,
+        "answer": entry.answer.value,
+        "reason": entry.reason,
+    }
+
+
+def _answered(common: Common, name: str, fields: Fields) -> Entry:
+    return Answered(
+        **common,
+        number=int(name),
+        fingerprint=Fingerprint(fields.text("fingerprint")),
+        answer=Answer(fields.text("answer")),
+        reason=fields.text_or_none("reason"),
+    )
+
+
 def _stopped_body(entry: Stopped) -> dict[str, object]:
     return {"reason": entry.reason}
 
@@ -202,6 +224,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
     Proposed: Kind(_proposed_body, _proposed),
+    Answered: Kind(_answered_body, _answered),
     Accepted: Kind(_no_body, _accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),

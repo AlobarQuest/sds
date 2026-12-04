@@ -11,6 +11,8 @@ from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Accepted,
     AcceptedByCheck,
+    Answer,
+    Answered,
     Called,
     CameToTheWarden,
     Cancelled,
@@ -25,7 +27,7 @@ from sds.orchestrator.entries import (
     Stopped,
 )
 from sds.orchestrator.stages import Stage
-from sds.propose.proposal_version import ProposalVersion
+from sds.propose.proposal_version import ProposalVersion, fingerprint
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.member_entries import MemberName, Reported
 
@@ -105,6 +107,27 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             line='done: "é", \U0001f600, \\, and a second\nline',
             names=("app", "database"),
             facts=(("version", "1.0"), ("empty", "")),
+        ),
+        Answered(
+            work=work,
+            stage=Stage.DECIDE,
+            round=1,
+            by=CLIENT,
+            at=WEST,
+            number=1,
+            fingerprint=fingerprint(VERSION),
+            answer=Answer.REFUSE,
+            reason='  not now: "é", \U0001f600, \\, and a second\nline\n',
+        ),
+        Answered(
+            work=work,
+            stage=Stage.DECIDE,
+            round=1,
+            by=CLIENT,
+            at=NOON,
+            number=2,
+            fingerprint=fingerprint(VERSION_2),
+            answer=Answer.APPROVE,
         ),
         *_calls(work),
         _line(work, Stage.VERIFY, Outcome.FAILED),
