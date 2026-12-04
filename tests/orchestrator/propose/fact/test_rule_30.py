@@ -121,3 +121,15 @@ def test_rule_30_the_work_s_kind_of_change_picks_the_text(fact_flow):
     assert TEXT.change == CHANGE
     fact_flow.texts = ProposalTexts((replace(TEXT, change="another kind of change"),))
     assert fact_flow.step().reason == PREFIX + NotBuilt.NO_TEXT.value
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [None, [], (), "pyproject.toml", ("pyproject.toml",), ((ItemKind.FILE_PATH, None),), ({},)],
+    ids=["none", "a list", "empty", "a text", "texts", "no item", "a dict"],
+)
+def test_rule_30_a_list_of_any_wrong_shape_stops_the_work_by_name(fact_flow, listed):
+    the_texts(may_touch=lambda values: listed)(fact_flow)
+    step = fact_flow.step()
+    assert step.reason == PREFIX + NotBuilt.MAY_TOUCH_REFUSED.value
+    assert fact_flow.of(Proposed) == []
