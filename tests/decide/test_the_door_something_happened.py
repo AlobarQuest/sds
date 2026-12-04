@@ -5,22 +5,16 @@ name and never stored, so it can't use up the version's one answer."""
 import pytest
 
 from sds.decide.answering import CantAnswer
-from sds.intake.answers import STORED, Refusal, Taken
+from sds.intake.answers import STORED, Refusal
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import Answer, Answered, Called, Outcome
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
-from tests.decide.conftest import WHO_ANSWERED, to_decide
+from tests.decide.conftest import WHO_ANSWERED, cant_answer, to_decide
 
 ASKS_THE_CLIENT = PersonCall(name="approval", ask="Answer.", of=ActorKind.PERSON_AT_THE_CLIENT)
-
-
-def cant_answer(found, why):
-    assert found.taken is Taken.REFUSED
-    assert found.refusal is Refusal.CANT_ANSWER
-    assert why.value in found.reason
 
 
 def called(flow, call=ASKS_THE_CLIENT, stage=Stage.DECIDE, round=1):

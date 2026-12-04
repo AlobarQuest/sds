@@ -13,6 +13,8 @@ import pytest
 from sds.decide.add_an_answer import AnswerArrival, add_an_answer
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
+from sds.intake.answers import Refusal as AnswerRefusal
+from sds.intake.answers import Taken
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Answer, Proposed, Requested
 from sds.orchestrator.stages import Stage
@@ -33,6 +35,13 @@ class KnowsOneToken:
         if token == self.token:
             return TokenAnswer(Checked.WHO_IT_IS, actor=WHO_ANSWERED)
         return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
+
+
+def cant_answer(answer, why):
+    """The path's answer is a refusal because the client can't answer, for `why`."""
+    assert answer.taken is Taken.REFUSED
+    assert answer.refusal is AnswerRefusal.CANT_ANSWER
+    assert why.value in answer.reason
 
 
 def requested(flow):

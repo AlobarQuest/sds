@@ -7,7 +7,7 @@ import pytest
 
 from sds.decide.stage import (
     APPROVAL_CALL,
-    AnsweredAtThisDoorError,
+    AnsweredWithNoCallError,
     CouldntCheckError,
     NotTheStoredVersionError,
     UndeclaredKindError,
@@ -140,7 +140,7 @@ def test_an_answer_at_this_door_before_the_stage_runs_raises_by_name(happening, 
     flow = happening.to_decide(Reads((THE_MEMBER, known([directive(kind)]))))
     flow.record.add(happening.answered())
     error = happening.raised()
-    assert isinstance(error, AnsweredAtThisDoorError)
+    assert isinstance(error, AnsweredWithNoCallError)
     assert "no call before it" in str(error)
     assert nothing_added(flow)
 
@@ -171,11 +171,11 @@ def test_an_answer_kept_before_the_call_raises_by_name_after_the_call(happening)
         )
     )
     error = happening.raised()
-    assert isinstance(error, AnsweredAtThisDoorError)
+    assert isinstance(error, AnsweredWithNoCallError)
     assert [e for e in flow.of(StageLine) if e.stage is Stage.DECIDE] == []
 
 
-def test_an_answer_to_another_version_after_the_call_is_couldnt_check(happening):
+def test_an_answer_to_another_version_after_the_call_raises_by_name(happening):
     flow = happening.to_decide(Reads((THE_MEMBER, known([directive(OTHER_KIND)]))))
     flow.step()
     flow.record.add(replace(happening.answered(), fingerprint=fingerprint(VERSION)))

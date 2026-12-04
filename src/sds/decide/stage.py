@@ -79,7 +79,7 @@ class UndeclaredKindError(Exception):
         )
 
 
-class AnsweredAtThisDoorError(Exception):
+class AnsweredWithNoCallError(Exception):
     """The record holds the client's answer to work that came in because something happened, with
     no call from Decide to the client before it in its round."""
 
@@ -217,7 +217,7 @@ def _answer_to(given: Given, stored: Proposed) -> Answered | None:
         raise CouldntCheckError(given.work, "the answer in the record is to no stored version")
     standing = standing_of(given.entries, kept)
     if standing is CantAnswer.NOT_ASKED:
-        raise AnsweredAtThisDoorError(given.work)
+        raise AnsweredWithNoCallError(given.work)
     if not isinstance(standing, Answered):
         why = "it can't be read" if standing is None else standing.value
         raise CouldntCheckError(given.work, f"the answer in the record has no effect: {why}")
