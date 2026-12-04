@@ -31,8 +31,10 @@ PR: https://github.com/AlobarQuest/sds/pull/68 (branch `hq/p2-s4-make-entry-made
 - `src/sds/record/samples.py`: one `Made` in `every_kind`, holding a statement-only candidate (a setting with
   the samples' usual quotes, emoji, backslash, and newline, and a database). See Departures for why it has no
   commit.
-- `src/sds/make/__init__.py`: "Takes in" and "Gives out" name the candidate, its commit and base, and its
-  statement.
+- `src/sds/make/__init__.py`: "Gives out" names the candidate (`candidate.Candidate`), its commit and the base
+  it's built on, and its statement, and that the module writes it as a `Made`. "Takes in" still opens with
+  "Not settled" and adds that what makes the candidate, its commit and its statement, isn't built. It doesn't
+  name the base. See Concerns.
 - `tests/orchestrator/test_rule_11.py`: the kind count 13 to 14 (pre-authorized).
 - Tests (new): `tests/make/test_rule_11.py`, `test_rule_22.py`, `test_rule_27.py`, `test_rule_30.py`,
   `test_rule_34.py`; `tests/record/made/conftest.py`, `test_made.py`, `test_rule_21.py`, `test_rule_23.py`,
@@ -113,9 +115,23 @@ Nothing in `conveyor.py`, `place.py`, `next_move.py`, or any stage reads or writ
   characters, checked when made.
 - **The encoding isn't `encoding_of`.** `encoding_of` refuses any key set but `ProposalVersion`'s `PARTS`, so
   it doesn't fit, and it isn't owned. `Candidate.encoding()` calls `json.dumps` with the same settings.
-- **Sort key.** "Sorted by kind name" is read as the kind's value (`"a database"`, `"a named setting"`), the
-  text the JSON holds. The enum member's name gives the same order for today's two kinds.
+- **Sort key.** "Sorted by kind name" is read as the kind's value (`"a database"`, `"a named setting"`). That's
+  the text the encoding holds, and the name a stored kind is looked up by: `kind_named` in
+  `what_it_may_touch.py` finds a kind by its value. Sorting by the enum member's name (`DATABASE`, `SETTING`)
+  gives the same order for today's two non-file kinds, so the fingerprint is the same under either reading.
+  A future kind could make them differ; HQ can confirm the reading.
 - **Non-ASCII.** The handoff says UTF-8; characters are written as they are, as `ProposalVersion` does.
+
+## Concerns
+
+- **What Make takes in isn't stated.** The handoff asks that "Takes in" name the candidate, but Make takes in
+  approved work and gives out the candidate. "Takes in" stays "Not settled". HQ decides the wording.
+- **The sort key is a reading.** See Departures: by the kind's value, which matches the name's order today.
+- **A reordered retry is a conflict.** See Follow-ups.
+- **`COMMIT` is in the GitHub module's package**, so the orchestrator's entries now import it through
+  `sds.make.candidate`. See Follow-ups.
+- **The shared sample has no commit**, to keep an existing rule 23 test unchanged. See Departures.
+- No standard was missing, and no repository instruction disagreed with a handoff rule.
 
 ## CI
 
@@ -145,4 +161,5 @@ Nothing in `conveyor.py`, `place.py`, `next_move.py`, or any stage reads or writ
 ## Self-review
 
 `/code-review` (medium) found no correctness bug and raised the two follow-ups as nits. The
-`code-standards risk` verdict is `normal`. No suppression comment was added. No word exception was needed.
+`code-standards risk` verdict is `normal`. No suppression comment was added: `git diff origin/main... | grep -nE "type: ignore|pyright: ignore|noqa"`
+finds nothing. No word exception was needed.
