@@ -3,7 +3,7 @@ Outcome: done
 # Report: Decide matches a directive or a house rule for work that came in because something happened (D-118, piece 3a)
 
 Worker W-424. Branch `hq/p2-s4-decide-coverage`, PR #63 (not merged). Based on `374963b`; `origin/main`
-hadn't moved when I merged before the final push.
+was still `374963b` when I fetched and merged before the final push.
 
 ## What I built
 
@@ -53,7 +53,8 @@ of change, through `sds.members_and_directives.coverage.what_covers`.
 | Collected tests | 5,159 at `374963b`; 5,190 after. All 31 added are in `tests/orchestrator/decide/something_happened/`. None removed. |
 | `code-standards risk --repo .` | `normal`, so no vendor review was needed |
 | `/code-review` (medium) on `origin/main...HEAD` | 4 nits; none needed a change (see the self-review section) |
-| CI on PR #63 | CI_RESULT |
+| CI on PR #63, run 47353125834 on `2580003` | passed. `tests: passed (5190 tests collected, 5190 passed)`, `recorded failures: 0 failed`, words and secrets passed, `all checks: passed`. The tests check took about 6m10s (14:22:25 to 14:28:35 UTC), and the job took 6m49s. The commit that fills in this row changes only this report, and CI runs again on it. |
+| Final local `make check`, on `2580003` | `all checks: passed`, with `tests: passed (5190 tests collected, 5190 passed)` and `recorded failures: 0 failed` |
 
 ### Mutations
 
