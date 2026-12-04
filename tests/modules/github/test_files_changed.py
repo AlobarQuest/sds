@@ -51,7 +51,9 @@ def test_every_listed_file_is_given(reader, compare, made):
             made.file("c.py", "renamed", previous_filename="d.py"),
         ]
     )
-    assert reader.files_changed(BASE, CANDIDATE).value == frozenset({"a.py", "b.py", "c.py", "d.py"})
+    assert reader.files_changed(BASE, CANDIDATE).value == frozenset(
+        {"a.py", "b.py", "c.py", "d.py"}
+    )
 
 
 def test_a_candidate_identical_to_its_base_changed_no_files(reader, compare):
