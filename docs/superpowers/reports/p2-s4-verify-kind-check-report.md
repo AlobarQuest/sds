@@ -3,7 +3,7 @@ Outcome: done
 # Report: p2-s4-verify-kind-check
 
 Worker W-431, branch `hq/p2-s4-verify-kind-check`, from `2da7fcc`. `origin/main` was merged before the final
-push; it hadn't moved. PR: PR_URL, open against `main` and not merged.
+push; it hadn't moved. PR: https://github.com/AlobarQuest/sds/pull/69, open against `main` and not merged.
 
 ## What I built
 
@@ -52,7 +52,7 @@ New files under `tests/verify/`:
   - No candidate skips a failing check.
   - The pick is called with only the kind, before the candidate is read. A wrapped `picked` and a check
     record the order, and the order is `[(kind,), candidate]` for each candidate.
-- `test_kind_check.py` (31 tests): the three named outcomes by answer, with the marker kind absent from the
+- `test_kind_check.py` (28 tests): the three named outcomes by answer, with the marker kind absent from the
   check name, reason, examined, notes, and `str(result)`; exact matching (a leading space, upper case, a
   trailing zero-width space); the no-kind outcome isn't a `Result` or an `Answer`, has no `answer`, and
   refuses `bool`; a clean count passes, a problem fails, nothing examined and an exception are couldn't
@@ -78,9 +78,22 @@ rerun with `PYTHONDONTWRITEBYTECODE=1` gives the table's numbers.
 
 `make check`, with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_431`, on the final commit:
 
-CHECK_LINES
+- `all checks: passed`; lint, format, and types passed.
+- `tests: passed (5624 tests collected, 5624 passed …)`, 34 more than the 5,590 at `2da7fcc`.
+- `recorded failures: 0 failed`; `areas: passed (401 files of code)`; `words: passed (409 files)`.
+- `secrets: passed`; `secret files: passed`.
 
-CI on the PR: CI_LINES
+An earlier run on this branch failed one test, `tests/checks/test_make_check.py`'s clean-tree test,
+because I wrote this report while it ran and left the file untracked. With the report committed, the
+run passed.
+
+The PR's CI run (check `Check`, run 47408743271, success, 7m20s) logged:
+
+- `tests: passed (5624 tests collected, 5624 passed …)`
+- `recorded failures: 0 failed`
+- `areas: passed (401 files of code)`
+- `words: passed (409 files)`
+- `all checks: passed`
 
 `uv run --project ~/Developer/code-standards code-standards risk --repo .`: `normal`, so `vendor-review`
 wasn't run.
@@ -162,7 +175,7 @@ Small choices I made, which the handoff left open:
 3. **One part, one job:** one file, one check's mechanism.
 4. **A stated contract, checked:** a kind's check takes a version and a candidate and returns `Found`;
    anything else is couldn't check, and tests show it.
-5. **Tests prove behavior and run:** 37 new tests, each mutation fails at least one.
+5. **Tests prove behavior and run:** 34 new tests, and each mutation fails at least one.
 6. **Nothing dead stays:** no unused code.
 7. **A document says what the code does:** the module and `__init__.py` docstrings describe the behavior.
 8. **A standard checked by a machine:** not applicable; this piece adds no standard's check.
