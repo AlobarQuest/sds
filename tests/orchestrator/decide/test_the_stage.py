@@ -141,7 +141,9 @@ def test_the_stage_is_decide_and_gives_back_the_same_for_the_same_given(flow, de
     deciding.to_decide()
     deciding.answer()
     entries = flow.record.entries(flow.work)
-    given = given_to_a_stage(where_it_stands(flow.work, entries), entries)
+    place = where_it_stands(flow.work, entries)
+    assert place is not None
+    given = given_to_a_stage(place, entries)
     stage = DecideStage()
     assert stage.stage is Stage.DECIDE
     assert stage.run(given) == stage.run(given)

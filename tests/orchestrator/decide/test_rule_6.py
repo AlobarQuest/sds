@@ -24,7 +24,9 @@ def test_rule_6_the_work_reaches_make_only_after_the_done_line(flow, deciding):
     flow.step()
     flow.step()
     kept = flow.record.kept
-    line = next(n for n, e in enumerate(kept) if isinstance(e, StageLine) and e.stage is Stage.DECIDE)
+    line = next(
+        n for n, e in enumerate(kept) if isinstance(e, StageLine) and e.stage is Stage.DECIDE
+    )
     make = next(n for n, e in enumerate(kept) if isinstance(e, Moved) and e.stage is Stage.MAKE)
     assert line < make
     assert flow.visits()[-1] == (Stage.MAKE, 1)

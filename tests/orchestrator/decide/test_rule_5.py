@@ -16,4 +16,3 @@ def test_rule_5_an_answer_after_decides_line_is_refused_and_changes_nothing(flow
     assert line.outcome is Outcome.DONE
     assert [entry.answer for entry in flow.of(Answered)] == [Answer.APPROVE]
     assert flow.visits()[-1] == (Stage.MAKE, 1)
-

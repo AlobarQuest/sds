@@ -7,7 +7,7 @@ import pytest
 
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.calls import ModelCall, PersonCall
+from sds.orchestrator.calls import Call, ModelCall, PersonCall
 from sds.orchestrator.entries import Answer, Answered, Called, Moved
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
@@ -23,7 +23,7 @@ def moved(stage, round=1):
     return Moved(work=WORK, stage=stage, round=round, by=INSTANCE, at=AT)
 
 
-def called(call=TO_THE_CLIENT, stage=Stage.DECIDE, round=1):
+def called(call: Call = TO_THE_CLIENT, stage=Stage.DECIDE, round=1):
     return Called(work=WORK, stage=stage, round=round, by=INSTANCE, at=AT, call=call)
 
 

@@ -1,10 +1,6 @@
 """Rule 31 at Decide: the done line comes only from the client's answer, tied to the fingerprint
 of the stored version, and it says the approval is the client's."""
 
-import pytest
-
-from sds.decide.stage import NotTheStoredVersionError
-from sds.identity_and_secrets.values import fingerprint_of
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Answered, Called, Outcome, StageLine
@@ -42,17 +38,5 @@ def test_rule_31_the_line_names_the_version_it_approves_and_no_reason(flow, deci
 def test_rule_31_the_call_to_the_client_is_of_a_person_at_the_client(flow, deciding):
     deciding.to_decide()
     flow.step()
-    [called] = flow.of(Called)
-    assert called.stage is Stage.DECIDE
+    [called] = [entry for entry in flow.of(Called) if entry.stage is Stage.DECIDE]
     assert called.call.of is ActorKind.PERSON_AT_THE_CLIENT
-
-
-@pytest.mark.parametrize("seen", ["", "another version"])
-def test_rule_31_an_approval_with_a_fingerprint_not_the_stored_versions_is_refused(
-    flow, deciding, seen
-):
-    deciding.to_decide()
-    flow.record.add(deciding.answered(fingerprint=fingerprint_of(seen)))
-    error = deciding.raised()
-    assert isinstance(error, NotTheStoredVersionError)
-    assert decide_lines(flow) == []

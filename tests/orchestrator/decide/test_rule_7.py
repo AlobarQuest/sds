@@ -8,7 +8,7 @@ from sds.intake.answers import STORED
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Answered, Outcome, Replied, StageLine, Stopped
+from sds.orchestrator.entries import Outcome, Replied, StageLine, Stopped
 from sds.orchestrator.stages import Stage
 
 
@@ -32,7 +32,7 @@ def test_rule_7_the_clients_answer_after_a_reply_is_still_the_approval(flow, dec
     flow.person.script = lambda placed: Reply(by=flow.client, data="approve")
     flow.step()
     flow.step()
-    assert len(flow.of(Replied)) == 1
+    assert [entry.stage for entry in flow.of(Replied)] == [Stage.PROPOSE, Stage.DECIDE]
     assert deciding.answer() == STORED
     flow.step()
     [line] = decide_lines(flow)
@@ -48,7 +48,9 @@ def test_rule_7_the_wardens_reply_to_the_clients_call_stops_the_work(flow, decid
     assert decide_lines(flow) == []
 
 
-@pytest.mark.parametrize("kind", [kind for kind in ActorKind if kind is not ActorKind.PERSON_AT_THE_CLIENT])
+@pytest.mark.parametrize(
+    "kind", [kind for kind in ActorKind if kind is not ActorKind.PERSON_AT_THE_CLIENT]
+)
 def test_rule_7_an_answer_by_anyone_but_a_person_at_the_client_cant_be_an_entry(
     flow, deciding, kind
 ):
