@@ -7,10 +7,52 @@ PR: AlobarQuest/sds#58 (branch `hq/p2-s4-test-time-2`), against `main`, not merg
 ## What I built
 
 Pyright took about 2.4 s of each nested `make check`'s 3.2 s in a cut-down copy, and 60 proofs reach
-it. Serial fixes outside pyright couldn't reach the target, so I asked HQ twice (the questions and
-answers are in `p2-s4-test-time-2-question-answered.md` and this session's record). HQ amended items 2
-and 6 of the handoff: the 57 proofs whose `types` answer doesn't depend on real pyright may answer it
-from a stand-in in their copy's `.venv`. HQ accepted the loss that comes with it.
+it. Serial fixes outside pyright couldn't reach the target, so I asked HQ twice, as the following
+section describes. HQ amended items 2 and 6 of the handoff: the 57 proofs whose `types` answer doesn't
+depend on real pyright may answer it from a stand-in in their copy's `.venv`. HQ accepted the loss
+that comes with it.
+
+## The questions to HQ
+
+**The first question** gave the measurements in the following section and these options, with
+estimated CI times:
+
+- **Cheaper copies, serially:** about 14.8 minutes.
+- **Leaving source areas out of the copies:** it saves nothing. The proofs' source areas import nearly
+  all of `src/`, and the areas check fails without the rest.
+- **`pytest-xdist` with `--dist worksteal -n 2`:** about 10.8 minutes. In the container, bare pytest
+  without the tests check's report plugin, over 5,073 tests, ran in 220 s against 312 s serial (0.71;
+  #20 measured 0.72). xdist refused the whole tree: `tests/modules/bitwarden/test_store.py` builds two
+  test IDs from random UUIDs, so the workers collected different tests. I left that file out to
+  measure.
+- **Dropping the clean tree's proof:** it repeats the whole suite, about 100 s in CI; item 6 keeps it.
+- **A 4-CPU runner with xdist:** about 6.5 minutes. That's the Warden's lever.
+- **No change, with a new revisit line.**
+
+HQ declined the source cut, xdist, and dropping the clean tree's proof. It held the cheaper copies,
+and it didn't accept no change. It noted that my ceiling counted the 60 proofs' pyright as out of
+reach.
+
+**The second question** (`p2-s4-test-time-2-question-answered.md`, uncommitted) classified the 72
+proof calls. Every proof that calls `assert_answers` asserts all eight answers, `types` included, so
+the question was whether its `types` answer would differ if pyright weren't real:
+
+| Group | Calls | Depends on pyright running |
+|---|---|---|
+| No nested `make check` (they read the archive) | 4 | no |
+| `make check` stops before any check: no `.venv`, the runner stops | 4 | no |
+| The proof removes or replaces `.venv/bin/pyright` | 2 | no |
+| Every check is couldn't check first: a `.venv` from another checkout | 1 | no |
+| The clean tree's proof | 1 | yes |
+| Asserts `types: failed` or `types: couldn't check` from pyright's own report | 2 | yes |
+| Asserts `types: passed` where pyright meets an unreadable directory | 1 | yes |
+| Asserts `types: passed`, with a change that's valid Python or isn't Python | 57 | no |
+
+The 4 that depend on it are `test_the_clean_tree_is_passed`, `test_types_is_failed`,
+`test_a_file_that_pyright_passes_over_is_couldnt_check`, and
+`test_a_check_that_raises_an_error_is_couldnt_check`. A stand-in in 57 proofs ran the suite in 141 s
+against 312 s in the container. HQ approved it as an opt-in fixture, with the conditions this report
+answers.
 
 The change, all in `tests/checks/test_make_check.py`:
 
@@ -129,6 +171,7 @@ In CI, the tests check's time runs from the `types` line's timestamp to the `tes
 | 47317053746 (main, before) | `ede0d02` | 9.7 s | 545 s (9:05) | 9:54 | 5,117 |
 | 47323539826 attempt 1 (after) | `412cc4a`, `Merge d869e64 into ede0d02` | 9.0 s | 253 s (4:13) | 4:50 | 5,117 |
 | 47323539826 attempt 2 (after) | the same merge, rerun | 15.5 s | 389 s (6:29) | 7:10 | 5,117 |
+| 47326103260 (after, with this report) | `ae52f1c` merged with `ede0d02` | 10.0 s | 245 s (4:05) | 4:47 | 5,117 |
 
 On a fast runner (outer types about 9 to 10 s), 545 s became 253 s. On a slow one (about 16 s), 910 s
 became 389 s. Both runs are inside the 10-minute target. Main didn't move while I worked, so the PR's
@@ -173,12 +216,15 @@ I ran each in the Linux container on a copy of the changed tree, and restored th
    - `test_the_clean_tree_is_passed` passes under it.
 
    So moving the last two onto the stand-in isn't caught by a machine. All 4 stay on real pyright.
-4. **The 4 real-pyright proofs keep real pyright.** A temporary line printed the first import line of
-   each copy's `.venv/bin/pyright` before `make check`. The clean tree's proof, `test_types_is_failed`,
-   `test_a_file_that_pyright_passes_over_is_couldnt_check`, and
-   `test_a_check_that_raises_an_error_is_couldnt_check` showed `import sys`, the real pyright entry
-   script (`from pyright.cli import entrypoint`). `test_lint_is_failed`, an opt-in proof, showed
-   `import json`, the stand-in.
+4. **The 4 real-pyright proofs keep real pyright.** A temporary line printed the first line holding
+   `import` in each copy's `.venv/bin/pyright` before `make check`. I ran the 4 proofs and
+   `test_lint_is_failed`, and matched the 5 printed lines to the proofs by their order in the file:
+   - The clean tree's proof, `test_types_is_failed`,
+     `test_a_file_that_pyright_passes_over_is_couldnt_check`, and
+     `test_a_check_that_raises_an_error_is_couldnt_check` printed `import sys`. That's the first
+     import line of uv's script for real pyright, whose next line is `from pyright.cli import
+     entrypoint`. The stand-in has no `import sys`.
+   - `test_lint_is_failed`, an opt-in proof, printed `import json`, the stand-in's first import line.
 
 ### Reviews
 
@@ -193,8 +239,9 @@ I ran each in the Linux container on a copy of the changed tree, and restored th
 - `README.md`: one sentence in the paragraph on how the proofs run.
 - `docs/superpowers/reports/p2-s4-test-time-2-report.md`: this report.
 
-`docs/superpowers/reports/p2-s4-test-time-2-question-answered.md` is HQ's copy of my first question.
-I left it uncommitted, as #20 did with its question.
+`docs/superpowers/reports/p2-s4-test-time-2-question-answered.md` is HQ's copy of my second question.
+I left it uncommitted, as #20 did with its question. The section on the questions gives what this
+report relies on from both.
 
 ## Self-review
 
@@ -256,7 +303,7 @@ HQ asked me to record these, not to do them:
 |---|---|
 | 5 | Not applicable: no stage flow is touched. This changes the checks foundation's own tests. |
 | 6 | Not applicable: no stage or record. |
-| 21 | Served: the tests check runs at a third to a half of its 1,200-second limit, so a merge isn't refused on time. The limit is unchanged. |
+| 21 | Served: the tests check took about a fifth to a third of its 1,200-second limit in CI (253 s and 389 s), so a merge isn't refused on time. The limit is unchanged. |
 | 30 | Not applicable: nothing from outside SDS is read. |
 | 9 | Served: `make check` still checks that nothing broke. The clean tree's proof still runs every test with real pyright, and each answer the proofs assert is unchanged. |
 | 10 | Not applicable: no acceptance changes. The Verify check's answers are unchanged. |
