@@ -19,8 +19,8 @@ round fails (D-110). Otherwise any check that couldn't check raises an error by 
 so the work stays at Verify until its time limit raises it (rule 21). Otherwise the line says done.
 Acceptance isn't the stage's: what follows a done line is the conveyor's.
 
-Each line and error names checks, their answers, and what they examined, and nothing a check found:
-no path, no statement item, and no reply's reason (rule 23).
+Each line and error names checks, their answers, and how many things each examined, and nothing a
+check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
 """
 
 from dataclasses import dataclass
@@ -174,9 +174,12 @@ def _judged(given: Given, results: list[Result]) -> Returned:
 
 
 def _line(results: list[Result]) -> str:
-    """Each check's name, answer, and what it examined. Never a reason or a note."""
-    return "; ".join(
-        f"{result.check}: {result.answer.value}"
-        + (f" ({result.examined})" if result.examined else "")
-        for result in results
-    )
+    """Each check's name, answer, and how many things it examined. Never a reason, a note, or a
+    check's own words for what it examined."""
+    return "; ".join(f"{result.check}: {result.answer.value}{_count(result)}" for result in results)
+
+
+def _count(result: Result) -> str:
+    """The count `run_check` puts first in `examined`, or nothing when there's none."""
+    count = result.examined.split(" ", 1)[0]
+    return f" ({count} examined)" if count.isdigit() else ""

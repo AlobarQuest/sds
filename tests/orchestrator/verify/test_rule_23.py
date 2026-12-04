@@ -13,7 +13,7 @@ from sds.modules.github.files_changed_call import ASKED, reply
 from sds.orchestrator.entries import Called, Outcome
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.secret_screen import screen
-from tests.orchestrator.verify.conftest import candidate
+from tests.orchestrator.verify.conftest import APPROVED_SETTING, candidate
 
 MARK = f"zz-verify-marker-{secrets.token_hex(6)}"
 ON_PATH = f"app/{MARK}-on.py"
@@ -22,9 +22,9 @@ ON_ITEM = f"{MARK}_ON"
 OFF_ITEM = f"{MARK}_OFF"
 MAY_TOUCH = WhatItMayTouch(((ItemKind.FILE_PATH, ON_PATH), (ItemKind.SETTING, ON_ITEM)))
 FOUND_WITH_MARKS = {
-    "problems": Found(1, "made-up things", problems=(MARK,), notes=(MARK,)),
-    "unchecked": Found(1, "made-up things", unchecked=(MARK,), notes=(MARK,)),
-    "notes": Found(1, "made-up things", notes=(MARK,)),
+    "problems": Found(1, f"things {MARK}", problems=(MARK,), notes=(MARK,)),
+    "unchecked": Found(1, f"things {MARK}", unchecked=(MARK,), notes=(MARK,)),
+    "notes": Found(1, f"things {MARK}", notes=(MARK,)),
 }
 
 
@@ -66,12 +66,20 @@ def test_rule_23_no_error_repeats_what_a_check_found(verifying, paths):
     assert not [text for text in what_the_stage_said(verifying) if MARK in text]
 
 
-def test_rule_23_no_error_repeats_a_replys_reason(verifying):
+def test_rule_23_no_error_repeats_a_replys_text(verifying):
     base, commit = commits()
     said = reply(base, commit, GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason=MARK))
-    verifying.read = said
+    verifying.read = said[:-1] + f',"reason":"{MARK}"}}'
     verifying.to_the_check(candidate(commit, base), MAY_TOUCH)
+    assert MARK in verifying.replies()[0].reply.data
     assert MARK not in str(verifying.raised())
+
+
+def test_rule_23_the_line_counts_what_each_check_examined(verifying):
+    verifying.to_the_check(candidate(statement=((ItemKind.SETTING, APPROVED_SETTING),)))
+    verifying.outcome()
+    [line] = verifying.verify_lines()
+    assert line.line.count("(1 examined)") == 3
 
 
 def test_rule_23_the_screen_keeps_the_call_with_commits_made_now(verifying):
