@@ -41,6 +41,7 @@ def test_a_rename_gives_its_old_and_new_path(reader, compare, made):
     answer = reader.files_changed(BASE, CANDIDATE)
     assert answer.answer is Read.THE_ANSWER
     assert answer.value == frozenset({"docs/new.md", "docs/old.md"})
+    assert answer.asked == f"the files {CANDIDATE} changed from {BASE}"
 
 
 def test_every_listed_file_is_given(reader, compare, made):
@@ -75,25 +76,22 @@ def test_githubs_documented_limit_is_300_files():
 
 
 @pytest.mark.parametrize(
-    ("status", "merge_base"),
-    [("behind", CANDIDATE), ("diverged", "c" * 40), ("ahead", "c" * 40), ("identical", "c" * 40)],
+    ("status", "merge_base", "reason"),
+    [
+        ("behind", CANDIDATE, "the candidate isn't built on its base"),
+        ("diverged", "c" * 40, "the candidate isn't built on its base"),
+        ("ahead", "c" * 40, "GitHub's comparison says ahead with another merge base"),
+        ("identical", "c" * 40, "GitHub's comparison says identical with another merge base"),
+    ],
 )
 def test_a_candidate_not_built_on_its_base_is_couldnt_check(
-    reader, compare, made, status, merge_base
+    reader, compare, made, status, merge_base, reason
 ):
     compare([made.file(DISTINCTIVE)], status=status, merge_base=merge_base)
     answer = reader.files_changed(BASE, CANDIDATE)
     assert answer.answer is Read.COULDNT_CHECK
     assert answer.value is None
-
-
-@pytest.mark.parametrize("status", ["behind", "diverged"])
-def test_behind_or_diverged_says_the_candidate_isnt_built_on_its_base(
-    reader, compare, made, status
-):
-    merge_base = CANDIDATE if status == "behind" else "c" * 40
-    compare([made.file(DISTINCTIVE)], status=status, merge_base=merge_base)
-    assert reader.files_changed(BASE, CANDIDATE).reason == "the candidate isn't built on its base"
+    assert answer.reason == reason
 
 
 @pytest.mark.parametrize(
@@ -148,14 +146,6 @@ def test_a_reply_that_cant_be_read_is_couldnt_check(reader, github, made, reply,
     answer = reader.files_changed(BASE, CANDIDATE)
     assert answer.answer is Read.COULDNT_CHECK
     assert said in answer.reason
-
-
-def test_no_reason_names_a_path(reader, compare, made):
-    compare([made.file(DISTINCTIVE, "renamed")])
-    answer = reader.files_changed(BASE, CANDIDATE)
-    assert answer.answer is Read.COULDNT_CHECK
-    assert DISTINCTIVE not in answer.reason
-    assert BASE in answer.asked and CANDIDATE in answer.asked
 
 
 def test_the_read_sends_one_get_to_the_comparison_through_the_permit(reader, github, compare, made):
