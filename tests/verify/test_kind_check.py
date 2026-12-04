@@ -59,7 +59,7 @@ def test_a_declared_kind_with_no_check_is_couldnt_check_without_its_text():
 
 
 def test_a_kind_is_matched_exactly():
-    for near in (f" {FIRST.name}", FIRST.name.upper(), f"{FIRST.name}​"):
+    for near in (f" {FIRST.name}", FIRST.name.upper(), f"{FIRST.name}\u200b"):
         result = run(near, Recording())
         assert result.answer is Answer.COULDNT_CHECK
         assert result.reason == "the version's kind isn't a declared kind of change"

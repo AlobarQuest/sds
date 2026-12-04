@@ -3,7 +3,8 @@
 Each declared kind of change may have its own check, which code declares. The check that runs is
 picked from the version's kind alone, before the candidate is read, so nothing Make made picks,
 skips, or tunes it (rule 34). Work the client asked for has no kind, so no kind check applies to
-it. No reason repeats the version's kind: it came from the record (rules 23 and 30).
+it. No reason this module writes repeats the version's kind: it came from the record (rules 23
+and 30). A declared check's own reasons are its code's, and it holds to the same.
 """
 
 from collections.abc import Callable, Iterable
