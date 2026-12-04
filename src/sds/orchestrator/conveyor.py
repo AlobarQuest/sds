@@ -40,7 +40,7 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
-from sds.orchestrator.place import Place, where_it_stands
+from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_contract import (
     Returned,
@@ -73,12 +73,21 @@ class StepKind(Enum):
 
 @dataclass(frozen=True)
 class Step:
+    """`waits_for_the_client` is a wait on a call that asks the client at Decide. Decide asks the
+    client when nothing covers the act, so the wait is an alert (rule 2)."""
+
     kind: StepKind
     reason: str = ""
+    waits_for_the_client: bool = False
+
+    def __post_init__(self) -> None:
+        if self.waits_for_the_client and self.kind is not StepKind.WAITING:
+            raise ValueError("only a wait can wait for the client")
 
     @property
     def alert(self) -> bool:
-        return self.kind in (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN)
+        alerts = (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN)
+        return self.kind in alerts or self.waits_for_the_client
 
 
 class StageRaisedError(Exception):
@@ -293,7 +302,11 @@ class Orchestrator:
                 f"{place.work}: the station called {call.name} at {place.stage.value} raised"
             ) from error
         if reply is None:
-            return Step(StepKind.WAITING, f"{call.name} has no reply yet")
+            return Step(
+                StepKind.WAITING,
+                f"{call.name} has no reply yet",
+                waits_for_the_client=asks_the_client_at_decide(called),
+            )
         problem = reply_problem(asked, reply)
         if problem is not None:
             return self._stop(place, f"the reply to {call.name} is refused: {problem}", now)

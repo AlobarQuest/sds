@@ -118,10 +118,35 @@ def test_a_call_waits_for_its_reply(flow):
     )
     flow.person.script = lambda placed: None
     step = flow.run()
-    assert (step.kind, step.alert) == (StepKind.WAITING, False)
+    assert (step.kind, step.alert) == (StepKind.WAITING, True)
     assert "approve" in step.reason
     flow.person.script = lambda placed: Reply(flow.client, "yes")
     assert flow.run_accepted().kind is StepKind.FINISHED
+
+
+@pytest.mark.parametrize(
+    ("stage", "call"),
+    [
+        (Stage.DECIDE, ModelCall(name="ask", ask="?")),
+        (Stage.DECIDE, ModuleCall(name="ask", ask="?", module="module-1")),
+        (Stage.DECIDE, PersonCall(name="ask", ask="?", of=ActorKind.WARDEN)),
+        (Stage.MAKE, PersonCall(name="ask", ask="?", of=ActorKind.PERSON_AT_THE_CLIENT)),
+    ],
+    ids=["a model at Decide", "a module at Decide", "the Warden at Decide", "the client at Make"],
+)
+def test_a_wait_on_any_other_call_isnt_an_alert(flow, stage, call):
+    flow.stages[stage].calls_then_done(call)
+    for station in (flow.model, flow.module, flow.person):
+        station.script = lambda placed: None
+    step = flow.run()
+    assert (step.kind, step.alert) == (StepKind.WAITING, False)
+    assert flow.visits()[-1][0] is stage
+
+
+def test_a_wait_for_acceptance_isnt_an_alert(flow):
+    step = flow.run()
+    assert (step.kind, step.alert) == (StepKind.WAITING, False)
+    assert flow.visits()[-1][0] is Stage.VERIFY
 
 
 def test_a_call_in_one_round_is_not_the_call_of_another(flow):
