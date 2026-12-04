@@ -1,9 +1,9 @@
-"""Verify's check that a candidate's statement names only what its version may touch (D-121).
+"""Verify's check that a candidate's statement names only what its proposal version may touch.
 
 Each item the statement names is asked of `WhatItMayTouch.covers`. An item not on the list fails
 the check; an item on the list the statement doesn't name doesn't, since the list bounds what may
 be touched, not what must be. A candidate's statement holds only items `covers` answers, so this
-check has no couldn't-check branch of its own. No reason repeats an item (rule 23).
+check has no couldn't-check branch of its own (D-121). No reason repeats an item (rule 23).
 """
 
 from enum import Enum

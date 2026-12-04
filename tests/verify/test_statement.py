@@ -138,7 +138,8 @@ def test_covers_answers_every_kind_a_statement_takes_without_raising():
     for kind in ItemKind:
         try:
             candidate = stating((kind, OFF_LIST))
-        except CandidateRefusedError:
+        except CandidateRefusedError as refused:
+            assert str(refused).endswith("names a file: the files are the commit's")
             continue
         taken += 1
         approved = WhatItMayTouch(((kind, ON_LIST),))
