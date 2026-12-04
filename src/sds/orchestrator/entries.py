@@ -10,6 +10,7 @@ from datetime import datetime
 from enum import Enum
 from typing import ClassVar
 
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
 from sds.orchestrator.stages import ORDER, Stage
@@ -122,6 +123,47 @@ class Proposed(Entry):
             raise ValueError("a proposal version's number is a whole number from 1")
         if type(self.version) is not ProposalVersion:
             raise ValueError("a proposal version's entry holds a proposal version")
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
+
+
+class Answer(Enum):
+    """The client's answer to a proposal version."""
+
+    APPROVE = "approve"
+    REFUSE = "refuse"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Answered(Entry):
+    """A person at the client's answer to one proposal version, at Decide: approve or refuse, with
+    a reason if they give one.
+
+    `fingerprint` is that version's, computed from the stored version. Its name is the version's
+    number, so a version has one answer, and the record refuses a different one.
+    """
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    number: int
+    fingerprint: Fingerprint
+    answer: Answer
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.DECIDE:
+            raise ValueError("an answer to a proposal version is given at Decide")
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a proposal version's number is a whole number from 1")
+        if type(self.fingerprint) is not Fingerprint:
+            raise ValueError("an answer holds the fingerprint of the version it answers")
+        if type(self.answer) is not Answer:
+            raise ValueError("an answer is approve or refuse")
+        if self.reason is not None and (type(self.reason) is not str or not self.reason.strip()):
+            raise ValueError("an answer's reason is text, or there's none")
 
     @property
     def name(self) -> str:

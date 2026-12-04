@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
-from sds.orchestrator.entries import CaseForTheWarden, Moved, Outcome, StageLine, Stopped
+from sds.orchestrator.entries import Answer, CaseForTheWarden, Moved, Outcome, StageLine, Stopped
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
@@ -27,7 +28,7 @@ from tests.record.conftest import InMemoryMemberRecord
 # What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
 FIXED = {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)} | {
     member.value
-    for enumeration in (Stage, Outcome, ActorKind, ItemKind, CaseForTheWarden)
+    for enumeration in (Stage, Outcome, ActorKind, ItemKind, CaseForTheWarden, Answer)
     for member in enumeration
 }
 SHAPES = range(len(SECRET_SAMPLES))
@@ -45,15 +46,28 @@ def either(request):
 
 
 def texts_of(value):
-    """Every string an entry holds, at any depth: its own, its actor's, its call's, its reply's."""
+    """Every string an entry holds, at any depth: its own, its actor's, its call's, its reply's.
+
+    A fingerprint's hex isn't one: it's checked as hex when it's made, so it can't hold a shape.
+    """
     if type(value) is str:
         yield value
+    elif isinstance(value, Fingerprint):
+        return
     elif is_dataclass(value):
         for field in fields(value):
             yield from texts_of(getattr(value, field.name))
     elif isinstance(value, tuple):
         for part in value:
             yield from texts_of(part)
+
+
+def hexes_of(value):
+    """The hex of each fingerprint an entry holds, at its top level."""
+    if is_dataclass(value):
+        for field in fields(value):
+            if isinstance(part := getattr(value, field.name), Fingerprint):
+                yield part.sha256
 
 
 def keys_of(value):
@@ -99,7 +113,7 @@ def test_rule_23_every_string_a_row_holds_is_one_these_tests_put_a_secret_in():
         row = row_of(entry)
         # An entry's name is one of its fields, or always empty for its kind. A row's keys are
         # named by the record's code.
-        given = {*texts_of(entry), entry.name, row["zone"], *keys_of(row)}
+        given = {*texts_of(entry), *hexes_of(entry), entry.name, row["zone"], *keys_of(row)}
         free = set(texts_in(row)) - given - FIXED
         assert free == set(), type(entry).__name__
 
