@@ -1,9 +1,10 @@
 """Decide joined to the conveyor beside Propose: the real stages, a made-up model that drafts, a
 person station with no reply yet, and the client's answers through the "add an answer" path.
 
-The flow is `tests/orchestrator/conftest.py`'s, the draft and the request are
-`tests/orchestrator/propose/conftest.py`'s, and the login checker is `tests/decide/conftest.py`'s,
-each taken as it is.
+The flow is `tests/orchestrator/conftest.py`'s, and the draft and the request are
+`tests/orchestrator/propose/conftest.py`'s, each taken as it is. The login checker is this
+directory's own: `make check`'s cut-down copies keep this area's conftests and leave out
+`tests/decide/`.
 """
 
 import secrets
@@ -13,15 +14,30 @@ import pytest
 
 from sds.decide.add_an_answer import AnswerArrival, add_an_answer
 from sds.decide.stage import DecideStage
+from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import StageRaisedError
 from sds.orchestrator.entries import Answer, Answered, Proposed
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.propose.stage import ProposeStage
-from tests.decide.conftest import WHO_ANSWERED, KnowsOneToken
 from tests.orchestrator.propose.conftest import reply, requested
+
+WHO_ANSWERED = Actor(ActorKind.PERSON_AT_THE_CLIENT, "a-login-the-area-makes-up")
+
+
+class KnowsOneToken:
+    """Names the person for its one token, and refuses any other as not the service's."""
+
+    def __init__(self, token):
+        self.token = token
+
+    def check(self, token):
+        if token == self.token:
+            return TokenAnswer(Checked.WHO_IT_IS, actor=WHO_ANSWERED)
+        return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
 
 
 class Deciding:
