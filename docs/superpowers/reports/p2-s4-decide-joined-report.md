@@ -57,7 +57,13 @@ the client, and `next_move` moves the work to Make.
 - **Control.** My first control run of `make check` on the clean tree was contaminated: I wrote the new test files
   while it ran, and it collected them before the stage existed. I didn't rerun it. As the control I used `main`'s CI
   run at `a296237`, which passed.
-- **The tests check's time in CI:** CI_TIME (the revisit line is 15 minutes).
+- **CI on the final head `56aae90`** (run 47276313698): `all checks: passed`,
+  `tests: passed (5032 tests collected, 5031 passed)`, matching the local count. Rule 2's test is the one not passed.
+- **The tests check's time in CI:** 10m10s on the second attempt at `56aae90` (run 47276313698, attempt 2: the
+  `types:` line at 06:04:38.1Z, the `tests:` line at 06:14:47.6Z). That's under the 15-minute revisit line. The first
+  attempt at the same commit took 15m17s, and `main` at `a296237` took 11m28s (run 47268515753). The same code took
+  10 to 15 minutes, so the runner varies by about five minutes. The 45 new tests take 0.35s locally, PostgreSQL test
+  included. See Concerns.
 - **Recorded failures:** rule 2's listed test only, still failing for its listed reason; the list is unchanged.
 - **Mutations.** Each one was run on the committed tree, then restored with `git checkout`:
 
@@ -164,6 +170,9 @@ The model leaves these open, so I made them:
   failed. No other file failed. Propose's conftest keeps its
   own builders for the same reason. It's test-only duplication of about ten lines, kept against build quality 1 because
   of the copies.
+- **The tests check's CI time crossed the 15-minute revisit line once.** The first attempt at `56aae90` took 15m17s,
+  and a rerun of the same commit took 10m10s. The runner's spread, about five minutes, is as large as the headroom
+  under the line, so one run doesn't show where the check stands. This change adds 0.35s.
 - **Standards the handoff doesn't cover:** none came up. The piece adds no logging.
 
 ## Rules followed
