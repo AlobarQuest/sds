@@ -83,13 +83,12 @@ class FakeSdk:
     (bitwarden/server, `SecretUpdateRequestModel.ToSecret`); it's read that way after, and its
     reply is the secret as it now is.
 
-    A list answers with every secret it holds, or with `list_reply` when that's set; a Python
-    list there gives its replies in order, one for each list, and then every secret it holds. A create
+    A list answers with every secret it holds, or with `list_reply` when that's set; a Python list
+    there gives its replies in order, one for each list, and then every secret it holds. A create
     makes the secret under a new ID and answers with it; when `create_reply` is set, the secret is
     made all the same and `create_reply` is the answer, so an exception there is a create that
-    landed and whose reply was lost. A delete of IDs it holds removes them and answers that each
-    was deleted, or answers with `delete_reply` when that's set; an ID it doesn't hold gets the
-    404.
+    landed and whose reply was lost. A delete of IDs it holds removes them and answers that each was
+    deleted, or answers with `delete_reply` when that's set; an ID it doesn't hold gets the 404.
     """
 
     replies: dict[str, object] = field(default_factory=dict)
