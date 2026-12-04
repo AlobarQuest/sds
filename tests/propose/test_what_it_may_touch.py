@@ -15,7 +15,7 @@ FILE, SETTING, DATABASE = ItemKind.FILE_PATH, ItemKind.SETTING, ItemKind.DATABAS
 
 LIST = WhatItMayTouch(
     (
-        (FILE, "src/"),
+        (FILE, "src/b"),
         (FILE, "app/menu.py"),
         (SETTING, "PAGE_SIZE"),
         (DATABASE, "app"),
@@ -43,24 +43,22 @@ def test_a_value_that_isnt_a_kinds_is_refused(value):
 
 @pytest.mark.parametrize(
     "path",
-    ["a", "a/", "a/b.py", "a b/c-d.e f", ".github/", "a/.env", "...", "a/..b", "a\\..\\b"],
+    ["a", "a/b.py", "a b/c-d.e f", ".github/ci.yml", "a/.env", "...", "a/..b", "a\\..\\b"],
 )
 def test_a_relative_path_with_no_empty_dot_or_dot_dot_segment_is_taken(path):
     assert WhatItMayTouch(((FILE, path),)).items == ((FILE, path),)
 
 
-@pytest.mark.parametrize("path", ["src/a.py", "src/b/c.py", "src/b/", "src/"])
-def test_a_folder_covers_itself_and_what_is_under_it(path):
+@pytest.mark.parametrize("path", ["src/b", "app/menu.py"])
+def test_a_file_covers_itself(path):
     assert LIST.covers(FILE, path) is True
 
 
-@pytest.mark.parametrize("path", ["srcx/a.py", "src", "app/menu.pyc", "app/menu.py/", "app/"])
-def test_a_folder_covers_only_by_its_slash_and_a_file_covers_only_itself(path):
+@pytest.mark.parametrize(
+    "path", ["src/b/c.py", "src/bx", "src", "app/menu.pyc", "app/menu.py/x", "app/menu", "app"]
+)
+def test_a_file_path_covers_only_itself_never_a_path_under_it_or_over_it(path):
     assert LIST.covers(FILE, path) is False
-
-
-def test_a_file_covers_itself():
-    assert LIST.covers(FILE, "app/menu.py") is True
 
 
 def test_a_setting_or_a_database_covers_only_its_own_name_of_its_own_kind():
@@ -75,10 +73,35 @@ def test_a_path_is_never_covered_as_a_setting():
     assert LIST.covers(SETTING, "src/a.py") is False
 
 
-@pytest.mark.parametrize("path", ["src/../etc/passwd", "/src/a.py", "src//a.py", "./src/a.py"])
+@pytest.mark.parametrize(
+    "path", ["src/../etc/passwd", "/src/a.py", "src//a.py", "./src/a.py", "src/b/", "src/"]
+)
 def test_a_query_the_list_would_refuse_is_refused_not_answered(path):
     with pytest.raises(ValueError, match="what is asked about"):
         LIST.covers(FILE, path)
+
+
+# Put in a refused path, and looked for in the refusal.
+MARKER = "marker-of-a-refused-path"
+
+
+def test_a_file_path_that_names_a_folder_is_refused_when_the_list_is_made():
+    with pytest.raises(ValueError, match="names a folder") as refused:
+        WhatItMayTouch(((SETTING, "PAGE_SIZE"), (FILE, f"src/{MARKER}/")))
+    assert "entry 2" in str(refused.value)
+    assert MARKER not in str(refused.value)
+
+
+def test_a_file_path_that_names_a_folder_is_refused_when_read_as_an_entry():
+    with pytest.raises(EntryRefusedError, match="names a folder") as refused:
+        entry_of([FILE.value, f"src/{MARKER}/"])
+    assert MARKER not in str(refused.value)
+
+
+def test_a_query_that_names_a_folder_is_refused_not_answered():
+    with pytest.raises(ValueError, match="what is asked about.*names a folder") as refused:
+        LIST.covers(FILE, f"{MARKER}/")
+    assert MARKER not in str(refused.value)
 
 
 @pytest.mark.parametrize(("kind", "item"), [("setting", "PAGE_SIZE"), (SETTING, " "), (SETTING, 1)])
@@ -87,8 +110,8 @@ def test_a_query_of_no_kind_or_no_item_is_refused(kind, item):
         LIST.covers(kind, item)
 
 
-def test_a_file_and_a_folder_of_one_name_and_a_path_under_a_folder_are_kept():
-    items = ((FILE, "a"), (FILE, "a/"), (FILE, "a/b"), (SETTING, "a"), (DATABASE, "a"))
+def test_a_path_and_a_path_under_it_and_names_of_other_kinds_are_kept():
+    items = ((FILE, "a"), (FILE, "a/b"), (SETTING, "a"), (DATABASE, "a"))
     assert WhatItMayTouch(items).items == items
 
 
@@ -100,14 +123,14 @@ def test_the_order_given_is_kept():
 
 @pytest.mark.parametrize("kind", ItemKind)
 def test_an_entry_is_read_from_its_kinds_value_and_its_item(kind):
-    assert entry_of([kind.value, "app/"]) == (kind, "app/")
+    assert entry_of([kind.value, "app"]) == (kind, "app")
 
 
 @pytest.mark.parametrize(
     "value",
     [
         None,
-        "app/",
+        "app",
         ("a database", "x"),
         ["a database"],
         ["a database", "x", "y"],

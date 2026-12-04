@@ -18,7 +18,7 @@ def _version(**changed):
     parts = {
         "restatement": "Add a page that lists the open invoices.",
         "what_would_change": "A new page, and a link to it from the menu.",
-        "may_touch": WhatItMayTouch(((ItemKind.FILE_PATH, "app/pages/"),)),
+        "may_touch": WhatItMayTouch(((ItemKind.FILE_PATH, "app/pages/invoices.py"),)),
         "client": "client-1",
         "member": "member-1",
         "what_the_client_sees": "An invoices page.",
@@ -91,7 +91,8 @@ BAD_LISTS = {
     "a dot dot segment": ((ItemKind.FILE_PATH, f"{WORDS}/../x"),),
     "a dot dot at the end": ((ItemKind.FILE_PATH, f"{WORDS}/.."),),
     "a dot segment": ((ItemKind.FILE_PATH, f"./{WORDS}"),),
-    "a dot folder": ((ItemKind.FILE_PATH, f"{WORDS}/./"),),
+    "a dot at the end": ((ItemKind.FILE_PATH, f"{WORDS}/."),),
+    "a folder": ((ItemKind.FILE_PATH, f"{WORDS}/"),),
     "an empty segment": ((ItemKind.FILE_PATH, f"{WORDS}//x"),),
     "two slashes at the end": ((ItemKind.FILE_PATH, f"{WORDS}//"),),
     "only a slash": ((ItemKind.FILE_PATH, "/"),),

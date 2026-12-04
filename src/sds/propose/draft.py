@@ -189,6 +189,7 @@ def _may_touch(value: object) -> WhatItMayTouch:
     except UndeclaredKindError:
         raise _RefusedError(Refusal.UNKNOWN_KIND) from None
     except EntryRefusedError:
+        # Not a kind and an item, or a file path that names a folder (D-117): never counted.
         raise _RefusedError(Refusal.WRONG_SHAPE) from None
     try:
         return WhatItMayTouch(entries)

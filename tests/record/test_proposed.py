@@ -113,6 +113,7 @@ def test_a_row_with_a_kind_that_isnt_declared_cant_be_read_and_isnt_repeated(wor
 
 
 NOT_AN_ENTRY = "what it may touch has an entry that isn't a kind and an item, as two texts"
+A_FOLDER = "what it may touch has an entry that names a folder"
 
 
 @pytest.mark.parametrize(
@@ -123,6 +124,7 @@ NOT_AN_ENTRY = "what it may touch has an entry that isn't a kind and an item, as
         (["a database", "secret-ish", "x"], NOT_AN_ENTRY),
         (["a database", 7], NOT_AN_ENTRY),
         (["a secret-ish kind", "app"], "what it may touch has a kind that isn't declared"),
+        (["a file path in the member", "secret-ish/"], A_FOLDER),
     ],
 )
 def test_a_row_whose_list_entry_cant_be_read_names_why_and_doesnt_repeat_it(work, entry, why):

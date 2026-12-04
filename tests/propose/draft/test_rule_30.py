@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from sds.propose import draft
 from sds.propose.draft import Refusal, Refused, read_draft
 from sds.propose.proposal_version import CONTENT_BYTES
 from tests.propose.draft.conftest import CLIENT, MEMBER, WORDS, flag, items, parts, read, reply
@@ -63,11 +64,13 @@ REACHES = {
         reply(may_touch=[[FILE, WORDS, WORDS]]),
         reply(may_touch=[[FILE, 7]]),
         reply(may_touch=[[None, WORDS]]),
+        reply(may_touch=[[FILE, f"{WORDS}/"]]),
+        reply(may_touch=[[FILE, "app/page.py"], [FILE, f"app/{WORDS}/"]]),
     ],
     Refusal.UNKNOWN_KIND: [
-        reply(may_touch=[[WORDS, "app/"]]),
-        reply(may_touch=[["FILE_PATH", "app/"]]),
-        reply(may_touch=[["a file path in the member ", "app/"]]),
+        reply(may_touch=[[WORDS, "app/page.py"]]),
+        reply(may_touch=[["FILE_PATH", "app/page.py"]]),
+        reply(may_touch=[["a file path in the member ", "app/page.py"]]),
     ],
     Refusal.UNKNOWN_CASE: [
         flag(WORDS),
@@ -131,7 +134,7 @@ def test_rule_30_a_reply_of_exactly_the_bytes_allowed_is_read():
 
 
 def test_rule_30_an_unknown_kind_is_refused_by_name_not_taken_as_another():
-    assert read(reply(may_touch=[["a file", "app/"]])) == Refused(Refusal.UNKNOWN_KIND)
+    assert read(reply(may_touch=[["a file", "app/page.py"]])) == Refused(Refusal.UNKNOWN_KIND)
 
 
 def test_rule_30_an_unknown_case_is_refused_not_kept():
@@ -145,5 +148,21 @@ def test_rule_30_a_limit_its_setting_doesnt_allow_is_the_callers_mistake(limit):
 
 
 def test_rule_30_a_list_of_many_items_is_read_in_full_before_it_is_counted():
-    many = items(5) + [["a made-up kind", "app/"]]
+    many = items(5) + [["a made-up kind", "app/page.py"]]
     assert read(reply(may_touch=many)) == Refused(Refusal.UNKNOWN_KIND)
+
+
+def test_rule_30_a_folder_entry_is_refused_before_any_proposal_version_is_built(monkeypatch):
+    def built(**_: object) -> None:
+        raise AssertionError("a proposal version was built")
+
+    monkeypatch.setattr(draft, "ProposalVersion", built)
+    answer = read(reply(may_touch=[[FILE, f"app/{WORDS}/"]]))
+    assert answer == Refused(Refusal.WRONG_SHAPE)
+    assert WORDS not in repr(answer)
+
+
+def test_rule_30_a_folder_entry_is_refused_ahead_of_a_part_only_the_version_would_refuse():
+    folder = [[FILE, "app/pages/"]]
+    assert read(reply(restatement=" ")) == Refused(Refusal.NOT_A_PROPOSAL)
+    assert read(reply(may_touch=folder, restatement=" ")) == Refused(Refusal.WRONG_SHAPE)

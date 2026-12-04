@@ -7,6 +7,7 @@ import pytest
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import CaseForTheWarden
 from sds.propose.draft import Drafted, Refusal, Refused, ToTheWarden
+from sds.propose.size_limit import SIZE_LIMIT
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from tests.propose.draft.conftest import LIMIT, items, read, reply
 
@@ -45,10 +46,16 @@ def test_the_limit_is_read_for_each_draft():
     assert type(read(text, limit=5)) is Drafted
 
 
-def test_a_folder_counts_as_one_item():
-    folder = WhatItMayTouch(((ItemKind.FILE_PATH, "app/"),))
-    assert folder.count == 1
-    mixed = WhatItMayTouch(
-        ((ItemKind.FILE_PATH, "app/"), (ItemKind.FILE_PATH, "app/a.py"), (ItemKind.SETTING, "x"))
-    )
-    assert mixed.count == 3
+@pytest.mark.parametrize("count", [1, 2, 40])
+def test_n_file_entries_count_n(count):
+    files = tuple((ItemKind.FILE_PATH, f"app/page_{number}.py") for number in range(count))
+    assert WhatItMayTouch(files).count == count
+
+
+def test_a_list_with_a_folder_is_refused_never_counted():
+    folders = [["a file path in the member", f"app/{number}/"] for number in range(LIMIT + 1)]
+    assert read(reply(may_touch=folders)) == Refused(Refusal.WRONG_SHAPE)
+
+
+def test_the_size_limits_meaning_names_no_folder():
+    assert "folder" not in SIZE_LIMIT.meaning
