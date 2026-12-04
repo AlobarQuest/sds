@@ -150,7 +150,7 @@ def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -
     """The files check on the files read. A read that couldn't check is the check's couldn't
     check."""
     if replied.stood_in_for is not None or replied.by.kind is not ActorKind.MODULE:
-        return _couldnt_read("a person replied in place of the GitHub module")
+        return _couldnt_read("the reply to the files read isn't by the GitHub module itself")
     read = read_reply(replied.reply.data, base, commit)
     if read.answer is not Read.THE_ANSWER or read.value is None:
         return _couldnt_read(read.reason)
