@@ -1,9 +1,14 @@
 """Bitwarden's replies, checked before they're used (rule 30).
 
 The shapes are the SDK's own, `bitwarden-sdk` 2.1.0's `schemas.py`: a login answers with a
-`ResponseForAccessTokenLoginResponse`, and a read and an update each with a
-`ResponseForSecretResponse` whose data is a `SecretResponse`. Each field used is checked by its
-type, not trusted from the SDK's class.
+`ResponseForAccessTokenLoginResponse`; a read, an update, and a create each with a
+`ResponseForSecretResponse` whose data is a `SecretResponse`; a list with a
+`ResponseForSecretIdentifiersResponse`, each identifier an ID, a key, an organization, and a list of
+projects; and a delete with a `ResponseForSecretsDeleteResponse`, an ID and an optional `error` for
+each secret. Each field used is checked by its type, not trusted from the SDK's class.
+
+A secret in another organization or project, or in none, raises `Elsewhere`, a kind of `Unusable`:
+a read by name can't use it, and a step on a temporary secret by its ID refuses it.
 
 A read's reply names at most one project: `SecretResponse.project_id` is one optional UUID
 (`schemas.py`, lines 1085 and 1097), which the SDK's core fills with the first of the server's
@@ -28,8 +33,14 @@ from uuid import UUID
 from bitwarden_sdk import (
     AccessTokenLoginResponse,
     ResponseForAccessTokenLoginResponse,
+    ResponseForSecretIdentifiersResponse,
     ResponseForSecretResponse,
+    ResponseForSecretsDeleteResponse,
+    SecretDeleteResponse,
+    SecretIdentifierResponse,
+    SecretIdentifiersResponse,
     SecretResponse,
+    SecretsDeleteResponse,
 )
 
 from sds.identity_and_secrets.values import SecretValue
@@ -111,9 +122,70 @@ def check_landed(
         raise Unusable("Bitwarden's reply to the write didn't show the value")
 
 
+@dataclass(frozen=True)
+class Identifier:
+    """One secret as a list gives it: its ID, its key, and its projects. Never its value."""
+
+    secret_id: str
+    key: str
+    project_ids: tuple[UUID, ...]
+
+
+def identifiers_in(reply: object, organization_id: str) -> list[Identifier]:
+    """Every secret a list's reply names. Raises `Unusable` when the reply, or any identifier in
+    it, isn't the SDK's documented shape or isn't in `organization_id`: a list that can't be read
+    whole can't show that a secret isn't there."""
+    if not isinstance(reply, ResponseForSecretIdentifiersResponse) or reply.success is not True:
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    listed = reply.data
+    if not isinstance(listed, SecretIdentifiersResponse) or not isinstance(listed.data, list):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    return [_identifier(each, organization_id) for each in listed.data]
+
+
+def _identifier(each: object, organization_id: str) -> Identifier:
+    if not isinstance(each, SecretIdentifierResponse) or not isinstance(each.id, UUID):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    if not isinstance(each.key, str) or not isinstance(each.organization_id, UUID):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    projects = each.project_ids
+    if not isinstance(projects, list) or not all(isinstance(p, UUID) for p in projects):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    if each.organization_id != UUID(organization_id):
+        raise Unusable("Bitwarden's list named a secret in another organization")
+    return Identifier(str(each.id), each.key, tuple(projects))
+
+
+def created_in(
+    reply: object, organization_id: str, project_id: str, key: str, value: SecretValue
+) -> str:
+    """The new secret's ID from a create's reply. Raises `Unusable` unless the reply is a secret
+    in `organization_id` and `project_id`, with `key`, no note, and the value sent."""
+    data = _secret_in(reply, None, organization_id, project_id)
+    shows_value = data.value == data.value.strip() and bool(data.value)
+    if data.key != key or data.note or not shows_value or SecretValue(data.value) != value:
+        raise Unusable("Bitwarden's reply to the create isn't what was sent")
+    return str(data.id)
+
+
+def check_deleted(reply: object, secret_id: str) -> None:
+    """Raises `Unusable` unless a delete's reply shows the one secret `secret_id` deleted, with no
+    error."""
+    if not isinstance(reply, ResponseForSecretsDeleteResponse) or reply.success is not True:
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    deleted = reply.data
+    if not isinstance(deleted, SecretsDeleteResponse) or not isinstance(deleted.data, list):
+        raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
+    match deleted.data:
+        case [SecretDeleteResponse(id=UUID() as each, error=None)] if each == UUID(secret_id):
+            return
+    raise Unusable("Bitwarden's reply to the delete didn't show that one secret deleted")
+
+
 def _secret_in(
-    reply: object, secret_id: str, organization_id: str, project_id: str
+    reply: object, secret_id: str | None, organization_id: str, project_id: str
 ) -> SecretResponse:
+    """The reply's secret, for `secret_id`, or for any ID when that's `None`."""
     if not isinstance(reply, ResponseForSecretResponse) or reply.success is not True:
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     data = reply.data
@@ -123,22 +195,26 @@ def _secret_in(
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
     if not isinstance(data.key, str) or not isinstance(data.note, str):
         raise Unusable("Bitwarden's reply wasn't the SDK's documented shape")
-    if data.id != UUID(secret_id):
+    if secret_id is not None and data.id != UUID(secret_id):
         raise Unusable("Bitwarden answered for another secret")
     if data.organization_id != UUID(organization_id):
-        raise Unusable("Bitwarden's secret is in another organization")
+        raise Elsewhere("Bitwarden's secret is in another organization")
     _check_project(data.project_id, project_id)
     return data
 
 
 def _check_project(project: object, project_id: str) -> None:
     if project is None:
-        raise Unusable("Bitwarden's secret is in no project")
+        raise Elsewhere("Bitwarden's secret is in no project")
     if not isinstance(project, UUID):
         raise Unusable("Bitwarden's reply's project wasn't one project's ID")
     if project != UUID(project_id):
-        raise Unusable("Bitwarden's secret is in another project")
+        raise Elsewhere("Bitwarden's secret is in another project")
 
 
 class Unusable(Exception):
     """A reply that can't be used. The message names what's wrong, never a field's text."""
+
+
+class Elsewhere(Unusable):
+    """A secret that isn't in the organization and project asked for."""

@@ -4,9 +4,11 @@ A `BitwardenStore` is a `SecretStore`: `read` asks it for a secret by the name t
 it asks Bitwarden for the ID its map gives that name, and for nothing else. It never writes;
 `writer.BitwardenWriter` does. Its parts, login, and calls are its `account.Account`'s.
 
-A reply is used only for the secret asked for, in the client's organization and in the client's
-project. Every client's project is in one organization, so the project is what keeps one client's
-store from reading another client's secret (rule 12).
+A reply is used only for the secret asked for, in the client's organization and in the project the
+store is built with: the client's other project, or SDS's own project for the client, where a
+store reads the secret a rotation swaps by its name. Every client's projects are in one
+organization, so the project is what keeps one client's store from reading another client's secret
+(rule 12).
 """
 
 from collections.abc import Callable, Mapping
