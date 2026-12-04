@@ -15,6 +15,7 @@ the client's refusal, it gives out Decide's "nothing was needed" line, which nam
 its fingerprint, and the work ends. For work that came in because something happened, when a
 directive or a house rule covers the version's kind, it gives out Decide's done line, which names
 the version, its fingerprint, and what covers, and says the approval is a house rule's or a
-directive's. When nothing covers, it asks the client, and the wait is an alert. When what's known
-can't be read, it gives out couldn't check.
+directive's. When nothing covers, it asks the client, and the wait is an alert; the client may
+answer such work only once Decide has asked them, and their answer then gives out Decide's line as
+for work they asked for. When what's known can't be read, it gives out couldn't check.
 """

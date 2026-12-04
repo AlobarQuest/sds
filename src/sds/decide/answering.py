@@ -1,25 +1,25 @@
 """Which work the client may answer, read from the work's record and from nothing else.
 
-The client answers a proposal version of work they asked for, while the work stands at Decide with
-no line there yet. Work that came in because something happened has no proposal version (HQ
-decision D-118 is open), so there's nothing to answer. A fact that this needs and that can't be read
-is couldn't check, never a refusal and never a pass.
+The client answers a proposal version while the work stands at Decide with no line there yet. For
+work they asked for, they may answer before Decide asks them. For work that came in because
+something happened, the module that reported the fact wrote the version, and the client may answer
+it only once the round the work came to Decide in holds Decide's call asking them to (HQ decision
+D-118). An answer is judged by the entries before it, so one kept before that call has no effect.
+A fact that this needs and that can't be read is couldn't check, never a refusal and never a pass.
 """
 
 from collections.abc import Sequence
 from enum import Enum
 
 from sds.orchestrator.cancelling import CouldntRead
-from sds.orchestrator.entries import Answered, Entry, Moved, Proposed
+from sds.orchestrator.entries import Answered, Called, Entry, Moved, Proposed
 from sds.orchestrator.kind_of_work import DOOR, Door
-from sds.orchestrator.place import Place, where_it_stands
+from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 from sds.orchestrator.stages import Stage
 
 
 class CantAnswer(Enum):
-    SOMETHING_HAPPENED = (
-        "work that came in because something happened has no proposal version to answer"
-    )
+    NOT_ASKED = "Decide hasn't asked the client to answer"
     NOT_AT_DECIDE = "the work doesn't stand at Decide"
     DECIDED = "Decide already has its line"
     FINISHED = "the work is finished"
@@ -32,9 +32,8 @@ def version_to_answer(
     place: Place, entries: Sequence[Entry], number: int
 ) -> Proposed | CantAnswer | CouldntRead:
     """The stored proposal version with this number, in the round the work came to Decide in."""
-    door = door_refusal(place)
-    if door is not None:
-        return door
+    if place.door is None:
+        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
     round = decide_round(entries)
     if round is None:
         return CantAnswer.NOT_AT_DECIDE
@@ -42,15 +41,6 @@ def version_to_answer(
         if type(entry) is Proposed and (entry.round, entry.number) == (round, number):
             return entry
     return CantAnswer.NO_SUCH_VERSION
-
-
-def door_refusal(place: Place) -> CantAnswer | CouldntRead | None:
-    """None: the work came in because someone asked, so it has a proposal version to answer."""
-    if place.door is None:
-        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
-    if place.door is not Door.SOMEONE_ASKED:
-        return CantAnswer.SOMETHING_HAPPENED
-    return None
 
 
 def decide_round(entries: Sequence[Entry]) -> int | None:
@@ -61,8 +51,12 @@ def decide_round(entries: Sequence[Entry]) -> int | None:
     return rounds[-1] if rounds else None
 
 
-def refusal_to_answer(place: Place | None, round: int) -> CantAnswer | None:
-    """None: the work stands at Decide in `round`, with no line there yet, so it may be answered."""
+def refusal_to_answer(
+    place: Place | None, entries: Sequence[Entry], round: int
+) -> CantAnswer | None:
+    """None: the work stands at Decide in `round`, with no line there yet, and when it came in
+    because something happened, `entries` hold Decide's call to the client in `round`. So it may be
+    answered."""
     if place is None:
         return CantAnswer.NOT_AT_DECIDE
     if place.stopped is not None:
@@ -75,15 +69,26 @@ def refusal_to_answer(place: Place | None, round: int) -> CantAnswer | None:
         return CantAnswer.NOT_AT_DECIDE
     if place.line is not None:
         return CantAnswer.DECIDED
+    if place.door is not Door.SOMEONE_ASKED and not _asked(entries, round):
+        return CantAnswer.NOT_ASKED
     return None
+
+
+def _asked(entries: Sequence[Entry], round: int) -> bool:
+    """Whether `entries` hold Decide's call asking the client to answer, in `round`."""
+    return any(
+        isinstance(entry, Called) and entry.round == round and asks_the_client_at_decide(entry)
+        for entry in entries
+    )
 
 
 def standing_of(entries: Sequence[Entry], answer: Answered) -> Answered | CantAnswer | None:
     """What the record makes of `answer`, from the entries it holds.
 
-    The kept answer under its key, when the record held the work at Decide with no line before it;
-    the refusal that the entries before it give, when it didn't. None: no answer is kept under its
-    key, and the work may be answered. The kept answer may be another one.
+    The kept answer under its key, when the record held the work at Decide with no line before it,
+    and, for work that came in because something happened, Decide's call to the client; the refusal
+    that the entries before it give, when it didn't. None: no answer is kept under its key, and the
+    work may be answered. The kept answer may be another one.
     """
     kept = next(
         (
@@ -94,7 +99,7 @@ def standing_of(entries: Sequence[Entry], answer: Answered) -> Answered | CantAn
         None,
     )
     before = entries if kept is None else entries[: kept[0]]
-    why = refusal_to_answer(where_it_stands(answer.work, before), answer.round)
+    why = refusal_to_answer(where_it_stands(answer.work, before), before, answer.round)
     if kept is None or why is not None:
         return why
     return kept[1]

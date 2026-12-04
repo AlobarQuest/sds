@@ -101,12 +101,12 @@ def test_a_request_not_yet_in_the_flow_is_couldnt_check(flow, answer):
     assert flow.of(Answered) == []
 
 
-def test_work_that_came_in_because_something_happened_is_refused(flow, answer):
+def test_work_that_came_in_because_something_happened_is_refused_before_decides_call(flow, answer):
     flow.stages[Stage.INTAKE].script = lambda given: Returned(
         Outcome.DONE, "intake was done", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)
     )
     to_decide(flow)
-    cant_answer(answer(), CantAnswer.SOMETHING_HAPPENED)
+    cant_answer(answer(), CantAnswer.NOT_ASKED)
     assert flow.of(Answered) == []
 
 

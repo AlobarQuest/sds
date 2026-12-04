@@ -5,7 +5,7 @@ import pytest
 
 from sds.decide.stage import DecideStage
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Called, StageLine
+from sds.orchestrator.entries import Answer, Answered, Called, StageLine
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
@@ -48,3 +48,17 @@ def test_rule_21_an_uncovered_step_run_again_makes_no_second_call(happening):
     for _ in range(3):
         assert flow.step().kind is StepKind.WAITING
     assert len([e for e in flow.of(Called) if e.stage is Stage.DECIDE]) == 1
+
+
+@pytest.mark.parametrize("said", Answer)
+def test_rule_21_a_step_after_the_clients_answer_run_again_adds_nothing_twice(happening, said):
+    flow = happening.to_the_call()
+    happening.answer(said)
+    flow.step()
+    kept = list(flow.record.kept)
+    for entry in kept:
+        flow.record.add(entry)
+    assert flow.record.kept == kept
+    assert flow.step().kind is StepKind.MOVED
+    assert len([e for e in flow.of(StageLine) if e.stage is Stage.DECIDE]) == 1
+    assert len(flow.of(Answered)) == 1

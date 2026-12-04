@@ -1,9 +1,11 @@
 """Rule 31 at Decide, for work that came in because something happened: what covers the stored
 version's kind approves it, the record says it's a machine's approval and what kind, and the line
-names the version, its fingerprint, and what covered it."""
+names the version, its fingerprint, and what covered it. The client's approval after Decide's call
+is recorded as the client's, even when a directive covers by then."""
 
 import pytest
 
+from sds.intake.answers import STORED
 from sds.members_and_directives.house_rules import TurnedOff
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome, StageLine
@@ -77,3 +79,16 @@ def test_rule_31_the_line_holds_nothing_of_the_fact(happening, covers):
     version = happening.stored().version
     for told in (version.restatement, version.what_would_change, version.what_the_client_sees):
         assert told not in line
+
+
+def test_rule_31_the_clients_approval_after_the_call_is_the_clients_when_a_directive_covers_later(
+    happening,
+):
+    reads = Reads((THE_MEMBER, known([directive(OTHER_KIND)])))
+    flow = happening.to_the_call(reads)
+    reads.answer = (THE_MEMBER, known([directive()]))
+    assert happening.answer() == STORED
+    flow.step()
+    line = decide_line(flow)
+    assert line.facts == (APPROVED_BY.said(Approval.THE_CLIENT),)
+    assert line.line == "the client approved proposal version 1"
