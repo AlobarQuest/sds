@@ -39,7 +39,13 @@ PR: https://github.com/AlobarQuest/sds/pull/56 (branch `hq/p2-s4-verify-touches-
   in it: `all checks: passed`. Lint, format, types, areas, words, secrets, and secret files passed;
   `recorded failures: 0 failed`; `tests: passed (5083 tests collected, 5083 passed)`.
 - Collected tests: 5054 before, 5083 after (+29, all in `tests/verify/test_touched_files.py`).
-- CI: CI_RESULT
+- CI on `4937013` (the code and this report, with `origin/main` merged; nothing new on `main`), run
+  47298450475: success. `all checks: passed`; `tests: passed (5083 tests collected, 5083 passed)`;
+  `recorded failures: 0 failed`; `words` and `secrets` passed. The tests check took 10 min 53 s (from the
+  `types` line at 08:33:16 to the `tests` line at 08:44:09 UTC), inside the 15-minute revisit line. The
+  commit that adds this CI paragraph changes only the report.
+- The `words` check leaves `docs/superpowers/reports` out by design (`LEFT_OUT` in `words_check.py`), so this
+  report isn't in its count; the `secrets` check does read it.
 - `code-standards risk --repo .`, rerun after the commit: `normal`, so `vendor-review` didn't run.
 - `/code-review low 56`, on the PR after the commit: it returned no findings (its result was empty).
 
@@ -77,6 +83,10 @@ already an area.
 ## Concerns
 
 - I had to create my test database (`createdb sds_test_hq_w_417`); it's left in place for later runs.
+- CI time varies: the earlier run on `6bdc6c6` (run 47295862186, 5082 tests) took 15 min 7 s for the tests
+  check, past the 15-minute line, while `main`'s run on `35c1c3b` took 10 min 53 s with 5054 tests and the
+  final run took 10 min 53 s. The 29 new tests run in about 0.01 s locally, and both local full runs took
+  about 8 minutes, so the slow run looks like runner variance. HQ may want to watch it.
 - No concern with the rules or standards.
 
 ## Rules followed
