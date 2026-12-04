@@ -119,8 +119,8 @@ def test_touched_paths_that_arent_a_set_or_tuple_of_texts_are_refused(touched):
         check_touched_files(APPROVED, touched)
 
 
-def test_a_refusal_doesnt_repeat_the_touched_paths():
-    not_a_set: Any = [OFF_LIST]
+@pytest.mark.parametrize("not_a_set", [[OFF_LIST], (OFF_LIST, 3)])
+def test_a_refusal_doesnt_repeat_the_touched_paths(not_a_set: Any):
     with pytest.raises(ValueError) as refused:
         check_touched_files(APPROVED, not_a_set)
     assert "zz-" not in str(refused.value)
