@@ -67,16 +67,16 @@ Mutations, each run on `tests/verify` with bytecode caching off, then `git check
 | An undeclared kind picks a check that passes | 3 (`test_a_kind_that_isnt_declared_…`, `test_a_kind_is_matched_exactly`, `test_the_declared_kinds_can_be_empty`) |
 | A declared kind with no check picks one that passes | 2 (`test_a_declared_kind_with_no_check_…`, `test_no_checks_declared_is_allowed`) |
 | A null kind runs a check that passes, in place of `NoKindCheck.ASKED_FOR` | 1 (`test_work_the_client_asked_for_has_no_kind_check`) |
-| A check's problems are dropped, so failed reads as passed | 6 (`test_a_problem_fails`, and rule 34's tests that expect failed) |
+| A check's problems are dropped, so failed reads as passed | 6 (`test_a_problem_fails`, `test_nothing_examined_is_couldnt_check`, and rule 34's four tests that expect failed) |
 | A check's exception becomes a pass | 1 (`test_a_check_that_raises_is_couldnt_check`) |
 | A count of zero becomes one, so nothing examined reads as passed | 2 (`test_nothing_examined_is_couldnt_check`, `test_a_clean_count_passes` by its examined text) |
-| The candidate's statement picks the check (rule 34) | 4 (every rule 34 test but one parametrized case) |
+| The candidate's statement picks the check (rule 34) | 4 of rule 34's 6 tests (two parametrized cases of `test_rule_34_no_candidate_skips_the_check` passed, as their candidates have a commit) |
 
 My first mutation run showed the "no check" mutation failing the same tests as the "undeclared" one. The
 cause was a stale bytecode cache: the two mutated files had the same size and the same mtime second. The
 rerun with `PYTHONDONTWRITEBYTECODE=1` gives the table's numbers.
 
-`make check`, with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_431`, on the final commit:
+`make check`, with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_431`, on `830ec73`, the draft-report commit; the commits after it change only this report:
 
 - `all checks: passed`; lint, format, and types passed.
 - `tests: passed (5624 tests collected, 5624 passed …)`, 34 more than the 5,590 at `2da7fcc`.
@@ -87,7 +87,7 @@ An earlier run on this branch failed one test, `tests/checks/test_make_check.py`
 because I wrote this report while it ran and left the file untracked. With the report committed, the
 run passed.
 
-The PR's CI run (check `Check`, run 47408743271, success, 7m20s) logged:
+The PR's CI run on `830ec73` (check `Check`, run 47408743271, success, 7m20s) logged:
 
 - `tests: passed (5624 tests collected, 5624 passed …)`
 - `recorded failures: 0 failed`
@@ -144,6 +144,9 @@ Small choices I made, which the handoff left open:
   Piece 4b's real checks need to hold to rules 23 and 30 in what they report; a test for each would show it.
 - `make check` needs a PostgreSQL test database for the record's tests. I made `sds_test_hq_w_431` on the
   local server for this run (the handoff's name pattern) and left it.
+- The mutation script and a `make check` output file sat directly in `/tmp` (`/tmp/w431-mutate.py`,
+  `/tmp/w431-check.txt`), not in a new `/tmp` directory as the handoff asks. I made both and deleted them.
+- `code-standards risk` ran once, on `c216074`; the later commits change tests, a docstring, and this report.
 
 ## Rules followed
 
