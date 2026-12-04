@@ -76,10 +76,9 @@ def test_a_refusal_is_a_nothing_was_needed_line_that_names_the_fingerprint(
     assert flow.step().kind is StepKind.RAN
     [line] = decide_lines(flow)
     stored = deciding.stored()
+    computed = fingerprint(stored.version).sha256
     assert line.outcome is Outcome.NOTHING_NEEDED
-    assert line.line == (
-        f"the client refused proposal version {stored.number} ({fingerprint(stored.version)})"
-    )
+    assert line.line == f"the client refused proposal version 1 (sha256:{computed})"
     assert line.facts == ()
     assert "not this one" not in line.line
     assert flow.person.placed == placed
