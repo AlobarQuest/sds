@@ -82,7 +82,11 @@ files, and `Made.file` builds one listed file. Existing callers get the same bod
   checks: passed`, `recorded failures: 0 failed`, `words: passed`, `secrets: passed`, and `tests:
   passed (5117 tests collected, 5117 passed)`. The tests check took about 13 minutes 59 seconds,
   from `types: passed` at 09:35:12 to `tests: passed` at 09:49:11 UTC. The whole `make check` step
-  took 14 minutes 17 seconds. The PR's final head reruns CI: FINAL_CI
+  took 14 minutes 17 seconds. CI on `ab03ef6`, the last code commit with
+  the report in place: run 47311603298, conclusion `success`. It reported `all checks: passed`,
+  `recorded failures: 0 failed`, `words: passed`, `secrets: passed`, and `tests: passed (5117 tests
+  collected, 5117 passed)`. The tests check took about 12 minutes 26 seconds, from 09:59:47 to
+  10:12:13 UTC. The commit that adds this line changes only the report.
 - `code-standards risk --repo .`: `normal`, so no vendor review.
 - `/code-review` (medium) on `origin/main...HEAD` found four nits:
   - I folded two overlapping tests into others. The behind and diverged reason test became rows
