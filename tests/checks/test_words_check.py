@@ -2,14 +2,16 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
-from sds.checks.word_exceptions import EXCEPTIONS
-from sds.checks.word_list import LIST, Word, WordList, render
+from sds.checks.word_exceptions import EXCEPTIONS, read_assigned_names
+from sds.checks.word_list import LIST, Word, WordList, read_list, render
 from sds.checks.words_check import check_words
+from sds.record.migrate import VERSIONS
 
 WORDS = (Word("flim", "", "flam"), Word("snark", "a boojum", "quark"))
 
@@ -256,3 +258,139 @@ def test_the_exceptions_list_is_examined_beyond_its_phrases(tree, extra):
     changed = text.replace(reason, extra) if extra.startswith("reason") else text + extra
     write(tree, EXCEPTIONS, changed)
     assert f"{EXCEPTIONS.as_posix()}:" in result(tree).reason
+
+
+def assigned(folder, name, reason="a tool requires it"):
+    values = {"folder": folder, "name": name, "reason": reason}
+    lines = [f"{key} = {json.dumps(value)}" for key, value in values.items()]
+    return "\n".join(["[[assigned_name]]", *lines, ""])
+
+
+@pytest.mark.parametrize(
+    "text", ["flim = 1\n", "flim=1\n", "flim \t = 1\n", "x = 1\nflim = (\n    1\n)\n"]
+)
+def test_an_assigned_name_excuses_the_name_where_it_is_assigned(tree, text):
+    write(tree, "mig/a.py", text)
+    write(tree, "mig/b.py", "down_flim = None\nflim = 2\n")
+    write(tree, EXCEPTIONS, assigned("mig", "flim") + assigned("mig", "down_flim"))
+    assert result(tree).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "place"),
+    [
+        ("mig/b.py", "# flim\n", "mig/b.py:1"),
+        ("mig/b.py", '"""The flim."""\n', "mig/b.py:1"),
+        ("mig/b.py", "x = 'flim'\n", "mig/b.py:1"),
+        ("mig/b.py", 'flim = "flim"\n', "mig/b.py:1"),
+        ("mig/b.py", "if x:\n    flim = 1\n", "mig/b.py:2"),
+        ("mig/b.py", "flims = 1\n", "mig/b.py:1"),
+        ("mig/b.py", "flim_x = 1\n", "mig/b.py:1"),
+        ("mig/b.py", "Flim = 1\n", "mig/b.py:1"),
+        ("mig/b.py", "flim == 1\n", "mig/b.py:1"),
+        ("mig/b.py", "flim\n= 1\n", "mig/b.py:1"),
+        ("mig/b.py", "flim: str = 1\n", "mig/b.py:1"),
+        ("mig/b.py", "x = 1; flim = 1\n", "mig/b.py:1"),
+        ("mig/b.py", "x.flim = 1\n", "mig/b.py:1"),
+        ("mig/deep/b.py", "flim = 1\n", "mig/deep/b.py:1"),
+        ("other/b.py", "flim = 1\n", "other/b.py:1"),
+        ("b.py", "flim = 1\n", "b.py:1"),
+        ("mig/flim.py", "x = 1\n", "the name mig/flim.py"),
+    ],
+)
+def test_an_assigned_name_excuses_nothing_else(tree, path, text, place):
+    write(tree, "mig/a.py", "flim = 1\n")
+    write(tree, path, text)
+    write(tree, EXCEPTIONS, assigned("mig", "flim"))
+    assert f'{place} says "flim"' in result(tree).reason
+    assert result(tree).reason.count(" says ") == 1
+
+
+def test_an_assigned_name_comes_before_a_phrase(tree):
+    write(tree, "mig/a.py", "flim = 1\n")
+    write(tree, EXCEPTIONS, entry("mig/a.py", "flim = 1") + assigned("mig", "flim"))
+    assert result(tree).answer is Answer.FAILED
+    assert "the exception for mig/a.py excuses nothing" in result(tree).reason
+
+
+@pytest.mark.parametrize(
+    ("folder", "path", "text"),
+    [
+        ("no_such", "mig/a.py", "x = 1\n"),
+        ("mig", "mig/a.py", "x = 1\n"),
+        ("mig", "mig/deep/a.py", "x = 1\n"),
+        ("mig/", "mig/a.py", "flim = 1\n"),
+        ("./mig", "mig/a.py", "flim = 1\n"),
+    ],
+)
+def test_an_assigned_name_that_excuses_nothing_is_failed(tree, folder, path, text):
+    write(tree, path, text)
+    write(tree, EXCEPTIONS, assigned(folder, "flim"))
+    assert result(tree).answer is Answer.FAILED
+    assert f"the exception for the name flim in {folder} excuses nothing" in result(tree).reason
+
+
+def test_an_assigned_name_for_an_empty_folder_is_failed(tree):
+    (tree / "mig").mkdir()
+    write(tree, EXCEPTIONS, assigned("mig", "flim"))
+    assert "the exception for the name flim in mig excuses nothing" in result(tree).reason
+
+
+def test_a_second_assigned_name_for_the_same_place_is_failed(tree):
+    write(tree, "mig/a.py", "flim = 1\n")
+    write(tree, EXCEPTIONS, assigned("mig", "flim") * 2)
+    assert result(tree).answer is Answer.FAILED
+    assert "the exception for the name flim in mig excuses nothing" in result(tree).reason
+
+
+def test_an_assigned_name_for_a_folder_with_a_file_that_cant_be_read_is_couldnt_check(tree):
+    (tree / "mig").mkdir()
+    (tree / "mig" / "a.py").write_bytes(b"flim = 1\xff")
+    write(tree, "mig/b.py", "x = 1\n")
+    write(tree, EXCEPTIONS, assigned("mig", "flim"))
+    assert result(tree).answer is Answer.COULDNT_CHECK
+    assert "excuses nothing" not in result(tree).reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "assigned_name = 3\n",
+        '[[assigned_name]]\nfolder = "a"\nname = "flim"\n',
+        assigned("a", "flim") + 'more = "b"\n',
+        assigned("a", "flim").replace('"a"', "3"),
+        assigned("", "flim"),
+        assigned("a", ""),
+        assigned("a", "flim", reason=" "),
+        assigned("a\nb", "flim"),
+        assigned("a", "flim x"),
+        assigned("a", "x.flim"),
+        assigned("a", "1flim"),
+        assigned("a", "flim = 1"),
+        assigned("a", "flim").replace("folder", "file"),
+    ],
+)
+def test_an_assigned_names_list_it_cant_use_is_couldnt_check(tree, text):
+    write(tree, EXCEPTIONS, text)
+    assert result(tree).answer is Answer.COULDNT_CHECK
+    assert EXCEPTIONS.name in result(tree).reason
+
+
+@pytest.mark.parametrize("extra", ["# flim\n", 'reason = "flim"'])
+def test_the_exceptions_list_is_examined_beyond_its_folders_and_names(tree, extra):
+    write(tree, "flim.d/a.py", "flim = 1\n")
+    text = entry("flim.d", "flim.d") + assigned("flim.d", "flim")
+    write(tree, EXCEPTIONS, text)
+    assert result(tree).answer is Answer.PASSED
+    reason = 'reason = "a tool requires it"'
+    changed = text.replace(reason, extra) if extra.startswith("reason") else text + extra
+    write(tree, EXCEPTIONS, changed)
+    assert f"{EXCEPTIONS.as_posix()}:" in result(tree).reason
+
+
+def test_the_migrations_folder_has_one_home():
+    root = Path(__file__).parents[2]
+    word = next(word.word for word in read_list(root).words if word.use == "proposal version")
+    folders = {entry.name: entry.folder for entry in read_assigned_names(root)}
+    home = VERSIONS.relative_to(root).as_posix()
+    assert (folders[word], folders[f"down_{word}"]) == (home, home)

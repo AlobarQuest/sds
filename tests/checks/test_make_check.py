@@ -440,6 +440,21 @@ def test_a_dead_exception_is_failed(stand_in_copy):
     assert "the exception for docs/notes.md excuses nothing" in checked.line("words")
 
 
+MIGRATION = "src/sds/record/schema/versions/0099_a_proof.py"
+ASSIGNED = listed_word("proposal version")
+
+
+def test_a_migrations_assigned_names_need_no_new_exception(stand_in_copy):
+    path = stand_in_copy / MIGRATION
+    path.write_text(f'"""A proof."""\n\n{ASSIGNED} = "x"\ndown_{ASSIGNED} = "y"\n')
+    Checked(stand_in_copy).assert_answers(0, "passed")
+    with path.open("a") as migration:
+        migration.write(f"# The {ASSIGNED}.\n")
+    checked = Checked(stand_in_copy)
+    checked.assert_answers(1, "failed", words="failed")
+    assert f'{MIGRATION}:5 says "{ASSIGNED}"' in checked.line("words")
+
+
 @pytest.mark.parametrize("text", [None, "", '{"words": []}\n'])
 def test_a_missing_or_empty_list_of_words_is_couldnt_check(stand_in_copy, text):
     (stand_in_copy / LIST).unlink()

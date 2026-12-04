@@ -56,9 +56,15 @@ and "-ing" forms, aren't examined.
 - `src/sds/checks/word_list.json` is a generated copy of that table. To write it again, run
   `.venv/bin/python -m sds.checks.word_list_generator <path to MODEL-FOR-AGENTS.md>` from the root
   of this repository. The model has to match its latest commit.
-- `src/sds/checks/word_exceptions.toml` is the one list of exceptions. An entry is an
-  `[[exception]]` with a `file`, the exact `phrase`, and the `reason` a tool requires it. Write
-  each value in double quotes, on its key's line. An entry that excuses nothing fails.
+- `src/sds/checks/word_exceptions.toml` is the one list of exceptions. Write each value in double
+  quotes, on its key's line. An entry that excuses nothing fails. An entry has one of two shapes:
+  - An `[[exception]]` has a `file`, the exact `phrase`, and the `reason` a tool requires it. It
+    excuses the phrase in that one file. Use it for a word that one file needs.
+  - An `[[assigned_name]]` has a `folder`, a `name` that's a Python identifier, and the `reason`.
+    It excuses the name where a line starts by assigning it with no annotation (`name = ...`), in
+    each file directly in that folder, and nowhere else. Use it for a variable that a tool reads
+    from every file in a folder, such as the two that Alembic requires in each migration. A new
+    file there then needs no entry.
 - `src/sds/checks/words_check.py` says what is left out, and why.
 
 The secrets check fails on the shape of a secret, such as a private key or an access token, in
