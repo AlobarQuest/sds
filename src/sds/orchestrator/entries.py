@@ -8,9 +8,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import ClassVar
+from typing import ClassVar, Final
 
 from sds.identity_and_secrets.values import Fingerprint
+from sds.make.candidate import Candidate
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
 from sds.orchestrator.stages import ORDER, Stage
@@ -216,6 +217,35 @@ class Answered(Entry):
     @property
     def name(self) -> str:
         return str(self.number)
+
+
+# What Make made is under this one name, so a round has one, and a retry finds the one kept.
+MADE: Final = "candidate"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Made(Entry):
+    """What Make made, at Make: the candidate, which isn't live (D-121).
+
+    The module that made it writes it, never a model (rules 22 and 34), and it holds nothing that
+    picks or tunes a check. Verify checks it, and Release puts it live, matched by its fingerprint,
+    which is derived from the candidate (rule 27).
+    """
+
+    by_whom = frozenset({ActorKind.MODULE})
+
+    candidate: Candidate
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.MAKE:
+            raise ValueError("what Make made is written at Make")
+        if type(self.candidate) is not Candidate:
+            raise ValueError("what Make made holds a candidate")
+
+    @property
+    def name(self) -> str:
+        return MADE
 
 
 @dataclass(frozen=True, kw_only=True)
