@@ -150,8 +150,14 @@ class Made:
         }
 
     @staticmethod
-    def comparison(status, merge_base):
-        return {"status": status, "merge_base_commit": {"sha": merge_base}}
+    def comparison(status, merge_base, files=None):
+        """A comparison, with the list of files it changed when one is given."""
+        body = {"status": status, "merge_base_commit": {"sha": merge_base}}
+        return body if files is None else {**body, "files": list(files)}
+
+    @staticmethod
+    def file(filename, status="modified", **more):
+        return {"filename": filename, "status": status, **more}
 
     @classmethod
     def on_check_runs(cls, github, commit, *pages, name="tests"):

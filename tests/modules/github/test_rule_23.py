@@ -21,6 +21,7 @@ def every_read(reader, made):
     return [
         reader.check_run(made.COMMIT, "tests", page_limit=2),
         reader.is_ancestor(made.COMMIT, made.OTHER_COMMIT),
+        reader.files_changed(made.COMMIT, made.OTHER_COMMIT),
         reader.pull_request(7),
         reader.workflow_runs(made.COMMIT, page_limit=2),
         reader.required_checks("main"),
