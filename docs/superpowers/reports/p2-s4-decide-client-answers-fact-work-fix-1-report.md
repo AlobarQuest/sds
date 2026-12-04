@@ -22,7 +22,8 @@ test reuses its existing `after_decide` tuple for the later stages.
 ### Commits this round
 
 - `260a992` Prove each later stage holds its line when the client refuses at "something happened" (the test).
-- The commit that adds this report.
+- `fabb121` Add the build report for fix round 1 of D-118 piece 3b.
+- The commit that records CI's result in this report.
 
 Before committing, `git log 172bd19..origin/hq/p2-s4-decide-client-answers-fact-work` printed nothing, so no later
 commit existed. Another worktree (`hq-W-426`) has the PR branch checked out, so I committed on my own branch from
@@ -54,8 +55,10 @@ After each restore, `git diff src/` was empty, and the test passed again (1 pass
 
 I didn't run `vendor-review`: this round is test-only, as the handoff says, and the risk verdict is `normal`.
 
-CI's run on the pushed head is in the PR's checks. HQ confirms its count, `recorded failures: 0 failed`, `words`, and
-that its checkout line merged into `8a35448` or later.
+CI's run 47379754341 on `fabb121` (the test and this report's first version) passed. Its checkout line reads
+"Merge fabb121… into 8a35448…", and its `make check` gave `tests: passed (5417 tests collected, 5417 passed)`,
+`recorded failures: 0 failed`, `words: passed (393 files)`, and `all checks: passed`. The commit that adds this
+paragraph changes only this report; its own CI run is in the PR's checks.
 
 ## Files changed
 
