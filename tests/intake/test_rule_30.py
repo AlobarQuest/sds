@@ -9,8 +9,9 @@ from datetime import datetime, timedelta, tzinfo
 
 import pytest
 
-from sds.intake.add_a_request import REQUEST_TEXT_BYTES, add_a_request
+from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import Refusal, Taken
+from sds.intake.keeping import REQUEST_TEXT_BYTES
 from sds.intake.something_happened import something_happened
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Portfolio

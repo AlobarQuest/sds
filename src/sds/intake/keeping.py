@@ -27,6 +27,11 @@ from sds.record.secret_screen import screen
 # An index refuses a row past about 2,700 bytes, so each text in a key is held to version 1's limit
 # for a reference, and the key fits with room to spare.
 KEY_TEXT_BYTES = 512
+# The most a request's text holds, in bytes of UTF-8: about ten thousand words, more than a person
+# types into a form. It holds what one request adds to the record, what the secret screen reads,
+# and what a model reads at Propose, to a size that's known. The text is kept in the body as JSON,
+# which escapes a control character in six bytes, so the body can be up to six times the cap.
+REQUEST_TEXT_BYTES = 65_536
 
 
 def key_columns(table: Table, key: str) -> frozenset[str]:
@@ -66,6 +71,32 @@ def bytes_over(value: str, cap: int) -> bool:
     """A character is at least a byte, so a longer text is over without being encoded. Half a pair
     counts as its own bytes."""
     return len(value) > cap or len(value.encode(errors="surrogatepass")) > cap
+
+
+def over_a_cap(*texts: tuple[str, object, int]) -> IntakeAnswer | None:
+    """The refusal of the first `(what, value, cap)` whose value is over its cap in bytes, or None.
+
+    A value that isn't a `str` is skipped: the path's field check names it.
+    """
+    for what, value, cap in texts:
+        if type(value) is str and bytes_over(value, cap):
+            return refused(Refusal.CANT_BE_KEPT, f"its {what} is over {cap} bytes")
+    return None
+
+
+def wrong_or_blank(*fields: tuple[str, bool]) -> str:
+    """Names the first `(name, right)` that isn't right, and never its value. Empty: none is."""
+    return next((f"{name} is wrong or blank" for name, right in fields if not right), "")
+
+
+def a_character_it_cant_keep(*texts: tuple[str, str]) -> IntakeAnswer | None:
+    """The refusal of the first `(what, value)` whose value a text column can't hold, or None."""
+    for what, value in texts:
+        if not fits_a_text_column(value):
+            return refused(
+                Refusal.CANT_BE_KEPT, f"its {what} holds a character the record can't keep"
+            )
+    return None
 
 
 def refusal_of(entry: Entry | MemberEntry, keys: frozenset[str]) -> IntakeAnswer | None:
