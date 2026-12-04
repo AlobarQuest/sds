@@ -19,5 +19,5 @@ refused, for a reason by name that repeats nothing the reply held.
 
 It holds a proposal version, the content that the client approves, and that content's fingerprint;
 the stage, its draft call, and the size check's name; the draft reader; and the size limit's
-declaration, which no instance reads yet.
+declaration. No instance's declarations hold it yet: the orchestrator's caller gives its value.
 """
