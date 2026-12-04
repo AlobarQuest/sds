@@ -148,3 +148,12 @@ compares with `is`.
 - **Road `testing-strategy`:** tests written before the code, failing first; each outcome has a mutation that a test catches.
 
 ## Final checks
+
+- `git merge origin/main` before the final push: `origin/main` was still `edd890e`, so nothing merged.
+- Final `make check` locally on `ec9b3d1` (the report committed), with `sds_test_hq_w_432`: `tests: passed (5640 tests
+  collected, 5640 passed)`, `recorded failures: 0 failed`, `areas: passed (403 files of code)`, `words: passed (411 files)`,
+  `all checks: passed`.
+- CI on PR #70 (https://github.com/AlobarQuest/sds/pull/70), run 47416541553 on `ec9b3d1`: `make check` passed. From the CI
+  log: `tests: passed (5640 tests collected, 5640 passed)`, `recorded failures: 0 failed`, `areas: passed (403 files of code)`,
+  `words: passed (411 files)`, `all checks: passed`.
+- This section was added in a follow-up commit after CI; it changes only this report.
