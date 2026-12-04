@@ -64,12 +64,14 @@ work, so the merge was a no-op.
   2. Drop "directly in the folder" (`Path(folder) in path.parents`): 3 failures (the deeper file, and the `mig/` and `./mig` dead
      cases).
   3. Skip the dead check for the new shape: 7 failures (every dead case and the duplicate).
-- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_430 make check` on the merged branch (`7b21cfb` plus the README fix):
+- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_430 make check` on the merged branch at `4d0eabf`:
   `all checks: passed`. Lint, format, and types passed (384 Python files). `tests: passed (5469 tests collected, 5469 passed)`,
   `recorded failures: 0 failed`, `areas: passed (385 files of code)`, `words: passed (393 files)`, `secrets: passed`,
   `secret files: passed`.
-- CI's collected-test count: 5,422 on `main` at `6f96365` (run 47381787741), and 5,469 on this branch locally (+46 in
-  `test_words_check.py`, 69 to 115; +1 in `test_make_check.py`, 72 to 73). The PR's CI run gives the final number.
+- CI's collected-test count: 5,422 on `main` at `6f96365` (run 47381787741). On this branch at `4d0eabf` (PR #67, run
+  47395805653, success): `tests: passed (5469 tests collected, 5469 passed)`, `recorded failures: 0 failed`,
+  `words: passed (393 files)`, `all checks: passed`. The difference is +46 in `test_words_check.py` (69 to 115) and +1 in
+  `test_make_check.py` (72 to 73). `origin/main` was still `6f96365` after CI finished.
 - `code-standards risk`: `normal`, so no vendor review.
 - `/code-review` (medium): four nits, no bugs. The section "Self-review" says what I did with each.
 
@@ -106,7 +108,9 @@ No migration file or anything under `src/sds/record/` changed.
 
 - **A line in a string is excused.** A migration that holds a multi-line string with a line starting `revision = ` has that word
   excused there. Choice 1's shape asks for a line-start match, and the check reads text, not Python. Restricting it to code would
-  need a parser, which the words check doesn't use for any file.
+  need a parser, which the words check doesn't use for any file. This is the one place where choice 1's shape excuses something
+  choice 2 lists (a docstring, when its line starts with the assignment). I didn't treat it as a stop point, because HQ gave the
+  regex and choice 2's docstring case (a docstring line that doesn't start that way) fails as tested. HQ can overrule this.
 - **The checks tests import the record area.** `tests/checks/test_words_check.py` imports `sds.record.migrate` at module level, so
   a rename of `VERSIONS` stops the whole module from collecting, not only one test. The tests check gives couldn't check or failed
   in that case, so it's never reported as passed.
@@ -128,8 +132,9 @@ first version's structure, so the behavior is proved with ordinary tests and no 
 - **Rule 16** (SDS checks a step done by hand): an unused `[[assigned_name]]` fails, so a hand-written entry is checked, not taken
   on trust.
 - **Rule 27** (Release puts live what Verify checked): doesn't apply.
-- **Rule 34** (Make can't change what Verify checks): the change narrows what an exception can excuse to one assignment shape in
-  one folder. A comment, string, or deeper file still fails.
+- **Rule 34** (Make can't change what Verify checks): the new shape is wider than a phrase entry, since it covers every file
+  directly in one folder, but it's bounded to one assignment form at the start of a line. A comment, a value, or a deeper file
+  still fails, and the entries live in the checks' own list.
 - **Rule 11** (the record names who acted): doesn't apply; nothing writes to the record.
 - **Rule 28** (SDS only adds to the record): doesn't apply.
 - **Rule 23** (a secret never appears on a command line, in a log, or in the record): no secret is read or written. The test database
