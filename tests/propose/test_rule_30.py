@@ -54,6 +54,11 @@ def test_rule_30_a_bad_text_part_is_refused_by_its_name(part, value):
     assert part.replace("_", " ") in refused
 
 
+@pytest.mark.parametrize("value", (*(v for v in NOT_TEXT if v is not None), *BLANK, NOT_UTF_8))
+def test_rule_30_a_kind_that_isnt_text_or_none_is_refused_by_its_name(value):
+    assert "kind" in _refusal(_version, kind=value)
+
+
 @pytest.mark.parametrize("part", LISTS)
 @pytest.mark.parametrize(
     "value",

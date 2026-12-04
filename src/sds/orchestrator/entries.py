@@ -104,13 +104,17 @@ class Requested(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Proposed(Entry):
-    """One proposal version, at Propose, written by a model or by the Warden standing in for one.
+    """One proposal version, at Propose.
+
+    For a request, a model writes it, or the Warden standing in for one, and it holds no kind of
+    change: a model never says the kind (rule 22). For work that came in because something
+    happened, the module that reported the fact writes it, and it holds that work's kind.
 
     Its name is its number, so a new version is a new entry under the next number, and none is
     changed. Its fingerprint isn't kept: it's derived from the version.
     """
 
-    by_whom = frozenset({ActorKind.MODEL, ActorKind.WARDEN})
+    by_whom = frozenset({ActorKind.MODEL, ActorKind.WARDEN, ActorKind.MODULE})
 
     number: int
     version: ProposalVersion
@@ -123,6 +127,14 @@ class Proposed(Entry):
             raise ValueError("a proposal version's number is a whole number from 1")
         if type(self.version) is not ProposalVersion:
             raise ValueError("a proposal version's entry holds a proposal version")
+        by_a_module = self.by.kind is ActorKind.MODULE
+        if by_a_module and self.version.kind is None:
+            raise ValueError("a proposal version by a module holds its work's kind of change")
+        if not by_a_module and self.version.kind is not None:
+            raise ValueError(
+                "a proposal version by a model, or by the Warden standing in for one, "
+                "holds no kind of change"
+            )
 
     @property
     def name(self) -> str:

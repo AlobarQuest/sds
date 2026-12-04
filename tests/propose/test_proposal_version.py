@@ -1,4 +1,4 @@
-"""A proposal version holds exactly its seven parts, and nothing else."""
+"""A proposal version holds exactly its parts, and nothing else."""
 
 from dataclasses import FrozenInstanceError, fields
 
@@ -28,3 +28,8 @@ def test_a_break_and_a_follow_up_are_optional():
         what_the_client_sees="s",
     )
     assert (version.breaks_asked_for, version.follow_ups) == ((), ())
+
+
+def test_it_holds_no_kind_unless_its_given_one():
+    assert VERSION.kind is None
+    assert VERSION.content()["kind"] is None

@@ -1,15 +1,16 @@
 """Rule 22 at Propose: nothing a model returns decides.
 
 A model's flag is only a flag: it comes to the Warden, called by a model, and it builds nothing. The
-client and the member come from the caller, never from the draft.
+client and the member come from the caller, never from the draft. A model never says the work's kind
+of change, so a draft that holds one is refused, and every version a draft makes holds none.
 """
 
 import pytest
 
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import CaseForTheWarden
-from sds.propose.draft import Drafted, Refusal, Refused, ToTheWarden, read_draft
-from tests.propose.draft.conftest import CLIENT, MEMBER, flag, read, reply
+from sds.propose.draft import DRAFT_PARTS, Drafted, Refusal, Refused, ToTheWarden, read_draft
+from tests.propose.draft.conftest import CLIENT, MEMBER, flag, items, read, reply
 
 
 @pytest.mark.parametrize("case", CaseForTheWarden)
@@ -20,6 +21,21 @@ def test_rule_22_a_flag_comes_to_the_warden_called_by_a_model_and_nothing_else(c
 @pytest.mark.parametrize("part", ["client", "member"])
 def test_rule_22_a_draft_that_names_the_client_or_the_member_is_refused(part):
     assert read(reply(**{part: "someone-else"})) == Refused(Refusal.PART_NOT_ITS_OWN)
+
+
+@pytest.mark.parametrize("kind", ["kind-made-up", None])
+def test_rule_22_a_draft_that_says_a_kind_of_change_is_refused(kind):
+    assert "kind" not in DRAFT_PARTS
+    assert read(reply(kind=kind)) == Refused(Refusal.PART_NOT_ITS_OWN)
+
+
+@pytest.mark.parametrize(
+    "draft", [reply(), reply(may_touch=items(3)), reply(breaks_asked_for=["a"], follow_ups=["b"])]
+)
+def test_rule_22_every_version_a_draft_makes_holds_no_kind(draft):
+    answer = read(draft)
+    assert type(answer) is Drafted
+    assert answer.version.kind is None
 
 
 @pytest.mark.parametrize(("client", "member"), [(CLIENT, MEMBER), ("client-2", "member-9")])

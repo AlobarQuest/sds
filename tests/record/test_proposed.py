@@ -13,7 +13,17 @@ from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import encoding_of, fingerprint
 from sds.record.errors import UnreadableEntryError
 from sds.record.rows import entry_of, row_of
-from sds.record.samples import CLIENT, INSTANCE, MODEL, MODULE, NOON, VERSION, VERSION_2, WARDEN
+from sds.record.samples import (
+    CLIENT,
+    INSTANCE,
+    MODEL,
+    MODULE,
+    NOON,
+    VERSION,
+    VERSION_2,
+    VERSION_WITH_A_KIND,
+    WARDEN,
+)
 from tests.orchestrator.conftest import InMemoryRecord
 
 
@@ -37,6 +47,22 @@ def test_its_fingerprint_is_recomputed_from_the_body_the_record_keeps(database, 
     assert fingerprint_of(encoding_of(body)) == fingerprint(VERSION)
     [read] = record.entries(work)
     assert fingerprint(read.version) == fingerprint(VERSION)
+
+
+@pytest.mark.parametrize(("by", "version"), [(MODEL, VERSION), (MODULE, VERSION_WITH_A_KIND)])
+def test_a_version_with_a_kind_and_one_with_none_each_come_back_as_kept(either, work, by, version):
+    entry = _proposed(work, by=by, version=version)
+    either.add(entry)
+    [read] = either.entries(work)
+    assert read == entry
+    assert read.version.kind == version.kind
+    assert fingerprint(read.version) == fingerprint(version)
+
+
+def test_a_kind_changes_the_fingerprint():
+    assert VERSION_WITH_A_KIND.kind is not None
+    assert replace(VERSION_WITH_A_KIND, kind=None) == VERSION_2
+    assert fingerprint(VERSION_WITH_A_KIND) != fingerprint(VERSION_2)
 
 
 def test_its_name_is_its_number_as_text(work):
@@ -68,12 +94,15 @@ def test_different_content_or_writer_under_the_same_number_is_a_conflict(either,
     assert list(either.entries(work)) == [entry]
 
 
-@pytest.mark.parametrize("by", [MODEL, WARDEN])
-def test_a_model_or_the_warden_writes_it(work, by):
-    assert _proposed(work, by=by).by == by
+WRITERS = [(MODEL, VERSION), (WARDEN, VERSION), (MODULE, VERSION_WITH_A_KIND)]
 
 
-@pytest.mark.parametrize("by", [CLIENT, INSTANCE, MODULE])
+@pytest.mark.parametrize(("by", "version"), WRITERS)
+def test_a_model_the_warden_or_a_module_writes_it(work, by, version):
+    assert _proposed(work, by=by, version=version).by == by
+
+
+@pytest.mark.parametrize("by", [CLIENT, INSTANCE])
 def test_no_one_else_writes_it(work, by):
     with pytest.raises(ValueError, match="can't be by"):
         _proposed(work, by=by)
@@ -108,6 +137,27 @@ def test_a_row_with_a_kind_that_isnt_declared_cant_be_read_and_isnt_repeated(wor
     row = row_of(_proposed(work))
     body = VERSION.content() | {"may_touch": [["a secret-ish kind", "app"]]}
     with pytest.raises(UnreadableEntryError) as refused:
+        entry_of(row | {"body": body, "number": 1})
+    assert "secret-ish" not in str(refused.value)
+
+
+WITH_A_KIND = VERSION_WITH_A_KIND.content()
+NOT_ADDED = "its kind isn't what was added"
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({name: value for name, value in WITH_A_KIND.items() if name != "kind"}, "no kind"),
+        (WITH_A_KIND | {"kind": 7}, NOT_ADDED),
+        (WITH_A_KIND | {"kind": ["secret-ish"]}, NOT_ADDED),
+        (WITH_A_KIND | {"kind": {"secret-ish": 1}}, NOT_ADDED),
+        (WITH_A_KIND | {"kind": " "}, "can't be read: ValueError"),
+    ],
+)
+def test_a_row_whose_kind_cant_be_read_names_why_and_doesnt_repeat_it(work, body, why):
+    row = row_of(_proposed(work, by=MODULE, version=VERSION_WITH_A_KIND))
+    with pytest.raises(UnreadableEntryError, match=why) as refused:
         entry_of(row | {"body": body, "number": 1})
     assert "secret-ish" not in str(refused.value)
 
