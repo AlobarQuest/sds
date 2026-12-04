@@ -24,3 +24,8 @@ def test_the_clients_refusal_after_the_call_ends_the_work(happening):
     assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
     after_decide = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
     assert [flow.stages[stage].given for stage in after_decide] == [[]] * len(after_decide)
+    lines = {entry.stage: entry for entry in flow.of(StageLine)}
+    assert list(lines) == list(Stage)
+    assert [(lines[stage].outcome, lines[stage].line) for stage in after_decide] == [
+        (Outcome.NOTHING_NEEDED, "nothing was needed, because Decide needed nothing")
+    ] * len(after_decide)
