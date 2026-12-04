@@ -1,5 +1,5 @@
 """Rule 6 at Decide: work that reaches Make has a done line at Decide that names what approved it,
-and here that's the client. Refused work changes nothing, and every stage says nothing was needed."""
+and here that's the client. Refused work changes nothing, and each stage says nothing was needed."""
 
 from sds.intake.answers import STORED
 from sds.orchestrator.conveyor import StepKind

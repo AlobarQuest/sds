@@ -1,5 +1,8 @@
 """Decide's stage: for work the client asked for, it asks the client to answer the stored proposal
-version, and is done on the client's approval of that version, with a line that names the client.
+version. On the client's approval of that version it's done, with a line that names the client. On
+the client's refusal nothing was needed, with a line that names the version and its fingerprint; the
+conveyor then accounts for each later stage and finishes the work (HQ decision D-119). To try again,
+the client sends a new request, which is new work.
 
 It reads only the record. The client's answer is an `Answered` entry, added by the "add an answer"
 path, and it's the approval: the stage gives a done line only from it, and only when its
@@ -7,10 +10,10 @@ fingerprint is the one computed from the stored version. A reply to the stage's 
 approval. The client's answer ends the call (`sds.orchestrator.place`), so the next step runs the
 stage again; an answer kept before the stage first runs means no call is made.
 
-What follows a refusal isn't settled (HQ decision D-119), nor what Decide takes in for work that
-came in because something happened (HQ decision D-118). For each, and for an answer that isn't the
-stored version's, the stage raises an error by name in place of an outcome, and adds no line. So
-does a fact it needs that can't be read: that's couldn't check. No error repeats an answer's reason.
+What Decide takes in for work that came in because something happened isn't settled (HQ decision
+D-118). For it, and for an answer that isn't the stored version's, the stage raises an error by name
+in place of an outcome, and adds no line. So does a fact it needs that can't be read: that's
+couldn't check. No error or line repeats an answer's reason.
 """
 
 from dataclasses import dataclass
@@ -46,15 +49,6 @@ class SomethingHappenedNotSettledError(Exception):
         )
 
 
-class RefusalNotSettledError(Exception):
-    """The client refused the proposal version: what follows a refusal isn't settled."""
-
-    def __init__(self, work: str, number: int) -> None:
-        super().__init__(
-            f"{work}: the client refused proposal version {number}, and what follows isn't settled"
-        )
-
-
 class NotTheStoredVersionError(Exception):
     """The answer's fingerprint isn't the one computed from the stored version."""
 
@@ -78,10 +72,14 @@ class DecideStage:
         answer = _answer_to(given, stored)
         if answer is None:
             return _call_the_client(given, stored)
-        if answer.fingerprint != fingerprint(stored.version):
+        computed = fingerprint(stored.version)
+        if answer.fingerprint != computed:
             raise NotTheStoredVersionError(given.work, stored.number)
         if answer.answer is Answer.REFUSE:
-            raise RefusalNotSettledError(given.work, stored.number)
+            return Returned(
+                Outcome.NOTHING_NEEDED,
+                f"the client refused proposal version {stored.number} ({computed})",
+            )
         return Returned(
             Outcome.DONE,
             f"the client approved proposal version {stored.number}",

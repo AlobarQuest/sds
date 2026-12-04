@@ -68,7 +68,7 @@ def test_rule_21_each_step_after_the_answer_run_again_later_adds_nothing(
 def test_rule_21_each_step_after_a_refusal_run_again_later_adds_nothing(
     flow, deciding, answer_first
 ):
-    """Each cut ends before one of the steps after the refusal; the last cut is the finished work."""
+    """Each cut ends before a step after the refusal; the last cut is the finished work."""
     deciding.to_decide()
     if not answer_first:
         flow.step()
