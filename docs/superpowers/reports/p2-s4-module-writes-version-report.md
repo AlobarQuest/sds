@@ -56,12 +56,14 @@ Worker W-425. Branch `hq/p2-s4-module-writes-version`, PR [AlobarQuest/sds#64](h
 |---|---|
 | `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_425 make check` at `4496a24` (control) | `all checks: passed`; 5,270 tests collected, 5,270 passed |
 | The same, on `07401c9` (the piece) | `all checks: passed`; 5,349 collected, 5,349 passed |
-| The same, on `e95f3a7` (with the extra test and `origin/main` `c08c4c5` merged) | `all checks: passed`; lint, format, and types passed (378 Python files); areas passed (379 files); words passed (387); secrets passed (457 files, 852 versions, and 95 commits); secret files passed; recorded failures: 0 failed; `tests: passed (5387 tests collected, 5387 passed)` |
-| CI on PR #64, `e95f3a7` ([run 47363873297](https://github.com/AlobarQuest/sds/actions/runs/47363873297)) | `make check` passed: `all checks: passed`, 5,387 collected, 5,387 passed. The tests check took 4 min 8 s (15:21:47 to 15:25:55 UTC); the whole job took 4 min 45 s |
+| The same, on `e95f3a7` (with the extra test and `origin/main` `c08c4c5` merged) | `all checks: passed`; 5,387 collected, 5,387 passed. CI also passed ([run 47363873297](https://github.com/AlobarQuest/sds/actions/runs/47363873297)) |
+| The same, on `e5affdf` (the plain-value fix, and rules 11, 25, and 35 under their own names) | `all checks: passed`; lint, format, and types passed (381 Python files); areas passed (382 files); words passed (390); secrets passed (461 files, 858 versions, and 97 commits); secret files passed; recorded failures: 0 failed; `tests: passed (5395 tests collected, 5395 passed)` |
+| CI on PR #64, `e5affdf` ([run 47367629169](https://github.com/AlobarQuest/sds/actions/runs/47367629169)) | `make check` passed: `all checks: passed`, 5,395 collected, 5,395 passed. The tests check took 5 min 2 s (15:42:17 to 15:47:18 UTC) |
 | `code-standards risk --repo .` | `normal` (so no vendor review) |
 | `/code-review` (medium) on `origin/main...HEAD` | Three findings; see the self-review |
 
-This piece adds 86 tests (79 in `07401c9` and 7 in `3e29bed`). The other 31 in the 5,387 came from `c08c4c5`. The
+This piece adds 94 tests (79 in `07401c9`, 7 in `3e29bed`, and 8 in `e5affdf`). The other 31 in the 5,395 came from
+`c08c4c5`. The
 recorded-failures list is still empty.
 
 The tests that prove each point in the handoff's "Prove it":
@@ -76,7 +78,8 @@ The tests that prove each point in the handoff's "Prove it":
 - **Each stop:** `test_rule_30.py::test_rule_30_each_disagreement_stops_the_work_by_name` covers each of the ten
   `NotBuilt` reasons. Each asserts the exact reason, one `Stopped`, and no `Proposed`.
   `test_rule_30_no_reason_repeats_a_value_or_filled_text` runs the four value-bearing cases with a plain
-  distinctive value and with a GitHub-token-shaped value built at run time. It asserts the exact reason, so a
+  distinctive value and with a GitHub-token-shaped value built at run time. (Until `e5affdf`, a wrong comparison
+  ran the secret-shaped value in both cases; the final review caught it.) It asserts the exact reason, so a
   reason swapped for holding a shape would fail it. `test_rule_30_a_list_of_any_wrong_shape_stops_the_work_by_name`
   covers seven malformed may-touch results.
 - **A filled secret's shape:** `test_rule_23.py`. `_keep` stops the work, the reason names only the shape's
@@ -87,6 +90,9 @@ The tests that prove each point in the handoff's "Prove it":
 - **A retry adds nothing:** `test_rule_21.py`. A step run again after the `Proposed` is stored adds nothing.
   The version written again from the same record is a repeat. A whole run, restarted from each point, ends the
   same.
+- **Rules 11, 25, and 35:** `test_rule_11.py` (the version is by the reporting module, and a stop is by the
+  instance), `test_rule_25.py` (only the work's member is read, and the version names only the work's member and
+  kind), and `test_rule_35.py` (a stop that isn't clear holds the step, with nothing read or stored).
 - **Read only:** `test_rule_28.py`. The member reader's `add` raises if it's called, and the work's record is
   only added to.
 - **A request's path is unchanged:** every existing Propose, conveyor, and decide test passes, and none was
@@ -103,8 +109,8 @@ The tests that prove each point in the handoff's "Prove it":
   `_fact_to_propose`, and the docstrings.
 - `src/sds/propose/stage.py`: `NotWrittenByTheConveyorError` and the docstrings.
 - `src/sds/propose/__init__.py`: the area's docstring.
-- `tests/orchestrator/propose/fact/` (new): `conftest.py`, `test_the_version.py`, and `test_rule_21.py`, `_22`,
-  `_23`, `_28`, and `_30`.
+- `tests/orchestrator/propose/fact/` (new): `conftest.py`, `test_the_version.py`, and `test_rule_11.py`, `_21`,
+  `_22`, `_23`, `_25`, `_28`, `_30`, and `_35`.
 - `tests/propose/test_proposal_texts.py` (new) and `tests/propose/stage/test_work_a_fact_started.py` (new).
 - `docs/superpowers/reports/p2-s4-module-writes-version-report.md`: this report.
 
@@ -161,6 +167,15 @@ in the glossary was needed in prose.
 - **Code Brain 4 asks a deliberate swallow to log the error.** This repository's pattern is a "Not swallowed:"
   comment and a reason by name, with no logging (sds has no logger at this layer). I followed the repository's
   pattern, as the handoff says. Each catch here becomes a named refusal or stop, never a pass.
+- **`NOT_ITS_VALUES` is a stop the handoff doesn't list.** If a release changes a kind of fact's value names,
+  work in flight stops at Propose, even where the text could still be filled.
+- **Two places read "a fact started this work".** Here, `from_a_fact.happened_of` reads the first entry.
+  Decide (#63) reads the Intake door fact and whether a module wrote the version. Each is correct for its stage,
+  but under build quality 1 one shared reader might serve both. I didn't touch `src/sds/decide/`.
+- **Area imports.** `conveyor.py` imports `sds.intake.kinds_of_fact`, so orchestrator and intake each import the
+  other at the area level. There's no module cycle, and the areas check passed.
+- **Throwaway files.** I wrote `make check` output to `/tmp/w425-*.txt`, directly in `/tmp`, not in a new
+  directory as the handoff asks.
 - **The `Stopped` reason for a missing report is permanent.** If HQ wants a missing report to be retried and
   not stopped, it's a one-line change from `_stop` to a `REFUSED` step for `NO_REPORT`.
 
@@ -175,12 +190,13 @@ in the glossary was needed in prose.
   stored `Proposed` ends the step, and the stage gives done. `test_rule_21.py` proves each of these.
 - **25 (A module acts only on what its piece of work names):** The reporting module's declarations act only on
   this work: the member and fact the `Happened` names, and the pair of that fact's kind and the `Happened`'s
-  kind of change. The reader is asked only for that member, and only `entries` is called. Nothing is deleted.
+  kind of change. The reader is asked only for that member, and only `entries` is called. Nothing is deleted
+  (`test_rule_25.py`).
 - **30 (Everything from outside is checked before it's used):** The report found in the member's record is
   checked against the `Happened` and the declarations. So are the filled text and the may-touch list. Each
   disagreement stops the work by name, and `test_rule_30.py` covers all of them.
 - **11 (The record names who acted):** `Proposed.by` is the `Happened`'s actor, the module that reported the
-  fact (`test_rule_22_the_version_is_by_the_module_that_reported_the_fact`).
+  fact, and a stop is by the instance (`test_rule_11.py`).
 - **28 (SDS only ever adds to the record):** The work's record is only added to, and the member's record only
   read (`test_rule_28.py`). A retry is a repeat, never a change.
 - **29 (A release never loses an instance's record):** No stored field and no migration. `Proposed`'s body
@@ -193,7 +209,7 @@ in the glossary was needed in prose.
   value, filled text, a kind's name, or an error's text.
 - **3 and 17 (Releases):** These don't apply. No release or deploy is involved.
 - **35 (The Warden's stop outranks everything):** The new step comes after `read_stop` in `step`, so a held
-  stop holds this step too.
+  stop holds this step too, with nothing read or stored (`test_rule_35.py`).
 
 ## Standards followed
 
