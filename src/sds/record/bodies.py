@@ -121,6 +121,7 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
         what_the_client_sees=fields.text("what_the_client_sees"),
         breaks_asked_for=fields.texts("breaks_asked_for"),
         follow_ups=fields.texts("follow_ups"),
+        kind=fields.text_or_none("kind"),
     )
     return Proposed(**common, number=int(name), version=version)
 

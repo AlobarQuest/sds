@@ -3,6 +3,7 @@
 And entries that one member could hold, one by each kind of actor.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -71,6 +72,9 @@ VERSION_2 = ProposalVersion(
     what_the_client_sees="an invoices page",
 )
 
+# A module's, for work that came in because something happened. The kind's name is made up.
+VERSION_WITH_A_KIND = replace(VERSION_2, kind="kind-made-up")
+
 
 def every_kind(work: str) -> tuple[Entry, ...]:
     """One of each kind. `Moved` is first, where the record's tests read it.
@@ -96,6 +100,15 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         Proposed(
             work=work, stage=Stage.PROPOSE, round=1, by=WARDEN, at=ODD, number=2, version=VERSION_2
+        ),
+        Proposed(
+            work=work,
+            stage=Stage.PROPOSE,
+            round=1,
+            by=MODULE,
+            at=WEST,
+            number=3,
+            version=VERSION_WITH_A_KIND,
         ),
         StageLine(
             work=work,

@@ -1,8 +1,11 @@
 """A proposal version: its stored content, and the fingerprint of that content.
 
-The content is the seven parts the model lists, and nothing else. The one member is named by two
-texts, the client's name and the member's own, as a request holds them. Nothing here holds the
-fingerprint: it's derived from the content each time.
+The content is the parts the model lists, and the work's kind of change, and nothing else. The one
+member is named by two texts, the client's name and the member's own, as a request holds them. The
+kind is the name of a kind of change for work that came in because something happened, which the
+module that reported the fact writes, and none for a request: a model never says it (rule 22). It's
+always in the content, as JSON null when there's none, so the fingerprint covers it. Nothing here
+holds the fingerprint: it's derived from the content each time.
 
 The encoding the fingerprint hashes is JSON of one object: its keys in `PARTS` order, each list in
 the order the proposal gives it, no space between tokens, characters other than ASCII written as
@@ -26,6 +29,7 @@ PARTS: Final = (
     "what_the_client_sees",
     "breaks_asked_for",
     "follow_ups",
+    "kind",
 )
 # The most the encoding holds, in bytes. A model writes it, so its size is held to one that's known:
 # what the record keeps, the secret screen reads, and the client reads before approving.
@@ -34,7 +38,8 @@ CONTENT_BYTES: Final = 262_144
 
 @dataclass(frozen=True, kw_only=True)
 class ProposalVersion:
-    """What the client approves. A break asked for is text; a follow-up is later a request."""
+    """What the client approves. A break asked for is text; a follow-up is later a request. The kind
+    is a name only: checking it against the kinds SDS's code declares is Decide's."""
 
     restatement: str
     what_would_change: str
@@ -44,6 +49,7 @@ class ProposalVersion:
     what_the_client_sees: str
     breaks_asked_for: tuple[str, ...] = ()
     follow_ups: tuple[str, ...] = ()
+    kind: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("restatement", "what_would_change", "client", "member"):
@@ -53,6 +59,8 @@ class ProposalVersion:
         check_text(self.what_the_client_sees, _named("what_the_client_sees"))
         for name in ("breaks_asked_for", "follow_ups"):
             _check_texts(getattr(self, name), _named(name))
+        if self.kind is not None:
+            check_text(self.kind, _named("kind"))
         if len(self.encoding().encode()) > CONTENT_BYTES:
             raise ValueError(f"a proposal version's content is over {CONTENT_BYTES} bytes")
 
@@ -67,6 +75,7 @@ class ProposalVersion:
             "what_the_client_sees": self.what_the_client_sees,
             "breaks_asked_for": list(self.breaks_asked_for),
             "follow_ups": list(self.follow_ups),
+            "kind": self.kind,
         }
 
     def encoding(self) -> str:

@@ -26,8 +26,13 @@ def test_the_encoding_is_the_one_stated():
         '{"restatement":"é\\n","what_would_change":"a page and a link",'
         '"may_touch":[["a file path in the member","a/b.py"],["a named setting","S"]],'
         '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
-        '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"]}'
+        '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"],'
+        '"kind":null}'
     )
+
+
+def test_a_kind_is_encoded_as_its_name():
+    assert replace(VERSION, kind="kind-made-up").encoding().endswith(',"kind":"kind-made-up"}')
 
 
 def test_the_fingerprint_is_the_sha256_of_the_encoding_as_utf_8():
@@ -47,6 +52,7 @@ def test_the_keys_are_in_their_fixed_order_whatever_order_the_content_is_given_i
     "content",
     [
         {name: value for name, value in VERSION.content().items() if name != "follow_ups"},
+        {name: value for name, value in VERSION.content().items() if name != "kind"},
         VERSION.content() | {"number": 1},
         VERSION.content() | {"fingerprint": "x"},
     ],
@@ -65,6 +71,7 @@ CHANGED = {
     "what_the_client_sees": "another page",
     "breaks_asked_for": ("another break",),
     "follow_ups": ("another follow-up",),
+    "kind": "kind-made-up",
 }
 
 
@@ -80,6 +87,12 @@ def test_each_part_changes_the_fingerprint(part):
 @pytest.mark.parametrize("part", ["breaks_asked_for", "follow_ups"])
 def test_an_empty_list_and_a_filled_one_differ(part):
     assert fingerprint(replace(VERSION, **{part: ()})) != fingerprint(VERSION)
+
+
+def test_a_version_with_a_kind_and_one_with_another_differ():
+    assert fingerprint(replace(VERSION, kind="one-kind")) != fingerprint(
+        replace(VERSION, kind="another-kind")
+    )
 
 
 def test_the_order_of_a_list_of_texts_matters():
