@@ -1,9 +1,11 @@
 """Propose.
 
-Takes in: A client's request, as Intake stored it in the work's record. What it takes in for other
-work is not settled: its stage raises an error for work with no request, by name, and gives back
-nothing that moves it. Its draft reader takes in a model's reply, the client's name and the member's
-name from the work's request, and the size limit's value.
+Takes in: A client's request, as Intake stored it in the work's record; or, for work a reported fact
+started, the work's `Happened`, the fact's report in the member's record, the declared kinds of
+fact, and the proposal texts the reporting module declares for each pair of a kind of fact and a
+kind of change. Its stage raises an error by name for work with neither, and gives back nothing that
+moves it. Its draft reader takes in a model's reply, the client's name and the member's name from
+the work's request, and the size limit's value.
 
 Gives out:
 A proposal: what exactly would change, and what it may touch. For a client's request it's the
@@ -21,7 +23,17 @@ A proposal version holds its kind of change for work that came in because someth
 written by a module, and none for a request: a model never says it, so the draft reader refuses a
 draft that holds one, and every version it builds holds none.
 
+For work a fact started, `from_a_fact` builds the version, which the orchestrator writes before the
+stage runs, by the module that reported the fact: the declared text for the fact's kind of fact and
+the work's kind of change, filled with the fact's values by `string.Template`, what it may touch
+listed from the values by the declared function, and the kind the work's `Happened` names. No model
+is asked and no size check counts it. Where the record disagrees with itself or the declarations, it
+gives a reason by name in fixed words, which repeats no value or filled text. Run on such work with
+no version stored, the stage raises an error that says the orchestrator writes it first.
+
 It holds a proposal version, the content that the client approves, and that content's fingerprint;
-the stage, its draft call, and the size check's name; the draft reader; and the size limit's
-declaration. No instance's declarations hold it yet: the orchestrator's caller gives its value.
+the stage, its draft call, and the size check's name; the draft reader; the proposal texts' type and
+the builder of a fact's version; and the size limit's declaration. No proposal text for a real kind
+of fact is declared. No instance's declarations hold the size limit yet: the orchestrator's caller
+gives its value.
 """
