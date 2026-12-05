@@ -228,3 +228,11 @@ def test_a_version_proposed_in_another_round_than_decides_cant_be_answered(read,
     flow = asked_for(make_flow("work-a"))
     flow.record.add(replace(proposed(flow, number=1, version=VERSION_2), round=2))
     assert refusals(only(read())) == [None, CantAnswer.NOT_AT_DECIDE]
+
+
+def test_a_version_of_a_round_with_no_version_of_its_number_at_decide_cant_be_answered(
+    read, make_flow
+):
+    flow = asked_for(make_flow("work-a"))
+    flow.record.add(replace(proposed(flow, number=2, version=VERSION_2), round=2))
+    assert refusals(only(read())) == [None, CantAnswer.NOT_AT_DECIDE]

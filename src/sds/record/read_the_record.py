@@ -28,7 +28,7 @@ from sds.identity_and_secrets.values import Fingerprint
 from sds.intake.members import CantReadMembers, members_in
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.cancelling import CouldntRead
-from sds.orchestrator.entries import Entry, Happened, Proposed, Requested
+from sds.orchestrator.entries import Entry, Proposed
 from sds.orchestrator.place import Place, first_entry, where_it_stands
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
@@ -89,7 +89,8 @@ def read_the_record(
         return Unread(f"the record's works can't be listed: {type(error).__name__}")
     secret_names = sum(1 for name in names if kinds_in(name))
     read = [_read(record, name) for name in names if not kinds_in(name)]
-    foreign = sum(1 for work in read if type(work) is ShownWork and work.member not in theirs)
+    shown = [work for work in read if type(work) is not UnreadWork]
+    foreign = sum(1 for _, work in shown if work.member not in theirs)
     problems = [
         f"{count} {'work' if count == 1 else 'works'} {case}"
         for count, case in (
@@ -100,33 +101,32 @@ def read_the_record(
     ]
     if problems:
         return Unread(f"the record holds {' and '.join(problems)}")
-    shown = sorted((work for work in read if type(work) is ShownWork), key=_order)
     unread = sorted((work for work in read if type(work) is UnreadWork), key=lambda work: work.work)
-    return (*shown, *unread)
+    return (*(work for _, work in sorted(shown, key=_order)), *unread)
 
 
-def _read(record: WorkList, work: str) -> ShownWork | UnreadWork:
+def _read(record: WorkList, work: str) -> tuple[datetime, ShownWork] | UnreadWork:
+    """The work, with when its first entry was added."""
     try:
         entries = tuple(record.entries(work))
         for entry in entries:
             screen(entry)
-        first = first_entry(work, entries)
-        if first is None:
-            return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
         place = where_it_stands(work, entries)
-        return ShownWork(
-            work=work,
-            member=MemberName(client=first.client, name=first.member),
-            entries=entries,
-            place=place,
-            versions=tuple(
-                _shown(place, entries, entry) for entry in entries if type(entry) is Proposed
-            ),
-        )
     except Exception as error:
         # Not swallowed: the work is given out as unread, naming the error. Not its text, which can
         # repeat an entry.
         return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
+    first = first_entry(work, entries)
+    if first is None:
+        return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
+    versions = (_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
+    return first.at, ShownWork(
+        work=work,
+        member=MemberName(client=first.client, name=first.member),
+        entries=entries,
+        place=place,
+        versions=tuple(versions),
+    )
 
 
 def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -> ShownVersion:
@@ -138,7 +138,7 @@ def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -
     )
 
 
-def _order(work: ShownWork) -> tuple[datetime, str]:
+def _order(shown: tuple[datetime, ShownWork]) -> tuple[datetime, str]:
     """When its first entry was added, then its name."""
-    first = next(entry for entry in work.entries if isinstance(entry, (Requested, Happened)))
-    return (first.at, work.work)
+    at, work = shown
+    return at, work.work
