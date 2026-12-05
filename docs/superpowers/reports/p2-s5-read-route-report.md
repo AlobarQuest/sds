@@ -99,9 +99,14 @@ and add to", so it didn't change.
   - I saw them fail first: the route answered 404.
 - The read tests run on a PostgreSQL database of their own per test, through a fixture record,
   `ReadsAndAddsOnPostgres`, that really has `works()`.
-- `make check` locally on LOCAL_SHA, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
-  LOCAL_LINES
-- CI on the PR, CI_RUN. From its log: CI_LINES
+- `make check` locally on `90ecafb`, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
+  `all checks: passed`, with `tests: passed (6838 tests collected, 6838 passed ...)` (6,781 at
+  `f388c2b`, plus 57 new), `recorded failures: 0 failed`, `areas: passed (497 files of code)`, and
+  `words: passed (505 files)`.
+- CI on the PR, run 47533841510 on `90ecafb`: success. From its log: `tests: passed (6838 tests
+  collected, 6838 passed`, `recorded failures: 0 failed`, `areas: passed (497 files of code)`,
+  `words: passed (505 files)`, and `all checks: passed`. The one later commit fills in only these
+  lines of this report.
 - `/code-review` (high), on `2fa8537` plus its report: five findings, all nits. I fixed two in
   `cda282d`; the rest are under concerns.
 - `code-standards risk`: `high-risk` (auth: `tests/instance/web/client_paths/reading/
