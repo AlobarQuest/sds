@@ -8,9 +8,10 @@ The database fixtures are the record's own, from `tests/record/conftest.py`, loa
 so that they have one home. Ready's tests use the running part's engine.
 
 The client's paths need a login checker, Change Manager's credential check, a record, the client's
-members, and a clock. Here each is one that these tests never reach: a checker that refuses every
-token, a credential made when the tests run, a record in memory, and members that can't be read.
-`client_paths/conftest.py` gives the ones its tests use.
+members, and a clock; the Warden's path needs the Warden's login checker and the same credential,
+record, and clock. Here each is one that these tests never reach: checkers that refuse every token,
+a credential made when the tests run, a record in memory, and members that can't be read.
+`client_paths/conftest.py` and `wardens_paths/conftest.py` give the ones their tests use.
 """
 
 import importlib.util
@@ -133,6 +134,11 @@ def checker():
 
 
 @pytest.fixture
+def wardens_checker():
+    return RefusesEveryToken()
+
+
+@pytest.fixture
 def record():
     return InMemoryRecord()
 
@@ -148,10 +154,11 @@ def clock():
 
 
 @pytest.fixture
-def path_inputs(checker, credential, record, members, clock):
-    """The client's paths' inputs, by the factory's names for them."""
+def path_inputs(checker, wardens_checker, credential, record, members, clock):
+    """The client's paths' and the Warden's path's inputs, by the factory's names for them."""
     return {
         "checker": checker,
+        "wardens_checker": wardens_checker,
         "credential": credential,
         "record": record,
         "members": members,
