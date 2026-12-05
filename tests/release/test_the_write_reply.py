@@ -1,15 +1,19 @@
 """The write's reply, each answer: what Release does after the merge isn't built, so no answer here
-ends the stage. Each raises an error by name, and none repeats the reply."""
+ends the stage. Each raises an error by name, and none repeats the reply. Couldn't check raises
+after its last try."""
 
 import pytest
 
 from sds.modules.github.write_answers import Why
+from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
     BRANCH_MOVED,
     GITHUB_REFUSED,
-    NOT_RETRIED,
+    PUT,
+    TRIES_USED,
     BrokenGuaranteeError,
+    CouldntCheckError,
     NotBuiltError,
 )
 from tests.release.conftest import ANSWERS, WORK, AtRelease, put_reply
@@ -39,8 +43,12 @@ def test_githubs_own_refusal_waits_on_d_127():
     not_built(f"refused: {Why.GITHUB.name}", GITHUB_REFUSED)
 
 
-def test_a_write_that_couldnt_check_isnt_retried_yet():
-    not_built("couldn't check", NOT_RETRIED)
+def test_a_write_that_couldnt_check_raises_by_name_after_its_last_try():
+    at = AtRelease()
+    for number in range(1, TRIES + 1):
+        at.reply(put_reply(ANSWERS["couldn't check"]), name=try_name(PUT, number))
+    raised = at.raised(CouldntCheckError)
+    assert str(raised) == f"{WORK}: Release couldn't check the write's reply, because {TRIES_USED}"
 
 
 def test_a_candidate_not_built_on_its_base_is_a_broken_guarantee():

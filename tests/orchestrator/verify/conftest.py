@@ -5,6 +5,10 @@ contract.
 The flow is `tests/orchestrator/conftest.py`'s. The kinds of change and their check are made up
 here for `verifying` and `asked_for`, as `tests/verify/` makes up its own. `updating` is a
 dependency update, with SDS's own kinds of change and their checks.
+
+The station answers each try of a call (`this_round.try_name`) and raises on any other name. A
+try whose number is in `read_by_try` or `locked_by_try` gets that text, or no reply for None;
+every other try gets `read` or `locked`, or the read of the ask's own commits.
 """
 
 from dataclasses import dataclass, field
@@ -26,6 +30,7 @@ from sds.orchestrator.entries import Called, Made, Outcome, Proposed, Replied, S
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import TRIES, try_name
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
@@ -73,6 +78,16 @@ def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
     )
 
 
+def try_number(known, name):
+    """The number of the try of the call named `known` that `name` names. Any other name raises."""
+    number = next(
+        (number for number in range(1, TRIES + 1) if try_name(known, number) == name), None
+    )
+    if number is None:
+        raise AssertionError("the station has no answer for this call")
+    return number
+
+
 def files_answer(paths, base=BASE, commit=COMMIT):
     """The module's reply text: the files read of `base` and `commit`, with `paths`."""
     return reply(base, commit, GitHubAnswer(ASKED, Read.THE_ANSWER, frozenset(paths)))
@@ -82,7 +97,7 @@ def candidate(commit=COMMIT, base=BASE, statement=()):
     return Candidate(commit=commit, base=base, statement=statement)
 
 
-def locked_at(at_base=OLD, at_commit=NEW):
+def locked_at(at_base: str | Read = OLD, at_commit: str | Read = NEW):
     """A side of the locked version read for each of `at_base` and `at_commit`: the answer with
     that version, or the read's answer itself."""
     sides = []
@@ -96,7 +111,9 @@ def locked_at(at_base=OLD, at_commit=NEW):
     return tuple(sides)
 
 
-def locked_answer(at_base=OLD, at_commit=NEW, name=NAME, base=BASE, commit=COMMIT):
+def locked_answer(
+    at_base: str | Read = OLD, at_commit: str | Read = NEW, name=NAME, base=BASE, commit=COMMIT
+):
     """The module's reply text: the locked version read of `name` at `base` and `commit`."""
     return locked_version_call.reply(name, base, commit, *locked_at(at_base, at_commit))
 
@@ -125,8 +142,10 @@ class Verifying:
         self.kinds_check = KindsCheck()
         self.paths = frozenset({APPROVED_FILE})
         self.read = None
+        self.read_by_try = {}
         self.dependency = None
         self.locked = None
+        self.locked_by_try = {}
         self.at_base, self.at_commit = OLD, NEW
         flow.modules[MODULE] = flow.module
         flow.module.script = self.station
@@ -139,13 +158,14 @@ class Verifying:
             )
 
     def station(self, placed):
-        if placed.call.name == FILES_READ:
-            return self.files_read(placed)
-        if placed.call.name == LOCKED_VERSIONS:
-            return self.locked_read(placed)
-        raise AssertionError("the GitHub module's station has no answer for this call")
+        name = placed.call.name
+        if name.startswith(FILES_READ):
+            return self.files_read(placed, try_number(FILES_READ, name))
+        return self.locked_read(placed, try_number(LOCKED_VERSIONS, name))
 
-    def locked_read(self, placed):
+    def locked_read(self, placed, number=1):
+        if number in self.locked_by_try:
+            return self.reply_of(self.locked_by_try[number])
         if self.locked is not None:
             return Reply(by=self.flow.module_actor, data=self.locked)
         name, base, commit = locked_version_call.asked(placed.call.ask)
@@ -153,12 +173,18 @@ class Verifying:
         data = locked_version_call.reply(name, base, commit, *sides)
         return Reply(by=self.flow.module_actor, data=data)
 
-    def files_read(self, placed):
+    def files_read(self, placed, number=1):
+        if number in self.read_by_try:
+            return self.reply_of(self.read_by_try[number])
         if self.read is not None:
             return Reply(by=self.flow.module_actor, data=self.read)
         base, commit = asked(placed.call.ask)
         answer = GitHubAnswer(ASKED, Read.THE_ANSWER, self.paths)
         return Reply(by=self.flow.module_actor, data=reply(base, commit, answer))
+
+    def reply_of(self, data):
+        """The module's reply holding `data`, or no reply yet for None."""
+        return None if data is None else Reply(by=self.flow.module_actor, data=data)
 
     def proposed(self, may_touch=MAY_TOUCH, kind=KIND.name):
         """The approved version, at Propose in round 1: the module's, with `kind`, for work that
@@ -218,18 +244,27 @@ class Verifying:
         return [entry for entry in self.flow.of(StageLine) if entry.stage is Stage.VERIFY]
 
     def files_calls(self):
-        return [
-            entry
-            for entry in self.flow.of(Called)
-            if entry.stage is Stage.VERIFY and entry.name == FILES_READ
-        ]
+        """Each try of the files read, in order."""
+        return self.calls_of(FILES_READ)
 
     def locked_calls(self):
+        """Each try of the locked version read, in order."""
+        return self.calls_of(LOCKED_VERSIONS)
+
+    def calls_of(self, name):
+        tries = {try_name(name, number) for number in range(1, TRIES + 1)}
         return [
             entry
             for entry in self.flow.of(Called)
-            if entry.stage is Stage.VERIFY and entry.name == LOCKED_VERSIONS
+            if entry.stage is Stage.VERIFY and entry.name in tries
         ]
+
+    def through_the_tries(self):
+        """Step through each try after the first, the stage's call and its reply, until `TRIES`
+        tries have replies."""
+        for _ in range(TRIES - 1):
+            assert self.flow.step().kind is StepKind.RAN
+            assert self.flow.step().kind is StepKind.REPLIED
 
     def replies(self):
         return [entry for entry in self.flow.of(Replied) if entry.stage is Stage.VERIFY]

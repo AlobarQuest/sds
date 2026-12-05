@@ -4,7 +4,9 @@
 work at Release with no acceptance. `Releasing` runs the flow of `tests/orchestrator/conftest.py`,
 with scripted stages up to Verify, a candidate added at Make by hand, and the GitHub module's
 station replying through the call's contract. Each work adds its own door's first entry, which
-names its member: the shared flow holds none.
+names its member: the shared flow holds none. A reply by hand is to the write's try named, the
+first unless a test says otherwise; the station answers each try of the write and raises on any
+other name.
 """
 
 from dataclasses import dataclass, field
@@ -35,8 +37,10 @@ from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import TRIES
 from sds.release.stage import PUT, ReleaseStage
 from tests.orchestrator.conftest import START, Flow
+from tests.orchestrator.verify.conftest import try_number
 
 WORK = "work-1"
 MEMBER = "member-1"
@@ -121,7 +125,8 @@ def given_on(entries):
 class AtRelease:
     """A work's record, by hand, as it stands at Release in `round`. Each round before it made
     a candidate that Verify failed. `made` is this round's candidate, or None when Make needed
-    nothing. `replies` are added to Release's call, each in its own round, in order."""
+    nothing. `replies` are added to Release's call, each in its own round and to its own try's
+    call, in order."""
 
     door: Door = Door.SOMEONE_ASKED
     round: int = 1
@@ -130,10 +135,10 @@ class AtRelease:
     accepted: tuple[type[Entry], ...] | None = None
     first: Entry | None | bool = True
     door_said: bool = True
-    replies: list[tuple[int, Reply, str | None]] = field(default_factory=list)
+    replies: list[tuple[int, Reply, str | None, str]] = field(default_factory=list)
 
-    def reply(self, reply, round=None, stood_in_for=None):
-        self.replies.append((round or self.round, reply, stood_in_for))
+    def reply(self, reply, round=None, stood_in_for=None, name=PUT):
+        self.replies.append((round or self.round, reply, stood_in_for, name))
         return self
 
     def entries(self):
@@ -144,8 +149,8 @@ class AtRelease:
         accepted = THE_DOORS_OWN[self.door] if self.accepted is None else self.accepted
         kept += [kind(**self._at(Stage.RELEASE, self.round, BY[kind])) for kind in accepted]
         kept.append(Moved(**self._at(Stage.RELEASE, self.round)))
-        for round, reply, stood_in_for in self.replies:
-            kept += self._call_and_reply(round, reply, stood_in_for)
+        for round, reply, stood_in_for, name in self.replies:
+            kept += self._call_and_reply(round, reply, stood_in_for, name)
         return tuple(kept)
 
     def given(self):
@@ -192,13 +197,13 @@ class AtRelease:
             kept.append(line)
         return kept
 
-    def _call_and_reply(self, round, reply, stood_in_for):
-        call = ModuleCall(name=PUT, ask="made-up", module=MODULE, may_act_on=(MEMBER,))
+    def _call_and_reply(self, round, reply, stood_in_for, name):
+        call = ModuleCall(name=name, ask="made-up", module=MODULE, may_act_on=(MEMBER,))
         return [
             Called(**self._at(Stage.RELEASE, round), call=call, stands_in_for=stood_in_for),
             Replied(
                 **self._at(Stage.RELEASE, round, reply.by),
-                call_name=PUT,
+                call_name=name,
                 reply=reply,
                 stood_in_for=stood_in_for,
             ),
@@ -217,7 +222,8 @@ def at_release():
 
 class Releasing:
     """The flow, for work someone asked for, with the GitHub module's station replying `answer` to
-    the write, for the ask's own candidate and verified commit.
+    each try of the write, for the ask's own candidate and verified commit, or the answer
+    `answer_by_try` holds for the try, or no reply for None.
 
     Work something happened to start isn't run here: its first entry makes Propose write the fact's
     version, which needs parts this flow doesn't hold. `AtRelease` builds it by hand.
@@ -226,6 +232,7 @@ class Releasing:
     def __init__(self, flow):
         self.flow = flow
         self.answer = ANSWERS["done"]
+        self.answer_by_try = {}
         self.acted_on = None
         flow.record.add(first_entry(Door.SOMEONE_ASKED))
         flow.modules[MODULE] = flow.module
@@ -233,8 +240,12 @@ class Releasing:
         flow.stages[Stage.RELEASE] = ReleaseStage()
 
     def station(self, placed):
+        number = try_number(PUT, placed.call.name)
+        answer = self.answer_by_try.get(number, self.answer)
+        if answer is None:
+            return None
         made, verified = put_call.asked(placed.call.ask)
-        return put_reply(self.answer, made, verified, self.acted_on)
+        return put_reply(answer, made, verified, self.acted_on)
 
     def to_release(self, made=None):
         """Step until the work stands at Release, before its stage runs."""
@@ -259,6 +270,13 @@ class Releasing:
         assert flow.step().kind is StepKind.RAN
         assert flow.step().kind is StepKind.REPLIED
         return flow
+
+    def through_the_tries(self):
+        """Step through each try after the first, the stage's call and its reply, until `TRIES`
+        tries have replies."""
+        for _ in range(TRIES - 1):
+            assert self.flow.step().kind is StepKind.RAN
+            assert self.flow.step().kind is StepKind.REPLIED
 
     def raised(self, kind):
         """The error of `kind` Release's stage raised from the next step, which added nothing."""

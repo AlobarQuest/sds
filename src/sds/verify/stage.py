@@ -11,7 +11,8 @@ module's files read, a module call that acts on nothing. Until a reply to that c
 round's record, the stage gives back the call and runs no check. A reply from another round never
 answers it, and a reply that compares another base or commit is couldn't check (rule 27). Only a
 reply by the module is read: a person standing in for it is couldn't check, since SDS doesn't take
-anyone's word for a step done by hand (rule 16). A candidate with no commit makes no call.
+anyone's word for a step done by hand (rule 16). A candidate with no commit makes no call. Each
+read is judged on its latest try's reply in this round (`this_round.tries`).
 
 When the approved version names a dependency, and only then, the stage asks the GitHub module for
 its locked version at the candidate's base and at its commit, once the files read's reply is in
@@ -26,14 +27,18 @@ kind each add no answer, and neither is ever passed. Any check failed gives a fa
 round fails (D-110). When the base check is one that failed, whatever the others answered, that
 line also says, as a fact, that the proposal is out of date, and the work ends there (D-124). A
 base check that passed or couldn't check says no such fact. Otherwise any check that couldn't check
-raises an error by name, with no line, so the work stays at Verify until its time limit raises it
-(rule 21). Otherwise the line says done. What follows a line is the conveyor's, acceptance too.
+asks a read again, or raises an error by name. A read is asked again when its latest reply is the
+module's own couldn't check and a try is left: the files read first, then the locked version read,
+each try with the same ask. A reply a person gave, one that can't be read, and one about another
+name, base, or commit are never asked again. Otherwise the stage raises, with no line, so the work
+stays at Verify until its time limit raises it (rule 21). Otherwise the line says done. What
+follows a line is the conveyor's, acceptance too.
 
 Each line and error names checks, their answers, and how many things each examined, and nothing a
 check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, Final
 
 from sds.checks import run_check
@@ -41,7 +46,7 @@ from sds.checks.result import Answer, Result, combine
 from sds.make.candidate import Candidate
 from sds.modules.github import locked_version_call
 from sds.modules.github.answers import Read
-from sds.modules.github.files_changed_call import MODULE, ask, read_reply
+from sds.modules.github.files_changed_call import COULDNT_READ, MODULE, ask, read_reply
 from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome, Proposed, Replied
@@ -83,26 +88,39 @@ class VerifyStage:
                 Outcome.NOTHING_NEEDED,
                 f"Make made nothing in round {given.round}, so nothing was checked",
             )
-        results: list[Result] = []
+        checked = _Checked()
         compared = _compared(candidate)
         if compared is not None:
-            replied = this_round.reply(given, FILES_READ)
-            if replied is None:
-                return _files_call(*compared)
-            results.append(_files_check(approved, replied, *compared))
+            files = _files(given, approved, *compared)
+            if isinstance(files, Returned):
+                return files
+            checked.add(files)
         version = approved.version
         if version.dependency is not None:
             moved = _dependency_checks(given, version.dependency, candidate)
             if isinstance(moved, Returned):
                 return moved
-            results.extend(moved)
+            checked.add(moved)
         for answer in (
             check_statement(version.may_touch, candidate),
             check_kind(version, candidate, self.kind_checks),
         ):
             if isinstance(answer, Result):
-                results.append(answer)
-        return _judged(given, results)
+                checked.results.append(answer)
+        return _judged(given, checked)
+
+
+@dataclass
+class _Checked:
+    """Each check's result, and the reads asked again, in order, should the checks couldn't
+    check."""
+
+    results: list[Result] = field(default_factory=list)
+    asked_again: list[Returned] = field(default_factory=list)
+
+    def add(self, other: "_Checked") -> None:
+        self.results.extend(other.results)
+        self.asked_again.extend(other.asked_again)
 
 
 def _approved(given: Given) -> Proposed:
@@ -119,8 +137,23 @@ def _compared(candidate: Candidate) -> tuple[str, str] | None:
     return candidate.base, candidate.commit
 
 
-def _files_call(base: str, commit: str) -> Returned:
-    call = ModuleCall(name=FILES_READ, ask=ask(base, commit), module=MODULE)
+def _files(given: Given, approved: Proposed, base: str, commit: str) -> Returned | _Checked:
+    """The files check on the latest try's reply, with the next try should it couldn't check; or
+    the files read's first try until a try has a reply."""
+    tried = this_round.tries(given, FILES_READ)
+    if tried.replied is None:
+        return _files_call(FILES_READ, base, commit)
+    read = read_reply(tried.replied.reply.data, base, commit)
+    its_own = read.answer is Read.COULDNT_CHECK and read.reason == COULDNT_READ
+    again = tried.asked_again(its_own)
+    return _Checked(
+        [_files_check(approved, tried.replied, base, commit)],
+        [] if again is None else [_files_call(again, base, commit)],
+    )
+
+
+def _files_call(name: str, base: str, commit: str) -> Returned:
+    call = ModuleCall(name=name, ask=ask(base, commit), module=MODULE)
     return Returned(
         Outcome.CALL, "the GitHub module is asked for the files the candidate changed", call=call
     )
@@ -139,32 +172,47 @@ def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -
 
 def _dependency_checks(
     given: Given, dependency: Dependency, candidate: Candidate
-) -> Returned | tuple[Result, Result]:
-    """The two checks of the dependency's move, or the call for its locked versions until this
-    round's reply is in the record."""
+) -> Returned | _Checked:
+    """The two checks of the dependency's move on the latest try's reply, with the next try should
+    a side be the module's own couldn't check; or the locked version read's first try until a try
+    has a reply. Sides from different tries are never combined."""
     to_read = dependency_move.to_read(dependency, candidate)
     if not isinstance(to_read, dependency_move.LockedRead):
-        return to_read
-    replied = this_round.reply(given, dependency_move.LOCKED_VERSIONS)
-    if replied is None:
-        call = ModuleCall(
-            name=dependency_move.LOCKED_VERSIONS,
-            ask=locked_version_call.ask(to_read.name, to_read.base, to_read.commit),
-            module=MODULE,
-        )
-        return Returned(
-            Outcome.CALL,
-            "the GitHub module is asked for the dependency's locked versions",
-            call=call,
-        )
-    if not this_round.by_the_module(replied):
-        return dependency_move.couldnt_check(
-            "the reply to the locked version read isn't by the GitHub module itself"
+        return _Checked(list(to_read))
+    tried = this_round.tries(given, dependency_move.LOCKED_VERSIONS)
+    if tried.replied is None:
+        return _locked_call(dependency_move.LOCKED_VERSIONS, to_read)
+    if not this_round.by_the_module(tried.replied):
+        return _Checked(
+            list(
+                dependency_move.couldnt_check(
+                    "the reply to the locked version read isn't by the GitHub module itself"
+                )
+            )
         )
     reads = locked_version_call.read_reply(
-        replied.reply.data, to_read.name, to_read.base, to_read.commit
+        tried.replied.reply.data, to_read.name, to_read.base, to_read.commit
     )
-    return dependency_move.checked(dependency, *reads)
+    its_own = any(
+        read.answer is Read.COULDNT_CHECK and read.reason == locked_version_call.COULDNT_READ
+        for read in reads
+    )
+    again = tried.asked_again(its_own)
+    return _Checked(
+        list(dependency_move.checked(dependency, *reads)),
+        [] if again is None else [_locked_call(again, to_read)],
+    )
+
+
+def _locked_call(name: str, to_read: dependency_move.LockedRead) -> Returned:
+    call = ModuleCall(
+        name=name,
+        ask=locked_version_call.ask(to_read.name, to_read.base, to_read.commit),
+        module=MODULE,
+    )
+    return Returned(
+        Outcome.CALL, "the GitHub module is asked for the dependency's locked versions", call=call
+    )
 
 
 def _couldnt_read(reason: str) -> Result:
@@ -174,11 +222,16 @@ def _couldnt_read(reason: str) -> Result:
     return run_check.run_check(touched_files.CHECK, read)
 
 
-def _judged(given: Given, results: list[Result]) -> Returned:
+def _judged(given: Given, checked: _Checked) -> Returned:
+    """A failed check fails the round, whatever else couldn't check (D-110). Otherwise a check that
+    couldn't check asks the first read asked again, or raises once none is."""
+    results = checked.results
     combined = combine(VERIFIED, results)
     if combined.answer is Answer.FAILED:
         return Returned(Outcome.FAILED, _line(results), facts=_why_the_work_ends(results))
     if combined.answer is Answer.COULDNT_CHECK:
+        if checked.asked_again:
+            return checked.asked_again[0]
         raise CouldntCheckError(given.work, f"{combined.reason} couldn't check")
     return Returned(Outcome.DONE, _line(results))
 

@@ -15,12 +15,17 @@ For a member whose default branch doesn't require a pull request, Release moves 
 to the candidate's commit. Until this round's reply is in the record, the stage gives back one call
 to the GitHub module: put the candidate's commit on the default branch while it's at the candidate's
 base, the commit Verify saw. It may act on the work's member and delete nothing (rule 25). A reply
-from another round never answers it.
+from another round never answers it. The stage reads the latest try's reply in this round
+(`this_round.tries`).
 
 The reply is read only when the module itself replied: SDS doesn't take a person's word that a merge
 landed (rule 16). It's read strictly, and a reply about another candidate or base is couldn't check
 (rule 30). Done and already there acted on the member alone; the other answers acted on nothing.
-What Release does after each answer isn't built, so each raises an error by name, and no answer
+When the module itself answers couldn't check, the stage asks the write again, with the same ask,
+up to `this_round.TRIES` tries (rule 21). That's safe because the module answers already there for
+a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
+reply a person gave, one that can't be read, and every other answer are never asked again. What
+Release does after each other answer isn't built, so each raises an error by name, and no answer
 here ends the stage. Each error names the work and its case, and never the reply's text or reason
 (rule 23).
 """
@@ -40,6 +45,7 @@ from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.place import first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import TRIES
 
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED
@@ -61,12 +67,7 @@ NO_MEMBER: Final = "the work names no member"
 AFTER_THE_MERGE: Final = "what Release gives out after the merge isn't built"
 BRANCH_MOVED: Final = "a moved default branch goes round again; Make's rebuild isn't joined"
 GITHUB_REFUSED: Final = "a write GitHub refused waits on D-127"
-NOT_RETRIED: Final = "a write that couldn't check isn't retried yet"
-NOT_BUILT: Final = {
-    Put.DONE: AFTER_THE_MERGE,
-    Put.ALREADY_THERE: AFTER_THE_MERGE,
-    Put.COULDNT_CHECK: NOT_RETRIED,
-}
+TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
 
 class NotAcceptedError(Exception):
@@ -94,7 +95,8 @@ class NotByTheModuleError(Exception):
 
 
 class CouldntCheckError(Exception):
-    """The write's reply can't be read, or is about another candidate or base."""
+    """The write's reply can't be read, or is about another candidate or base, or the module
+    couldn't check the write in any of its tries."""
 
     def __init__(self, work: str, case: str) -> None:
         super().__init__(f"{work}: Release couldn't check the write's reply, because {case}")
@@ -136,21 +138,29 @@ class ReleaseStage:
         _check_accepted(given)
         commit, base = _releasable(given, _candidate(given))
         member = _member(given)
-        replied = this_round.reply(given, PUT)
-        if replied is None:
-            call = ModuleCall(
-                name=PUT,
-                ask=put_call.ask(commit, base),
-                module=MODULE,
-                may_act_on=(member,),
-                may_delete=(),
-            )
-            return Returned(
-                Outcome.CALL,
-                "the GitHub module is asked to put the candidate on the default branch",
-                call=call,
-            )
-        _after_the_write(given, _read(given, replied, member, commit, base))
+        tried = this_round.tries(given, PUT)
+        if tried.replied is None:
+            return _put(PUT, commit, base, member)
+        answer = _read(given, tried.replied, member, commit, base)
+        again = tried.asked_again(answer.answer is Put.COULDNT_CHECK)
+        if again is not None:
+            return _put(again, commit, base, member)
+        _after_the_write(given, answer)
+
+
+def _put(name: str, commit: str, base: str, member: str) -> Returned:
+    call = ModuleCall(
+        name=name,
+        ask=put_call.ask(commit, base),
+        module=MODULE,
+        may_act_on=(member,),
+        may_delete=(),
+    )
+    return Returned(
+        Outcome.CALL,
+        "the GitHub module is asked to put the candidate on the default branch",
+        call=call,
+    )
 
 
 def _check_accepted(given: Given) -> None:
@@ -224,4 +234,6 @@ def _after_the_write(given: Given, answer: PutAnswer) -> NoReturn:
         raise NotBuiltError(given.work, BRANCH_MOVED)
     if answer.why is Why.GITHUB:
         raise NotBuiltError(given.work, GITHUB_REFUSED)
-    raise NotBuiltError(given.work, NOT_BUILT[answer.answer])
+    if answer.answer is Put.COULDNT_CHECK:
+        raise CouldntCheckError(given.work, TRIES_USED)
+    raise NotBuiltError(given.work, AFTER_THE_MERGE)

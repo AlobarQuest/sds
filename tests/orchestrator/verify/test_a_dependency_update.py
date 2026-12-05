@@ -142,6 +142,7 @@ def test_an_approved_new_version_that_isnt_later_fails_even_when_the_commit_hold
 def test_a_side_that_couldnt_be_read_stays_at_verify_by_name(updating, at_base, at_commit, couldnt):
     updating.at_base, updating.at_commit = at_base, at_commit
     updating.to_the_checks()
+    updating.through_the_tries()
     raised = str(updating.raised())
     assert couldnt in raised
     assert updating.verify_lines() == []
