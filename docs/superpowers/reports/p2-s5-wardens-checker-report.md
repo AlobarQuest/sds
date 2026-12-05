@@ -106,6 +106,9 @@ Written before the code they guard, and first run once it existed:
 7,172 tests collected and passed (base 7,106: 67 added, 1 removed). Lint, format, types, recorded
 failures (0 failed), areas, words, secrets, and secret files all passed.
 
+PR #87's CI (`make check`, run 47559173532, at `ff93f06`): `all checks: passed`, 7,172 tests
+collected and passed, in 8m18s. This commit changes only this report.
+
 ## Reviews
 
 - `code-standards risk`: `high-risk` (auth and secrets paths).
@@ -144,7 +147,7 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
   `tests/orchestrator/cancel/test_rule_11.py`; `tests/orchestrator/close/test_close_the_work.py`.
 - New: `tests/identity_and_secrets/wardens_login/` with a `conftest.py` (the Warden's made-up
   values, a reader fixture, the Warden's checker, and a Warden's token; no existing fixture gave
-  them) and six test files.
+  them) and six test files; `tests/orchestrator/test_one_act.py`.
 - `src/sds/orchestrator/__init__.py` isn't changed: its text about the two paths is still true.
 
 ## Self-review
