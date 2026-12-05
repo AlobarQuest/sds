@@ -526,8 +526,8 @@ def test_a_rules_leading_folders_take_time_that_grows_with_its_length():
 
 
 # `_covers` is called directly, so the answer under test is the reader's, with no git subprocess.
-# Each answer is the one `git check-ignore` gives for the pattern's probes, except the two marked,
-# where the reading understates the rule, so the check fails a rule that git says covers them.
+# By `git check-ignore`, each rule read as covering ignores every probe, and each other rule leaves
+# one un-ignored, but the two marked: the reading understates them, so the check fails them.
 @pytest.mark.parametrize(
     ("source", "rule", "covers"),
     [
