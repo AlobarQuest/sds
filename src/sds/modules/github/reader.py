@@ -16,7 +16,6 @@ GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't 
 """
 
 import base64
-import binascii
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -365,8 +364,9 @@ def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
         raise CouldntCheck("GitHub's content isn't text")
     try:
         raw = base64.b64decode(encoded.replace("\n", ""), validate=True)
-    except binascii.Error:
-        # Not swallowed: content that isn't base64 is couldn't check, with this reason.
+    except ValueError:
+        # Not swallowed: content that isn't base64, or isn't ASCII, is couldn't check, with this
+        # reason. `binascii.Error` is a `ValueError`.
         raise CouldntCheck("GitHub's content isn't base64") from None
     if len(raw) != replies.whole_number(contents, "size"):
         raise CouldntCheck("the lock file GitHub sent isn't the size GitHub gives for it")

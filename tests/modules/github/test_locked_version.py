@@ -132,6 +132,7 @@ def test_a_lock_file_larger_than_github_serves_whole_is_couldnt_check(reader, gi
         {"size": -1},
         {"size": "10"},
         {"content": "not base64 !"},
+        {"content": "\u00e9t\u00e9"},
         {"content": None},
     ],
 )

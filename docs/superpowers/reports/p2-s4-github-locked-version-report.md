@@ -21,7 +21,8 @@ was merged before the final push; it hadn't moved.
     - Any reply but 200, including a missing file's 404.
     - A `type` other than `file`, or a `path` other than the lock file.
     - An `encoding` other than `base64`. This covers GitHub's reply for a file larger than 1 MB.
-    - `content` that isn't base64, or that decodes to a length other than `size`.
+    - `content` that isn't base64 (non-ASCII text included), or that decodes to a length other
+      than `size`.
     - Bytes that aren't UTF-8, or that don't decode to one JSON object. NaN, a duplicate key, and
       deep nesting are refused too.
     - Another lock file version.
@@ -67,7 +68,7 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
 ## Tests and checks run
 
 - Tests were written before the code each guards, and I saw them fail before writing it:
-  - `tests/modules/github/test_locked_version.py`: 76 tests.
+  - `tests/modules/github/test_locked_version.py`: 77 tests.
   - `tests/modules/github/test_locked_version_call.py`: 53 tests.
   - The rule test additions.
 - `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_436 make check` at `e9fe123`, after merging
@@ -79,13 +80,21 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
   - `words: passed (432 files)`.
   - `secrets: passed`, `secret files: passed`.
   - `all checks: passed`.
-- After that run I changed one docstring at `59d28ba`. Ruff and the GitHub tests passed (528). The
-  final `make check` after the report commit is in the PR's CI log.
+- After that run I changed one docstring at `59d28ba` and committed this report, and `make check`
+  passed again.
+- A final review found that a non-ASCII `content` made `base64.b64decode` raise a plain `ValueError`.
+  That error escaped the read instead of giving couldn't check. I added the failing test (a
+  non-ASCII `content`), saw it fail, and then caught `ValueError`, which `binascii.Error` subclasses.
+  The final local run and the CI run are in the following section.
 - An earlier run without `SDS_TEST_DATABASE` gave couldn't check for the PostgreSQL tests. It also
   failed `words` on a test name, which I reworded. Both were fixed before the passing run.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium) on `origin/main...HEAD` gave four findings, covered in the following
   sections.
+
+## Final runs
+
+CI_PLACEHOLDER
 
 ## Files changed
 
@@ -96,13 +105,16 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
 - `src/sds/modules/github/files_changed_call.py`: import change and call sites only.
 - `src/sds/modules/github/__init__.py`: docstring.
 - `src/sds/checks/word_exceptions.toml`: two `[[exception]]` entries, additions only.
-- `tests/modules/github/conftest.py`: `Made.lock`, `Made.contents`, and `Made.on_lock`, additions
-  only.
+- `tests/modules/github/conftest.py`: `Made.lock`, `Made.contents`, and `Made.on_lock`. I also added
+  `import base64` and added `ENTRIES_KEY, LOCK_FILE` to the existing reader import line.
 - `tests/modules/github/test_locked_version.py` and `test_locked_version_call.py` (new).
-- `tests/modules/github/test_rule_25.py`: one line in `READS`, and two new functions.
-- `tests/modules/github/test_rule_23.py`: one line in `every_read`, and two new functions.
+- `tests/modules/github/test_rule_25.py`: one line in `READS`, two new functions, and `LOCK_FILE`
+  added to the existing reader import line.
+- `tests/modules/github/test_rule_23.py`: one line in `every_read`, two new functions, and one new
+  import line (`locked_version_call`).
 - `tests/modules/github/test_rule_30.py`: one line in the list at line 24, one setup line (see
-  Concerns), and three new functions.
+  Concerns), three new functions, and new import lines (`json`, `locked_version_call`, and
+  `ENTRIES_KEY`).
 
 ## Self-review and the code review's findings
 
@@ -151,6 +163,8 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
    - The fake answers 404 for a path without a route, so I added one setup line:
      `made.on_lock(github, made.COMMIT, Reply(status, b"{}"))`. Without it, eight statuses fail.
    - It changes no assertion. It is one line beyond the one-line authorization.
+   - The import lines listed under Files changed are also beyond the pre-authorized lines in
+     `test_rule_23.py`, `test_rule_25.py`, and `test_rule_30.py`. None changes an assertion.
 4. **Citing npm by title.** The page's title is the manifest file's own name, which holds the listed
    word. I cited it as npm Docs, "Configuring npm", the manifest's `name` field, with no URL, and added
    no third exception.
@@ -204,7 +218,7 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
    the call module carries text.
 4. **Parts talk through a stated contract.** The call's ask and reply are documented in its docstring,
    and `read_reply` checks them strictly.
-5. **Tests prove behavior, and they run.** 129 new unit tests, plus the rule tests. They run in
+5. **Tests prove behavior, and they run.** 130 new unit tests, plus the rule tests. They run in
    `make check`.
 6. **Nothing dead stays.** The moved helpers were removed from `files_changed_call.py`. Nothing calls
    `asked` yet, by design (choice 5).
