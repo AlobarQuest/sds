@@ -28,8 +28,8 @@ Worker W-445. Branch `hq/p2-s5-read-route`, from `origin/main` at `f388c2b`. PR:
   - Each version: `number`, `content`, `fingerprint` as `sha256:<hex>`, `may_answer`, and
     `refusal`, which is the `CantAnswer` member's name, `CouldntRead` for a `CouldntRead` (its
     class name only), or `null`.
-  - Each unread work: `work` and `why` (the `Unreadable` member's name). `error` isn't sent or
-    logged.
+  - Each unread work: `work` and `why` (the `Unreadable` member's name). Its `error` (a type
+    name, or none) goes only in the log line `client path work unread`, with `why`.
 - **Three answers.** The works are 200. A refused token is 400 with the `Refusal` member's name. The
   following are 503 couldn't check:
   - `Unread` (its reason goes in the log line only).
@@ -63,6 +63,15 @@ Worker W-445. Branch `hq/p2-s5-read-route`, from `origin/main` at `f388c2b`. PR:
 
 ## Departures
 
+**HQ, confirm option 1 in light of a correction.** My question said `PostgresRecord` has `works()`,
+and that the production record already fits `ReadsAndAdds`. That was wrong. `works()` is on
+`PostgresWorkList`, which only reads, and no class in `src/` meets `ReadsAndAdds`. Only the test
+fixture `ReadsAndAddsOnPostgres` does: a `PostgresRecord` that lists works through a
+`PostgresWorkList` on the same engine. I built to your answer as written. The wiring piece needs a
+record in `src/` that both adds and lists works, and `record/` was outside this piece. If you'd
+rather the factory take the work list as a separate input, that changes the factory's arity and
+belongs to a later piece.
+
 HQ allowed one change outside the handoff's file list, in its answer to my question:
 
 - `src/sds/instance/web/application.py`, line 28: `from sds.instance.web.client_paths import
@@ -78,30 +87,31 @@ and add to", so it didn't change.
 
 - New tests, written before the code they guard, under
   `tests/instance/web/client_paths/reading/`:
-  - `test_the_read_route.py` (32): the order, member, entries, place, and versions; answerable,
-    unanswerable (`NOT_ASKED`), and `CouldntRead` versions; a no-place work; an unread work by name;
+  - `test_the_read_route.py` (33): the order, member, entries, place, and versions; answerable,
+    unanswerable (`NOT_ASKED`), and `CouldntRead` versions; a no-place work; an unread work by name, with its error in the log only;
     a foreign member's work, unread members, members that raise, a checker that can't check, a
     `row_of` failure, a non-JSON row, and a read that raises, each 503; a refused, missing, and
     non-bearer token reading neither members nor record; a missing, blank, padded, and wrong
-    credential, each 403 before the token; no body read; the entry form equal to the row; the
+    credential, each 403 before the token; no body read, on a record that lists works (200); the entry form equal to the row; the
     answer path taking the version as the read gives it; the log line; and `no-store`.
   - `test_another_audience_or_login.py` (5): D-128 on the read route, with the real login checker.
   - `test_rule_23.py` (9), `test_rule_28.py` (4), and `test_rule_30.py` (6).
   - I saw them fail first: the route answered 404.
 - The read tests run on a PostgreSQL database of their own per test, through a fixture record,
   `ReadsAndAddsOnPostgres`, that really has `works()`.
-- `make check` locally on `3b1c599`, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
-  `all checks: passed`, with `tests: passed (6837 tests collected, 6837 passed ...)` (6,781 at `f388c2b`, plus 56 new),
-  `recorded failures: 0 failed`, `areas: passed (497 files of code)`, and `words: passed (505 files)`.
-- CI on the PR, run 47532647703 on `3b1c599`, `make check` passed in 8m20s. From its log:
-  `tests: passed (6837 tests collected, 6837 passed`, `recorded failures: 0 failed`,
-  `areas: passed (497 files of code)`, `words: passed (505 files)`, and `all checks: passed`. The
-  only later commit fills in this report.
-- `/code-review` (high): five findings, all nits. I fixed two; the rest are under concerns.
+- `make check` locally on LOCAL_SHA, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
+  LOCAL_LINES
+- CI on the PR, CI_RUN. From its log: CI_LINES
+- `/code-review` (high), on `2fa8537` plus its report: five findings, all nits. I fixed two in
+  `cda282d`; the rest are under concerns.
 - `code-standards risk`: `high-risk` (auth: `tests/instance/web/client_paths/reading/
-  test_another_audience_or_login.py`). `vendor-review`, with its review directory in `/tmp/w445-vendor-review-1`: approved. `Review
-  complete: 2 of 2 seats succeeded; agy off by configuration`. Claude and Codex each approved with no
-  findings, and none were dropped. agy: off by configuration.
+  test_another_audience_or_login.py`).
+- `vendor-review`, twice, each from a new `/tmp` directory:
+  - `/tmp/w445-vendor-review-1`, on `cda282d`: approved. `Review complete: 2 of 2 seats succeeded;
+    agy off by configuration`. Claude and Codex each approved with no findings; none dropped.
+  - `/tmp/w445-vendor-review-2`, on `ddee513`, after the unread-work log line and the no-body test
+    changed: approved, with the same result. Later commits change only this report.
+  - agy: off by configuration.
 
 ## Files changed
 
@@ -128,12 +138,12 @@ and add to", so it didn't change.
 
 ## Concerns
 
-- **My question had a factual error.** It said `PostgresRecord` has `works()`. It doesn't:
-  `works()` is on `PostgresWorkList`, which only reads. HQ's answer still holds, and I built to it.
-  But no class in `src/` meets `ReadsAndAdds` yet; only the test fixture does. The wiring piece
-  needs to build a record that both adds and lists works. One way is a class in `record/` that
-  composes the two on one engine, as the fixture does. Until then, a plain `PostgresRecord` passed
-  through an untyped path would type-check and give 503 on every read.
+- **No class in `src/` meets `ReadsAndAdds` yet** (see the Departures section). Until the wiring
+  piece builds one, a plain `PostgresRecord` passed through an untyped path would type-check and
+  give 503 on every read.
+- **Response caching isn't in the handoff's standards.** I added `Cache-Control: no-store` to the
+  200 reply, because it holds the client's record. The refusal and couldn't-check replies hold no
+  record data and don't carry it.
 - **The read's reply has no cap and no paging,** and it loads every work's entries. The
   `api-conventions` road is unpaved; this is a follow-up for the backlog.
 - `who_asked`'s person isn't compared with the portfolio, as HQ choice 3 says. If an instance ever
@@ -144,9 +154,25 @@ and add to", so it didn't change.
 
 ## Rules followed
 
-- **1, 2, 7, 8, 9, 12, 14, 15, 19, 24, 31, 33, 35, 36:** not built here. The read approves nothing,
-  acts on nothing, holds no new secret, changes no directive or house rule, rolls out nothing,
-  doesn't create or pin an instance, and records no approval. It only reads.
+- **1** (no change without a decision): not built here. The read changes nothing.
+- **2** (SDS acts alone only where something covers it): not built here. The read takes no act.
+- **7** (only the client approves): not built here. The read approves nothing; the answer path,
+  unchanged, takes approvals.
+- **8** (house rules): not built here. The read applies no house rule.
+- **9** (a breaking change never rolled out): not built here. Nothing is rolled out.
+- **12** (an instance holds only its own client's secrets): not built here. The route adds no secret;
+  it uses the credential check and login checker it's given.
+- **14** (instances differ only in settings and secrets): not built here. The route has no
+  client-specific code.
+- **15** (one repeatable process creates an instance): not built here. Creating an instance is out
+  of scope.
+- **19** (a member's app can't reach its instance): not built here. Change Manager, not a member's
+  app, calls the route; the app's reach is unchanged.
+- **24** (an exposed secret is dealt with at once): not built here. The route exposes no secret.
+- **31** (an approval is proven): not built here. The read records no approval.
+- **33** (everything an instance runs is pinned): not built here. No dependency was added.
+- **35** (the Warden's stop): not built here. The read takes no act a stop governs.
+- **36** (a rolled-back change is held): not built here. Nothing is rolled back.
 - **5** (the flow runs one way): the read adds no entry and moves no work.
 - **6** (every stage is accounted for): unchanged; the read gives each stage's entries as recorded.
 - **11** (the record names who acted): the read adds nothing, so it names no one. The token's
@@ -181,9 +207,9 @@ and add to", so it didn't change.
 - **Code Brain 3 (BLOCK):** the module's structlog logger, as before.
 - **Code Brain 8 (WARN):** the caller gets `{"taken": "couldn't check"}`; the detail is in the log.
 - **Code Brain 9 (WARN):** the app's correlation-id middleware binds the request id to each line.
-- **Code Brain 7 (WARN):** each failure's log line names the path, the case, and the error's type.
+- **Code Brain 7 (WARN):** each failure's log line names the path, the case, and the error's type,
+  including each unread work's `why` and `error`.
 - **Code Brain lesson 6:** both credentials ride in headers; the route takes no query parameter.
 - **`linting-formatting`, `ci-gate`, `testing-strategy`:** ruff, pyright, and pytest pass in
   `make check`; the tests run on PostgreSQL.
-- Not covered by the handoff's standards: response caching. I added `Cache-Control: no-store` to the
-  200 reply, since it holds the client's record.
+- Not covered by the handoff's standards: response caching. See the Concerns section.
