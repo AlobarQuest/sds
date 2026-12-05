@@ -44,11 +44,15 @@ The changes follow HQ's choices:
 ## Tests and checks
 
 Tests came first. I added only the `HeaderSecret` dataclass, then ran the new tests:
-`29 failed, 138 passed`. Every new test failed except the two combinations without a second secret,
-which choice 7 says must already pass. One case I wrote, `header_secret=None` among the wrong
-kinds, was my mistake (none is the default, meaning no second secret), and I removed it.
+`29 failed, 138 passed`. Every new case failed except the two combinations without a second secret,
+which choice 7 says must already pass. All of them failed for one reason: `send` had no
+`header_secret` keyword yet, so each call raised `TypeError`. That proves the tests reach the new
+keyword, not each behavior separately; each behavior's own assertion passed only once its code
+existed. One case I wrote, `header_secret=None` among the wrong kinds, was my mistake (none is the
+default, meaning no second secret), and I removed it. Of the 30 cases kept, 28 failed first and 2
+passed by design.
 
-New tests in `tests/identity_and_secrets/test_outbound.py` (25 cases):
+New tests in `tests/identity_and_secrets/test_outbound.py` (26 cases):
 
 - `test_each_secret_goes_only_into_its_own_header_with_or_without_the_other`: the four combinations
   of choice 6, each asserting the whole tuple the sender gets (method, URL, the full headers dict
@@ -81,7 +85,7 @@ tests: passed (7296 tests collected, 7296 passed: ...)
 recorded failures: 0 failed
 areas: passed (544 files of code)
 words: passed (552 files)
-secrets: passed (...)
+secrets: passed (657 files, and 1209 versions of files and 122 commits)
 secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
@@ -116,6 +120,19 @@ CI log there.
   the second secret's value also in `query`, and it failed with `DID NOT RAISE Refused`. That's
   the pre-existing gap the handoff leaves out on purpose; it's the first concern in the following
   list. Nothing was dropped. The review approved the change.
+
+## Small choices I made
+
+- The names: the parameter `header_secret`, the dataclass `HeaderSecret` (fields `name` and
+  `value`), and the constant `GUARDED_HEADERS` for the three reserved names in lowercase.
+- The second secret is sent as the header's whole value, with no `Bearer` prefix, as `arriving.py`
+  reads `X-Change-Manager-Credential`.
+- The second secret is judged first in `send`, before the permit is asked. The type must be checked
+  before its value joins the list `scrub` takes, which refuses anything that isn't a `SecretValue`.
+- The body refusal's text changed from "the credential's value" to "a secret's value", since it now
+  covers both. No existing test pinned the old text.
+- No rule 30 test: the second secret comes from code in this repository, not from outside SDS.
+- `test_outbound.py`'s module docstring now mentions the second secret. It isn't an assertion.
 
 ## Concerns
 
