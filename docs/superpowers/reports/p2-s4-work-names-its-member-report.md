@@ -3,8 +3,9 @@ Outcome: done
 # Report: the work names its member, so a module call may act on it (rule 25)
 
 Worker W-439. Branch `hq/p2-s4-work-names-its-member`, from `a23300a` (`origin/main` was still
-`a23300a` at the final merge). This piece follows HQ's answer to my question, in
-`p2-s4-work-names-its-member-question-answered.md`.
+`a23300a` at the final merge). This piece follows HQ's answer of 2026-12-05 (about 07:50 UTC) to my
+question. The question is in `p2-s4-work-names-its-member-question-answered.md`; HQ's answer came
+in the resumed session.
 
 ## What I built
 
@@ -79,6 +80,8 @@ printed the following lines:
 - `words: passed (445 files)`
 - `all checks: passed`
 
+Commits after `3617bfe` change only this report; the PR's head run covers them too.
+
 The other checks:
 
 - `code-standards risk --repo .` gave `normal`, so I didn't run `vendor-review`.
@@ -90,12 +93,23 @@ The other checks:
 - `src/sds/orchestrator/stage_contract.py`: `Given.named()` and its docstring, and the import.
 - `tests/orchestrator/member/conftest.py`, `test_first_entry.py`, and `test_rule_25.py`: new
   files.
-- `docs/superpowers/reports/p2-s4-work-names-its-member-question-answered.md`: my question with
-  HQ's answer. HQ left it untracked in the worktree, and I committed it so the tree is clean.
+- `docs/superpowers/reports/p2-s4-work-names-its-member-question-answered.md`: my question. HQ
+  renamed it after answering and left it untracked, and I committed it so the tree is clean.
 - This report.
 
 The test lines `tests/orchestrator/verify/test_rule_25.py:23` and `:52` are unchanged, as HQ
 directed. Both still pass: those works hold no first entry, so they name no member.
+
+## Small choices
+
+The model leaves the following choices open, so I made them:
+
+- The function's name is `first_entry`, after the handoff's "the work's first entry".
+- The new tests sit in their own directory, `tests/orchestrator/member/`, because
+  `tests/orchestrator/test_rule_25.py` already exists.
+- The conveyor tests make their module call at Intake, not Make. A fact's work then never reaches
+  Propose, where the conveyor writes the version itself and would need a member's record.
+- A padded member isn't trimmed. The self-review explains why.
 
 ## Self-review
 
