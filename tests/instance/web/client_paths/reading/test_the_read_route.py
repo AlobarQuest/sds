@@ -226,3 +226,24 @@ def test_the_read_is_logged_by_its_answer(read, make_flow, capsys):
     [line] = [line for line in capsys.readouterr().out.splitlines() if "path=/record" in line]
     assert "client path read" in line
     assert "works=1" in line
+
+
+def test_a_read_that_raises_is_couldnt_check_named_by_type_only(
+    read, make_flow, monkeypatch, capsys
+):
+    asked_for(make_flow("work-a"))
+
+    def raises(_record, _members):
+        raise ValueError("made-up text of an entry")
+
+    monkeypatch.setattr("sds.instance.web.client_paths.read_the_record", raises)
+    response = read()
+    assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
+    out = capsys.readouterr().out
+    assert "ValueError" in out
+    assert "made-up text of an entry" not in out
+
+
+def test_the_works_are_never_kept_in_a_cache(read, make_flow):
+    asked_for(make_flow("work-a"))
+    assert read().headers["Cache-Control"] == "no-store"

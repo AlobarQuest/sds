@@ -44,7 +44,8 @@ A read gives the client's works with 200. Its token refused is 400, naming the `
 Couldn't check is 503: a checker that couldn't check, members or a record that couldn't be read, or
 a work that can't go in the reply. The log line names why the record couldn't be read, or the
 error's type when a work can't go in the reply, and never the error's text, which can repeat an
-entry. A read that gives the works logs how many it gave, and nothing they hold.
+entry. A read that gives the works logs how many it gave, and nothing they hold, and its reply
+says that no cache may keep it.
 """
 
 import json
@@ -86,6 +87,7 @@ STATUSES: Final = MappingProxyType(
 NO_FIELDS: Final[Mapping[str, Any]] = MappingProxyType({})
 NO_TOKEN: Final = refused(Refusal.LOGIN_REFUSED, "no one bearer token in Authorization")
 NO_TIME: Final = couldnt_check("the instance's clock didn't give a time with a zone")
+NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
 NOT_READ: Final = couldnt_check("the record couldn't be read for the client")
 
 LOG = structlog.get_logger(__name__)
@@ -292,7 +294,13 @@ def _read(
     who = who_asked(checker, token)
     if isinstance(who, IntakeAnswer):
         return _reply(RECORD, who)
-    works = read_the_record(record, _members(RECORD, members))
+    try:
+        works = read_the_record(record, _members(RECORD, members))
+    except Exception as error:
+        # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
+        # the answer is couldn't check.
+        LOG.warning("client path record unread", path=RECORD, error_type=type(error).__name__)
+        return _reply(RECORD, NOT_READ)
     if isinstance(works, Unread):
         LOG.warning("client path record unread", path=RECORD, reason=works.reason)
         return _reply(RECORD, NOT_READ)
@@ -302,7 +310,7 @@ def _read(
 def _reply_with(works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
     """The client's works, or couldn't check when one can't go on the wire."""
     try:
-        response = JSONResponse(reply_of(works))
+        response = JSONResponse(reply_of(works), headers=NOT_CACHED)
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
         # the answer is couldn't check.
