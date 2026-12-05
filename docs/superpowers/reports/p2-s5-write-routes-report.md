@@ -47,8 +47,9 @@ pushed, so the merge before the final push brought in nothing.
 
   No reply holds a reason, the token, or what arrived. One log line names the path, the answer
   (`taken`), and the refusal.
-- **The time and who acted:** `at` comes from the `clock` input, never from the body. Who acted is
-  the person the login checker names. The body can't name anyone, because a field such as `by` is
+- **The time and who acted:** `at` comes from the `clock` input, never from the body. A clock that
+  gives no time with a zone is the instance's fault, so the answer is couldn't check (503), not a
+  refusal. Who acted is the person the login checker names. The body can't name anyone, because a field such as `by` is
   refused.
 - **Members:** members that raise are turned into `Unread`, naming the error's type only, so the
   answer is couldn't check (503), not a 500. A log line names the error's type.
@@ -68,8 +69,8 @@ pushed, so the merge before the final push brought in nothing.
 It's never read. A caller without the credential gets 403 before anything asks for the body. A
 caller with the credential but no bearer token is refused before the body is read too. A test wraps
 the application in plain ASGI that counts each `receive` call. It proves zero reads for a missing,
-blank, space-around, wrong, and repeated credential, each with a non-JSON body and an oversized one
-(8 × `REQUEST_TEXT_BYTES`). It also proves zero reads for a missing or non-bearer `Authorization`.
+blank, space-around, and wrong credential, each with a non-JSON body and an oversized one
+(8 × `REQUEST_TEXT_BYTES`), and for a repeated credential header with a `{}` body. It also proves zero reads for a missing or non-bearer `Authorization`.
 
 I added no cap for a caller the credential opens. The only size facts are `KEY_TEXT_BYTES` and
 `REQUEST_TEXT_BYTES`. A whole-body cap needs JSON's escape overhead, a factor of six that lives only
@@ -79,7 +80,7 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
 ## Tests and checks run
 
 - **`make check` (local, final run after the last commit):** `all checks: passed`.
-  - `tests: passed (6775 tests collected, 6775 passed …)`. That's 6,608 at `365f1d5`, plus 167 new.
+  - `tests: passed (6775 tests collected, 6775 passed …)`. That's 6,608 at `365f1d5`, plus 173 new.
   - `recorded failures: 0 failed`
   - `areas: passed (491 files of code)`
   - `words: passed (499 files)`
@@ -89,7 +90,7 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
 - **New tests**, all in `tests/instance/web/client_paths/`. They run on the PostgreSQL test database
   `sds_test_hq_w_444` where the record is needed, with a fake login checker and the real credential
   check, unless a file says otherwise.
-  - `test_add_an_answer.py` (28):
+  - `test_add_an_answer.py` (32):
     - Stored, naming the checker's person and the clock's time.
     - A resend is stored and adds no row.
     - Each refusal the route can reach: `NO_SUCH_WORK`, `NOT_THE_VERSION`, `CANT_ANSWER`,
@@ -98,6 +99,7 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
       `LOGIN_REFUSED`.
     - Couldn't check from the checker, and from a record that can't be read.
     - The log line's content.
+    - A clock that gives no time with a zone, or no time, is couldn't check (503) on both paths.
   - `test_add_a_request.py` (22):
     - Stored, naming the person, the portfolio's client, and the member.
     - A resend adds no row.
@@ -106,8 +108,9 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
     - Couldn't check from the checker, from `Unread` members, and from members that raise. These
       give a 503, no alert, and a log line naming the type.
   - `test_the_credential_and_the_token.py` (67):
-    - A missing, blank, space-around, wrong, or repeated credential gets 403 with a non-JSON or an
-      oversized body. The body is never read, and the checker is never asked.
+    - A missing, blank, space-around, or wrong credential gets 403 with a non-JSON or an oversized
+      body, and a repeated credential header gets 403 with a `{}` body. The body is never read, and
+      the checker is never asked.
     - The refusal's log line holds neither value.
     - The old credential opens the paths.
     - A missing, empty, scheme-only, double-spaced, `Basic`, or scheme-less `Authorization`, or two
@@ -119,7 +122,7 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
     made-up login service. The right token is stored on both paths. A token for the Warden's
     system-wide view, for both audiences, for the Warden's login, or with no `sub` is refused as
     `LOGIN_REFUSED` on each path, and adds nothing.
-  - Rule tests (41): `test_rule_11.py`, `test_rule_23.py`, `test_rule_28.py`, `test_rule_30.py`,
+  - Rule tests (43): `test_rule_11.py`, `test_rule_23.py`, `test_rule_28.py`, `test_rule_30.py`,
     and `test_rule_31.py`. The rules section covers them.
 - **`/code-review` (high):** 5 nits. I fixed two: a log line naming the error type when the members
   can't be read, and `STATUSES` frozen in a `MappingProxyType`. The other three are in the concerns
@@ -166,7 +169,8 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
     same. The call stays inside `pytest.raises(ValueError, match="a build is a name")`, and the
     build check still raises first, because `client_paths` is built after `health_routes`.
 - `docs/superpowers/reports/p2-s5-write-routes-question-answered.md`: HQ's file, committed as it was
-  left in the worktree, recording the question and its answer. `docs/superpowers/reports/
+  left in the worktree, recording the question and its answer. Earlier pieces committed theirs the
+  same way (for example, `p2-s4-login-settings-question-answered.md` on `main`). `docs/superpowers/reports/
   p2-s5-write-routes-report.md`: this report.
 
 ## Self-review
@@ -178,7 +182,8 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
   present.
 - No reply carries `reason`. The 403 is the generic error shape. Rule 23's test searches every
   response, header, alert, stdout, stderr, and log record for both secrets across 12 cases,
-  including a record and members whose errors hold both secrets.
+  including a record and members whose errors hold both secrets. Two more cases send a server
+  error's alert, and assert that it was sent and holds neither secret.
 - Choice 6: every new input is keyword-only and required. A wrong credential object is refused when
   the application is built.
 - I wrote the route tests before `client_paths.py`, and ran them red: the factory took no such
@@ -252,7 +257,8 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
   Manager, which runs outside the instance. They open no way in for a member's app.
 - **23** (a secret never appears in a log or the record): neither secret is logged, echoed, or
   stored. A token or credential found in a field is refused as `A_SECRET`. `test_rule_23.py` proves
-  it across 12 cases.
+  it across 12 cases, and for a server error's alert on each path: a clock that raises with both
+  secrets in its message gives one alert, which holds neither.
 - **24** (an exposed secret is dealt with at once): not built here. Rotation of the credential is
   the wiring piece's. The check takes an old and a new fingerprint, so a rotation has room.
 - **26** (each part has only the access its job needs): the paths need no new access. They use the
@@ -272,12 +278,13 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
    refusals are `Refusal`'s names, and the caps stay in the path functions. The header names and
    paths are constants in `client_paths.py`.
 2. **Couldn't check is never reported as fine:** it's a 503 with its own `taken` value, distinct
-   from 200 and 400. Members that raise give a 503, not a 500.
+   from 200 and 400. Members that raise give a 503, not a 500, and a clock with no zone gives a 503,
+   not the caller's refusal.
 3. **One part does one job:** the credential check is one small class, and the routes are one
    module.
 4. **Parts talk through a stated contract:** the router calls the path functions' typed arrivals.
    The factory's inputs are typed protocols (`ChecksALogin`, `Record`).
-5. **Tests prove behavior, and they run:** 167 new tests, run in `make check` on PostgreSQL.
+5. **Tests prove behavior, and they run:** 173 new tests, run in `make check` on PostgreSQL.
 6. **Nothing dead stays:** I removed a `callable` check that the types made unreachable.
 7. **Documents say what the code does:** both area statements, the factory's docstring, and the
    router's module docstring were updated.
