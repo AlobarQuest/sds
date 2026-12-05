@@ -67,7 +67,21 @@ secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-CI on the PR: CI_LINES
+CI on the PR, run 47538799315 on `aaeb20d`, job `make check` passed in 6m38s. Its lines:
+
+```
+lint: passed (498 Python files)
+format: passed (498 Python files)
+types: passed (498 Python files)
+tests: passed (6847 tests collected, 6847 passed: ...)
+recorded failures: 0 failed
+areas: passed (499 files of code)
+words: passed (507 files)
+secret files: passed (3 patterns of secret files)
+all checks: passed
+```
+
+The commit after `aaeb20d` changes only this report, to add these lines. PR: https://github.com/AlobarQuest/sds/pull/84 (not merged).
 
 ## Files changed
 
