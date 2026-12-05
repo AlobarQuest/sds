@@ -4,7 +4,7 @@ tries. Any other answer, and a reply that can't be read, is read as before, with
 import pytest
 
 from sds.modules.github.write_answers import Why
-from sds.orchestrator.calls import Reply
+from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
@@ -37,10 +37,10 @@ def tried(*replies):
 
 
 def test_the_modules_couldnt_check_leads_to_the_next_try():
-    returned = tried(COULDNT).run()
-    assert returned.call is not None
-    assert returned.call.name == try_name(PUT, 2)
-    assert returned.call.may_act_on == (MEMBER,)
+    call = tried(COULDNT).run().call
+    assert isinstance(call, ModuleCall)
+    assert call.name == try_name(PUT, 2)
+    assert call.may_act_on == (MEMBER,)
 
 
 @pytest.mark.parametrize("name", ["done", "already there"])

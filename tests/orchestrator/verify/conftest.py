@@ -97,7 +97,7 @@ def candidate(commit=COMMIT, base=BASE, statement=()):
     return Candidate(commit=commit, base=base, statement=statement)
 
 
-def locked_at(at_base=OLD, at_commit=NEW):
+def locked_at(at_base: str | Read = OLD, at_commit: str | Read = NEW):
     """A side of the locked version read for each of `at_base` and `at_commit`: the answer with
     that version, or the read's answer itself."""
     sides = []
@@ -111,7 +111,9 @@ def locked_at(at_base=OLD, at_commit=NEW):
     return tuple(sides)
 
 
-def locked_answer(at_base=OLD, at_commit=NEW, name=NAME, base=BASE, commit=COMMIT):
+def locked_answer(
+    at_base: str | Read = OLD, at_commit: str | Read = NEW, name=NAME, base=BASE, commit=COMMIT
+):
     """The module's reply text: the locked version read of `name` at `base` and `commit`."""
     return locked_version_call.reply(name, base, commit, *locked_at(at_base, at_commit))
 
