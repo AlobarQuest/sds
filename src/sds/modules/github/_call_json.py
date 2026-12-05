@@ -1,7 +1,7 @@
-"""The JSON a call's text is written in, and a strict read of it, for every call to this module.
+"""The JSON a call's text is written in, and a strict read of it, for this module's calls and reads.
 
 Each read raises `CouldntCheck` with a fixed reason that names what was read, such as "the files
-read", and never repeats the text.
+read" or "the lock file", and never repeats the text.
 """
 
 import json

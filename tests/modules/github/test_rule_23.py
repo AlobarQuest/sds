@@ -111,7 +111,7 @@ def test_rule_23_an_echoed_token_in_the_lock_file_never_reaches_an_answer(reader
     assert made.TOKEN not in answer.reason
 
 
-def test_rule_23_a_locked_version_reply_carries_no_reason_so_no_token(reader, github, made):
+def test_rule_23_a_locked_version_reply_holds_no_reason_so_no_token(reader, github, made):
     made.on_lock(github, made.COMMIT, Reply(401, f"bad credentials: {made.TOKEN}".encode()))
     read = reader.locked_version(made.COMMIT, "left-pad")
     assert read.answer is Read.COULDNT_CHECK
