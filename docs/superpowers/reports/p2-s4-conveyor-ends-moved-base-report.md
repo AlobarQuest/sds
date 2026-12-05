@@ -56,7 +56,12 @@ the three rule cases failed with `StageRaisedError`, and the other files failed 
 `make check`, locally with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_438`, on the final
 commit: `all checks: passed`, `tests: passed (6302 tests collected, 6302 passed ...)` (6,272 at
 `b948cf3`), `recorded failures: 0 failed`, `areas: passed (434 files of code)`,
-`words: passed (442 files)`. The CI log's lines are in the PR's checks; HQ reads them there.
+`words: passed (442 files)`.
+
+CI on PR #76 (run `47485932117`, `make check` passed in 7m25s), from its log:
+`tests: passed (6302 tests collected, 6302 passed ...)`, `recorded failures: 0 failed`,
+`areas: passed (434 files of code)`, `words: passed (442 files)`, `all checks: passed`. That run is
+on the commit before this report's CI lines were added; the change after it is to this report only.
 
 `code-standards risk --repo .`: `normal`, so no vendor review was needed. `/code-review` (medium)
 found no correctness bug and three nits. I applied two: a `FactValues` type alias so the enums are
