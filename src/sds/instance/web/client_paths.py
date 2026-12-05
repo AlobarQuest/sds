@@ -69,6 +69,7 @@ from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
 from sds.intake.keeping import ChecksALogin, has_a_zone, who_asked
 from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
 from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
@@ -292,7 +293,7 @@ def _read(
     """The token is checked before the members or the record are read (rule 30)."""
     if token is None:
         return _reply(RECORD, NO_TOKEN)
-    who = who_asked(checker, token)
+    who = who_asked(checker, token, expects=ActorKind.PERSON_AT_THE_CLIENT)
     if isinstance(who, IntakeAnswer):
         return _reply(RECORD, who)
     try:

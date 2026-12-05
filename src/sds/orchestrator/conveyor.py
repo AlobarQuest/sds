@@ -2,9 +2,9 @@
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
 stage, or one call to a station. Running a step again is safe at every point. Work the client
-cancelled, stopped work, and finished work are answered without an act. So is work that came to the
-Warden at Propose, once the Warden's stop is clear: it stays at Propose, with no line, until the
-Warden acts.
+cancelled, work the Warden closed, stopped work, and finished work are answered without an act. So
+is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at Propose,
+with no line, until the Warden acts.
 
 At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
 proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
@@ -81,6 +81,7 @@ class StepKind(Enum):
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
     CANCELLED = "the client cancelled the work"
+    CLOSED = "the Warden closed the work"
     FINISHED = "the work is finished"
 
 
@@ -159,6 +160,8 @@ class Orchestrator:
         place = where_it_stands(work, entries)
         if place is not None and place.cancelled is not None:
             return Step(StepKind.CANCELLED)
+        if place is not None and place.closed is not None:
+            return Step(StepKind.CLOSED)
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
         if place is not None and place.finished:

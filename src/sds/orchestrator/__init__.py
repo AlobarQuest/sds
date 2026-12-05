@@ -5,7 +5,8 @@ One piece of work's identity, what the record holds about it, and the time. From
 one outcome and what that stage adds to the record. From each station it takes a reply. It takes
 the value of Propose's size limit, checked when it's built. On the
 "cancel my work" path, it takes a person at the client's cancel: the work's name, their login token,
-checked by the login token checker it's given, and when it arrived.
+checked by the login token checker it's given, and when it arrived. On the Warden's close path, it
+takes the Warden's close: the same three, with a token the checker names the Warden for.
 
 Gives out:
 The same work, moved to the next stage, with every act added to the record. Work that Decide needed
@@ -25,11 +26,17 @@ work, for a reason in fixed words, and the reply stays in the record.
 A request that's too big, too vague, or not offered comes to the Warden at Propose. Its entry names
 the case, and names a model or a module as who called it. Such work gets no line at Propose and
 doesn't move: each step answers that it came to the Warden, which is an alert, and it stays under
-Propose's time limit. The Warden's act on it, to close the work or send it on, isn't built.
+Propose's time limit, until the Warden closes it. Sending it on isn't built.
 
 A cancel is an entry that names the person at the client who made it, at the stage where the work
 stands. The client may cancel work they asked for, or work they or a directive approved, until
 Release starts; never work a house rule approved. Cancelled work goes no further, and it isn't
 waiting, so it's never past its limit. The path gives one of three answers: stored, refused with its
 refusal by name, or couldn't check with a reason.
+
+A close is an entry that names the Warden who made it, at the stage where the work stands, and it's
+the only entry the close adds (rule 7). The Warden may close a request that came to them, until it's
+cancelled or closed; closing stopped work isn't built. The first of a cancel and a close in the
+record wins. Closed work goes no further, and it's never past its limit. The close path gives the
+same three answers as the cancel path.
 """

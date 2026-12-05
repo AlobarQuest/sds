@@ -19,11 +19,13 @@ class Taken(Enum):
 
 
 class Refusal(Enum):
-    """Why a fact, a request, a cancel, or an answer is refused. A fact or a request sent again is
-    refused again.
+    """Why a fact, a request, a cancel, a close, or an answer is refused. A fact or a request sent
+    again is refused again.
 
     A cancel the client can't make gives `CANT_CANCEL`, and its detail is the reason, from
     `sds.orchestrator.cancelling.CantCancel`. A cancel's refusal can change as the work moves on.
+    A close the Warden can't make gives `CANT_CLOSE`, and its detail is the reason, from
+    `sds.orchestrator.closing.CantClose`.
     An answer the client can't give gives `CANT_ANSWER`, and its detail is the reason, from
     `sds.decide.answering.CantAnswer`.
     """
@@ -38,6 +40,7 @@ class Refusal(Enum):
     ANOTHER_REQUEST = "another request is stored under its name"
     ANOTHER_WORK = "another work goes by its name"
     CANT_CANCEL = "the client can't cancel the work"
+    CANT_CLOSE = "the Warden can't close the work"
     NO_SUCH_WORK = "no work goes by its name"
     NOT_AN_ANSWER = "it isn't a whole answer"
     CANT_ANSWER = "the client can't answer the work"

@@ -12,6 +12,7 @@ from sds.orchestrator.entries import (
     Called,
     CameToTheWarden,
     Cancelled,
+    Closed,
     Entry,
     Happened,
     Moved,
@@ -38,9 +39,11 @@ class Place:
     read. `accepted` is a person at the client's acceptance, for this round.
 
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
-    the client's cancel, when it came before that arrival, before any stop, and before Decide's line
-    named an approval that isn't the client's or can't be read. A cancel added after any of them
-    lost the race to it, and has no effect.
+    the client's cancel, when it came before that arrival, before any stop, before the Warden's
+    close, and before Decide's line named an approval that isn't the client's or can't be read.
+    `closed` is the Warden's close, when it came before any stop and before a cancel that counts. A
+    cancel or a close added after any of them lost the race to it, and has no effect, so at most
+    one of the two is set.
 
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
@@ -58,6 +61,7 @@ class Place:
     proposed: Proposed | None = None
     stopped: Stopped | None = None
     cancelled: Cancelled | None = None
+    closed: Closed | None = None
     release_started: bool = False
     decided: Outcome | None = None
     made: Outcome | None = None
@@ -83,6 +87,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         return None
     arrival = arrivals[-1]
     stage, round = arrival.stage, arrival.round
+    ended = _ended(entries)
     return Place(
         work=work,
         stage=stage,
@@ -93,7 +98,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
-        cancelled=_cancelled(entries),
+        cancelled=ended if isinstance(ended, Cancelled) else None,
+        closed=ended if isinstance(ended, Closed) else None,
         release_started=any(_starts_release(entry) for entry in entries),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
@@ -130,16 +136,25 @@ def _starts_release(entry: Entry) -> bool:
     return isinstance(entry, Moved) and entry.stage in Cancelled.too_late
 
 
-def _cancelled(entries: Sequence[Entry]) -> Cancelled | None:
-    """The first cancel, if nothing that ends the client's say came before it in the record: a stop,
-    the move to Release, or Decide's line naming an approval that isn't the client's, or whose
-    approval can't be read (rule 8)."""
+def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
+    """The first cancel or close in the record that counts, if no stop came before it.
+
+    A cancel counts if nothing that ends the client's say came before it: the move to Release, or
+    Decide's line naming an approval that isn't the client's, or whose approval can't be read
+    (rule 8). Once one cancel doesn't count, no later one does, since what came before it stays.
+    """
     for number, entry in enumerate(entries):
-        if isinstance(entry, Stopped) or _starts_release(entry):
+        if isinstance(entry, Stopped):
             return None
-        if isinstance(entry, Cancelled):
-            return None if _approved_by_another(entries[:number]) else entry
+        if isinstance(entry, Closed):
+            return entry
+        if isinstance(entry, Cancelled) and _cancel_counts(entries[:number]):
+            return entry
     return None
+
+
+def _cancel_counts(before: Sequence[Entry]) -> bool:
+    return not any(_starts_release(entry) for entry in before) and not _approved_by_another(before)
 
 
 def _approved_by_another(entries: Sequence[Entry]) -> bool:

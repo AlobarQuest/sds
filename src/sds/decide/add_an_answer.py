@@ -40,7 +40,7 @@ from sds.intake.keeping import (
     who_asked,
     wrong_or_blank,
 )
-from sds.orchestrator.actors import Actor
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Answer, Answered, ConflictError, Entry
 from sds.orchestrator.place import Place, where_it_stands
@@ -106,7 +106,7 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[AnswerArrival, Act
     token = arrived.token
     if type(token) is not SecretValue:
         return refused(Refusal.NOT_AN_ANSWER, "its login token isn't a secret's value")
-    who = who_asked(checker, token)
+    who = who_asked(checker, token, expects=ActorKind.PERSON_AT_THE_CLIENT)
     if isinstance(who, IntakeAnswer):
         return who
     over = _over_a_cap(arrived)
