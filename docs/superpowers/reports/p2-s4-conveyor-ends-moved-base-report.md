@@ -37,7 +37,7 @@ the three rule cases failed with `StageRaisedError`, and the other files failed 
   are the model's words, it's in `KIND_FACTS`, Verify may say it on `failed`, `contract_problems`
   refuses it on `done` and on nothing needed, from each other stage, said twice, and with an unknown
   value; `DOOR`'s and `APPROVED_BY`'s problem text still names their own outcomes.
-- `tests/orchestrator/test_next_move.py` (4 added): the fact gives the `MoveTo` with budget left and
+- `tests/orchestrator/test_next_move.py` (4 functions, 5 tests, added): the fact gives the `MoveTo` with budget left and
   with the budget used up; a Verify failure without it goes round again or stops as before; a fact
   said twice is today's path; a Make failure is unchanged whatever its line holds.
 - `tests/orchestrator/verify/test_a_dependency_update.py`: Verify's stage says the fact on a moved
@@ -107,6 +107,13 @@ other checks answered"), so no change.
 - The `_account_for` lines say "nothing was needed, because Verify failed", which is true but
   doesn't say the work ended. The handoff keeps that text on purpose; the client sees the reason in
   Verify's fact.
+- `tests/orchestrator/verify/test_rule_27.py`: besides `update_to_round_2`'s body and docstring, I
+  changed the module's import list, importing `NEW` in place of `OLD`. The helper's new body sets
+  the commit back to `NEW`, and `OLD` had no other use there, so Ruff refuses the unused import. This
+  is outside "body and docstring only", and no test's assertion changed.
+- The record stores a line's facts as generic name and value pairs (`src/sds/record/bodies.py`), so
+  the new fact needs no migration. `origin/main` was fetched again before the final push and hadn't
+  moved from `b948cf3`.
 - No disagreement found between the handoff's rules and this repository's `CLAUDE.md` or code.
 
 ## Rules followed
@@ -140,7 +147,9 @@ other checks answered"), so no change.
 - **28:** the end only adds lines.
 - **18:** no hosting credential is touched.
 - **23:** Verify's line text is unchanged and the fact holds only fixed words: no name, version,
-  or reason (the rule 23 tests at Verify pass with the fact present).
+  or reason. `test_a_base_that_moved_gives_a_failed_line_that_says_the_proposal_is_out_of_date`
+  asserts `line.facts == (WHY_THE_WORK_ENDS.said(...),)`, the fact alone, and that its value isn't in
+  the line text. The existing rule 23 tests read line text and asks, and still pass.
 - **24:** not touched.
 - **35:** the stop switch is read before `_go_on`, as before, so the Warden's stop still holds the
   work before the end runs.
