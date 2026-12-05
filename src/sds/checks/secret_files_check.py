@@ -228,10 +228,12 @@ def _covers(rule: tuple[str, str, str], pattern: str) -> bool:
     """
     if rule[0] != IGNORE_FILE:
         return False
-    text = rule[2].removeprefix("/") if rule[2].startswith(f"/{ANY_DEPTH}") else rule[2]
-    while text.startswith(ANY_DEPTH):
-        text = text.removeprefix(ANY_DEPTH)
-    return _every_name(_tokens(text, BRACKET), _tokens(pattern)[1:])
+    text = rule[2]
+    # The leading `**/` are counted, then cut once, so a rule of many takes time in its length.
+    start = 1 if text.startswith(f"/{ANY_DEPTH}") else 0
+    while text.startswith(ANY_DEPTH, start):
+        start += len(ANY_DEPTH)
+    return _every_name(_tokens(text[start:], BRACKET), _tokens(pattern)[1:])
 
 
 def _every_name(rule: tuple[str, ...], suffix: tuple[str, ...]) -> bool:

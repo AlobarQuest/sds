@@ -462,18 +462,64 @@ def test_every_pattern_is_a_star_then_characters_that_stand_for_themselves():
         assert not any(c in pattern[1:] for c in "*?[\\/")
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "!" + "[" * 20000,
-        "!" + "[\\]" * 20000,
-        "!" + "[[:" * 20000,
-        "!a" + " " * 200000 + "a",
-        "*" + "[" * 20000,
-    ],
-)
-def test_a_long_line_is_read_in_a_few_seconds(tree, line):
-    started = time.monotonic()
-    checked = result(tree, f"{ALL}{line}\n")
-    assert time.monotonic() - started < 5
-    assert checked.answer is Answer.PASSED
+# Each long line is a head, a part repeated, and a tail, so it can be read at a tenth of its length.
+LONG_LINES = [
+    ("!", "[", 20000, ""),
+    ("!", "[\\]", 20000, ""),
+    ("!", "[[:", 20000, ""),
+    ("!a", " ", 200000, "a"),
+    ("*", "[", 20000, ""),
+]
+# Linear time is a ratio of 10 at ten times the length, and quadratic is 100. The bound sits
+# between them on a log scale, so a slow runner or a little noise can't reach it and a quadratic
+# reader can't stay under it.
+MOST_RATIO = 10**1.5
+# The shorter line's readers are timed over enough calls to take this long, so its time is well
+# above the clock's noise.
+LEAST_SECONDS = 0.03
+RUNS = 3
+
+
+def long_line(head, part, count, tail):
+    return f"{head}{part * count}{tail}"
+
+
+@pytest.mark.parametrize("shape", LONG_LINES)
+def test_a_long_line_is_passed(tree, shape):
+    assert result(tree, f"{ALL}{long_line(*shape)}\n").answer is Answer.PASSED
+
+
+def seconds(read, line, calls):
+    """The fastest of `RUNS` timings of `calls` reads of the line."""
+    fastest = float("inf")
+    for _ in range(RUNS):
+        started = time.perf_counter()
+        for _ in range(calls):
+            read(line)
+        fastest = min(fastest, time.perf_counter() - started)
+    return fastest
+
+
+def assert_grows_with_the_line(read, shape):
+    head, part, count, tail = shape
+    shorter, longer = long_line(head, part, count // 10, tail), long_line(*shape)
+    calls = 1
+    while (shorter_seconds := seconds(read, shorter, calls)) < LEAST_SECONDS:
+        calls *= 2
+    assert seconds(read, longer, calls) / shorter_seconds < MOST_RATIO
+
+
+# The check's readers of a line, without git. `_negations` reads every line; git names none of the
+# five long lines for a probe, so `_covers` reads none of them. The next test reads one it does.
+@pytest.mark.parametrize("shape", LONG_LINES)
+def test_a_lines_readers_take_time_that_grows_with_its_length(shape):
+    negations = sds.checks.secret_files_check._negations
+    assert_grows_with_the_line(lambda line: negations(".gitignore", line), shape)
+
+
+def test_a_rules_leading_folders_take_time_that_grows_with_its_length():
+    covers = sds.checks.secret_files_check._covers
+    root_file = sds.checks.secret_files_check.IGNORE_FILE
+    pattern = SECRET_FILES[0]
+    shape = ("", "**/", 200000, pattern)
+    assert_grows_with_the_line(lambda line: covers((root_file, "1", line), pattern), shape)
