@@ -4,9 +4,10 @@ module's SDK, which makes its own (rules 23, 25, 30).
 Before anything is sent, the caller's permit is asked about the method, the host, and the path,
 and the path it's asked about is the one that is sent: dot segments resolved first, and a path
 a server could resolve to something else refused. A credential goes only into the Authorization
-header, and a body that holds its value is refused before anything is sent. A redirect is never
-followed, since following it would send the header somewhere else. An error names only the
-exception's type, never its text, which can hold what was sent.
+header, and a second secret only into the header its caller names; a body that holds either value
+is refused before anything is sent. A redirect is never followed, since following it would send
+the headers somewhere else. An error names only the exception's type, never its text, which can
+hold what was sent.
 
 A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
 `OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
@@ -36,6 +37,8 @@ PATH: Final = re.compile(r"/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2})*"
 HEADER_NAME: Final = re.compile(r"[A-Za-z0-9-]+")
 HEADER_VALUE: Final = re.compile(r"[\x20-\x7e]*")
 DOT_SEGMENTS: Final = frozenset({".", ".."})
+# The headers the guard sets or judges itself, in lowercase: a second secret never goes in one.
+GUARDED_HEADERS: Final = frozenset({"authorization", "host", "user-agent"})
 
 # Asked before any request, with the method, the host, and the path that would be sent.
 type Permit = Callable[[str, str, str], bool]
@@ -45,6 +48,14 @@ type Permit = Callable[[str, str, str], bool]
 class Reply:
     status: int
     body: bytes
+
+
+@dataclass(frozen=True)
+class HeaderSecret:
+    """A second secret, sent as the whole value of the header `name` names."""
+
+    name: str
+    value: SecretValue
 
 
 class Sender(Protocol):
@@ -110,19 +121,24 @@ class Outbound:
         credential: SecretValue | None,
         body: bytes | None,
         timeout: float,
+        header_secret: HeaderSecret | None = None,
     ) -> Reply:
         """Send one request over https, with `body` if it's given, if `permit` allows it, and give
-        the reply.
+        the reply. `header_secret` alone has a default, none, so no caller without one changes.
 
-        Raises `Refused` before anything is sent, `ValueError` for headers, a body, or a timeout
-        of the wrong shape, and `NoAnswer` for a redirect, no answer, or a reply that isn't one.
+        Raises `Refused` before anything is sent, `ValueError` for headers, a second secret, a
+        body, or a timeout of the wrong shape, and `NoAnswer` for a redirect, no answer, or a
+        reply that isn't one.
         """
         held = [credential] if credential is not None else []
+        if header_secret is not None:
+            _judge_header_secret(header_secret, headers)
+            held.append(header_secret.value)
         sent_path = _judged_path(method, host, path, permit, held)
-        _judge_body(body, credential)
+        _judge_body(body, held)
         url = f"https://{host}{sent_path}" + (f"?{urlencode(query)}" if query else "")
         timeout = seconds(timeout)
-        all_headers = _headers(headers, credential)
+        all_headers = _headers(headers, credential, header_secret)
         attempts = ATTEMPTS if method == "GET" else 1
         failure = NoAnswer("the request was never sent")
         for attempt in range(attempts):
@@ -173,17 +189,38 @@ def _judged_path(method: str, host: str, path: str, permit: Permit, held: list[S
     return resolved
 
 
-def _judge_body(body: bytes | None, credential: SecretValue | None) -> None:
-    """Refuses a body that isn't bytes, or that holds the credential's value, naming no value."""
+def _judge_header_secret(header_secret: object, headers: Mapping[str, str]) -> None:
+    """Refuses a second secret that isn't one, or whose header the guard sets or `headers` also
+    holds, in any case, naming the header but never the value."""
+    if type(header_secret) is not HeaderSecret:
+        raise ValueError("a second secret is a HeaderSecret: a header's name and a secret's value")
+    name = header_secret.name
+    if not isinstance(name, str) or HEADER_NAME.fullmatch(name) is None:
+        raise ValueError(f"a second secret's header name {name!r} holds characters a header can't")
+    if name.lower() in GUARDED_HEADERS:
+        raise ValueError(f"a second secret never goes in the {name} header, which the guard owns")
+    if any(given.lower() == name.lower() for given in headers):
+        raise ValueError(f"the {name} header is given as text and as a second secret")
+    if type(header_secret.value) is not SecretValue:
+        raise ValueError(f"the {name} header's second secret isn't a secret's value")
+    if HEADER_VALUE.fullmatch(header_secret.value.reveal()) is None:
+        raise ValueError(f"the {name} header's second secret holds characters a header can't")
+
+
+def _judge_body(body: bytes | None, held: list[SecretValue]) -> None:
+    """Refuses a body that isn't bytes, or that holds a held secret's value, naming no value."""
     if body is not None and type(body) is not bytes:
         raise ValueError("a body is bytes, or none")
-    held = credential.reveal().encode(errors="surrogatepass") if credential is not None else None
-    if body is not None and held is not None and held in body:
-        raise Refused("the body holds the credential's value, which goes only in its header")
+    values = [secret.reveal().encode(errors="surrogatepass") for secret in held]
+    if body is not None and any(value in body for value in values):
+        raise Refused("the body holds a secret's value, which goes only in its own header")
 
 
-def _headers(headers: Mapping[str, str], credential: SecretValue | None) -> dict[str, str]:
-    """`headers` with the credential added. A header that could add another is refused."""
+def _headers(
+    headers: Mapping[str, str], credential: SecretValue | None, header_secret: HeaderSecret | None
+) -> dict[str, str]:
+    """`headers` with the credential and a judged second secret added. A header that could add
+    another is refused."""
     if not any(name.lower() == "user-agent" for name in headers):
         raise ValueError("a request names who sends it, in its User-Agent header")
     for name, value in headers.items():
@@ -198,4 +235,6 @@ def _headers(headers: Mapping[str, str], credential: SecretValue | None) -> dict
         if HEADER_VALUE.fullmatch(credential.reveal()) is None:
             raise ValueError("the credential holds characters a header can't")
         sent["Authorization"] = f"Bearer {credential.reveal()}"
+    if header_secret is not None:
+        sent[header_secret.name] = header_secret.value.reveal()
     return sent

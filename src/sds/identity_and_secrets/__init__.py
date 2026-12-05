@@ -22,8 +22,8 @@ the instance's paths, yes or no, never who acted; and a command whose arguments 
 value.
 
 The outbound guard takes a request with the caller's permit, and gives out the reply or a refusal:
-it sends only what the permit allows, puts a secret's value only in the Authorization header, and
-follows no redirect.
+it sends only what the permit allows, puts a credential only in the Authorization header and a
+second secret only in the header its caller names, and follows no redirect.
 
 The login token checker takes, for one instance, the login service's issuer, the address of the
 keys it publishes, the one audience its tokens are made for, the one login it accepts, and the kind
