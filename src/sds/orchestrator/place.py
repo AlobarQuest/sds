@@ -13,10 +13,12 @@ from sds.orchestrator.entries import (
     CameToTheWarden,
     Cancelled,
     Entry,
+    Happened,
     Moved,
     Outcome,
     Proposed,
     Replied,
+    Requested,
     StageLine,
     Stopped,
 )
@@ -101,6 +103,27 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         model_calls=_model_calls(entries),
         cost=_cost(entries),
     )
+
+
+def first_entry(work: str, entries: Sequence[Entry]) -> Requested | Happened | None:
+    """The work's first entry: the one `Requested` or `Happened` among `entries` whose work is
+    `work`, through either door.
+
+    None when there's no such entry, when there's more than one, or when its member is empty. None
+    rather than an error: the record's own checks refuse those cases, and a work with no first
+    entry of its own names no member.
+    """
+    firsts = [
+        entry
+        for entry in entries
+        if isinstance(entry, (Requested, Happened)) and entry.work == work
+    ]
+    if len(firsts) != 1:
+        return None
+    first = firsts[0]
+    if type(first.member) is not str or not first.member.strip():
+        return None
+    return first
 
 
 def _starts_release(entry: Entry) -> bool:

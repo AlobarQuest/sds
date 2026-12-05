@@ -12,7 +12,7 @@ from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
 from sds.orchestrator.kind_of_work import kind_fact_problems
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import Place, first_entry
 from sds.orchestrator.stages import Stage
 
 # Where what a piece of work may act on is named. Nothing after the decision adds to it.
@@ -37,13 +37,22 @@ class Given:
         )
 
     def named(self) -> frozenset[str]:
-        """What this work names, and so what a module may act on."""
-        return frozenset(
+        """What this work names, and so what a module may act on: the member its first entry
+        names, and the names on Intake's and Propose's lines.
+
+        Only the work's own first entry gives a member, and only its member's name is read, never
+        its text (rule 23). A work with no first entry of its own, more than one, or one whose
+        member is empty names no member: `first_entry` gives none for each of those.
+        """
+        first = first_entry(self.work, self.entries)
+        member = () if first is None else (first.member,)
+        lines = (
             name
             for entry in self.entries
             if isinstance(entry, StageLine) and entry.stage in NAMES_THE_WORK
             for name in entry.names
         )
+        return frozenset((*member, *lines))
 
 
 @dataclass(frozen=True)
