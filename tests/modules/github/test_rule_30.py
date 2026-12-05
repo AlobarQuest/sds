@@ -4,10 +4,14 @@ A reply that doesn't prove the answer gives couldn't check, never a default: a 4
 wrong shape, an unknown value, or a list that runs past its page limit.
 """
 
+import json
+
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
+from sds.modules.github import locked_version_call
 from sds.modules.github.answers import Read
+from sds.modules.github.reader import ENTRIES_KEY
 
 CHECKS = "/branches/main/protection/required_status_checks"
 
@@ -19,12 +23,14 @@ def test_rule_30_a_failed_reply_is_couldnt_check_for_every_read(reader, github, 
     github.on(f"{made.REPO}{CHECKS}", Reply(status, b"{}"))
     made.on_check_runs(github, made.COMMIT, Reply(status, b"{}"))
     made.on_workflow_runs(github, made.COMMIT, Reply(status, b"{}"))
+    made.on_lock(github, made.COMMIT, Reply(status, b"{}"))
     answers = [
         reader.check_run(made.COMMIT, "tests", page_limit=2),
         reader.is_ancestor(made.COMMIT, made.OTHER_COMMIT),
         reader.pull_request(7),
         reader.workflow_runs(made.COMMIT, page_limit=2),
         reader.required_checks("main"),
+        reader.locked_version(made.COMMIT, "left-pad"),
     ]
     for answer in answers:
         assert answer.answer is Read.COULDNT_CHECK
@@ -220,3 +226,46 @@ def test_rule_30_a_comparison_that_doesnt_agree_with_itself_is_couldnt_check(
 def test_rule_30_required_checks_of_the_wrong_shape_are_couldnt_check(reader, github, made, body):
     github.on(f"{made.REPO}{CHECKS}", body)
     assert reader.required_checks("main").answer is Read.COULDNT_CHECK
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        {"lockfileVersion": 1, ENTRIES_KEY: {"node_modules/left-pad": {"version": "1.3.0"}}},
+        {"lockfileVersion": 3, ENTRIES_KEY: {"node_modules/left-pad": {"version": ""}}},
+        {"lockfileVersion": 3, ENTRIES_KEY: {"node_modules/left-pad": "1.3.0"}},
+        {"lockfileVersion": 3, ENTRIES_KEY: []},
+        {"lockfileVersion": 3},
+    ],
+)
+def test_rule_30_a_lock_file_of_the_wrong_shape_is_couldnt_check_never_a_version(
+    reader, github, made, lock
+):
+    made.on_lock(github, made.COMMIT, made.contents(lock))
+    answer = reader.locked_version(made.COMMIT, "left-pad")
+    assert answer.answer is Read.COULDNT_CHECK
+    assert answer.value is None
+
+
+def test_rule_30_a_lock_file_github_doesnt_send_whole_is_couldnt_check(reader, github, made):
+    lock = made.lock({"node_modules/left-pad": {"version": "1.3.0"}})
+    larger = made.contents(lock, encoding="none", content="")
+    made.on_lock(github, made.COMMIT, larger)
+    assert reader.locked_version(made.COMMIT, "left-pad").answer is Read.COULDNT_CHECK
+
+
+def test_rule_30_a_locked_version_reply_for_another_dependency_is_couldnt_check(made):
+    read = locked_version_call.read_reply
+    side = {"answer": "the answer", "version": "1.3.0"}
+    text = json.dumps(
+        {
+            "name": "right-pad",
+            "base": made.COMMIT,
+            "commit": made.OTHER_COMMIT,
+            "at_base": side,
+            "at_commit": side,
+        }
+    )
+    for answer in read(text, "left-pad", made.COMMIT, made.OTHER_COMMIT):
+        assert answer.answer is Read.COULDNT_CHECK
+        assert answer.value is None

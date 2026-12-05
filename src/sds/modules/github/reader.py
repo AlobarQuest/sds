@@ -10,8 +10,14 @@ both for what's absent and for what the token can't see.
 
 A check run is read from GitHub's check runs for a commit. The token needs read access to checks
 there; without it GitHub answers 403, which is couldn't check.
+
+A dependency's locked version is read from npm's lock file at the repository's root, whole, from
+GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
 
+import base64
+import binascii
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -20,6 +26,7 @@ from urllib.parse import quote
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
+from sds.modules.github._call_json import json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.repository import (
     API_HOST,
@@ -50,6 +57,24 @@ FILE_LIMIT: Final = 300
 # "the list of changed files is only shown on the first page of results". So the files read asks
 # for that page, with one commit on it, since the commits listed are never used.
 FIRST_PAGE: Final = (("page", "1"), ("per_page", "1"))
+# GitHub's REST reference (https://docs.github.com/en/rest/repos/contents#get-repository-content):
+# a file of 1 MB or less comes base64-encoded in `content`. For a larger one the reference gives
+# the default media type no shape, so any reply but a whole file in base64 is couldn't check.
+CONTENTS: Final = "contents"
+# npm's lock file at a repository's root, the key that maps each install path to what it locks, and
+# the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
+LOCK_FILE: Final = "package-lock.json"
+ENTRIES_KEY: Final = "packages"
+LOCK_FILE_VERSIONS: Final = frozenset({2, 3})
+DIRECT: Final = "node_modules/"
+# npm's rules for a name (npm Docs, "Configuring npm", the manifest's `name` field): at most 214
+# characters, its scope included; only URL-safe characters; and only a scoped name may begin with a
+# dot or an underscore. Capitals are allowed, since npm refuses them only in new names. No part is
+# `.` or `..`, and a name holds no slash but its scope's, so it names only a direct dependency.
+DEPENDENCY_NAME: Final = re.compile(
+    r"@[A-Za-z0-9~-][A-Za-z0-9._~-]*/(?!\.\.?$)[A-Za-z0-9._~-]+|[A-Za-z0-9~-][A-Za-z0-9._~-]*"
+)
+NAME_LIMIT: Final = 214
 
 
 @dataclass(frozen=True)
@@ -162,6 +187,34 @@ class GitHubReader:
                 )
             paths = frozenset(path for listed in files for path in _paths(listed))
             return GitHubAnswer(asked, Read.THE_ANSWER, paths)
+
+        return self._answer(asked, read)
+
+    def locked_version(self, commit: str, name: str) -> GitHubAnswer[str]:
+        """The version npm's lock file at the repository's root locks for the direct dependency
+        `name` at `commit`.
+
+        Not there: the lock file, read whole, has no entry for `name` as a direct dependency. A
+        copy nested under another dependency doesn't count. The version is the entry's text, not
+        parsed or compared.
+        """
+        a_commit(commit)
+        a_dependency_name(name)
+
+        asked = f"the version locked for {name} at {commit}"
+
+        def read() -> GitHubAnswer[str]:
+            entries = _lock_entries(self._get(f"{CONTENTS}/{LOCK_FILE}", (("ref", commit),)))
+            key = DIRECT + name
+            if key not in entries:
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            entry = entries[key]
+            if not isinstance(entry, dict):
+                raise CouldntCheck("the lock file's entry for the dependency isn't an object")
+            version = entry.get("version")
+            if not isinstance(version, str) or not version.strip():
+                raise CouldntCheck("the lock file's entry for the dependency has no version text")
+            return GitHubAnswer(asked, Read.THE_ANSWER, version)
 
         return self._answer(asked, read)
 
@@ -289,6 +342,46 @@ class GitHubReader:
         """Raises unless GitHub shows `commit` exists, so that an empty list proves absence."""
         if replies.commit(self._get(f"commits/{commit}", ()), "sha") != commit:
             raise CouldntCheck("GitHub answered for another commit")
+
+
+def a_dependency_name(name: object) -> str:
+    """`name`, if it's in npm's form. Anything else is refused with `ValueError`, which doesn't
+    repeat it."""
+    if not isinstance(name, str) or len(name) > NAME_LIMIT or not DEPENDENCY_NAME.fullmatch(name):
+        raise ValueError("a dependency's name is in npm's form, with or without a scope")
+    return name
+
+
+def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
+    """What the lock file in GitHub's contents reply locks, by install path, if it's read whole."""
+    replies.one_of(contents, "type", frozenset({"file"}))
+    if replies.text(contents, "path") != LOCK_FILE:
+        raise CouldntCheck("GitHub answered for something other than the lock file")
+    if replies.text(contents, "encoding") != "base64":
+        raise CouldntCheck("GitHub didn't send the lock file whole, in base64")
+    encoded = replies.field(contents, "content")
+    if not isinstance(encoded, str):
+        raise CouldntCheck("GitHub's content isn't text")
+    try:
+        raw = base64.b64decode(encoded.replace("\n", ""), validate=True)
+    except binascii.Error:
+        # Not swallowed: content that isn't base64 is couldn't check, with this reason.
+        raise CouldntCheck("GitHub's content isn't base64") from None
+    if len(raw) != replies.whole_number(contents, "size"):
+        raise CouldntCheck("the lock file GitHub sent isn't the size GitHub gives for it")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        # Not swallowed: a lock file that isn't UTF-8 is couldn't check, with this reason.
+        raise CouldntCheck("the lock file isn't UTF-8 text") from None
+    lock = json_object(text, "the lock file")
+    version = lock.get("lockfileVersion")
+    if type(version) is not int or version not in LOCK_FILE_VERSIONS:
+        raise CouldntCheck("the lock file's version isn't 2 or 3")
+    entries = lock.get(ENTRIES_KEY)
+    if type(entries) is not dict:
+        raise CouldntCheck("the lock file's entries aren't an object")
+    return entries
 
 
 def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> bool:

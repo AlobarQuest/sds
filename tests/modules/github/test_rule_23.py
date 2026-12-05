@@ -13,6 +13,7 @@ import pytest
 
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.modules.github import locked_version_call
 from sds.modules.github.answers import Read
 from sds.modules.github.reader import GitHubReader
 
@@ -25,6 +26,7 @@ def every_read(reader, made):
         reader.pull_request(7),
         reader.workflow_runs(made.COMMIT, page_limit=2),
         reader.required_checks("main"),
+        reader.locked_version(made.COMMIT, "left-pad"),
     ]
 
 
@@ -99,3 +101,20 @@ def test_rule_23_a_redirect_is_refused_and_nothing_is_sent_again(
     assert "redirect" in answer.reason
     assert len(network.sent) == 1
     assert network.sent[0].full_url.startswith("https://api.github.com/")
+
+
+def test_rule_23_an_echoed_token_in_the_lock_file_never_reaches_an_answer(reader, github, made):
+    lock = made.lock({"node_modules/left-pad": {"version": " ", "note": made.TOKEN}})
+    made.on_lock(github, made.COMMIT, made.contents(lock))
+    answer = reader.locked_version(made.COMMIT, "left-pad")
+    assert answer.answer is Read.COULDNT_CHECK
+    assert made.TOKEN not in answer.reason
+
+
+def test_rule_23_a_locked_version_reply_carries_no_reason_so_no_token(reader, github, made):
+    made.on_lock(github, made.COMMIT, Reply(401, f"bad credentials: {made.TOKEN}".encode()))
+    read = reader.locked_version(made.COMMIT, "left-pad")
+    assert read.answer is Read.COULDNT_CHECK
+    text = locked_version_call.reply("left-pad", made.COMMIT, made.OTHER_COMMIT, read, read)
+    assert made.TOKEN not in text
+    assert read.reason not in text

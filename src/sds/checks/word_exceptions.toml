@@ -7,3 +7,13 @@ reason = "Alembic reads a migration's name from this variable."
 folder = "src/sds/record/schema/versions"
 name = "down_revision"
 reason = "Alembic reads the name of the migration before this one from this variable."
+
+[[exception]]
+file = "src/sds/modules/github/reader.py"
+phrase = "LOCK_FILE: Final = \"package-lock.json\""
+reason = "npm names its lock file so; this is the one place the name is written."
+
+[[exception]]
+file = "src/sds/modules/github/reader.py"
+phrase = "ENTRIES_KEY: Final = \"packages\""
+reason = "npm names this key of its lock file so; this is the one place the key is written."

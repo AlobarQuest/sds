@@ -4,6 +4,7 @@ The fake stands where the HTTPS sender stands, under the outbound guard, so ever
 makes goes through the real guard and the real permit.
 """
 
+import base64
 import json
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
@@ -12,7 +13,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
-from sds.modules.github.reader import GitHubReader
+from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, GitHubReader
 from sds.modules.github.repository import Repository
 
 MADE_UP_TOKEN = "made-up-github-token-for-tests"
@@ -183,6 +184,31 @@ class Made:
     @classmethod
     def on_commit(cls, github, commit):
         github.on(f"{cls.REPO}/commits/{commit}", {"sha": commit})
+
+    @staticmethod
+    def lock(entries, version=3):
+        """npm's lock file, with `entries` under its key for what it locks."""
+        root = {"": {"name": "example-app", "version": "1.0.0"}}
+        return {"name": "example-app", "lockfileVersion": version, ENTRIES_KEY: root | entries}
+
+    @staticmethod
+    def contents(lock, **changed):
+        """GitHub's reply for a file: its bytes in base64, wrapped in lines as GitHub sends it."""
+        raw = lock if isinstance(lock, bytes) else json.dumps(lock).encode()
+        body = {
+            "type": "file",
+            "encoding": "base64",
+            "size": len(raw),
+            "name": LOCK_FILE,
+            "path": LOCK_FILE,
+            "sha": "d" * 40,
+            "content": base64.encodebytes(raw).decode(),
+        }
+        return body | changed
+
+    @classmethod
+    def on_lock(cls, github, commit, *replies):
+        github.on(f"{cls.REPO}/contents/{LOCK_FILE}", *replies, ref=commit)
 
 
 @pytest.fixture
