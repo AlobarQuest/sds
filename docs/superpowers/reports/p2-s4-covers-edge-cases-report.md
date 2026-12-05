@@ -107,7 +107,7 @@ The new cases catch a change in either direction. Before this change, the over-s
   The file name contains "secret"; the change is test-only.
 - **`vendor-review`**: claude ok (approve, 0 findings) and codex ok (approve, 0 findings). agy was
   off by configuration. Nothing was dropped. The blast radius shows no references to the changed
-  test functions. Codex reviewed commit `3d8e6e0`. After that I renamed the new test from
+  test functions. Codex reviewed commit `d84f758`. After that I renamed the new test from
   `test_a_rules_leading_any_depth_is_read_as_gitignore_reads_it`, a name that claimed
   more than two of its cases show. The rename changes no behavior.
 
