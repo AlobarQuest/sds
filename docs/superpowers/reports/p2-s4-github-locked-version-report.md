@@ -94,7 +94,22 @@ cited in `reader.py`). I used the default `application/vnd.github+json` media ty
 
 ## Final runs
 
-CI_PLACEHOLDER
+PR: https://github.com/AlobarQuest/sds/pull/74 (open, not merged). Both runs are at `0e8f941`, after
+`origin/main` was merged, which hadn't moved.
+
+- **Local**, with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_436`: `all checks: passed`.
+  - `tests: passed (6160 tests collected, 6160 passed …)`, which includes
+    `test_locked_version.py 77` and `test_locked_version_call.py 53`.
+  - `recorded failures: 0 failed`.
+  - `areas: passed (424 files of code)`.
+  - `words: passed (432 files)`.
+- **CI** (`make check`, run 47462303343, passed in 6m30s). From the log:
+  - `tests: passed (6160 tests collected, 6160 passed …)`.
+  - `recorded failures: 0 failed`.
+  - `areas: passed (424 files of code)`.
+  - `words: passed (432 files)`.
+  - `all checks: passed`.
+- This report's own final commit changes only this file. CI runs again on that push.
 
 ## Files changed
 
