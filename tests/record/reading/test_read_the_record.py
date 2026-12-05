@@ -44,6 +44,7 @@ def test_a_work_is_given_whole_with_its_member_and_where_it_stands(read, record,
     assert work.work == "work-a"
     assert work.member == MemberName("client-1", "member-1")
     assert work.entries == record.entries("work-a")
+    assert work.place is not None
     assert (work.place.stage, work.place.round) == (Stage.DECIDE, 1)
 
 
@@ -113,7 +114,7 @@ def test_a_finished_work_is_given_and_cant_be_answered(read, make_flow):
     flow = asked_for(make_flow("work-a"))
     flow.run_accepted()
     work = only(read())
-    assert work.place.finished
+    assert work.place is not None and work.place.finished
     assert refusals(work) == [CantAnswer.FINISHED]
     assert work.entries == flow.record.entries("work-a")
 
