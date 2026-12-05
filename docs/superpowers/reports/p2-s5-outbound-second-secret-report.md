@@ -90,8 +90,21 @@ secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-7,296 is 7,253 at `c888d76`, plus the 30 new cases, plus 13 from sds #90. CI's lines are in the PR's checks; HQ reads the
-CI log there.
+7,296 is 7,253 at `c888d76`, plus the 30 new cases, plus 13 from sds #90.
+
+CI on PR #91 (AlobarQuest/sds#91), run `47583600619`, job `make check` passed in 9m4s on head
+`0102366`. Its log lines:
+
+```
+tests: passed (7296 tests collected, 7296 passed: ...)
+recorded failures: 0 failed
+areas: passed (544 files of code)
+words: passed (552 files)
+secrets: passed (657 files, and 1211 versions of files and 125 commits)
+all checks: passed
+```
+
+This commit adds only these lines to the report; its own CI run is on the PR.
 
 ## Files changed
 
