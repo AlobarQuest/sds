@@ -106,6 +106,19 @@ fetched it.
   reasoning is under "Self-review".
 - **CI.** The lines from the PR's CI log are in "CI on the PR".
 
+## CI on the PR
+
+PR #78, run `47502976788`, on commit `1d18dd9`, job `make check` passed in 5m26s. The lines from
+its log:
+
+- `tests: passed (6491 tests collected, 6491 passed …)`
+- `recorded failures: 0 failed`
+- `areas: passed (454 files of code)`
+- `words: passed (462 files)`
+- `all checks: passed`
+
+The only change after that run is this section of the report.
+
 ## Files changed
 
 - `src/sds/release/stage.py` (new)
