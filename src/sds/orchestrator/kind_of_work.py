@@ -1,7 +1,8 @@
-"""The kind of work, said as facts on two stage lines: the one home of their names and values.
+"""The facts the conveyor reads from stage lines: the one home of their names and values.
 
 Intake's line says which door the work came in by. Decide's line, when it's done, says what approved
-the work: rule 31's kind of approval.
+the work: rule 31's kind of approval. Verify's line, when it failed because the proposal is out of
+date, says so, and the work ends (D-124).
 """
 
 from collections.abc import Sequence
@@ -23,21 +24,36 @@ class Approval(Enum):
     A_HOUSE_RULE = "a house rule"
 
 
+class WhyTheWorkEnds(Enum):
+    THE_PROPOSAL_IS_OUT_OF_DATE = "the proposal is out of date"
+
+
+type FactValue = Door | Approval | WhyTheWorkEnds
+type FactValues = type[Door] | type[Approval] | type[WhyTheWorkEnds]
+
+# How a problem names each outcome a fact is said with, after the stage's name.
+_SAID_WITH = {
+    Outcome.DONE: "is done",
+    Outcome.NOTHING_NEEDED: "needed nothing",
+    Outcome.FAILED: "failed",
+}
+
+
 @dataclass(frozen=True)
 class KindFact:
     """A fact one stage says, with the values it can have. `only_when` is the outcome it needs."""
 
     name: str
     stage: Stage
-    values: type[Door] | type[Approval]
+    values: FactValues
     only_when: frozenset[Outcome]
 
-    def said(self, value: Door | Approval) -> tuple[str, str]:
+    def said(self, value: FactValue) -> tuple[str, str]:
         if not isinstance(value, self.values):
             raise ValueError(f"{self.name} can't be {value!r}")
         return (self.name, value.value)
 
-    def read(self, facts: Sequence[tuple[str, str]]) -> Door | Approval | None:
+    def read(self, facts: Sequence[tuple[str, str]]) -> FactValue | None:
         """None when the fact is missing, is said twice, or has a value the contract lacks."""
         values = [value for name, value in facts if name == self.name]
         if len(values) != 1:
@@ -54,17 +70,27 @@ class KindFact:
         if stage is not self.stage:
             return [f"{stage.value} can't say {self.name}; only {self.stage.value} does"]
         if outcome not in self.only_when:
-            return [f"{self.name} is said only when {self.stage.value} is done"]
+            return [f"{self.name} is said only when {self.stage.value} {self._said_with()}"]
         if len(values) > 1:
             return [f"it said {self.name} more than once"]
         if self.read(facts) is None:
             return [f"{self.name} can't be {values[0]!r}"]
         return []
 
+    def _said_with(self) -> str:
+        """The outcomes in `only_when`, in `Outcome`'s order, so the text is the same every run."""
+        said = [_SAID_WITH[outcome] for outcome in Outcome if outcome in self.only_when]
+        if len(said) == 1:
+            return said[0]
+        return f"{', '.join(said[:-1])}, or {said[-1]}"
+
 
 DOOR = KindFact("door", Stage.INTAKE, Door, ENDS_A_STAGE)
 APPROVED_BY = KindFact("approved by", Stage.DECIDE, Approval, frozenset({Outcome.DONE}))
-KIND_FACTS = (DOOR, APPROVED_BY)
+WHY_THE_WORK_ENDS = KindFact(
+    "why the work ends", Stage.VERIFY, WhyTheWorkEnds, frozenset({Outcome.FAILED})
+)
+KIND_FACTS = (DOOR, APPROVED_BY, WHY_THE_WORK_ENDS)
 
 
 def kind_fact_problems(

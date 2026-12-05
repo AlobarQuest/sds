@@ -23,9 +23,11 @@ triggers the call is the approved version, never the candidate (rule 34).
 
 Then the statement check and the kind check run. A statement with nothing in it and work with no
 kind each add no answer, and neither is ever passed. Any check failed gives a failed line, so the
-round fails (D-110). Otherwise any check that couldn't check raises an error by name, with no line,
-so the work stays at Verify until its time limit raises it (rule 21). Otherwise the line says done.
-Acceptance isn't the stage's: what follows a done line is the conveyor's.
+round fails (D-110). When the base check is one that failed, whatever the others answered, that
+line also says, as a fact, that the proposal is out of date, and the work ends there (D-124). A
+base check that passed or couldn't check says no such fact. Otherwise any check that couldn't check
+raises an error by name, with no line, so the work stays at Verify until its time limit raises it
+(rule 21). Otherwise the line says done. What follows a line is the conveyor's, acceptance too.
 
 Each line and error names checks, their answers, and how many things each examined, and nothing a
 check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
@@ -43,6 +45,7 @@ from sds.modules.github.files_changed_call import MODULE, ask, read_reply
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Made, Outcome, Proposed, Replied
+from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
 from sds.orchestrator.place import proposed_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
@@ -214,10 +217,21 @@ def _couldnt_read(reason: str) -> Result:
 def _judged(given: Given, results: list[Result]) -> Returned:
     combined = combine(VERIFIED, results)
     if combined.answer is Answer.FAILED:
-        return Returned(Outcome.FAILED, _line(results))
+        return Returned(Outcome.FAILED, _line(results), facts=_why_the_work_ends(results))
     if combined.answer is Answer.COULDNT_CHECK:
         raise CouldntCheckError(given.work, f"{combined.reason} couldn't check")
     return Returned(Outcome.DONE, _line(results))
+
+
+def _why_the_work_ends(results: list[Result]) -> tuple[tuple[str, str], ...]:
+    """The proposal is out of date when the base doesn't hold the approved old version (D-124)."""
+    moved = any(
+        result.check == dependency_move.BASE_HOLDS_OLD and result.answer is Answer.FAILED
+        for result in results
+    )
+    if not moved:
+        return ()
+    return (WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE),)
 
 
 def _line(results: list[Result]) -> str:

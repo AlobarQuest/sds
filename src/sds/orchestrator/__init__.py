@@ -12,9 +12,10 @@ The same work, moved to the next stage, with every act added to the record. Work
 nothing for changes nothing: every later stage gets a "nothing was needed" line, no later stage
 runs, and the work finishes. Work someone asked for waits for the client's acceptance before
 Release, whatever approved it. Work something happened to start is accepted by SDS's check at
-Verify, whatever approved it, and the record names that acceptance as a machine's. When the work
-can't go on, it gives out the reason and whether that's an alert. Sending the alert is another
-part's job.
+Verify, whatever approved it, and the record names that acceptance as a machine's. Work whose failed
+Verify line says the proposal is out of date ends: Release and Watch and report each get a "nothing
+was needed" line, no further round runs, and there's no alert. When the work can't go on, it gives
+out the reason and whether that's an alert. Sending the alert is another part's job.
 
 At Propose, it reads the model's draft from the stored reply, with Propose's draft reader and the
 size limit's value its caller gives, and adds one entry: proposal version 1, by the model; or the

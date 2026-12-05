@@ -11,7 +11,8 @@ from sds.modules.github.answers import Read
 from sds.modules.github.files_changed_call import MODULE
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import AcceptedByCheck, Outcome
+from sds.orchestrator.entries import AcceptedByCheck, Outcome, Stopped
+from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
 from sds.propose.what_it_may_touch import ItemKind
@@ -171,11 +172,75 @@ def test_a_kind_whose_check_fails_fails_though_the_move_is_as_approved(updating)
     assert (said[kind_check.CHECK], said[BASE_HOLDS_OLD]) == ("failed", "passed")
 
 
-def test_until_4b_2b_3_a_base_that_moved_goes_round_again_like_any_failed_round(updating):
-    """D-124 ends the work on a base that moved; 4b-2b-3 does that, and changes this test."""
+def why_it_ends(updating):
+    """What Verify's last line says about why the work ends, or None."""
+    return WHY_THE_WORK_ENDS.read(updating.verify_lines()[-1].facts)
+
+
+MOVED = {
+    "the base locks another version": ("1.2.4", NEW),
+    "the base doesn't lock it": (Read.NOT_THERE, NEW),
+    "the commit couldn't be read": ("1.2.4", Read.COULDNT_CHECK),
+    "the commit fails too": ("1.2.4", "1.5.0"),
+}
+
+
+@pytest.mark.parametrize(("at_base", "at_commit"), MOVED.values(), ids=MOVED)
+def test_a_base_that_moved_gives_a_failed_line_that_says_the_proposal_is_out_of_date(
+    updating, at_base, at_commit
+):
+    updating.at_base, updating.at_commit = at_base, at_commit
+    updating.to_the_checks()
+    assert updating.outcome() is Outcome.FAILED
+    assert why_it_ends(updating) is WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE
+    [line] = updating.verify_lines()
+    assert line.facts == (WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE),)
+    assert WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE.value not in line.line
+
+
+NOT_MOVED = {
+    "the commit fails with the base as approved": (OLD, "1.5.0", None),
+    "the base couldn't be read and the commit fails": (Read.COULDNT_CHECK, "1.5.0", None),
+    "only the files check fails": (OLD, NEW, frozenset({OFF_FILE})),
+}
+
+
+@pytest.mark.parametrize(("at_base", "at_commit", "paths"), NOT_MOVED.values(), ids=NOT_MOVED)
+def test_a_failed_line_whose_base_didnt_fail_says_no_reason(updating, at_base, at_commit, paths):
+    updating.at_base, updating.at_commit = at_base, at_commit
+    if paths is not None:
+        updating.paths = paths
+    updating.to_the_checks()
+    assert updating.outcome() is Outcome.FAILED
+    assert updating.verify_lines()[-1].facts == ()
+
+
+def test_a_version_with_no_dependency_that_fails_says_no_reason(verifying):
+    verifying.paths = frozenset({OFF_FILE})
+    verifying.to_the_check()
+    assert verifying.outcome() is Outcome.FAILED
+    assert verifying.verify_lines()[-1].facts == ()
+
+
+def test_a_base_that_moved_ends_the_work_in_round_1(updating):
+    """D-124: a base that doesn't hold the approved old version means the proposal is out of date.
+    The work ends with no further round: Release and Watch and report each say nothing was needed,
+    nothing is accepted, nothing stops, and no step raises an alert. Verify's line says why."""
     flow = updating.flow
     updating.at_base = "1.2.4"
     updating.to_the_checks()
     assert updating.outcome() is Outcome.FAILED
-    flow.run_to(Stage.MAKE)
-    assert flow.visits()[-1] == (Stage.MAKE, 2)
+    steps = [flow.step() for _ in range(3)]
+    assert [step.kind for step in steps] == [StepKind.MOVED, StepKind.FINISHED, StepKind.FINISHED]
+    assert not [step for step in steps if step.alert]
+    assert why_it_ends(updating) is WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE
+    later = [line for line in flow.lines() if line[0] in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    assert later == [
+        (Stage.RELEASE, 1, Outcome.NOTHING_NEEDED),
+        (Stage.WATCH_AND_REPORT, 1, Outcome.NOTHING_NEEDED),
+    ]
+    assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
+    assert (Stage.MAKE, 2) not in flow.visits()
+    assert (Stage.RELEASE, 1) not in flow.visits()
+    assert flow.of(Stopped) == []
+    assert flow.of(AcceptedByCheck) == []

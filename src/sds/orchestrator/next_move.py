@@ -8,6 +8,9 @@ Work that something happened to start is accepted by SDS's check at Verify, what
 a directive, a house rule, or the client at Decide. The record names that acceptance as a
 machine's (rule 31).
 
+When Verify's failed line says the proposal is out of date, the work ends with no further round and
+no alert: Release and Watch and report each get a "nothing was needed" line (D-124).
+
 A case the model doesn't state is refused by name, and so is a door or an approval that couldn't be
 read.
 """
@@ -16,11 +19,12 @@ from dataclasses import dataclass
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Door
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
+AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 :]
 HOLDS_A_CANDIDATE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE)
 
 
@@ -102,12 +106,21 @@ def _sds_check_accepts(place: Place) -> bool:
 
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:
-    """A failed round is an entry at Make and at Verify."""
+    """A failed round is an entry at Make and at Verify. A Verify line that says the proposal is
+    out of date ends the work, whatever the budget says (D-124)."""
     if place.stage is Stage.MAKE:
         return _next_round(place, budget, (Stage.VERIFY,))
+    if place.stage is Stage.VERIFY and _out_of_date(place):
+        return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY)
     if place.stage is Stage.VERIFY:
         return _next_round(place, budget, ())
     raise UnstatedCaseError(f"{place.stage.value} failed")
+
+
+def _out_of_date(place: Place) -> bool:
+    if place.line is None:
+        return False
+    return WHY_THE_WORK_ENDS.read(place.line.facts) is WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE
 
 
 def _next_round(place: Place, budget: Budget, accounts_for: tuple[Stage, ...]) -> Next:
