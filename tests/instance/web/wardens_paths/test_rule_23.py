@@ -1,0 +1,133 @@
+"""Rule 23, the Warden's path's part: no reply, log line, or alert of `POST /closes` repeats
+Change Manager's credential, the Warden's login token, or the work's name, whatever the answer.
+
+Each is made when the tests run. Each case below sends them, or puts one where it doesn't belong,
+and everything written while it ran is searched for all three.
+"""
+
+import logging
+
+import pytest
+
+from sds.orchestrator.entries import Cancelled
+from sds.orchestrator.stages import Stage
+from tests.instance.web.client_paths.conftest import CantCheck
+
+
+class RaisesWithTheSecrets:
+    """A record whose every call raises an error whose message holds every value held."""
+
+    def __init__(self, *held):
+        self.message = " ".join(held)
+
+    def entries(self, work):
+        raise ConnectionError(self.message)
+
+    def add(self, entry):
+        raise ConnectionError(self.message)
+
+
+def everything_written(response, hub, capsys, caplog):
+    captured = capsys.readouterr()
+    return "\n".join(
+        [
+            response.text,
+            str(response.headers),
+            repr(hub.sent),
+            captured.out,
+            captured.err,
+            caplog.text,
+        ]
+    )
+
+
+@pytest.fixture
+def held(credential_text, token, came):
+    return [credential_text, token.reveal(), came.work]
+
+
+@pytest.fixture
+def cases(close, headers, application_with, record, held, token, came):
+    """Each case sends what's held and gives back the response."""
+    credential_text, _, work = held
+    raising = RaisesWithTheSecrets(*held)
+    sent = headers()
+
+    def cancelled_first():
+        record.add(Cancelled(work=work, stage=Stage.PROPOSE, round=1, by=came.client, at=came.now))
+        return close()
+
+    def closed_twice():
+        close()
+        return close()
+
+    return {
+        "a close stored": close,
+        "a close refused": closed_twice,
+        "a cancelled work": cancelled_first,
+        "the token as the work": lambda: close({"work": token.reveal()}),
+        "the credential as the work": lambda: close({"work": credential_text}),
+        "the work with another field": lambda: close({"work": work, "other": token.reveal()}),
+        "a wrong credential": lambda: close(sent_headers=headers(credential=token.reveal())),
+        "the credential as the token": lambda: close(
+            sent_headers=headers(authorization=f"Bearer {credential_text}")
+        ),
+        "a non-bearer token": lambda: close(sent_headers=headers(authorization=token.reveal())),
+        "couldn't check the token": lambda: application_with(wardens_checker=CantCheck()).post(
+            "/closes", json={"work": work}, headers=sent
+        ),
+        "a record that raises": lambda: application_with(record=raising).post(
+            "/closes", json={"work": work}, headers=sent
+        ),
+    }
+
+
+CASES = [
+    "a close stored",
+    "a close refused",
+    "a cancelled work",
+    "the token as the work",
+    "the credential as the work",
+    "the work with another field",
+    "a wrong credential",
+    "the credential as the token",
+    "a non-bearer token",
+    "couldn't check the token",
+    "a record that raises",
+]
+
+
+def test_rule_23_every_case_is_run(cases):
+    assert sorted(cases) == sorted(CASES)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_rule_23_no_secret_or_work_name_reaches_a_reply_log_line_or_alert(
+    cases, hub, capsys, caplog, held, case
+):
+    caplog.set_level(logging.DEBUG)
+    capsys.readouterr()
+    response = cases[case]()
+    written = everything_written(response, hub, capsys, caplog)
+    for value in held:
+        assert value not in written
+    assert "Traceback" not in written
+
+
+def test_rule_23_a_server_errors_alert_holds_no_secret_or_work_name(
+    application_with, headers, hub, capsys, caplog, held
+):
+    caplog.set_level(logging.DEBUG)
+
+    def clock():
+        raise RuntimeError(" ".join(held))
+
+    response = application_with(clock=clock).post(
+        "/closes", json={"work": held[2]}, headers=headers()
+    )
+    assert response.status_code == 500
+    [sent] = hub.sent
+    assert "RuntimeError" in sent["title"]
+    written = everything_written(response, hub, capsys, caplog)
+    for value in held:
+        assert value not in written
