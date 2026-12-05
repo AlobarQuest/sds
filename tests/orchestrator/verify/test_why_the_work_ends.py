@@ -56,7 +56,7 @@ def test_a_value_the_contract_lacks_is_refused():
     )
 
 
-def test_the_other_facts_still_say_done():
+def test_the_other_facts_problems_still_name_their_own_outcomes():
     [door, approved_by] = [fact for fact in KIND_FACTS if fact is not WHY_THE_WORK_ENDS]
     assert approved_by.problems(Stage.DECIDE, Outcome.FAILED, (("approved by", "the client"),)) == [
         "approved by is said only when Decide is done"

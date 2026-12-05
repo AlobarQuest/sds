@@ -29,6 +29,7 @@ class WhyTheWorkEnds(Enum):
 
 
 type FactValue = Door | Approval | WhyTheWorkEnds
+type FactValues = type[Door] | type[Approval] | type[WhyTheWorkEnds]
 
 # How a problem names each outcome a fact is said with, after the stage's name.
 _SAID_WITH = {
@@ -44,7 +45,7 @@ class KindFact:
 
     name: str
     stage: Stage
-    values: type[Door] | type[Approval] | type[WhyTheWorkEnds]
+    values: FactValues
     only_when: frozenset[Outcome]
 
     def said(self, value: FactValue) -> tuple[str, str]:
