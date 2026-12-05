@@ -25,14 +25,13 @@ from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
-from sds.instance.web.client_paths import client_paths
+from sds.instance.web.client_paths import ReadsAndAdds, client_paths
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.health import health_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
 from sds.intake.keeping import ChecksALogin
 from sds.modules.alert_hub.sender import AlertSender
-from sds.orchestrator.record import Record
 
 TELEMETRY_OFF: Final[TelemetryConfig] = {
     "tracing": False,
@@ -50,7 +49,7 @@ def web_application(
     *,
     checker: ChecksALogin,
     credential: ChangeManagerCredential,
-    record: Record,
+    record: ReadsAndAdds,
     members: Callable[[], object],
     clock: Callable[[], datetime],
 ) -> FastAPI:

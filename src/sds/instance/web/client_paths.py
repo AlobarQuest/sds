@@ -1,12 +1,16 @@
-"""The client's paths, which Change Manager calls: add an answer, and add a request (HQ decisions
-D-105 and D-129).
+"""The client's paths, which Change Manager calls: read the record, add an answer, and add a request
+(HQ decisions D-105 and D-129).
+
+- `GET /record` gives the client's works, as `sds.record.read_the_record` gives them, in the form
+  `sds.instance.web.record_reply` states. It reads no body.
 
 - `POST /answers` takes `work`, `number`, `fingerprint` (as `sha256:<hex>`), `answer` (`approve` or
   `refuse`), and `reason` (optional), and gives them to `sds.decide.add_an_answer`.
 - `POST /requests` takes `name`, `text`, and `member`, and gives them to `sds.intake.add_a_request`,
   with the client's members.
 
-Each call is checked in this order (rule 30):
+Each call is checked in this order (rule 30). The first two steps are one step, `_opened`, that
+every path takes, and the only one the read route takes before its own token check:
 
 1. **Change Manager's credential,** in the `X-Change-Manager-Credential` header. One header that
    opens the paths goes on. Anything else is a 403 in the error shape, with a log line that says why
@@ -21,6 +25,11 @@ Each call is checked in this order (rule 30):
    and the path refuses it by name. Nothing here caps the whole body of a caller the credential
    opened: the path holds each field to its own cap.
 
+The read route checks the token with `sds.intake.keeping.who_asked` before it reads the members or
+the record, so a refused token reads neither. The person the checker names is the client's: the
+instance holds one client, and the checker takes only that client's login. The read compares
+nothing more between that person and the client's members.
+
 A request's members are read before `add_a_request` runs, so they're read for a call whose token
 the path then refuses; nothing of them reaches that caller. The time is the instance's clock, never
 one that arrives; a clock that gives no time with a zone is the instance's fault, so the answer is
@@ -30,6 +39,14 @@ opens the paths, and is never who acted.
 Each answer has its own status: stored 200, refused 400, and couldn't check 503 (build quality 2).
 The reply says only which, and for a refusal the `Refusal` member's name: never the reason, the
 token, or what arrived (rule 23). One log line names the path, the answer, and the refusal.
+
+A read gives the client's works with 200. Its token refused is 400, naming the `Refusal` member.
+Couldn't check is 503: a checker that couldn't check, members or a record that couldn't be read, or
+a work that can't go in the reply. The log line names why the record couldn't be read, or the
+error's type when a work can't go in the reply, and never the error's text, which can repeat an
+entry. Each work that couldn't be read is logged by why and the error's type, which only the log
+holds. A read that gives the works logs how many it gave, and nothing they hold, and its reply
+says that no cache may keep it.
 """
 
 import json
@@ -37,7 +54,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from types import MappingProxyType
-from typing import Annotated, Any, Final
+from typing import Annotated, Any, Final, Protocol
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -46,19 +63,23 @@ from fastapi.responses import JSONResponse
 from sds.decide.add_an_answer import AnswerArrival, add_an_answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.values import Fingerprint, SecretValue
+from sds.instance.web.record_reply import reply_of
 from sds.intake.add_a_request import Request as RequestArrival
 from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
-from sds.intake.keeping import ChecksALogin, has_a_zone
+from sds.intake.keeping import ChecksALogin, has_a_zone, who_asked
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
+from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
+from sds.record.work_list import WorkList
 
 CREDENTIAL_HEADER: Final = "X-Change-Manager-Credential"
 BEARER: Final = "bearer"
 FINGERPRINT_PREFIX: Final = "sha256:"
 ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
+RECORD: Final = "/record"
 ANSWER_FIELDS: Final = frozenset({"work", "number", "fingerprint", "answer", "reason"})
 REQUEST_FIELDS: Final = frozenset({"name", "text", "member"})
 STATUSES: Final = MappingProxyType(
@@ -67,6 +88,8 @@ STATUSES: Final = MappingProxyType(
 NO_FIELDS: Final[Mapping[str, Any]] = MappingProxyType({})
 NO_TOKEN: Final = refused(Refusal.LOGIN_REFUSED, "no one bearer token in Authorization")
 NO_TIME: Final = couldnt_check("the instance's clock didn't give a time with a zone")
+NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
+NOT_READ: Final = couldnt_check("the record couldn't be read for the client")
 
 LOG = structlog.get_logger(__name__)
 
@@ -80,6 +103,10 @@ class Arrival:
     fields: Mapping[str, Any]
 
 
+class ReadsAndAdds(Record, WorkList, Protocol):
+    """The record the paths add to, and read every work of."""
+
+
 class _RepeatedNameError(ValueError):
     """A JSON object names a field twice."""
 
@@ -87,7 +114,7 @@ class _RepeatedNameError(ValueError):
 def client_paths(
     checker: ChecksALogin,
     credential: ChangeManagerCredential,
-    record: Record,
+    record: ReadsAndAdds,
     members: Callable[[], object],
     clock: Callable[[], datetime],
 ) -> APIRouter:
@@ -97,12 +124,12 @@ def client_paths(
         raise ValueError("the client's paths are opened only by Change Manager's credential check")
     routes = APIRouter()
 
-    async def arrived(request: Request) -> Arrival:
-        why = _credential_refusal(credential, request.headers.getlist(CREDENTIAL_HEADER))
-        if why:
-            LOG.warning("client path credential refused", path=request.url.path, why=why)
-            raise HTTPException(403)
-        token = _bearer(request.headers.getlist("Authorization"))
+    def opened(request: Request) -> SecretValue | None:
+        return _opened(credential, request)
+
+    async def arrived(
+        request: Request, token: Annotated[SecretValue | None, Depends(opened)]
+    ) -> Arrival:
         if token is None:
             return Arrival(None, NO_FIELDS)
         return Arrival(token, _fields_of(await request.body()))
@@ -139,9 +166,26 @@ def client_paths(
             token=token,
             at=at,
         )
-        return _reply(REQUESTS, add_a_request(record, checker, _members(members), request))
+        return _reply(
+            REQUESTS, add_a_request(record, checker, _members(REQUESTS, members), request)
+        )
+
+    @routes.get(RECORD)
+    def read_record(token: Annotated[SecretValue | None, Depends(opened)]) -> JSONResponse:
+        return _read(checker, record, members, token)
 
     return routes
+
+
+def _opened(credential: ChangeManagerCredential, request: Request) -> SecretValue | None:
+    """The token of a call the credential opens, or None when it has no one bearer token. A
+    credential that doesn't open the paths is a 403, and nothing else is looked at. Every path takes
+    this step first, and the read route takes no other."""
+    why = _credential_refusal(credential, request.headers.getlist(CREDENTIAL_HEADER))
+    if why:
+        LOG.warning("client path credential refused", path=request.url.path, why=why)
+        raise HTTPException(403)
+    return _bearer(request.headers.getlist("Authorization"))
 
 
 def _credential_refusal(credential: ChangeManagerCredential, given: list[str]) -> str:
@@ -228,15 +272,58 @@ def _ready(
     return NO_TIME
 
 
-def _members(members: Callable[[], object]) -> object:
+def _members(path: str, members: Callable[[], object]) -> object:
     """The client's members, or `Unread` naming the error's type: never its text."""
     try:
         return members()
     except Exception as error:
         # Not swallowed: logged by the error's type, and unread members give couldn't check.
         error_type = type(error).__name__
-        LOG.warning("client path members unread", path=REQUESTS, error_type=error_type)
+        LOG.warning("client path members unread", path=path, error_type=error_type)
         return Unread(f"the client's members couldn't be read: {error_type}")
+
+
+def _read(
+    checker: ChecksALogin,
+    record: ReadsAndAdds,
+    members: Callable[[], object],
+    token: SecretValue | None,
+) -> JSONResponse:
+    """The token is checked before the members or the record are read (rule 30)."""
+    if token is None:
+        return _reply(RECORD, NO_TOKEN)
+    who = who_asked(checker, token)
+    if isinstance(who, IntakeAnswer):
+        return _reply(RECORD, who)
+    try:
+        works = read_the_record(record, _members(RECORD, members))
+    except Exception as error:
+        # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
+        # the answer is couldn't check.
+        LOG.warning("client path record unread", path=RECORD, error_type=type(error).__name__)
+        return _reply(RECORD, NOT_READ)
+    if isinstance(works, Unread):
+        LOG.warning("client path record unread", path=RECORD, reason=works.reason)
+        return _reply(RECORD, NOT_READ)
+    return _reply_with(works)
+
+
+def _reply_with(works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
+    """The client's works, or couldn't check when one can't go on the wire."""
+    try:
+        response = JSONResponse(reply_of(works), headers=NOT_CACHED)
+    except Exception as error:
+        # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
+        # the answer is couldn't check.
+        error_type = type(error).__name__
+        LOG.warning("client path reply unmade", path=RECORD, error_type=error_type)
+        return _reply(RECORD, NOT_READ)
+    unread = [work for work in works if type(work) is UnreadWork]
+    for work in unread:
+        # The work's name is in the reply; its error goes only here, by its type's name.
+        LOG.warning("client path work unread", path=RECORD, why=work.why.name, error=work.error)
+    LOG.info("client path read", path=RECORD, works=len(works) - len(unread), unread=len(unread))
+    return response
 
 
 def _reply(path: str, answer: IntakeAnswer) -> JSONResponse:
