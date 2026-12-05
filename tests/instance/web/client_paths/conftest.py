@@ -4,6 +4,9 @@ knows one token, Change Manager's credential, the client's members, and a way to
 The work is run to Decide in memory with `tests/decide/conftest.py`'s helpers, then copied to the
 record's PostgreSQL database, as `tests/decide/test_with_the_login_checker.py` does. Every secret
 here is made when the tests run, and no file holds one.
+
+The read route lists every work its record holds, so its tests read a database of their own, through
+a record that adds and lists works on one engine, with `tests/record/reading/conftest.py`'s client.
 """
 
 import secrets
@@ -17,10 +20,12 @@ from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.propose.proposal_version import fingerprint
+from sds.record.postgres_record import PostgresRecord, PostgresWorkList
 from sds.record.samples import VERSION
 from tests.decide.conftest import KnowsOneToken, to_decide
 from tests.instance.web.conftest import BUILD
 from tests.orchestrator.conftest import Flow
+from tests.record.reading.conftest import PORTFOLIO, AlsoOnPostgres
 
 CREDENTIAL_HEADER = "X-Change-Manager-Credential"
 MEMBER = "member-1"
@@ -185,3 +190,79 @@ def application_with(sender, error_setup, unused_engine, path_inputs):
         return TestClient(web_application(BUILD, unused_engine, sender, error_setup, **inputs))
 
     return client_for
+
+
+# The read route's.
+
+
+class ReadsAndAddsOnPostgres(PostgresRecord):
+    """The record on PostgreSQL that adds, and lists every work through `PostgresWorkList`, on one
+    engine."""
+
+    def __init__(self, engine):
+        super().__init__(engine)
+        self.listed = PostgresWorkList(engine)
+
+    def works(self):
+        return self.listed.works()
+
+
+class CountsCalls:
+    """Members, or a record, that count each call before they answer it."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.calls = 0
+
+    def __call__(self):
+        self.calls += 1
+        return self.answers
+
+    def works(self):
+        self.calls += 1
+        return self.answers.works()
+
+    def entries(self, work):
+        self.calls += 1
+        return self.answers.entries(work)
+
+    def add(self, entry):
+        self.calls += 1
+        return self.answers.add(entry)
+
+
+@pytest.fixture
+def fresh(new_database):
+    """A database that no other test adds to."""
+    return new_database().in_service()
+
+
+@pytest.fixture
+def readable(fresh):
+    return ReadsAndAddsOnPostgres(fresh.engine("running"))
+
+
+@pytest.fixture
+def make_flow(readable):
+    """A flow for the work named, on the read route's record."""
+
+    def make(work):
+        flow = Flow()
+        flow.work = work
+        flow.record = AlsoOnPostgres(readable)
+        return flow
+
+    return make
+
+
+@pytest.fixture
+def read(application_with, readable, headers):
+    """Get the record, with the headers given, from an application with any input changed. The
+    record is the test's own and the members are `PORTFOLIO`, unless changed."""
+
+    def get(sent_headers=None, **changes):
+        inputs = {"record": readable, "members": lambda: PORTFOLIO} | changes
+        sent = headers() if sent_headers is None else sent_headers
+        return application_with(**inputs).get("/record", headers=sent)
+
+    return get
