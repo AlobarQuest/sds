@@ -58,7 +58,9 @@ The tests were written first and failed for the right reason (`ModuleNotFoundErr
   `tests/intake/test_who_asked.py`, and one through-the-path test per client path:
   `tests/orchestrator/cancel/test_a_login_that_names_the_warden.py`,
   `tests/decide/test_a_login_that_names_the_warden.py`,
-  `tests/intake/test_a_login_that_names_the_warden.py`. The read shows `closed: true` in
+  `tests/intake/test_a_login_that_names_the_warden.py`. A cancel of closed work, through the
+  cancel path, is refused as closed in `tests/orchestrator/cancel/test_closed_work.py`. The read
+  shows `closed: true` in
   `tests/instance/web/client_paths/reading/test_a_closed_work.py`.
 - The handoff's list is covered: stored, with one `Closed` naming the Warden at Propose's round;
   the conveyor answers `CLOSED` and adds nothing; `limits.past` is None; the read shows closed.
@@ -76,14 +78,16 @@ The tests were written first and failed for the right reason (`ModuleNotFoundErr
 
 ### Final check
 
-Local and CI agree. Locally, `make check` ran on the committed tree that held this report. In CI,
-PR #85 ran `make check`, run 47545445433, and it passed.
+CI on PR #85, run 47547162258, at `a00c72d` (the last code commit; this report's own commit
+changes only this file). The figures come from the log:
 
-- `tests: passed (6949 tests collected, 6949 passed)`: 6,847 at `21f4733`, plus 102 new.
+- `tests: passed (6950 tests collected, 6950 passed)`: 6,847 at `21f4733`, plus 103 new.
 - `recorded failures: 0 failed`
-- `areas: passed (516 files of code)`
-- `words: passed (524 files)`
+- `areas: passed (517 files of code)`
+- `words: passed (525 files)`
 - `all checks: passed`
+
+Locally, `make check` with my test database gave `all checks: passed` on the same code.
 
 ## Files changed
 
@@ -133,6 +137,8 @@ files are listed under "Tests and checks run". The one new conftest is
     "its door".
 - Each caller's `who_asked` change also needed an `ActorKind` import in that file. The import is
   the only other line touched.
+- Every reader of a cancel in `src` was checked for a close's branch: all are in this change except
+  `decide/answering.py`, which the handoff excludes (closed work never reaches Decide).
 - Standards: nothing beyond the handoff's list was touched. No log line, secret store, or API
   surface was added.
 
@@ -152,8 +158,14 @@ files are listed under "Tests and checks run". The one new conftest is
 - **11** (the record names who acted): `Closed` accepts only the Warden at the entry and in a row.
   The path names whoever the checker names, and only when that's the Warden.
 - **12** (an instance holds only its own client's secrets): no secret is held or added.
-- **14, 15, 19, 26, 33** (the instance): no setting, process, route, access, or pin changes. The
-  read reply gains one key.
+- **14** (instances differ only in settings and secrets): no instance-specific code; the close is
+  the same in every instance.
+- **15** (one repeatable process creates an instance): not touched.
+- **19** (a member's app can't reach its instance): no route is added; the instance's route is
+  piece 2.
+- **26** (each part has only the access it needs): the close path only reads and adds to the
+  record, as the cancel path does. The read reply gains one key.
+- **33** (everything pinned): no dependency added; `uv.lock` unchanged.
 - **21** (work never waits silently; a retry is safe): closed work is never past its limit, and
   came-to-the-Warden work is until it's closed. A close sent again is refused and adds nothing.
 - **23** (secrets never in the record or a log): no answer repeats the token or the work's name. A
