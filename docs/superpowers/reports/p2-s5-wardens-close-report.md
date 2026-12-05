@@ -70,18 +70,20 @@ The tests were written first and failed for the right reason (`ModuleNotFoundErr
   close whose add conflicts with another Warden's close (refused as closed). D-128 both ways at
   `who_asked`, and through each client path (couldn't check, nothing added). Rules 23 and 30.
   Rule 28. Rule 35.
-- `make check` with `SDS_TEST_DATABASE` set to `sds_test_hq_w_447`: the final run's figures are
+- `make check` with `SDS_TEST_DATABASE` set to `sds_test_hq_w_447`: passed; figures are
   under "Final check".
 - `uv run pyright`: 0 errors. `ruff check` and `ruff format --check`: clean.
 
 ### Final check
 
-Run on the committed tree that holds this report; HQ reads the CI log on the PR for the same lines.
+Local and CI agree. Locally, `make check` ran on the committed tree that held this report. In CI,
+PR #85 ran `make check`, run 47545445433, and it passed.
 
-- Local `make check`: see the PR comment and the CI log. The run before this report, at the
-  same code, collected 6,949 tests (6,847 at `21f4733`, plus 102 new). With the clean-tree test
-  passing it gives `recorded failures: 0 failed`, `areas: passed (516 files of code)`, and
-  `words: passed (524 files)`.
+- `tests: passed (6949 tests collected, 6949 passed)`: 6,847 at `21f4733`, plus 102 new.
+- `recorded failures: 0 failed`
+- `areas: passed (516 files of code)`
+- `words: passed (524 files)`
+- `all checks: passed`
 
 ## Files changed
 
