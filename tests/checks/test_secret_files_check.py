@@ -510,8 +510,9 @@ def assert_grows_with_the_line(read, shape):
     assert seconds(read, longer, calls) / shorter_seconds < MOST_RATIO
 
 
-# The check's readers of a line, without git. `_negations` reads every line; git names none of the
-# five long lines for a probe, so `_covers` reads none of them. The next test reads one it does.
+# The check's readers of a line, called without git, so the time measured is theirs alone.
+# `_negations` reads every line; git names none of the five long lines for a probe, so `_covers`
+# reads none of them. The next test reads one it does.
 @pytest.mark.parametrize("shape", LONG_LINES)
 def test_a_lines_readers_take_time_that_grows_with_its_length(shape):
     negations = sds.checks.secret_files_check._negations

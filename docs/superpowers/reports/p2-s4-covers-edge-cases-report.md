@@ -30,14 +30,15 @@ c888d76 HEAD -- src` is empty.
    - Before `test_only_a_negations_last_path_part_is_matched` (`_negations`).
    - Before the new `_covers` test.
 
-   The growth group already opens with "The check's readers of a line, without git", which gives
-   the reason, so I left it unchanged.
+   - In the growth group's existing opening comment, which now reads "The check's readers of a
+     line, called without git, so the time measured is theirs alone." It stays one comment.
 
 ## Pinned cases
 
 Every expected answer is the base commit's answer: I ran `_covers` at `c888d76` before writing the
-test. I also checked each rule against git 2.x `check-ignore --no-index` in a scratch repository,
-with probes `x.env`, `x/x.env`, `sds-probe/x.env`, and `a/b/c.env`.
+test. I also checked each rule against `git check-ignore --no-index` (git 2.54.0, Apple Git-157) in a scratch repository,
+with probes `x.env`, `x/x.env`, `sds-probe/x.env`, and `a/b/c.env`. For the nested case, the rule
+was in `sub/.gitignore` and I added the probe `sub/x.env`.
 
 | id | source | rule | `_covers` | git ignores | Why |
 |---|---|---|---|---|---|
@@ -53,7 +54,7 @@ with probes `x.env`, `x/x.env`, `sds-probe/x.env`, and `a/b/c.env`.
 | `any-depth-not-leading` | `IGNORE_FILE` | `a/**/*.env` | False | only `a/b/c.env` | The `**/` isn't leading, so the rule is bound to `a/`. |
 | `rooted-trailing-double-star` | `IGNORE_FILE` | `/**` | **False** | all | Understated. See the "Concerns" section. |
 | `triple-star-folder` | `IGNORE_FILE` | `***/*.env` | **False** | all | Agrees with gitignore(5), not with git. See the "Concerns" section. |
-| `nested-gitignore` | `sub/.gitignore` | `*.env` | False | — | `rule[0]` isn't `IGNORE_FILE`. The rule text is the same as `no-slash`, so only the source differs. |
+| `nested-gitignore` | `sub/.gitignore` | `*.env` | False | only `sub/x.env` | `rule[0]` isn't `IGNORE_FILE`. The rule text is the same as `no-slash`, so only the source differs. |
 
 ## Mutations
 
@@ -71,8 +72,19 @@ byte for byte (`cmp`).
      `test_rules_that_ignore_every_probe_but_not_every_depth_are_failed`, and
      `test_a_narrower_rule_after_a_wide_one_is_failed`.
 
-The new cases catch a change in either direction. Before this change, the over-strip on `/**` and
-`***/` had no test that failed on it.
+Existing tests also catch both of those broad mutations. To find what only the new test catches, I
+ran three narrower ones the same way:
+
+3. **Don't cut a leading `/**/`** (the handoff's example: `start` always 0). 3 failed, 121 passed:
+   - New: `[rooted-any-depth]` and `[rooted-repeated-any-depth]`.
+   - Existing: `test_a_rule_that_ignores_every_name_at_every_depth_is_passed[/**/*.key]`.
+4. **Read `***/` as `**/`, nothing else changed.** 1 failed, 123 passed: only the new
+   `[triple-star-folder]`.
+5. **Read a bare `/**` as `**`, nothing else changed.** 1 failed, 123 passed: only the new
+   `[rooted-trailing-double-star]`.
+
+Before this change, no test failed on mutation 4 or 5. After the mutations, `git diff c888d76 HEAD
+-- src` is empty and `git status` shows no change in `src/`.
 
 ## Tests and checks run
 
@@ -94,22 +106,23 @@ The new cases catch a change in either direction. Before this change, the over-s
 
 - **Count.** 7,266 collected and passed, against 7,253 at `c888d76`. The difference of 13 is the
   new test's cases, named in the "Pinned cases" table. `tests/checks/test_secret_files_check.py`
-  went from 111 to 124. CI's count on the PR head appears on the PR; I expect 7,266.
+  went from 111 to 124. CI_COUNT_LINE
 - **Earlier runs.** The first run failed on lint (a comment line 102 characters long, which I
-  shortened). One later run failed on
-  `tests/record/test_rule_29.py::test_rule_29_a_record_from_before_members_comes_through_their_migration_whole`
-  with "couldn't check: the copy can't be read: OperationalError". This change touches no record
-  code, and the same test passed in the runs before and after. It also passed 3 of 3 times alone
-  (`50 passed` each). I didn't edit the test, and the next full run passed. HQ might want to watch
-  it for flakiness on a shared Postgres server.
-- **`/code-review`** (medium) on the diff: no findings.
+  shortened). One later run failed on a record test, not a growth test. See concern 4.
+- **`/code-review`** (medium) on `fafa092`, the first commit: no findings. That was before I
+  reworded the test's comment.
 - **`code-standards risk`**: `high-risk`, matched rule `secrets: tests/checks/test_secret_files_check.py`.
   The file name contains "secret"; the change is test-only.
 - **`vendor-review`**: claude ok (approve, 0 findings) and codex ok (approve, 0 findings). agy was
   off by configuration. Nothing was dropped. The blast radius shows no references to the changed
-  test functions. Codex reviewed commit `d84f758`. After that I renamed the new test from
-  `test_a_rules_leading_any_depth_is_read_as_gitignore_reads_it`, a name that claimed
-  more than two of its cases show. The rename changes no behavior.
+  test functions. The seats reviewed the diff from `c888d76` to `d84f758`. Since then, the test
+  file changed in two ways, and `git diff d84f758 HEAD -- tests` shows only these:
+  - I renamed the new test from
+    `test_a_rules_leading_any_depth_is_read_as_gitignore_reads_it`, because that name claimed
+    more than two of its cases show.
+  - I added follow-up 3's reason to the growth group's comment.
+
+  Neither change alters behavior, so I didn't rerun the seats.
 
 ## Files changed
 
@@ -139,13 +152,23 @@ The new cases catch a change in either direction. Before this change, the over-s
 2. **`***/*.env`: gitignore(5) and git disagree.** gitignore(5) says: "Other consecutive asterisks
    are considered regular asterisks and will match according to the previous rules." Read that
    way, `***/*.env` is bound to one folder and doesn't cover, which matches `_covers`'s False. git
-   2.x ignores every probe, including `x.env` at the root, so git's wildmatch treats `***/` as a
+   2.54.0 ignores every probe, including `x.env` at the root, so git's wildmatch treats `***/` as a
    leading `**/`. Here too the error leans the safe way. I pinned the base's answer with a comment.
 3. **Follow-up 7 (git's quadratic matching on a long `**/` rule).** I didn't run git on a long
    rule and saw nothing new. The new test calls `_covers` without git.
 4. **Local `main` is stale.** In this worktree, `main` is behind `origin/main`, so
    `git diff main -- src` shows many unrelated files. I compared against `c888d76` and
    `origin/main` instead.
+5. **An intermittent record test.** One full `make check` run, on the tree after my comment reword,
+   failed one test that isn't a growth test:
+   `tests/record/test_rule_29.py::test_rule_29_a_record_from_before_members_comes_through_their_migration_whole`.
+   The log shows `answer=<Answer.COULDNT_CHECK: "couldn't check">, reason="the copy can't be read:
+   OperationalError"` from the check `the migrations keep the record`, and pytest's summary gave
+   no more detail. This change touches no record or migration code, and the test passed in every
+   other full run. I ran `tests/record/test_rule_29.py` alone 3 times without an edit (`50 passed`
+   each), and the next full `make check` passed. I didn't find the cause. One possibility is load
+   on the shared local Postgres server from other workers. HQ might want to watch this test for
+   flakiness.
 
 ## Rules followed
 
