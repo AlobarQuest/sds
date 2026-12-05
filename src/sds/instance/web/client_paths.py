@@ -18,14 +18,14 @@ Each call is checked in this order (rule 30):
 3. **The body,** read whole and given to the path as it arrived. A body that isn't one JSON object,
    repeats a name, or holds a field the path doesn't take, arrives with no fields, so the path
    refuses it after its token check. A value that's the wrong type goes to the path as it arrived,
-   and the path refuses it by name. A credential-holding caller's body has no cap here: the path
-   holds each field to its own cap, and the server that serves the application, which comes later,
-   holds the body to a size.
+   and the path refuses it by name. Nothing here caps the whole body of a caller the credential
+   opened: the path holds each field to its own cap.
 
 A request's members are read before `add_a_request` runs, so they're read for a call whose token
 the path then refuses; nothing of them reaches that caller. The time is the instance's clock, never
-one that arrives. Who acted is the person the login
-checker names (rule 11): the credential only opens the paths, and is never who acted.
+one that arrives; a clock that gives no time with a zone is the instance's fault, so the answer is
+couldn't check. Who acted is the person the login checker names (rule 11): the credential only
+opens the paths, and is never who acted.
 
 Each answer has its own status: stored 200, refused 400, and couldn't check 503 (build quality 2).
 The reply says only which, and for a refusal the `Refusal` member's name: never the reason, the
@@ -48,8 +48,8 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.values import Fingerprint, SecretValue
 from sds.intake.add_a_request import Request as RequestArrival
 from sds.intake.add_a_request import add_a_request
-from sds.intake.answers import IntakeAnswer, Refusal, Taken, refused
-from sds.intake.keeping import ChecksALogin
+from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
+from sds.intake.keeping import ChecksALogin, has_a_zone
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
@@ -66,6 +66,7 @@ STATUSES: Final = MappingProxyType(
 )
 NO_FIELDS: Final[Mapping[str, Any]] = MappingProxyType({})
 NO_TOKEN: Final = refused(Refusal.LOGIN_REFUSED, "no one bearer token in Authorization")
+NO_TIME: Final = couldnt_check("the instance's clock didn't give a time with a zone")
 
 LOG = structlog.get_logger(__name__)
 
@@ -108,8 +109,10 @@ def client_paths(
 
     @routes.post(ANSWERS)
     def add_answer(arrival: Annotated[Arrival, Depends(arrived)]) -> JSONResponse:
-        if arrival.token is None:
-            return _reply(ANSWERS, NO_TOKEN)
+        ready = _ready(arrival, clock)
+        if isinstance(ready, IntakeAnswer):
+            return _reply(ANSWERS, ready)
+        token, at = ready
         fields = _only(arrival.fields, ANSWER_FIELDS)
         answer = AnswerArrival(
             work=_given(fields, "work"),
@@ -117,22 +120,24 @@ def client_paths(
             fingerprint=_fingerprint(_given(fields, "fingerprint")),
             answer=_answer(_given(fields, "answer")),
             reason=_given(fields, "reason"),
-            token=arrival.token,
-            at=clock(),
+            token=token,
+            at=at,
         )
         return _reply(ANSWERS, add_an_answer(record, checker, answer))
 
     @routes.post(REQUESTS)
     def add_request(arrival: Annotated[Arrival, Depends(arrived)]) -> JSONResponse:
-        if arrival.token is None:
-            return _reply(REQUESTS, NO_TOKEN)
+        ready = _ready(arrival, clock)
+        if isinstance(ready, IntakeAnswer):
+            return _reply(REQUESTS, ready)
+        token, at = ready
         fields = _only(arrival.fields, REQUEST_FIELDS)
         request = RequestArrival(
             name=_given(fields, "name"),
             text=_given(fields, "text"),
             member=_given(fields, "member"),
-            token=arrival.token,
-            at=clock(),
+            token=token,
+            at=at,
         )
         return _reply(REQUESTS, add_a_request(record, checker, _members(members), request))
 
@@ -208,6 +213,19 @@ def _fingerprint(given: Any) -> Any:
 def _answer(given: Any) -> Any:
     """An `Answer` from its value; anything else as it arrived, for the path to refuse."""
     return next((answer for answer in Answer if answer.value == given), given)
+
+
+def _ready(
+    arrival: Arrival, clock: Callable[[], datetime]
+) -> tuple[SecretValue, datetime] | IntakeAnswer:
+    """The token and the clock's time, or the answer that comes first: no token, or a clock that
+    gives no time with a zone, which is the instance's fault, never the caller's refusal."""
+    if arrival.token is None:
+        return NO_TOKEN
+    at = clock()
+    if type(at) is datetime and has_a_zone(at):
+        return arrival.token, at
+    return NO_TIME
 
 
 def _members(members: Callable[[], object]) -> object:

@@ -2,6 +2,7 @@
 record, with a login checker that knows one token."""
 
 import logging
+from datetime import datetime
 
 import pytest
 
@@ -131,3 +132,14 @@ def test_the_log_line_names_the_path_the_case_and_the_refusal_only(
     assert f"request_id={response.headers['X-Request-ID']}" in line
     assert "reason" not in line
     assert at_decide.work not in line
+
+
+@pytest.mark.parametrize("path", [ANSWERS, "/requests"])
+@pytest.mark.parametrize("given", ["no zone", "not a time"])
+def test_a_clock_without_a_zone_is_the_instances_fault_and_couldnt_check(
+    application_with, answer_body, request_body, headers, at_decide, path, given
+):
+    at = datetime(2026, 1, 1) if given == "no zone" else "2026-01-01"
+    body = answer_body() if path == ANSWERS else request_body()
+    response = application_with(clock=lambda: at).post(path, json=body, headers=headers())
+    assert (response.status_code, response.json()) == (503, {"taken": "couldn't check"})

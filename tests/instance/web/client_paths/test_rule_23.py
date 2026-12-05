@@ -107,3 +107,22 @@ def test_rule_23_neither_secret_reaches_a_response_log_line_or_alert(
     for held in secrets_held:
         assert held not in written
     assert "Traceback" not in written
+
+
+@pytest.mark.parametrize("path", ["/answers", "/requests"])
+def test_rule_23_a_server_errors_alert_holds_neither_secret(
+    application_with, answer_body, request_body, headers, hub, capsys, caplog, secrets_held, path
+):
+    caplog.set_level(logging.DEBUG)
+
+    def clock():
+        raise RuntimeError(" ".join(secrets_held))
+
+    body = answer_body() if path == "/answers" else request_body()
+    response = application_with(clock=clock).post(path, json=body, headers=headers())
+    assert response.status_code == 500
+    [sent] = hub.sent
+    assert "RuntimeError" in sent["title"]
+    written = everything_written(response, hub, capsys, caplog)
+    for held in secrets_held:
+        assert held not in written
