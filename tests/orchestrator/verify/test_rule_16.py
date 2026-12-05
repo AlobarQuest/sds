@@ -1,11 +1,12 @@
-"""Rule 16 at Verify: a files read a person did by hand, standing in for the GitHub module, is
-couldn't check. SDS doesn't take their word for it, whatever it says."""
+"""Rule 16 at Verify: a files read or a locked version read a person did by hand, standing in for
+the GitHub module, is couldn't check. SDS doesn't take their word for it, whatever it says."""
 
 from sds.modules.github.files_changed_call import MODULE, asked
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import Outcome
 from sds.verify import touched_files
-from tests.orchestrator.verify.conftest import APPROVED_FILE, files_answer
+from sds.verify.dependency_move import BASE_HOLDS_OLD, COMMIT_HOLDS_NEW, LOCKED_VERSIONS
+from tests.orchestrator.verify.conftest import APPROVED_FILE, files_answer, locked_answer
 
 
 def test_rule_16_a_persons_files_read_is_couldnt_check(verifying):
@@ -31,3 +32,29 @@ def test_rule_16_the_modules_own_files_read_is_read(verifying):
     [replied] = verifying.replies()
     assert replied.stood_in_for is None
     assert verifying.outcome() is Outcome.DONE
+
+
+def test_rule_16_a_persons_locked_version_read_is_couldnt_check(updating):
+    flow = updating.flow
+    updating.to_verify()
+    flow.step()
+    flow.step()
+    del flow.modules[MODULE]
+    flow.person.script = lambda placed: Reply(by=flow.client, data=locked_answer())
+    flow.step()
+    [called] = updating.locked_calls()
+    assert called.stands_in_for == MODULE
+    flow.step()
+    replied = updating.replies()[-1]
+    assert (replied.name, replied.stood_in_for) == (LOCKED_VERSIONS, MODULE)
+    raised = str(updating.raised())
+    assert BASE_HOLDS_OLD in raised
+    assert COMMIT_HOLDS_NEW in raised
+    assert touched_files.CHECK not in raised
+    assert updating.verify_lines() == []
+
+
+def test_rule_16_the_modules_own_locked_version_read_is_read(updating):
+    updating.to_the_checks()
+    assert [replied.stood_in_for for replied in updating.replies()] == [None, None]
+    assert updating.outcome() is Outcome.DONE

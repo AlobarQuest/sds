@@ -11,9 +11,15 @@ from sds.checks.run_check import Found
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, reply
 from sds.orchestrator.entries import Called, Outcome
+from sds.propose.dependency import Dependency
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.secret_screen import screen
-from tests.orchestrator.verify.conftest import APPROVED_SETTING, candidate
+from tests.orchestrator.verify.conftest import (
+    APPROVED_SETTING,
+    NAME,
+    candidate,
+    locked_answer,
+)
 
 MARK = f"zz-verify-marker-{secrets.token_hex(6)}"
 ON_PATH = f"app/{MARK}-on.py"
@@ -89,3 +95,64 @@ def test_rule_23_the_screen_keeps_the_call_with_commits_made_now(verifying):
     [called] = verifying.flow.of(Called)[-1:]
     screen(called)
     assert commit in called.call.ask
+
+
+MARKED_NAME = f"@{MARK}/left-pad"
+MARKED_OLD = f"1.2.3-{MARK}"
+MARKED_NEW = f"1.4.0-{MARK}"
+MARKED_OTHER = f"1.9.0-{MARK}"
+MARKED_READS = {
+    "as approved": (MARKED_OLD, MARKED_NEW),
+    "another version at the base": (MARKED_OTHER, MARKED_NEW),
+    "another version at the commit": (MARKED_OLD, MARKED_OTHER),
+    "not there": (Read.NOT_THERE, Read.NOT_THERE),
+}
+
+
+def what_the_update_said(updating):
+    """The text of Verify's lines, and of its calls but the locked version read's ask, which holds
+    the dependency's name to ask for it."""
+    texts = [entry.call.ask for entry in updating.files_calls()]
+    texts += [entry.line for entry in updating.verify_lines()]
+    return texts
+
+
+@pytest.mark.parametrize(("at_base", "at_commit"), MARKED_READS.values(), ids=MARKED_READS)
+def test_rule_23_no_line_repeats_a_dependencys_name_or_version(updating, at_base, at_commit):
+    base, commit = commits()
+    updating.dependency = Dependency(name=MARKED_NAME, old=MARKED_OLD, new=MARKED_NEW)
+    updating.at_base, updating.at_commit = at_base, at_commit
+    updating.to_the_checks(candidate(commit, base))
+    assert updating.outcome() in (Outcome.DONE, Outcome.FAILED)
+    said = what_the_update_said(updating)
+    assert len(said) == 2
+    assert not [text for text in said if MARK in text]
+
+
+def test_rule_23_no_error_repeats_a_dependencys_name_or_version(updating):
+    base, commit = commits()
+    updating.dependency = Dependency(name=MARKED_NAME, old=MARKED_OLD, new=MARKED_NEW)
+    updating.at_base, updating.at_commit = Read.COULDNT_CHECK, MARKED_NEW
+    updating.to_the_checks(candidate(commit, base))
+    assert MARK not in str(updating.raised())
+    assert not [text for text in what_the_update_said(updating) if MARK in text]
+
+
+def test_rule_23_no_error_repeats_a_name_that_isnt_npms_form(updating):
+    base, commit = commits()
+    updating.dependency = Dependency(name=f"{MARK} left-pad", old=MARKED_OLD, new=MARKED_NEW)
+    flow = updating.to_verify(candidate(commit, base))
+    flow.step()
+    flow.step()
+    assert MARK not in str(updating.raised())
+    assert updating.locked_calls() == []
+    assert not [text for text in what_the_update_said(updating) if MARK in text]
+
+
+def test_rule_23_no_error_repeats_a_locked_version_replys_text(updating):
+    base, commit = commits()
+    said = locked_answer(name=NAME, base=base, commit=commit)
+    updating.locked = said[:-1] + f',"reason":"{MARK}"}}'
+    updating.to_the_checks(candidate(commit, base))
+    assert MARK in updating.replies()[-1].reply.data
+    assert MARK not in str(updating.raised())

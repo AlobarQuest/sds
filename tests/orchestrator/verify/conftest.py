@@ -3,7 +3,8 @@ version and a candidate built by hand, and the GitHub module's station replying 
 contract.
 
 The flow is `tests/orchestrator/conftest.py`'s. The kinds of change and their check are made up
-here, as `tests/verify/` makes up its own: which kinds SDS's code declares isn't settled.
+here for `verifying` and `asked_for`, as `tests/verify/` makes up its own. `updating` is a
+dependency update, with SDS's own kinds of change and their checks.
 """
 
 from dataclasses import dataclass, field
@@ -14,16 +15,22 @@ from sds.checks.run_check import Found
 from sds.make.candidate import Candidate
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import KindOfChange
+from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
+from sds.modules.github import locked_version_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, MODULE, asked, reply
+from sds.modules.github.locked_version_call import ASKED_AT_BASE, ASKED_AT_COMMIT
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
 from sds.orchestrator.entries import Called, Made, Outcome, Proposed, Replied, StageLine
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
+from sds.verify.dependency_kinds import KIND_CHECKS
+from sds.verify.dependency_move import LOCKED_VERSIONS
 from sds.verify.kind_check import KindCheck, KindChecks
 from sds.verify.stage import FILES_READ, CouldntCheckError, VerifyStage
 
@@ -47,8 +54,13 @@ MAY_TOUCH = WhatItMayTouch(
     ((ItemKind.FILE_PATH, APPROVED_FILE), (ItemKind.SETTING, APPROVED_SETTING))
 )
 
+NAME = "left-pad"
+OLD = "1.2.3"
+NEW = "1.4.0"
+UPDATE = Dependency(name=NAME, old=OLD, new=NEW)
 
-def version(kind=None, may_touch=MAY_TOUCH):
+
+def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
     return ProposalVersion(
         restatement="Show prices on the menu.",
         what_would_change="The menu page.",
@@ -57,6 +69,7 @@ def version(kind=None, may_touch=MAY_TOUCH):
         member="member-1",
         what_the_client_sees="Prices on the menu.",
         kind=kind,
+        dependency=dependency,
     )
 
 
@@ -67,6 +80,25 @@ def files_answer(paths, base=BASE, commit=COMMIT):
 
 def candidate(commit=COMMIT, base=BASE, statement=()):
     return Candidate(commit=commit, base=base, statement=statement)
+
+
+def locked_at(at_base=OLD, at_commit=NEW):
+    """A side of the locked version read for each of `at_base` and `at_commit`: the answer with
+    that version, or the read's answer itself."""
+    sides = []
+    for asked_at, read in ((ASKED_AT_BASE, at_base), (ASKED_AT_COMMIT, at_commit)):
+        if read is Read.NOT_THERE:
+            sides.append(GitHubAnswer(asked_at, read))
+        elif read is Read.COULDNT_CHECK:
+            sides.append(GitHubAnswer(asked_at, read, reason="made up"))
+        else:
+            sides.append(GitHubAnswer(asked_at, Read.THE_ANSWER, read))
+    return tuple(sides)
+
+
+def locked_answer(at_base=OLD, at_commit=NEW, name=NAME, base=BASE, commit=COMMIT):
+    """The module's reply text: the locked version read of `name` at `base` and `commit`."""
+    return locked_version_call.reply(name, base, commit, *locked_at(at_base, at_commit))
 
 
 @dataclass
@@ -82,8 +114,10 @@ class KindsCheck:
 
 
 class Verifying:
-    """The flow, with what the GitHub module's station replies: `read` for any ask, or the files
-    read of the ask's own base and commit with `paths`."""
+    """The flow, with what the GitHub module's station replies to each call, by its name. To the
+    files read: `read`, or the files read of the ask's own base and commit with `paths`. To the
+    locked version read: `locked`, or the read of the ask's own name, base, and commit, with
+    `at_base` and `at_commit`."""
 
     def __init__(self, flow, door):
         self.flow = flow
@@ -91,8 +125,11 @@ class Verifying:
         self.kinds_check = KindsCheck()
         self.paths = frozenset({APPROVED_FILE})
         self.read = None
+        self.dependency = None
+        self.locked = None
+        self.at_base, self.at_commit = OLD, NEW
         flow.modules[MODULE] = flow.module
-        flow.module.script = self.files_read
+        flow.module.script = self.station
         flow.stages[Stage.VERIFY] = VerifyStage(
             kind_checks=KindChecks(KINDS, [KindCheck(KIND, self.kinds_check)])
         )
@@ -100,6 +137,21 @@ class Verifying:
             flow.stages[Stage.INTAKE].script = lambda given: Returned(
                 Outcome.DONE, "it came in", facts=(DOOR.said(door),)
             )
+
+    def station(self, placed):
+        if placed.call.name == FILES_READ:
+            return self.files_read(placed)
+        if placed.call.name == LOCKED_VERSIONS:
+            return self.locked_read(placed)
+        raise AssertionError("the GitHub module's station has no answer for this call")
+
+    def locked_read(self, placed):
+        if self.locked is not None:
+            return Reply(by=self.flow.module_actor, data=self.locked)
+        name, base, commit = locked_version_call.asked(placed.call.ask)
+        sides = locked_at(self.at_base, self.at_commit)
+        data = locked_version_call.reply(name, base, commit, *sides)
+        return Reply(by=self.flow.module_actor, data=data)
 
     def files_read(self, placed):
         if self.read is not None:
@@ -120,7 +172,7 @@ class Verifying:
             by=flow.module_actor if by_a_module else flow.model_actor,
             at=flow.now,
             number=1,
-            version=version(kind if by_a_module else None, may_touch),
+            version=version(kind if by_a_module else None, may_touch, self.dependency),
         )
 
     def made(self, made_candidate, round=1):
@@ -172,6 +224,13 @@ class Verifying:
             if entry.stage is Stage.VERIFY and entry.name == FILES_READ
         ]
 
+    def locked_calls(self):
+        return [
+            entry
+            for entry in self.flow.of(Called)
+            if entry.stage is Stage.VERIFY and entry.name == LOCKED_VERSIONS
+        ]
+
     def replies(self):
         return [entry for entry in self.flow.of(Replied) if entry.stage is Stage.VERIFY]
 
@@ -182,6 +241,35 @@ class Verifying:
         flow.step()
         assert len(self.replies()) == 1
         return flow
+
+
+class Updating(Verifying):
+    """A dependency update of `UPDATE`, within its major version: SDS's own kinds of change and
+    their checks, and a station that reads the lock file as approved unless told otherwise."""
+
+    def __init__(self, flow):
+        super().__init__(flow, Door.SOMETHING_HAPPENED)
+        flow.stages[Stage.VERIFY] = VerifyStage(kind_checks=KIND_CHECKS)
+        self.dependency = UPDATE
+
+    def to_verify(
+        self, made_candidate=None, may_touch=MAY_TOUCH, kind=WITHIN_ITS_MAJOR_VERSION.name
+    ):
+        return super().to_verify(made_candidate, may_touch, kind)
+
+    def to_the_checks(self, made_candidate=None, kind=WITHIN_ITS_MAJOR_VERSION.name):
+        """Step until both reads' replies are kept, and Verify's stage hasn't run on them."""
+        flow = self.to_verify(made_candidate, kind=kind)
+        for _ in range(4):
+            flow.step()
+        assert [entry.name for entry in self.replies()] == [FILES_READ, LOCKED_VERSIONS]
+        return flow
+
+
+@pytest.fixture
+def updating(flow):
+    """A dependency update that something happened to start."""
+    return Updating(flow)
 
 
 @pytest.fixture

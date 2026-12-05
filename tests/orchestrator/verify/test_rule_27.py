@@ -1,21 +1,28 @@
-"""Rule 27 at Verify: each round's candidate is checked against its own files read. Round 1's
-reply never answers round 2's candidate, and a reply that names another commit is couldn't check,
-so what Verify passes is the candidate Release is given."""
+"""Rule 27 at Verify: each round's candidate is checked against its own files read and its own
+locked version read. Round 1's reply never answers round 2's candidate, and a reply that names
+another commit is couldn't check, so what Verify passes is the candidate Release is given."""
 
+import pytest
+
+from sds.modules.github import locked_version_call
 from sds.modules.github.files_changed_call import ask
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
 from sds.verify import touched_files
+from sds.verify.dependency_move import BASE_HOLDS_OLD, COMMIT_HOLDS_NEW
 from tests.orchestrator.verify.conftest import (
     APPROVED_FILE,
     BASE,
     COMMIT,
+    NAME,
     OFF_FILE,
+    OLD,
     ROUND_2_BASE,
     ROUND_2_COMMIT,
     candidate,
     files_answer,
+    locked_answer,
 )
 
 SECOND = candidate(ROUND_2_COMMIT, ROUND_2_BASE)
@@ -57,4 +64,55 @@ def test_rule_27_a_round_2_reply_naming_round_1s_commit_is_couldnt_check(verifyi
     to_round_2(verifying, read=files_answer([APPROVED_FILE], BASE, COMMIT))
     assert touched_files.CHECK in str(verifying.raised())
     lines = [(each.round, each.outcome) for each in verifying.verify_lines()]
+    assert lines == [(1, Outcome.FAILED)]
+
+
+def update_to_round_2(updating, locked=None):
+    """Fail round 1 on a base that doesn't hold the approved old version, then step until round
+    2's locked version read has its reply: the read of the ask as approved, or `locked`."""
+    flow = updating.flow
+    updating.at_base = "1.2.4"
+    updating.to_the_checks()
+    assert updating.outcome() is Outcome.FAILED
+    flow.run_to(Stage.MAKE)
+    flow.record.add(updating.made(SECOND, round=2))
+    updating.at_base = OLD
+    updating.locked = locked
+    flow.run_to(Stage.VERIFY)
+    for _ in range(4):
+        flow.step()
+    return flow
+
+
+def test_rule_27_round_2_makes_its_own_locked_version_read_for_its_own_candidate(updating):
+    flow = update_to_round_2(updating)
+    calls = [(each.round, each.call.ask) for each in updating.locked_calls()]
+    assert calls == [
+        (1, locked_version_call.ask(NAME, BASE, COMMIT)),
+        (2, locked_version_call.ask(NAME, ROUND_2_BASE, ROUND_2_COMMIT)),
+    ]
+    assert flow.step().kind is StepKind.RAN
+    lines = [(each.round, each.outcome) for each in updating.verify_lines()]
+    assert lines == [(1, Outcome.FAILED), (2, Outcome.DONE)]
+
+
+ANOTHER = {
+    "round 1's": locked_answer(base=BASE, commit=COMMIT),
+    "another dependency's": locked_answer(
+        name="right-pad", base=ROUND_2_BASE, commit=ROUND_2_COMMIT
+    ),
+    "another base's": locked_answer(base="5" * 40, commit=ROUND_2_COMMIT),
+    "another commit's": locked_answer(base=ROUND_2_BASE, commit="5" * 40),
+}
+
+
+@pytest.mark.parametrize("locked", ANOTHER.values(), ids=ANOTHER)
+def test_rule_27_a_locked_version_read_for_anything_but_round_2s_ask_is_couldnt_check(
+    updating, locked
+):
+    update_to_round_2(updating, locked)
+    raised = str(updating.raised())
+    assert BASE_HOLDS_OLD in raised
+    assert COMMIT_HOLDS_NEW in raised
+    lines = [(each.round, each.outcome) for each in updating.verify_lines()]
     assert lines == [(1, Outcome.FAILED)]

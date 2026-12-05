@@ -1,8 +1,10 @@
-"""Verify's comparisons of a dependency's old and new version, by major number (D-122).
+"""Verify's comparisons of a dependency's old and new version: by major number (D-122), and
+whether the new one is later (D-123).
 
 A version text comes from a member's files, from outside SDS (rule 30), so only SemVer 2.0.0's full
-form is read: anything else is couldn't check. Pre-release and build parts are read but not
-compared. No reason here repeats a version text or any part of one: it names the old or the new.
+form is read: anything else is couldn't check. The two major-number comparisons read pre-release
+and build parts but don't compare them; whether one version is later compares the pre-release part
+too. No reason here repeats a version text or any part of one: it names the old or the new.
 """
 
 import re
@@ -37,9 +39,53 @@ def to_a_new_major_version(old: str, new: str) -> Found:
 
 def _majors(old: str, new: str) -> tuple[int, int]:
     """Both major numbers. A version that isn't text is the caller's mistake: `ValueError`."""
+    _both_text(old, new)
+    return _major(old, "old"), _major(new, "new")
+
+
+def is_later(old: str, new: str) -> bool:
+    """Whether `new` has higher precedence than `old`, by SemVer 2.0.0's section 11:
+    https://semver.org/spec/v2.0.0.html#spec-item-11. Equal precedence isn't later, and build
+    parts are ignored, so two versions that differ only there are equal."""
+    _both_text(old, new)
+    return _precedence(new, "new") > _precedence(old, "old")
+
+
+type _Number = tuple[int, str]
+type _Identifier = tuple[int, int, str]
+
+
+def _precedence(
+    text: str, which: str
+) -> tuple[tuple[_Number, ...], tuple[int, tuple[_Identifier, ...]]]:
+    """What orders `text`: its three numbers, then a release above any of its pre-releases, whose
+    identifiers compare one by one, a longer set higher when all before are equal."""
+    if not is_a_full_version(text):
+        raise CouldntCheckError(f"the {which} version isn't a full SemVer version")
+    core, _, pre_release = text.partition("+")[0].partition("-")
+    numbers = tuple(_numeric(part) for part in core.split("."))
+    if not pre_release:
+        return numbers, (1, ())
+    return numbers, (0, tuple(_identifier(part) for part in pre_release.split(".")))
+
+
+def _numeric(digits: str) -> _Number:
+    """A number with no leading zero, ordered by its length and then its digits, as `int` would
+    order it, at any length."""
+    return len(digits), digits
+
+
+def _identifier(part: str) -> _Identifier:
+    """A numeric identifier is lower than any other; numbers compare numerically, the others in
+    ASCII order."""
+    if part.isdigit():
+        return 0, *_numeric(part)
+    return 1, 0, part
+
+
+def _both_text(old: object, new: object) -> None:
     if type(old) is not str or type(new) is not str:
         raise ValueError("a dependency's old and new version must each be text")
-    return _major(old, "old"), _major(new, "new")
 
 
 def is_a_full_version(text: object) -> bool:

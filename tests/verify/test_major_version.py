@@ -46,7 +46,8 @@ def test_within_its_major_version_passes_only_when_the_major_numbers_are_equal(o
 
 
 def test_within_its_major_version_passes_an_unchanged_or_lower_version_with_the_same_major():
-    # D-122 as written. 4b-2 settles an unchanged or lowered version, and this test changes then.
+    # The comparison stays as D-122 wrote it. D-123's unchanged or lowered version fails in Verify's
+    # check that the commit holds the approved new version, not here.
     assert answer_of(within_its_major_version, "1.2.3", "1.2.3").answer is Answer.PASSED
     assert answer_of(within_its_major_version, "1.4.0", "1.2.3").answer is Answer.PASSED
 
