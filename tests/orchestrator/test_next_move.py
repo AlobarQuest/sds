@@ -1,13 +1,14 @@
 """The whole table of what happens next, and each case that the model doesn't state."""
 
+from dataclasses import replace
 from itertools import product
 
 import pytest
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import Approval, Door
+from sds.orchestrator.entries import Outcome, StageLine
+from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, Approval, Door, WhyTheWorkEnds
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
@@ -122,3 +123,45 @@ def test_what_make_did_in_another_round_is_not_this_rounds_candidate(flow):
 def test_anything_else_is_refused_by_name(flow, stage, outcome):
     with pytest.raises(UnstatedCaseError, match=stage.value):
         next_move(place(flow, stage), outcome, BUDGET)
+
+
+def line_at(flow, stage, outcome=Outcome.FAILED, facts=()):
+    return StageLine(
+        work=flow.work,
+        stage=stage,
+        round=1,
+        by=flow.instance,
+        at=flow.start,
+        outcome=outcome,
+        line="a line",
+        facts=facts,
+    )
+
+
+OUT_OF_DATE = (WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE),)
+ENDS = MoveTo(Stage.WATCH_AND_REPORT, 1, accounts_for=(Stage.RELEASE, Stage.WATCH_AND_REPORT))
+
+
+@pytest.mark.parametrize("budget", [BUDGET, Budget(attempts=1, cost=0)], ids=["left", "used up"])
+def test_a_verify_failure_that_says_the_proposal_is_out_of_date_ends_the_work(flow, budget):
+    here = replace(place(flow, Stage.VERIFY), line=line_at(flow, Stage.VERIFY, facts=OUT_OF_DATE))
+    assert next_move(here, Outcome.FAILED, budget) == ENDS
+
+
+def test_a_verify_failure_with_no_reason_goes_round_again_or_stops_as_before(flow):
+    here = replace(place(flow, Stage.VERIFY), line=line_at(flow, Stage.VERIFY))
+    assert next_move(here, Outcome.FAILED, BUDGET) == MoveTo(Stage.MAKE, 2)
+    assert isinstance(next_move(here, Outcome.FAILED, Budget(attempts=1, cost=0)), Stop)
+
+
+def test_a_reason_that_couldnt_be_read_goes_round_again_as_before(flow):
+    twice = OUT_OF_DATE * 2
+    here = replace(place(flow, Stage.VERIFY), line=line_at(flow, Stage.VERIFY, facts=twice))
+    assert next_move(here, Outcome.FAILED, BUDGET) == MoveTo(Stage.MAKE, 2)
+
+
+def test_a_make_failure_goes_round_again_as_before_whatever_its_line_holds(flow):
+    here = replace(place(flow, Stage.MAKE), line=line_at(flow, Stage.MAKE, facts=OUT_OF_DATE))
+    assert next_move(here, Outcome.FAILED, BUDGET) == MoveTo(
+        Stage.MAKE, 2, accounts_for=(Stage.VERIFY,)
+    )

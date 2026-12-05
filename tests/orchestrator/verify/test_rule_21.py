@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, reply
+from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.stages import Stage
 from sds.verify.dependency_move import COMMIT_HOLDS_NEW
 from tests.orchestrator.verify.conftest import BASE, COMMIT
@@ -46,3 +47,16 @@ def test_rule_21_a_kept_couldnt_check_locked_read_raises_each_time_with_no_secon
     assert len(updating.locked_calls()) == 1
     assert len(updating.flow.module.placed) == 2
     assert updating.verify_lines() == []
+
+
+def test_rule_21_work_a_base_that_moved_ended_is_finished_and_not_waiting(updating):
+    """D-124: the ended work isn't left waiting, so no limit raises it, and a step again adds
+    nothing."""
+    flow = updating.flow
+    updating.at_base = "1.2.4"
+    updating.to_the_checks()
+    flow.run()
+    kept = list(flow.record.kept)
+    assert flow.step().kind is StepKind.FINISHED
+    assert flow.record.kept == kept
+    assert flow.orchestrator.past_limit(flow.work, flow.start + timedelta(hours=100)) is None

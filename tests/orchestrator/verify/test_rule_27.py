@@ -16,8 +16,8 @@ from tests.orchestrator.verify.conftest import (
     BASE,
     COMMIT,
     NAME,
+    NEW,
     OFF_FILE,
-    OLD,
     ROUND_2_BASE,
     ROUND_2_COMMIT,
     candidate,
@@ -68,15 +68,15 @@ def test_rule_27_a_round_2_reply_naming_round_1s_commit_is_couldnt_check(verifyi
 
 
 def update_to_round_2(updating, locked=None):
-    """Fail round 1 on a base that doesn't hold the approved old version, then step until round
+    """Fail round 1 on a commit that doesn't hold the approved new version, then step until round
     2's locked version read has its reply: the read of the ask as approved, or `locked`."""
     flow = updating.flow
-    updating.at_base = "1.2.4"
+    updating.at_commit = "1.5.0"
     updating.to_the_checks()
     assert updating.outcome() is Outcome.FAILED
     flow.run_to(Stage.MAKE)
     flow.record.add(updating.made(SECOND, round=2))
-    updating.at_base = OLD
+    updating.at_commit = NEW
     updating.locked = locked
     flow.run_to(Stage.VERIFY)
     for _ in range(4):
