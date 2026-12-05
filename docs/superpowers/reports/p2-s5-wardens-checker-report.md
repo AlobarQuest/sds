@@ -103,7 +103,7 @@ Written before the code they guard, and first run once it existed:
   required; a checker names the kind it was built for.
 
 `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_449 make check`: `all checks: passed`, with
-7,164 tests collected and passed (base 7,106: 59 added, 1 removed). Lint, format, types, recorded
+7,172 tests collected and passed (base 7,106: 67 added, 1 removed). Lint, format, types, recorded
 failures (0 failed), areas, words, secrets, and secret files all passed.
 
 ## Reviews
@@ -199,7 +199,7 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
 2. The checker keeps its three answers; nothing new reports couldn't check as fine.
 3. `one_act.py` does one job, in 159 lines.
 4. `ChecksALogin` and the `Act` fields are the contract; pyright and the tests check them.
-5. 59 new tests, all collected and run.
+5. 67 new tests, all collected and run.
 6. `_PERSON`, the duplicated helpers, the repeated close test, and the `object.__setattr__` are
    gone.
 7. Docstrings updated to match.
