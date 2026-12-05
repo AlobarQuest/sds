@@ -548,6 +548,6 @@ def test_a_rules_leading_folders_take_time_that_grows_with_its_length():
         pytest.param("sub/.gitignore", "*.env", False, id="nested-gitignore"),
     ],
 )
-def test_a_rules_leading_any_depth_is_read_as_gitignore_reads_it(source, rule, covers):
+def test_how_a_rules_double_stars_are_read(source, rule, covers):
     pattern = SECRET_FILES[0]
     assert sds.checks.secret_files_check._covers((source, "1", rule), pattern) is covers
