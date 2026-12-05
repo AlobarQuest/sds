@@ -37,4 +37,5 @@ def test_rule_21_an_ask_after_one_that_got_no_answer_is_sent_again(ask, landlord
 
 def test_rule_21_the_caller_holds_no_secrets_value_between_asks(caller, ask):
     ask()
+    assert set(vars(caller)) == {"_host", "_credential", "_outbound", "_timeout", "_permit"}
     assert not any(isinstance(held, SecretValue) for held in vars(caller).values())
