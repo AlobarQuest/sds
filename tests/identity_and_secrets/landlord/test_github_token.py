@@ -114,9 +114,7 @@ def test_a_credential_that_isnt_the_value_couldnt_check_and_sends_nothing(
     assert landlord.sent == []
 
 
-def test_a_credential_source_that_raises_couldnt_check_naming_only_the_type(
-    ask, landlord, placed
-):
+def test_a_credential_source_that_raises_couldnt_check_naming_only_the_type(ask, landlord, placed):
     placed.raises = OSError("the placed file at /a/made-up/path")
     result = ask()
     assert result.answer is GitHubToken.COULDNT_CHECK
@@ -194,7 +192,9 @@ def test_a_time_without_a_zone_is_a_mistake_by_the_caller(ask, landlord, now):
         (HOST, "placed", True),
     ],
 )
-def test_the_caller_checks_what_its_built_with(placed, landlord_outbound, host, credential, timeout):
+def test_the_caller_checks_what_its_built_with(
+    placed, landlord_outbound, host, credential, timeout
+):
     source = placed if credential == "placed" else credential
     with pytest.raises(ValueError):
         LandlordCaller(host, source, landlord_outbound, timeout=timeout)

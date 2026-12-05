@@ -90,4 +90,3 @@ def test_rule_23_a_credential_source_that_raises_with_the_value_shows_none_of_it
     placed.raises = OSError(f"could not open {CREDENTIAL}")
     answer = ask()
     _shows_neither(repr(answer), answer.reason)
-

@@ -20,11 +20,13 @@ SOURCE_NAME = "PlacedCredential"
 
 
 def names_the_source(path: Path) -> bool:
-    """Whether `path` imports the placed credential's source, or reaches it through a module."""
+    """Whether `path` imports, names, or reaches through a module the placed credential's source."""
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.ImportFrom) and any(a.name == SOURCE_NAME for a in node.names):
             return True
         if isinstance(node, ast.Attribute) and node.attr == SOURCE_NAME:
+            return True
+        if isinstance(node, ast.Name) and node.id == SOURCE_NAME:
             return True
     return False
 

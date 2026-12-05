@@ -22,7 +22,13 @@ from sds.identity_and_secrets.landlord import (
     GitHubToken,
     Refusal,
 )
-from tests.identity_and_secrets.landlord.conftest import EXPECTED, GITHUB_TOKEN, NOW, reply, token_body
+from tests.identity_and_secrets.landlord.conftest import (
+    EXPECTED,
+    GITHUB_TOKEN,
+    NOW,
+    reply,
+    token_body,
+)
 
 
 def _token_reply(body: object):
@@ -87,9 +93,7 @@ def test_rule_30_a_token_at_the_longest_is_taken(ask, landlord):
 @pytest.mark.parametrize(
     "repository", ["client-b/app", "client-a/other", "Client-A/app", "client-a/app/", 7, None]
 )
-def test_rule_30_a_repository_other_than_the_expected_one_couldnt_check(
-    ask, landlord, repository
-):
+def test_rule_30_a_repository_other_than_the_expected_one_couldnt_check(ask, landlord, repository):
     answer = _couldnt(ask, landlord, token_body() | {REPOSITORY: repository})
     assert "another repository" in answer.reason or "isn't text" in answer.reason
 
@@ -144,7 +148,7 @@ def test_rule_30_an_expiry_in_another_zone_is_compared_as_the_same_moment(ask, l
     ids=["without a zone", "a date alone", "not a time", "empty", "a number", "null"],
 )
 def test_rule_30_an_expiry_that_isnt_a_time_with_a_zone_couldnt_check(ask, landlord, expires_at):
-    _couldnt(ask, landlord, token_body(expires_at=expires_at))
+    _couldnt(ask, landlord, token_body() | {EXPIRES_AT: expires_at})
 
 
 @pytest.mark.parametrize(
