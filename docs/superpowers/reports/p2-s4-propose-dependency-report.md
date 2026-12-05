@@ -141,7 +141,7 @@ Tests: `tests/orchestrator/propose/fact/test_the_dependency.py` (new); new tests
 `tests/verify/test_major_version.py`; the pre-authorized tenth part in
 `tests/propose/test_fingerprint.py` (the pinned encoding, the `endswith` assertion, and `CHANGED`),
 and new tests there; one new `CASES` entry in `tests/orchestrator/propose/fact/test_rule_30.py`
-(see concerns).
+and the docstring of `tests/propose/draft/test_rule_22.py` (see the scope amendment).
 
 ## Self-review
 
@@ -159,21 +159,30 @@ and new tests there; one new `CASES` entry in `tests/orchestrator/propose/fact/t
 I also read the diff for messages: none of the new refusals, reasons, or field errors formats a
 value. Every one is fixed text, or the type's fixed text behind a part name.
 
+## Scope amendment
+
+I asked HQ about two changes to existing test files that the handoff doesn't list
+(`p2-s4-propose-dependency-question-answered.md`). HQ's answer, 2026-12-05 ~00:40 UTC: "Yes to
+both, as a scope amendment. 1: keep the one CASES entry for NotBuilt.DEPENDENCY_REFUSED in
+tests/orchestrator/propose/fact/test_rule_30.py and its DependencyValues import; change no assertion
+there. 2: keep the docstring change in tests/propose/draft/test_rule_22.py (build quality 7: the
+docstring says what the tests check)."
+
+1. **`tests/orchestrator/propose/fact/test_rule_30.py`:** one `CASES` entry,
+   `NotBuilt.DEPENDENCY_REFUSED: the_texts(dependency=DependencyValues(name="library", old="version",
+   new="release"))`, which names a value the kind of fact doesn't have, and the `DependencyValues`
+   import. That test runs over `list(NotBuilt)`, so without the entry it fails with `KeyError`. No
+   assertion changed.
+2. **`tests/propose/draft/test_rule_22.py`:** the module docstring says a model never says the kind
+   of change or the dependency it moves, so a draft that holds either is refused.
+
 ## Concerns
 
-1. **The `CASES` entry in `tests/orchestrator/propose/fact/test_rule_30.py`.** That test
-   parametrizes over `list(NotBuilt)` and looks each one up in `CASES`, so a new `NotBuilt` member
-   fails it with `KeyError` until it has a case. I added one entry,
-   `NotBuilt.DEPENDENCY_REFUSED: the_texts(dependency=DependencyValues(name="library", old="version",
-   new="release"))`, which names a value the kind of fact doesn't have. I added it because it's a
-   new case of an existing test, and it changes no assertion, which is the stop point the handoff
-   names. The file isn't on the pre-authorized list, though. If HQ reads it otherwise, the
-   alternative is to leave the new reason out of that test, which would make it fail.
-2. **Rows kept before this change.** As in the self-review, a `Proposed` row written before this
+1. **Rows kept before this change.** As in the self-review, a `Proposed` row written before this
    change isn't read, and its fingerprint would differ. That's harmless only while no instance holds
    such rows. I followed HQ's choice. If an instance does hold them, it needs a decision, not a
    change in this piece.
-3. **Standards not covered.** The handoff's standards covered everything this piece touches. No
+2. **Standards not covered.** The handoff's standards covered everything this piece touches. No
    logging was added.
 
 ## Follow-up for 4b-2b
