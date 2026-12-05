@@ -121,8 +121,21 @@ secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-That run was on `a75639b`, with this report committed. The collected count went from 5,914 at
-`eeba90c` to 6,016. CI: not run yet; the branch isn't pushed while the question to HQ is open.
+That was on `a75639b`. After HQ's answer, `make check` gave the same lines on `fee855b`, the pushed
+commit (`secrets` then counted 511 files, 958 versions, and 105 commits). `origin/main` was still at
+`eeba90c` when I fetched before the push, so the merge changed nothing. The collected count went
+from 5,914 at `eeba90c` to 6,016.
+
+CI on PR #73 (https://github.com/AlobarQuest/sds/pull/73), run 47454767941, `make check` job, on
+`fee855b`, passed in 5m55s. Its log:
+
+```
+tests: passed (6016 tests collected, 6016 passed: …)
+recorded failures: 0 failed
+areas: passed (420 files of code)
+words: passed (428 files)
+all checks: passed
+```
 
 `code-standards risk --repo .`: `normal`, so no vendor review was run.
 
