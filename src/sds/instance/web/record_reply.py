@@ -2,7 +2,8 @@
 
 `works` lists each work the client may see, in the read's order: its name, its member (`client` and
 `name`), its entries, where it stands, and its proposal versions. `unread` lists each work that
-couldn't be read, by its name and why: the `Unreadable` member's name, never the error.
+couldn't be read, by its name and why: the `Unreadable` member's name. Its error goes only in the
+read route's log line.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
 - Where a work stands is its stage, its round, and whether it's finished, stopped, or cancelled, or

@@ -44,7 +44,8 @@ A read gives the client's works with 200. Its token refused is 400, naming the `
 Couldn't check is 503: a checker that couldn't check, members or a record that couldn't be read, or
 a work that can't go in the reply. The log line names why the record couldn't be read, or the
 error's type when a work can't go in the reply, and never the error's text, which can repeat an
-entry. A read that gives the works logs how many it gave, and nothing they hold, and its reply
+entry. Each work that couldn't be read is logged by why and the error's type, which only the log
+holds. A read that gives the works logs how many it gave, and nothing they hold, and its reply
 says that no cache may keep it.
 """
 
@@ -317,8 +318,11 @@ def _reply_with(works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
         error_type = type(error).__name__
         LOG.warning("client path reply unmade", path=RECORD, error_type=error_type)
         return _reply(RECORD, NOT_READ)
-    shown = sum(1 for work in works if type(work) is ShownWork)
-    LOG.info("client path read", path=RECORD, works=shown, unread=len(works) - shown)
+    unread = [work for work in works if type(work) is UnreadWork]
+    for work in unread:
+        # The work's name is in the reply; its error goes only here, by its type's name.
+        LOG.warning("client path work unread", path=RECORD, why=work.why.name, error=work.error)
+    LOG.info("client path read", path=RECORD, works=len(works) - len(unread), unread=len(unread))
     return response
 
 

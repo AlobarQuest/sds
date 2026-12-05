@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.entries import Cancelled, Moved
@@ -16,7 +17,7 @@ from sds.propose.proposal_version import fingerprint
 from sds.record.rows import row_of
 from sds.record.samples import VERSION
 from tests.decide.conftest import requested
-from tests.instance.web.client_paths.conftest import CantCheck, CountsCalls
+from tests.instance.web.client_paths.conftest import CantCheck, CountsCalls, WatchesTheBody
 from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
     PORTFOLIO,
@@ -213,9 +214,13 @@ def test_a_credential_that_doesnt_open_is_403_before_the_token(
     assert checker.asked == []
 
 
-def test_the_read_route_never_reads_a_body(client, headers, watched, checker, token):
-    response = client.request("GET", "/record", content=b"{" * 4096, headers=headers())
-    assert response.status_code in {200, 503}
+def test_the_read_route_never_reads_a_body(
+    application_with, readable, headers, checker, token, make_flow
+):
+    asked_for(make_flow("work-a"))
+    watched = WatchesTheBody(application_with(record=readable, members=lambda: PORTFOLIO).app)
+    response = TestClient(watched).request("GET", "/record", content=b"{" * 4096, headers=headers())
+    assert response.status_code == 200
     assert watched.reads == 0
     assert checker.asked == [token]
 
@@ -247,3 +252,28 @@ def test_a_read_that_raises_is_couldnt_check_named_by_type_only(
 def test_the_works_are_never_kept_in_a_cache(read, make_flow):
     asked_for(make_flow("work-a"))
     assert read().headers["Cache-Control"] == "no-store"
+
+
+def test_an_unread_works_error_goes_in_the_log_only(read, readable, make_flow, capsys):
+    asked_for(make_flow("work-a"))
+    asked_for(make_flow("work-b"))
+
+    class RaisesForOne:
+        def works(self):
+            return readable.works()
+
+        def entries(self, work):
+            if work == "work-b":
+                raise ConnectionError("made-up text of an entry")
+            return readable.entries(work)
+
+        def add(self, entry):
+            readable.add(entry)
+
+    response = read(record=RaisesForOne())
+    assert response.json()["unread"] == [{"work": "work-b", "why": "ENTRIES"}]
+    assert "ConnectionError" not in response.text
+    [line] = [line for line in capsys.readouterr().out.splitlines() if "work unread" in line]
+    assert "why=ENTRIES" in line
+    assert "error=ConnectionError" in line
+    assert "made-up text of an entry" not in line
