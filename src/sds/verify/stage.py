@@ -13,6 +13,14 @@ answers it, and a reply that compares another base or commit is couldn't check (
 reply by the module is read: a person standing in for it is couldn't check, since SDS doesn't take
 anyone's word for a step done by hand (rule 16). A candidate with no commit makes no call.
 
+When the approved version names a dependency, and only then, the stage asks the GitHub module for
+its locked version at the candidate's base and at its commit, once the files read's reply is in
+this round's record, whatever that reply says. That call acts on nothing too, and its reply is read
+the same way: only the module's own, only this round's, and only for the name, base, and commit
+asked. The two checks of the dependency's move run on it (`dependency_move`). A name that isn't in
+npm's form, or a candidate with no commit, makes no call, and both checks are couldn't check. What
+triggers the call is the approved version, never the candidate (rule 34).
+
 Then the statement check and the kind check run. A statement with nothing in it and work with no
 kind each add no answer, and neither is ever passed. Any check failed gives a failed line, so the
 round fails (D-110). Otherwise any check that couldn't check raises an error by name, with no line,
@@ -29,6 +37,7 @@ from typing import ClassVar, Final
 from sds.checks import run_check
 from sds.checks.result import Answer, Result, combine
 from sds.make.candidate import Candidate
+from sds.modules.github import locked_version_call
 from sds.modules.github.answers import Read
 from sds.modules.github.files_changed_call import MODULE, ask, read_reply
 from sds.orchestrator.actors import ActorKind
@@ -37,7 +46,8 @@ from sds.orchestrator.entries import Made, Outcome, Proposed, Replied
 from sds.orchestrator.place import proposed_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
-from sds.verify import touched_files
+from sds.propose.dependency import Dependency
+from sds.verify import dependency_move, touched_files
 from sds.verify.kind_check import KindChecks, check_kind
 from sds.verify.statement import check_statement
 
@@ -81,11 +91,16 @@ class VerifyStage:
         results: list[Result] = []
         compared = _compared(candidate)
         if compared is not None:
-            replied = _files_reply(given)
+            replied = _reply(given, FILES_READ)
             if replied is None:
                 return _files_call(*compared)
             results.append(_files_check(approved, replied, *compared))
         version = approved.version
+        if version.dependency is not None:
+            moved = _dependency_checks(given, version.dependency, candidate)
+            if isinstance(moved, Returned):
+                return moved
+            results.extend(moved)
         for answer in (
             check_statement(version.may_touch, candidate),
             check_kind(version, candidate, self.kind_checks),
@@ -128,15 +143,17 @@ def _compared(candidate: Candidate) -> tuple[str, str] | None:
     return candidate.base, candidate.commit
 
 
-def _files_reply(given: Given) -> Replied | None:
+def _reply(given: Given, name: str) -> Replied | None:
+    """This round's reply to the stage's call named `name`, if it's in the record."""
     return next(
-        (
-            entry
-            for entry in given.replies()
-            if (entry.round, entry.name) == (given.round, FILES_READ)
-        ),
+        (entry for entry in given.replies() if (entry.round, entry.name) == (given.round, name)),
         None,
     )
+
+
+def _by_the_module(replied: Replied) -> bool:
+    """Whether the module itself replied: a person standing in for it never counts (rule 16)."""
+    return replied.stood_in_for is None and replied.by.kind is ActorKind.MODULE
 
 
 def _files_call(base: str, commit: str) -> Returned:
@@ -149,12 +166,42 @@ def _files_call(base: str, commit: str) -> Returned:
 def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -> Result:
     """The files check on the files read. A read that couldn't check is the check's couldn't
     check."""
-    if replied.stood_in_for is not None or replied.by.kind is not ActorKind.MODULE:
+    if not _by_the_module(replied):
         return _couldnt_read("the reply to the files read isn't by the GitHub module itself")
     read = read_reply(replied.reply.data, base, commit)
     if read.answer is not Read.THE_ANSWER or read.value is None:
         return _couldnt_read(read.reason)
     return touched_files.check_touched_files(approved.version.may_touch, read.value)
+
+
+def _dependency_checks(
+    given: Given, dependency: Dependency, candidate: Candidate
+) -> Returned | tuple[Result, Result]:
+    """The two checks of the dependency's move, or the call for its locked versions until this
+    round's reply is in the record."""
+    to_read = dependency_move.to_read(dependency, candidate)
+    if not isinstance(to_read, dependency_move.LockedRead):
+        return to_read
+    replied = _reply(given, dependency_move.LOCKED_VERSIONS)
+    if replied is None:
+        call = ModuleCall(
+            name=dependency_move.LOCKED_VERSIONS,
+            ask=locked_version_call.ask(to_read.name, to_read.base, to_read.commit),
+            module=MODULE,
+        )
+        return Returned(
+            Outcome.CALL,
+            "the GitHub module is asked for the dependency's locked versions",
+            call=call,
+        )
+    if not _by_the_module(replied):
+        return dependency_move.couldnt_check(
+            "the reply to the locked version read isn't by the GitHub module itself"
+        )
+    reads = locked_version_call.read_reply(
+        replied.reply.data, to_read.name, to_read.base, to_read.commit
+    )
+    return dependency_move.checked(dependency, *reads)
 
 
 def _couldnt_read(reason: str) -> Result:
