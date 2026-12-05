@@ -78,7 +78,11 @@ That's 6,566 at `cbfa5ba`, plus the 42 new tests. It also gave `recorded failure
 `secrets: passed (580 files, and 1081 versions of files and 113 commits)`, and
 `secret files: passed`.
 
-CI: CI_PLACEHOLDER
+CI: run 47521121952 on PR #81, at `4001fac`, gave `success`. The log reads:
+`lint: passed (478 Python files)`, `format: passed`, and `types: passed`, then
+`tests: passed (6608 tests collected, 6608 passed)` and `recorded failures: 0 failed`, then
+`areas: passed (479 files of code)` and `words: passed (487 files)`, and ends with
+`all checks: passed`. The commit after `4001fac` changes only this report.
 
 ## Files changed
 
