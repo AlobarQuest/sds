@@ -43,3 +43,17 @@ factory's inputs must change (then stop and ask)").
 
 Choose option 1 or 2. If you choose 1, confirm that the two-line change to `application.py` is
 allowed.
+
+## HQ's answer
+
+Option 1: add `ReadsAndAdds(Record, WorkList, Protocol)` in `client_paths.py`, and in
+`application.py` change only the `record` parameter's annotation, its import, and the docstring's
+word for the record if needed. The read route's tests must use a record that really has `works()`.
+
+## Correction after the answer
+
+The question said `PostgresRecord` has `works()`. It doesn't: `works()` is on `PostgresWorkList`,
+which only reads. No class in `src/` meets `ReadsAndAdds` yet. The tests use a fixture record,
+`ReadsAndAddsOnPostgres` in `tests/instance/web/client_paths/conftest.py`, that is a
+`PostgresRecord` and lists works through a `PostgresWorkList` on the same engine. The wiring piece
+needs to build such a record. The report lists this under concerns.
