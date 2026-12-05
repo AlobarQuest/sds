@@ -1,20 +1,23 @@
-"""Who a client's signed login token names: the one login, refused, or couldn't check (HQ decision
-D-106; rules 7, 11, 23, 30, and 31).
+"""Who a signed login token names: the one login, refused, or couldn't check (HQ decisions D-106
+and D-128; rules 7, 11, 23, 30, and 31).
 
-A checker serves one instance. It's built from the login service's issuer (on a lowercase DNS name,
-with no path, or a plain one), the address of the keys that service publishes (on the issuer's
-host), the Change Manager the tokens are made for (the audience), and the one login the instance
-accepts. Each address holds only the characters `address_characters` allows, the test the
+A checker serves one instance, and checks for one person: a person at the client, for a client's
+token, or the Warden, for the Warden's. It's built from the login service's issuer (on a lowercase
+DNS name, with no path, or a plain one), the address of the keys that service publishes (on the
+issuer's host), the one audience the tokens are made for (the client's Change Manager, or the
+Warden's system-wide view), the one login it accepts, and the kind of person it names, one of
+`PEOPLE`. Each address holds only the characters `address_characters` allows, the test the
 `HttpsAddress` setting kind uses: printable ASCII, with no control character, escaped or not.
 Each starts with `https://`, written in lowercase as the setting kind requires. Neither address
 holds a user, a port (an empty one included), a `?`, or a `#`, and neither path a dot segment,
-escaped or not. The `CheckerRefusedError` it raises names the part it refuses by type; the issuer
-is judged first. A token is accepted only when it passes all four checks: it's signed by the
-service, against a key the service publishes, and names the service as its issuer; its audience is
-this Change Manager, alone; its subject (`sub`) is the one login; and it has an expiry (`exp`) that
-hasn't passed, give or take `LEEWAY_SECONDS` for a clock that's a little off. `sub` names the login
-because the login service's playbook gives it as the stable identifier of a user. A token missing
-`iss`, `aud`, `sub`, or `exp` is refused, and so is one whose `nbf` or `iat` is still ahead.
+escaped or not. The `CheckerRefusedError` it raises names the part it refuses by type, or no part
+for a person that isn't one of `PEOPLE`; the issuer is judged first. A token is accepted only when
+it passes all four checks: it's signed by the service, against a key the service publishes, and
+names the service as its issuer; its audience is the one audience, alone; its subject (`sub`) is
+the one login; and it has an expiry (`exp`) that hasn't passed, give or take `LEEWAY_SECONDS` for
+a clock that's a little off. `sub` names the login because the login service's playbook gives it as
+the stable identifier of a user. A token missing `iss`, `aud`, `sub`, or `exp` is refused, and so
+is one whose `nbf` or `iat` is still ahead.
 
 Only the algorithms in `ALGORITHMS` are accepted: asymmetric, never `none`, never an HMAC. The key
 decides the algorithm: a token's header must name the algorithm of the published key its key id
@@ -62,7 +65,6 @@ from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, NoAnswer
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 
-_PERSON: Final = ActorKind.PERSON_AT_THE_CLIENT
 # Each allowed algorithm, with the key type, and curve if any, that signs with it.
 ALGORITHMS: Final = {"RS256": ("RSA", None), "ES256": ("EC", "P-256")}
 REQUIRED_CLAIMS: Final = ("iss", "aud", "sub", "exp")
@@ -88,8 +90,8 @@ class Checked(Enum):
 class Refusal(Enum):
     NOT_A_TOKEN = "it isn't a well-formed token"
     NOT_SIGNED_BY_THE_SERVICE = "it isn't signed by the login service with a key it publishes"
-    NOT_FOR_THIS_CHANGE_MANAGER = "it wasn't made for this Change Manager alone"
-    NOT_THE_LOGIN = "it doesn't name the one login this instance accepts"
+    NOT_FOR_THIS_AUDIENCE = "it wasn't made for the one audience this check accepts"
+    NOT_THE_LOGIN = "it doesn't name the one login this check accepts"
     OUT_OF_ITS_TIME = "it has no expiry, has expired, or isn't valid yet"
 
 
@@ -135,14 +137,14 @@ _FAILED: Final = (
     (InvalidSignatureError, Refusal.NOT_SIGNED_BY_THE_SERVICE),
     (InvalidAlgorithmError, Refusal.NOT_SIGNED_BY_THE_SERVICE),
     (InvalidIssuerError, Refusal.NOT_SIGNED_BY_THE_SERVICE),
-    (InvalidAudienceError, Refusal.NOT_FOR_THIS_CHANGE_MANAGER),
+    (InvalidAudienceError, Refusal.NOT_FOR_THIS_AUDIENCE),
     (InvalidSubjectError, Refusal.NOT_THE_LOGIN),
     (DecodeError, Refusal.NOT_A_TOKEN),
     (InvalidTokenError, Refusal.NOT_A_TOKEN),
 )
 _MISSING: Final = {
     "iss": Refusal.NOT_SIGNED_BY_THE_SERVICE,
-    "aud": Refusal.NOT_FOR_THIS_CHANGE_MANAGER,
+    "aud": Refusal.NOT_FOR_THIS_AUDIENCE,
     "sub": Refusal.NOT_THE_LOGIN,
     "exp": Refusal.OUT_OF_ITS_TIME,
 }
@@ -168,10 +170,17 @@ class CheckerRefusedError(ValueError):
 
 class LoginTokenChecker:
     def __init__(
-        self, *, issuer: str, keys_address: str, audience: str, login: str, outbound: Outbound
+        self,
+        *,
+        issuer: str,
+        keys_address: str,
+        audience: str,
+        login: str,
+        person: ActorKind,
+        outbound: Outbound,
     ) -> None:
         """Refuses a bad part with a `CheckerRefusedError` that names it, never repeating its
-        value."""
+        value. A person that isn't one of `PEOPLE` is refused with no part."""
         # The issuer is judged whole before the keys address is compared with it, so a bad host
         # both share is refused by the issuer's name.
         issuer_host = _https_host(issuer, Part.ISSUER)
@@ -199,11 +208,14 @@ class LoginTokenChecker:
                 )
         if not isinstance(outbound, Outbound):
             raise CheckerRefusedError("the keys are fetched only through the outbound guard")
+        if not isinstance(person, ActorKind) or person not in PEOPLE:
+            raise CheckerRefusedError("the checker checks for a person at the client or the Warden")
         self._issuer = issuer
         self._keys_host = keys_host
         self._keys_path = keys_path
         self._audience = audience
         self._login = login
+        self._person = person
         self._outbound = outbound
 
     def check(self, token: SecretValue) -> TokenAnswer:
@@ -258,7 +270,7 @@ class LoginTokenChecker:
             # Not swallowed: a check that errors gives couldn't check, the third answer, naming
             # only the error's type, since the library's text can hold the token. Nothing logs.
             return _couldnt_check(f"the check raised {type(error).__name__}", token)
-        return TokenAnswer(Checked.WHO_IT_IS, actor=Actor(_PERSON, self._login))
+        return TokenAnswer(Checked.WHO_IT_IS, actor=Actor(self._person, self._login))
 
     def _published_keys(self) -> dict[str, PyJWK]:
         """The keys the service publishes, by key id, each bound to its one algorithm."""

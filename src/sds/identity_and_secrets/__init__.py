@@ -26,11 +26,11 @@ it sends only what the permit allows, puts a secret's value only in the Authoriz
 follows no redirect.
 
 The login token checker takes, for one instance, the login service's issuer, the address of the
-keys it publishes, the Change Manager its tokens are made for, and the one login the instance
-accepts; then, for each check, a client's signed login token as a secret's value. It gives out who
-it is (a person at the client, named by that login), a refusal naming which of D-106's checks
-failed, or couldn't check with a reason. The login is the token's `sub` claim, which the login
-service gives as a user's stable identifier.
+keys it publishes, the one audience its tokens are made for, the one login it accepts, and the kind
+of person it checks for, a person at the client or the Warden; then, for each check, a signed login
+token as a secret's value. It gives out who it is (that kind of person, named by that login), a
+refusal naming which of D-106's checks failed, or couldn't check with a reason. The login is the
+token's `sub` claim, which the login service gives as a user's stable identifier.
 
 The secret store module calls the landlord, and is the only part that has the instance's landlord
 credential: given the landlord's name for one of the client's repositories and the repository it's
@@ -38,7 +38,8 @@ expected to stand for, it gives out a short-lived GitHub token for that reposito
 reason, or couldn't check with a reason.
 
 The login token check's four settings, which the instance reads: the login service, its published
-keys, the client's Change Manager, and the login. From the read settings and the outbound guard, it
-gives out a login token checker, or a refusal that names the setting the checker refuses and never
-its value.
+keys, the client's Change Manager, and the login. The Warden's login token check reads the same
+login service and published keys, with the Warden's system-wide view and the Warden's login. From
+the read settings and the outbound guard, it gives out the client's checker or the Warden's, or a
+refusal that names the setting the checker refuses and never its value.
 """

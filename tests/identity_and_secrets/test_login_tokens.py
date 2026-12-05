@@ -85,7 +85,9 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
 )
 def test_a_bad_part_is_refused_by_name(outbound, part, value):
     with pytest.raises(CheckerRefusedError, match=part.replace("_", " ")) as refusal:
-        LoginTokenChecker(**{**GOOD, part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **{**GOOD, part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 
@@ -94,6 +96,7 @@ def test_a_bad_host_the_issuer_and_keys_address_share_is_refused_as_the_issuers(
     with pytest.raises(CheckerRefusedError) as refusal:
         LoginTokenChecker(
             **GOOD | {"issuer": f"https://{bad_host}/a/", "keys_address": f"https://{bad_host}/k/"},
+            person=ActorKind.PERSON_AT_THE_CLIENT,
             outbound=outbound,
         )
     assert refusal.value.part is Part.ISSUER
@@ -106,7 +109,7 @@ def test_a_refusal_is_still_a_value_error():
 def test_a_checker_needs_the_outbound_guard():
     not_the_guard: Any = object()
     with pytest.raises(CheckerRefusedError, match="outbound guard") as refusal:
-        LoginTokenChecker(**GOOD, outbound=not_the_guard)
+        LoginTokenChecker(**GOOD, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=not_the_guard)
     assert refusal.value.part is None
 
 
@@ -119,7 +122,11 @@ ALOBAR_ID_FORM = f"https://{MADE_UP_HOST}/application/o/made-up-slug/"
 @pytest.mark.parametrize("issuer", [ALOBAR_ID_FORM, f"https://{MADE_UP_HOST}"])
 def test_an_issuer_with_no_path_or_a_plain_one_is_accepted(outbound, issuer):
     keys_address = f"https://{MADE_UP_HOST}/application/o/made-up-slug/jwks/"
-    LoginTokenChecker(**{**GOOD, "issuer": issuer, "keys_address": keys_address}, outbound=outbound)
+    LoginTokenChecker(
+        **{**GOOD, "issuer": issuer, "keys_address": keys_address},
+        person=ActorKind.PERSON_AT_THE_CLIENT,
+        outbound=outbound,
+    )
 
 
 def test_an_answer_is_never_read_as_true_or_false(checker, login_service):
@@ -165,8 +172,8 @@ def test_who_it_is_never_names_a_machine(kind):
 
 
 def test_a_refusal_names_its_check():
-    answer = TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_FOR_THIS_CHANGE_MANAGER)
-    assert answer.reason == Refusal.NOT_FOR_THIS_CHANGE_MANAGER.value
+    answer = TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_FOR_THIS_AUDIENCE)
+    assert answer.reason == Refusal.NOT_FOR_THIS_AUDIENCE.value
 
 
 def test_the_leeway_is_a_small_fixed_number_of_seconds():
@@ -188,5 +195,7 @@ def test_a_request_the_guard_refuses_gives_couldnt_check(login_service, keys_sen
         def send(self, method, host, path, **kwargs):
             raise Refused("the permit refuses it")
 
-    checker = LoginTokenChecker(**GOOD, outbound=RefusingOutbound(keys_sender))
+    checker = LoginTokenChecker(
+        **GOOD, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=RefusingOutbound(keys_sender)
+    )
     assert checker.check(login_service.token()).answer is Checked.COULDNT_CHECK

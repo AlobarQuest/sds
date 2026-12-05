@@ -98,13 +98,13 @@ def test_rule_31_a_token_from_another_issuer_is_refused(checker, login_service):
 def test_rule_31_a_token_for_another_change_manager_is_refused(checker, login_service):
     answer = checker.check(login_service.token(login_service.claims(aud="another-client")))
     assert answer.answer is Checked.REFUSED
-    assert answer.refusal is Refusal.NOT_FOR_THIS_CHANGE_MANAGER
+    assert answer.refusal is Refusal.NOT_FOR_THIS_AUDIENCE
 
 
 def test_rule_31_a_token_for_several_audiences_is_refused(checker, login_service):
     claims = login_service.claims(aud=[AUDIENCE, "another-client"])
     answer = checker.check(login_service.token(claims))
-    assert answer.refusal is Refusal.NOT_FOR_THIS_CHANGE_MANAGER
+    assert answer.refusal is Refusal.NOT_FOR_THIS_AUDIENCE
 
 
 def test_rule_31_a_token_naming_another_login_is_refused(checker, login_service):
@@ -130,7 +130,7 @@ def test_rule_31_a_token_not_valid_yet_is_refused(checker, login_service):
     ("claim", "refusal"),
     [
         ("iss", Refusal.NOT_SIGNED_BY_THE_SERVICE),
-        ("aud", Refusal.NOT_FOR_THIS_CHANGE_MANAGER),
+        ("aud", Refusal.NOT_FOR_THIS_AUDIENCE),
         ("sub", Refusal.NOT_THE_LOGIN),
         ("exp", Refusal.OUT_OF_ITS_TIME),
     ],

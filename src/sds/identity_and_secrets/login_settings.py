@@ -1,23 +1,32 @@
-"""The login token check's settings, and the checker built from them (HQ decision D-106; rule 20).
+"""The login token checks' settings, and the checkers built from them (HQ decisions D-106 and
+D-128; rule 20).
 
 An instance checks a client's login token against the login service and the login its settings
 name. Four settings say them: the login service (its issuer), its published keys (the address of
 the keys it publishes), the client's Change Manager (the audience its tokens are made for), and the
 login (the one subject the instance accepts).
 
+The Warden's login token is checked by a second checker, which names the Warden. There's one
+login service: in Phase 2 it's Alobar ID, and the Warden signs in to the system-wide view through
+it too, so the Warden's checker shares the login service and its published keys. Two more settings
+say the rest: the Warden's system-wide view (the audience of the Warden's tokens) and the Warden's
+one login.
+
 The kinds refuse a value of the wrong form when the settings are read. Whether the issuer's path is
 plain, and whether the published keys are on the login service's host, with a path, is the checker's
-to say: the builder gives the read values to the checker, and turns each refusal that names a part
+to say: each builder gives the read values to the checker, and turns each refusal that names a part
 into one that names that part's setting. A refusal with no part is raised as it is. A refusal never
 repeats a value: the checker's own refusals don't, and the builder adds only a setting's name.
 """
 
+from collections.abc import Mapping
 from typing import Final
 
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.identity_and_secrets.outbound import Outbound
-from sds.instance.kinds import LONGEST_NAME, BoundedName, HttpsAddress
+from sds.instance.kinds import LONGEST_NAME, BoundedName, HttpsAddress, Setting
 from sds.instance.settings import Settings, SettingsRefusedError
+from sds.orchestrator.actors import ActorKind
 
 LOGIN_SERVICE: Final = HttpsAddress(
     name="login_service",
@@ -47,19 +56,58 @@ SETTING_OF: Final = {
     Part.LOGIN: LOGIN,
 }
 
+WARDENS_VIEW: Final = BoundedName(
+    name="wardens_view",
+    meaning=(
+        "The Warden's system-wide view, as the login service names it: the audience of the"
+        " Warden's tokens."
+    ),
+    longest=LONGEST_NAME,
+)
+WARDENS_LOGIN: Final = BoundedName(
+    name="wardens_login",
+    meaning="The Warden's one login: the subject of the Warden's token.",
+    longest=LONGEST_NAME,
+)
+WARDENS_LOGIN_SETTINGS: Final = (LOGIN_SERVICE, PUBLISHED_KEYS, WARDENS_VIEW, WARDENS_LOGIN)
+
+# The setting that gives each part the Warden's checker is built from.
+WARDENS_SETTING_OF: Final = {
+    Part.ISSUER: LOGIN_SERVICE,
+    Part.KEYS_ADDRESS: PUBLISHED_KEYS,
+    Part.AUDIENCE: WARDENS_VIEW,
+    Part.LOGIN: WARDENS_LOGIN,
+}
+
 
 def login_token_checker(settings: Settings, outbound: Outbound) -> LoginTokenChecker:
-    """The checker for the login settings in `settings`, or a refusal naming the setting it
-    refuses. A refusal that isn't about a setting is raised as it is."""
+    """The client's checker for the login settings in `settings`, or a refusal naming the setting
+    it refuses. A refusal that isn't about a setting is raised as it is."""
+    return _checker(settings, outbound, SETTING_OF, ActorKind.PERSON_AT_THE_CLIENT)
+
+
+def wardens_login_token_checker(settings: Settings, outbound: Outbound) -> LoginTokenChecker:
+    """The Warden's checker for the Warden's login settings in `settings`, or a refusal naming the
+    setting it refuses. A refusal that isn't about a setting is raised as it is."""
+    return _checker(settings, outbound, WARDENS_SETTING_OF, ActorKind.WARDEN)
+
+
+def _checker(
+    settings: Settings,
+    outbound: Outbound,
+    setting_of: Mapping[Part, Setting[str]],
+    person: ActorKind,
+) -> LoginTokenChecker:
     try:
         return LoginTokenChecker(
-            issuer=settings.value_of(LOGIN_SERVICE),
-            keys_address=settings.value_of(PUBLISHED_KEYS),
-            audience=settings.value_of(CHANGE_MANAGER),
-            login=settings.value_of(LOGIN),
+            issuer=settings.value_of(setting_of[Part.ISSUER]),
+            keys_address=settings.value_of(setting_of[Part.KEYS_ADDRESS]),
+            audience=settings.value_of(setting_of[Part.AUDIENCE]),
+            login=settings.value_of(setting_of[Part.LOGIN]),
+            person=person,
             outbound=outbound,
         )
     except CheckerRefusedError as error:
         if error.part is None:
             raise
-        raise SettingsRefusedError((f"{SETTING_OF[error.part].name}: {error}",)) from error
+        raise SettingsRefusedError((f"{setting_of[error.part].name}: {error}",)) from error

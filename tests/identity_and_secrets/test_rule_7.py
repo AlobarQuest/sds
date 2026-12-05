@@ -29,6 +29,7 @@ def test_rule_7_the_one_login_is_given_when_the_checker_is_built(outbound, login
         keys_address=KEYS_ADDRESS,
         audience=AUDIENCE,
         login="another-person",
+        person=ActorKind.PERSON_AT_THE_CLIENT,
         outbound=outbound,
     )
     assert other.check(login_service.token()).refusal is Refusal.NOT_THE_LOGIN
