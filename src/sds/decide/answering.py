@@ -26,6 +26,7 @@ class CantAnswer(Enum):
     STOPPED = "the work is stopped"
     CANCELLED = "the work is cancelled"
     NO_SUCH_VERSION = "no proposal version has its number"
+    ANSWERED = "the version already holds an answer"
 
 
 def version_to_answer(
@@ -81,8 +82,8 @@ def refusal_to_answer_version(
 
     `version_to_answer` says which version the client may answer by its number, and
     `refusal_to_answer` whether the work may be answered. A version that isn't in the round the
-    work came to Decide in doesn't stand at Decide. An answer already kept doesn't change this
-    answer: the record says what it makes of a second one.
+    work came to Decide in doesn't stand at Decide. A version that `entries` hold an answer to, with
+    or without standing, can't be answered again: the record refuses a different one under its key.
     """
     if place is None:
         return CantAnswer.NOT_AT_DECIDE
@@ -91,7 +92,19 @@ def refusal_to_answer_version(
         return found
     if found != version:
         return CantAnswer.NOT_AT_DECIDE
-    return refusal_to_answer(place, entries, version.round)
+    why = refusal_to_answer(place, entries, version.round)
+    if why is None and _holds_an_answer(entries, version):
+        return CantAnswer.ANSWERED
+    return why
+
+
+def _holds_an_answer(entries: Sequence[Entry], version: Proposed) -> bool:
+    """Whether `entries` hold an answer to `version`: one with its work, round, and number."""
+    return any(
+        isinstance(entry, Answered)
+        and (entry.work, entry.round, entry.number) == (version.work, version.round, version.number)
+        for entry in entries
+    )
 
 
 def _asked(entries: Sequence[Entry], round: int) -> bool:
