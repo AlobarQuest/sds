@@ -1,9 +1,9 @@
 """Propose's draft reader: a model's reply, read strictly, as one of three answers (rules 22, 30).
 
 The reply is one JSON object. Either it holds a proposal's parts other than the client and the
-member, which the caller gives from the work's request, and the kind of change, which a model never
-says; or it's a flag, `{"comes_to_the_warden": <case>}`. Anything else is refused for a reason in
-`Refusal`, which never repeats the reply.
+member, which the caller gives from the work's request, and the kind of change and the dependency,
+which a model never says; or it's a flag, `{"comes_to_the_warden": <case>}`. Anything else is
+refused for a reason in `Refusal`, which never repeats the reply.
 
 A model's flag is only a flag: the work comes to the Warden, called by a model. The size check
 counts the items on what the change may touch before any proposal version is built (D-116): over
@@ -34,9 +34,9 @@ from sds.propose.what_it_may_touch import (
 FLAG: Final = "comes_to_the_warden"
 # What the caller gives, from the work's request, and never the draft.
 FROM_THE_CALLER: Final = ("client", "member")
-# What no draft holds and no caller gives: a model never says the work's kind of change (rule 22),
-# so every version a draft makes holds none.
-NEVER_FROM_A_MODEL: Final = ("kind",)
+# What no draft holds and no caller gives: a model never says the work's kind of change or the
+# dependency it moves (rule 22), so every version a draft makes holds neither.
+NEVER_FROM_A_MODEL: Final = ("kind", "dependency")
 DRAFT_PARTS: Final = frozenset(PARTS) - set(FROM_THE_CALLER) - set(NEVER_FROM_A_MODEL)
 
 

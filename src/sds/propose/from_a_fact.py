@@ -4,20 +4,22 @@ No model writes it, and no size check counts it. Its restatement, what would cha
 client will see are the declared text for the fact's kind of fact and the work's kind of change,
 filled with the fact's values. What it may touch is listed from those values by the declared
 function. Its kind is the one the work's `Happened` names, never the rule's answer run again, so the
-work keeps the kind that started it.
+work keeps the kind that started it. Its dependency is built from the three values the text names
+for it, and is none when the text names none (D-123).
 
 Where the record disagrees with itself or with the declarations, nothing is built: the answer is a
 reason by name, in fixed words that repeat no value and no filled text (rules 23 and 30).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import Enum
 from types import MappingProxyType
 
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.orchestrator.entries import Entry, Happened
-from sds.propose.proposal_texts import ProposalText, ProposalTexts
+from sds.propose.dependency import Dependency
+from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import WhatItMayTouch
 from sds.record.member_entries import MemberEntry, MemberName, Reported
@@ -34,6 +36,7 @@ class NotBuilt(Enum):
     MAY_TOUCH_RAISED = "the function for what it may touch raised"
     MAY_TOUCH_REFUSED = "what it may touch, as listed from the fact's values, is refused"
     VERSION_REFUSED = "the filled text doesn't make a proposal version"
+    DEPENDENCY_REFUSED = "the fact's values that the text names don't make a dependency"
 
 
 def happened_of(entries: Sequence[Entry]) -> Happened | None:
@@ -110,6 +113,9 @@ def _filled(happened: Happened, report: Reported, text: ProposalText) -> Proposa
     except ValueError:
         # Not swallowed: the answer is a reason by name. No refusal there repeats an entry.
         return NotBuilt.MAY_TOUCH_REFUSED
+    dependency = _dependency_of(text.dependency, values)
+    if isinstance(dependency, NotBuilt):
+        return dependency
     try:
         return ProposalVersion(
             restatement=filled["restatement"],
@@ -119,7 +125,21 @@ def _filled(happened: Happened, report: Reported, text: ProposalText) -> Proposa
             client=happened.client,
             member=happened.member,
             kind=happened.kind,
+            dependency=dependency,
         )
     except ValueError:
         # Not swallowed: the answer is a reason by name, holding none of the filled text.
         return NotBuilt.VERSION_REFUSED
+
+
+def _dependency_of(
+    names: DependencyValues | None, values: Mapping[str, str]
+) -> Dependency | None | NotBuilt:
+    if names is None:
+        return None
+    try:
+        return Dependency(name=values[names.name], old=values[names.old], new=values[names.new])
+    except (KeyError, ValueError):
+        # Not swallowed: the answer is a reason by name. A missing value's error repeats its name,
+        # and nothing here repeats a value.
+        return NotBuilt.DEPENDENCY_REFUSED

@@ -7,11 +7,13 @@ from dataclasses import replace
 import pytest
 
 from sds.identity_and_secrets.values import Fingerprint
+from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import PARTS, encoding_of, fingerprint
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.samples import VERSION
 
 OTHER_LIST = WhatItMayTouch(((ItemKind.DATABASE, "another"),))
+DEPENDENCY = Dependency(name="dep-zq31", old="7.31.4-zq", new="8.0.0")
 
 
 def test_the_encoding_is_the_one_stated():
@@ -27,12 +29,16 @@ def test_the_encoding_is_the_one_stated():
         '"may_touch":[["a file path in the member","a/b.py"],["a named setting","S"]],'
         '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
         '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"],'
-        '"kind":null}'
+        '"kind":null,"dependency":null}'
     )
 
 
 def test_a_kind_is_encoded_as_its_name():
-    assert replace(VERSION, kind="kind-made-up").encoding().endswith(',"kind":"kind-made-up"}')
+    assert (
+        replace(VERSION, kind="kind-made-up")
+        .encoding()
+        .endswith(',"kind":"kind-made-up","dependency":null}')
+    )
 
 
 def test_the_fingerprint_is_the_sha256_of_the_encoding_as_utf_8():
@@ -72,6 +78,7 @@ CHANGED = {
     "breaks_asked_for": ("another break",),
     "follow_ups": ("another follow-up",),
     "kind": "kind-made-up",
+    "dependency": DEPENDENCY,
 }
 
 
@@ -114,3 +121,31 @@ def test_a_part_moved_into_another_changes_the_fingerprint():
     one = replace(VERSION, client="a", member="bc")
     other = replace(VERSION, client="ab", member="c")
     assert fingerprint(one) != fingerprint(other)
+
+
+def test_a_dependency_is_encoded_last_as_its_name_and_versions_in_that_order():
+    assert (
+        replace(VERSION, dependency=DEPENDENCY)
+        .encoding()
+        .endswith(',"kind":null,"dependency":{"name":"dep-zq31","old":"7.31.4-zq","new":"8.0.0"}}')
+    )
+    assert PARTS[-1] == "dependency"
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"name": "dep-zq32"},
+        {"old": "7.31.5-zq"},
+        {"new": "8.0.1"},
+        {"old": "8.0.0", "new": "7.31.4-zq"},
+    ],
+)
+def test_each_of_a_dependency_s_values_changes_the_fingerprint(changed):
+    one = replace(VERSION, dependency=DEPENDENCY)
+    other = replace(VERSION, dependency=replace(DEPENDENCY, **changed))
+    assert fingerprint(one) != fingerprint(other)
+
+
+def test_a_dependency_and_none_differ():
+    assert fingerprint(replace(VERSION, dependency=DEPENDENCY)) != fingerprint(VERSION)

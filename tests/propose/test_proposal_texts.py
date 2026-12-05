@@ -3,7 +3,7 @@ of change, with places that name a value and nothing else."""
 
 import pytest
 
-from sds.propose.proposal_texts import ProposalText, ProposalTexts
+from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
 from sds.propose.what_it_may_touch import ItemKind
 
 VALUES = {"library": "fastjson", "version": "2.4.1"}
@@ -95,3 +95,41 @@ def test_a_pair_with_no_text_has_none():
 def test_only_proposal_texts_are_declared(wrong):
     with pytest.raises(ValueError, match="a proposal text is a dict"):
         ProposalTexts((wrong,))
+
+
+def test_a_text_names_no_dependency_unless_its_given_names():
+    assert text().dependency is None
+
+
+def test_a_text_names_the_three_values_that_hold_a_dependency():
+    names = DependencyValues(name="library", old="from", new="to")
+    assert text(dependency=names).dependency == names
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        {"name": "library", "old": "library", "new": "to"},
+        {"name": "library", "old": "from", "new": "from"},
+        {"name": "to", "old": "from", "new": "to"},
+    ],
+)
+def test_a_declaration_that_names_one_value_twice_is_refused(names):
+    with pytest.raises(ValueError, match="names one value twice"):
+        DependencyValues(**names)
+
+
+@pytest.mark.parametrize("which", ["name", "old", "new"])
+@pytest.mark.parametrize("value", ["", " ", None, 7])
+def test_each_name_in_a_declaration_is_a_name(which, value):
+    names = {"name": "library", "old": "from", "new": "to"} | {which: value}
+    with pytest.raises(ValueError):
+        DependencyValues(**names)
+
+
+@pytest.mark.parametrize(
+    "names", [("library", "from", "to"), "abc", {"name": "library", "old": "from", "new": "to"}]
+)
+def test_a_text_s_dependency_is_a_declaration_or_none(names):
+    with pytest.raises(ValueError, match="dependency"):
+        text(dependency=names)

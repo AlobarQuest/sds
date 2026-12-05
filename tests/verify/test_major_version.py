@@ -7,7 +7,11 @@ import pytest
 
 from sds.checks.result import Answer, Result
 from sds.checks.run_check import Found, run_check
-from sds.verify.major_version import to_a_new_major_version, within_its_major_version
+from sds.verify.major_version import (
+    is_a_full_version,
+    to_a_new_major_version,
+    within_its_major_version,
+)
 
 type Comparison = Callable[[str, str], Found]
 
@@ -112,3 +116,20 @@ def test_a_subclass_of_text_is_the_callers_mistake(comparison):
 
     with pytest.raises(ValueError):
         comparison(Text("1.2.3"), "2.0.0")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1.2.3", True),
+        ("1.0.0-rc.1+b5", True),
+        (MARKED, True),
+        (MARKED_UNREADABLE, False),
+        ("1.2", False),
+        ("1.2.3\n", False),
+        (None, False),
+        (b"1.2.3", False),
+    ],
+)
+def test_is_a_full_version_says_whether_a_text_is_semvers_full_form(text, expected):
+    assert is_a_full_version(text) is expected

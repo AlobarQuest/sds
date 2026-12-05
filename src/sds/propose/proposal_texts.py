@@ -9,6 +9,10 @@ A place is written `$name` or `${name}`, as `string.Template` reads it, and is f
 `string.Template.substitute`. A place can name a value and nothing else: text that `str.format`
 would read an attribute or an index from, such as `{values.__class__}`, is text like any other,
 and a place that names more than a value, such as `${values.x}`, is refused when declared.
+
+For a dependency update, the text can also declare which three of the fact's values hold the
+dependency's name, its old version, and its new version, so the version holds them (D-123). By
+default it declares none, and the version holds no dependency.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -22,10 +26,27 @@ type MayTouch = Callable[[Mapping[str, str]], tuple[tuple[ItemKind, str], ...]]
 TEXTS = ("restatement", "what_would_change", "what_the_client_sees")
 
 
+@dataclass(frozen=True, kw_only=True)
+class DependencyValues:
+    """The names of the three of a fact's values that hold a dependency's name, its old version,
+    and its new version."""
+
+    name: str
+    old: str
+    new: str
+
+    def __post_init__(self) -> None:
+        for which in ("name", "old", "new"):
+            require_a_name(f"a dependency's {which} value", getattr(self, which))
+        if len({self.name, self.old, self.new}) != 3:
+            raise ValueError("a dependency's values: the declaration names one value twice")
+
+
 @dataclass(frozen=True)
 class ProposalText:
     """`fact` names a kind of fact, and `change` a kind of change. `may_touch` reads the fact's
-    values, by name, and gives the entries of what the change may touch."""
+    values, by name, and gives the entries of what the change may touch. `dependency`, when given,
+    names the values that hold the dependency a dependency update moves."""
 
     fact: str
     change: str
@@ -33,6 +54,7 @@ class ProposalText:
     what_would_change: str
     what_the_client_sees: str
     may_touch: MayTouch = field(compare=False, repr=False)
+    dependency: DependencyValues | None = None
 
     def __post_init__(self) -> None:
         require_a_name("a proposal text's kind of fact", self.fact)
@@ -47,6 +69,8 @@ class ProposalText:
                 )
         if not callable(self.may_touch):
             raise ValueError("a proposal text has a function for what it may touch")
+        if self.dependency is not None and type(self.dependency) is not DependencyValues:
+            raise ValueError("a proposal text's dependency isn't a declaration of its values")
 
     def filled(self, values: Mapping[str, str]) -> dict[str, str]:
         """Each text, with the values in its places. A place with no value raises `KeyError`."""

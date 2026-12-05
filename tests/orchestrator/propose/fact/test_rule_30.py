@@ -11,7 +11,7 @@ from sds.members_and_directives.declared import Declared
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Proposed, Stopped
 from sds.propose.from_a_fact import NotBuilt
-from sds.propose.proposal_texts import ProposalTexts
+from sds.propose.proposal_texts import DependencyValues, ProposalTexts
 from sds.propose.proposal_version import CONTENT_BYTES
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.member_entries import MemberName
@@ -58,6 +58,10 @@ CASES = {
     ),
     # Declared text that fills to more than a proposal version's content holds.
     NotBuilt.VERSION_REFUSED: the_texts(restatement="$library " * (CONTENT_BYTES // 8)),
+    # A declaration that names a value the kind of fact doesn't have.
+    NotBuilt.DEPENDENCY_REFUSED: the_texts(
+        dependency=DependencyValues(name="library", old="version", new="release")
+    ),
 }
 
 

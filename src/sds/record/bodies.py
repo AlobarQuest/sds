@@ -34,6 +34,7 @@ from sds.orchestrator.entries import (
     case_named,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMayTouch, entry_of
 from sds.record.call_bodies import body_of_call, call_of
@@ -139,8 +140,23 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
         breaks_asked_for=fields.texts("breaks_asked_for"),
         follow_ups=fields.texts("follow_ups"),
         kind=fields.text_or_none("kind"),
+        dependency=_dependency(fields),
     )
     return Proposed(**common, number=int(name), version=version)
+
+
+def _dependency(fields: Fields) -> Dependency | None:
+    """Null, or exactly its three texts. Its own refusal names the part and repeats nothing, so the
+    row says it."""
+    held = fields.fields_or_none("dependency")
+    if held is None:
+        return None
+    try:
+        dependency = Dependency(name=held.text("name"), old=held.text("old"), new=held.text("new"))
+        held.end()
+    except ValueError as error:
+        raise FieldError(f"its dependency: {error}") from None
+    return dependency
 
 
 def _may_touch_entry(value: object) -> tuple[ItemKind, str]:

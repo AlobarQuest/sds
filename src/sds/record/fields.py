@@ -35,6 +35,13 @@ class Fields:
             return None
         return self.text(name)
 
+    def fields_or_none(self, name: str) -> "Fields | None":
+        """An object's own fields, read as strictly, or none for null."""
+        if name in self._left and self._left[name] is None:
+            del self._left[name]
+            return None
+        return Fields(self.take(name, dict))
+
     def number(self, name: str) -> int:
         return self.take(name, int)
 

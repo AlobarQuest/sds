@@ -21,6 +21,7 @@ from sds.record.samples import (
     NOON,
     VERSION,
     VERSION_2,
+    VERSION_WITH_A_DEPENDENCY,
     VERSION_WITH_A_KIND,
     WARDEN,
 )
@@ -184,3 +185,76 @@ def test_a_row_whose_list_entry_cant_be_read_names_why_and_doesnt_repeat_it(work
         entry_of(row | {"body": body, "number": 1})
     assert str(refused.value).endswith(f"can't be read: {why}")
     assert "secret-ish" not in str(refused.value)
+
+
+def test_a_version_with_a_dependency_comes_back_as_kept(either, work):
+    entry = _proposed(work, by=MODULE, version=VERSION_WITH_A_DEPENDENCY)
+    either.add(entry)
+    [read] = either.entries(work)
+    assert read == entry
+    assert read.version.dependency == VERSION_WITH_A_DEPENDENCY.dependency
+    assert fingerprint(read.version) == fingerprint(VERSION_WITH_A_DEPENDENCY)
+
+
+def test_a_dependency_s_body_on_postgresql_gives_the_same_fingerprint(database, record, work):
+    record.add(_proposed(work, by=MODULE, version=VERSION_WITH_A_DEPENDENCY))
+    [(_, body)] = database.rows(work, "name, body")
+    assert fingerprint_of(encoding_of(body)) == fingerprint(VERSION_WITH_A_DEPENDENCY)
+
+
+def test_a_version_with_no_dependency_comes_back_with_none(either, work):
+    entry = _proposed(work)
+    either.add(entry)
+    [read] = either.entries(work)
+    assert read.version.dependency is None
+
+
+WITH_A_DEPENDENCY = VERSION_WITH_A_DEPENDENCY.content()
+HELD = {"name": "dep-zq31", "old": "7.31.4-zq", "new": "8.0.0-zq"}
+
+
+def _with(dependency):
+    return WITH_A_DEPENDENCY | {"dependency": dependency}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {name: value for name, value in WITH_A_DEPENDENCY.items() if name != "dependency"},
+        _with("dep-zq31"),
+        _with(["dep-zq31", "7.31.4-zq", "8.0.0-zq"]),
+        _with(7),
+        _with({}),
+        _with({"name": "dep-zq31", "old": "7.31.4-zq"}),
+        _with(HELD | {"pinned": "dep-zq31"}),
+        _with({"name": "dep-zq31", "old": "7.31.4-zq", "newer": "8.0.0-zq"}),
+        _with(HELD | {"name": 7}),
+        _with(HELD | {"name": " "}),
+        _with(HELD | {"old": "v7.31.4-zq"}),
+        _with(HELD | {"new": "^8.0.0-zq"}),
+        _with(HELD | {"new": None}),
+    ],
+    ids=[
+        "missing",
+        "text",
+        "a list",
+        "a number",
+        "an empty object",
+        "a key less",
+        "a key more",
+        "another key",
+        "a name that isn't text",
+        "a blank name",
+        "an old version refused",
+        "a new version refused",
+        "a new version that's null",
+    ],
+)
+def test_a_row_whose_dependency_cant_be_read_isnt_read_and_isnt_repeated(work, body):
+    row = row_of(_proposed(work, by=MODULE, version=VERSION_WITH_A_DEPENDENCY))
+    with pytest.raises(UnreadableEntryError) as refused:
+        entry_of(row | {"body": body, "number": 1})
+    message = str(refused.value)
+    assert "dependency" in message
+    for value in ("dep-zq31", "zq", "7.31.4", "8.0.0", "pinned", "newer"):
+        assert value not in message
