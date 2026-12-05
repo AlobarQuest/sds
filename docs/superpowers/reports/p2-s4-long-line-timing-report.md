@@ -96,9 +96,24 @@ The readers are the time; git is about 10 ms. In CI the fourth line's whole chec
 against 0.64 s here, so under the nested run the readers ran about ten times slower. That's load,
 not growth: an absolute bound on the readers alone would fail the same way.
 
-CI's own reader times: the failed run logged only that one total (5.53 s). The new tests assert a
-ratio and print no times, so CI's readers' times aren't measured beyond that; CI's pass of the
-growth tests shows each ratio stayed under 31.6 there.
+The same measurement under load, on the final code. With `make check` in its tests phase
+beside it (load average 3.6 on ten cores) every time was within 3% of the idle table. With twelve
+busy processes on ten cores (load average 3.4 rising to 6.4 during the run):
+
+| Line | Readers | Whole check | git check-ignore |
+|---|---|---|---|
+| `"!" + "[" * 20000` | 0.119 s | 0.126 s | 0.014 s |
+| `"!" + "[\\]" * 20000` | 0.248 s | 0.263 s | 0.019 s |
+| `"!" + "[[:" * 20000` | 0.389 s | 0.403 s | 0.017 s |
+| `"!a" + " " * 200000 + "a"` | 1.478 s | 1.568 s | 0.021 s |
+| `"*" + "[" * 20000` | under 1 ms | 0.063 s | 0.023 s |
+
+(Readers are the fastest of three and the whole check is one run, so a reader's time can come
+close to the whole's.) Under load the readers grow with the load and git stays near 20 ms.
+
+CI's reader times aren't measured; that item of step 0 isn't met. The failed run logged one
+total (5.53 s), and CI prints no per-test times. The new tests assert a ratio and print nothing.
+CI passing them twice shows each ratio stayed under 31.6 there.
 
 ### The growth tests' sizes, times, and ratios after the fix
 
@@ -113,8 +128,9 @@ From a script that calls the test's own helpers (`/tmp`, not committed), idle ma
 | 5 `*[` | 2,001 to 20,001 | 65,536 | 0.0488 s | 0.3429 s | 7.0 |
 | 6 `**/` | 60,005 to 600,005 | 32 | 0.0325 s | 0.3173 s | 9.8 |
 
-Under load (twelve busy processes on ten cores, while `make check` ran; load average 21):
-case 1: 0.0547 s to 0.6837 s, ratio 12.5; case 4: 0.1675 s to 1.8314 s, ratio 10.9; case 6:
+Under load, on the revision before the calibration cleanup (the helper then timed the shorter
+line again after calibrating; the bound and sizes were the same), with twelve busy processes on
+ten cores while `make check` ran, load average 21: case 1: 0.0547 s to 0.6837 s, ratio 12.5; case 4: 0.1675 s to 1.8314 s, ratio 10.9; case 6:
 0.1040 s to 1.0599 s, ratio 10.2. With `make check` alone running beside it: every ratio between
 7.2 and 10.8.
 
@@ -163,6 +179,12 @@ The failures are cases 1 and 3 (`[` and `[[:`, where no `]` closes the bracket).
 each bracket at once, and cases 4 and 5 hold no bracket a negation reads, so they stay linear.
 Restored with `git checkout` afterward; `git diff` against the commit was empty.
 
+That run was on the revision before the calibration cleanup. On the final code I reran the same
+mutation for the first line only:
+`test_a_lines_readers_take_time_that_grows_with_its_length[shape0]`, 1 failed in 18.6 s,
+`assert (6.081893874972593 / 0.06640491698635742) < 31.622776601683793`: 1 call, 0.0664 s to
+6.0819 s, ratio 91.6. Restored afterward; `git status` showed no change to tracked files.
+
 A first attempt, `_bracket_end` calling `_scan_ends(pattern)` for every bracket, also made the
 end-to-end cases quadratic (minutes each). I stopped that run by its task id and restored the file
 before using the mutation above.
@@ -172,9 +194,9 @@ before using the mutation above.
 `pytest -k "grows or long_line"` on the final code, ten times in a row: 11 passed each time, 10.1
 to 10.3 s.
 
-Under load: three runs while `make check` ran, 11 passed each (10.6 s, 10.6 s, 11.3 s); and three
-runs with twelve busy processes on ten cores during `make check`, 11 passed each (20.2 s, 25.0 s,
-20.4 s).
+Under load: three runs on the final code while `make check` ran, 11 passed each (10.6 s,
+10.6 s, 11.3 s). Three runs on the revision before the calibration cleanup with twelve busy
+processes on ten cores during `make check`, 11 passed each (20.2 s, 25.0 s, 20.4 s).
 
 ## Tests and checks run
 
@@ -188,7 +210,12 @@ runs with twelve busy processes on ten cores during `make check`, 11 passed each
   `test_a_long_line_is_passed`, and the new cases are the five of
   `test_a_lines_readers_take_time_that_grows_with_its_length` and
   `test_a_rules_leading_folders_take_time_that_grows_with_its_length`. So main's local count is
-  7172, and CI's is expected to be 6 higher than main's. CI on this PR (run 47565628342, `make check` job): `all checks: passed`, `tests: passed (7178 tests collected`, `test_secret_files_check.py 111`. CI on main at `63e9fb7` (run 47560882018): 7172 collected. The difference of 6 is the cases named here.
+  7172.
+- CI: on `159b48e`, the code commit (run 47565628342): `all checks: passed`, `tests: passed
+  (7178 tests collected`, `test_secret_files_check.py 111`. On `c84e51e`, which changes only this
+  report (run 47566408320): passed, 7178 collected. On main at `63e9fb7` (run 47560882018): 7172
+  collected. The difference of 6 is the cases named here.
+- A third `make check`, used as load for the measurements: `all checks: passed`, 7178.
 - `ruff check` and `ruff format --check` on both files: passed.
 - `code-standards risk --repo .`: `high-risk` (secrets: both files, by name), so I ran both
   `/code-review` and `vendor-review`. Results are in the self-review.
@@ -218,8 +245,9 @@ runs with twelve busy processes on ten cores during `make check`, 11 passed each
 - vendor-review (`/tmp/vendor-review-u33xxgow`): 2 of 2 seats ran; agy off by configuration.
   Claude approved, Codex approved with no findings, and none was dropped. The one kept finding,
   low, from Claude: a quadratic regression makes the growth test slow before it fails
-  (`tests/checks/test_secret_files_check.py:505-509`). Label: reproduced, by the mutation run
-  in this report (2 failed in 131 s). Kept as is, for the reason in nit 3.
+  (`tests/checks/test_secret_files_check.py:505-509`). Label: `cited`. The mutation run in this
+  report shows the slowness (2 failed in 131 s), but no repro was written under the review
+  directory, which the skill requires for `reproduced`. Kept as is, for the reason in nit 3.
 
 ## Concerns
 
@@ -236,7 +264,22 @@ runs with twelve busy processes on ten cores during `make check`, 11 passed each
    `str.find` from each `[`) adds about 0.02 s at 20,000 characters, too little to move the
    ratio at these sizes. The test catches a quadratic reading once it dominates the time, as the
    Python-level mutation and the old strip loop did.
-4. The handoff's stop point on readers that grow faster than their line was hit, and HQ answered
+4. **`_every_name` has no growth test.** No case reaches it with a long rule: git names none of
+   the five lines, and the sixth case's rule reduces to `*.env`. Timings I took of `_covers`
+   (which calls `_every_name`) on long rules, one run each, at about 20k, 60k, and 200k
+   characters: `"*" * n + ".key"` 0.005 s, 0.013 s, 0.044 s; `"*" + "?" * n` 0.014 s, 0.041 s,
+   0.135 s; `"*" + "[" * n + ".key"` 0.015 s, 0.047 s, 0.151 s. Each grows about as its line
+   does. `_every_name` stops at its first failing run, and a rule of more than four fixed tokens
+   fails at the first.
+5. **Busy processes outlived a measurement.** Twelve `python3 -c "while True: pass"` processes I
+   started at 15:06 local time on 2026-12-05 weren't stopped by my first `kill` (zsh passed their
+   ids as one word) and ran until I stopped them by id at about 15:16. Any other worker's timed
+   test on this machine in that window ran under that load. The later load run started and
+   stopped its processes from one script, and all twelve exited.
+6. **CI's job time.** `make check` took 5m39s on main (run 47560882018) and 7m09s and 6m23s on
+   this PR's two runs. The growth tests add about 10 s per suite, and run twice (the nested
+   `make check` runs the suite again, under `test_make_check.py`'s 600 s timeout per command).
+7. The handoff's stop point on readers that grow faster than their line was hit, and HQ answered
    with the scope amendment; no other stop point was reached.
 
 ## Other wall-clock bounds in `tests/`
