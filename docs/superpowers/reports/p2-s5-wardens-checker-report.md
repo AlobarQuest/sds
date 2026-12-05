@@ -126,6 +126,12 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
   Codex approved. My Claude seat's verdict was `needs-attention`, for the reproduced
   equal-settings finding, which the handoff leaves to HQ. After the review, `Act` gained its
   explicit `by` field and its two build-time checks, which close the low finding.
+- `/code-review` (high), rerun on `origin/main...HEAD` after those changes: five nits. Three repeat
+  the first run's (equal settings, the removed close test, the cancel's reason text). New: the two
+  tuples can't be declared together as they are (see concerns), and `one_act._checked`'s
+  `isinstance(arrived, Arrival)` is there only for pyright; an `Act` with another `arrival` class
+  would refuse every arrival as not a request. Both acts use their own `Arrival` subclass, so I left
+  it.
 
 ## Files changed
 
@@ -155,6 +161,10 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
   and is named the Warden. The handoff leaves this out because the model doesn't say, so I built no
   check. Both `/code-review` and my vendor-review seat flagged it. It's HQ's to decide, probably
   with the store's wiring piece, which reads both sets of settings at start.
+- **Declaring both sets.** `LOGIN_SETTINGS` and `WARDENS_LOGIN_SETTINGS` share `login_service` and
+  `login_service_published_keys`, so `Declarations(LOGIN_SETTINGS + WARDENS_LOGIN_SETTINGS)` refuses
+  them as declared twice. The wiring piece needs the union without repeats (for example,
+  `LOGIN_SETTINGS + (WARDENS_VIEW, WARDENS_LOGIN)`); wiring is left out here, so I exported none.
 - `KEY_COLUMNS` is still computed twice: in `one_act.py` and in `decide/add_an_answer.py`, which I
   don't own.
 - The `identity_and_secrets/__init__.py` docstring edit is a docstring, not an export; the handoff
