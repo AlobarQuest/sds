@@ -40,9 +40,7 @@ def test_rule_11_the_path_names_the_person_the_login_checker_names(flow, cancel)
 
 def test_rule_11_a_login_that_isnt_a_person_at_the_client_cancels_nothing(flow, arrival):
     flow.run_to(Stage.MAKE)
-    names_the_warden = TokenAnswer(Checked.WHO_IT_IS, actor=WHO_CANCELLED)
-    # An answer that names the Warden, which `TokenAnswer` refuses to make.
-    object.__setattr__(names_the_warden, "actor", flow.warden)
+    names_the_warden = TokenAnswer(Checked.WHO_IT_IS, actor=flow.warden)
     answer = cancel_my_work(flow.record, Says(names_the_warden), arrival())
     assert answer.taken is Taken.COULDNT_CHECK
     assert flow.of(Cancelled) == []

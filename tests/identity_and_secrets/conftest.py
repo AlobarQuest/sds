@@ -217,7 +217,12 @@ def outbound(keys_sender):
 @pytest.fixture
 def checker(outbound):
     return LoginTokenChecker(
-        issuer=ISSUER, keys_address=KEYS_ADDRESS, audience=AUDIENCE, login=LOGIN, outbound=outbound
+        issuer=ISSUER,
+        keys_address=KEYS_ADDRESS,
+        audience=AUDIENCE,
+        login=LOGIN,
+        person=ActorKind.PERSON_AT_THE_CLIENT,
+        outbound=outbound,
     )
 
 

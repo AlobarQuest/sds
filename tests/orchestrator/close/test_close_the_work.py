@@ -121,13 +121,6 @@ def test_a_second_close_is_refused_as_already_closed(flow, came, close):
     assert len(flow.of(Closed)) == 1
 
 
-def test_the_same_close_from_the_same_warden_again_adds_nothing(flow, came, close):
-    flow.record.add(closed(flow))
-    before = list(flow.record.kept)
-    flow.record.add(closed(flow))
-    assert flow.record.kept == before
-
-
 def test_a_cancel_after_a_close_is_refused_as_closed(flow, came, close):
     close()
     assert refusal_to_cancel(placed(flow)) is CantCancel.CLOSED

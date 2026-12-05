@@ -36,9 +36,9 @@ class CouldntRead:
 def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
     """None: the client may cancel the work. A house rule is checked before what allows a cancel,
     so work someone asked for that a house rule approved is refused."""
-    ended = _ended(place)
-    if ended is not None:
-        return ended
+    refusal = _refusal_once_ended(place)
+    if refusal is not None:
+        return refusal
     if place.decided in APPROVED_BY.only_when and place.approved_by is None:
         return CouldntRead(f"Decide's {APPROVED_BY.name} couldn't be read")
     if place.approved_by is Approval.A_HOUSE_RULE:
@@ -52,7 +52,7 @@ def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
     return CantCancel.NOT_APPROVED_AT_DECIDE
 
 
-def _ended(place: Place) -> CantCancel | None:
+def _refusal_once_ended(place: Place) -> CantCancel | None:
     """What ends the client's say over the work, whatever approved it, or None."""
     if place.cancelled is not None:
         return CantCancel.CANCELLED

@@ -31,6 +31,7 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.settings import SettingsRefusedError
+from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN, by_hand
 
 
@@ -209,6 +210,7 @@ def test_rule_23_a_bad_setting_is_named_without_repeating_its_value(outbound):
             keys_address=KEYS_ADDRESS,
             audience=AUDIENCE,
             login=f" {LOGIN}",
+            person=ActorKind.PERSON_AT_THE_CLIENT,
             outbound=outbound,
         )
     assert LOGIN not in str(raised.value)
@@ -312,7 +314,9 @@ def test_rule_23_a_bad_host_both_addresses_share_is_named_without_its_value(
 def test_rule_23_an_address_the_checker_refuses_is_named_without_its_value(outbound, part, value):
     parts = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**parts | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **parts | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     said = f"{refusal.value} {refusal.value.args} {vars(refusal.value)}"
     assert refusal.value.part is Part(part.replace("_", " "))
     assert HIDDEN not in said

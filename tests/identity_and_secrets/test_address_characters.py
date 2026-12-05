@@ -10,6 +10,7 @@ from sds.identity_and_secrets.address_characters import (
 )
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.instance.kinds import HttpsAddress
+from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN
 
 GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
@@ -54,7 +55,9 @@ def test_alobar_ids_issuer_form_is_accepted_by_the_kind_and_the_checker(outbound
     assert ADDRESS.allows(ALOBAR_ID_FORM) is True
     assert ADDRESS.allows(ALOBAR_ID_KEYS) is True
     LoginTokenChecker(
-        **GOOD | {"issuer": ALOBAR_ID_FORM, "keys_address": ALOBAR_ID_KEYS}, outbound=outbound
+        **GOOD | {"issuer": ALOBAR_ID_FORM, "keys_address": ALOBAR_ID_KEYS},
+        person=ActorKind.PERSON_AT_THE_CLIENT,
+        outbound=outbound,
     )
 
 
@@ -71,7 +74,9 @@ def test_alobar_ids_issuer_form_is_accepted_by_the_kind_and_the_checker(outbound
 def test_the_kind_and_the_checker_both_refuse_an_address_outside_the_test(outbound, value, part):
     assert ADDRESS.allows(value) is False
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 
@@ -88,7 +93,9 @@ def test_the_kind_and_the_checker_both_refuse_an_address_outside_the_test(outbou
 def test_the_kind_and_the_checker_both_refuse_another_scheme_or_a_port(outbound, value, part):
     assert ADDRESS.allows(value) is False
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 

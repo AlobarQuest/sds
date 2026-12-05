@@ -10,6 +10,7 @@ import pytest
 
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.identity_and_secrets.outbound import without_dot_segments
+from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN
 
 GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "login": LOGIN}
@@ -27,7 +28,9 @@ GOOD = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "l
 def test_rule_32_an_address_read_without_a_character_it_holds_refuses(outbound, part, value):
     assert urlsplit(value).geturl() != value
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 
@@ -42,7 +45,9 @@ def test_rule_32_an_issuer_whose_path_resolves_to_another_refuses(outbound, issu
     path = urlsplit(issuer).path
     assert without_dot_segments(path) != path
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {"issuer": issuer}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {"issuer": issuer}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part.ISSUER
 
 
@@ -56,7 +61,9 @@ def test_rule_32_an_issuer_whose_path_resolves_to_another_refuses(outbound, issu
 def test_rule_32_an_address_holding_an_escaped_control_character_refuses(outbound, part, value):
     assert "\n" in unquote(value) or "\x00" in unquote(value)
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 
@@ -72,7 +79,9 @@ def test_rule_32_an_address_holding_an_escaped_control_character_refuses(outboun
 def test_rule_32_an_address_with_an_empty_query_or_fragment_refuses(outbound, part, value):
     assert urlsplit(value).geturl() != value
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
 
 
@@ -82,7 +91,9 @@ def test_rule_32_an_address_whose_scheme_isnt_written_in_lowercase_refuses(outbo
     value = GOOD[part].replace("https://", scheme, 1)
     assert urlsplit(value).scheme == "https"
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     assert refusal.value.part is Part(part.replace("_", " "))
     assert "lowercase https://" in str(refusal.value)
 
@@ -93,7 +104,9 @@ def test_rule_32_an_address_with_an_empty_port_refuses_by_the_port(outbound, par
     value = GOOD[part].replace(f"{host}/", f"{host}:/", 1)
     assert urlsplit(value).port is None
     with pytest.raises(CheckerRefusedError) as refusal:
-        LoginTokenChecker(**GOOD | {part: value}, outbound=outbound)
+        LoginTokenChecker(
+            **GOOD | {part: value}, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=outbound
+        )
     named = Part(part.replace("_", " "))
     assert refusal.value.part is named
     assert str(refusal.value) == f"the {named.value} is an https:// address, with no user or port"

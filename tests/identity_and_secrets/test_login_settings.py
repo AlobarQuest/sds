@@ -50,7 +50,7 @@ def test_a_checker_built_from_read_settings_checks_a_token(
             f"https://{LOGIN_HOST}/application/o/another-change-manager/",
             Refusal.NOT_SIGNED_BY_THE_SERVICE,
         ),
-        (CHANGE_MANAGER, "another-change-manager", Refusal.NOT_FOR_THIS_CHANGE_MANAGER),
+        (CHANGE_MANAGER, "another-change-manager", Refusal.NOT_FOR_THIS_AUDIENCE),
         (LOGIN, "another-login-at-the-client", Refusal.NOT_THE_LOGIN),
     ],
 )
