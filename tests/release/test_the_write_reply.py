@@ -1,0 +1,57 @@
+"""The write's reply, each answer: what Release does after the merge isn't built, so no answer here
+ends the stage. Each raises an error by name, and none repeats the reply."""
+
+import pytest
+
+from sds.modules.github.write_answers import Why
+from sds.release.stage import (
+    AFTER_THE_MERGE,
+    BRANCH_MOVED,
+    GITHUB_REFUSED,
+    NOT_RETRIED,
+    BrokenGuaranteeError,
+    NotBuiltError,
+)
+from tests.release.conftest import ANSWERS, WORK, AtRelease, put_reply
+
+
+def answered(name):
+    return AtRelease().reply(put_reply(ANSWERS[name]))
+
+
+def not_built(name, case):
+    raised = answered(name).raised(NotBuiltError)
+    assert str(raised) == f"{WORK}: Release stops at the write's reply: {case}"
+
+
+@pytest.mark.parametrize("name", ["done", "already there"])
+def test_until_the_deploy_piece_a_merge_that_landed_is_refused_as_not_built(name):
+    """What Release gives out after the merge is the deploy piece's (D-126), which changes this
+    test."""
+    not_built(name, AFTER_THE_MERGE)
+
+
+def test_a_moved_default_branch_waits_on_makes_rebuild():
+    not_built(f"refused: {Why.BRANCH_MOVED.name}", BRANCH_MOVED)
+
+
+def test_githubs_own_refusal_waits_on_d_127():
+    not_built(f"refused: {Why.GITHUB.name}", GITHUB_REFUSED)
+
+
+def test_a_write_that_couldnt_check_isnt_retried_yet():
+    not_built("couldn't check", NOT_RETRIED)
+
+
+def test_a_candidate_not_built_on_its_base_is_a_broken_guarantee():
+    raised = answered(f"refused: {Why.CANDIDATE.name}").raised(BrokenGuaranteeError)
+    assert "Verify" in str(raised)
+    assert str(raised).startswith(f"{WORK}: ")
+
+
+def test_release_on_the_conveyor_calls_once_and_raises_on_the_reply(releasing):
+    releasing.to_the_reply()
+    [called] = releasing.calls()
+    [replied] = releasing.replies()
+    assert (called.round, replied.round) == (1, 1)
+    releasing.raised(NotBuiltError)

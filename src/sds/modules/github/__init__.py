@@ -4,4 +4,5 @@
 `writer.GitHubWriter` holds the one write: a candidate commit put onto the default branch.
 `files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
 `locked_version_call` holds the locked version read's call: its ask, and its reply for two commits.
+`put_call` holds the write's call: its ask, and its reply, which never holds the write's reason.
 """
