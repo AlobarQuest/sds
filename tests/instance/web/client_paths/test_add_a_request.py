@@ -111,7 +111,7 @@ def test_members_that_cant_be_read_give_503(application_with, request_body, head
 
 
 def test_members_that_raise_give_503_not_a_server_error(
-    application_with, request_body, headers, hub
+    application_with, request_body, headers, hub, capsys
 ):
     def broken():
         raise ConnectionError("made-up: the members couldn't be read")
@@ -121,3 +121,6 @@ def test_members_that_raise_give_503_not_a_server_error(
     )
     assert (response.status_code, response.json()) == (503, {"taken": "couldn't check"})
     assert hub.sent == []
+    [line] = [line for line in capsys.readouterr().out.splitlines() if "members unread" in line]
+    assert "error_type=ConnectionError" in line
+    assert "made-up" not in line

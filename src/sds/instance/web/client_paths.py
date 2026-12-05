@@ -22,7 +22,9 @@ Each call is checked in this order (rule 30):
    holds each field to its own cap, and the server that serves the application, which comes later,
    holds the body to a size.
 
-The time is the instance's clock, never one that arrives. Who acted is the person the login
+A request's members are read before `add_a_request` runs, so they're read for a call whose token
+the path then refuses; nothing of them reaches that caller. The time is the instance's clock, never
+one that arrives. Who acted is the person the login
 checker names (rule 11): the credential only opens the paths, and is never who acted.
 
 Each answer has its own status: stored 200, refused 400, and couldn't check 503 (build quality 2).
@@ -59,7 +61,9 @@ ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
 ANSWER_FIELDS: Final = frozenset({"work", "number", "fingerprint", "answer", "reason"})
 REQUEST_FIELDS: Final = frozenset({"name", "text", "member"})
-STATUSES: Final = {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
+STATUSES: Final = MappingProxyType(
+    {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
+)
 NO_FIELDS: Final[Mapping[str, Any]] = MappingProxyType({})
 NO_TOKEN: Final = refused(Refusal.LOGIN_REFUSED, "no one bearer token in Authorization")
 
@@ -211,8 +215,10 @@ def _members(members: Callable[[], object]) -> object:
     try:
         return members()
     except Exception as error:
-        # Not swallowed: unread members give couldn't check, by the error's type.
-        return Unread(f"the client's members couldn't be read: {type(error).__name__}")
+        # Not swallowed: logged by the error's type, and unread members give couldn't check.
+        error_type = type(error).__name__
+        LOG.warning("client path members unread", path=REQUESTS, error_type=error_type)
+        return Unread(f"the client's members couldn't be read: {error_type}")
 
 
 def _reply(path: str, answer: IntakeAnswer) -> JSONResponse:
