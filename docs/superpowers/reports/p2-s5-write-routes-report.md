@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: the instance's routes for adding an answer and adding a request (p2-s5-write-routes, W-444)
 
-Branch `hq/p2-s5-write-routes`, from `origin/main` at `365f1d5`. `origin/main` hadn't moved when I
-pushed, so the merge before the final push brought in nothing.
+Branch `hq/p2-s5-write-routes`, from `origin/main` at `365f1d5`. `origin/main` was still at `365f1d5` when I
+pushed, so the merge before the push brought in nothing.
 
 ## What I built
 
@@ -79,14 +79,22 @@ choice 4 rules out. The path functions hold each field to its cap. The concerns 
 
 ## Tests and checks run
 
-- **`make check` (local, final run after the last commit):** `all checks: passed`.
-  - `tests: passed (6775 tests collected, 6775 passed …)`. That's 6,608 at `365f1d5`, plus 173 new.
+- **`make check` (local, on `4f3db64`, the last code commit):** `all checks: passed`.
+  - That's 6,608 at `365f1d5`, plus 173 new.
   - `recorded failures: 0 failed`
   - `areas: passed (491 files of code)`
   - `words: passed (499 files)`
   - lint, format, and types: passed (490 Python files); secrets and secret files: passed.
-- **CI on the PR:** see the PR's check run. I'll add its lines to the PR thread once it finishes; the
-  local run is the evidence recorded here.
+  - `tests: passed (6781 tests collected, 6781 passed …)`
+- **CI on the PR** (PR #82, run 47527543212, job `make check`: pass, on `4f3db64` merged into
+  `365f1d5`). From the log:
+  - `tests: passed (6781 tests collected, 6781 passed: …)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (491 files of code)`
+  - `words: passed (499 files)`
+  - `all checks: passed`
+
+  This commit, which adds these lines to the report, runs CI again on the PR.
 - **New tests**, all in `tests/instance/web/client_paths/`. They run on the PostgreSQL test database
   `sds_test_hq_w_444` where the record is needed, with a fake login checker and the real credential
   check, unless a file says otherwise.
