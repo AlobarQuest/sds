@@ -106,7 +106,9 @@ Before this change, no test failed on mutation 4 or 5. After the mutations, `git
 
 - **Count.** 7,266 collected and passed, against 7,253 at `c888d76`. The difference of 13 is the
   new test's cases, named in the "Pinned cases" table. `tests/checks/test_secret_files_check.py`
-  went from 111 to 124. CI_COUNT_LINE
+  went from 111 to 124. CI on PR #90 at head `a03fe28` (run 47577714371):
+  `tests: passed (7266 tests collected, 7266 passed`, `all checks: passed`. That matches the local
+  count. The only file changed after `a03fe28` is this report, so the count doesn't change.
 - **Earlier runs.** The first run failed on lint (a comment line 102 characters long, which I
   shortened). One later run failed on a record test, not a growth test. See concern 4.
 - **`/code-review`** (medium) on `fafa092`, the first commit: no findings. That was before I
