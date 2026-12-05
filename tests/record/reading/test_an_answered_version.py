@@ -15,7 +15,7 @@ from tests.record.reading.conftest import asked_for, something_happened
 
 
 def answered(flow, number=1, version=VERSION, round=1, answer=Answer.APPROVE):
-    """The client's answer to the version with `number`, in `round`, built into the record by hand."""
+    """The client's answer to version `number` in `round`, built into the record by hand."""
     return Answered(
         work=flow.work,
         stage=Stage.DECIDE,
@@ -64,7 +64,9 @@ def test_an_answer_in_an_earlier_round_leaves_a_version_of_a_later_round_to_be_a
     """The work is moved to Decide in round 2 by hand, with its version 1 of that round."""
     flow = asked_for(make_flow("work-a"))
     flow.record.add(answered(flow))
-    flow.record.add(Moved(work=flow.work, stage=Stage.DECIDE, round=2, by=flow.instance, at=flow.now))
+    flow.record.add(
+        Moved(work=flow.work, stage=Stage.DECIDE, round=2, by=flow.instance, at=flow.now)
+    )
     flow.record.add(replace(proposed(flow, version=VERSION_2), round=2))
     assert refusals(read) == [CantAnswer.NOT_AT_DECIDE, None]
 
@@ -101,4 +103,3 @@ def test_decided_work_with_an_answer_reads_as_decided(read, make_flow):
     assert flow.lines()[-1][0] is Stage.DECIDE
     assert flow.visits()[-1][0] is Stage.DECIDE
     assert refusals(read) == [CantAnswer.DECIDED]
-
