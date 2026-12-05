@@ -71,7 +71,14 @@ route and no caller.
 
 ### Final `make check`
 
-FINAL_CHECK_PLACEHOLDER
+On `05c0a85`, locally, `make check` exited 0 and ended with `all checks: passed`. Lint, format,
+and types passed (478 Python files), and `tests: passed (6608 tests collected, 6608 passed)`.
+That's 6,566 at `cbfa5ba`, plus the 42 new tests. It also gave `recorded failures: 0 failed`,
+`areas: passed (479 files of code)`, `words: passed (487 files)`,
+`secrets: passed (580 files, and 1081 versions of files and 113 commits)`, and
+`secret files: passed`.
+
+CI: CI_PLACEHOLDER
 
 ## Files changed
 
