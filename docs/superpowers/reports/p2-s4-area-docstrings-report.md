@@ -45,7 +45,16 @@ Both files are still a lone docstring with its `Takes in:` and `Gives out:` part
 the merge of `origin/main` (`4e7b8b2`, already in the branch):
 
 ```
-FINAL_CHECK_LINES
+lint: passed (472 Python files)
+format: passed (472 Python files)
+types: passed (472 Python files)
+tests: passed (6566 tests collected, 6566 passed …)
+recorded failures: 0 failed
+areas: passed (473 files of code)
+words: passed (481 files)
+secrets: passed (573 files, and 1069 versions of files and 112 commits)
+secret files: passed (3 patterns of secret files)
+all checks: passed
 ```
 
 - `/code-review` (medium, `origin/main..HEAD`): no findings.
