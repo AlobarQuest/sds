@@ -74,6 +74,26 @@ def refusal_to_answer(
     return None
 
 
+def refusal_to_answer_version(
+    place: Place | None, entries: Sequence[Entry], version: Proposed
+) -> CantAnswer | CouldntRead | None:
+    """None: the client may answer `version`, a stored proposal version among `entries`, now.
+
+    `version_to_answer` says which version the client may answer by its number, and
+    `refusal_to_answer` whether the work may be answered. A version from a round the work didn't
+    come to Decide in doesn't stand at Decide. An answer already kept doesn't change this answer:
+    the record says what it makes of a second one.
+    """
+    if place is None:
+        return CantAnswer.NOT_AT_DECIDE
+    found = version_to_answer(place, entries, version.number)
+    if not isinstance(found, Proposed):
+        return found
+    if found != version:
+        return CantAnswer.NOT_AT_DECIDE
+    return refusal_to_answer(place, entries, found.round)
+
+
 def _asked(entries: Sequence[Entry], round: int) -> bool:
     """Whether `entries` hold Decide's call asking the client to answer, in `round`."""
     return any(

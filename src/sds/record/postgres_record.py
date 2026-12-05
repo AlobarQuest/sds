@@ -38,6 +38,21 @@ class PostgresRecord:
         _add(self._engine, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
 
 
+class PostgresWorkList:
+    """Meets `sds.record.work_list.WorkList`. It only reads."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def works(self) -> tuple[str, ...]:
+        with self._engine.connect() as connection:
+            return tuple(connection.execute(select(ENTRIES.c.work).distinct()).scalars())
+
+    def entries(self, work: str) -> tuple[Entry, ...]:
+        with self._engine.connect() as connection:
+            return entries_of(connection, work)
+
+
 class PostgresMemberRecord:
     """Meets `sds.record.member_record.MemberRecord`."""
 
