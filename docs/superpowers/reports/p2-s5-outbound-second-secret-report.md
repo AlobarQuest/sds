@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: the outbound guard sends a second secret under a header its caller names (p2-s5, piece e1a)
 
-Worker W-453. Branch `hq/p2-s5-outbound-second-secret`, from `origin/main` at `c888d76` (it hadn't
-moved when I merged it before the final push).
+Worker W-453. Branch `hq/p2-s5-outbound-second-secret`, from `origin/main` at `c888d76`, with
+`origin/main` at `71a7fdc` (sds #90) merged before the final push.
 
 ## What I built
 
@@ -74,10 +74,10 @@ No existing assertion changed. The only edit to existing test text is `test_outb
 docstring, which now mentions the second secret.
 
 `make check`, run locally with my own test database (`sds_test_hq_w_453`), after the report was
-committed:
+committed and `origin/main` merged:
 
 ```
-tests: passed (7283 tests collected, 7283 passed: ...)
+tests: passed (7296 tests collected, 7296 passed: ...)
 recorded failures: 0 failed
 areas: passed (544 files of code)
 words: passed (552 files)
@@ -86,7 +86,7 @@ secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-7,283 is 7,253 at `c888d76` plus the 30 new cases. CI's lines are in the PR's checks; HQ reads the
+7,296 is 7,253 at `c888d76`, plus the 30 new cases, plus 13 from sds #90. CI's lines are in the PR's checks; HQ reads the
 CI log there.
 
 ## Files changed
