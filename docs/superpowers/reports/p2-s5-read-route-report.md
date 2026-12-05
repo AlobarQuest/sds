@@ -2,7 +2,7 @@ Outcome: done
 
 # Report: the instance's route for reading the record (step 5, piece b2)
 
-Worker W-445. Branch `hq/p2-s5-read-route`, from `origin/main` at `f388c2b`. PR: PR_LINK.
+Worker W-445. Branch `hq/p2-s5-read-route`, from `origin/main` at `f388c2b`. PR: https://github.com/AlobarQuest/sds/pull/83 (not merged).
 
 ## What I built
 
@@ -90,10 +90,13 @@ and add to", so it didn't change.
   - I saw them fail first: the route answered 404.
 - The read tests run on a PostgreSQL database of their own per test, through a fixture record,
   `ReadsAndAddsOnPostgres`, that really has `works()`.
-- `make check` locally on CHECK_SHA, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
-  `all checks: passed`, with `tests: passed (6853 tests collected, 6853 passed ...)`,
+- `make check` locally on `3b1c599`, with `SDS_TEST_DATABASE` naming my own `sds_test_hq_w_445`:
+  `all checks: passed`, with `tests: passed (6837 tests collected, 6837 passed ...)` (6,781 at `f388c2b`, plus 56 new),
   `recorded failures: 0 failed`, `areas: passed (497 files of code)`, and `words: passed (505 files)`.
-- CI on the PR: CI_LINES
+- CI on the PR, run 47532647703 on `3b1c599`, `make check` passed in 8m20s. From its log:
+  `tests: passed (6837 tests collected, 6837 passed`, `recorded failures: 0 failed`,
+  `areas: passed (497 files of code)`, `words: passed (505 files)`, and `all checks: passed`. The
+  only later commit fills in this report.
 - `/code-review` (high): five findings, all nits. I fixed two; the rest are under concerns.
 - `code-standards risk`: `high-risk` (auth: `tests/instance/web/client_paths/reading/
   test_another_audience_or_login.py`). `vendor-review`, with its review directory in `/tmp/w445-vendor-review-1`: approved. `Review
