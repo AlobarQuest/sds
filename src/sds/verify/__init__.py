@@ -20,8 +20,15 @@ Gives out: The stage gives out one outcome and its line: done when every check p
 any check failed, and nothing was needed when Make made nothing. A failed line whose base check
 failed, because the base doesn't hold the approved old version, also says why the work ends: the
 proposal is out of date. Until the files read has its reply, it gives out the module call for it,
-and then, for a version that names a dependency, the module call for the locked version read. When a
-check couldn't check, it gives out an error by name, and no line. Each check gives out a result:
+and then, for a version that names a dependency, the module call for the locked version read,
+whatever the files read's reply says, so the locked version read's first call can come before the
+files read's next try. A failed check fails the round, whatever else couldn't check (D-110).
+Otherwise, when a check couldn't check, the stage gives out the next try of a read whose latest
+reply is the module's own couldn't check, the files read's before the locked version read's. Each
+try has a new name, up to `this_round.TRIES` tries in a round. A reply a person stood in for, and a
+reply that can't be read, are never asked again. Once no read is asked again, after the last try's
+couldn't check or for a reply never asked again, it gives out an error by name, and no line. Each
+check gives out a result:
 passed, failed, or couldn't check. For work the client asked for, which has no kind, the kind check
 gives that no kind check applies, which is not a result. For a candidate whose statement is empty,
 the statement check gives that the candidate names no act that isn't a file, which is not a result
