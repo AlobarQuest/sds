@@ -2,7 +2,7 @@ Outcome: done
 
 # Report: p2-s4-long-line-timing
 
-Worker W-450. Branch `hq/p2-s4-long-line-timing`, from `main` at `63e9fb7`. PR: PR_URL.
+Worker W-450. Branch `hq/p2-s4-long-line-timing`, from `main` at `63e9fb7`. PR: https://github.com/AlobarQuest/sds/pull/88.
 
 ## What I built
 
@@ -188,7 +188,7 @@ runs with twelve busy processes on ten cores during `make check`, 11 passed each
   `test_a_long_line_is_passed`, and the new cases are the five of
   `test_a_lines_readers_take_time_that_grows_with_its_length` and
   `test_a_rules_leading_folders_take_time_that_grows_with_its_length`. So main's local count is
-  7172, and CI's is expected to be 6 higher than main's. CI: CI_COUNT.
+  7172, and CI's is expected to be 6 higher than main's. CI on this PR (run 47565628342, `make check` job): `all checks: passed`, `tests: passed (7178 tests collected`, `test_secret_files_check.py 111`. CI on main at `63e9fb7` (run 47560882018): 7172 collected. The difference of 6 is the cases named here.
 - `ruff check` and `ruff format --check` on both files: passed.
 - `code-standards risk --repo .`: `high-risk` (secrets: both files, by name), so I ran both
   `/code-review` and `vendor-review`. Results are in the self-review.
