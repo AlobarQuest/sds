@@ -6,9 +6,16 @@ made up.
 
 The database fixtures are the record's own, from `tests/record/conftest.py`, loaded from that file
 so that they have one home. Ready's tests use the running part's engine.
+
+The client's paths need a login checker, Change Manager's credential check, a record, the client's
+members, and a clock. Here each is one that these tests never reach: a checker that refuses every
+token, a credential made when the tests run, a record in memory, and members that can't be read.
+`client_paths/conftest.py` gives the ones its tests use.
 """
 
 import importlib.util
+import secrets
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +23,12 @@ from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
+from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web.application import web_application
+from sds.members_and_directives.coverage import Unread
+from tests.orchestrator.conftest import InMemoryRecord
 
 
 def _record_fixtures():
@@ -35,6 +47,11 @@ new_database = _record.new_database
 
 BUILD = "build-a1"
 UNUSED_DATABASE = "postgresql+psycopg://unused.example.test/sds_test_unused"
+
+
+class RefusesEveryToken:
+    def check(self, token):
+        return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
 
 
 class ErrorSetup:
@@ -100,8 +117,51 @@ def unused_engine():
 
 
 @pytest.fixture
-def application(sender, error_setup, message, unused_engine):
-    application = web_application(BUILD, unused_engine, sender, error_setup)
+def credential_text():
+    """Change Manager's credential, made when the tests run, so no file holds it."""
+    return f"made-up-credential-{secrets.token_hex(16)}"
+
+
+@pytest.fixture
+def credential(credential_text):
+    return ChangeManagerCredential([fingerprint_of(credential_text)])
+
+
+@pytest.fixture
+def checker():
+    return RefusesEveryToken()
+
+
+@pytest.fixture
+def record():
+    return InMemoryRecord()
+
+
+@pytest.fixture
+def members():
+    return lambda: Unread("these tests read no members")
+
+
+@pytest.fixture
+def clock():
+    return lambda: datetime.now(UTC)
+
+
+@pytest.fixture
+def path_inputs(checker, credential, record, members, clock):
+    """The client's paths' inputs, by the factory's names for them."""
+    return {
+        "checker": checker,
+        "credential": credential,
+        "record": record,
+        "members": members,
+        "clock": clock,
+    }
+
+
+@pytest.fixture
+def application(sender, error_setup, message, unused_engine, path_inputs):
+    application = web_application(BUILD, unused_engine, sender, error_setup, **path_inputs)
     add_failing_routes(application, message)
     return application
 
@@ -113,11 +173,11 @@ def client(application):
 
 
 @pytest.fixture
-def client_with(sender, message, unused_engine):
+def client_with(sender, message, unused_engine, path_inputs):
     """A client for an application with this setup for its alerts."""
 
     def client_for(setup):
-        application = web_application(BUILD, unused_engine, sender, setup)
+        application = web_application(BUILD, unused_engine, sender, setup, **path_inputs)
         add_failing_routes(application, message)
         return TestClient(application)
 
@@ -143,10 +203,10 @@ def body():
 
 
 @pytest.fixture
-def ready_client(sender, error_setup):
+def ready_client(sender, error_setup, path_inputs):
     """A client for an application on this engine, running this build."""
 
     def client_for(engine, build=BUILD):
-        return TestClient(web_application(build, engine, sender, error_setup))
+        return TestClient(web_application(build, engine, sender, error_setup, **path_inputs))
 
     return client_for

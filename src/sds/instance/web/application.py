@@ -6,10 +6,15 @@ FastAPI's docs and schema routes are off: nothing uses them. So is FastAPI's own
 an environment variable (`FASTAPI_OTEL_AUTO_CONFIGURE`) could otherwise turn on: FastAPI still reads
 that variable, and the value given here outranks it.
 
+It mounts health, and the client's paths behind Change Manager's credential and the client's login
+token. Every input is required: none has a default that would mount a path unchecked.
+
 The middleware, from the outside in: a fresh request id, the id bound into the log's context, the
 server-error alarm, then FastAPI's handlers for a refused or invalid request.
 """
 
+from collections.abc import Callable
+from datetime import datetime
 from typing import Final
 
 from asgi_correlation_id import CorrelationIdMiddleware
@@ -19,11 +24,15 @@ from fastapi.telemetry import TelemetryConfig
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
 
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.instance.web.client_paths import client_paths
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.health import health_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
+from sds.intake.keeping import ChecksALogin
 from sds.modules.alert_hub.sender import AlertSender
+from sds.orchestrator.record import Record
 
 TELEMETRY_OFF: Final[TelemetryConfig] = {
     "tracing": False,
@@ -34,10 +43,23 @@ TELEMETRY_OFF: Final[TelemetryConfig] = {
 
 
 def web_application(
-    build: str | None, engine: Engine, sender: AlertSender, setup: ServerErrorSetup
+    build: str | None,
+    engine: Engine,
+    sender: AlertSender,
+    setup: ServerErrorSetup,
+    *,
+    checker: ChecksALogin,
+    credential: ChangeManagerCredential,
+    record: Record,
+    members: Callable[[], object],
+    clock: Callable[[], datetime],
 ) -> FastAPI:
     """`build` names the build this process runs, or is None when it's unknown. `engine` opens the
-    record's database as the running part. `sender` and `setup` send a server error's alert."""
+    record's database as the running part. `sender` and `setup` send a server error's alert.
+
+    The client's paths take the rest: `checker` checks the client's login token, `credential` is
+    Change Manager's, `record` is the record the paths read and add to, `members` gives the client's
+    members (a `Portfolio` or `Unread`), and `clock` gives the time, with a zone."""
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, telemetry=TELEMETRY_OFF)
     application.add_exception_handler(HTTPException, answer_http_error)
     application.add_exception_handler(RequestValidationError, answer_invalid_request)
@@ -48,4 +70,5 @@ def web_application(
         CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
     )
     application.include_router(health_routes(build, engine))
+    application.include_router(client_paths(checker, credential, record, members, clock))
     return application
