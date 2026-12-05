@@ -70,7 +70,16 @@ printed the following lines:
 - `words: passed (445 files)`
 - `all checks: passed`
 
-The CI numbers are in the PR. The other checks:
+CI on PR #77 (run `47496354223`, on `3617bfe`) passed. Its log
+printed the following lines:
+
+- `tests: passed (6326 tests collected, 6326 passed`
+- `recorded failures: 0 failed`
+- `areas: passed (437 files of code)`
+- `words: passed (445 files)`
+- `all checks: passed`
+
+The other checks:
 
 - `code-standards risk --repo .` gave `normal`, so I didn't run `vendor-review`.
 - `/code-review` (medium) gave three minor findings, covered under the self-review.
