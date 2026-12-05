@@ -44,16 +44,30 @@ helpers (`asked_for`, `something_happened`, `called`, `proposed`, `requested`, `
 ## Checks run
 
 - `make check` with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_446` (my own database, local PostgreSQL), after
-  the lint fix at `4418cf0`, with this report committed: see the final run's lines, which follow. The count before this
+  the lint fix at `4418cf0`, with this report committed: 6,847 collected, 6,847 passed. The count before this
   piece was 6,838; this piece adds 9 (8 + 1).
 - Area run before `make check`: `pytest tests/record/reading tests/instance/web/client_paths/reading tests/decide`: 238
   passed.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` didn't run.
 - `/code-review` (medium) on `origin/main...HEAD`: no blocking finding. It found one nit, covered under concerns.
 
-Final local `make check` lines (filled in from the run after this report was committed):
+Final `make check` lines:
 
-FINAL_LINES
+Local, with the report committed on top of `4418cf0`, exit 0:
+
+```
+lint: passed (498 Python files)
+format: passed (498 Python files)
+types: passed (498 Python files)
+tests: passed (6847 tests collected, 6847 passed: ...)
+recorded failures: 0 failed
+areas: passed (499 files of code)
+words: passed (507 files)
+secret files: passed (3 patterns of secret files)
+all checks: passed
+```
+
+CI on the PR: CI_LINES
 
 ## Files changed
 
