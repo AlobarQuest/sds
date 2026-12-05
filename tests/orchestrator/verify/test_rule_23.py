@@ -134,6 +134,7 @@ def test_rule_23_no_error_repeats_a_dependencys_name_or_version(updating):
     updating.dependency = Dependency(name=MARKED_NAME, old=MARKED_OLD, new=MARKED_NEW)
     updating.at_base, updating.at_commit = Read.COULDNT_CHECK, MARKED_NEW
     updating.to_the_checks(candidate(commit, base))
+    updating.through_the_tries()
     assert MARK not in str(updating.raised())
     assert not [text for text in what_the_update_said(updating) if MARK in text]
 

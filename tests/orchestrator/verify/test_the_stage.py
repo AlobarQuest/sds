@@ -91,9 +91,6 @@ def test_failed_outranks_couldnt_check(verifying, couldnt):
 
 
 COULDNT_READS = {
-    "the module couldn't check": reply(
-        BASE, COMMIT, GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason="x")
-    ),
     "not there": '{"answer":"not there","base":"' + BASE + '","commit":"' + COMMIT + '"}',
     "not JSON": "the files are fine",
     "an unknown key": files_answer([APPROVED_FILE])[:-1] + ',"more":1}',
@@ -112,6 +109,14 @@ def test_a_files_read_that_couldnt_check_raises_by_name_and_adds_no_line(verifyi
     verifying.to_the_check()
     raised = verifying.raised()
     assert touched_files.CHECK in str(raised)
+
+
+def test_a_files_read_the_module_couldnt_check_raises_by_name_after_its_last_try(verifying):
+    verifying.read = reply(BASE, COMMIT, GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason="x"))
+    verifying.to_the_check()
+    verifying.through_the_tries()
+    assert touched_files.CHECK in str(verifying.raised())
+    assert verifying.verify_lines() == []
 
 
 def test_a_file_the_list_wont_compare_raises_by_name(verifying):

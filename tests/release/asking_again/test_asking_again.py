@@ -1,0 +1,81 @@
+"""Release asks the write again when the GitHub module itself couldn't check it, up to `TRIES`
+tries. Any other answer, and a reply that can't be read, is read as before, with no new call."""
+
+import pytest
+
+from sds.modules.github.write_answers import Why
+from sds.orchestrator.calls import Reply
+from sds.orchestrator.this_round import TRIES, try_name
+from sds.release.stage import (
+    AFTER_THE_MERGE,
+    PUT,
+    TRIES_USED,
+    ActedOnError,
+    CouldntCheckError,
+    NotBuiltError,
+)
+from tests.release.conftest import (
+    ANSWERS,
+    COMMIT,
+    EARLIER_COMMIT,
+    MEMBER,
+    MODULE_ACTOR,
+    WORK,
+    AtRelease,
+    put_reply,
+)
+
+COULDNT = put_reply(ANSWERS["couldn't check"])
+
+
+def tried(*replies):
+    """Work at Release whose write's tries had `replies`, in order."""
+    at = AtRelease()
+    for number, reply in enumerate(replies, start=1):
+        at.reply(reply, name=try_name(PUT, number))
+    return at
+
+
+def test_the_modules_couldnt_check_leads_to_the_next_try():
+    returned = tried(COULDNT).run()
+    assert returned.call is not None
+    assert returned.call.name == try_name(PUT, 2)
+    assert returned.call.may_act_on == (MEMBER,)
+
+
+@pytest.mark.parametrize("name", ["done", "already there"])
+def test_a_later_tries_landed_merge_is_read_as_today(name):
+    raised = tried(COULDNT, put_reply(ANSWERS[name])).raised(NotBuiltError)
+    assert str(raised) == f"{WORK}: Release stops at the write's reply: {AFTER_THE_MERGE}"
+
+
+def test_after_its_last_try_the_write_raises_by_name_with_no_call():
+    raised = tried(*[COULDNT] * TRIES).raised(CouldntCheckError)
+    assert str(raised) == f"{WORK}: Release couldn't check the write's reply, because {TRIES_USED}"
+    assert str(TRIES) in TRIES_USED
+
+
+UNREADABLE = {
+    "not JSON": Reply(by=MODULE_ACTOR, data="it landed"),
+    "another candidate": put_reply(ANSWERS["couldn't check"], candidate=EARLIER_COMMIT),
+    "another base": put_reply(ANSWERS["couldn't check"], verified=COMMIT),
+}
+
+
+@pytest.mark.parametrize("reply", UNREADABLE.values(), ids=UNREADABLE.keys())
+def test_a_reply_that_cant_be_read_is_never_asked_again(reply):
+    tried(reply).raised(CouldntCheckError)
+
+
+@pytest.mark.parametrize("reply", UNREADABLE.values(), ids=UNREADABLE.keys())
+def test_a_later_try_that_cant_be_read_raises_with_no_further_try(reply):
+    tried(COULDNT, reply).raised(CouldntCheckError)
+
+
+def test_a_couldnt_check_that_acted_on_something_is_never_asked_again():
+    tried(put_reply(ANSWERS["couldn't check"], acted_on=(MEMBER,))).raised(ActedOnError)
+
+
+@pytest.mark.parametrize("why", [Why.BRANCH_MOVED, Why.GITHUB])
+def test_a_refusal_is_never_asked_again(why):
+    tried(put_reply(ANSWERS[f"refused: {why.name}"])).raised(NotBuiltError)
