@@ -11,7 +11,6 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
 )
-from sds.orchestrator.kind_of_work import DOOR
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned, contract_problems, given_to_a_stage
 from sds.orchestrator.stages import Stage
@@ -80,7 +79,7 @@ def test_rule_25_a_second_first_entry_leaves_the_work_naming_no_member(flow):
 
 def test_rule_25_a_member_named_anywhere_else_names_nothing(flow):
     entries = (
-        line(flow, Stage.INTAKE, facts=(DOOR.name, ANOTHER), names=()),
+        line(flow, Stage.INTAKE, facts=(("member", ANOTHER),)),
         Proposed(
             work=flow.work,
             stage=Stage.PROPOSE,
