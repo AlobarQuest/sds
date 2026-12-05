@@ -361,6 +361,17 @@ class Cancelled(Entry):
             raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
+@dataclass(frozen=True, kw_only=True)
+class Closed(Entry):
+    """The Warden closes work that came to them, at the stage and round where it stands.
+
+    It holds no text of its own, and its key has no name, so a work has one close in one place.
+    Who may close what is `sds.orchestrator.closing`'s to say.
+    """
+
+    by_whom = frozenset({ActorKind.WARDEN})
+
+
 class CaseForTheWarden(Enum):
     """Why a request comes to the Warden at Propose in place of a proposal (HQ decision D-101)."""
 

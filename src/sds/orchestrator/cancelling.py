@@ -3,8 +3,9 @@
 The client may cancel their own work until Release starts: work they asked for, or work they or a
 directive approved at Decide. Work a house rule approved isn't theirs to cancel (rule 8). Work that
 came in because something happened, with no approval at Decide, isn't theirs to cancel either: they
-refuse it at Decide (HQ decision D-114). A fact that this needs and that can't be read is couldn't
-check, never a refusal and never a pass.
+refuse it at Decide (HQ decision D-114). Nor is work the Warden closed: the first of a cancel and a
+close in the record wins. A fact that this needs and that can't be read is couldn't check, never a
+refusal and never a pass.
 """
 
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ class CantCancel(Enum):
     FINISHED = "the work is finished"
     STOPPED = "the work is stopped"
     CANCELLED = "the work is already cancelled"
+    CLOSED = "the Warden closed the work"
     RELEASE_STARTED = "the work's Release has started"
     A_HOUSE_RULE = "a house rule approved the work, so it isn't the client's to cancel"
     NOT_APPROVED_AT_DECIDE = (
@@ -34,14 +36,9 @@ class CouldntRead:
 def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
     """None: the client may cancel the work. A house rule is checked before what allows a cancel,
     so work someone asked for that a house rule approved is refused."""
-    if place.cancelled is not None:
-        return CantCancel.CANCELLED
-    if place.stopped is not None:
-        return CantCancel.STOPPED
-    if place.finished:
-        return CantCancel.FINISHED
-    if place.release_started:
-        return CantCancel.RELEASE_STARTED
+    ended = _ended(place)
+    if ended is not None:
+        return ended
     if place.decided in APPROVED_BY.only_when and place.approved_by is None:
         return CouldntRead(f"Decide's {APPROVED_BY.name} couldn't be read")
     if place.approved_by is Approval.A_HOUSE_RULE:
@@ -53,3 +50,18 @@ def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
     if place.door is Door.SOMEONE_ASKED:
         return None
     return CantCancel.NOT_APPROVED_AT_DECIDE
+
+
+def _ended(place: Place) -> CantCancel | None:
+    """What ends the client's say over the work, whatever approved it, or None."""
+    if place.cancelled is not None:
+        return CantCancel.CANCELLED
+    if place.closed is not None:
+        return CantCancel.CLOSED
+    if place.stopped is not None:
+        return CantCancel.STOPPED
+    if place.finished:
+        return CantCancel.FINISHED
+    if place.release_started:
+        return CantCancel.RELEASE_STARTED
+    return None

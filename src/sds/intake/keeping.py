@@ -4,8 +4,9 @@ the record's refusal of one.
 What the record would refuse is refused here first, by name (rule 30): a secret's shape, a zone or
 text it can't keep, and key text longer than its index takes. No answer repeats what the entry held.
 
-It also holds the login token check that every path a person at the client reaches makes first:
-who the checker names, or the answer that names no one, and whether a text holds the token.
+It also holds the login token check that every path a person reaches makes first: who the checker
+names, when that's the kind of person the path expects, or the answer that names no one; and whether
+a text holds the token.
 """
 
 from datetime import datetime
@@ -17,7 +18,7 @@ from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.identity_and_secrets.login_tokens import Refusal as LoginRefusal
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
-from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.entries import ConflictError, Entry, check_time
 from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.member_entries import MemberEntry
@@ -149,8 +150,14 @@ class ChecksALogin(Protocol):
     def check(self, token: SecretValue, /) -> TokenAnswer: ...
 
 
-def who_asked(checker: ChecksALogin, token: SecretValue) -> Actor | IntakeAnswer:
-    """The person the checker names, or the answer that names no one."""
+def who_asked(
+    checker: ChecksALogin, token: SecretValue, *, expects: ActorKind
+) -> Actor | IntakeAnswer:
+    """The person the checker names, when they're the kind `expects` names, or the answer that names
+    no one. A checker that names another kind of person is couldn't check (D-128): the path can't
+    tell whether the login was meant for it, so it's neither a refusal nor a pass."""
+    if expects not in PEOPLE:
+        raise ValueError(f"a path expects a person, not {expects!r}")
     try:
         answer = checker.check(token)
     except Exception as error:
@@ -161,8 +168,9 @@ def who_asked(checker: ChecksALogin, token: SecretValue) -> Actor | IntakeAnswer
         return couldnt_check(f"the login check gave a {type(answer).__name__}, not an answer")
     actor, refusal = answer.actor, answer.refusal
     if answer.answer is Checked.WHO_IT_IS and type(actor) is Actor:
-        if actor.kind is ActorKind.PERSON_AT_THE_CLIENT:
+        if actor.kind is expects:
             return actor
+        return couldnt_check("the login check named someone this path doesn't accept")
     if answer.answer is Checked.REFUSED and isinstance(refusal, LoginRefusal):
         return refused(Refusal.LOGIN_REFUSED, refusal.value)
     if answer.answer is Checked.COULDNT_CHECK and is_text(answer.reason):

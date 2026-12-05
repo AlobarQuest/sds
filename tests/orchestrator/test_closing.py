@@ -1,0 +1,132 @@
+"""Who may close a work, read from where it stands (D-109).
+
+The Warden may close a request that came to them at Propose, until the work is closed, cancelled,
+stopped, or finished. Every other place is refused by name.
+"""
+
+from dataclasses import replace
+
+import pytest
+
+from sds.orchestrator.closing import CantClose, refusal_to_close
+from sds.orchestrator.entries import (
+    CameToTheWarden,
+    Cancelled,
+    CaseForTheWarden,
+    Closed,
+    Outcome,
+    StageLine,
+    Stopped,
+)
+from sds.orchestrator.kind_of_work import Door
+from sds.orchestrator.place import Place, where_it_stands
+from sds.orchestrator.stages import LAST, Stage
+from tests.orchestrator.close.conftest import came_to_the_warden, closed
+
+
+def came(flow):
+    return CameToTheWarden(
+        work=flow.work,
+        stage=Stage.PROPOSE,
+        round=1,
+        by=flow.model_actor,
+        at=flow.start,
+        case=CaseForTheWarden.TOO_VAGUE,
+    )
+
+
+def place_at(flow, stage=Stage.PROPOSE, **changes):
+    """A request that came to the Warden at Propose, unless `changes` say otherwise."""
+    place = Place(
+        work=flow.work, stage=stage, round=1, arrived_at=flow.start, came_to_the_warden=came(flow)
+    )
+    return replace(place, **changes)
+
+
+@pytest.mark.parametrize("case", CaseForTheWarden)
+def test_a_request_that_came_to_the_warden_may_be_closed(flow, case):
+    place = place_at(flow, came_to_the_warden=replace(came(flow), case=case))
+    assert refusal_to_close(place) is None
+
+
+@pytest.mark.parametrize("stage", list(Stage))
+def test_work_that_didnt_come_to_the_warden_is_refused_by_name(flow, stage):
+    assert refusal_to_close(place_at(flow, stage, came_to_the_warden=None)) is (
+        CantClose.DIDNT_COME_TO_THE_WARDEN
+    )
+
+
+def place_of(flow):
+    place = where_it_stands(flow.work, flow.record.entries(flow.work))
+    assert place is not None
+    return place
+
+
+def test_a_request_at_decide_is_refused_as_not_come_to_the_warden(flow):
+    flow.run_to(Stage.DECIDE)
+    assert refusal_to_close(place_of(flow)) is CantClose.DIDNT_COME_TO_THE_WARDEN
+
+
+def test_work_something_happened_to_start_is_refused_as_not_come_to_the_warden(flow):
+    place = place_at(flow, Stage.DECIDE, came_to_the_warden=None, door=Door.SOMETHING_HAPPENED)
+    assert refusal_to_close(place) is CantClose.DIDNT_COME_TO_THE_WARDEN
+
+
+def test_closed_work_is_refused_as_closed(flow):
+    assert refusal_to_close(place_at(flow, closed=closed(flow))) is CantClose.CLOSED
+
+
+def test_cancelled_work_is_refused_as_cancelled(flow):
+    cancel = Cancelled(work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.client, at=flow.now)
+    assert refusal_to_close(place_at(flow, cancelled=cancel)) is CantClose.CANCELLED
+
+
+def test_stopped_work_is_refused_as_not_built_yet(flow):
+    stop = Stopped(
+        work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+    why = refusal_to_close(place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop))
+    assert why is CantClose.STOPPED
+    assert why.value == "closing stopped work isn't built yet"
+
+
+def test_finished_work_is_refused_as_finished(flow):
+    line = StageLine(
+        work=flow.work,
+        stage=LAST,
+        round=1,
+        by=flow.instance,
+        at=flow.now,
+        outcome=Outcome.DONE,
+        line="done",
+    )
+    place = place_at(flow, LAST, came_to_the_warden=None, line=line)
+    assert place.finished
+    assert refusal_to_close(place) is CantClose.FINISHED
+
+
+def test_a_closed_and_cancelled_place_names_the_close_first(flow):
+    cancel = Cancelled(work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.client, at=flow.now)
+    place = place_at(flow, closed=closed(flow), cancelled=cancel)
+    assert refusal_to_close(place) is CantClose.CLOSED
+
+
+def test_the_place_reads_the_close_from_the_record(flow):
+    came_to_the_warden(flow)
+    flow.record.add(closed(flow))
+    place = place_of(flow)
+    assert place.closed == closed(flow)
+    assert type(place.closed) is Closed
+    assert place.cancelled is None
+
+
+def test_a_close_after_a_stop_has_no_effect(flow):
+    came_to_the_warden(flow)
+    stop = Stopped(
+        work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.instance, at=flow.now, reason="stop"
+    )
+    flow.record.add(stop)
+    flow.record.add(closed(flow))
+    place = place_of(flow)
+    assert place.closed is None
+    assert refusal_to_close(place) is CantClose.STOPPED

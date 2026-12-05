@@ -6,8 +6,8 @@ couldn't be read, by its name and why: the `Unreadable` member's name. Its error
 read route's log line.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
-- Where a work stands is its stage, its round, and whether it's finished, stopped, or cancelled, or
-  null when it hasn't entered the flow. Its entries say the rest.
+- Where a work stands is its stage, its round, and whether it's finished, stopped, cancelled, or
+  closed, or null when it hasn't entered the flow. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead` by its class name alone, since its reason can repeat what the record holds.
@@ -58,6 +58,7 @@ def _place(place: Place | None) -> dict[str, object] | None:
         "finished": place.finished,
         "stopped": place.stopped is not None,
         "cancelled": place.cancelled is not None,
+        "closed": place.closed is not None,
     }
 
 

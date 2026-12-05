@@ -134,7 +134,6 @@ def test_an_answer_is_never_read_as_true_or_false(checker, login_service):
     "fields",
     [
         {"answer": Checked.WHO_IT_IS},
-        {"answer": Checked.WHO_IT_IS, "actor": Actor(ActorKind.WARDEN, "the-warden")},
         {"answer": Checked.WHO_IT_IS, "actor": Actor(ActorKind.MODULE, "a-module")},
         {"answer": Checked.REFUSED},
         {
@@ -150,6 +149,19 @@ def test_an_answer_is_never_read_as_true_or_false(checker, login_service):
 def test_an_answer_holds_only_what_its_kind_gives(fields):
     with pytest.raises(ValueError):
         TokenAnswer(**fields)
+
+
+@pytest.mark.parametrize("kind", [ActorKind.PERSON_AT_THE_CLIENT, ActorKind.WARDEN])
+def test_who_it_is_names_a_person_at_the_client_or_the_warden(kind):
+    """The Warden signs in with a login token too (D-128)."""
+    actor = Actor(kind, "a-login")
+    assert TokenAnswer(Checked.WHO_IT_IS, actor=actor).actor == actor
+
+
+@pytest.mark.parametrize("kind", [ActorKind.MODEL, ActorKind.MODULE, ActorKind.INSTANCE])
+def test_who_it_is_never_names_a_machine(kind):
+    with pytest.raises(ValueError, match="a person"):
+        TokenAnswer(Checked.WHO_IT_IS, actor=Actor(kind, "a-machine"))
 
 
 def test_a_refusal_names_its_check():

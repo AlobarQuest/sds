@@ -60,7 +60,7 @@ from sds.identity_and_secrets.address_characters import (
 )
 from sds.identity_and_secrets.outbound import DOT_SEGMENTS, HOST, PATH, NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.values import SecretValue, scrub
-from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 
 _PERSON: Final = ActorKind.PERSON_AT_THE_CLIENT
 # Each allowed algorithm, with the key type, and curve if any, that signs with it.
@@ -95,8 +95,8 @@ class Refusal(Enum):
 
 @dataclass(frozen=True)
 class TokenAnswer:
-    """One check's answer. Only who it is names an actor; only refused names a check that failed;
-    couldn't check gives its reason."""
+    """One check's answer. Only who it is names an actor, a person at the client or the Warden
+    (D-128); only refused names a check that failed; couldn't check gives its reason."""
 
     answer: Checked
     actor: Actor | None = None
@@ -107,8 +107,8 @@ class TokenAnswer:
         if not isinstance(self.answer, Checked) or not isinstance(self.reason, str):
             raise ValueError("an answer is who it is, refused, or couldn't check")
         is_who = self.answer is Checked.WHO_IT_IS
-        if is_who is not (isinstance(self.actor, Actor) and self.actor.kind is _PERSON):
-            raise ValueError("only who it is names an actor, and always a person at the client")
+        if is_who is not (isinstance(self.actor, Actor) and self.actor.kind in PEOPLE):
+            raise ValueError("only who it is names an actor, and always a person")
         if (self.answer is Checked.REFUSED) is not isinstance(self.refusal, Refusal):
             raise ValueError("only a refusal names which check failed, and always does")
         if isinstance(self.refusal, Refusal):

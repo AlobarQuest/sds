@@ -67,6 +67,7 @@ def test_where_it_stands_is_its_stage_round_and_whether_its_done(read, make_flow
         "finished": False,
         "stopped": False,
         "cancelled": False,
+        "closed": False,
     }
 
 

@@ -19,6 +19,7 @@ from sds.orchestrator.entries import (
     CameToTheWarden,
     Cancelled,
     CaseForTheWarden,
+    Closed,
     Entry,
     Happened,
     Made,
@@ -185,6 +186,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             case=CaseForTheWarden.NOT_OFFERED,
         ),
         Cancelled(work=work, stage=Stage.VERIFY, round=3, by=CLIENT, at=WEST),
+        Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
         Stopped(work=work, stage=Stage.MAKE, round=3, by=INSTANCE, at=ODD, reason="the budget"),
     )
 

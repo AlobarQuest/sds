@@ -34,7 +34,7 @@ from sds.intake.keeping import (
     refusal_of_adding,
     who_asked,
 )
-from sds.orchestrator.actors import Actor
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.cancelling import CantCancel, refusal_to_cancel
 from sds.orchestrator.entries import Cancelled, ConflictError
 from sds.orchestrator.place import Place, where_it_stands
@@ -86,7 +86,7 @@ def _checked(checker: ChecksALogin, arrived: object) -> tuple[CancelArrival, Act
     token = arrived.token
     if type(token) is not SecretValue:
         return refused(Refusal.NOT_A_REQUEST, "its login token isn't a secret's value")
-    who = who_asked(checker, token)
+    who = who_asked(checker, token, expects=ActorKind.PERSON_AT_THE_CLIENT)
     if isinstance(who, IntakeAnswer):
         return who
     if not is_text(arrived.work):
