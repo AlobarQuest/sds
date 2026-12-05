@@ -42,13 +42,14 @@ from sds.make.candidate import Candidate
 from sds.modules.github import locked_version_call
 from sds.modules.github.answers import Read
 from sds.modules.github.files_changed_call import MODULE, ask, read_reply
-from sds.orchestrator.actors import ActorKind
+from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
-from sds.orchestrator.entries import Made, Outcome, Proposed, Replied
+from sds.orchestrator.entries import Outcome, Proposed, Replied
 from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
-from sds.orchestrator.place import proposed_here, where_it_stands
+from sds.orchestrator.place import proposed_here
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import MakesLineError as MakesLineError
 from sds.propose.dependency import Dependency
 from sds.verify import dependency_move, touched_files
 from sds.verify.kind_check import KindChecks, check_kind
@@ -67,15 +68,6 @@ class CouldntCheckError(Exception):
         super().__init__(f"{work}: Verify couldn't check, because {what}")
 
 
-class MakesLineError(Exception):
-    """Make's line in this round and the record's candidate for it disagree."""
-
-    def __init__(self, work: str, round: int, outcome: Outcome | None, made: bool) -> None:
-        said = "not in the record" if outcome is None else outcome.value
-        held = "a candidate" if made else "no candidate"
-        super().__init__(f"{work}: Make's line in round {round} is {said}, and it made {held}")
-
-
 @dataclass(frozen=True, kw_only=True)
 class VerifyStage:
     """`kind_checks` are the declared kinds of change and the check declared for each."""
@@ -85,7 +77,7 @@ class VerifyStage:
 
     def run(self, given: Given) -> Returned:
         approved = _approved(given)
-        candidate = _candidate(given)
+        candidate = this_round.candidate(given)
         if candidate is None:
             return Returned(
                 Outcome.NOTHING_NEEDED,
@@ -94,7 +86,7 @@ class VerifyStage:
         results: list[Result] = []
         compared = _compared(candidate)
         if compared is not None:
-            replied = _reply(given, FILES_READ)
+            replied = this_round.reply(given, FILES_READ)
             if replied is None:
                 return _files_call(*compared)
             results.append(_files_check(approved, replied, *compared))
@@ -120,43 +112,11 @@ def _approved(given: Given) -> Proposed:
     return stored
 
 
-def _candidate(given: Given) -> Candidate | None:
-    """This round's candidate, or None when Make's line says nothing was needed."""
-    made = next(
-        (
-            entry
-            for entry in given.entries
-            if isinstance(entry, Made) and entry.round == given.round
-        ),
-        None,
-    )
-    place = where_it_stands(given.work, given.entries)
-    outcome = None if place is None else place.made
-    if outcome is Outcome.DONE and made is not None:
-        return made.candidate
-    if outcome is Outcome.NOTHING_NEEDED and made is None:
-        return None
-    raise MakesLineError(given.work, given.round, outcome, made is not None)
-
-
 def _compared(candidate: Candidate) -> tuple[str, str] | None:
     """The base and commit the files read compares, when the candidate has a commit."""
     if candidate.base is None or candidate.commit is None:
         return None
     return candidate.base, candidate.commit
-
-
-def _reply(given: Given, name: str) -> Replied | None:
-    """This round's reply to the stage's call named `name`, if it's in the record."""
-    return next(
-        (entry for entry in given.replies() if (entry.round, entry.name) == (given.round, name)),
-        None,
-    )
-
-
-def _by_the_module(replied: Replied) -> bool:
-    """Whether the module itself replied: a person standing in for it never counts (rule 16)."""
-    return replied.stood_in_for is None and replied.by.kind is ActorKind.MODULE
 
 
 def _files_call(base: str, commit: str) -> Returned:
@@ -169,7 +129,7 @@ def _files_call(base: str, commit: str) -> Returned:
 def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -> Result:
     """The files check on the files read. A read that couldn't check is the check's couldn't
     check."""
-    if not _by_the_module(replied):
+    if not this_round.by_the_module(replied):
         return _couldnt_read("the reply to the files read isn't by the GitHub module itself")
     read = read_reply(replied.reply.data, base, commit)
     if read.answer is not Read.THE_ANSWER or read.value is None:
@@ -185,7 +145,7 @@ def _dependency_checks(
     to_read = dependency_move.to_read(dependency, candidate)
     if not isinstance(to_read, dependency_move.LockedRead):
         return to_read
-    replied = _reply(given, dependency_move.LOCKED_VERSIONS)
+    replied = this_round.reply(given, dependency_move.LOCKED_VERSIONS)
     if replied is None:
         call = ModuleCall(
             name=dependency_move.LOCKED_VERSIONS,
@@ -197,7 +157,7 @@ def _dependency_checks(
             "the GitHub module is asked for the dependency's locked versions",
             call=call,
         )
-    if not _by_the_module(replied):
+    if not this_round.by_the_module(replied):
         return dependency_move.couldnt_check(
             "the reply to the locked version read isn't by the GitHub module itself"
         )
