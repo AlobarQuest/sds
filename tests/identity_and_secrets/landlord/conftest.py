@@ -1,0 +1,170 @@
+"""A stand-in landlord, a placed credential, and made-up values. Nothing here is real.
+
+The stand-in answers from the contract in `sds.identity_and_secrets.landlord`: it imports the path,
+the request's key, the reply's keys, and the refusal, and holds no second copy of them. It stands
+where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
+through the guard and the caller's real permit.
+"""
+
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
+
+import pytest
+
+from sds.identity_and_secrets.landlord import (
+    EXPIRES_AT,
+    GITHUB_TOKEN_PATH,
+    REFUSED_KEY,
+    REFUSED_STATUS,
+    REPOSITORY,
+    RESOURCE,
+    TOKEN,
+    TOKEN_STATUS,
+    CredentialAnswer,
+    LandlordCaller,
+    Refusal,
+)
+from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
+from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.values import SecretValue
+
+# Joined when the tests run, so no file holds a whole made-up secret.
+CREDENTIAL = "-".join(("made", "up", "landlord", "credential", "for", "tests"))
+GITHUB_TOKEN = "-".join(("made", "up", "github", "token"))
+HOST = "landlord.example.test"
+TIMEOUT = 5.0
+NOW = datetime(2026, 12, 5, 17, 0, tzinfo=UTC)
+RESOURCE_NAME = "client-a-app"
+EXPECTED = "client-a/app"
+# GitHub's installation token lasts an hour; the contract's longest lifetime allows a little more.
+GITHUB_LIFETIME = timedelta(hours=1)
+
+
+@dataclass(frozen=True)
+class Sent:
+    method: str
+    url: str
+    headers: dict[str, str]
+    body: bytes | None
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.url).netloc
+
+    @property
+    def path(self) -> str:
+        return urlsplit(self.url).path
+
+    @property
+    def json(self) -> object:
+        assert self.body is not None
+        return json.loads(self.body)
+
+
+def reply(status: int, body: object) -> Reply:
+    """A reply with `body` as JSON, or as it is when it's already bytes."""
+    return Reply(status, body if isinstance(body, bytes) else json.dumps(body).encode())
+
+
+def token_body(
+    token: str = GITHUB_TOKEN, repository: str = EXPECTED, expires_at: str | None = None
+) -> dict[str, str]:
+    """A token reply's body, in the contract's keys."""
+    expiry = (NOW + GITHUB_LIFETIME).isoformat() if expires_at is None else expires_at
+    return {TOKEN: token, REPOSITORY: repository, EXPIRES_AT: expiry}
+
+
+@dataclass
+class StandInLandlord:
+    """Answers a POST to the contract's path from the credential it knows and one client's list,
+    giving a new token for each ask. A reply in `replies` is given in place of its own, in turn,
+    and an exception in `raises` is raised in place of any reply."""
+
+    credential: str = CREDENTIAL
+    repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
+    replies: list[Reply] = field(default_factory=list)
+    raises: Exception | None = None
+    sent: list[Sent] = field(default_factory=list)
+
+    def answer(self, *replies: Reply) -> None:
+        self.replies = list(replies)
+
+    def __call__(self, method, url, headers, body, timeout) -> Reply:
+        self.sent.append(Sent(method, url, dict(headers), body))
+        if self.raises is not None:
+            raise self.raises
+        if self.replies:
+            return self.replies.pop(0)
+        return self._own(method, url, headers, body)
+
+    def _own(self, method, url, headers, body) -> Reply:
+        if method != "POST" or urlsplit(url).path != GITHUB_TOKEN_PATH:
+            return reply(404, {"error": "not found"})
+        if headers.get("Authorization") != f"Bearer {self.credential}":
+            return reply(401, {"error": "unknown credential"})
+        name = json.loads(body)[RESOURCE]
+        if name not in self.repositories:
+            return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
+        token = f"{GITHUB_TOKEN}-{len(self.sent)}"
+        return reply(TOKEN_STATUS, token_body(token, self.repositories[name]))
+
+
+@dataclass
+class Placed:
+    """A placed credential that answers `answer`, or raises `raises`, and counts its reads."""
+
+    answer: object = field(
+        default_factory=lambda: CredentialAnswer(Read.THE_VALUE, SecretValue(CREDENTIAL))
+    )
+    raises: Exception | None = None
+    reads: int = 0
+
+    def read(self) -> object:
+        self.reads += 1
+        if self.raises is not None:
+            raise self.raises
+        return self.answer
+
+
+class WatchedOutbound(Outbound):
+    """The outbound guard, keeping each permit it's given so a test can ask it."""
+
+    def __init__(self, sender) -> None:
+        super().__init__(sender, sleep=lambda _seconds: None)
+        self.permits: list[Permit] = []
+
+    def send(self, method, host, path, **kwargs):
+        self.permits.append(kwargs["permit"])
+        return super().send(method, host, path, **kwargs)
+
+
+@pytest.fixture
+def landlord():
+    return StandInLandlord()
+
+
+@pytest.fixture
+def placed():
+    return Placed()
+
+
+@pytest.fixture
+def landlord_outbound(landlord):
+    return WatchedOutbound(landlord)
+
+
+@pytest.fixture
+def caller(placed, landlord_outbound):
+    return LandlordCaller(HOST, placed, landlord_outbound, timeout=TIMEOUT)
+
+
+@pytest.fixture
+def ask(caller):
+    """Asks `caller` for a token for `resource`, expecting `expected`, at `NOW`."""
+
+    def asked(resource: object = RESOURCE_NAME, expected: str = EXPECTED, now: datetime = NOW):
+        return caller.github_token(resource, expected, now)
+
+    return asked
