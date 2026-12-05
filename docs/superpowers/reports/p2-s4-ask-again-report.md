@@ -93,15 +93,22 @@ None was changed. Each still reads the right reply:
   - `Tries.asked_again` without the `by_the_module` check: 3 tests fail (both rule-16 files).
   - The cap dropped (`try_name` unbounded, `tries` up to 99): 19 tests fail, among them every
     "after its last try" test in Verify and Release.
-- `make check`, locally, with `SDS_TEST_DATABASE` on `sds_test_hq_w_441`: see the following
-  section for the final run's lines. CI's lines are in the PR's check run.
+- `make check`, locally, with `SDS_TEST_DATABASE` on `sds_test_hq_w_441`: all checks passed; the
+  following section gives its lines.
 - `code-standards risk`: `normal`, so `vendor-review` didn't run.
 - `/code-review` (medium): no bugs; three nits, under the self-review.
 
 ### Final `make check` (local)
 
-Filled in from the run on the commit that holds this report; see the PR description for the CI
-log's lines.
+From `make check` on this branch, exit 0. The CI log's lines are in the PR description.
+
+- `tests: passed (6566 tests collected, 6566 passed)`: the 6,491 at `fdbd78c` plus 75 new tests
+  (17 for the helper, 34 for Verify, 24 for Release; one Verify case moved to its own test).
+- `recorded failures: 0 failed`
+- `areas: passed (473 files of code)`
+- `words: passed (481 files)`
+- `lint`, `format`, and `types: passed (472 Python files)`; `secrets` and `secret files: passed`.
+- `all checks: passed`
 
 ## Existing tests changed (answer 1), before and after
 
