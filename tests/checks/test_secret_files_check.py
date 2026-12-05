@@ -10,7 +10,7 @@ import sds.checks.secret_files_check
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 from sds.checks.secret_files import SECRET_FILES
-from sds.checks.secret_files_check import check_secret_files_ignored
+from sds.checks.secret_files_check import IGNORE_FILE, check_secret_files_ignored
 
 ALL = "".join(f"{pattern}\n" for pattern in SECRET_FILES)
 
@@ -210,10 +210,11 @@ def test_a_negation_of_a_secret_file_is_failed_and_named(tree, negation, pattern
     assert negated == [f"{pattern} is un-ignored at .gitignore line 4"]
 
 
+# `_negations` is called directly, so the answer under test is the reader's, with no git subprocess.
 # Each listed pattern starts with *, which a folder before the last part can't stop matching.
 def test_only_a_negations_last_path_part_is_matched(monkeypatch):
     monkeypatch.setattr(sds.checks.secret_files_check, "SECRET_FILES", (".env",))
-    negations = sds.checks.secret_files_check._negations(".gitignore", ".env\n!config/.env\n")
+    negations = sds.checks.secret_files_check._negations(IGNORE_FILE, ".env\n!config/.env\n")
     assert negations == [".env is un-ignored at .gitignore line 2"]
 
 
@@ -509,17 +510,45 @@ def assert_grows_with_the_line(read, shape):
     assert seconds(read, longer, calls) / shorter_seconds < MOST_RATIO
 
 
-# The check's readers of a line, without git. `_negations` reads every line; git names none of the
-# five long lines for a probe, so `_covers` reads none of them. The next test reads one it does.
+# The check's readers of a line, called without git, so the time measured is theirs alone.
+# `_negations` reads every line; git names none of the five long lines for a probe, so `_covers`
+# reads none of them. The next test reads one it does.
 @pytest.mark.parametrize("shape", LONG_LINES)
 def test_a_lines_readers_take_time_that_grows_with_its_length(shape):
     negations = sds.checks.secret_files_check._negations
-    assert_grows_with_the_line(lambda line: negations(".gitignore", line), shape)
+    assert_grows_with_the_line(lambda line: negations(IGNORE_FILE, line), shape)
 
 
 def test_a_rules_leading_folders_take_time_that_grows_with_its_length():
     covers = sds.checks.secret_files_check._covers
-    root_file = sds.checks.secret_files_check.IGNORE_FILE
     pattern = SECRET_FILES[0]
     shape = ("", "**/", 200000, pattern)
-    assert_grows_with_the_line(lambda line: covers((root_file, "1", line), pattern), shape)
+    assert_grows_with_the_line(lambda line: covers((IGNORE_FILE, "1", line), pattern), shape)
+
+
+# `_covers` is called directly, so the answer under test is the reader's, with no git subprocess.
+# By `git check-ignore`, each rule read as covering ignores every probe, and each other rule leaves
+# one un-ignored, but the two marked: the reading understates them, so the check fails them.
+@pytest.mark.parametrize(
+    ("source", "rule", "covers"),
+    [
+        pytest.param(IGNORE_FILE, "*.env", True, id="no-slash"),
+        pytest.param(IGNORE_FILE, "**/*.env", True, id="leading-any-depth"),
+        pytest.param(IGNORE_FILE, "/**/*.env", True, id="rooted-any-depth"),
+        pytest.param(IGNORE_FILE, "**/**/**/*.env", True, id="repeated-any-depth"),
+        pytest.param(IGNORE_FILE, "/**/**/*.env", True, id="rooted-repeated-any-depth"),
+        pytest.param(IGNORE_FILE, "**", True, id="bare-double-star"),
+        pytest.param(IGNORE_FILE, "**.env", True, id="double-star-name"),
+        pytest.param(IGNORE_FILE, "**/", False, id="folders-only"),
+        pytest.param(IGNORE_FILE, "**/sub/*.env", False, id="folder-left-after-the-cut"),
+        pytest.param(IGNORE_FILE, "a/**/*.env", False, id="any-depth-not-leading"),
+        # gitignore(5): a trailing `/**` matches everything inside, here the root; git agrees.
+        pytest.param(IGNORE_FILE, "/**", False, id="rooted-trailing-double-star"),
+        # gitignore(5) reads `***` as plain asterisks, bound to one folder; git ignores every probe.
+        pytest.param(IGNORE_FILE, "***/*.env", False, id="triple-star-folder"),
+        pytest.param("sub/.gitignore", "*.env", False, id="nested-gitignore"),
+    ],
+)
+def test_how_a_rules_double_stars_are_read(source, rule, covers):
+    pattern = SECRET_FILES[0]
+    assert sds.checks.secret_files_check._covers((source, "1", rule), pattern) is covers
