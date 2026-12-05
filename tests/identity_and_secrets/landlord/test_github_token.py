@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -201,8 +202,9 @@ def test_the_caller_checks_what_its_built_with(
 
 
 def test_the_caller_is_built_with_the_outbound_guard(placed):
+    not_the_guard: Any = object()
     with pytest.raises(ValueError, match="outbound guard"):
-        LandlordCaller(HOST, placed, object(), timeout=TIMEOUT)
+        LandlordCaller(HOST, placed, not_the_guard, timeout=TIMEOUT)
 
 
 def test_an_answer_isnt_read_as_true_or_false(ask):
