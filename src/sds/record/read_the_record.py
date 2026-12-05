@@ -89,7 +89,7 @@ def read_the_record(
         return Unread(f"the record's works can't be listed: {type(error).__name__}")
     secret_names = sum(1 for name in names if kinds_in(name))
     read = [_read(record, name) for name in names if not kinds_in(name)]
-    shown = [work for work in read if type(work) is not UnreadWork]
+    shown = [work for work in read if isinstance(work, tuple)]
     foreign = sum(1 for _, work in shown if work.member not in theirs)
     problems = [
         f"{count} {'work' if count == 1 else 'works'} {case}"
