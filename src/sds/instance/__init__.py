@@ -6,7 +6,11 @@ record says. For its work alarm: the work to check, the time, the latest step of
 the orchestrator, an alert sender, and the caller's key and severity for each work and condition.
 For its web application: the build it runs (or None when that's unknown), an engine that opens the
 record's database as the running part, an alert sender, and the caller's key and severity for a
-server error, from the route template and the exception's type name.
+server error, from the route template and the exception's type name. For the client's paths, which
+Change Manager calls: a login token checker, Change Manager's credential check, the record, the
+client's members (a portfolio, or unread), and a clock. Each call to a path brings Change
+Manager's credential and the client's login token in headers, and an answer's or a request's
+fields as a JSON body.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -24,4 +28,9 @@ From its web application, which doesn't start a server or listen: whether the pr
 which build it runs; whether the record is ready, not ready, or couldn't be checked; and one JSON
 error shape, with a fresh request id, for every error. An exception no handler answers is a 500,
 one log line, and one firing alert, named by its type alone. That alarm also only fires.
+
+From the client's paths, add an answer and add a request: a credential that doesn't open them is
+refused (403) before the token or the body is read. Otherwise the answer is the path's: stored
+(200), refused (400, naming the refusal), or couldn't check (503). No reply or log line holds
+either secret, a reason, or what arrived.
 """

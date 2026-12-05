@@ -72,18 +72,18 @@ def test_the_docs_and_schema_routes_are_off(client):
 
 
 def test_an_environment_variable_cant_turn_on_fastapis_telemetry(
-    monkeypatch, sender, error_setup, unused_engine
+    monkeypatch, sender, error_setup, unused_engine, path_inputs
 ):
     monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
-    application = web_application(None, unused_engine, sender, error_setup)
+    application = web_application(None, unused_engine, sender, error_setup, **path_inputs)
     # FastAPI keeps its telemetry's configuration here; it has no public reader.
     telemetry = application._telemetry
     assert telemetry.get("auto_configure") is False
     assert [telemetry.get(part) for part in ("tracing", "metrics", "logs")] == [False] * 3
 
 
-def test_a_build_that_names_nothing_is_refused(sender, error_setup, unused_engine):
+def test_a_build_that_names_nothing_is_refused(sender, error_setup, unused_engine, path_inputs):
     engine = unused_engine
     for build in ("", "  "):
         with pytest.raises(ValueError, match="a build is a name"):
-            web_application(build, engine, sender, error_setup)
+            web_application(build, engine, sender, error_setup, **path_inputs)
