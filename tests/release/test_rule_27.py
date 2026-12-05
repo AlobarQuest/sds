@@ -45,3 +45,9 @@ def test_rule_27_a_reply_about_another_candidate_or_base_is_couldnt_check(candid
     raised = AtRelease(round=2).reply(reply).raised(CouldntCheckError)
     assert str(raised).startswith(f"{WORK}: Release couldn't check the write's reply")
     assert EARLIER_COMMIT not in str(raised)
+
+
+def test_rule_27_a_later_rounds_reply_never_answers_an_earlier_rounds_call():
+    returned = AtRelease(round=1).reply(put_reply(ANSWERS["done"]), round=2).run()
+    assert returned.call is not None
+    assert put_call.asked(returned.call.ask) == (COMMIT, BASE)

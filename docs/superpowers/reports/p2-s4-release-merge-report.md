@@ -53,17 +53,14 @@ fetched it.
 
 ### Small choices I made (the model leaves them open)
 
-- **`reply` takes three arguments.** It's `reply(candidate, verified, answer)`, not
-  `reply(answer)`. Choice 7 needs the reply to name its candidate and `verified`, and a
-  `PutAnswer`'s `asked` is free text, so I pass the two commits in, as
-  `files_changed_call.reply(base, commit, read)` does.
 - **The call's name is `put_call.ASKED`** ("the candidate put on the default branch"). This keeps
   one home for the text.
 - **Error classes by kind.** I used one class for each kind of case (`NotAcceptedError`,
   `NotReleasableError`, `NotByTheModuleError`, `CouldntCheckError`, `ActedOnError`,
   `BrokenGuaranteeError`, `NotBuiltError`), with a fixed module constant for each case's message.
 - **Another round's reply.** `this_round.reply` reads only this round's replies. A reply of an
-  earlier round never answers this round's call, and the stage gives back this round's call instead.
+  earlier round never answers this round's call, and a later round's reply never answers an
+  earlier round's call (both directions are tested in `test_rule_27.py`), and the stage gives back this round's call instead.
   The record keys a `Replied` by its round, so a reply "from another round" can't be this round's.
   The raise that choice 7 asks for therefore applies to a reply naming another candidate or
   `verified`, which is what a reply to another round's call names.
@@ -79,32 +76,35 @@ fetched it.
 
 ## Tests and checks run
 
-- **Before any edit.** Verify's tests passed: 450 passed in `tests/orchestrator/verify` and
-  `tests/verify`.
+- **After moving Verify's reads to `this_round`.** Verify's tests passed unchanged: 450 passed in
+  `tests/orchestrator/verify` and `tests/verify`.
 - **TDD.** I watched the `put_call` tests fail at collection before the module existed, and the
   Release tests fail before the stage existed.
 - **Mutations.** I restored `src/` after each, and `git status` showed it clean.
   1. Accepting an `AcceptedByCheck` for asked-for work made
      `tests/release/test_rule_10.py::test_rule_10_asked_for_work_needs_the_clients_acceptance` fail
      (both parameters).
-  2. Writing `reason` into the reply data made 38 tests fail. They include
+  2. Writing `reason` into the reply data made 37 tests fail. They include
      `tests/modules/github/put/test_rule_23.py::test_rule_23_a_reply_never_holds_the_answers_reason`,
      `tests/release/test_rule_23.py::test_rule_23_no_error_holds_the_writes_reason`,
      `tests/release/test_rule_23.py::test_rule_23_the_record_never_holds_the_writes_reason`, and
      `test_put_call.py::test_a_refusal_comes_back_with_its_case_in_sds_own_words`.
+  3. Dropping the round filter on `AcceptedByCheck` made
+     `tests/release/test_rule_10.py::test_rule_10_the_checks_acceptance_of_an_earlier_round_doesnt_count`
+     fail.
 - **`make check` locally.** I ran it with
   `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_440` on the committed tree, and it ended
   with `all checks: passed`. The lines from that run:
-  - `tests: passed (6416 tests collected, 6416 passed …)`
+  - `tests: passed (6491 tests collected, 6491 passed …)`. That's the 6,326 at `2ec4057` plus
+    the 165 new tests.
   - `recorded failures: 0 failed`
   - `areas: passed (454 files of code)`
   - `words: passed (462 files)`
-  - `lint`, `format`, and `types` passed on 453 Python files.
 - **`code-standards risk`.** The verdict was `normal`, so `vendor-review` wasn't required and I
   didn't run it.
 - **`/code-review` (medium).** It returned four findings. I changed no code for any of them; my
   reasoning is under "Self-review".
-- **CI.** The PR's CI result follows this report's PR. HQ reads it from the PR's checks.
+- **CI.** The lines from the PR's CI log are in "CI on the PR".
 
 ## Files changed
 
@@ -143,6 +143,13 @@ fetched it.
    goes out.
 
 ## Concerns
+
+- **`reply`'s signature differs from choice 6's wording.** It's `reply(candidate, verified,
+  answer)`, not `reply(answer: PutAnswer)`. Choice 7 needs the reply to name its candidate and
+  `verified`, and a `PutAnswer`'s `asked` is free text, so I pass the two commits in, as
+  `files_changed_call.reply(base, commit, read)` does. I didn't treat this as a stop point.
+- **Already there's `acted_on`.** Per choice 7, the stage requires `(member,)` for already there as
+  well as done. The station piece must reply the same way, even when the write sent nothing.
 
 - **A done answer's commit.** The writer gives the branch's tip for done after `_settle`, which may be
   a later commit than the candidate's. Rule 27 matches by the candidate's fingerprint, and the stage

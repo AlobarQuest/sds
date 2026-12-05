@@ -4,7 +4,7 @@ itself, and one kind of acceptance never stands in for the other."""
 
 import pytest
 
-from sds.orchestrator.entries import Accepted, Outcome, StageLine
+from sds.orchestrator.entries import Accepted, AcceptedByCheck, Outcome, StageLine
 from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.stages import Stage
 from sds.release.stage import (
@@ -14,11 +14,13 @@ from sds.release.stage import (
     NotAcceptedError,
     ReleaseStage,
 )
+from tests.orchestrator.conftest import START
 from tests.release.conftest import (
     BY_EACH,
     BY_NEITHER,
     BY_THE_CHECK,
     BY_THE_CLIENT,
+    INSTANCE,
     WORK,
     AtRelease,
     given_on,
@@ -81,3 +83,17 @@ def test_rule_10_an_acceptance_of_an_earlier_round_doesnt_count():
 def test_rule_10_a_door_that_cant_be_read_is_refused_by_name(door):
     raised = AtRelease(door=door, door_said=False).raised(NotAcceptedError)
     assert str(raised) == f"{WORK}: Release isn't accepted: {DOOR_UNREAD}"
+
+
+def test_rule_10_the_checks_acceptance_of_an_earlier_round_doesnt_count():
+    at_release = AtRelease(door=HAPPENED, round=2, accepted=BY_NEITHER)
+    entries = list(at_release.entries())
+    verifys = [
+        number
+        for number, entry in enumerate(entries)
+        if isinstance(entry, StageLine) and entry.stage is Stage.VERIFY
+    ]
+    earlier = AcceptedByCheck(work=WORK, stage=Stage.RELEASE, round=1, by=INSTANCE, at=START)
+    entries.insert(verifys[0] + 1, earlier)
+    with pytest.raises(NotAcceptedError):
+        ReleaseStage().run(given_on(entries))
