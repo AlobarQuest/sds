@@ -194,9 +194,10 @@ class GitHubReader:
         """The version npm's lock file at the repository's root locks for the direct dependency
         `name` at `commit`.
 
-        Not there: the lock file, read whole, has no entry for `name` as a direct dependency. A
-        copy nested under another dependency doesn't count. The version is the entry's text, not
-        parsed or compared.
+        The version is the one at `node_modules/<name>`, where npm installs a direct dependency.
+        npm can also hoist a dependency's own dependency there; this read doesn't tell the two
+        apart. Not there: the lock file, read whole, has no entry at that path. A copy nested under
+        another dependency doesn't count. The version is the entry's text, not parsed or compared.
         """
         a_commit(commit)
         a_dependency_name(name)
