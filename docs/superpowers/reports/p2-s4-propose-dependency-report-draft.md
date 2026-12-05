@@ -55,8 +55,11 @@ Small choices I made:
 
 ## Tests and checks
 
-The tests were written before the code they guard. Each test listed here failed first, at import or
-by assertion, and passes now.
+Order: the fingerprint, value-type, draft, reporting-module, proposal-text, and record tests were
+written before any of the code they guard, and I didn't run them before writing it. They couldn't
+have passed then, since the names they import didn't exist. The `is_a_full_version` test and the
+`fields_or_none` tests were written after their code. The mutations, which follow this list, are the
+evidence that the tests fail without the code.
 
 - **Fingerprint** (`tests/propose/test_fingerprint.py`): the encoding ends in
   `"dependency":{"name":…,"old":…,"new":…}}` and `PARTS[-1]` is `dependency`; changing the name, the
@@ -92,9 +95,12 @@ Mutations, each run on `tests/propose`, `tests/orchestrator/propose`, and
 1. With `dependency` removed from `NEVER_FROM_A_MODEL`, 69 tests failed, including
    `test_rule_22_a_draft_that_names_a_dependency_is_refused` (both cases) and
    `test_rule_22_every_version_a_draft_makes_holds_no_dependency`.
-2. With `dependency` removed from `content()`, collection stopped at `tests/record/conftest.py`:
-   `ValueError: a proposal version's content doesn't have exactly its parts`, because the samples
-   build versions at import. No test can pass.
+2. With `dependency` removed from `content()`, collection stopped at `tests/record/conftest.py`
+   (`ValueError: a proposal version's content doesn't have exactly its parts`), because the samples
+   build versions at import. Run again on `tests/propose/test_rule_30.py` and `tests/propose/draft`,
+   which don't import the samples, named tests failed, among them
+   `test_rule_30_a_good_version_is_taken_as_given` and
+   `test_rule_22_every_version_a_draft_makes_holds_no_dependency`: no version can be built.
 3. With `dependency=_dependency(fields)` removed from the record's reader, every `Proposed` read
    failed. These include `test_a_version_with_a_dependency_comes_back_as_kept` (both records),
    `test_a_dependency_s_body_on_postgresql_gives_the_same_fingerprint`, and the reporting module's
@@ -106,18 +112,17 @@ Mutations, each run on `tests/propose`, `tests/orchestrator/propose`, and
 lint: passed (419 Python files)
 format: passed (419 Python files)
 types: passed (419 Python files)
-tests: passed (6011 tests collected, 6011 passed: …)
+tests: passed (6016 tests collected, 6016 passed: …)
 recorded failures: 0 failed
 areas: passed (420 files of code)
 words: passed (428 files)
-secrets: passed (509 files, and 953 versions of files and 102 commits)
+secrets: passed (510 files, and 955 versions of files and 103 commits)
 secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-That run was before this report and the `test_fields.py` tests were committed. The final local run
-and the CI run are in the PR. The collected count went from 5,914 at `eeba90c` to 6,011 before the
-`fields` tests.
+That run was on `a75639b`, with this report committed. The collected count went from 5,914 at
+`eeba90c` to 6,016. CI: not run yet; the branch isn't pushed while the question to HQ is open.
 
 `code-standards risk --repo .`: `normal`, so no vendor review was run.
 
