@@ -79,7 +79,8 @@ def test_d131_a_the_clients_token_is_refused_on_the_wardens_path_for_its_audienc
     # The reason stays off the wire (rule 23); the path's own answer names it.
     answer = close_the_work(record, wardens_checker, CloseArrival(came.work, token, came.now))
     assert (answer.taken, answer.refusal) == (Taken.REFUSED, Refusal.LOGIN_REFUSED)
-    assert answer.reason == f"{Refusal.LOGIN_REFUSED.value}: {LoginRefusal.NOT_FOR_THIS_AUDIENCE.value}"
+    why = LoginRefusal.NOT_FOR_THIS_AUDIENCE.value
+    assert answer.reason == f"{Refusal.LOGIN_REFUSED.value}: {why}"
 
 
 def test_d128_b_the_wardens_login_on_the_clients_audience_is_refused_on_the_wardens_path(

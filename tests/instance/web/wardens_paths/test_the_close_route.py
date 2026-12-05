@@ -40,9 +40,7 @@ def test_a_second_close_is_refused_as_cant_close(close, came, record):
 
 
 def test_a_cancelled_request_is_refused_as_cant_close(close, came, record):
-    record.add(
-        Cancelled(work=came.work, stage=Stage.PROPOSE, round=1, by=came.client, at=came.now)
-    )
+    record.add(Cancelled(work=came.work, stage=Stage.PROPOSE, round=1, by=came.client, at=came.now))
     assert answered(close()) == CANT_CLOSE
     assert closes_of(record, came.work) == []
 
