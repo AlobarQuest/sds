@@ -33,3 +33,8 @@ def test_a_break_and_a_follow_up_are_optional():
 def test_it_holds_no_kind_unless_its_given_one():
     assert VERSION.kind is None
     assert VERSION.content()["kind"] is None
+
+
+def test_it_holds_no_dependency_unless_its_given_one():
+    assert VERSION.dependency is None
+    assert VERSION.content()["dependency"] is None

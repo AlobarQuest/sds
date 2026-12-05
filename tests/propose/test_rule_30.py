@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import CONTENT_BYTES, ProposalVersion
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 
@@ -134,3 +135,63 @@ def test_rule_30_a_good_version_is_taken_as_given():
     version = _version(breaks_asked_for=("The old page goes.",), follow_ups=("Add a filter.",))
     assert version.breaks_asked_for == ("The old page goes.",)
     assert replace(version) == version
+
+
+# A dependency's name and versions come from a reported fact, from outside SDS. Each is made up and
+# distinctive, so a refusal that repeated one would be found.
+NAME = "dep-zq31"
+OLD = "7.31.4-zq"
+NEW = "8.0.0-zq"
+NOT_A_FULL_VERSION = {
+    "empty": "",
+    "a leading v": "v7.31.4-zq",
+    "a range": ">=7.31.4-zq",
+    "a caret range": "^7.31.4-zq",
+    "a leading zero": "07.31.4-zq",
+    "non-ASCII digits": "٧.31.4-zq",
+    "a trailing newline": "7.31.4-zq\n",
+    "no patch number": "7.31-zq",
+    "not text": b"7.31.4-zq",
+    "none": None,
+}
+
+
+def _refused_dependency(**changed):
+    __tracebackhide__ = True
+    given = {"name": NAME, "old": OLD, "new": NEW} | changed
+    with pytest.raises(ValueError) as refused:
+        Dependency(**given)
+    message = str(refused.value)
+    for value in (NAME, OLD, NEW, "zq", "7.31.4", "dep-"):
+        assert value not in message, "the refusal repeats what it refused"
+    assert refused.value.__cause__ is None
+    assert refused.value.__suppress_context__ or refused.value.__context__ is None
+    return message
+
+
+@pytest.mark.parametrize("name", [*NOT_TEXT, *BLANK, "dep-zq31 \ud800"])
+def test_rule_30_a_dependency_s_name_that_isnt_text_is_refused_by_its_name(name):
+    assert "a dependency's name" in _refused_dependency(name=name)
+
+
+@pytest.mark.parametrize("which", ["old", "new"])
+@pytest.mark.parametrize("text", NOT_A_FULL_VERSION.values(), ids=NOT_A_FULL_VERSION.keys())
+def test_rule_30_a_dependency_s_version_that_isnt_a_full_version_is_refused_by_its_name(
+    which, text
+):
+    expected = f"a dependency's {which} version isn't a full SemVer version"
+    assert _refused_dependency(**{which: text}) == expected
+
+
+def test_rule_30_a_good_dependency_is_taken_as_given():
+    dependency = Dependency(name=NAME, old=OLD, new=NEW)
+    assert (dependency.name, dependency.old, dependency.new) == (NAME, OLD, NEW)
+
+
+def test_rule_30_an_unchanged_version_is_taken_here_since_verify_fails_it():
+    assert Dependency(name=NAME, old=OLD, new=OLD).new == OLD
+
+
+@pytest.mark.parametrize("value", [NAME, {"name": NAME, "old": OLD, "new": NEW}, (NAME, OLD, NEW)])
+def test_rule_30_a_dependency_that_isnt_its_value_is_refused_by_its_name(value):
+    assert "dependency" in _refusal(_version, dependency=value)

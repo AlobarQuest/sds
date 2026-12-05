@@ -20,20 +20,23 @@ with the case and who called it, a model by its flag or the size check, a module
 refused, for a reason by name that repeats nothing the reply held.
 
 A proposal version holds its kind of change for work that came in because something happened,
-written by a module, and none for a request: a model never says it, so the draft reader refuses a
-draft that holds one, and every version it builds holds none.
+written by a module, and none for a request. For a dependency update it can hold the dependency
+too: its name, its old version, and its new version, also written by a module, and none otherwise.
+A model never says either, so the draft reader refuses a draft that holds one, and every version it
+builds holds neither.
 
 For work a fact started, `from_a_fact` builds the version, which the orchestrator writes before the
 stage runs, by the module that reported the fact: the declared text for the fact's kind of fact and
 the work's kind of change, filled with the fact's values by `string.Template`, what it may touch
-listed from the values by the declared function, and the kind the work's `Happened` names. No model
-is asked and no size check counts it. Where the record disagrees with itself or the declarations, it
-gives a reason by name in fixed words, which repeats no value or filled text. Run on such work with
-no version stored, the stage raises an error that says the orchestrator writes it first.
+listed from the values by the declared function, the kind the work's `Happened` names, and the
+dependency from the three values the text names for it, when it names them. No model is asked and
+no size check counts it. Where the record disagrees with itself or the declarations, it gives a
+reason by name in fixed words, which repeats no value or filled text. Run on such work with no
+version stored, the stage raises an error that says the orchestrator writes it first.
 
 It holds a proposal version, the content that the client approves, and that content's fingerprint;
-the stage, its draft call, and the size check's name; the draft reader; the proposal texts' type and
-the builder of a fact's version; and the size limit's declaration. No proposal text for a real kind
-of fact is declared. No instance's declarations hold the size limit yet: the orchestrator's caller
-gives its value.
+the stage, its draft call, and the size check's name; the draft reader; the dependency's type; the
+proposal texts' type and the builder of a fact's version; and the size limit's declaration. No
+proposal text for a real kind of fact is declared. No instance's declarations hold the size limit
+yet: the orchestrator's caller gives its value.
 """

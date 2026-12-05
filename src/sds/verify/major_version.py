@@ -13,7 +13,7 @@ _NUMBER = r"(?:0|[1-9][0-9]*)"
 _PRE_RELEASE_PART = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 _BUILD_PART = r"[0-9A-Za-z-]+"
 _SEMVER = re.compile(
-    rf"(?P<major>{_NUMBER})\.{_NUMBER}\.{_NUMBER}"
+    rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}"
     rf"(?:-{_PRE_RELEASE_PART}(?:\.{_PRE_RELEASE_PART})*)?"
     rf"(?:\+{_BUILD_PART}(?:\.{_BUILD_PART})*)?"
 )
@@ -42,12 +42,17 @@ def _majors(old: str, new: str) -> tuple[int, int]:
     return _major(old, "old"), _major(new, "new")
 
 
+def is_a_full_version(text: object) -> bool:
+    """Whether `text` is text in SemVer 2.0.0's full form, and nothing more: the one parse of a
+    version text that SDS has."""
+    return type(text) is str and _SEMVER.fullmatch(text) is not None
+
+
 def _major(text: str, which: str) -> int:
     unreadable = f"the {which} version isn't a full SemVer version"
-    matched = _SEMVER.fullmatch(text)
-    if matched is None:
+    if not is_a_full_version(text):
         raise CouldntCheckError(unreadable)
     try:
-        return int(matched["major"])
+        return int(text.partition(".")[0])
     except ValueError as error:  # Too many digits for `int`; its message names neither version.
         raise CouldntCheckError(unreadable) from error

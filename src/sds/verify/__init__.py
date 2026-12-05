@@ -10,7 +10,7 @@ takes the proposal version, the candidate, and the declared kinds of change with
 check that the candidate's statement names only what it may touch takes the approved version's
 list and the candidate. The two comparisons of a dependency's version, within its major version
 and to a new major version, each take the old and the new version text. They aren't joined to the
-stage yet.
+stage yet. Whether a text is a full SemVer version takes the text.
 
 Gives out: The stage gives out one outcome and its line: done when every check passed, failed when
 any check failed, and nothing was needed when Make made nothing. Until the files read has its
@@ -21,5 +21,6 @@ a result. For a candidate whose statement is empty, the statement check gives th
 names no act that isn't a file, which is not a result either. Each comparison gives out what it
 found, for `run_check`: one dependency version change examined, and one problem when the new major
 number isn't the old one's (within its major version) or isn't greater (to a new major version). A
-text that isn't a full SemVer version is couldn't check.
+text that isn't a full SemVer version is couldn't check. Whether a text is a full SemVer version
+gives true or false: it's the one parse of a version text, which Propose's dependency uses too.
 """

@@ -4,8 +4,12 @@ The content is the parts the model lists, and the work's kind of change, and not
 member is named by two texts, the client's name and the member's own, as a request holds them. The
 kind is the name of a kind of change for work that came in because something happened, which the
 module that reported the fact writes, and none for a request: a model never says it (rule 22). It's
-always in the content, as JSON null when there's none, so the fingerprint covers it. Nothing here
-holds the fingerprint: it's derived from the content each time.
+always in the content, as JSON null when there's none, so the fingerprint covers it. The dependency
+is the one a dependency update moves: its name, its old version, and its new version, as one object
+with those three keys in that order. The module that reported the fact writes it, and a model never
+does (rule 22). It's always in the content too, as JSON null when there's none, so the fingerprint
+covers it as it covers the kind. Nothing here holds the fingerprint: it's derived from the content
+each time.
 
 The encoding the fingerprint hashes is JSON of one object: its keys in `PARTS` order, each list in
 the order the proposal gives it, no space between tokens, characters other than ASCII written as
@@ -18,6 +22,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
+from sds.propose.dependency import Dependency
 from sds.propose.what_it_may_touch import WhatItMayTouch, check_text
 
 PARTS: Final = (
@@ -30,6 +35,7 @@ PARTS: Final = (
     "breaks_asked_for",
     "follow_ups",
     "kind",
+    "dependency",
 )
 # The most the encoding holds, in bytes. A model writes it, so its size is held to one that's known:
 # what the record keeps, the secret screen reads, and the client reads before approving.
@@ -39,7 +45,8 @@ CONTENT_BYTES: Final = 262_144
 @dataclass(frozen=True, kw_only=True)
 class ProposalVersion:
     """What the client approves. A break asked for is text; a follow-up is later a request. The kind
-    is a name only: checking it against the kinds SDS's code declares is Decide's."""
+    is a name only: checking it against the kinds SDS's code declares is Decide's. The dependency is
+    checked by its own type; whether its kind of change needs one is Verify's."""
 
     restatement: str
     what_would_change: str
@@ -50,6 +57,7 @@ class ProposalVersion:
     breaks_asked_for: tuple[str, ...] = ()
     follow_ups: tuple[str, ...] = ()
     kind: str | None = None
+    dependency: Dependency | None = None
 
     def __post_init__(self) -> None:
         for name in ("restatement", "what_would_change", "client", "member"):
@@ -61,6 +69,8 @@ class ProposalVersion:
             _check_texts(getattr(self, name), _named(name))
         if self.kind is not None:
             check_text(self.kind, _named("kind"))
+        if self.dependency is not None and type(self.dependency) is not Dependency:
+            raise ValueError("a proposal version's dependency isn't its value")
         if len(self.encoding().encode()) > CONTENT_BYTES:
             raise ValueError(f"a proposal version's content is over {CONTENT_BYTES} bytes")
 
@@ -76,6 +86,7 @@ class ProposalVersion:
             "breaks_asked_for": list(self.breaks_asked_for),
             "follow_ups": list(self.follow_ups),
             "kind": self.kind,
+            "dependency": None if self.dependency is None else self.dependency.content(),
         }
 
     def encoding(self) -> str:
