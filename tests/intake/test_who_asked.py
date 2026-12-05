@@ -11,7 +11,7 @@ import pytest
 
 from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
-from sds.intake.answers import Taken
+from sds.intake.answers import IntakeAnswer, Taken
 from sds.intake.keeping import who_asked
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 
@@ -45,6 +45,7 @@ def test_the_person_the_path_expects_is_who_asked(token, kind):
 )
 def test_a_person_the_path_doesnt_accept_is_couldnt_check(token, expects, named):
     answer = who_asked(Names(named), token, expects=expects)
+    assert type(answer) is IntakeAnswer
     assert answer.taken is Taken.COULDNT_CHECK
     assert answer.reason == "the login check named someone this path doesn't accept"
     assert named.name not in answer.reason
