@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from sds.intake.answers import IntakeAnswer, Refusal, refused
 from sds.intake.keeping import ChecksALogin
+from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.closing import refusal_to_close
 from sds.orchestrator.entries import Closed
 from sds.orchestrator.one_act import Act, Arrival, take
@@ -48,6 +49,7 @@ _CLOSE = Act(
     name="close",
     arrival=CloseArrival,
     entry=Closed,
+    by=ActorKind.WARDEN,
     may=_may_close,
     ended_as="closed",
     cant=Refusal.CANT_CLOSE,

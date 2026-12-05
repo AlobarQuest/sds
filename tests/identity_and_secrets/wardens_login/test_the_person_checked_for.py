@@ -12,9 +12,7 @@ PARTS = {"issuer": ISSUER, "keys_address": KEYS_ADDRESS, "audience": AUDIENCE, "
 NOT_PEOPLE = [kind for kind in ActorKind if kind not in PEOPLE]
 
 
-@pytest.mark.parametrize(
-    "person", [*NOT_PEOPLE, "the Warden", ActorKind.WARDEN.value, None, [ActorKind.WARDEN]]
-)
+@pytest.mark.parametrize("person", [*NOT_PEOPLE, ActorKind.WARDEN.value, None, [ActorKind.WARDEN]])
 def test_a_checker_for_anyone_but_a_person_is_refused_when_its_built(outbound, person):
     anyone: Any = person
     with pytest.raises(CheckerRefusedError) as refusal:

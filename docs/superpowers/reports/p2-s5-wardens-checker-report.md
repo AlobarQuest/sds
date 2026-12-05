@@ -66,8 +66,11 @@ secrets area's `__init__.py` (its Takes in and Gives out text for the checker an
 - `take` holds the whole path body, not only the three helpers HQ named: the two public functions'
   bodies were the same lines. Each path's answers are unchanged; every cancel and close test passes
   unedited apart from the follow-ups.
-- The person kind that `who_asked` expects comes from the entry's own `by_whom` (one kind each for
-  `Cancelled` and `Closed`), not a fifth field, so who may make the entry has one home.
+- The person kind that `who_asked` expects is an explicit `Act` field, `by`, as choice 6 says. An
+  `Act` refuses, when it's built, a `by` that isn't its entry's one `by_whom` kind, and an
+  `ended_as` that isn't a field of `Place` (`tests/orchestrator/test_one_act.py`). A suggestion for
+  HQ: `by` could be read from the entry's `by_whom`, so the fact has one home; I didn't, because the
+  handoff names it as a parameter.
 - The act's name ("cancel" or "close") is a field, because `_after_adding`'s answers name it.
 - `Arrival` is a frozen dataclass base, so pyright can read the three fields after the exact-type
   check without a suppression comment.
@@ -76,7 +79,7 @@ secrets area's `__init__.py` (its Takes in and Gives out text for the checker an
 
 ## Tests and checks run
 
-Written before the code, run red, then green:
+Written before the code they guard, and first run once it existed:
 
 - `wardens_login/test_wardens_login_settings.py`: the two settings, their kinds, names, and limit;
   `LOGIN_SETTINGS` still the four; `WARDENS_SETTING_OF`; the Warden's checker names
@@ -90,7 +93,11 @@ Written before the code, run red, then green:
 - `wardens_login/test_rule_20.py`: a missing or malformed `wardens_view` or `wardens_login` refuses
   naming it when read; a value only the checker refuses names the Warden's setting.
 - `wardens_login/test_rule_32.py`: a value that isn't a name as text refuses, naming the setting.
-- `wardens_login/test_rule_23.py`: the Warden's builder never repeats a setting's value or a token.
+- `wardens_login/test_rule_23.py`: the Warden's builder never repeats a setting's value or a token;
+  it mirrors `test_rule_23.py`'s builder cases (keys address on another host, with `..` or `%2e%2e`;
+  an issuer with a backslash, `..`, or `%2e%2e`; a bad host both addresses share).
+- `tests/orchestrator/test_one_act.py`: an `Act` with a `by` other than its entry's kind, or an
+  `ended_as` that isn't a `Place` field, is refused when it's built.
 - `wardens_login/test_the_person_checked_for.py`: a person kind outside `PEOPLE` (and a string,
   None, a list) is refused when built, with no part and without repeating it; `person` is
   required; a checker names the kind it was built for.
@@ -116,7 +123,9 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
     handoff leaves this check out. See concerns.
   - [low] `one_act` reads the ended entry with `getattr` by a field name: cited, latent; both acts
     use real field names and their stored-path tests cover them.
-  The review approves the change apart from the equal-settings question, which is HQ's.
+  Codex approved. My Claude seat's verdict was `needs-attention`, for the reproduced
+  equal-settings finding, which the handoff leaves to HQ. After the review, `Act` gained its
+  explicit `by` field and its two build-time checks, which close the low finding.
 
 ## Files changed
 
@@ -136,9 +145,8 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
 
 - Every refusal is a fixed text; the builder adds only a setting's name.
 - The Warden's settings add no state and no log line; nothing else reads them yet.
-- `one_act._after_adding` reads the ended entry with `getattr(place, act.ended_as)`. Both acts are
-  built at import with real field names, and the stored-path tests for each would fail on a wrong
-  one.
+- `one_act._after_adding` reads the ended entry with `getattr(place, act.ended_as)`; an `Act` whose
+  `ended_as` isn't a `Place` field is refused when it's built, so the read can't miss.
 
 ## Concerns
 
@@ -150,7 +158,8 @@ failures (0 failed), areas, words, secrets, and secret files all passed.
 - `KEY_COLUMNS` is still computed twice: in `one_act.py` and in `decide/add_an_answer.py`, which I
   don't own.
 - The `identity_and_secrets/__init__.py` docstring edit is a docstring, not an export; the handoff
-  said "exports only". #85 changed the orchestrator's in the same way, and quality 7 needs it.
+  said "exports only". #85 (`374452b`) edited `orchestrator/__init__.py`'s docstring in the same
+  way, and quality 7 needs it.
 
 ## Rules followed
 

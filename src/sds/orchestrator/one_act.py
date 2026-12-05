@@ -16,7 +16,7 @@ No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 
 from sds.identity_and_secrets.values import SecretValue
@@ -56,22 +56,24 @@ class Arrival:
 @dataclass(frozen=True)
 class Act:
     """What one act is. `name` is the act as an answer names it, and `ended_as` the `Place` field
-    that holds its entry, which an answer names as well. `may` gives None when the person may act on
-    the work where it stands, or the answer that refuses it; `cant` is the refusal for an entry the
-    record won't take."""
+    that holds its entry, which an answer names as well. `by` is the kind of person the token
+    checker must name, the one kind the entry can be by. `may` gives None when the person may act
+    on the work where it stands, or the answer that refuses it; `cant` is the refusal for an entry
+    the record won't take."""
 
     name: str
     arrival: type[Arrival]
     entry: type[Cancelled] | type[Closed]
+    by: ActorKind
     may: Callable[[Place], IntakeAnswer | None]
     ended_as: str
     cant: Refusal
 
-    @property
-    def by(self) -> ActorKind:
-        """The one kind of person the entry can be by."""
-        (kind,) = self.entry.by_whom
-        return kind
+    def __post_init__(self) -> None:
+        if self.entry.by_whom != frozenset({self.by}):
+            raise ValueError("an act is by the one kind of person its entry can be by")
+        if self.ended_as not in {place_field.name for place_field in fields(Place)}:
+            raise ValueError("an act's entry is held in a field of where the work stands")
 
 
 def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:

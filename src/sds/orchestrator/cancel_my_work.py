@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import ChecksALogin
+from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.cancelling import CantCancel, refusal_to_cancel
 from sds.orchestrator.entries import Cancelled
 from sds.orchestrator.one_act import Act, Arrival, take
@@ -53,6 +54,7 @@ _CANCEL = Act(
     name="cancel",
     arrival=CancelArrival,
     entry=Cancelled,
+    by=ActorKind.PERSON_AT_THE_CLIENT,
     may=_may_cancel,
     ended_as="cancelled",
     cant=Refusal.CANT_CANCEL,

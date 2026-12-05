@@ -50,6 +50,7 @@ def test_rule_23_a_bad_wardens_setting_is_named_without_its_value(outbound, sett
     [
         f"https://{HIDDEN}.example.test/jwks/",
         f"https://login.example.test/{HIDDEN}/../jwks/",
+        f"https://login.example.test/{HIDDEN}/%2e%2e/jwks/",
     ],
 )
 def test_rule_23_a_shared_setting_the_wardens_checker_refuses_is_named_without_its_value(
@@ -85,3 +86,36 @@ def test_rule_23_the_wardens_checker_never_repeats_a_token_or_its_claims(
     shown = f"{answer} {answer.reason} {answer.refusal}"
     assert token.reveal() not in shown
     assert HIDDEN not in shown
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        f"https://login.example.test/{HIDDEN}/../b/",
+        f"https://login.example.test/{HIDDEN}/%2e%2e/b/",
+    ],
+)
+def test_rule_23_an_issuer_with_a_dot_segment_is_named_by_the_wardens_builder_without_its_value(
+    read_wardens_settings, outbound, issuer
+):
+    settings = read_wardens_settings(login_service=issuer)
+    with pytest.raises(SettingsRefusedError) as refusal:
+        wardens_login_token_checker(settings, outbound)
+    said = _said(refusal.value)
+    assert said.startswith("login_service: ")
+    assert HIDDEN not in said
+
+
+def test_rule_23_a_bad_host_both_addresses_share_is_named_by_the_wardens_builder_without_its_value(
+    read_wardens_settings, outbound
+):
+    bad_host = f"{HIDDEN}_x.example.test"
+    settings = read_wardens_settings(
+        login_service=f"https://{bad_host}/a/",
+        login_service_published_keys=f"https://{bad_host}/jwks/",
+    )
+    with pytest.raises(SettingsRefusedError) as refusal:
+        wardens_login_token_checker(settings, outbound)
+    said = _said(refusal.value)
+    assert said.startswith("login_service: ")
+    assert HIDDEN not in said
