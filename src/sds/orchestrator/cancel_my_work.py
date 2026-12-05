@@ -17,6 +17,8 @@ the approval can't be read.
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
+from dataclasses import dataclass
+
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.cancelling import CantCancel, refusal_to_cancel
@@ -26,6 +28,7 @@ from sds.orchestrator.place import Place
 from sds.orchestrator.record import Record
 
 
+@dataclass(frozen=True)
 class CancelArrival(Arrival):
     """A cancel as it arrives. Nothing here is checked until the path checks it."""
 

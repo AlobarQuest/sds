@@ -16,6 +16,8 @@ close that came after a cancel is kept with no effect, and is refused by name.
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
+from dataclasses import dataclass
+
 from sds.intake.answers import IntakeAnswer, Refusal, refused
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.closing import refusal_to_close
@@ -25,6 +27,7 @@ from sds.orchestrator.place import Place
 from sds.orchestrator.record import Record
 
 
+@dataclass(frozen=True)
 class CloseArrival(Arrival):
     """A close as it arrives. Nothing here is checked until the path checks it."""
 
