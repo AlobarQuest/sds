@@ -24,7 +24,9 @@ from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import MoveTo, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, Stage
+from tests.orchestrator.accepting.conftest import MESSAGES
 from tests.orchestrator.conftest import Flow
+from tests.release.acceptance.conftest import UNJUDGED as ON_A_RECORD
 
 FLOW = Flow()
 BUDGET = Budget(attempts=2, cost=10)
@@ -148,14 +150,19 @@ def test_verifys_outcome_given_apart_from_the_line_is_judged_as_the_lines(flow):
 # The path and `next_move` agree.
 
 
-# The cases `next_move` refuses before the client's acceptance, each at Verify with its line.
+# The cases `next_move` refuses before the client's acceptance, each by its name in `MESSAGES`, at
+# Verify with its line.
 UNJUDGED = {
-    "Decide isn't done": {"decided": Outcome.FAILED},
-    "Make made a candidate and Verify needed nothing": {
-        "line": line(FLOW, outcome=Outcome.NOTHING_NEEDED)
-    },
-    "Decide's approval unread": {"approved_by": None},
+    "no done line at Decide": {"decided": Outcome.FAILED},
+    "a candidate and nothing checked": {"line": line(FLOW, outcome=Outcome.NOTHING_NEEDED)},
+    "approval unread": {"approved_by": None},
 }
+
+
+def test_each_level_sets_up_the_same_cases_as_the_messages_name():
+    """A case added at one level and not the other, or not named in `MESSAGES`, fails here."""
+    assert UNJUDGED.keys() == MESSAGES.keys()
+    assert ON_A_RECORD.keys() == MESSAGES.keys()
 
 
 def agreement_places(flow):
@@ -254,13 +261,10 @@ def test_with_the_door_and_the_approval_unread_the_door_is_named_in_both(flow):
 @pytest.mark.parametrize(
     ("case", "message"),
     [
-        (UNJUDGED["Decide isn't done"], "Verify was reached without a done line at Decide"),
-        (
-            UNJUDGED["Make made a candidate and Verify needed nothing"],
-            "Make made a candidate and Verify checked nothing",
-        ),
+        (UNJUDGED[name], MESSAGES[name])
+        for name in ("no done line at Decide", "a candidate and nothing checked")
     ],
-    ids=["Decide isn't done", "Verify needed nothing"],
+    ids=["no done line at Decide", "a candidate and nothing checked"],
 )
 def test_next_move_names_a_case_before_an_unread_door(case, message):
     """As it did before the helper judged the cases: only the approval waits for the door."""
@@ -273,7 +277,7 @@ def test_next_move_names_a_case_before_an_unread_door(case, message):
 @pytest.mark.parametrize("outcome", [Outcome.DONE, Outcome.NOTHING_NEEDED])
 @pytest.mark.parametrize(
     "case",
-    [UNJUDGED["Decide's approval unread"], {"made": Outcome.DONE}],
+    [UNJUDGED["approval unread"], {"made": Outcome.DONE}],
     ids=["approval unread", "Make made a candidate"],
 )
 def test_the_second_and_third_cases_are_refused_only_at_verify(case, outcome):

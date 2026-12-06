@@ -7,14 +7,14 @@ import pytest
 
 from sds.orchestrator.cancelling import CouldntRead
 from tests.decide.conftest import requested
-from tests.instance.web.client_paths.reading.test_whether_it_may_be_accepted import place_of
-from tests.release.acceptance.test_records_sds_cant_judge import UNJUDGED, seed
+from tests.instance.web.client_paths.reading.conftest import place_of
+from tests.release.acceptance.conftest import UNJUDGED, seed
 
 
 @pytest.mark.parametrize("case", UNJUDGED, ids=UNJUDGED.keys())
 def test_a_record_sds_cant_judge_may_not_be_accepted_and_names_couldnt_read(read, make_flow, case):
     flow = make_flow("work-a")
     flow.record.add(requested(flow))
-    seed(flow, UNJUDGED[case][0])
+    seed(flow, UNJUDGED[case])
     place = place_of(read, "work-a")
     assert (place["may_accept"], place["refusal"]) == (False, CouldntRead.__name__)
