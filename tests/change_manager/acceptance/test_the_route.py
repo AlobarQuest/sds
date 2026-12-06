@@ -10,8 +10,8 @@ from urllib.parse import quote, urlencode
 
 import pytest
 
-from sds.change_manager.acceptance_form import ACCEPTANCE, REASON
-from sds.change_manager.answer_form import MOST_BYTES
+from sds.change_manager.acceptance_form import ACCEPTANCE
+from sds.change_manager.answer_form import MOST_BYTES, REASON
 from sds.change_manager.page_text import MOVED_ON, NO_SUCH_WORK, NOT_RECORDED, REFUSED
 from sds.change_manager.pages import PAGE_HEADERS
 from sds.change_manager.sign_in_parts import SIGN_IN_PATH, WORKS_PATH

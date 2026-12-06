@@ -1,5 +1,6 @@
 """The read gives the works as the caller's own frozen values: each work's name, member, entries,
-place, and versions, and each unread work by name and why."""
+place, and versions, and each unread work by name and why. A place or a version whose `may_*`
+disagrees with whether its refusal is none couldn't check."""
 
 import dataclasses
 from types import MappingProxyType
@@ -7,6 +8,7 @@ from types import MappingProxyType
 import pytest
 
 from sds.change_manager.caller import Place, UnreadWork, Work
+from sds.change_manager.reading import NotItsForm, works_of
 from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.propose.proposal_version import fingerprint
@@ -91,3 +93,30 @@ def test_an_unread_work_is_given_by_name_and_why(caller, instance, token, read_b
     answer = caller.read(token)
     assert answer.unread == (UnreadWork(work="w-2", why="A_SECRET"),)
     assert type(answer.works[0]) is Work
+
+
+@pytest.mark.parametrize(("may", "refusal"), [(True, "NOT_WAITING"), (False, None)])
+def test_a_place_whose_may_accept_disagrees_with_its_refusal_couldnt_check(read_body, may, refusal):
+    read_body[wire.WORKS][0][wire.PLACE] = PLACE | {wire.MAY_ACCEPT: may, wire.REFUSAL: refusal}
+    with pytest.raises(NotItsForm, match=f"^work {WORK}'s place: "):
+        works_of(read_body)
+
+
+@pytest.mark.parametrize(("may", "refusal"), [(True, "ANSWERED"), (False, None)])
+def test_a_version_whose_may_answer_disagrees_with_its_refusal_couldnt_check(
+    read_body, may, refusal
+):
+    read_body[wire.WORKS][0][wire.VERSIONS][0] |= {wire.MAY_ANSWER: may, wire.REFUSAL: refusal}
+    with pytest.raises(NotItsForm, match=f"^work {WORK}'s version 1: "):
+        works_of(read_body)
+
+
+@pytest.mark.parametrize(("may", "refusal"), [(True, None), (False, "NOT_WAITING")])
+def test_a_place_and_a_version_whose_may_agrees_with_its_refusal_are_read(read_body, may, refusal):
+    work = read_body[wire.WORKS][0]
+    work[wire.PLACE] = PLACE | {wire.MAY_ACCEPT: may, wire.REFUSAL: refusal}
+    work[wire.VERSIONS][0] |= {wire.MAY_ANSWER: may, wire.REFUSAL: refusal}
+    [read], _unread = works_of(read_body)
+    assert read.place is not None
+    assert (read.place.may_accept, read.place.refusal) == (may, refusal)
+    assert (read.versions[0].may_answer, read.versions[0].refusal) == (may, refusal)

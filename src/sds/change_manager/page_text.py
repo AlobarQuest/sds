@@ -8,8 +8,9 @@ and a name the map doesn't hold gets fixed text too.
   `sds.decide.answering.CantAnswer` member's, or `CouldntRead`. Those live in areas Change Manager
   doesn't load, so they're held here by name, and a test holds the names to theirs.
 - `CANT_ACCEPT_TEXT`: why a round can't be accepted now, by the name the read gives, held the same
-  way, only for a round already answered and a fact that couldn't be read. The page shows nothing
-  for the rest: work SDS's check accepts, or work not at Release's gate, has no section.
+  way, only for a round already answered and a fact that couldn't be read. `CANT_ACCEPT_NOT_SHOWN`
+  holds the rest, for which the page shows nothing: work SDS's check accepts, or work not at
+  Release's gate, has no section. A test holds the two to every `CantAccept` name and `CouldntRead`.
 - `UNREAD_TEXT`: why a work couldn't be read, by its `sds.record.read_the_record.Unreadable`
   member's name, held the same way.
 - `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
@@ -55,6 +56,17 @@ CANT_ACCEPT_TEXT: Final = MappingProxyType(
     {
         "ANSWERED": "This round has your answer already.",
         "CouldntRead": "Whether you can accept this work couldn't be checked.",
+    }
+)
+CANT_ACCEPT_NOT_SHOWN: Final = frozenset(
+    {
+        "NOT_ASKED_FOR",
+        "STOPPED",
+        "CANCELLED",
+        "CLOSED",
+        "FINISHED",
+        "NOT_WAITING",
+        "NOT_THIS_ROUND",
     }
 )
 

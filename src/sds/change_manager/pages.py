@@ -161,7 +161,7 @@ def _place(place: Place | None) -> str:
 
 
 def _acceptance(work: Work) -> str:
-    """The forms to accept and not to accept the round, when the person may answer it and the work
+    """The forms to accept and not to accept the round, when the person may accept it and the work
     has a link; fixed text for a round answered or a fact unread; and nothing otherwise."""
     place = work.place
     if place is None:
@@ -180,7 +180,7 @@ def _acceptance(work: Work) -> str:
         f'<button type="submit">{text.ACCEPT}</button></form>'
         f'<form method="post" action="{action}">{hidden} value="{Acceptance.NOT_ACCEPT.value}">'
         f'<label for="acceptance-reason">{text.REASON}</label>'
-        f'<textarea id="acceptance-reason" name="{acceptance_form.REASON}"></textarea>'
+        f'<textarea id="acceptance-reason" name="{REASON}"></textarea>'
         f'<button type="submit">{text.NOT_ACCEPT}</button></form>'
     )
 

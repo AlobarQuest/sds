@@ -9,7 +9,8 @@ from urllib.parse import quote
 
 import pytest
 
-from sds.change_manager.acceptance_form import ACCEPTANCE, REASON
+from sds.change_manager.acceptance_form import ACCEPTANCE
+from sds.change_manager.answer_form import REASON
 from sds.change_manager.page_text import (
     ACCEPT,
     ACCEPTANCE_HEADING,

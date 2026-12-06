@@ -13,6 +13,8 @@ import pytest
 
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.page_text import (
+    CANT_ACCEPT_NOT_SHOWN,
+    CANT_ACCEPT_TEXT,
     CANT_ANSWER_OTHERWISE,
     CANT_ANSWER_TEXT,
     PART_LABELS,
@@ -27,6 +29,7 @@ from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
 from sds.intake.something_happened import FACTS_WORK
+from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.cancelling import CouldntRead
 from sds.propose.proposal_version import PARTS, encoding_of
 from sds.record.read_the_record import Unreadable
@@ -235,6 +238,12 @@ def test_a_version_the_client_may_not_answer_has_no_form_and_says_why_in_fixed_t
 
 def test_every_cant_answer_and_couldnt_read_has_fixed_text():
     assert set(CANT_ANSWER_TEXT) == set(every_refusal_name())
+
+
+def test_every_cant_accept_and_couldnt_read_has_fixed_text_or_is_shown_nothing_and_not_both():
+    assert set(CANT_ACCEPT_TEXT).isdisjoint(CANT_ACCEPT_NOT_SHOWN)
+    every = {*(why.name for why in CantAccept), CouldntRead.__name__}
+    assert set(CANT_ACCEPT_TEXT) | CANT_ACCEPT_NOT_SHOWN == every
 
 
 def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order(

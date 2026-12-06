@@ -7,7 +7,8 @@ from urllib.parse import urlencode
 
 import pytest
 
-from sds.change_manager.acceptance_form import ACCEPTANCE, REASON
+from sds.change_manager.acceptance_form import ACCEPTANCE
+from sds.change_manager.answer_form import REASON
 from sds.change_manager.sign_in_parts import WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.instance.web import wire
