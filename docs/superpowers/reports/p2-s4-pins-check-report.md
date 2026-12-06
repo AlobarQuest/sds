@@ -56,9 +56,10 @@ Worker W-470, branch `hq/p2-s4-pins-check`, base `1add4b5`. Handoff:
   report (commit `70d1a3c`): `all checks: passed`; `tests: passed (8743 tests collected, 8743
   passed …)`; `pins: passed (53 locked dependencies and direct requirements)`. 53 is 40 locked
   dependencies plus 13 direct requirements.
-- The final `make check` after this report is committed, with the merged `origin/main` (a no-op;
-  `main` was still `1add4b5`): see the PR's description and CI. The collected count is 8,744: the
-  base 8,683, plus 60 in `test_pins_check.py` and 1 in `test_rule_33.py`.
+- The final `make check`, run with this report committed and `origin/main` merged (a no-op; `main`
+  was still `1add4b5`): `all checks: passed`; `tests: passed (8744 tests collected, 8744 passed …)`;
+  `recorded failures: 0 failed`; `pins: passed (53 locked dependencies and direct requirements)`.
+  The 8,744 are the base 8,683, plus 60 in `test_pins_check.py` and 1 in `test_rule_33.py`.
 - No timing-only failure of `test_a_long_line_is_read_in_a_few_seconds` occurred.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium, `main...HEAD`): four nits. I fixed one ("1 wheels" now reads "a wheel",
