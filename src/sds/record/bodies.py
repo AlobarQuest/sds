@@ -26,6 +26,7 @@ from sds.orchestrator.entries import (
     Happened,
     Made,
     Moved,
+    NotAccepted,
     Outcome,
     Proposed,
     Replied,
@@ -79,6 +80,14 @@ def _moved(common: Common, name: str, fields: Fields) -> Entry:
 
 def _accepted(common: Common, name: str, fields: Fields) -> Entry:
     return Accepted(**common)
+
+
+def _not_accepted_body(entry: NotAccepted) -> dict[str, object]:
+    return {"reason": entry.reason}
+
+
+def _not_accepted(common: Common, name: str, fields: Fields) -> Entry:
+    return NotAccepted(**common, reason=fields.text_or_none("reason"))
 
 
 def _accepted_by_check(common: Common, name: str, fields: Fields) -> Entry:
@@ -285,6 +294,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Answered: Kind(_answered_body, _answered),
     Made: Kind(_made_body, _made),
     Accepted: Kind(_no_body, _accepted),
+    NotAccepted: Kind(_not_accepted_body, _not_accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),
     Cancelled: Kind(_no_body, _cancelled),

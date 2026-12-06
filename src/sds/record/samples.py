@@ -24,6 +24,7 @@ from sds.orchestrator.entries import (
     Happened,
     Made,
     Moved,
+    NotAccepted,
     Outcome,
     Proposed,
     Replied,
@@ -177,6 +178,14 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         _line(work, Stage.VERIFY, Outcome.FAILED),
         Accepted(work=work, stage=Stage.RELEASE, round=2, by=CLIENT, at=NAMED),
         AcceptedByCheck(work=work, stage=Stage.RELEASE, round=2, by=INSTANCE, at=NAMED),
+        NotAccepted(
+            work=work,
+            stage=Stage.RELEASE,
+            round=3,
+            by=CLIENT,
+            at=WEST,
+            reason='  not what we asked: "é", \U0001f600, \\, and a second\nline\n',
+        ),
         CameToTheWarden(
             work=work,
             stage=Stage.PROPOSE,
