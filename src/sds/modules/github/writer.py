@@ -16,7 +16,6 @@ The token goes only into the Authorization header, and is scrubbed from every re
 """
 
 import json
-import re
 from typing import Final
 
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
@@ -25,14 +24,12 @@ from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.reader import HEADERS, GitHubReader
 from sds.modules.github.repository import API_HOST, Repository, a_branch, a_commit
-from sds.modules.github.write_answers import Put, PutAnswer, Why
+from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
 
 WRITER_HEADERS: Final = {**HEADERS, "User-Agent": "sds-github-writer/1"}
 WRITE_HEADERS: Final = {**WRITER_HEADERS, "Content-Type": "application/json"}
 # A 4xx reply to the write: GitHub didn't take it.
 REFUSALS: Final = range(400, 500)
-# GitHub's own reason for a refusal is repeated only when it's short, plain, one-line text.
-GITHUBS_REASON: Final = re.compile(r"[\x20-\x7e]{1,200}")
 
 
 def permit_for_write(repository: Repository, branch: str) -> Permit:
@@ -144,24 +141,36 @@ class GitHubWriter:
         self, asked: str, branch: str, permit: Permit, candidate: str, verified: str, reply: Reply
     ) -> PutAnswer:
         """GitHub refused the write. Which case is told by reading the branch, never by GitHub's
-        text, which is repeated only as its reason."""
-        said = f"GitHub answered {reply.status}{_githubs_reason(reply)}"
+        text, which is repeated only in its reason and, for GitHub's own case, as GitHub's reason."""
+        message = _githubs_reason(reply)
+        said = f"GitHub answered {reply.status}" + (f": {message}" if message is not None else "")
         try:
             tip = self._tip(branch, permit)
             held = tip != verified and self._holds(tip, candidate)
         except CouldntCheck as unread:
             # Not swallowed: GitHub's refusal stands; the reason says the case couldn't be told.
             untold = f"{said}; what the branch holds couldn't be checked: {unread}"
-            return self._refused(asked, Why.GITHUB, untold)
+            return self._refused(asked, Why.GITHUB, untold, message)
         if held:
             return PutAnswer(asked, Put.ALREADY_THERE, tip)
         if tip != verified:
             moved = f"{said}; the default branch {branch} is at {tip}, not {verified}"
             return self._refused(asked, Why.BRANCH_MOVED, moved)
-        return self._refused(asked, Why.GITHUB, said)
+        return self._refused(asked, Why.GITHUB, said, message)
 
-    def _refused(self, asked: str, why: Why, reason: str) -> PutAnswer:
-        return PutAnswer(asked, Put.REFUSED, why=why, reason=self._scrubbed(reason))
+    def _refused(self, asked: str, why: Why, reason: str, message: str | None = None) -> PutAnswer:
+        """A refusal. GitHub's `message`, if any, is given as GitHub's reason only when the token
+        scrubbed from it changes nothing."""
+        githubs_reason = (
+            message if message is not None and self._scrubbed(message) == message else None
+        )
+        return PutAnswer(
+            asked,
+            Put.REFUSED,
+            why=why,
+            reason=self._scrubbed(reason),
+            githubs_reason=githubs_reason,
+        )
 
     def _default_branch(self) -> str:
         own = self._repository.path
@@ -231,14 +240,14 @@ def _permit_for_the_repository(repository: Repository) -> Permit:
     return permit
 
 
-def _githubs_reason(reply: Reply) -> str:
-    """GitHub's `message`, as ": message", if it's short plain text; else nothing."""
+def _githubs_reason(reply: Reply) -> str | None:
+    """GitHub's `message`, if it's short plain text; else None."""
     try:
         body = json.loads(reply.body)
     except (ValueError, RecursionError):
         # Not swallowed: GitHub's reason is extra detail; the status is given without it.
-        return ""
+        return None
     message = body.get("message") if isinstance(body, dict) else None
     if isinstance(message, str) and GITHUBS_REASON.fullmatch(message):
-        return f": {message}"
-    return ""
+        return message
+    return None

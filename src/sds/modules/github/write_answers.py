@@ -2,14 +2,19 @@
 
 Done and already there give the commit the default branch holds. Refused says why: the default
 branch moved, the candidate isn't built on the commit Verify saw, or GitHub refused for its own
-reason. Couldn't check says why the outcome isn't known.
+reason. A refusal for GitHub's own reason may also hold GitHub's message, bounded. Couldn't check
+says why the outcome isn't known.
 """
 
+import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import NoReturn
+from typing import Final, NoReturn
 
 from sds.modules.github.repository import COMMIT
+
+# GitHub's own reason for a refusal is kept only when it's short, plain, one-line text.
+GITHUBS_REASON: Final = re.compile(r"[\x20-\x7e]{1,200}")
 
 
 class Put(Enum):
@@ -30,13 +35,18 @@ class Why(Enum):
 
 @dataclass(frozen=True)
 class PutAnswer:
-    """What one write did. `asked` names the write; `reason` never holds a secret's value."""
+    """What one write did. `asked` names the write; `reason` never holds a secret's value.
+
+    `githubs_reason` is GitHub's own message, never SDS's words, and only a refusal for GitHub's
+    own reason may hold it.
+    """
 
     asked: str
     answer: Put
     commit: str | None = None
     why: Why | None = None
     reason: str = ""
+    githubs_reason: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.asked, str) or not isinstance(self.reason, str):
@@ -54,6 +64,14 @@ class PutAnswer:
             raise ValueError(f"not a refusal's case: {type(self.why).__name__}")
         if holds is bool(self.reason.strip()):
             raise ValueError("refused and couldn't check give a reason; the others give none")
+        if self.githubs_reason is not None:
+            self._check_githubs_reason(self.githubs_reason)
+
+    def _check_githubs_reason(self, githubs_reason: object) -> None:
+        if self.why is not Why.GITHUB:
+            raise ValueError("only a refusal for GitHub's own reason holds GitHub's reason")
+        if not isinstance(githubs_reason, str) or GITHUBS_REASON.fullmatch(githubs_reason) is None:
+            raise ValueError("GitHub's reason is 1 to 200 printable ASCII characters")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a write has four answers; compare its `answer` with `is`")

@@ -9,7 +9,14 @@ import pytest
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.put_call import read_reply
 from sds.modules.github.write_answers import Put, Why
-from tests.modules.github.put.conftest import CANDIDATE, MARKER, OTHER, VERIFIED, body
+from tests.modules.github.put.conftest import (
+    CANDIDATE,
+    MARKER,
+    OTHER,
+    VERIFIED,
+    body,
+    refused_by_github,
+)
 
 REFUSED = Put.REFUSED.value
 MALFORMED = {
@@ -41,6 +48,26 @@ MALFORMED = {
     "the two swapped": body(candidate=VERIFIED, verified=CANDIDATE),
     "a constant": body().replace('"answer": "done"', '"answer": NaN'),
     "a duplicate key": body().replace('"answer"', '"candidate": "' + OTHER + '", "answer"'),
+    "GitHub's reason on done": body(githubs_reason=MARKER),
+    "GitHub's reason on already there": body(answer=Put.ALREADY_THERE.value, githubs_reason=MARKER),
+    "GitHub's reason on couldn't check": body(
+        answer=Put.COULDNT_CHECK.value, commit=None, githubs_reason=MARKER
+    ),
+    "GitHub's reason on BRANCH_MOVED": refused_by_github(
+        why=Why.BRANCH_MOVED.value, githubs_reason=MARKER
+    ),
+    "GitHub's reason on CANDIDATE": refused_by_github(
+        why=Why.CANDIDATE.value, githubs_reason=MARKER
+    ),
+    "GitHub's reason too long": refused_by_github(githubs_reason=MARKER * 20),
+    "GitHub's reason empty": refused_by_github(githubs_reason=""),
+    "GitHub's reason on two lines": refused_by_github(githubs_reason=f"{MARKER}\n{MARKER}"),
+    "GitHub's reason not printable ASCII": refused_by_github(githubs_reason=f"{MARKER} ü"),
+    "GitHub's reason a number": refused_by_github(githubs_reason=7),
+    "GitHub's reason a list": refused_by_github(githubs_reason=[MARKER]),
+    "GitHub's reason null": refused_by_github().replace(
+        '"githubs_reason": "Protected branch update failed"', '"githubs_reason": null'
+    ),
     "deep nesting": '{"candidate": ' + "[" * 100_000 + "]" * 100_000 + "}",
 }
 

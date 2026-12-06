@@ -9,7 +9,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.github.write_answers import Put
+from sds.modules.github.write_answers import GITHUBS_REASON, Put, Why
 from sds.modules.github.writer import GitHubWriter
 
 
@@ -40,6 +40,22 @@ def test_rule_23_a_refusal_that_echoes_the_token_never_repeats_it(
     answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
     assert answer.answer is Put.REFUSED
     assert made.TOKEN not in answer.reason
+    assert made.TOKEN not in repr(answer)
+
+
+@pytest.mark.parametrize("branch_read", [True, False], ids=["the case told", "the case untold"])
+def test_rule_23_githubs_reason_that_echoes_the_token_is_given_as_none(
+    writer, github, write, made, branch_read
+):
+    message = f"bad credentials: {made.TOKEN}"
+    assert GITHUBS_REASON.fullmatch(message)
+    write.ready(github)
+    if not branch_read:
+        github.on(write.READ_REF, write.ref(write.VERIFIED), Reply(404, b"{}"))
+    write.on_write(github, write.refused(422, message))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert (answer.answer, answer.why) == (Put.REFUSED, Why.GITHUB)
+    assert answer.githubs_reason is None
     assert made.TOKEN not in repr(answer)
 
 

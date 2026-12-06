@@ -1,5 +1,6 @@
-"""Rule 23, the write's call: a reply's text holds the write's answer, its commit, and its case,
-and never the answer's reason, so none of GitHub's words reaches the record through it."""
+"""Rule 23, the write's call: a reply's text holds the write's answer, its commit, its case, and
+for a GitHub refusal GitHub's own bounded message. It never holds the answer's reason, which is
+SDS's words."""
 
 import json
 
@@ -21,7 +22,8 @@ KEYS = {
 def test_rule_23_a_reply_never_holds_the_answers_reason(answer):
     text = reply(CANDIDATE, VERIFIED, answer)
     assert MARKER not in text
-    assert set(json.loads(text)) == KEYS[answer.answer]
+    githubs = {"githubs_reason"} if answer.githubs_reason is not None else set()
+    assert set(json.loads(text)) == KEYS[answer.answer] | githubs
 
 
 @pytest.mark.parametrize("answer", ANSWERS.values(), ids=ANSWERS.keys())
