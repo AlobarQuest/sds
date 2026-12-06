@@ -390,3 +390,22 @@ def test_a_page_holds_no_script_and_loads_nothing(change_manager, instance, read
         assert "<script" not in text
         assert "<link" not in text
         assert " style=" not in text
+
+
+def test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link(
+    change_manager, instance, read_body, session
+):
+    # JSON can give a lone surrogate, which UTF-8 can't encode, so a page can't hold it as it is.
+    read_body[wire.WORKS][0][wire.ENTRIES] = [{"made_up": "made-up-\ud800-value"}]
+    other = copy.deepcopy(read_body[wire.WORKS][0])
+    other[wire.WORK] = "made-up-\udc00-work"
+    read_body[wire.WORKS].append(other)
+    instance.replies(200, read_body)
+    home = got(change_manager, HOME_PATH, session)
+    assert home.status_code == 200
+    assert Page(home.text).links == [work_path()]
+    assert "made-up-?-work" in Page(home.text).text
+    page = got(change_manager, work_path(), session)
+    assert page.status_code == 200
+    assert "made-up-?-value" in Page(page.text).text
+    assert link_to("made-up-\udc00-work") is None

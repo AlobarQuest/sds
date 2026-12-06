@@ -18,6 +18,7 @@ import pytest
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, MOST_BYTES, REASON
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.page_text import NOT_RECORDED, REFUSED
+from sds.change_manager.pages import PAGE_HEADERS
 from sds.change_manager.sign_in_parts import SIGN_IN_PATH, WORKS_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, STATE_COOKIE
 from sds.instance.web import wire
@@ -134,6 +135,21 @@ def test_a_request_from_another_origin_is_a_403_that_reads_no_body_and_sends_not
     assert asked == 0
     assert instance.sent == []
     assert page.strip()
+
+
+def test_the_origin_is_judged_before_the_session(change_manager, instance):
+    headers = {"Origin": "https://elsewhere.example.test", "Content-Type": FORM}
+    status, _page, asked = called(change_manager.app, headers, [b"made=up"])
+    assert status == 403
+    assert asked == 0
+    assert instance.sent == []
+
+
+def test_an_answer_routes_page_has_the_page_headers(posted):
+    response = posted(headers={"Origin": "https://elsewhere.example.test", "Content-Type": FORM})
+    assert response.status_code == 403
+    headers = {name.lower(): value for name, value in response.headers.items()}
+    assert {name.lower(): value for name, value in PAGE_HEADERS.items()}.items() <= headers.items()
 
 
 @pytest.mark.parametrize("cookie", [None, "made-up-unknown-session"])

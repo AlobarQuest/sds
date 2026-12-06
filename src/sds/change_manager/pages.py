@@ -6,9 +6,13 @@ its member, its place, each entry's columns and values, each part of a version's
 fingerprint. A value that isn't text is shown as JSON, then escaped. A version's parts are shown
 under their labels (`page_text.PART_LABELS`), from its content alone (rule 31).
 
+JSON can give text UTF-8 can't encode, a lone surrogate, and a page can't hold it, so each such
+character is shown as `?`.
+
 A work's link is `/works/` and its name, percent-escaped whole (`link_to`), so any name goes into
 one path segment; a route undoes the escapes. A name that's empty, `.`, or `..` would be undone by
-the browser as a dot segment, or name no page, so it's listed without a link.
+the browser as a dot segment, or name no page, and a name UTF-8 can't encode can't be escaped, so
+such a work is listed without a link.
 
 Every page has `PAGE_HEADERS`. `Referrer-Policy: same-origin`, not `no-referrer`: under
 `no-referrer` a browser's form POST sends `Origin: null`, and the answer route refuses every
@@ -41,7 +45,7 @@ NO_LINK_NAMES: Final = frozenset({"", ".", ".."})
 
 def link_to(work: str) -> str | None:
     """The path of `work`'s page, or None for a name no link can hold."""
-    if work in NO_LINK_NAMES:
+    if work in NO_LINK_NAMES or _shown_text(work) != work:
         return None
     return f"{WORKS_PATH}/{quote(work, safe='')}"
 
@@ -205,4 +209,9 @@ def _plain(value: object) -> object:
 
 
 def _e(value: str) -> str:
-    return html.escape(value, quote=True)
+    return html.escape(_shown_text(value), quote=True)
+
+
+def _shown_text(value: str) -> str:
+    """`value`, with each character UTF-8 can't encode shown as `?`."""
+    return value.encode("utf-8", errors="replace").decode("utf-8")
