@@ -31,6 +31,7 @@ from sds.orchestrator.entries import (
     Requested,
     StageLine,
     Stopped,
+    Stuck,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
@@ -196,7 +197,20 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         Cancelled(work=work, stage=Stage.VERIFY, round=3, by=CLIENT, at=WEST),
         Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
+        *_stuck(work),
         Stopped(work=work, stage=Stage.MAKE, round=3, by=INSTANCE, at=ODD, reason="the budget"),
+    )
+
+
+def _stuck(work: str) -> tuple[Entry, ...]:
+    """GitHub refused the merge (D-127): the merge's call, its reply, and the stuck entry that
+    names that reply."""
+    merge = ModuleCall(name="merge", ask="?", module="module-1")
+    refusal = Reply(MODULE, 'refused: "é", \U0001f600, \\, and a second\nline')
+    return (
+        replace(called(work, merge), stage=Stage.RELEASE, round=3, at=WEST),
+        replace(replied(work, merge.name, refusal), stage=Stage.RELEASE, round=3, at=WEST),
+        Stuck(work=work, stage=Stage.RELEASE, round=3, by=INSTANCE, at=NAMED, call_name="merge"),
     )
 
 
