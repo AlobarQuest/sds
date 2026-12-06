@@ -27,7 +27,7 @@ Worker W-470, branch `hq/p2-s4-pins-check`, base `1add4b5`. Handoff:
 - `tests/instance/test_rule_33.py`: this tree passes `check_pins`, judged through `run_check` with
   `answer is Answer.PASSED`, so a zero count can't pass. Written first and seen failing (import
   error) before the check existed.
-- `tests/checks/test_pins_check.py`: 60 tests on trees under `tmp_path`, for every finding and every
+- `tests/checks/test_pins_check.py`: 62 tests on trees under `tmp_path`, for every finding and every
   couldn't-check case. Every lock is built with the check's `ENTRIES_KEY`, and the URLs are made up,
   so the file holds no listed word.
 - `tests/checks/test_make_check.py`: `"pins"` added to the end of `NAMES`. No other edit.
@@ -56,13 +56,14 @@ Worker W-470, branch `hq/p2-s4-pins-check`, base `1add4b5`. Handoff:
   report (commit `70d1a3c`): `all checks: passed`; `tests: passed (8743 tests collected, 8743
   passed …)`; `pins: passed (53 locked dependencies and direct requirements)`. 53 is 40 locked
   dependencies plus 13 direct requirements.
-- The final `make check`, run with this report committed and `origin/main` merged (a no-op; `main`
-  was still `1add4b5`): `all checks: passed`; `tests: passed (8744 tests collected, 8744 passed …)`;
-  `recorded failures: 0 failed`; `pins: passed (53 locked dependencies and direct requirements)`.
-  The 8,744 are the base 8,683, plus 60 in `test_pins_check.py` and 1 in `test_rule_33.py`.
-- The PR's CI (sds #108, run `47681985164`, on the same tree with the report's previous commit):
-  `all checks: passed`; `tests: passed (8744 tests collected, 8744 passed …)`;
-  `pins: passed (53 locked dependencies and direct requirements)`.
+- The final `make check`, run on the clean tree at the branch's head, with this report committed and
+  `origin/main` merged (a no-op; `main` was still `1add4b5`): see the PR's description, which gives
+  the head's local and CI results. The expected count is 8,746: the base 8,683, plus 62 in
+  `test_pins_check.py` and 1 in `test_rule_33.py`.
+- An earlier head, `b080c5e` (before the two tests added for the last two mutations), passed
+  `make check` locally and in the PR's CI (run `47681985164`): `all checks: passed`; `tests: passed
+  (8744 tests collected, 8744 passed …)`; `pins: passed (53 locked dependencies and direct
+  requirements)`.
 - No timing-only failure of `test_a_long_line_is_read_in_a_few_seconds` occurred.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium, `main...HEAD`): four nits. I fixed one ("1 wheels" now reads "a wheel",
@@ -73,18 +74,22 @@ Worker W-470, branch `hq/p2-s4-pins-check`, base `1add4b5`. Handoff:
 Each one was applied to `pins_check.py` alone, run against `tests/checks/test_pins_check.py`, and
 reverted.
 
-| Kind | Mutation | Tests that failed |
+| Kind | Mutation | Test that caught it (`tests/checks/test_pins_check.py`) |
 |---|---|---|
-| Not one `==` version | `==` accepted as `={1,3}` | 8 |
-| Not one `==` version | `*` allowed in the version | 1 |
-| Not from a registry | any source holding a `registry` key accepted | 1 |
-| No artifact | the no-sdist-and-no-wheel finding removed | 2 |
-| No sha256 hash | the sdist finding removed | 5 |
-| No sha256 hash | an empty `sha256:` accepted | 1 |
-| Pin differs from the lock | the version comparison removed | 1 |
-| Pin not in the lock | the not-held finding removed | 1 |
-| Couldn't check | lock version 2 read | 1 |
-| Couldn't check | a TOML error no longer caught | 1 |
+| Not one `==` version | `==` widened to `=+` | `test_a_direct_requirement_not_pinned_to_one_version_fails[idna===3.10]` |
+| Not one `==` version | `*` allowed in the version | `test_a_direct_requirement_not_pinned_to_one_version_fails[idna==3.*]` |
+| Not from a registry | any source holding a `registry` key accepted | `test_a_dependency_not_from_a_registry_fails` (registry plus git) |
+| Not from a registry | a registry that isn't a string accepted | `test_a_dependency_not_from_a_registry_fails[{ registry = 3 }]` |
+| No artifact | the no-sdist-and-no-wheel finding removed | `test_a_dependency_with_no_sdist_or_wheel_fails` (both cases) |
+| No sha256 hash | the sdist finding removed | `test_an_sdist_without_a_sha256_hash_fails` (all five cases) |
+| No sha256 hash | an empty `sha256:` accepted | `test_an_sdist_without_a_sha256_hash_fails` (the empty hash) |
+| Pin differs from the lock | the version comparison removed | `test_a_pin_the_lock_holds_at_another_version_fails` |
+| Pin not in the lock | the not-held finding removed | `test_a_pin_the_lock_doesnt_hold_fails` |
+| Couldn't check | lock version 2 read | `test_a_lock_of_another_version_couldnt_check[2]` |
+| Couldn't check | a TOML error no longer caught | `test_a_file_that_isnt_valid_toml_couldnt_check` (the `pyproject.toml` case) |
+| Couldn't check | a lock entry no longer checked to be a table | `test_a_lock_entry_that_isnt_a_table_couldnt_check` |
+
+Each mutation made exactly the named tests fail, and no others.
 
 ## Files changed
 
@@ -147,7 +152,7 @@ reverted.
    and a zero count is couldn't check through `run_check`.
 3. One part, one job: `pins_check.py` only reads and judges the pins.
 4. Stated contract: it returns `Found` to `run_check`, as every check does.
-5. Tests prove behavior: 61 tests, and each mutation in the preceding table is caught.
+5. Tests prove behavior: 63 tests, and each mutation in the preceding table is caught.
 6. Nothing dead stays: no unused code.
 7. A document says what the code does: the module and rule-test docstrings match the code.
    `README.md` doesn't yet name the check (see concerns).

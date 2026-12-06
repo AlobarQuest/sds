@@ -159,6 +159,7 @@ def test_a_pin_the_lock_doesnt_hold_fails(check):
         '{ directory = "idna" }',
         '{ editable = "." }',
         '{ registry = "https://pypi.example/simple", git = "x" }',
+        "{ registry = 3 }",
     ],
 )
 def test_a_dependency_not_from_a_registry_fails(check, source):
@@ -306,6 +307,12 @@ def test_a_lock_without_entries_couldnt_check(check):
     checked = check(lock_text="version = 1\n")
 
     assert_couldnt_check(checked, f"{LOCK_FILE}: {ENTRIES_KEY} isn't")
+
+
+def test_a_lock_entry_that_isnt_a_table_couldnt_check(check):
+    checked = check(lock_text=f"version = 1\n{ENTRIES_KEY} = [1]\n")
+
+    assert_couldnt_check(checked, f"{LOCK_FILE}: {ENTRIES_KEY}[0] isn't")
 
 
 def test_wheels_that_arent_a_list_couldnt_check(check):
