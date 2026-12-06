@@ -23,6 +23,7 @@ from sds.orchestrator.entries import (
     Requested,
     StageLine,
     Stopped,
+    Stuck,
 )
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import LAST, Stage
@@ -51,6 +52,9 @@ class Place:
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
+    `stuck` is the last entry that says the work is stuck, at the stage and round where the work
+    stands (D-127). Unlike a stop, it doesn't keep the Warden's close from counting.
+
     `model_calls` and `cost` are what models have used at Make, over the whole work.
     """
 
@@ -63,6 +67,7 @@ class Place:
     came_to_the_warden: CameToTheWarden | None = None
     proposed: Proposed | None = None
     stopped: Stopped | None = None
+    stuck: Stuck | None = None
     cancelled: Cancelled | None = None
     closed: Closed | None = None
     release_started: bool = False
@@ -103,6 +108,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
+        stuck=_last_here(entries, Stuck, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=ended if isinstance(ended, Closed) else None,
         release_started=any(_starts_release(entry) for entry in entries),
@@ -188,6 +194,12 @@ def _here[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round
         if isinstance(entry, kind) and (entry.stage, entry.round) == (stage, round):
             return entry
     return None
+
+
+def _last_here[E: Entry](
+    entries: Sequence[Entry], kind: type[E], stage: Stage, round: int
+) -> E | None:
+    return _here(tuple(reversed(entries)), kind, stage, round)
 
 
 def _outcome(entries: Sequence[Entry], stage: Stage, round: int) -> Outcome | None:

@@ -368,6 +368,40 @@ class Stopped(Entry):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Stuck(Entry):
+    """GitHub refused Release's merge for its own reason, so the work is stuck at Release and comes
+    to the Warden (HQ decision D-127). It isn't a failed round.
+
+    `call_name` names the call whose `Replied`, at the same work, stage, and round, holds the
+    refusal; that reply is the one home of GitHub's words, and this entry holds none of them. Its
+    name is `call_name`, so a later refusal under a new call name in the same round is a new entry.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    call_name: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.RELEASE:
+            raise ValueError("work is stuck only at Release")
+        if type(self.call_name) is not str or not self.call_name.strip():
+            raise ValueError("a stuck entry names the call whose reply refused")
+
+    @property
+    def name(self) -> str:
+        return self.call_name
+
+    @property
+    def said(self) -> str:
+        """The stage and the call, from nothing GitHub said."""
+        return (
+            f"GitHub refused the merge at {self.stage.value}, and its reason is in the record, "
+            f"in the reply to the call {self.call_name}"
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class Cancelled(Entry):
     """A person at the client cancels their own work, at the stage and round where it stands.
 

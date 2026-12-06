@@ -17,7 +17,7 @@ from sds.orchestrator.entries import (
 )
 from sds.record.bodies import KINDS
 from sds.record.conformance import check_record
-from sds.record.errors import RefusedReplyError, SecretInEntryError
+from sds.record.errors import RefusedReplyError, RefusedStuckError, SecretInEntryError
 from tests.orchestrator.conftest import InMemoryRecord
 
 
@@ -139,6 +139,34 @@ class KeepsARefusedReply(InMemoryRecord):
             raise
 
 
+class SkipsTheStuckCheck(InMemoryRecord):
+    def check_stuck(self, entry):
+        pass
+
+
+class TakesAReplyOfTheNameAnywhere(InMemoryRecord):
+    def check_stuck(self, entry):
+        if not any(kept.name == entry.name for kept in self.entries(entry.work)):
+            super().check_stuck(entry)
+
+
+class RepeatsTheCallName(InMemoryRecord):
+    def check_stuck(self, entry):
+        try:
+            super().check_stuck(entry)
+        except RefusedStuckError as error:
+            raise RefusedStuckError(f"{error}: {entry.call_name}") from None
+
+
+class KeepsARefusedStuck(InMemoryRecord):
+    def check_stuck(self, entry):
+        try:
+            super().check_stuck(entry)
+        except RefusedStuckError:
+            self.keep(entry)
+            raise
+
+
 class TakesAnUnknownKind(InMemoryRecord):
     def check_kind(self, entry):
         pass
@@ -206,6 +234,10 @@ BROKEN = {
     TakesAReplyFromAnyone: "wrong actor",
     RepeatsTheReply: "repeats",
     KeepsARefusedReply: "refused reply",
+    SkipsTheStuckCheck: "names no reply isn't refused",
+    TakesAReplyOfTheNameAnywhere: "names no reply isn't refused",
+    RepeatsTheCallName: "names no reply repeats it",
+    KeepsARefusedStuck: "refused stuck entry",
     TakesAnUnknownKind: "unknown kind",
     PassesOverAnUnknownKind: "unknown kind",
     SkipsTheScreen: "Stopped isn't refused",

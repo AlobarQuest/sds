@@ -7,17 +7,26 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
-from sds.orchestrator.entries import Accepted, Moved, Outcome, Replied, StageLine, is_repeat
+from sds.orchestrator.entries import (
+    Accepted,
+    Moved,
+    Outcome,
+    Replied,
+    StageLine,
+    Stuck,
+    is_repeat,
+)
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
-from sds.record.errors import RefusedReplyError
+from sds.record.errors import RefusedReplyError, RefusedStuckError
 from sds.record.reply_check import refusal_of
 from sds.record.rows import check_kind
 from sds.record.secret_screen import screen
+from sds.record.stuck_check import refusal_of_stuck
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 # Work someone asked for, that the client approved, unless a test says otherwise. Each default is
@@ -48,6 +57,8 @@ class InMemoryRecord:
             return
         if isinstance(entry, Replied):
             self.check_reply(entry)
+        if isinstance(entry, Stuck):
+            self.check_stuck(entry)
         self.keep(entry)
 
     def check_kind(self, entry):
@@ -63,6 +74,11 @@ class InMemoryRecord:
         refusal = refusal_of(self.entries(entry.work), entry)
         if refusal is not None:
             raise RefusedReplyError(refusal)
+
+    def check_stuck(self, entry):
+        refusal = refusal_of_stuck(self.entries(entry.work), entry)
+        if refusal is not None:
+            raise RefusedStuckError(refusal)
 
     def keep(self, entry):
         self.kept.append(entry)

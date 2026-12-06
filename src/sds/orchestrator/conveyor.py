@@ -4,7 +4,8 @@ A step reads the record, asks the Warden's stop, and does at most one act: a mov
 stage, or one call to a station. Running a step again is safe at every point. Work the client
 cancelled, work the Warden closed, stopped work, and finished work are answered without an act. So
 is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at Propose,
-with no line, until the Warden acts.
+with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it stays at
+Release, and Release doesn't run, until the Warden acts (D-127).
 
 At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
 proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
@@ -77,6 +78,7 @@ class StepKind(Enum):
     REPLIED = "a station replied"
     WAITING = "the work waits"
     CAME_TO_THE_WARDEN = "the work came to the Warden"
+    STUCK = "the work is stuck"
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
@@ -100,7 +102,7 @@ class Step:
 
     @property
     def alert(self) -> bool:
-        alerts = (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN)
+        alerts = (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN, StepKind.STUCK)
         return self.kind in alerts or self.waits_for_the_client
 
 
@@ -171,8 +173,9 @@ class Orchestrator:
             return Step(StepKind.HELD, stop.reason)
         if place is None:
             return self._move(work, FIRST, 1, now)
-        if place.came_to_the_warden is not None:
-            return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
+        waits = _waits_for_the_warden(place)
+        if waits is not None:
+            return waits
         if place.line is not None:
             return self._go_on(place, place.line, now)
         if place.unanswered is not None:
@@ -450,6 +453,16 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _waits_for_the_warden(place: Place) -> Step | None:
+    """Work that came to the Warden at Propose, or that's stuck at Release, waits until the Warden
+    acts."""
+    if place.came_to_the_warden is not None:
+        return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
+    if place.stuck is not None:
+        return Step(StepKind.STUCK, place.stuck.said)
+    return None
 
 
 def _fact_to_propose(place: Place, entries: Sequence[Entry]) -> Happened | None:

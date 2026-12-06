@@ -21,10 +21,16 @@ from sds.orchestrator.entries import (
     Replied,
     StageLine,
     Stopped,
+    Stuck,
 )
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
-from sds.record.errors import RefusedReplyError, SecretInEntryError, UnknownKindError
+from sds.record.errors import (
+    RefusedReplyError,
+    RefusedStuckError,
+    SecretInEntryError,
+    UnknownKindError,
+)
 from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
 from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, called, every_kind, replied
@@ -136,6 +142,20 @@ def _a_reply_its_call_refuses_is_refused(record: Record, work: str) -> list[str]
     return _refused_reply(record, entry, (call,), "a reply its call doesn't allow")
 
 
+def _a_stuck_naming_no_reply_is_refused(record: Record, work: str) -> list[str]:
+    """A reply of its call name is kept, at Make, so a record that matches on the name alone takes
+    it."""
+    call = PersonCall(name=WORDS, ask="?", of=ActorKind.PERSON_AT_THE_CLIENT)
+    kept = (called(work, call), replied(work, WORDS, Reply(CLIENT, "yes")))
+    for entry in kept:
+        record.add(entry)
+    stuck = Stuck(work=work, stage=Stage.RELEASE, round=1, by=INSTANCE, at=NOON, call_name=WORDS)
+    problems = refused(record, stuck, RefusedStuckError, "a stuck entry that names no reply")
+    if not are_same(record.entries(work), kept):
+        problems.append("it kept a refused stuck entry")
+    return problems
+
+
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     """A secret's shape of each kind, and one in each kind of entry, its work holding it."""
     added = [
@@ -195,5 +215,6 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _an_unknown_kind_is_refused,
     _a_reply_to_no_call_is_refused,
     _a_reply_its_call_refuses_is_refused,
+    _a_stuck_naming_no_reply_is_refused,
     _a_secret_is_refused,
 )
