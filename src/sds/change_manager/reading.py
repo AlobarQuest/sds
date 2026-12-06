@@ -1,7 +1,9 @@
 """The read's reply, checked against its closed form, as the caller's own frozen values (rule 30).
 
 The instance's read route gives one JSON object, in the form `sds.instance.web.record_reply`
-states, with the keys `sds.instance.web.wire` names. Every key is checked present with its type,
+states, with the keys `sds.instance.web.wire` names: each work's place says whether the person may
+accept its round, and each version whether they may answer it, each beside its refusal's name or
+none. Every key is checked present with its type,
 and an unexpected key or a missing one is couldn't check. Each entry is checked to be a JSON object
 and no further: its columns are the record's, which this area doesn't read. Each version's content
 must have exactly a proposal version's parts, and its fingerprint must be the one the caller
@@ -28,6 +30,7 @@ from sds.instance.web.wire import (
     FINGERPRINT,
     FINGERPRINT_PREFIX,
     FINISHED,
+    MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
     NAME,
@@ -63,6 +66,8 @@ PLACE_FORM: Final[Form] = {
     STOPPED: (bool,),
     CANCELLED: (bool,),
     CLOSED: (bool,),
+    MAY_ACCEPT: (bool,),
+    REFUSAL: (str, NoneType),
 }
 VERSION_FORM: Final[Form] = {
     NUMBER: (int,),
@@ -102,12 +107,17 @@ class Version:
 
 @dataclass(frozen=True, kw_only=True)
 class Place:
+    """Where a work stands, and whether the person may accept or not accept its round now. When
+    they can't, `refusal` names why, as the instance gives it."""
+
     stage: str
     round: int
     finished: bool
     stopped: bool
     cancelled: bool
     closed: bool
+    may_accept: bool
+    refusal: str | None
 
 
 @dataclass(frozen=True, kw_only=True)

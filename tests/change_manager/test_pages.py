@@ -248,6 +248,8 @@ def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order
         wire.STOPPED: True,
         wire.CANCELLED: False,
         wire.CLOSED: False,
+        wire.MAY_ACCEPT: False,
+        wire.REFUSAL: "STOPPED",
     }
     work[wire.ENTRIES] = [
         {"kind": "made-up-first", "at": "2026-12-01T00:00:00+00:00"},

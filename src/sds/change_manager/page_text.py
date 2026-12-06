@@ -7,6 +7,9 @@ and a name the map doesn't hold gets fixed text too.
 - `CANT_ANSWER_TEXT`: why a version can't be answered now, by the name the read gives: a
   `sds.decide.answering.CantAnswer` member's, or `CouldntRead`. Those live in areas Change Manager
   doesn't load, so they're held here by name, and a test holds the names to theirs.
+- `CANT_ACCEPT_TEXT`: why a round can't be accepted now, by the name the read gives, held the same
+  way, only for a round already answered and a fact that couldn't be read. The page shows nothing
+  for the rest: work SDS's check accepts, or work not at Release's gate, has no section.
 - `UNREAD_TEXT`: why a work couldn't be read, by its `sds.record.read_the_record.Unreadable`
   member's name, held the same way.
 - `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
@@ -48,6 +51,13 @@ CANT_ANSWER_TEXT: Final = MappingProxyType(
 )
 CANT_ANSWER_OTHERWISE: Final = "This version can't be answered now."
 
+CANT_ACCEPT_TEXT: Final = MappingProxyType(
+    {
+        "ANSWERED": "This round has your answer already.",
+        "CouldntRead": "Whether you can accept this work couldn't be checked.",
+    }
+)
+
 UNREAD_TEXT: Final = MappingProxyType(
     {
         "ENTRIES": "Its history couldn't be read.",
@@ -69,6 +79,7 @@ _REFUSED_TEXT: Final = {
     Refusal.CANT_ANSWER: "This version can't be answered now.",
     Refusal.NOT_THE_VERSION: "This version changed after you saw it. Read it again and answer.",
     Refusal.ANOTHER_ANSWER: "This version has an answer already.",
+    Refusal.CANT_ACCEPT: "This work can't be accepted now, so nothing was recorded.",
 }
 REFUSED_OTHERWISE: Final = "The instance refused this, so nothing was recorded."
 REFUSED: Final = MappingProxyType(
@@ -116,3 +127,10 @@ REFUSE: Final = "Refuse"
 REASON: Final = "Reason (optional)"
 SEND: Final = "Send your answer"
 BACK: Final = "Back to your works"
+ACCEPTANCE_HEADING: Final = "Is this what you asked for?"
+ACCEPTANCE_ASKED: Final = (
+    "Accept this round if the result is what you asked for. If you don't accept it, the work ends."
+)
+ACCEPT: Final = "Accept"
+NOT_ACCEPT: Final = "Don't accept"
+MOVED_ON: Final = "The work moved on after you saw it, so nothing was sent. Read it again."

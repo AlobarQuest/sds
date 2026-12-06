@@ -1,6 +1,10 @@
 """Change Manager's pages, as plain HTML built with the standard library: no template, no script, no
 style, and nothing loaded from anywhere.
 
+A work's page has, after where it stands, a form to accept the round and one not to accept it with
+a reason, when the read says the person may (D-132). The work's entries already show what was
+made, so the section adds no second view of it.
+
 Every value that isn't fixed text is escaped with `html.escape(value, quote=True)`: a work's name,
 its member, its place, each entry's columns and values, each part of a version's content, and its
 fingerprint. A value that isn't text is shown as JSON, then escaped. A version's parts are shown
@@ -27,9 +31,10 @@ from urllib.parse import quote
 
 from fastapi.responses import HTMLResponse
 
+from sds.change_manager import acceptance_form
 from sds.change_manager import page_text as text
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
-from sds.change_manager.caller import Choice
+from sds.change_manager.caller import Acceptance, Choice
 from sds.change_manager.reading import Place, UnreadWork, Version, Work
 from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, WORKS_PATH
 from sds.instance.web.wire import FINGERPRINT_PREFIX
@@ -52,6 +57,10 @@ def link_to(work: str) -> str | None:
 
 def answer_path(work_link: str, number: int) -> str:
     return f"{work_link}/versions/{number}/answer"
+
+
+def acceptance_path(work_link: str, round: int) -> str:
+    return f"{work_link}/rounds/{round}/acceptance"
 
 
 def shown_fingerprint(version: Version) -> str:
@@ -107,12 +116,14 @@ def works_page(works: tuple[Work, ...], unread: tuple[UnreadWork, ...]) -> HTMLR
 
 
 def work_page(work: Work) -> HTMLResponse:
-    """One work: its member, where it stands, its proposal versions, and what happened."""
+    """One work: its member, where it stands, its acceptance, its proposal versions, and what
+    happened."""
     versions = "".join(_version(work, version) for version in work.versions)
     entries = "".join(f"<li>{_columns(entry)}</li>" for entry in work.entries)
     body = (
         f"<p>{_e(work.client)}: {_e(work.member)}</p>"
         f"<h2>{text.WHERE_IT_STANDS}</h2>{_place(work.place)}"
+        f"{_acceptance(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
         f"<h2>{text.WHAT_HAPPENED}</h2>"
         f"{f'<ol>{entries}</ol>' if entries else f'<p>{text.NOTHING_HAPPENED}</p>'}"
@@ -128,7 +139,9 @@ def _work_item(work: Work) -> str:
         if link is None
         else f'<a href="{_e(link)}">{_e(work.work)}</a>'
     )
-    waiting = f" {text.WAITING}" if any(version.may_answer for version in work.versions) else ""
+    may_accept = work.place is not None and work.place.may_accept
+    may_answer = any(version.may_answer for version in work.versions)
+    waiting = f" {text.WAITING}" if may_accept or may_answer else ""
     return f"{name}: {_e(work.member)}.{waiting}"
 
 
@@ -144,6 +157,31 @@ def _place(place: Place | None) -> str:
             "cancelled": place.cancelled,
             "closed": place.closed,
         }
+    )
+
+
+def _acceptance(work: Work) -> str:
+    """The forms to accept and not to accept the round, when the person may answer it and the work
+    has a link; fixed text for a round answered or a fact unread; and nothing otherwise."""
+    place = work.place
+    if place is None:
+        return ""
+    if not place.may_accept:
+        why = text.CANT_ACCEPT_TEXT.get(place.refusal or "")
+        return "" if why is None else f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{_e(why)}</p>"
+    link = link_to(work.work)
+    if link is None:
+        return f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{text.NO_LINK}</p>"
+    action = _e(acceptance_path(link, place.round))
+    hidden = f'<input type="hidden" name="{acceptance_form.ACCEPTANCE}"'
+    return (
+        f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{text.ACCEPTANCE_ASKED}</p>"
+        f'<form method="post" action="{action}">{hidden} value="{Acceptance.ACCEPT.value}">'
+        f'<button type="submit">{text.ACCEPT}</button></form>'
+        f'<form method="post" action="{action}">{hidden} value="{Acceptance.NOT_ACCEPT.value}">'
+        f'<label for="acceptance-reason">{text.REASON}</label>'
+        f'<textarea id="acceptance-reason" name="{acceptance_form.REASON}"></textarea>'
+        f'<button type="submit">{text.NOT_ACCEPT}</button></form>'
     )
 
 
