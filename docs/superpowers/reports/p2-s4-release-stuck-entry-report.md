@@ -63,8 +63,13 @@ answered:
 - **`make check`:** `all checks: passed`, with 8,893 tests collected and 8,893 passed (base 8,814:
   79 more). `recorded failures: 0 failed`, words passed, and areas passed. I ran it on the final
   tree, with the report committed. The timing-only test didn't fail, so it needed no rerun.
-- **Tests before code.** I wrote every new test first, and they failed with
-  `ImportError: cannot import name 'Stuck'` before the code existed.
+- **CI:** the PR's `make check` job on `6de232a` (run 47705047412) passed, with 8,893 tests
+  collected and `all checks: passed`.
+- **Tests before code.** I wrote the tests for choices 1 to 9 first, and they failed with
+  `ImportError: cannot import name 'Stuck'` before the code existed. The four broken records in
+  `tests/record/test_conformance.py` landed in the same edit as the conformance point HQ added. I
+  then took the point out of `POINTS`, and all four failed ("9 points", passed). With the point
+  back, all four pass.
 - **New tests**, each modelled on the came-to-the-Warden ones:
   - `tests/orchestrator/stuck/`:
     - Rule 11: only an instance raises the entry, and every other actor is refused.
@@ -94,7 +99,8 @@ answered:
   | 4 | `_ended` returns None at a `Stuck`, as at a `Stopped` | `tests/orchestrator/stuck/test_the_conveyor.py::test_a_close_after_it_takes_effect` |
   | 5 | `step` answers stuck work before reading the Warden's stop | all three tests in `tests/orchestrator/stuck/test_rule_35.py` |
 
-- **`code-standards risk`:** the verdict is `normal`, so I didn't run `vendor-review`.
+- **`code-standards risk`** (against `origin/main`): the verdict is `normal`, so I didn't run
+  `vendor-review`.
 - **`/code-review` (medium) on `main...HEAD`.** It returned four findings:
   - **Stuck work can't be closed through `closing.py`.** Not changed: the handoff leaves closing
     stuck work through a route, and `CantClose.STOPPED`, out of this piece, for the retry piece.
