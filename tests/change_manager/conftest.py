@@ -62,11 +62,11 @@ from tests.identity_and_secrets.conftest import (
 )
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
-from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup
+from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup, Failing
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.reading.conftest import PORTFOLIO
 
-__all__ = ["login_service"]
+__all__ = ["Failing", "login_service"]
 
 INSTANCE = "instance.example.test"
 WORK = "work-made-up-1"
@@ -331,10 +331,6 @@ def nonce_of(answer):
 
 
 # Change Manager's application with a route that fails on purpose.
-
-
-class Failing(Exception):
-    """What the failing route raises. Its message is what the test gives it."""
 
 
 def failing_change_manager(message):

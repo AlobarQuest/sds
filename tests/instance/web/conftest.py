@@ -12,6 +12,8 @@ members, and a clock; the Warden's path needs the Warden's login checker and the
 record, and clock. Here each is one that these tests never reach: checkers that refuse every token,
 a credential made when the tests run, a record in memory, and members that can't be read.
 `client_paths/conftest.py` and `wardens_paths/conftest.py` give the ones their tests use.
+
+The failing routes can also stand behind the server error's answer alone, with no alarm.
 """
 
 import importlib.util
@@ -20,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from asgi_correlation_id import CorrelationIdMiddleware
+from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -28,6 +32,8 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web.application import web_application
+from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
+from sds.instance.web.server_error_answer import ServerErrorAnswer
 from sds.members_and_directives.coverage import Unread
 from tests.orchestrator.conftest import InMemoryRecord
 
@@ -98,6 +104,19 @@ def add_failing_routes(application, message):
             raise Failing(message)
 
         return StreamingResponse(chunks())
+
+
+def answer_only_application(message, after=None):
+    """The failing routes behind the server error's answer alone, with no alarm, inside the request
+    id's middleware, as Change Manager mounts it."""
+    application = FastAPI()
+    add_failing_routes(application, message)
+    application.add_middleware(ServerErrorAnswer, after=after)
+    application.add_middleware(BindRequestId)
+    application.add_middleware(
+        CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
+    )
+    return application
 
 
 @pytest.fixture
