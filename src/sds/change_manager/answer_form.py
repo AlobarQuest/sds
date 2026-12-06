@@ -1,10 +1,10 @@
 """The answer form's body, read and checked with no form parser (rule 30).
 
 The body is read under `MOST_BYTES`, counted as it arrives, so a longer one is refused before it's
-held whole. It must be sent as `FORM_TYPE`, be strict UTF-8, and parse strictly: each of `FIELDS`
-at most once and no other, a fingerprint and a choice present, and the choice one of `Choice`'s.
-Percent escapes are undone as strict UTF-8 too. A blank reason is none, since a browser sends the
-reason's box empty when the person writes nothing.
+held whole. It must be sent as `FORM_TYPE`, with no parameter but a UTF-8 charset, be strict UTF-8,
+and parse strictly: each of `FIELDS` at most once and no other, a fingerprint and a choice present,
+and the choice one of `Choice`'s. Percent escapes are undone as strict UTF-8 too. A blank reason is
+none, since a browser sends the reason's box empty when the person writes nothing.
 """
 
 from collections.abc import AsyncIterator
@@ -21,6 +21,7 @@ CHOICE: Final = "choice"
 REASON: Final = "reason"
 FIELDS: Final = frozenset({FINGERPRINT, CHOICE, REASON})
 FORM_TYPE: Final = "application/x-www-form-urlencoded"
+UTF_8: Final = "charset=utf-8"
 # The most an answer's body holds, in bytes: room for a reason at the instance's own cap, 64 KiB
 # of UTF-8, with each byte escaped as three.
 MOST_BYTES: Final = 200_000
@@ -36,9 +37,13 @@ class Posted:
 
 
 def is_a_form(headers: Headers) -> bool:
-    """Whether the request names one content type, and it's `FORM_TYPE`, with any parameters."""
+    """Whether the request names one content type, and it's `FORM_TYPE`, with no parameter but a
+    UTF-8 charset, since the body is read as UTF-8."""
     given = headers.getlist("content-type")
-    return len(given) == 1 and given[0].partition(";")[0].strip().lower() == FORM_TYPE
+    if len(given) != 1:
+        return False
+    named, *parameters = (part.strip().lower() for part in given[0].split(";"))
+    return named == FORM_TYPE and parameters in ([], [UTF_8])
 
 
 async def body_under_the_cap(chunks: AsyncIterator[bytes]) -> bytes | None:

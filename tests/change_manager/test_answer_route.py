@@ -208,9 +208,18 @@ def test_a_form_that_isnt_an_answer_is_a_400_and_sends_nothing(posted, instance,
     assert instance.sent == []
 
 
-def test_a_form_type_with_a_charset_is_a_form(posted, instance):
+def test_a_form_type_with_a_utf_8_charset_is_a_form(posted, instance):
     response = posted(headers={**OWN, "Content-Type": f"{FORM}; charset=UTF-8"})
     assert response.status_code == 303
+
+
+@pytest.mark.parametrize(
+    "parameters", ["; charset=iso-8859-1", "; made=up", "; charset=utf-8; x=y"]
+)
+def test_a_form_type_with_another_charset_or_parameter_is_a_400(posted, instance, parameters):
+    response = posted(headers={**OWN, "Content-Type": f"{FORM}{parameters}"})
+    assert response.status_code == 400
+    assert instance.sent == []
 
 
 # The read again, and the one fingerprint.
