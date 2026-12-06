@@ -22,8 +22,8 @@ The Warden's view and login must differ from the client's Change Manager and log
 compares a token's audience and login with its own settings exactly, so an equal pair would make a
 token for one also a token for the other, and let the Warden's login through the client's paths.
 `check_the_logins_differ` refuses either pair equal, naming both settings of each and no value. The
-instance's start runs it, on settings that declare `EVERY_LOGIN_SETTING`, before building either
-checker.
+instance's start read, `read_the_instances_settings` in `sds.instance.the_instances_settings`, runs
+it on the settings it reads.
 """
 
 from collections.abc import Mapping

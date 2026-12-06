@@ -1,4 +1,5 @@
-"""The shape of a UUID that the modules check: lowercase hex in groups of 8, 4, 4, 4, and 12."""
+"""The shape of a UUID that the Bitwarden ID setting kind and the modules check: lowercase hex in
+groups of 8, 4, 4, 4, and 12."""
 
 import uuid
 
