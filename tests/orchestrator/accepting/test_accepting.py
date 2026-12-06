@@ -181,3 +181,23 @@ def test_next_move_refuses_by_name_a_wait_the_client_cant_answer(flow):
     here = waiting(flow, stopped=ended(flow, Stopped, reason="a stop"))
     with pytest.raises(UnstatedCaseError, match=CantAccept.STOPPED.value):
         next_move(here, Outcome.DONE, BUDGET)
+
+
+UNJUDGED = {
+    "Decide isn't done": {"decided": Outcome.FAILED},
+    "Make made a candidate and Verify needed nothing": {
+        "line": line(FLOW, outcome=Outcome.NOTHING_NEEDED)
+    },
+    "Decide's approval unread": {"approved_by": None},
+}
+
+
+@pytest.mark.parametrize("changed", UNJUDGED.values(), ids=UNJUDGED.keys())
+def test_next_move_refuses_three_cases_the_helper_leaves_to_it(changed):
+    """`next_move` refuses each by name before it reads the helper, and the conveyor never waits
+    there. The helper judges only what choice 4 lists, and gives none for each (rule 10: only the
+    door decides who accepts)."""
+    here = waiting(FLOW, **changed)
+    with pytest.raises(UnstatedCaseError):
+        next_move(here, here.line.outcome, BUDGET)
+    assert refusal_to_accept(here) is None

@@ -10,6 +10,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import Refusal, Taken
 from sds.orchestrator.accepting import CantAccept
@@ -42,6 +43,16 @@ class Spy:
         if self.first is not None:
             self.first()
         self.record.add(entry)
+
+
+class Names:
+    """A login checker that names one actor for any token."""
+
+    def __init__(self, actor):
+        self.actor = actor
+
+    def check(self, _token):
+        return TokenAnswer(Checked.WHO_IT_IS, actor=self.actor)
 
 
 class RaisesOnRead:

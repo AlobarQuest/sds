@@ -1,37 +1,28 @@
-"""Rules 7, 11, and 31, the add-an-acceptance path's part: an acceptance is a person at the
-client's, tied to their proven login, and the record names the person the login checker names. No
-other kind of actor's answer can come from this path."""
+"""Rule 31, the add-an-acceptance path's part: an acceptance is tied to the proven identity of the
+person who gave it, and the record says it's a person's. A token the checker doesn't prove adds
+nothing, and a person's acceptance is never recorded as a machine's (D-132)."""
+
+import secrets
 
 import pytest
 
-from sds.identity_and_secrets.login_tokens import Checked, TokenAnswer
-from sds.intake.answers import STORED, Taken
-from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import Accepted, NotAccepted
-from sds.release.add_an_acceptance import Acceptance, add_an_acceptance
-from tests.decide.conftest import WHO_ANSWERED
-
-
-class Names:
-    def __init__(self, actor):
-        self.actor = actor
-
-    def check(self, _token):
-        return TokenAnswer(Checked.WHO_IT_IS, actor=self.actor)
+from sds.identity_and_secrets.values import SecretValue
+from sds.intake.answers import STORED, Refusal
+from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.entries import Accepted, AcceptedByCheck, NotAccepted
+from sds.release.add_an_acceptance import Acceptance
 
 
 @pytest.mark.parametrize("answer", Acceptance)
-def test_rule_31_the_answer_names_the_person_the_checker_names(waiting, accept, answer):
+def test_rule_31_the_answer_is_recorded_as_a_persons(waiting, accept, answer):
     assert accept(answer=answer) == STORED
     [entry] = waiting.of(Accepted) + waiting.of(NotAccepted)
-    assert entry.by == WHO_ANSWERED
     assert entry.by.kind is ActorKind.PERSON_AT_THE_CLIENT
+    assert waiting.of(AcceptedByCheck) == []
 
 
-@pytest.mark.parametrize(
-    "kind", [kind for kind in ActorKind if kind is not ActorKind.PERSON_AT_THE_CLIENT]
-)
-def test_rule_31_a_login_that_names_any_other_actor_adds_nothing(waiting, arrival, kind):
-    found = add_an_acceptance(waiting.record, Names(Actor(kind, "someone")), arrival())
-    assert found.taken is not Taken.STORED
-    assert waiting.of(Accepted) == []
+@pytest.mark.parametrize("answer", Acceptance)
+def test_rule_31_a_token_the_checker_doesnt_prove_adds_nothing(waiting, accept, answer):
+    unknown = SecretValue(f"made-up-{secrets.token_hex(16)}")
+    assert accept(answer=answer, token=unknown).refusal is Refusal.LOGIN_REFUSED
+    assert waiting.of(Accepted) + waiting.of(NotAccepted) == []
