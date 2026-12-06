@@ -94,7 +94,7 @@ def test_rule_23_a_secret_in_a_refused_requests_input_isnt_repeated(client, body
 
 
 class NoAlertHub:
-    """The core sends no alert, so nothing reaches an alert-hub."""
+    """`everything_written` reads an alert-hub's sent alerts; the answer alone has no sender."""
 
     sent = ()
 

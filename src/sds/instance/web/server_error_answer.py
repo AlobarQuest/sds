@@ -11,7 +11,9 @@ this answer never writes it, and nothing above it receives it.
   method, from a closed set, and the route's template, never the path. The body is the generic
   error shape with the request id, and doesn't name the type.
 - **`after`, when given, gets what's kept of the error** once the 500 is sent, or once sending it
-  failed, so it can't change the response. The instance's alarm sends its alert there.
+  failed, so it can't change the response. It must raise nothing: what it raised would go on in
+  place of the send's error. The instance's alarm sends its alert there, and its alert raises
+  nothing.
 - **If the 500 itself can't be sent,** the send's own error is raised on to whatever serves the
   application, after `after` ran. It's raised after the exception is handled, so it isn't chained
   to it and holds none of its text.
