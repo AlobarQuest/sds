@@ -41,5 +41,7 @@ The login token check's four settings, which the instance reads: the login servi
 keys, the client's Change Manager, and the login. The Warden's login token check reads the same
 login service and published keys, with the Warden's system-wide view and the Warden's login. From
 the read settings and the outbound guard, it gives out the client's checker or the Warden's, or a
-refusal that names the setting the checker refuses and never its value.
+refusal that names the setting the checker refuses and never its value. Given the six read
+together, it gives out nothing when the Warden's view and login differ from the client's Change
+Manager and login, or a refusal that names both settings of each equal pair and never a value.
 """

@@ -17,6 +17,13 @@ plain, and whether the published keys are on the login service's host, with a pa
 to say: each builder gives the read values to the checker, and turns each refusal that names a part
 into one that names that part's setting. A refusal with no part is raised as it is. A refusal never
 repeats a value: the checker's own refusals don't, and the builder adds only a setting's name.
+
+The Warden's view and login must differ from the client's Change Manager and login: each checker
+compares a token's audience and login with its own settings exactly, so an equal pair would make a
+token for one also a token for the other, and let the Warden's login through the client's paths.
+`check_the_logins_differ` refuses either pair equal, naming both settings of each and no value. The
+instance's start runs it, on settings that declare `EVERY_LOGIN_SETTING`, before building either
+checker.
 """
 
 from collections.abc import Mapping
@@ -78,6 +85,28 @@ WARDENS_SETTING_OF: Final = {
     Part.AUDIENCE: WARDENS_VIEW,
     Part.LOGIN: WARDENS_LOGIN,
 }
+
+# The six settings the two checkers read, each once, to declare them together.
+EVERY_LOGIN_SETTING: Final = (*LOGIN_SETTINGS, WARDENS_VIEW, WARDENS_LOGIN)
+
+# Each Warden's setting, and the client's setting it must differ from.
+_MUST_DIFFER: Final = ((WARDENS_VIEW, CHANGE_MANAGER), (WARDENS_LOGIN, LOGIN))
+
+
+def check_the_logins_differ(settings: Settings) -> None:
+    """Refuse when the Warden's view is the client's Change Manager, or the Warden's login is the
+    client's login, with one problem for each equal pair. The comparison is exact, as the checkers'
+    is. Raise `LookupError` when `settings` doesn't declare all of `EVERY_LOGIN_SETTING`."""
+    missing = [setting.name for setting in EVERY_LOGIN_SETTING if setting not in settings.declared]
+    if missing:
+        raise LookupError(f"{', '.join(missing)}: not among the declared settings")
+    problems = tuple(
+        f"{wardens.name}: it's the same as {clients.name}"
+        for wardens, clients in _MUST_DIFFER
+        if settings.value_of(wardens) == settings.value_of(clients)
+    )
+    if problems:
+        raise SettingsRefusedError(problems)
 
 
 def login_token_checker(settings: Settings, outbound: Outbound) -> LoginTokenChecker:
