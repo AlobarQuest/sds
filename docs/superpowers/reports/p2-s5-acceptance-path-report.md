@@ -85,7 +85,11 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
   `lint`, `format`, and `types` passed (614 Python files). `tests` passed (8,350 collected, 8,350
   passed). `recorded failures` gave 0 failed. `areas`, `words`, `secrets`, and `secret files`
   passed. The run ended with `all checks: passed`.
-- **CI:** recorded under "CI" in the following section once the run finishes.
+- **CI, on `2d0770c`** (run 47642720145, the `make check` job, 6 min 42 s): success. `tests` passed
+  with 8,350 collected and 8,350 passed. The tests check took about 5 min 56 s: its line came at
+  11:20:54 UTC, and the preceding `types` line at 11:14:58. `recorded failures` gave 0 failed.
+  `lint`, `types`, `areas`, `words`, `secrets`, and `secret files` passed, and the run ended with
+  `all checks: passed`. The commit that adds this line changes only this report.
 - **Mutations,** each applied alone to `add_an_acceptance.py`, run against the new tests, and
   reverted:
   1. The fields checked before the token: 3 tests fail
