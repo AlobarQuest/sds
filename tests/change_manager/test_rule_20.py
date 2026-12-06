@@ -9,7 +9,12 @@ import secrets
 
 import pytest
 
-from sds.change_manager.settings import CHANGE_MANAGER_ADDRESS, read_change_managers_settings
+from sds.change_manager.settings import (
+    CHANGE_MANAGER_ADDRESS,
+    LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_TOKEN,
+    read_change_managers_settings,
+)
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
     LOGIN,
@@ -18,7 +23,14 @@ from sds.identity_and_secrets.login_settings import (
 )
 from sds.instance.settings import SettingsRefusedError
 
-DECLARED = (LOGIN_SERVICE, PUBLISHED_KEYS, CHANGE_MANAGER, CHANGE_MANAGER_ADDRESS)
+DECLARED = (
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+    CHANGE_MANAGER,
+    CHANGE_MANAGER_ADDRESS,
+    LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_TOKEN,
+)
 
 
 @pytest.fixture

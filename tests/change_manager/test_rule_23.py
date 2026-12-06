@@ -1,15 +1,19 @@
 """Rule 23, the caller's part: neither the person's login token nor Change Manager's credential
 goes anywhere but its own header. No URL, body, log line, reason, or value the caller gives out
-holds either, whatever the reply.
+holds either, whatever the reply. The sign-in's part is at the end.
 
 Both are made when the tests run, so no file holds one.
 """
 
 import json
+import secrets
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from sds.change_manager.caller import Caller, Choice
+from sds.change_manager.pending_sign_ins import MOST
+from sds.change_manager.sign_in import Started
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
@@ -122,3 +126,102 @@ def test_rule_23_a_read_reply_holding_a_secret_couldnt_check_and_gives_none_out(
     assert answer.taken is Taken.COULDNT_CHECK
     assert answer.works == ()
     assert secret not in given_out(answer) + written(capsys, caplog)
+
+
+# The sign-in's part: no answer, reason, error, `repr`, or log line holds the code, the verifier,
+# the state, the nonce, the ID token, or any of the login service's reply. The start's answer holds
+# the state and nonce only in its address and state, which no `repr` or reason shows. Every marker
+# is made when the test runs.
+
+
+def sign_in_markers():
+    return {name: f"made-up-{name}-{secrets.token_hex(16)}" for name in SIGN_IN_MARKERS}
+
+
+SIGN_IN_MARKERS = ("code", "access", "refresh", "description", "extra")
+
+
+def shown(*answers):
+    """Everything a sign-in gave back, as text, its token's value and expiry left out."""
+    return "\n".join(repr(answer) + str(answer) + answer.reason for answer in answers)
+
+
+def sign_in_replies(markers, token):
+    """Every kind of reply the token address can give, each holding markers of its own."""
+    return [
+        (
+            200,
+            {
+                "id_token": token.reveal(),
+                "access_token": markers["access"],
+                "refresh_token": markers["refresh"],
+                "made_up": markers["extra"],
+            },
+        ),
+        (200, {"id_token": f"{markers['extra']}.not.a.token", "access_token": markers["access"]}),
+        (200, {"id_token": f" {markers['extra']}", "refresh_token": markers["refresh"]}),
+        (200, {"access_token": markers["access"], "refresh_token": markers["refresh"]}),
+        (400, {"error": "invalid_grant", "error_description": markers["description"]}),
+        (400, {"error": markers["extra"], "error_description": markers["description"]}),
+        (500, markers["description"].encode()),
+        (200, f'{{"id_token": "{markers["extra"]}"'.encode()),
+    ]
+
+
+@pytest.mark.parametrize("which", range(8))
+def test_rule_23_no_finish_answer_holds_a_sign_ins_values_or_the_reply(
+    sign_in, made_up_login_service, login_service, pending, capsys, caplog, which
+):
+    markers = sign_in_markers()
+    started = sign_in.start()
+    nonce = parse_qs(urlsplit(started.address).query)["nonce"][0]
+    token = login_service.token(login_service.claims(nonce=nonce))
+    made_up_login_service.gives(*sign_in_replies(markers, token)[which])
+    finished = sign_in.finish(started.state, started.state, markers["code"])
+    [(_method, _url, _headers, body)] = made_up_login_service.posts()
+    verifier = parse_qs(body.decode())["code_verifier"][0]
+    everything = shown(finished) + repr(sign_in) + repr(pending) + written(capsys, caplog)
+    held = [started.state, nonce, verifier, token.reveal(), *markers.values()]
+    assert [value for value in held if value in everything] == []
+
+
+@pytest.mark.parametrize(
+    "callback",
+    [
+        lambda state, code: (state, state + "x", code),
+        lambda state, code: (state, None, code),
+        lambda state, code: (state, state, None),
+        lambda state, code: (state + "x", state + "x", code),
+        lambda state, code: (state, state, " "),
+    ],
+)
+def test_rule_23_no_refusal_before_the_exchange_holds_a_state_or_code(
+    sign_in, made_up_login_service, capsys, caplog, callback
+):
+    code = f"made-up-code-{secrets.token_hex(16)}"
+    started = sign_in.start()
+    nonce = parse_qs(urlsplit(started.address).query)["nonce"][0]
+    finished = sign_in.finish(*callback(started.state, code))
+    assert made_up_login_service.posts() == []
+    everything = shown(finished) + written(capsys, caplog)
+    assert [value for value in (started.state, nonce, code) if value in everything] == []
+
+
+def test_rule_23_the_start_holds_its_state_and_nonce_only_in_its_address_and_state(
+    sign_in, pending, capsys, caplog
+):
+    started = sign_in.start()
+    query = parse_qs(urlsplit(started.address).query)
+    state, nonce = query["state"][0], query["nonce"][0]
+    assert started.state == state
+    verifier = pending.take(state).verifier
+    everything = shown(started) + repr(sign_in) + repr(pending) + written(capsys, caplog)
+    assert [value for value in (state, nonce, verifier) if value in everything] == []
+    assert verifier not in started.address
+
+
+def test_rule_23_a_start_that_couldnt_check_holds_nothing_of_a_sign_in(sign_in, pending):
+    begun = [sign_in.start() for _ in range(MOST)]
+    refused = sign_in.start()
+    assert refused.answer is Started.COULDNT_CHECK
+    assert [one.state for one in begun if one.state in shown(refused)] == []

@@ -1,0 +1,88 @@
+"""The parts a sign-in needs, built from Change Manager's settings when it starts (rule 20).
+
+The sign-in token check (`SignInTokenChecker`) is built from the login service, its published keys,
+and the client's Change Manager, as the login service names it: the audience its tokens are made
+for, and the client ID a sign-in names. The login service's two sign-in addresses are each judged
+here, after the check is built, so a bad host they share with the login service is refused by the
+login service's name: each must be on the login service's host, and have a path of a URL path's
+characters, with no dot segment, escaped or not. The outbound guard would refuse such a path on
+every sign-in; it's refused once, here, at start.
+
+A refusal names its setting and never its value. A check's refusal about one of its parts is turned
+into one that names that part's setting, as the instance's login settings do; a refusal about no
+part is raised as it is.
+"""
+
+from dataclasses import dataclass
+from urllib.parse import unquote
+
+from sds.change_manager.settings import (
+    CHANGE_MANAGER_ADDRESS,
+    LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_TOKEN,
+)
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+    SETTING_OF,
+)
+from sds.identity_and_secrets.login_tokens import CheckerRefusedError, SignInTokenChecker
+from sds.identity_and_secrets.outbound import DOT_SEGMENTS, PATH, Outbound
+from sds.instance.kinds import HttpsAddress, host_and_path
+from sds.instance.settings import Settings, SettingsRefusedError
+
+
+@dataclass(frozen=True)
+class SignInParts:
+    """What a sign-in's start and finish are built from: the check, the outbound guard the check
+    and the exchange send through, and the settings they use. None of it is a secret."""
+
+    checker: SignInTokenChecker
+    outbound: Outbound
+    authorization_address: str
+    token_host: str
+    token_path: str
+    change_manager: str
+    change_manager_address: str
+
+
+def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
+    """The sign-in's parts from `settings`, or a `SettingsRefusedError` naming the setting it
+    refuses. A refusal that isn't about a setting is raised as it is."""
+    try:
+        checker = SignInTokenChecker(
+            issuer=settings.value_of(LOGIN_SERVICE),
+            keys_address=settings.value_of(PUBLISHED_KEYS),
+            audience=settings.value_of(CHANGE_MANAGER),
+            outbound=outbound,
+        )
+    except CheckerRefusedError as error:
+        if error.part is None:
+            raise
+        raise SettingsRefusedError((f"{SETTING_OF[error.part].name}: {error}",)) from error
+    login_host, _path = host_and_path(settings.value_of(LOGIN_SERVICE))
+    authorization = settings.value_of(LOGIN_SERVICE_AUTHORIZATION)
+    _judged(LOGIN_SERVICE_AUTHORIZATION, authorization, login_host)
+    token_host, token_path = _judged(
+        LOGIN_SERVICE_TOKEN, settings.value_of(LOGIN_SERVICE_TOKEN), login_host
+    )
+    return SignInParts(
+        checker=checker,
+        outbound=outbound,
+        authorization_address=authorization,
+        token_host=token_host,
+        token_path=token_path,
+        change_manager=settings.value_of(CHANGE_MANAGER),
+        change_manager_address=settings.value_of(CHANGE_MANAGER_ADDRESS),
+    )
+
+
+def _judged(setting: HttpsAddress, address: str, login_host: str) -> tuple[str, str]:
+    """The address's host and path, once both are judged; otherwise a refusal naming `setting`."""
+    host, path = host_and_path(address)
+    if host != login_host:
+        raise SettingsRefusedError((f"{setting.name}: it's on the login service's host",))
+    if PATH.fullmatch(path) is None or DOT_SEGMENTS & set(unquote(path).split("/")):
+        raise SettingsRefusedError((f"{setting.name}: it has a path, with no dot segment",))
+    return host, path

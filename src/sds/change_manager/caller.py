@@ -27,10 +27,11 @@ the person is told the answer wasn't recorded. A read is a `GET`, which the guar
 import json
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Final, NoReturn
+from typing import Final, NoReturn
 
 import structlog
 
+from sds.change_manager.json_object import object_from as _object_from
 from sds.change_manager.reading import NotItsForm, Place, UnreadWork, Version, Work, works_of
 from sds.identity_and_secrets.outbound import (
     HeaderSecret,
@@ -252,24 +253,3 @@ def _not_stored(reply: Reply) -> IntakeAnswer:
 
 def _read_answer(answer: IntakeAnswer) -> ReadAnswer:
     return ReadAnswer(answer.taken, refusal=answer.refusal, reason=answer.reason)
-
-
-def _object_from(body: bytes) -> dict[str, Any] | None:
-    """The body's one JSON object, naming each key once; otherwise None."""
-    try:
-        given = json.loads(body, object_pairs_hook=_once_each, parse_constant=_refuse_constant)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't one JSON object is no object, which couldn't check.
-        return None
-    return given if type(given) is dict else None
-
-
-def _once_each(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    given = dict(pairs)
-    if len(given) != len(pairs):
-        raise ValueError("a JSON object names a key twice")
-    return given
-
-
-def _refuse_constant(constant: str) -> NoReturn:
-    raise ValueError(f"{constant} isn't JSON")

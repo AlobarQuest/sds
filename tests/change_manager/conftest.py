@@ -10,19 +10,32 @@ through FastAPI's test client, so nothing reaches a network.
 Change Manager's settings are written to a configuration file of made-up values, with a line
 changed or left out where a test says.
 
+A sign-in goes to a made-up login service in place of the HTTPS sender: it publishes the keys of
+`tests/identity_and_secrets/conftest.py`'s login service, and gives the token reply a test names to
+a POST to its token address, keeping each request.
+
 Every secret here is made when the tests run, and no file holds one.
 """
 
 import json
 import secrets
 from dataclasses import dataclass, field
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from sds.change_manager.caller import Caller
-from sds.change_manager.settings import CHANGE_MANAGER_ADDRESS
+from sds.change_manager.pending_sign_ins import PendingSignIns
+from sds.change_manager.settings import (
+    CHANGE_MANAGER_ADDRESS,
+    LOGIN_SERVICE_AUTHORIZATION,
+    LOGIN_SERVICE_TOKEN,
+    read_change_managers_settings,
+)
+from sds.change_manager.sign_in import SignIn
+from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.login_settings import CHANGE_MANAGER, LOGIN_SERVICE, PUBLISHED_KEYS
 from sds.identity_and_secrets.outbound import Outbound, Reply
@@ -36,12 +49,20 @@ from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownVersion, ShownWork
 from sds.record.samples import VERSION
 from tests.decide.conftest import KnowsOneToken, proposed, requested
-from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS
+from tests.identity_and_secrets.conftest import (
+    AUDIENCE,
+    ISSUER,
+    KEYS_ADDRESS,
+    LOGIN_HOST,
+    login_service,
+)
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
 from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.reading.conftest import PORTFOLIO
+
+__all__ = ["login_service"]
 
 INSTANCE = "instance.example.test"
 WORK = "work-made-up-1"
@@ -187,6 +208,10 @@ def real_caller(record, token, credential_text):
 # Change Manager's settings.
 
 CHANGE_MANAGER_ADDRESS_VALUE = "https://change-manager.example.test/signed-in/"
+AUTHORIZATION_PATH = "/application/o/authorize/"
+AUTHORIZATION_ADDRESS = f"https://{LOGIN_HOST}{AUTHORIZATION_PATH}"
+TOKEN_PATH = "/application/o/token/"
+TOKEN_ADDRESS = f"https://{LOGIN_HOST}{TOKEN_PATH}"
 
 
 def good_setting_lines():
@@ -196,6 +221,8 @@ def good_setting_lines():
         PUBLISHED_KEYS.name: f'"{KEYS_ADDRESS}"',
         CHANGE_MANAGER.name: f'"{AUDIENCE}"',
         CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
+        LOGIN_SERVICE_AUTHORIZATION.name: f'"{AUTHORIZATION_ADDRESS}"',
+        LOGIN_SERVICE_TOKEN.name: f'"{TOKEN_ADDRESS}"',
     }
 
 
@@ -215,3 +242,78 @@ def settings_file(tmp_path):
         return path
 
     return write
+
+
+# A sign-in, at a made-up login service.
+
+
+@dataclass
+class MadeUpLoginService:
+    """Stands where the HTTPS sender stands, as the login service: a GET of its keys address gives
+    `keys`, and a POST to its token address gives `token_reply`, or raises it. It keeps each
+    request."""
+
+    keys: dict
+    token_reply: Reply | Exception = field(default_factory=lambda: Reply(500, b""))
+    sent: list[tuple[str, str, dict, bytes | None]] = field(default_factory=list)
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.sent.append((method, url, dict(headers), body))
+        if (method, url) == ("GET", KEYS_ADDRESS):
+            return Reply(200, json.dumps(self.keys).encode())
+        assert (method, url) == ("POST", TOKEN_ADDRESS)
+        if isinstance(self.token_reply, Exception):
+            raise self.token_reply
+        return self.token_reply
+
+    def posts(self):
+        return [sent for sent in self.sent if sent[0] == "POST"]
+
+    def gives(self, status, body):
+        """Give `body`, as JSON unless it's bytes, with `status`, to the token POST."""
+        self.token_reply = Reply(status, body if type(body) is bytes else json.dumps(body).encode())
+
+    def gives_token(self, token, **more):
+        """A 200 whose body holds `token` as the ID token, with `more` beside it."""
+        self.gives(200, {"id_token": token.reveal(), "token_type": "Bearer", **more})
+
+
+class Clock:
+    """A count of seconds a test moves."""
+
+    def __init__(self):
+        self.now = 1_000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def pending(clock):
+    return PendingSignIns(clock)
+
+
+@pytest.fixture
+def made_up_login_service(login_service):
+    return MadeUpLoginService(login_service.published())
+
+
+@pytest.fixture
+def sign_in(settings_file, made_up_login_service, pending):
+    """A sign-in built from the good settings, to the made-up login service."""
+    outbound = Outbound(made_up_login_service, sleep=lambda _seconds: None)
+    return SignIn(sign_in_parts(read_change_managers_settings(settings_file()), outbound), pending)
+
+
+def query_of(answer):
+    """The start's address's query, by name."""
+    return parse_qs(urlsplit(answer.address).query, keep_blank_values=True)
+
+
+def nonce_of(answer):
+    return query_of(answer)["nonce"][0]

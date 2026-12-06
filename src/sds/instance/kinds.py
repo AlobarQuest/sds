@@ -231,9 +231,8 @@ class HttpsAddress(Setting[str]):
             return False
         if not starts_with_https_scheme(value) or _LEFT_OUT & set(value) or kinds_in(value):
             return False
-        # With no query or fragment, the host is what runs to the first "/". No "@" in it is no
-        # user, and no ":" is no port.
-        host = value.removeprefix(HTTPS_SCHEME).partition("/")[0]
+        # No "@" in the host is no user, and no ":" is no port.
+        host, _path = host_and_path(value)
         return bool(host) and not {"@", ":"} & set(host)
 
     @property
@@ -243,6 +242,13 @@ class HttpsAddress(Setting[str]):
             " user, port, query, fragment, bracket, space, control character, non-ASCII"
             " character, or secret's shape"
         )
+
+
+def host_and_path(address: str) -> tuple[str, str]:
+    """The host and the path of an https address with no query or fragment, as `HttpsAddress`
+    allows: the host is what runs from `https://` to the first "/", and the path is the rest."""
+    host, slash, path = address.removeprefix(HTTPS_SCHEME).partition("/")
+    return host, slash + path
 
 
 # The longest name a setting can hold. A login service the instance uses, Alobar ID (Authentik),
