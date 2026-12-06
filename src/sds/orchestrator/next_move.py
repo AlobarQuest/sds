@@ -18,23 +18,25 @@ refusal ends it, with no further round and no alert: Release and Watch and repor
 "nothing was needed" line that says the client didn't accept that round (D-132). Work something
 happened to start never reads it, since SDS's check is its acceptance.
 
-A case the model doesn't state is refused by name, and so is a door or an approval that couldn't be
-read.
+A case the model doesn't state is refused by name, and so is a door that couldn't be read. Three
+records SDS can't judge are refused with the message `sds.orchestrator.accepting` gives them as
+couldn't check, at any forward move: a stage that holds a candidate reached without a done line at
+Decide, and, at Verify, Verify's "nothing was needed" after Make made a candidate, or an unread
+approval while the door is read.
 """
 
 from dataclasses import dataclass
 
-from sds.orchestrator.accepting import CantAccept, refusal_once_verified
+from sds.orchestrator.accepting import CantAccept, case_sds_cant_judge, refusal_once_verified
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
+from sds.orchestrator.kind_of_work import DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
 AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 :]
-HOLDS_A_CANDIDATE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE)
 
 
 class UnstatedCaseError(Exception):
@@ -88,17 +90,16 @@ def next_move(place: Place, outcome: Outcome, budget: Budget) -> Next:
 
 
 def _forward(place: Place, outcome: Outcome) -> Next:
+    case = case_sds_cant_judge(place, outcome)
+    if case is not None:
+        raise UnstatedCaseError(case)
     stage = place.stage
-    if stage in HOLDS_A_CANDIDATE and place.decided is not Outcome.DONE:
-        raise UnstatedCaseError(f"{stage.value} was reached without a done line at Decide")
     if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
         return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:
         return Finish()
     if stage is not Stage.VERIFY:
         return MoveTo(following(stage), place.round)
-    if outcome is Outcome.NOTHING_NEEDED and place.made is Outcome.DONE:
-        raise UnstatedCaseError("Make made a candidate and Verify checked nothing")
     if _sds_check_accepts(place):
         return MoveTo(Stage.RELEASE, place.round, accepted_by_check=True)
     if place.not_accepted is not None:
@@ -118,14 +119,11 @@ def _reason(why: CantAccept | CouldntRead) -> str:
 
 def _sds_check_accepts(place: Place) -> bool:
     """Work someone asked for is accepted by the client. Work something happened to start is
-    accepted by SDS's check (rule 10). Only the door decides, but what approved the work must
-    still be read."""
-    door, approval = place.door, place.approved_by
-    if door is None:
+    accepted by SDS's check (rule 10). Only the door decides; what approved the work was read
+    before, by `case_sds_cant_judge`."""
+    if place.door is None:
         raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
-    if approval is None:
-        raise UnstatedCaseError(f"Decide's {APPROVED_BY.name} couldn't be read")
-    return door is Door.SOMETHING_HAPPENED
+    return place.door is Door.SOMETHING_HAPPENED
 
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:

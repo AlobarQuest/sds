@@ -1,0 +1,55 @@
+"""Work someone asked for that has ended is answered by the conveyor before `next_move` is asked,
+so the acceptance's wait never sees it (#100 follow-up 2). Finished work stands at the last stage,
+not at Verify: the last stage's line is what finishes it.
+"""
+
+import pytest
+
+from sds.orchestrator import conveyor
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Cancelled, Closed, Stopped
+from sds.orchestrator.stages import Stage
+
+
+def ends(kind, by):
+    def end(flow):
+        assert flow.run().kind is StepKind.WAITING
+        more = {"reason": "a stop"} if kind is Stopped else {}
+        flow.record.add(
+            kind(work=flow.work, stage=Stage.VERIFY, round=1, by=by(flow), at=flow.now, **more)
+        )
+
+    return end
+
+
+def finishes(flow):
+    assert flow.run_accepted().kind is StepKind.FINISHED
+
+
+ENDED = {
+    StepKind.STOPPED: ends(Stopped, lambda flow: flow.instance),
+    StepKind.CANCELLED: ends(Cancelled, lambda flow: flow.client),
+    StepKind.CLOSED: ends(Closed, lambda flow: flow.warden),
+    StepKind.FINISHED: finishes,
+}
+
+
+def never_asked(*_):
+    raise AssertionError("next_move was asked")
+
+
+@pytest.mark.parametrize("kind", ENDED, ids=lambda kind: kind.name)
+def test_ended_work_is_answered_before_next_move_is_asked(flow, monkeypatch, kind):
+    ENDED[kind](flow)
+    before = list(flow.record.kept)
+    monkeypatch.setattr(conveyor, "next_move", never_asked)
+    assert flow.step().kind is kind
+    assert flow.record.kept == before
+
+
+def test_work_that_waits_does_ask_next_move(flow, monkeypatch):
+    """The control: the stand-in is the one the conveyor asks."""
+    assert flow.run().kind is StepKind.WAITING
+    monkeypatch.setattr(conveyor, "next_move", never_asked)
+    with pytest.raises(AssertionError, match="next_move was asked"):
+        flow.step()
