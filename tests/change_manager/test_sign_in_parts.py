@@ -6,6 +6,7 @@ import secrets
 from typing import Any
 
 import pytest
+from starlette.datastructures import Headers
 
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
@@ -18,6 +19,9 @@ from sds.change_manager.sign_in_parts import (
     AN_ESCAPE,
     FIXED_PATHS,
     NOT_A_PLAIN_PATH,
+    WORKS_PATH,
+    from_its_own_origin,
+    is_its_own,
     sign_in_parts,
 )
 from sds.identity_and_secrets.login_settings import LOGIN_SERVICE, PUBLISHED_KEYS
@@ -196,3 +200,64 @@ def test_a_callback_path_with_an_escape_refuses_naming_its_setting(
     refused = refusal_of(settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: address})
     assert refused.problems == (f"{CHANGE_MANAGER_ADDRESS.name}: {AN_ESCAPE}",)
     assert marker not in str(refused)
+
+
+@pytest.mark.parametrize("path", [WORKS_PATH, f"{WORKS_PATH}/", f"{WORKS_PATH}/made-up-work/"])
+def test_a_callback_path_at_or_under_the_works_pages_refuses_naming_its_setting(
+    settings_file, outbound, path
+):
+    refused = refusal_of(
+        settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: f"{CHANGE_MANAGER_BASE}{path}"}
+    )
+    assert refused.problems == (f"{CHANGE_MANAGER_ADDRESS.name}: {A_FIXED_PATH}",)
+
+
+@pytest.mark.parametrize(
+    ("path", "own"),
+    [
+        *((path, True) for path in sorted(FIXED_PATHS)),
+        (WORKS_PATH, True),
+        (f"{WORKS_PATH}/", True),
+        (f"{WORKS_PATH}/made-up-work/versions/1/answer", True),
+        (f"{WORKS_PATH}x/", False),
+        (CALLBACK_PATH, False),
+    ],
+)
+def test_change_managers_own_paths_are_the_fixed_ones_and_the_works_pages(path, own):
+    assert is_its_own(path) is own
+
+
+# Change Manager's own origin, and the one check of a request's `Origin` against it.
+
+
+@pytest.mark.parametrize(
+    ("address", "origin"),
+    [
+        (CHANGE_MANAGER_ADDRESS_VALUE, CHANGE_MANAGER_BASE),
+        ("https://Change-Manager.Example.test/signed-in/", CHANGE_MANAGER_BASE),
+    ],
+)
+def test_the_origin_is_https_and_the_addresss_host_in_lowercase(
+    settings_file, outbound, address, origin
+):
+    parts = built(settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: address})
+    assert parts.origin == origin
+
+
+@pytest.mark.parametrize(
+    ("given", "its_own"),
+    [
+        ([CHANGE_MANAGER_BASE], True),
+        ([CHANGE_MANAGER_BASE.upper().replace("HTTPS", "https")], True),
+        ([], False),
+        (["null"], False),
+        ([""], False),
+        (["https://elsewhere.example.test"], False),
+        ([f"{CHANGE_MANAGER_BASE}:443"], False),
+        ([CHANGE_MANAGER_BASE.replace("https", "http")], False),
+        ([CHANGE_MANAGER_BASE, CHANGE_MANAGER_BASE], False),
+    ],
+)
+def test_a_request_is_from_its_own_origin_only_with_one_origin_header_that_is_it(given, its_own):
+    headers = Headers(raw=[(b"origin", value.encode()) for value in given])
+    assert from_its_own_origin(headers, CHANGE_MANAGER_BASE) is its_own

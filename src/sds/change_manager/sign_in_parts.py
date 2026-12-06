@@ -10,9 +10,13 @@ every sign-in; it's refused once, here, at start.
 
 Change Manager's own address's path is where the login service sends the person back, and where the
 callback's route is mounted (`callback_path`). It's judged here too: a URL path's characters, with
-no dot segment. It also can't be `/` or another of Change Manager's own paths (`FIXED_PATHS`), and
-can't hold a `%` escape, since a route is matched on the path with its escapes undone, so one
-mounted at an escape never answers.
+no dot segment. It also can't be one of Change Manager's own paths (`is_its_own`): `/`, another of
+`FIXED_PATHS`, `WORKS_PATH`, or a path under it. It can't hold a `%` escape, since a route is
+matched on the path with its escapes undone, so one mounted at an escape never answers.
+
+Change Manager's own origin (`SignInParts.origin`) is `https://` and the address's host, as
+`host_and_path` gives it, in lowercase. A form's POST is answered only when its one `Origin` header
+is that origin, in any case (`from_its_own_origin`), the one home of that check.
 
 A refusal names its setting and never its value. A check's refusal about one of its parts is turned
 into one that names that part's setting, as the instance's login settings do; a refusal about no
@@ -23,11 +27,14 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import unquote
 
+from starlette.datastructures import Headers
+
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
 )
+from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
     LOGIN_SERVICE,
@@ -45,12 +52,25 @@ NOT_A_PLAIN_PATH: Final = (
 A_FIXED_PATH: Final = "its path is / or another of Change Manager's own paths"
 AN_ESCAPE: Final = "its path holds a % escape, which no route answers"
 # Change Manager's own paths: the live route's (`sds.instance.web.every_application`), the sign-in's
-# start and sign-out, and its home page.
+# start and sign-out, and its home page. Its works' pages are `WORKS_PATH` and every path under it.
 LIVE_PATH: Final = "/health/live"
 SIGN_IN_PATH: Final = "/sign-in"
 SIGN_OUT_PATH: Final = "/sign-out"
 HOME_PATH: Final = "/"
 FIXED_PATHS: Final = frozenset({LIVE_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, HOME_PATH})
+WORKS_PATH: Final = "/works"
+
+
+def is_its_own(path: str) -> bool:
+    """Whether `path` is one of Change Manager's own paths, which no callback can be mounted at."""
+    return path in FIXED_PATHS or path == WORKS_PATH or path.startswith(f"{WORKS_PATH}/")
+
+
+def from_its_own_origin(headers: Headers, origin: str) -> bool:
+    """Whether the request's headers hold one `Origin`, and it's `origin`, in any case. An absent
+    one, or `null`, isn't."""
+    given = headers.getlist("origin")
+    return len(given) == 1 and given[0].lower() == origin
 
 
 @dataclass(frozen=True)
@@ -66,6 +86,7 @@ class SignInParts:
     change_manager: str
     change_manager_address: str
     callback_path: str
+    origin: str
 
 
 def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
@@ -98,6 +119,7 @@ def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
         change_manager=settings.value_of(CHANGE_MANAGER),
         change_manager_address=change_manager_address,
         callback_path=_callback_path(change_manager_address),
+        origin=_origin(change_manager_address),
     )
 
 
@@ -115,11 +137,16 @@ def _callback_path(address: str) -> str:
     judged; otherwise a refusal naming its setting."""
     _host, path = host_and_path(address)
     _judge_path(CHANGE_MANAGER_ADDRESS, path)
-    if path in FIXED_PATHS:
+    if is_its_own(path):
         raise SettingsRefusedError((f"{CHANGE_MANAGER_ADDRESS.name}: {A_FIXED_PATH}",))
     if "%" in path:
         raise SettingsRefusedError((f"{CHANGE_MANAGER_ADDRESS.name}: {AN_ESCAPE}",))
     return path
+
+
+def _origin(address: str) -> str:
+    host, _path = host_and_path(address)
+    return f"{HTTPS_SCHEME}{host}".lower()
 
 
 def _judge_path(setting: HttpsAddress, path: str) -> None:

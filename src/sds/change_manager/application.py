@@ -2,13 +2,15 @@
 
 It reads no environment variable, no setting, and no clock of its own, configures no logging,
 starts no server, and listens on nothing: Change Manager's entry point does those, and builds the
-sign-in's parts, the pending sign-ins, and the sessions it's given. FastAPI's docs and schema
-routes are off, and so is its telemetry, as in the instance's application. A path is answered only
-as it's spelled: another spelling, with or without a final slash, is a 404, never a redirect that
-would hold its query.
+sign-in's parts, the pending sign-ins, the sessions, and the caller it's given. FastAPI's docs and
+schema routes are off, and so is its telemetry, as in the instance's application. A path is
+answered only as it's spelled: another spelling, with or without a final slash, is a 404, never a
+redirect that would hold its query.
 
-It mounts `/health/live` and the sign-in's routes (`sign_in_routes`). There's no
-`/health/ready`: Change Manager has no database, and what ready would mean for it isn't settled.
+It mounts `/health/live`, the sign-in's routes (`sign_in_routes`), and the pages (`page_routes`),
+which read and answer through the caller. Sign-out and the answer take a POST only from Change
+Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager has no
+database, and what ready would mean for it isn't settled.
 An exception nothing else answers gets the server error's answer, a 500 in the one error shape and
 one log line naming the exception's type, with no alert: the instance's alarm needs an alert
 sender, and how Change Manager's alerts are set up isn't settled.
@@ -23,6 +25,8 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
+from sds.change_manager.caller import Caller
+from sds.change_manager.page_routes import page_routes
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in import SignIn
@@ -40,9 +44,11 @@ def change_manager_application(
     sign_in_parts: SignInParts,
     pending: PendingSignIns,
     sessions: Sessions,
+    caller: Caller,
 ) -> FastAPI:
     """`build` names the build this process runs, or is None when it's unknown. A sign-in goes to
-    the login service `sign_in_parts` name, waits in `pending`, and ends in one of `sessions`."""
+    the login service `sign_in_parts` name, waits in `pending`, and ends in one of `sessions`. The
+    pages read and answer through `caller`, with the token a session holds."""
     application = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -60,5 +66,8 @@ def change_manager_application(
     )
     application.include_router(live_routes(build))
     sign_in = SignIn(sign_in_parts, pending)
-    application.include_router(sign_in_routes(sign_in, sessions, sign_in_parts.callback_path))
+    application.include_router(
+        sign_in_routes(sign_in, sessions, sign_in_parts.callback_path, sign_in_parts.origin)
+    )
+    application.include_router(page_routes(caller, sessions, sign_in_parts.origin))
     return application

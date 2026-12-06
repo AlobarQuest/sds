@@ -16,7 +16,14 @@ from sds.change_manager.application import change_manager_application
 from sds.change_manager.pending_sign_ins import MOST as MOST_WAITING
 from sds.change_manager.pending_sign_ins import OLDEST_SECONDS
 from sds.change_manager.sessions import MOST as MOST_SESSIONS
-from sds.change_manager.sign_in_parts import FIXED_PATHS, HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH
+from sds.change_manager.sign_in_parts import (
+    FIXED_PATHS,
+    HOME_PATH,
+    SIGN_IN_PATH,
+    SIGN_OUT_PATH,
+    WORKS_PATH,
+    is_its_own,
+)
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, STATE_COOKIE
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.request_ids import HEADER
@@ -24,12 +31,15 @@ from tests.change_manager.conftest import (
     AUTHORIZATION_ADDRESS,
     BUILD,
     CALLBACK_PATH,
+    CHANGE_MANAGER_BASE,
     WrongShape,
     client_of,
 )
 
 LIFETIME = 600
 NO_STORE = {"cache-control": "no-store", "referrer-policy": "no-referrer"}
+# Change Manager's own origin, which a browser's sign-out form sends.
+FROM_ITS_PAGES = {"Origin": CHANGE_MANAGER_BASE}
 
 
 def set_cookies(response):
@@ -54,7 +64,7 @@ def sent_with(client, method, path, cookies=None, **options):
     client.cookies.clear()
     if cookies:
         pairs = "; ".join(f"{name}={value}" for name, value in cookies.items())
-        options["headers"] = {"Cookie": pairs}
+        options["headers"] = {**options.get("headers", {}), "Cookie": pairs}
     return client.request(method, path, **options)
 
 
@@ -342,12 +352,15 @@ def test_at_the_most_sessions_a_signed_in_callback_couldnt_check_and_its_code_is
     assert len(made_up_login_service.posts()) == 1
 
 
-def test_a_value_error_from_the_exchange_is_the_server_errors_500(parts, pending, sessions, capsys):
+def test_a_value_error_from_the_exchange_is_the_server_errors_500(
+    parts, pending, sessions, caller, capsys
+):
     application = change_manager_application(
         BUILD,
         sign_in_parts=dataclasses.replace(parts, outbound=WrongShape()),
         pending=pending,
         sessions=sessions,
+        caller=caller,
     )
     client = client_of(application)
     state = set_cookies(client.get(SIGN_IN_PATH))[STATE_COOKIE][0]
@@ -363,7 +376,13 @@ def test_a_value_error_from_the_exchange_is_the_server_errors_500(parts, pending
 def test_sign_out_ends_the_session_and_clears_its_cookie(signed_in, change_manager, sessions):
     response, _token = signed_in()
     session_id = set_cookies(response)[SESSION_COOKIE][0]
-    out = sent_with(change_manager, "POST", SIGN_OUT_PATH, {SESSION_COOKIE: session_id})
+    out = sent_with(
+        change_manager,
+        "POST",
+        SIGN_OUT_PATH,
+        {SESSION_COOKIE: session_id},
+        headers=FROM_ITS_PAGES,
+    )
     assert out.status_code == 303
     assert out.headers["location"] == HOME_PATH
     assert sessions.token_of(session_id) is None
@@ -374,9 +393,30 @@ def test_sign_out_ends_the_session_and_clears_its_cookie(signed_in, change_manag
 
 @pytest.mark.parametrize("cookies", [None, {SESSION_COOKIE: "made-up-unknown-id"}])
 def test_sign_out_without_a_session_clears_the_cookie(change_manager, cookies):
-    out = sent_with(change_manager, "POST", SIGN_OUT_PATH, cookies)
+    out = sent_with(change_manager, "POST", SIGN_OUT_PATH, cookies, headers=FROM_ITS_PAGES)
     assert out.status_code == 303
     assert set_cookies(out)[SESSION_COOKIE][0] == ""
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [None, "null", "https://elsewhere.example.test"],
+    ids=["absent", "null", "another origin"],
+)
+def test_sign_out_from_another_origin_is_refused_ending_no_session_and_clearing_no_cookie(
+    signed_in, change_manager, sessions, origin
+):
+    response, token = signed_in()
+    session_id = set_cookies(response)[SESSION_COOKIE][0]
+    headers = {} if origin is None else {"Origin": origin}
+    out = sent_with(
+        change_manager, "POST", SIGN_OUT_PATH, {SESSION_COOKIE: session_id}, headers=headers
+    )
+    assert_an_error(out, 403, "origin_refused")
+    assert sessions.token_of(session_id) == token
+    assert set_cookies(out) == {}
+    headers = {name.lower(): value for name, value in out.headers.items()}
+    assert NO_STORE.items() <= headers.items()
 
 
 def test_sign_out_by_get_is_a_405_in_the_one_error_shape(signed_in, change_manager, sessions):
@@ -398,7 +438,7 @@ def every_answer(change_manager, made_up_login_service, pending, signed_in):
     state, _nonce = started(change_manager)
     made_up_login_service.gives(500, b"")
     answers.append(called_back(change_manager, state))
-    answers.append(sent_with(change_manager, "POST", SIGN_OUT_PATH))
+    answers.append(sent_with(change_manager, "POST", SIGN_OUT_PATH, headers=FROM_ITS_PAGES))
     for _ in range(MOST_WAITING):
         pending.begin()
     answers.append(sent_with(change_manager, "GET", SIGN_IN_PATH))
@@ -421,14 +461,21 @@ def test_every_path_change_manager_mounts_but_the_callbacks_is_one_of_its_own(ch
         for included in change_manager.app.routes
         for route in included.original_router.routes
     }
-    assert mounted - {CALLBACK_PATH} <= FIXED_PATHS
+    assert [path for path in mounted - {CALLBACK_PATH} if not is_its_own(path)] == []
 
 
-def test_change_managers_own_paths_are_its_routes_and_home_isnt_mounted_yet(change_manager):
-    # A route answers a GET at its path, if only to refuse the method; no route is a 404.
-    for path in [*sorted(FIXED_PATHS - {HOME_PATH}), CALLBACK_PATH]:
+def test_change_managers_own_paths_are_its_routes(change_manager):
+    # A route answers a GET at its path, if only to refuse the method; no route is a 404. A
+    # work's page is a 404 page for a work the read doesn't hold, so it's judged by its route.
+    for path in [*sorted(FIXED_PATHS), CALLBACK_PATH]:
         assert sent_with(change_manager, "GET", path).status_code != 404, path
-    assert_an_error(sent_with(change_manager, "GET", HOME_PATH), 404, "not_found")
+    assert HOME_PATH in FIXED_PATHS
+    mounted = {
+        route.path
+        for included in change_manager.app.routes
+        for route in included.original_router.routes
+    }
+    assert [path for path in mounted if path.startswith(f"{WORKS_PATH}/")] != []
 
 
 @pytest.mark.parametrize("path", ["/health/live/", CALLBACK_PATH.rstrip("/"), SIGN_IN_PATH + "/"])

@@ -23,6 +23,12 @@ LOADED = (
     "sds.change_manager.sessions",
     "sds.change_manager.sign_in_parts",
     "sds.change_manager.sign_in",
+    "sds.change_manager.caller",
+    "sds.change_manager.reading",
+    "sds.change_manager.page_text",
+    "sds.change_manager.pages",
+    "sds.change_manager.answer_form",
+    "sds.change_manager.page_routes",
 )
 
 WHAT_THEY_PULL_IN = """

@@ -9,9 +9,11 @@ login token. Its settings (`settings`) take the configuration file's path. Its s
 service's two sign-in addresses, and keeps its pending sign-ins in memory (`pending_sign_ins`); its
 finish takes the login service's callback: the callback's state, the browser's state, and the
 one-use code. Its application is given the sign-in's parts, its pending sign-ins, and its
-sessions (`sessions`), whose clock gives epoch seconds; its sign-in's routes (`sign_in_routes`)
-take the browser's start, the login service's callback with its query and the state cookie, and a
-sign-out with the session cookie.
+sessions (`sessions`), whose clock gives epoch seconds, and its caller; its sign-in's routes
+(`sign_in_routes`) take the browser's start, the login service's callback with its query and the
+state cookie, and a sign-out with the session cookie and its `Origin`. Its pages (`page_routes`)
+take the session cookie, a work's name and a version's number in the path, and an answer form
+(`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its `Origin`.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one,
@@ -28,8 +30,14 @@ couldn't check; its finish gives the person's signed login token and when it exp
 naming what was refused, or couldn't check. Its sign-in's routes give the browser a 303 to the
 login service with the state cookie, or a 503; for the callback, a 303 to `/` with a new session's
 cookie, a 403 refused, or a 503 couldn't check, each in the one error shape and clearing the state
-cookie; and for a sign-out, a 303 to `/` clearing the session cookie. A session holds the person's
-login token until it ends, and gives it to whatever holds the session's id.
+cookie; and for a sign-out, a 303 to `/` clearing the session cookie, or a 403 in the one error
+shape from another origin. A session holds the person's login token until it ends, and gives it to
+whatever holds the session's id. Its pages (`pages`) give HTML: signed out, a link to sign in, or a
+401; signed in, the client's works and the unread ones, and one work's page with each proposal
+version's parts, its fingerprint, what happened, and the answer form only where the client may
+answer. An answer gives a 303 to the work's page when it's stored, or a page in fixed text
+(`page_text`): refused, the version changed, the form refused, or the answer wasn't recorded. A
+login the instance refuses ends the session and clears its cookie.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.
 """

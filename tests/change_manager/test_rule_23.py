@@ -10,7 +10,8 @@ import dataclasses
 import json
 import logging
 import secrets
-from urllib.parse import parse_qs, urlsplit
+import time
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +20,7 @@ from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller, Choice
 from sds.change_manager.pending_sign_ins import MOST
 from sds.change_manager.sign_in import Started
+from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.instance.web.request_ids import HEADER
@@ -27,7 +29,10 @@ from sds.record.secret_samples import SECRET_SAMPLES
 from tests.change_manager.conftest import (
     BUILD,
     CALLBACK_PATH,
+    CHANGE_MANAGER_BASE,
     INSTANCE,
+    WORK,
+    AnswersAfterReading,
     Failing,
     MadeUpInstance,
     WrongShape,
@@ -309,7 +314,15 @@ def reply_text(response, leave_out=()):
 
 
 def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_reply_or_log(
-    change_manager, parts, pending, sessions, made_up_login_service, login_service, capsys, caplog
+    change_manager,
+    parts,
+    pending,
+    sessions,
+    caller,
+    made_up_login_service,
+    login_service,
+    capsys,
+    caplog,
 ):
     caplog.set_level(logging.INFO)
     # The test client's own request line names the URL it sent, query and all; it's the caller's
@@ -359,6 +372,7 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
             sign_in_parts=dataclasses.replace(parts, outbound=WrongShape()),
             pending=pending,
             sessions=sessions,
+            caller=caller,
         )
     )
     state, _nonce = started()
@@ -370,4 +384,71 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
     assert "error_type=ValueError" in line
     everything = "\n".join([*replies, logged])
     held = [code, description, token.reveal(), *states]
+    assert [value for value in held if value in everything] == []
+
+
+# The pages and the answer route: the person's token, the session's id, Change Manager's credential,
+# and the posted reason reach no page, header, or log line, whatever the instance answers. The
+# routes log nothing of their own; the caller's line for an answer is the positive control, so the
+# absences mean something.
+
+
+@pytest.mark.parametrize(
+    "answer_reply",
+    [
+        (200, {wire.TAKEN: Taken.STORED.value}),
+        (400, {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: Refusal.A_SECRET.name}),
+        (503, {wire.TAKEN: Taken.COULDNT_CHECK.value}),
+        (400, {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: Refusal.LOGIN_REFUSED.name}),
+    ],
+)
+def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
+    parts,
+    pending,
+    sessions,
+    token,
+    credential,
+    credential_text,
+    read_body,
+    capsys,
+    caplog,
+    answer_reply,
+):
+    caplog.set_level(logging.INFO)
+    # The test client's own request line names the URL it sent; it's the caller's log, not the
+    # application's, so it's left out.
+    caplog.set_level(logging.WARNING, logger="httpx")
+    instance = AnswersAfterReading()
+    instance.replies(200, read_body)
+    instance.answers(*answer_reply)
+    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), credential)
+    change_manager = client_of(
+        change_manager_application(
+            BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
+        )
+    )
+    reason = f"made-up-reason-{secrets.token_hex(16)}"
+    fingerprint = read_body[wire.WORKS][0][wire.VERSIONS][0][wire.FINGERPRINT]
+    session_id = sessions.begin(token, int(time.time()) + 600)
+    cookie = {"Cookie": f"{SESSION_COOKIE}={session_id}"}
+    replies = [
+        change_manager.get("/", headers=cookie),
+        change_manager.get(f"/works/{WORK}", headers=cookie),
+        change_manager.post(
+            f"/works/{WORK}/versions/1/answer",
+            content=urlencode(
+                {"fingerprint": fingerprint, "choice": "refuse", "reason": reason}
+            ).encode(),
+            headers={
+                **cookie,
+                "Origin": CHANGE_MANAGER_BASE,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+        ),
+    ]
+    logged = written(capsys, caplog)
+    # The positive control: the caller's line for the answer was captured.
+    assert [line for line in logged.splitlines() if f"path={wire.ANSWERS}" in line] != []
+    everything = "\n".join([*(reply_text(reply) for reply in replies), logged])
+    held = [token.reveal(), credential_text, reason, session_id]
     assert [value for value in held if value in everything] == []
