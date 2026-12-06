@@ -76,9 +76,22 @@ before writing its code.
 - `test_sessions.py` failed on collection, because `sds.change_manager.sessions` didn't exist.
 - The new cases in `test_sign_in_parts.py` failed on collection, because their imports didn't
   exist. In `test_rule_20.py`, 5 failed and 24 passed.
-- `test_sign_in_routes.py`: 30 failed against the old application signature and before the routes
-  existed. The review fixes followed the same order. Two new tests, the earlier session kept at
-  the cap and the session that runs out as it begins, failed before their fix.
+- `test_sign_in_routes.py`: this file was **not** shown red against missing code. I wrote it
+  before the routes, but I first ran it after writing `sign_in_routes.py` and wiring
+  `application.py`. That run's 30 failures came from a fault in the test's own `sent_with` helper
+  and two wrong expectations, not from missing code. After the fact, I mutated
+  `sign_in_routes.py` one behavior at a time and restored it each time. The routes test file
+  failed under every mutation:
+  - No state-cookie clear: 14 failed.
+  - Earlier session not ended: 1 failed.
+  - Code read beside `error`: 1 failed.
+  - Session cookie not `Secure`: 2 failed.
+  - A repeated parameter not refused: 2 failed.
+  - No `Cache-Control: no-store`: 1 failed.
+  - A session that runs out as it begins left without its end: 1 failed.
+- The two tests added after `/code-review`, the earlier session kept at the cap and the session
+  that runs out as it begins, failed before their fix. The route-coverage test added then passed
+  on its first run. After the fact, a mutation that mounts an extra `/extra` route made it fail.
 - The rule 23 routes test was written after the routes. I checked it with a mutation: a route that
   logs `request.url` makes it fail with the code and the state found, and it passes again once the
   route is restored.
@@ -117,6 +130,14 @@ log, not the server's. The server's access log is e4's.
       state cookie.
     - `sign_in_routes.py:77-79`: sign-out has no form token, so a cross-site POST can clear the
       browser's session cookie, though it can't end the session on the server.
+  - **Reproduction attempts,** in `/tmp/w459-vendor-review.VG5Pm6/repro/`:
+    - **Finding 1, reproduced on the server side only.**
+      `test_junk_state_clears_cookie.py`, run with the repo's pytest, fails with "the junk
+      callback cleared the state cookie". That's the behavior choice 4 requires. The cross-site
+      half depends on browser `SameSite` handling and isn't reproduced.
+    - **Finding 2, `cited`.** The existing `test_sign_out_without_a_session_clears_the_cookie`
+      shows the server side: a sign-out with no session cookie still clears the cookie. The
+      cross-site half isn't reproduced.
   - **Codex seat:** approved, with no findings.
   - **Dropped findings:** none.
 
@@ -160,11 +181,19 @@ log, not the server's. The server's access log is e4's.
   session cookie, but it can't end the server's session, because the Lax cookie isn't sent. I'd
   raise this for e3, whose pages hold the sign-out form.
 - **The added `%` refusal narrows choice 2.** See [Small choices I made](#small-choices-i-made).
+- **`begin` departs from choice 5's contract as written.** Choice 5 says `begin` gives None only
+  at `MOST`. It also gives None when the session would have less than one whole second left,
+  including a token that's already expired, so the cookie's `Max-Age` is never 0 or missing. The
+  route answers that None as a 503. HQ can keep this or have the route judge the case.
 - **The route-coverage test depends on a FastAPI attribute.** It reads `original_router`, an
   attribute of FastAPI's `_IncludedRouter`. A FastAPI upgrade can break the test, though it can't
   break the code.
 - **Sessions live in one process's memory.** A restart signs everyone out, and a second process
   shares nothing. e4 must state that contract, as choice 5 says.
+- **Throwaway files remain in `/tmp`, not under one new directory.** Two logs are
+  `/tmp/w459-check.log` and `/tmp/w459-vendor-review.VG5Pm6.log`. Two directories are
+  `/tmp/w459-vendor-review.VG5Pm6/` and `/tmp/w459-mutations.*/`. The probe script and the routes
+  backup I made directly in `/tmp` were deleted.
 - **Every standard was covered.** This piece touches no concern that the handoff's Standards
   section leaves out.
 
@@ -271,7 +300,8 @@ After the report was committed and `origin/main` merged (no new commits), the lo
 - `secrets: passed (701 files, and 1298 versions of files and 128 commits)`
 - `all checks: passed`
 
-CI on PR #97 (run 47625485915, `make check`, passed in 6m19s) gave the following lines:
+CI on PR #97 on commit `29e6f84` (run 47625485915, `make check`, passed in 6m19s) gave the
+following lines:
 
 - `tests: passed (7957 tests collected, 7957 passed ...)`
 - `recorded failures: 0 failed`
@@ -280,4 +310,5 @@ CI on PR #97 (run 47625485915, `make check`, passed in 6m19s) gave the following
 - `secrets: passed (701 files, and 1298 versions of files and 129 commits)`
 - `all checks: passed`
 
-The base, `10efeb1`, collected 7,886 tests.
+The base, `10efeb1`, collected 7,886 tests. Later commits change only this report; CI on the
+final head is checked after the push.
