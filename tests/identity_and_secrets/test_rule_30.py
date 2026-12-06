@@ -1,4 +1,5 @@
-"""Rule 30, the login token's part: the token and the published keys are checked before use.
+"""Rule 30, the login token's part: the token and the published keys are checked before use, and
+so is the sign-in check's reply: its `nonce`, `sub`, and `exp`.
 
 A token that isn't well formed is refused. Keys that can't be fetched, or aren't the documented
 shape, give couldn't check, never who it is and never refused (D-106): nothing is recorded.
@@ -11,10 +12,10 @@ import jwt
 import pytest
 from jwt.algorithms import RSAAlgorithm
 
-from sds.identity_and_secrets.login_tokens import Checked, Refusal
+from sds.identity_and_secrets.login_tokens import Checked, Refusal, SignedIn, SignInRefusal
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.values import SecretValue
-from tests.identity_and_secrets.conftest import RSA_KEY_ID, keys_reply
+from tests.identity_and_secrets.conftest import NONCE, RSA_KEY_ID, keys_reply
 
 
 @pytest.mark.parametrize(
@@ -184,3 +185,35 @@ def test_rule_30_a_check_that_errors_gives_couldnt_check(checker, login_service,
 def test_rule_30_keys_of_the_documented_shape_are_used(checker, login_service, keys_sender):
     keys_sender.reply = keys_reply(login_service.published())
     assert checker.check(login_service.token()).answer is Checked.WHO_IT_IS
+
+
+# The sign-in check's part: the login service's reply to a sign-in is checked before it's used.
+@pytest.mark.parametrize("nonce", [None, 7, ["n"], "", "another-sign-in"])
+def test_rule_30_a_nonce_claim_not_this_sign_ins_is_refused(sign_in_checker, login_service, nonce):
+    token = login_service.token(login_service.claims(nonce=nonce))
+    answer = sign_in_checker.check(token, nonce=NONCE)
+    assert answer.answer is SignedIn.REFUSED
+    assert answer.refusal is SignInRefusal.NOT_THIS_SIGN_IN
+
+
+@pytest.mark.parametrize("sub", [None, 7, {"login": "x"}, "", " "])
+def test_rule_30_a_subject_that_isnt_text_naming_a_login_is_refused(
+    sign_in_checker, login_service, sub
+):
+    token = login_service.token(login_service.claims(nonce=NONCE, sub=sub))
+    assert sign_in_checker.check(token, nonce=NONCE).refusal is SignInRefusal.NAMES_NO_LOGIN
+
+
+@pytest.mark.parametrize("exp", [float(2**40), True, "tomorrow"])
+def test_rule_30_an_expiry_that_isnt_a_whole_number_is_refused(sign_in_checker, login_service, exp):
+    token = login_service.token(login_service.claims(nonce=NONCE, exp=exp))
+    answer = sign_in_checker.check(token, nonce=NONCE)
+    assert answer.answer is SignedIn.REFUSED
+    assert answer.expires_at is None
+
+
+def test_rule_30_a_good_reply_gives_the_expiry_as_a_whole_number(sign_in_checker, login_service):
+    claims = login_service.claims(nonce=NONCE)
+    answer = sign_in_checker.check(login_service.token(claims), nonce=NONCE)
+    assert answer.answer is SignedIn.SIGNED_IN
+    assert type(answer.expires_at) is int and answer.expires_at == claims["exp"]

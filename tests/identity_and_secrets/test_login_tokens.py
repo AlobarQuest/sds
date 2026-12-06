@@ -223,3 +223,28 @@ def test_a_token_that_fails_two_checks_gets_one_pinned_refusal(
 ):
     answer = checker.check(login_service.token(login_service.claims(**changed)))
     assert answer.refusal is refusal
+
+
+# A checker given two bad parts refuses the one it judges first; the order is pinned, so sharing
+# the judging with the sign-in check doesn't change it.
+@pytest.mark.parametrize(
+    ("changed", "part"),
+    [
+        ({"login": "", "outbound": object()}, Part.LOGIN),
+        ({"audience": "", "login": ""}, Part.AUDIENCE),
+        ({"keys_address": "http://x/", "audience": ""}, Part.KEYS_ADDRESS),
+        ({"outbound": object(), "person": ActorKind.MODULE}, None),
+    ],
+)
+def test_a_checker_given_two_bad_parts_refuses_the_one_judged_first(outbound, changed, part):
+    given: dict[str, Any] = {
+        **GOOD,
+        "person": ActorKind.PERSON_AT_THE_CLIENT,
+        "outbound": outbound,
+        **changed,
+    }
+    with pytest.raises(CheckerRefusedError) as refusal:
+        LoginTokenChecker(**given)
+    assert refusal.value.part is part
+    if part is None:
+        assert "outbound guard" in str(refusal.value)

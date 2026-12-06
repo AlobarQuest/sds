@@ -22,7 +22,7 @@ from sds.identity_and_secrets.login_settings import (
     PUBLISHED_KEYS,
 )
 from sds.identity_and_secrets.login_settings import LOGIN as LOGIN_SETTING
-from sds.identity_and_secrets.login_tokens import LoginTokenChecker
+from sds.identity_and_secrets.login_tokens import LoginTokenChecker, SignInTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue
@@ -223,6 +223,17 @@ def checker(outbound):
         login=LOGIN,
         person=ActorKind.PERSON_AT_THE_CLIENT,
         outbound=outbound,
+    )
+
+
+# The nonce a made-up Change Manager sent with one sign-in.
+NONCE = "made-up-nonce-for-one-sign-in"
+
+
+@pytest.fixture
+def sign_in_checker(outbound):
+    return SignInTokenChecker(
+        issuer=ISSUER, keys_address=KEYS_ADDRESS, audience=AUDIENCE, outbound=outbound
     )
 
 
