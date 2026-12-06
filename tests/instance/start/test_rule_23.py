@@ -51,3 +51,11 @@ def test_rule_23_equal_logins_and_projects_give_one_refusal_in_order(refused):
     problems = refused(**equal_logins(), **equal_projects(project))
     assert problems == (VIEW_PROBLEM, LOGIN_PROBLEM, PROJECT_PROBLEM)
     assert held(problems, "made-up-shared-audience", "made-up-shared-login", project) == []
+
+
+def test_rule_23_one_equal_login_pair_and_equal_projects_keep_the_order(refused):
+    one_pair = {WARDENS_LOGIN.name: '"made-up-shared-login"', LOGIN.name: '"made-up-shared-login"'}
+    project = str(uuid.uuid4())
+    problems = refused(**one_pair, **equal_projects(project))
+    assert problems == (LOGIN_PROBLEM, PROJECT_PROBLEM)
+    assert held(problems, "made-up-shared-login", project) == []
