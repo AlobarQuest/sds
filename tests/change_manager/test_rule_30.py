@@ -3,12 +3,16 @@ against its closed form, and each version's fingerprint against its content, bef
 Anything else couldn't check. The sign-in's part is at the end."""
 
 import copy
+import dataclasses
 import json
 
 import pytest
 
-from sds.change_manager.sign_in import TokenError
-from sds.identity_and_secrets.login_tokens import Refusal, SignedIn
+from sds.change_manager.settings import read_change_managers_settings
+from sds.change_manager.sign_in import SignIn, TokenError
+from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.identity_and_secrets.login_tokens import Refusal, SignedIn, SignInRefusal
+from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.record.samples import VERSION_2
@@ -176,7 +180,9 @@ def finished_with(sign_in, made_up_login_service, reply):
         made_up_login_service.token_reply = reply
     else:
         made_up_login_service.gives(*reply)
-    return sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert made_up_login_service.asked_only_its_own_addresses()
+    return finished
 
 
 def test_rule_30_a_200_with_one_object_holding_an_id_token_is_read_and_checked(
@@ -266,3 +272,27 @@ def test_rule_30_an_id_token_that_isnt_a_token_is_refused_by_the_check(
     finished = finished_with(sign_in, made_up_login_service, (200, {"id_token": "not.a.token"}))
     assert finished.answer is SignedIn.REFUSED
     assert finished.refusal is Refusal.NOT_A_TOKEN
+
+
+def test_rule_30_a_request_the_guard_refuses_couldnt_check(
+    settings_file, made_up_login_service, pending
+):
+    outbound = Outbound(made_up_login_service, sleep=lambda _seconds: None)
+    parts = sign_in_parts(read_change_managers_settings(settings_file()), outbound)
+    # A host that isn't a lowercase DNS name: the guard refuses it before anything is sent.
+    sign_in = SignIn(dataclasses.replace(parts, token_host="LOGIN.example.test"), pending)
+    answer = sign_in.start()
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert finished.reason == "the login service couldn't be asked: Refused"
+    assert made_up_login_service.sent == []
+
+
+def test_rule_30_an_id_token_with_no_nonce_is_refused_by_the_check(
+    sign_in, made_up_login_service, login_service
+):
+    made_up_login_service.gives_token(login_service.token(login_service.claims()))
+    answer = sign_in.start()
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert finished.answer is SignedIn.REFUSED
+    assert finished.refusal is SignInRefusal.NOT_THIS_SIGN_IN

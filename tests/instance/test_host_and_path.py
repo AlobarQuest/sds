@@ -1,7 +1,7 @@
 """The host and path of an https address a setting allows: the one split `HttpsAddress.allows` and
 Change Manager's sign-in addresses both use.
 
-The cases are `HttpsAddress`'s own, read from its rule 32 tests, as TOML reads them.
+The allowed cases are `HttpsAddress`'s own, read from its rule 32 tests, as TOML reads them.
 """
 
 import tomllib
@@ -22,7 +22,6 @@ def cases_of(test):
 
 
 ACCEPTED = cases_of(test_rule_32.test_rule_32_an_https_address_of_the_allowed_form_is_accepted)
-REFUSED = cases_of(test_rule_32.test_rule_32_an_address_outside_the_allowed_form_refuses)
 
 
 @pytest.mark.parametrize("value", ACCEPTED)
@@ -32,8 +31,20 @@ def test_an_allowed_address_gives_the_host_and_path_a_reader_gives(value):
     assert host_and_path(value) == (parts.netloc, parts.path)
 
 
-@pytest.mark.parametrize("value", REFUSED)
-def test_allows_judges_the_same_addresses_with_the_helper_in_place(value):
+@pytest.mark.parametrize(
+    ("value", "host"),
+    [
+        ("https:///a/", ""),
+        ("https://", ""),
+        ("https://someone@login.example.test/a/", "someone@login.example.test"),
+        ("https://@login.example.test/a/", "@login.example.test"),
+        ("https://login.example.test:8443/a/", "login.example.test:8443"),
+        ("https://login.example.test:/a/", "login.example.test:"),
+    ],
+)
+def test_the_host_allows_refuses_is_the_one_the_helper_gives(value, host):
+    # `allows` refuses an empty host, or one holding a user or a port, as the helper gives it.
+    assert host_and_path(value)[0] == host
     assert ADDRESS.allows(value) is False
 
 

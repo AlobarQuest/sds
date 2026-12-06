@@ -14,6 +14,7 @@ part is raised as it is.
 """
 
 from dataclasses import dataclass
+from typing import Final
 from urllib.parse import unquote
 
 from sds.change_manager.settings import (
@@ -31,6 +32,10 @@ from sds.identity_and_secrets.login_tokens import CheckerRefusedError, SignInTok
 from sds.identity_and_secrets.outbound import DOT_SEGMENTS, PATH, Outbound
 from sds.instance.kinds import HttpsAddress, host_and_path
 from sds.instance.settings import Settings, SettingsRefusedError
+
+NOT_A_PLAIN_PATH: Final = (
+    "it has no path, or one with a dot segment or a character a path can't hold"
+)
 
 
 @dataclass(frozen=True)
@@ -82,7 +87,7 @@ def _judged(setting: HttpsAddress, address: str, login_host: str) -> tuple[str, 
     """The address's host and path, once both are judged; otherwise a refusal naming `setting`."""
     host, path = host_and_path(address)
     if host != login_host:
-        raise SettingsRefusedError((f"{setting.name}: it's on the login service's host",))
+        raise SettingsRefusedError((f"{setting.name}: it isn't on the login service's host",))
     if PATH.fullmatch(path) is None or DOT_SEGMENTS & set(unquote(path).split("/")):
-        raise SettingsRefusedError((f"{setting.name}: it has a path, with no dot segment",))
+        raise SettingsRefusedError((f"{setting.name}: {NOT_A_PLAIN_PATH}",))
     return host, path

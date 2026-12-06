@@ -75,7 +75,7 @@ def test_an_address_off_the_login_services_host_refuses_naming_its_setting(
 ):
     refused = refusal_of(settings_file, outbound, **{setting.name: bad.format(marker=marker)})
     (said,) = refused.problems
-    assert said == f"{setting.name}: it's on the login service's host"
+    assert said == f"{setting.name}: it isn't on the login service's host"
     assert marker not in str(refused)
 
 
@@ -100,7 +100,10 @@ def test_an_address_without_a_plain_path_refuses_naming_its_setting(
     address = f"https://{LOGIN_HOST}{path.format(marker=marker)}"
     refused = refusal_of(settings_file, outbound, **{setting.name: address})
     (said,) = refused.problems
-    assert said == f"{setting.name}: it has a path, with no dot segment"
+    assert said == (
+        f"{setting.name}: it has no path, or one with a dot segment or a character a path"
+        " can't hold"
+    )
     assert marker not in str(refused)
 
 

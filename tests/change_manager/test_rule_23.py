@@ -17,7 +17,7 @@ from sds.change_manager.sign_in import Started
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Refusal, Taken
-from tests.change_manager.conftest import INSTANCE, MadeUpInstance
+from tests.change_manager.conftest import INSTANCE, MadeUpInstance, nonce_of
 
 REPLIES = [
     (200, {wire.TAKEN: Taken.STORED.value}),
@@ -225,3 +225,19 @@ def test_rule_23_a_start_that_couldnt_check_holds_nothing_of_a_sign_in(sign_in, 
     refused = sign_in.start()
     assert refused.answer is Started.COULDNT_CHECK
     assert [one.state for one in begun if one.state in shown(refused)] == []
+
+
+def test_rule_23_the_sign_in_logs_nothing(
+    sign_in, made_up_login_service, login_service, capsys, caplog
+):
+    answer = sign_in.start()
+    made_up_login_service.gives_token(
+        login_service.token(login_service.claims(nonce=nonce_of(answer)))
+    )
+    sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    sign_in.finish(answer.state, answer.state + "x", "made-up-code-1")
+    made_up_login_service.gives(400, {"error": "invalid_grant"})
+    other = sign_in.start()
+    sign_in.finish(other.state, other.state, "made-up-code-1")
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err, caplog.records) == ("", "", [])

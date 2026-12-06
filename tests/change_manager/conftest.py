@@ -251,7 +251,8 @@ def settings_file(tmp_path):
 class MadeUpLoginService:
     """Stands where the HTTPS sender stands, as the login service: a GET of its keys address gives
     `keys`, and a POST to its token address gives `token_reply`, or raises it. It keeps each
-    request."""
+    request; any other gets a 404, since the guard would turn an error raised here into no
+    answer."""
 
     keys: dict
     token_reply: Reply | Exception = field(default_factory=lambda: Reply(500, b""))
@@ -261,13 +262,19 @@ class MadeUpLoginService:
         self.sent.append((method, url, dict(headers), body))
         if (method, url) == ("GET", KEYS_ADDRESS):
             return Reply(200, json.dumps(self.keys).encode())
-        assert (method, url) == ("POST", TOKEN_ADDRESS)
+        if (method, url) != ("POST", TOKEN_ADDRESS):
+            return Reply(404, b"")
         if isinstance(self.token_reply, Exception):
             raise self.token_reply
         return self.token_reply
 
     def posts(self):
         return [sent for sent in self.sent if sent[0] == "POST"]
+
+    def asked_only_its_own_addresses(self):
+        """Whether every request was a GET of the keys or a POST to the token address."""
+        allowed = {("GET", KEYS_ADDRESS), ("POST", TOKEN_ADDRESS)}
+        return all((method, url) in allowed for method, url, _headers, _body in self.sent)
 
     def gives(self, status, body):
         """Give `body`, as JSON unless it's bytes, with `status`, to the token POST."""
