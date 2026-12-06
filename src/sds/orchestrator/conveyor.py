@@ -290,7 +290,8 @@ class Orchestrator:
         entry, by the instance, naming the reply the stage is stuck on (D-127).
 
         The contract checks that a stuck work's reply is in the record at its place, so the
-        record's `RefusedStuckError` can't be reached from here. If it is, it raises.
+        record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
+        and it raises out of the step.
         """
         overspent = self.budget.is_overspent(place)
         if overspent is not None:
