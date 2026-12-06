@@ -58,7 +58,13 @@ HQ's choices 1 to 4 from sds #108's follow-ups, as written.
 - My first `make check` run, before that one, failed on lint (a 110-character line in the edited
   `BAD_PROJECTS` text, which I then split). Its tests answer also failed because I hadn't set
   `SDS_TEST_DATABASE`. Neither was a timing failure, and I didn't rerun anything for timing.
-- The final `make check`, run after committing this report, is in the PR's description and CI.
+- **Final local `make check`** on `75cbe98`, the commit that added this report: `tests: passed
+  (8764 tests collected, 8764 passed …)`, `pins: passed (53 locked dependencies and direct
+  requirements)`, `all checks: passed`.
+- **CI** on PR #110 (`75cbe98`, run 47693629219): `make check` passed in 7m6s, with
+  `tests: passed (8764 tests collected, 8764 passed`, `pins: passed (53 locked dependencies and
+  direct requirements)`, and `all checks: passed`. This commit changes only this report, and the
+  PR's CI runs on it too.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium, `272cd02..HEAD`): four findings. See the self-review section.
 
@@ -148,7 +154,9 @@ Other points I checked:
 ## Build qualities
 
 1. **Every fact has one home:** The project's two allowed sources live in `PROJECT_SOURCES`, and
-   the `[project]` keys that `dynamic` may name live in `REQUIREMENT_KEYS`. Each is written once.
+   the `[project]` keys that `dynamic` may name live in `REQUIREMENT_KEYS`. One exception: the key
+   name `"dependencies"` is also written in `_requirements` for the missing-key check (see the
+   self-review).
 2. **Couldn't check is never reported as fine:** Requirements defined outside the file, or a
    missing `[project].dependencies`, are now couldn't check instead of an empty list. A registry
    copy under the project's name is examined instead of skipped. Lists other than `dev` are read.
