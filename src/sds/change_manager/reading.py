@@ -1,0 +1,201 @@
+"""The read's reply, checked against its closed form, as the caller's own frozen values (rule 30).
+
+The instance's read route gives one JSON object, in the form `sds.instance.web.record_reply`
+states, with the keys `sds.instance.web.wire` names. Every key is checked present with its type,
+and an unexpected key or a missing one is couldn't check. Each entry is checked to be a JSON object
+and no further: its columns are the record's, which this area doesn't read. Each version's content
+must have exactly a proposal version's parts, and its fingerprint must be the one the caller
+computes from that content, `FINGERPRINT_PREFIX` and the SHA-256 of `encoding_of(content)`.
+Otherwise the read couldn't check, naming the work and the version's number.
+
+A version holds its content's encoding, and gives its content and its fingerprint from it each
+time, so no fingerprint a person types can stand for the one the caller computed.
+"""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType, NoneType
+from typing import Any, Final
+
+from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
+from sds.instance.web.wire import (
+    CANCELLED,
+    CLIENT,
+    CLOSED,
+    CONTENT,
+    ENTRIES,
+    FINGERPRINT,
+    FINGERPRINT_PREFIX,
+    FINISHED,
+    MAY_ANSWER,
+    MEMBER,
+    NAME,
+    NUMBER,
+    PLACE,
+    REFUSAL,
+    ROUND,
+    STAGE,
+    STOPPED,
+    UNREAD,
+    VERSIONS,
+    WHY,
+    WORK,
+    WORKS,
+)
+from sds.propose.proposal_version import encoding_of
+
+# Each object's keys, and the types its value may have. `int` is never a `bool` here.
+type Form = Mapping[str, tuple[type, ...]]
+REPLY_FORM: Final[Form] = {WORKS: (list,), UNREAD: (list,)}
+WORK_FORM: Final[Form] = {
+    WORK: (str,),
+    MEMBER: (dict,),
+    ENTRIES: (list,),
+    PLACE: (dict, NoneType),
+    VERSIONS: (list,),
+}
+MEMBER_FORM: Final[Form] = {CLIENT: (str,), NAME: (str,)}
+PLACE_FORM: Final[Form] = {
+    STAGE: (str,),
+    ROUND: (int,),
+    FINISHED: (bool,),
+    STOPPED: (bool,),
+    CANCELLED: (bool,),
+    CLOSED: (bool,),
+}
+VERSION_FORM: Final[Form] = {
+    NUMBER: (int,),
+    CONTENT: (dict,),
+    FINGERPRINT: (str,),
+    MAY_ANSWER: (bool,),
+    REFUSAL: (str, NoneType),
+}
+UNREAD_FORM: Final[Form] = {WORK: (str,), WHY: (str,)}
+
+
+class NotItsForm(ValueError):
+    """The reply isn't in its closed form. The text says where, and never repeats a value."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class Version:
+    """A proposal version of `work`, and whether the person may answer it now. When they can't,
+    `refusal` names why, as the instance gives it."""
+
+    work: str
+    number: int
+    encoding: str
+    may_answer: bool
+    refusal: str | None
+
+    @property
+    def content(self) -> dict[str, object]:
+        """The stored content, new each time, so changing it changes nothing held."""
+        content: dict[str, object] = json.loads(self.encoding)
+        return content
+
+    @property
+    def fingerprint(self) -> Fingerprint:
+        return fingerprint_of(self.encoding)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Place:
+    stage: str
+    round: int
+    finished: bool
+    stopped: bool
+    cancelled: bool
+    closed: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class Work:
+    """`place` is None when the work hasn't entered the flow. Each entry is its row, frozen."""
+
+    work: str
+    client: str
+    member: str
+    entries: tuple[Mapping[str, object], ...]
+    place: Place | None
+    versions: tuple[Version, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnreadWork:
+    """A work the instance couldn't read, by its name and the `Unreadable` member's name."""
+
+    work: str
+    why: str
+
+
+def works_of(reply: object) -> tuple[tuple[Work, ...], tuple[UnreadWork, ...]]:
+    """Raises `NotItsForm` for a reply that isn't in its closed form, or a fingerprint that isn't
+    its content's."""
+    fields = _fields(reply, REPLY_FORM, "the reply")
+    works = tuple(_work(given) for given in fields[WORKS])
+    unread = tuple(
+        UnreadWork(**_fields(given, UNREAD_FORM, "an unread work")) for given in fields[UNREAD]
+    )
+    return works, unread
+
+
+def _work(given: object) -> Work:
+    fields = _fields(given, WORK_FORM, "a work")
+    member = _fields(fields[MEMBER], MEMBER_FORM, "a work's member")
+    place = fields[PLACE]
+    return Work(
+        work=fields[WORK],
+        client=member[CLIENT],
+        member=member[NAME],
+        entries=tuple(_entry(entry) for entry in fields[ENTRIES]),
+        place=None if place is None else Place(**_fields(place, PLACE_FORM, "a work's place")),
+        versions=tuple(_version(fields[WORK], version) for version in fields[VERSIONS]),
+    )
+
+
+def _entry(given: object) -> Mapping[str, object]:
+    if type(given) is not dict:
+        raise NotItsForm("an entry isn't a JSON object")
+    return MappingProxyType({key: _frozen(value) for key, value in given.items()})
+
+
+def _version(work: str, given: object) -> Version:
+    fields = _fields(given, VERSION_FORM, "a proposal version")
+    number = fields[NUMBER]
+    try:
+        encoding = encoding_of(fields[CONTENT])
+    except ValueError:
+        # Not swallowed: content without exactly its parts couldn't check, named by where it is.
+        raise NotItsForm(f"work {work}'s version {number} doesn't hold its parts") from None
+    if fields[FINGERPRINT] != FINGERPRINT_PREFIX + fingerprint_of(encoding).sha256:
+        raise NotItsForm(f"work {work}'s version {number}: its fingerprint isn't its content's")
+    return Version(
+        work=work,
+        number=number,
+        encoding=encoding,
+        may_answer=fields[MAY_ANSWER],
+        refusal=fields[REFUSAL],
+    )
+
+
+def _fields(given: object, form: Form, what: str) -> dict[str, Any]:
+    """`given`, when it's a JSON object with exactly the form's keys, each of one of its types."""
+    if type(given) is not dict:
+        raise NotItsForm(f"{what} isn't a JSON object")
+    if given.keys() != form.keys():
+        raise NotItsForm(f"{what} doesn't have exactly its keys")
+    for key, types in form.items():
+        if type(given[key]) not in types:
+            raise NotItsForm(f"{what}'s {key} isn't of its type")
+    return given
+
+
+def _frozen(value: object) -> object:
+    """A JSON value with each object read-only and each list a tuple."""
+    if type(value) is dict:
+        return MappingProxyType({key: _frozen(item) for key, item in value.items()})
+    if type(value) is list:
+        return tuple(_frozen(item) for item in value)
+    return value

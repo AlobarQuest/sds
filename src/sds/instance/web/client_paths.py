@@ -65,6 +65,22 @@ from sds.instance.web.arriving import (
     reply,
 )
 from sds.instance.web.record_reply import reply_of
+from sds.instance.web.wire import (
+    ANSWER,
+    ANSWER_FIELDS,
+    ANSWERS,
+    FINGERPRINT,
+    FINGERPRINT_PREFIX,
+    MEMBER,
+    NAME,
+    NUMBER,
+    REASON,
+    RECORD,
+    REQUEST_FIELDS,
+    REQUESTS,
+    TEXT,
+    WORK,
+)
 from sds.intake.add_a_request import Request as RequestArrival
 from sds.intake.add_a_request import add_a_request
 from sds.intake.answers import IntakeAnswer, couldnt_check
@@ -76,12 +92,6 @@ from sds.orchestrator.record import Record
 from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
 from sds.record.work_list import WorkList
 
-FINGERPRINT_PREFIX: Final = "sha256:"
-ANSWERS: Final = "/answers"
-REQUESTS: Final = "/requests"
-RECORD: Final = "/record"
-ANSWER_FIELDS: Final = frozenset({"work", "number", "fingerprint", "answer", "reason"})
-REQUEST_FIELDS: Final = frozenset({"name", "text", "member"})
 NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
 NOT_READ: Final = couldnt_check("the record couldn't be read for the client")
 
@@ -116,11 +126,11 @@ def client_paths(
         token, at = taken
         fields = only(call.fields, ANSWER_FIELDS)
         answer = AnswerArrival(
-            work=given(fields, "work"),
-            number=given(fields, "number"),
-            fingerprint=_fingerprint(given(fields, "fingerprint")),
-            answer=_answer(given(fields, "answer")),
-            reason=given(fields, "reason"),
+            work=given(fields, WORK),
+            number=given(fields, NUMBER),
+            fingerprint=_fingerprint(given(fields, FINGERPRINT)),
+            answer=_answer(given(fields, ANSWER)),
+            reason=given(fields, REASON),
             token=token,
             at=at,
         )
@@ -134,9 +144,9 @@ def client_paths(
         token, at = taken
         fields = only(call.fields, REQUEST_FIELDS)
         request = RequestArrival(
-            name=given(fields, "name"),
-            text=given(fields, "text"),
-            member=given(fields, "member"),
+            name=given(fields, NAME),
+            text=given(fields, TEXT),
+            member=given(fields, MEMBER),
             token=token,
             at=at,
         )

@@ -37,14 +37,17 @@ from fastapi.responses import JSONResponse
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.web.wire import (
+    BEARER,
+    CREDENTIAL_HEADER,
+    CREDENTIAL_REFUSED,
+    REFUSAL,
+    STATUSES,
+    TAKEN,
+)
 from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
 from sds.intake.keeping import has_a_zone
 
-CREDENTIAL_HEADER: Final = "X-Change-Manager-Credential"
-BEARER: Final = "bearer"
-STATUSES: Final = MappingProxyType(
-    {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
-)
 NO_FIELDS: Final[Mapping[str, Any]] = MappingProxyType({})
 NO_TOKEN: Final = refused(Refusal.LOGIN_REFUSED, "no one bearer token in Authorization")
 NO_TIME: Final = couldnt_check("the instance's clock didn't give a time with a zone")
@@ -116,10 +119,10 @@ def ready(
 
 def reply(prefix: str, path: str, answer: IntakeAnswer) -> JSONResponse:
     """The answer's status and what the caller may know of it, logged as `prefix`'s."""
-    said = {"taken": answer.taken.value}
+    said = {TAKEN: answer.taken.value}
     refusal = answer.refusal.name if answer.refusal is not None else None
     if refusal is not None:
-        said["refusal"] = refusal
+        said[REFUSAL] = refusal
     log = LOG.info if answer.taken is Taken.STORED else LOG.warning
     log(f"{prefix} answered", path=path, taken=answer.taken.value, refusal=refusal)
     return JSONResponse(said, status_code=STATUSES[answer.taken])
@@ -133,7 +136,7 @@ def _opened(
     why = _credential_refusal(credential, request.headers.getlist(CREDENTIAL_HEADER))
     if why:
         LOG.warning(f"{prefix} credential refused", path=request.url.path, why=why)
-        raise HTTPException(403)
+        raise HTTPException(CREDENTIAL_REFUSED)
     return _bearer(request.headers.getlist("Authorization"))
 
 
