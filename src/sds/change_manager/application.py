@@ -5,7 +5,8 @@ listens on nothing: Change Manager's entry point does those. FastAPI's docs and 
 off, and so is its telemetry, as in the instance's application.
 
 It mounts `/health/live` alone. There's no `/health/ready`: Change Manager has no database, and what
-ready would mean for it isn't settled.
+ready would mean for it isn't settled. There's no server-error alarm either: it needs an alert
+sender, and how Change Manager's alerts are set up isn't settled.
 
 The middleware, from the outside in: a fresh request id, then the id bound into the log's context,
 then FastAPI's handlers, which give a refused or invalid request the one error shape. Each is the
