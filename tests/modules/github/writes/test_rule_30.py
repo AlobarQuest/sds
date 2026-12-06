@@ -111,6 +111,7 @@ def test_rule_30_githubs_reason_is_repeated_only_when_its_short_plain_text(
     assert "forged" not in answer.reason
     assert "x" * 300 not in answer.reason
     assert "ünïcode" not in answer.reason
+    assert answer.githubs_reason is None
 
 
 def test_rule_30_githubs_short_plain_reason_is_given(writer, github, write):
@@ -119,3 +120,4 @@ def test_rule_30_githubs_short_plain_reason_is_given(writer, github, write):
     answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
     assert answer.answer is Put.REFUSED
     assert "Protected branch update failed" in answer.reason
+    assert answer.githubs_reason == "Protected branch update failed"

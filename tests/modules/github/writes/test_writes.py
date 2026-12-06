@@ -16,6 +16,7 @@ def test_a_refusal_at_the_verified_commit_is_githubs(writer, github, write, stat
     assert answer.answer is Put.REFUSED
     assert answer.why is Why.GITHUB
     assert answer.reason == f"GitHub answered {status}: Protected branch update failed"
+    assert answer.githubs_reason == "Protected branch update failed"
     assert write.read_after_the_write(github)
 
 
@@ -27,6 +28,25 @@ def test_a_refusal_whose_branch_cant_be_read_after_is_still_githubs(writer, gith
     assert answer.answer is Put.REFUSED
     assert answer.why is Why.GITHUB
     assert "couldn't be checked" in answer.reason
+    assert answer.githubs_reason == "Update is not a fast forward"
+
+
+def test_a_refusal_with_the_branch_moved_holds_no_githubs_reason(writer, github, write):
+    write.ready(github, write.ELSEWHERE)
+    write.on_ancestry(github, write.CANDIDATE, write.ELSEWHERE, is_ancestor=False)
+    write.on_write(github, write.refused(422))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert answer.why is Why.BRANCH_MOVED
+    assert "Update is not a fast forward" in answer.reason
+    assert answer.githubs_reason is None
+
+
+def test_a_github_answer_with_no_message_holds_no_githubs_reason(writer, github, write):
+    write.ready(github)
+    write.on_write(github, Reply(422, b"{}"))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert (answer.why, answer.reason) == (Why.GITHUB, "GitHub answered 422")
+    assert answer.githubs_reason is None
 
 
 def test_a_refusal_with_the_branch_past_the_candidate_is_already_there(writer, github, write):
@@ -44,6 +64,7 @@ def test_a_refusal_with_a_deeply_nested_body_is_still_refused(writer, github, wr
     answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
     assert answer.answer is Put.REFUSED
     assert answer.reason == "GitHub answered 422"
+    assert answer.githubs_reason is None
 
 
 def test_a_refusal_with_the_branch_at_the_candidate_is_already_there(writer, github, write):
@@ -96,11 +117,27 @@ def test_the_write_sends_json_and_names_the_writer(writer, github, write):
         {"answer": Put.COULDNT_CHECK},
         {"answer": Put.COULDNT_CHECK, "reason": "why", "why": Why.GITHUB},
         {"answer": "done", "commit": COMMIT},
+        {"answer": Put.DONE, "commit": COMMIT, "githubs_reason": "Bad things"},
+        {"answer": Put.COULDNT_CHECK, "reason": "why", "githubs_reason": "Bad things"},
+        {"answer": Put.REFUSED, "why": Why.BRANCH_MOVED, "reason": "why", "githubs_reason": "x"},
+        {"answer": Put.REFUSED, "why": Why.CANDIDATE, "reason": "why", "githubs_reason": "x"},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": ""},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": "x" * 201},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": "a\nb"},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": "ünï"},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": 7},
+        {"answer": Put.REFUSED, "why": Why.GITHUB, "reason": "why", "githubs_reason": b"x"},
     ],
 )
 def test_an_answer_of_the_wrong_shape_is_refused(fields):
     with pytest.raises(ValueError):
         PutAnswer("a write", **fields)
+
+
+@pytest.mark.parametrize("message", [None, "Protected branch update failed", "x" * 200])
+def test_githubs_refusal_may_hold_githubs_reason(message):
+    answer = PutAnswer("a write", Put.REFUSED, why=Why.GITHUB, reason="why", githubs_reason=message)
+    assert answer.githubs_reason == message
 
 
 def test_an_answer_cant_be_read_as_true_or_false():

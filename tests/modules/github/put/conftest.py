@@ -11,6 +11,8 @@ TIP = "d" * 40
 # Distinctive, so a test can show it never reaches the reply's text.
 MARKER = "zz-put-marker-r4"
 ASKED = f"put {CANDIDATE} on the default branch at {VERIFIED}"
+# GitHub's own message, which a GitHub refusal's reply holds.
+GITHUBS = "Protected branch update failed"
 
 ANSWERS = {
     "done": PutAnswer(ASKED, Put.DONE, CANDIDATE),
@@ -20,8 +22,17 @@ ANSWERS = {
         f"refused: {why.name}": PutAnswer(ASKED, Put.REFUSED, why=why, reason=f"{MARKER} {why}")
         for why in Why
     },
+    "refused: GITHUB, with GitHub's reason": PutAnswer(
+        ASKED, Put.REFUSED, why=Why.GITHUB, reason=f"{MARKER} {GITHUBS}", githubs_reason=GITHUBS
+    ),
     "couldn't check": PutAnswer(ASKED, Put.COULDNT_CHECK, reason=f"{MARKER} no answer"),
 }
+
+
+def refused_by_github(**changed):
+    """A GitHub refusal's reply object, holding GitHub's reason, with `changed` keys replaced."""
+    whole = {"answer": Put.REFUSED.value, "commit": None, "why": Why.GITHUB.value}
+    return body(**({"githubs_reason": GITHUBS} | whole | changed))
 
 
 def body(**changed):
