@@ -68,6 +68,8 @@ def test_both_equal_give_both_problems_in_one_refusal(read_every_login_setting):
     ],
 )
 def test_values_that_differ_only_by_case_pass(read_every_login_setting, changes):
+    # The checkers give the audience and the login to PyJWT, which compares `aud` and `sub` exactly
+    # (`login_tokens._SharedChecks._verified`), so a token for one isn't a token for the other.
     assert check_the_logins_differ(read_every_login_setting(**changes)) is None
 
 
