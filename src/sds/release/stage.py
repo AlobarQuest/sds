@@ -24,14 +24,17 @@ landed (rule 16). It's read strictly, and a reply about another candidate or bas
 When the module itself answers couldn't check, the stage asks the write again, with the same ask,
 up to `this_round.TRIES` tries (rule 21). That's safe because the module answers already there for
 a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
-reply a person gave, one that can't be read, and every other answer are never asked again. What
-Release does after each other answer isn't built, so each raises an error by name, and no answer
-here ends the stage. Each error names the work and its case, and never the reply's text or reason
-(rule 23).
+reply a person gave, one that can't be read, and every other answer are never asked again.
+
+No answer here ends the stage. GitHub's own refusal gives the work out as stuck (D-127), naming
+the call whose reply holds the refusal, so the work stops at Release and comes to the Warden. What
+Release does after each other answer isn't built, so each raises an error by name. Each error names
+the work and its case, and nothing Release gives back holds the reply's text, its reason, or
+GitHub's words (rule 23).
 """
 
 from dataclasses import dataclass
-from typing import ClassVar, Final, NoReturn
+from typing import ClassVar, Final
 
 from sds.make.candidate import Candidate
 from sds.modules.github import put_call
@@ -65,7 +68,7 @@ NO_MEMBER: Final = "the work names no member"
 
 AFTER_THE_MERGE: Final = "what Release gives out after the merge isn't built"
 BRANCH_MOVED: Final = "a moved default branch goes round again; Make's rebuild isn't joined"
-GITHUB_REFUSED: Final = "a write GitHub refused waits on D-127"
+STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
 
@@ -144,7 +147,7 @@ class ReleaseStage:
         again = tried.asked_again(answer.answer is Put.COULDNT_CHECK)
         if again is not None:
             return _put(again, commit, base, member)
-        _after_the_write(given, answer)
+        return _after_the_write(given, tried.replied, answer)
 
 
 def _put(name: str, commit: str, base: str, member: str) -> Returned:
@@ -226,13 +229,15 @@ def _read(given: Given, replied: Replied, member: str, commit: str, base: str) -
     return answer
 
 
-def _after_the_write(given: Given, answer: PutAnswer) -> NoReturn:
+def _after_the_write(given: Given, replied: Replied, answer: PutAnswer) -> Returned:
+    """GitHub's own refusal gives the work out as stuck, on the reply's own call name: after an
+    asked-again try, that's the later try's. Every other answer raises by name."""
     if answer.why is Why.CANDIDATE:
         raise BrokenGuaranteeError(given.work)
     if answer.why is Why.BRANCH_MOVED:
         raise NotBuiltError(given.work, BRANCH_MOVED)
     if answer.why is Why.GITHUB:
-        raise NotBuiltError(given.work, GITHUB_REFUSED)
+        return Returned(Outcome.STUCK, STUCK_LINE, stuck_on=replied.call_name)
     if answer.answer is Put.COULDNT_CHECK:
         raise CouldntCheckError(given.work, TRIES_USED)
     raise NotBuiltError(given.work, AFTER_THE_MERGE)

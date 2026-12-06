@@ -1,15 +1,15 @@
-"""The write's reply, each answer: what Release does after the merge isn't built, so no answer here
-ends the stage. Each raises an error by name, and none repeats the reply. Couldn't check raises
-after its last try."""
+"""The write's reply, each answer: no answer here ends the stage. GitHub's own refusal gives the
+work out as stuck. What Release does after the other answers isn't built, so each raises an error by
+name, and none repeats the reply. Couldn't check raises after its last try."""
 
 import pytest
 
 from sds.modules.github.write_answers import Why
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
     BRANCH_MOVED,
-    GITHUB_REFUSED,
     PUT,
     TRIES_USED,
     BrokenGuaranteeError,
@@ -39,8 +39,9 @@ def test_a_moved_default_branch_waits_on_makes_rebuild():
     not_built(f"refused: {Why.BRANCH_MOVED.name}", BRANCH_MOVED)
 
 
-def test_githubs_own_refusal_waits_on_d_127():
-    not_built(f"refused: {Why.GITHUB.name}", GITHUB_REFUSED)
+def test_githubs_own_refusal_gives_stuck_naming_the_replys_call():
+    returned = answered(f"refused: {Why.GITHUB.name}").run()
+    assert (returned.outcome, returned.stuck_on) == (Outcome.STUCK, PUT)
 
 
 def test_a_write_that_couldnt_check_raises_by_name_after_its_last_try():

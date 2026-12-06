@@ -1,10 +1,12 @@
-"""Rule 23 at Release: no error and no entry holds the write's reason or any of GitHub's words."""
+"""Rule 23 at Release: the module's `Replied` entry is the one home of GitHub's words. No error, no
+outcome, and no entry Release causes holds the write's reason or any of them."""
 
 import pytest
 
 from sds.checks.secret_shapes import kinds_in
 from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
 from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Outcome, Stuck
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.record.rows import row_of
 from sds.record.secret_samples import SECRET_SAMPLES
@@ -23,14 +25,13 @@ RAISES = {
     "already there": NotBuiltError,
     "refused: BRANCH_MOVED": NotBuiltError,
     "refused: CANDIDATE": BrokenGuaranteeError,
-    "refused: GITHUB": NotBuiltError,
     "couldn't check": CouldntCheckError,
 }
 # Couldn't check is asked again, so it raises after its last try.
-TRIED = {name: TRIES if name == "couldn't check" else 1 for name in ANSWERS}
+TRIED = {name: TRIES if name == "couldn't check" else 1 for name in RAISES}
 
 
-@pytest.mark.parametrize("name", ANSWERS)
+@pytest.mark.parametrize("name", RAISES)
 def test_rule_23_no_error_holds_the_writes_reason(name):
     at = AtRelease()
     for number in range(1, TRIED[name] + 1):
@@ -44,7 +45,7 @@ def test_rule_23_an_error_about_what_was_acted_on_names_none_of_it():
     assert MARKER not in str(AtRelease().reply(reply).raised(ActedOnError))
 
 
-@pytest.mark.parametrize("name", ANSWERS)
+@pytest.mark.parametrize("name", RAISES)
 def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
     releasing.answer = ANSWERS[name]
     releasing.to_the_reply()
@@ -52,6 +53,34 @@ def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
         releasing.through_the_tries()
     releasing.raised(RAISES[name])
     assert all(MARKER not in repr(entry) for entry in releasing.flow.record.kept)
+
+
+# GitHub's own refusal, with its reason and its own words: Release gives the work out as stuck.
+GITHUB_WORDS = "zz-githubs-own-words-k7"
+STUCK = PutAnswer(
+    "made-up", Put.REFUSED, why=Why.GITHUB, reason=MARKER, githubs_reason=GITHUB_WORDS
+)
+
+
+def test_rule_23_stuck_holds_none_of_the_reasons_words():
+    returned = AtRelease().reply(put_reply(STUCK)).run()
+    assert returned.outcome is Outcome.STUCK
+    assert MARKER not in repr(returned)
+    assert GITHUB_WORDS not in repr(returned)
+
+
+def test_rule_23_the_stuck_entry_holds_none_of_the_reasons_words(releasing):
+    releasing.answer = STUCK
+    releasing.to_the_reply()
+    assert releasing.flow.step().kind is StepKind.STUCK
+    [stuck] = releasing.flow.of(Stuck)
+    [replied] = releasing.replies()
+    assert GITHUB_WORDS in repr(replied)
+    for entry in releasing.flow.record.kept:
+        if entry is not replied:
+            assert MARKER not in repr(entry)
+            assert GITHUB_WORDS not in repr(entry)
+    assert GITHUB_WORDS not in stuck.said
 
 
 # Each secret's shape that GitHub's reason can hold, by its place in the list.

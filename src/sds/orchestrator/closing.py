@@ -4,9 +4,11 @@ The Warden may close work that came to them: a request that came to the Warden a
 it's too big, too vague, or not offered. Work that's closed, cancelled, or finished is refused, and
 so is work that didn't come to the Warden. The first of a cancel and a close in the record wins.
 
-The Warden may also close work that SDS raised as stuck. Nothing raises work as stuck yet, so
-closing stopped work isn't built yet, and it's refused in those words, not refused for good. Every
-fact this reads is already in `Place`, so there's no couldn't check here.
+The Warden may also close work that SDS raised as stuck. Release raises work as stuck when GitHub
+refuses its write for its own reason (D-127), but closing stuck work has no route yet, so it's
+refused as work that didn't come to the Warden. Closing stopped work isn't built yet, and it's
+refused in those words, not refused for good. Every fact this reads is already in `Place`, so
+there's no couldn't check here.
 """
 
 from enum import Enum
