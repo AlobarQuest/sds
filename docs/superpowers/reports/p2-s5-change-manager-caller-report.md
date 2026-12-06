@@ -3,7 +3,7 @@ Outcome: done
 # Report: Change Manager's caller to its instance (p2-s5-change-manager-caller)
 
 Worker W-454, branch `hq/p2-s5-change-manager-caller`, from `origin/main` at `cb42530` (e1a, sds
-#91, merged). PR: see the PR section at the end.
+#91, merged). PR: #92.
 
 ## What I built
 
@@ -257,4 +257,22 @@ Nothing else changed: not `outbound.py`, `https_sender.py`, the record, Decide, 
 
 ## PR
 
-To be filled in after the PR opens, with the CI log lines.
+PR: https://github.com/AlobarQuest/sds/pull/92 (open; not merged).
+
+CI, run 47590757837 on `977b67f`, the commit before this section was written, passed. Its
+`make check` lines, from the log:
+
+```
+lint: passed (556 Python files)
+format: passed (556 Python files)
+types: passed (556 Python files)
+tests: passed (7459 tests collected, 7459 passed ...)
+recorded failures: 0 failed
+areas: passed (557 files of code)
+words: passed (565 files)
+secrets: passed (671 files, and 1235 versions of files and 127 commits)
+secret files: passed (3 patterns of secret files)
+all checks: passed
+```
+
+The commit that adds this section starts one more run, and it changes only this report.
