@@ -1,0 +1,118 @@
+"""The fixed text Change Manager's pages show, in one home (build quality 1; Code Brain 8).
+
+A page never shows a refusal's name, a reason, or an exception: each is mapped to fixed text here,
+and a name the map doesn't hold gets fixed text too.
+
+- `PART_LABELS`: a label for each of a proposal version's parts, in `PARTS` order.
+- `CANT_ANSWER_TEXT`: why a version can't be answered now, by the name the read gives: a
+  `sds.decide.answering.CantAnswer` member's, or `CouldntRead`. Those live in areas Change Manager
+  doesn't load, so they're held here by name, and a test holds the names to theirs.
+- `UNREAD_TEXT`: why a work couldn't be read, by its `sds.record.read_the_record.Unreadable`
+  member's name, held the same way.
+- `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
+  member falls through, the page's status and its text: 403 for a refused login, 409 for the rest.
+"""
+
+from types import MappingProxyType
+from typing import Final
+
+from sds.intake.answers import Refusal
+from sds.propose.proposal_version import PARTS
+
+_LABELS: Final = {
+    "restatement": "What you asked for",
+    "what_would_change": "What would change",
+    "may_touch": "What it may touch",
+    "client": "Client",
+    "member": "Member",
+    "what_the_client_sees": "What you'll see",
+    "breaks_asked_for": "Breaks you asked for",
+    "follow_ups": "Follow-ups",
+    "kind": "Kind of change",
+    "dependency": "Dependency",
+}
+PART_LABELS: Final = MappingProxyType({part: _LABELS[part] for part in PARTS})
+
+CANT_ANSWER_TEXT: Final = MappingProxyType(
+    {
+        "NOT_ASKED": "SDS hasn't asked you to answer this version.",
+        "NOT_AT_DECIDE": "This work isn't waiting for a decision.",
+        "DECIDED": "This work has its decision already.",
+        "FINISHED": "This work is finished.",
+        "STOPPED": "This work is stopped.",
+        "CANCELLED": "This work is cancelled.",
+        "NO_SUCH_VERSION": "This version isn't one SDS asked about.",
+        "ANSWERED": "This version has your answer already.",
+        "CouldntRead": "Whether you can answer this version couldn't be checked.",
+    }
+)
+CANT_ANSWER_OTHERWISE: Final = "This version can't be answered now."
+
+UNREAD_TEXT: Final = MappingProxyType(
+    {
+        "ENTRIES": "Its history couldn't be read.",
+        "FIRST_ENTRY": "How it started couldn't be read.",
+    }
+)
+UNREAD_OTHERWISE: Final = "It couldn't be read."
+
+_REFUSED_TEXT: Final = {
+    Refusal.LOGIN_REFUSED: "Your sign-in wasn't accepted. Sign in again.",
+    Refusal.A_SECRET: (
+        "Your reason has the shape of a secret, so nothing was recorded. Answer again without it."
+    ),
+    Refusal.CANT_BE_KEPT: (
+        "Your reason holds something the record can't keep, so nothing was recorded."
+    ),
+    Refusal.NO_SUCH_WORK: "That work isn't one of yours.",
+    Refusal.NOT_AN_ANSWER: "That wasn't a whole answer, so nothing was recorded.",
+    Refusal.CANT_ANSWER: "This version can't be answered now.",
+    Refusal.NOT_THE_VERSION: "This version changed after you saw it. Read it again and answer.",
+    Refusal.ANOTHER_ANSWER: "This version has an answer already.",
+}
+REFUSED_OTHERWISE: Final = "The instance refused this, so nothing was recorded."
+REFUSED: Final = MappingProxyType(
+    {
+        refusal: (
+            403 if refusal is Refusal.LOGIN_REFUSED else 409,
+            _REFUSED_TEXT.get(refusal, REFUSED_OTHERWISE),
+        )
+        for refusal in Refusal
+    }
+)
+
+TITLE: Final = "Change Manager"
+SIGN_IN: Final = "Sign in"
+SIGN_OUT: Final = "Sign out"
+SIGNED_OUT: Final = "Sign in to see your works and answer what's waiting for you."
+NOT_SIGNED_IN: Final = "You aren't signed in, or your sign-in has ended."
+LOGIN_ENDED: Final = "Your sign-in wasn't accepted, so it has ended."
+COULDNT_READ: Final = "Your works couldn't be read. Try again in a few minutes."
+NOT_RECORDED: Final = "Your answer wasn't recorded."
+NO_SUCH_WORK: Final = "There's no such work among yours."
+NO_SUCH_VERSION: Final = "There's no such proposal version for this work."
+VERSION_CHANGED: Final = (
+    "This version changed after you saw it, so your answer wasn't sent. Read it again and answer."
+)
+ANOTHER_ORIGIN: Final = "This request didn't come from Change Manager's own pages."
+NOT_A_FORM: Final = "That wasn't an answer form, so nothing was sent."
+TOO_LARGE: Final = "That answer is too long, so nothing was sent."
+YOUR_WORKS: Final = "Your works"
+NO_WORKS: Final = "You have no works."
+UNREAD_WORKS: Final = "Works that couldn't be read"
+NO_LINK: Final = "Its name can't be opened as a page."
+WAITING: Final = "Waiting for your answer."
+WHERE_IT_STANDS: Final = "Where it stands"
+NOT_IN_THE_FLOW: Final = "It hasn't reached a stage yet."
+WHAT_HAPPENED: Final = "What happened"
+NOTHING_HAPPENED: Final = "Nothing yet."
+VERSIONS: Final = "Proposal versions"
+VERSION: Final = "Proposal version"
+NO_VERSIONS: Final = "No proposal version yet."
+FINGERPRINT: Final = "Fingerprint"
+YOUR_ANSWER: Final = "Your answer"
+APPROVE: Final = "Approve"
+REFUSE: Final = "Refuse"
+REASON: Final = "Reason (optional)"
+SEND: Final = "Send your answer"
+BACK: Final = "Back to your works"

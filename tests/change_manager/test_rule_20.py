@@ -138,3 +138,15 @@ def test_rule_20_a_change_manager_address_no_callback_can_be_mounted_at_refuses_
     assert said.startswith(f"{CHANGE_MANAGER_ADDRESS.name}: ")
     assert marker not in str(refused)
     assert address not in str(refused)
+
+
+@pytest.mark.parametrize("path", ["/works", "/works/{marker}"])
+def test_rule_20_a_change_manager_address_at_or_under_the_works_pages_refuses_and_is_named(
+    settings_file, marker, path
+):
+    address = f"https://change-manager.example.test{path.format(marker=marker)}"
+    refused = parts_refusal_of(settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"{address}"'}))
+    (said,) = refused.problems
+    assert said.startswith(f"{CHANGE_MANAGER_ADDRESS.name}: ")
+    assert marker not in str(refused)
+    assert address not in str(refused)

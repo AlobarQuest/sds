@@ -7,9 +7,14 @@ builds it: a login checker that knows one token, Change Manager's credential, an
 that lists its works, the client's members, and a clock. Each request the guard sends goes to it
 through FastAPI's test client, so nothing reaches a network.
 
-Change Manager's application is built from its parts: inert, with a login service that's never
-reached, for the routes that don't sign in; to the made-up login service, through a test client on
-Change Manager's own https address; or with a route that raises, for its answer to a server error.
+Change Manager's application is built from its parts: inert, with a login service and an instance
+that give every request a 404, for the routes that don't sign in; to the made-up login service and
+the made-up instance, through a test client on Change Manager's own https address; or with a route
+that raises, for its answer to a server error.
+
+The real instance's application can also check its login tokens with the real login token check,
+over the made-up login service's published keys, so a person signed in at the made-up login service
+is the person the instance names.
 
 Change Manager's settings are written to a configuration file of made-up values, with a line
 changed or left out where a test says.
@@ -47,11 +52,14 @@ from sds.change_manager.sign_in import SignIn
 from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.login_settings import CHANGE_MANAGER, LOGIN_SERVICE, PUBLISHED_KEYS
+from sds.identity_and_secrets.login_tokens import LoginTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
 from sds.instance.web.record_reply import reply_of
+from sds.instance.web.wire import ANSWERS
 from sds.modules.alert_hub.sender import AlertSender
+from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
@@ -62,7 +70,10 @@ from tests.identity_and_secrets.conftest import (
     AUDIENCE,
     ISSUER,
     KEYS_ADDRESS,
+    LOGIN,
     LOGIN_HOST,
+    KeysSender,
+    keys_reply,
     login_service,
 )
 from tests.instance.conftest import HOST as ALERTS_HOST
@@ -94,6 +105,28 @@ class MadeUpInstance:
     def replies(self, status, body):
         """Give `body`, as JSON unless it's bytes, with `status`."""
         self.reply = Reply(status, body if type(body) is bytes else json.dumps(body).encode())
+
+
+@dataclass
+class AnswersAfterReading(MadeUpInstance):
+    """The made-up instance, giving `answer_reply` to an answer, and `reply` to a read."""
+
+    answer_reply: Reply = field(default_factory=lambda: Reply(200, b'{"taken": "stored"}'))
+
+    def __call__(self, method, url, headers, body, timeout):
+        if url.endswith(ANSWERS):
+            self.sent.append((method, url, dict(headers), body))
+            return self.answer_reply
+        return super().__call__(method, url, headers, body, timeout)
+
+    def answers(self, status, body):
+        """Give `body`, as JSON unless it's bytes, with `status`, to an answer."""
+        self.answer_reply = Reply(
+            status, body if type(body) is bytes else json.dumps(body).encode()
+        )
+
+    def answers_sent(self):
+        return [sent for sent in self.sent if sent[1].endswith(ANSWERS)]
 
 
 @pytest.fixture
@@ -204,6 +237,43 @@ def real_caller(record, token, credential_text):
         alerts,
         ErrorSetup(),
         checker=KnowsOneToken(token),
+        wardens_checker=KnowsOneToken(SecretValue(f"made-up-other-{secrets.token_hex(16)}")),
+        credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
+        record=record,
+        members=lambda: PORTFOLIO,
+        clock=lambda: max(entry.at for entry in record.kept),
+    )
+    outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
+    return Caller(INSTANCE, outbound, SecretValue(credential_text))
+
+
+@pytest.fixture
+def real_caller_checking_logins(record, credential_text, login_service):
+    """The caller, over the guard, to the real web application on `record`, whose login check is
+    the real one, over the made-up login service's published keys: a token that service signs for
+    `LOGIN` names that person."""
+    alerts = AlertSender(
+        ALERTS_HOST,
+        SecretValue(MADE_UP_TOKEN),
+        Outbound(MadeUpAlertHub(), sleep=lambda seconds: None),
+        timeout=5.0,
+    )
+    checker = LoginTokenChecker(
+        issuer=ISSUER,
+        keys_address=KEYS_ADDRESS,
+        audience=AUDIENCE,
+        login=LOGIN,
+        person=ActorKind.PERSON_AT_THE_CLIENT,
+        outbound=Outbound(
+            KeysSender(keys_reply(login_service.published())), sleep=lambda seconds: None
+        ),
+    )
+    application = web_application(
+        BUILD,
+        create_engine(UNUSED_DATABASE),
+        alerts,
+        ErrorSetup(),
+        checker=checker,
         wardens_checker=KnowsOneToken(SecretValue(f"made-up-other-{secrets.token_hex(16)}")),
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
@@ -361,19 +431,25 @@ def never_found(method, url, headers, body, timeout):
 
 
 def inert_change_manager(build):
-    """Change Manager's application for `build`, from the good settings, with a login service that
-    gives every request a 404, and fresh pending sign-ins and sessions."""
+    """Change Manager's application for `build`, from the good settings, with a login service and
+    an instance that give every request a 404, and fresh pending sign-ins and sessions."""
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "change-manager.toml"
         lines = good_setting_lines().items()
         path.write_text("".join(f"{name} = {value}\n" for name, value in lines))
         settings = read_change_managers_settings(path)
     parts = sign_in_parts(settings, Outbound(never_found, sleep=lambda _seconds: None))
+    caller = Caller(
+        INSTANCE,
+        Outbound(never_found, sleep=lambda _seconds: None),
+        SecretValue(f"made-up-credential-{secrets.token_hex(16)}"),
+    )
     return change_manager_application(
         build,
         sign_in_parts=parts,
         pending=PendingSignIns(time.monotonic),
         sessions=Sessions(time.time),
+        caller=caller,
     )
 
 
@@ -421,8 +497,11 @@ def client_of(application):
 
 
 @pytest.fixture
-def change_manager(parts, pending, sessions):
-    """A test client of Change Manager's application, signing in at the made-up login service."""
+def change_manager(parts, pending, sessions, caller):
+    """A test client of Change Manager's application, signing in at the made-up login service, and
+    calling the made-up instance."""
     return client_of(
-        change_manager_application(BUILD, sign_in_parts=parts, pending=pending, sessions=sessions)
+        change_manager_application(
+            BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
+        )
     )

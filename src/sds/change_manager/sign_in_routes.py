@@ -18,14 +18,17 @@ decision D-106; rules 23 and 30).
   cleared. A refused callback ends no session, so a link from another site can't sign a person
   out.
 - `POST /sign-out` ends the session the session cookie names, if any, clears the cookie, and is a
-  303 to `/`.
+  303 to `/`. Before it reads the cookie, its request's `Origin` must be Change Manager's own
+  (`sign_in_parts.from_its_own_origin`): otherwise it's a 403, ending no session and clearing no
+  cookie, so another site can't sign a person out.
 
 The routes are plain functions, so the finish's blocking POST runs on Starlette's threads. Each
 answer they give has `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. A
 `ValueError` from the finish, a request of the wrong shape, isn't caught: the application's server
 error answer gives it a 500. Both cookies are `__Host-` cookies: `Secure`, `HttpOnly`, `Path=/`,
 `SameSite=Lax`, with no `Domain`. Lax, not Strict, since the callback is a navigation from the
-login service's site, and Strict would leave the state cookie off it. The routes log nothing.
+login service's site, and Strict would leave the state cookie off it. A cookie is cleared with
+`clear_cookie`, which Change Manager's pages use too. The routes log nothing.
 """
 
 from typing import Final
@@ -37,7 +40,12 @@ from starlette.datastructures import QueryParams
 from sds.change_manager.pending_sign_ins import OLDEST_SECONDS
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in import FinishAnswer, SignIn, Started
-from sds.change_manager.sign_in_parts import HOME_PATH, SIGN_IN_PATH, SIGN_OUT_PATH
+from sds.change_manager.sign_in_parts import (
+    HOME_PATH,
+    SIGN_IN_PATH,
+    SIGN_OUT_PATH,
+    from_its_own_origin,
+)
 from sds.identity_and_secrets.login_tokens import SignedIn
 from sds.instance.web.errors import error_body
 
@@ -48,10 +56,15 @@ REFUSED: Final = "sign_in_refused"
 REFUSED_MESSAGE: Final = "the sign-in was refused; sign in again"
 COULDNT_CHECK: Final = "sign_in_couldnt_check"
 COULDNT_CHECK_MESSAGE: Final = "the sign-in couldn't be checked; sign in again in a few minutes"
+ORIGIN_REFUSED: Final = "origin_refused"
+ORIGIN_REFUSED_MESSAGE: Final = "the request didn't come from Change Manager's own pages"
 
 
-def sign_in_routes(sign_in: SignIn, sessions: Sessions, callback_path: str) -> APIRouter:
-    """The start, the callback at `callback_path`, and sign-out, for `sign_in` and `sessions`."""
+def sign_in_routes(
+    sign_in: SignIn, sessions: Sessions, callback_path: str, origin: str
+) -> APIRouter:
+    """The start, the callback at `callback_path`, and sign-out, for `sign_in` and `sessions`.
+    Sign-out answers only a request from `origin`, Change Manager's own."""
     routes = APIRouter()
 
     @routes.get(SIGN_IN_PATH)
@@ -69,15 +82,12 @@ def sign_in_routes(sign_in: SignIn, sessions: Sessions, callback_path: str) -> A
         code = None if "error" in query else _once(query, "code")
         finished = sign_in.finish(_once(query, "state"), request.cookies.get(STATE_COOKIE), code)
         response = _answer_for(finished, request.cookies.get(SESSION_COOKIE))
-        _clear_cookie(response, STATE_COOKIE)
+        clear_cookie(response, STATE_COOKIE)
         return response
 
     @routes.post(SIGN_OUT_PATH)
     def sign_out(request: Request) -> Response:
-        sessions.end(request.cookies.get(SESSION_COOKIE))
-        response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
-        _clear_cookie(response, SESSION_COOKIE)
-        return response
+        return _signed_out(request, sessions, origin)
 
     def _answer_for(finished: FinishAnswer, earlier: str | None) -> Response:
         if finished.answer is SignedIn.REFUSED:
@@ -100,6 +110,17 @@ def sign_in_routes(sign_in: SignIn, sessions: Sessions, callback_path: str) -> A
     return routes
 
 
+def _signed_out(request: Request, sessions: Sessions, origin: str) -> Response:
+    """Ends the session the cookie names, if any, and clears the cookie, unless the request isn't
+    from `origin`: then it's refused, and its cookie isn't read."""
+    if not from_its_own_origin(request.headers, origin):
+        return _error(403, ORIGIN_REFUSED, ORIGIN_REFUSED_MESSAGE)
+    sessions.end(request.cookies.get(SESSION_COOKIE))
+    response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
+    clear_cookie(response, SESSION_COOKIE)
+    return response
+
+
 def _once(query: QueryParams, name: str) -> str | None:
     """The query's one `name`, or None when it's given no times or more than once."""
     given = query.getlist(name)
@@ -120,5 +141,6 @@ def _set_cookie(response: Response, name: str, value: str, seconds: int) -> None
     )
 
 
-def _clear_cookie(response: Response, name: str) -> None:
+def clear_cookie(response: Response, name: str) -> None:
+    """Clears the cookie `name`, with the attributes it was set with."""
     response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
