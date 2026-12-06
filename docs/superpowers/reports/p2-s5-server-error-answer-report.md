@@ -52,11 +52,19 @@ the final push.
 - `lint`, `format`, and `types`: `passed (577 Python files)`
 - `all checks: passed`
 
-The CI lines are added in the following section after the PR's run.
-
 ### CI
 
-Filled in after the PR's run.
+PR [#96](https://github.com/AlobarQuest/sds/pull/96), `make check` job on `7d28d94` (run `47621173948`), passed
+in 8m52s. From its log:
+
+- `tests: passed (7886 tests collected, 7886 passed: ...)`
+- `recorded failures: 0 failed`
+- `areas: passed (578 files of code)`
+- `words: passed (586 files)`
+- `secrets: passed (696 files, and 1286 versions of files and 130 commits)`
+- `all checks: passed`
+
+The commit that adds these lines changes only this report; its CI run is the one the PR shows last.
 
 ### Reviews
 
