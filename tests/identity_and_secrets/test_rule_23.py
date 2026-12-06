@@ -5,7 +5,8 @@ accident, can be named by fingerprint, and can be scrubbed from text.
 
 The login token's part: the token is a credential, so it never shows. Not in an answer, its
 reason, or its `repr`; not in an error's text; and never sent anywhere. No claim's value or key id
-from the token shows either.
+from the token shows either. The sign-in check's answers and errors show neither the token, nor
+the nonce given or claimed, nor the login its `sub` names.
 """
 
 import copy

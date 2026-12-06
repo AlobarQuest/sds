@@ -37,8 +37,9 @@ the same code and one decode, refusing a failed one by the same `Refusal`; it co
 Then, in this order, `sub` must be text, not blank, or the token names no login; its `nonce` must
 be text equal to the one Change Manager sent, compared in constant time, or it wasn't made for this
 sign-in; and its `exp` must be a whole number, not a float, true, or false, or it's out of its
-time. A token that passes is signed in, with its `exp` as when it expires. The nonce given must be
-UTF-8 text, not blank, with no space around it.
+time. A token that passes is signed in, with its `exp` as when it expires, unchanged: the leeway
+lets it be up to `LEEWAY_SECONDS` past, and nothing here caps how far ahead it is. The nonce given
+must be UTF-8 text, not blank, with no space around it.
 
 The token is a secret's value. No answer, reason, or error repeats it, any part of it, or any of
 its claims, with one exception: a sign-in that's signed in gives the token's `exp`. None repeats
