@@ -15,12 +15,14 @@ from sds.change_manager.settings import (
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
 )
+from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
     LOGIN,
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
 )
+from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.settings import SettingsRefusedError
 
 DECLARED = (
@@ -109,3 +111,30 @@ def test_rule_20_every_bad_setting_is_named_at_once(settings_file, marker):
     named = {problem.partition(":")[0] for problem in refused.problems}
     assert named == {LOGIN_SERVICE.name, CHANGE_MANAGER.name, CHANGE_MANAGER_ADDRESS.name}
     assert marker not in str(refused)
+
+
+# Change Manager's address is judged again when the sign-in's parts are built from the settings:
+# its path is where the callback's route is mounted.
+
+
+def parts_refusal_of(path):
+    def never(method, url, headers, body, timeout):
+        raise AssertionError("building the parts sends nothing")
+
+    with pytest.raises(SettingsRefusedError) as refusal:
+        sign_in_parts(read_change_managers_settings(path), Outbound(never, sleep=lambda _s: None))
+    return refusal.value
+
+
+@pytest.mark.parametrize(
+    "path", ["/", "/sign-in", "/health/live", "/{marker}/../signed-in/", "/{marker}%2Din/"]
+)
+def test_rule_20_a_change_manager_address_no_callback_can_be_mounted_at_refuses_and_is_named(
+    settings_file, marker, path
+):
+    address = f"https://change-manager.example.test{path.format(marker=marker)}"
+    refused = parts_refusal_of(settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"{address}"'}))
+    (said,) = refused.problems
+    assert said.startswith(f"{CHANGE_MANAGER_ADDRESS.name}: ")
+    assert marker not in str(refused)
+    assert address not in str(refused)

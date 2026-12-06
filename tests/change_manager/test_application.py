@@ -6,7 +6,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from sds.change_manager.application import change_manager_application
+from tests.change_manager.conftest import inert_change_manager
 
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 BUILD = "build-made-up-1"
@@ -14,7 +14,7 @@ BUILD = "build-made-up-1"
 
 @pytest.fixture
 def client():
-    return TestClient(change_manager_application(BUILD))
+    return TestClient(inert_change_manager(BUILD))
 
 
 def test_live_names_the_build(client):
@@ -24,7 +24,7 @@ def test_live_names_the_build(client):
 
 
 def test_live_says_none_when_the_build_is_unknown():
-    response = TestClient(change_manager_application(None)).get("/health/live")
+    response = TestClient(inert_change_manager(None)).get("/health/live")
     assert response.status_code == 200
     assert response.json() == {"status": "live", "build": None}
 
@@ -32,7 +32,7 @@ def test_live_says_none_when_the_build_is_unknown():
 @pytest.mark.parametrize("build", ["", "  ", 42])
 def test_a_build_that_isnt_a_name_refuses(build):
     with pytest.raises(ValueError, match="a build is a name"):
-        change_manager_application(build)
+        inert_change_manager(build)
 
 
 def test_every_reply_has_a_fresh_request_id_and_a_given_one_is_refused(client):
