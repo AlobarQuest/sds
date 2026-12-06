@@ -141,7 +141,7 @@ class GitHubWriter:
         self, asked: str, branch: str, permit: Permit, candidate: str, verified: str, reply: Reply
     ) -> PutAnswer:
         """GitHub refused the write. Which case is told by reading the branch, never by GitHub's
-        text, which is repeated only in its reason and, for GitHub's own case, as GitHub's reason."""
+        text, which is repeated only in the reason and, in GitHub's own case, as GitHub's reason."""
         message = _githubs_reason(reply)
         said = f"GitHub answered {reply.status}" + (f": {message}" if message is not None else "")
         try:

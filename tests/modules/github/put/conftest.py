@@ -11,7 +11,7 @@ TIP = "d" * 40
 # Distinctive, so a test can show it never reaches the reply's text.
 MARKER = "zz-put-marker-r4"
 ASKED = f"put {CANDIDATE} on the default branch at {VERIFIED}"
-# GitHub's own message, which a GitHub refusal's reply carries.
+# GitHub's own message, which a GitHub refusal's reply holds.
 GITHUBS = "Protected branch update failed"
 
 ANSWERS = {

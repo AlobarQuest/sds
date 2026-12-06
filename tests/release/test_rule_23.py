@@ -6,6 +6,9 @@ from sds.checks.secret_shapes import kinds_in
 from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.this_round import TRIES, try_name
+from sds.record.rows import row_of
+from sds.record.secret_samples import SECRET_SAMPLES
+from sds.record.secret_screen import texts_in
 from sds.release.stage import (
     PUT,
     ActedOnError,
@@ -13,9 +16,6 @@ from sds.release.stage import (
     CouldntCheckError,
     NotBuiltError,
 )
-from sds.record.rows import row_of
-from sds.record.secret_samples import SECRET_SAMPLES
-from sds.record.secret_screen import texts_in
 from tests.release.conftest import ANSWERS, MARKER, AtRelease, put_reply
 
 RAISES = {
