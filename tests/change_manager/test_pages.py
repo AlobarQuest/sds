@@ -274,6 +274,7 @@ def test_a_name_not_in_the_read_is_a_404_page(change_manager, instance, read_bod
         f'{FACTS_WORK}["client-1", "member-1", "a/b ?#%"]',
         "made-up work with spaces & é",
         "made-up/../work",
+        "made-up/versions/1/answer",
     ],
 )
 def test_any_works_name_goes_from_its_link_to_its_page(

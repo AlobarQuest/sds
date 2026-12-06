@@ -288,6 +288,16 @@ def test_a_stored_answer_is_a_303_to_the_works_page(posted, instance, read_body)
     assert b'"refuse"' in body
 
 
+def test_a_work_named_like_an_answers_path_is_answered_by_its_own_name(posted, instance, read_body):
+    work = "made-up/versions/1/answer"
+    read_body[wire.WORKS][0][wire.WORK] = work
+    instance.replies(200, read_body)
+    response = posted(path=f"{WORKS_PATH}/{quote(work, safe='')}/versions/1/answer")
+    assert response.status_code == 303
+    [(_method, _url, _headers, body)] = instance.answers_sent()
+    assert json.loads(body)[wire.WORK] == work
+
+
 def test_a_blank_reason_is_sent_as_none_and_a_reason_as_given(posted, instance, read_body):
     fingerprint = fingerprint_of_the_read(read_body)
     posted({FINGERPRINT: fingerprint, CHOICE: wire.APPROVE, REASON: "  "})
