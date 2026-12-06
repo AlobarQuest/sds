@@ -217,12 +217,19 @@ class Orchestrator:
     def _account_for(
         self, then: MoveTo | Stop, place: Place, line: StageLine, now: datetime
     ) -> None:
-        """These lines hold only fixed text and the work's id. The record refuses one for a
-        secret's shape only when the id holds it, and then the refusal raises, as `_stop`'s does.
+        """These lines hold only fixed text, a round's number, and the work's id. The record refuses
+        one for a secret's shape only when the id holds it, and then the refusal raises, as
+        `_stop`'s does.
+
+        A move's `because` is what the lines say, when it has one. Otherwise they say what the
+        stage's outcome was.
 
         The lines come before the move, so a retry after some of them adds only repeats."""
-        cause = "failed" if line.outcome is Outcome.FAILED else "needed nothing"
-        why = f"nothing was needed, because {place.stage.value} {cause}"
+        because = then.because if isinstance(then, MoveTo) else None
+        if because is None:
+            cause = "failed" if line.outcome is Outcome.FAILED else "needed nothing"
+            because = f"{place.stage.value} {cause}"
+        why = f"nothing was needed, because {because}"
         for stage in then.accounts_for:
             returned = Returned(Outcome.NOTHING_NEEDED, why)
             self.record.add(self._line(place, stage, returned, now))

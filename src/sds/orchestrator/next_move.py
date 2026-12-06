@@ -11,6 +11,11 @@ machine's (rule 31).
 When Verify's failed line says the proposal is out of date, the work ends with no further round and
 no alert: Release and Watch and report each get a "nothing was needed" line (D-124).
 
+When the client doesn't accept the result of a round of work they asked for, the work ends as a
+refusal ends it, with no further round and no alert: Release and Watch and report each get a
+"nothing was needed" line that says the client didn't accept that round (D-132). Work something
+happened to start never reads it, since SDS's check is its acceptance.
+
 A case the model doesn't state is refused by name, and so is a door or an approval that couldn't be
 read.
 """
@@ -39,12 +44,16 @@ class MoveTo:
 
     `accepted_by_check` is work something happened to start, going to Release: SDS's check at Verify
     is its acceptance.
+
+    `because` is the fixed cause the "nothing was needed" lines say, when the stage's outcome isn't
+    it. It holds no text from outside SDS.
     """
 
     stage: Stage
     round: int
     accounts_for: tuple[Stage, ...] = ()
     accepted_by_check: bool = False
+    because: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,9 @@ def _forward(place: Place, outcome: Outcome) -> Next:
         raise UnstatedCaseError("Make made a candidate and Verify checked nothing")
     if _sds_check_accepts(place):
         return MoveTo(Stage.RELEASE, place.round, accepted_by_check=True)
+    if place.not_accepted is not None:
+        because = f"the client didn't accept round {place.round}"
+        return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY, because=because)
     if not place.accepted:
         return Wait("Release waits for the client's acceptance")
     return MoveTo(Stage.RELEASE, place.round)

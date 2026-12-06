@@ -211,8 +211,7 @@ class Answered(Entry):
             raise ValueError("an answer holds the fingerprint of the version it answers")
         if type(self.answer) is not Answer:
             raise ValueError("an answer is approve or refuse")
-        if self.reason is not None and (type(self.reason) is not str or not self.reason.strip()):
-            raise ValueError("an answer's reason is text, or there's none")
+        _check_reason(self.reason, "an answer's reason")
 
     @property
     def name(self) -> str:
@@ -317,6 +316,24 @@ class Accepted(Entry):
 
 
 @dataclass(frozen=True, kw_only=True)
+class NotAccepted(Entry):
+    """The client doesn't accept the result of a round of work they asked for (D-132), with a
+    reason if they give one. The reason is theirs and stays in this entry only.
+
+    Its key has no name, as `Accepted`'s has none, so a round holds one.
+    """
+
+    by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
+
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_release(self)
+        _check_reason(self.reason, "a reason for not accepting")
+
+
+@dataclass(frozen=True, kw_only=True)
 class AcceptedByCheck(Entry):
     """SDS's own check at Verify is the acceptance of covered work: a machine's (rule 31).
 
@@ -328,6 +345,12 @@ class AcceptedByCheck(Entry):
     def __post_init__(self) -> None:
         super().__post_init__()
         _check_release(self)
+
+
+def _check_reason(reason: object, what: str) -> None:
+    """The client's reason is text that isn't blank, or there's none."""
+    if reason is not None and (type(reason) is not str or not reason.strip()):
+        raise ValueError(f"{what} is text, or there's none")
 
 
 def _check_release(acceptance: Entry) -> None:

@@ -16,6 +16,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Moved,
+    NotAccepted,
     Outcome,
     Proposed,
     Replied,
@@ -36,7 +37,9 @@ class Place:
     call that asks the client at Decide, with no answer from the client in its round either.
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
-    read. `accepted` is a person at the client's acceptance, for this round.
+    read. `accepted` is a person at the client's acceptance, for this round, and `not_accepted` is
+    their not accepting it (D-132). Each counts only once Verify has its line in the round, and the
+    first of the two that counts stands, so at most one of them is set.
 
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
     the client's cancel, when it came before that arrival, before any stop, before the Warden's
@@ -68,6 +71,7 @@ class Place:
     door: Door | None = None
     approved_by: Approval | None = None
     accepted: bool = False
+    not_accepted: NotAccepted | None = None
     model_calls: int = 0
     cost: int = 0
 
@@ -88,6 +92,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
     arrival = arrivals[-1]
     stage, round = arrival.stage, arrival.round
     ended = _ended(entries)
+    answer = _clients_answer(entries, round)
     return Place(
         work=work,
         stage=stage,
@@ -105,7 +110,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         made=_outcome(entries, Stage.MAKE, round),
         door=_door(entries),
         approved_by=_approved_by(entries),
-        accepted=_accepted(entries, round),
+        accepted=isinstance(answer, Accepted),
+        not_accepted=answer if isinstance(answer, NotAccepted) else None,
         model_calls=_model_calls(entries),
         cost=_cost(entries),
     )
@@ -226,17 +232,18 @@ def asks_the_client_at_decide(called: Called) -> bool:
     )
 
 
-def _accepted(entries: Sequence[Entry], round: int) -> bool:
-    """A person's acceptance counts for its own round, and only once Verify has its line."""
+def _clients_answer(entries: Sequence[Entry], round: int) -> Accepted | NotAccepted | None:
+    """The client's answer for its own round: the first acceptance or not accepting that comes
+    once Verify has its line. A later answer of either kind in the round has no effect."""
     verified = False
     for entry in entries:
         if entry.round != round:
             continue
         if isinstance(entry, StageLine) and entry.stage is Stage.VERIFY:
             verified = True
-        if isinstance(entry, Accepted) and verified:
-            return True
-    return False
+        if isinstance(entry, (Accepted, NotAccepted)) and verified:
+            return entry
+    return None
 
 
 def _model_calls(entries: Sequence[Entry]) -> int:
