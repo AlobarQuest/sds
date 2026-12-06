@@ -198,6 +198,7 @@ def test_next_move_refuses_three_cases_the_helper_leaves_to_it(changed):
     there. The helper judges only what choice 4 lists, and gives none for each (rule 10: only the
     door decides who accepts)."""
     here = waiting(FLOW, **changed)
+    assert here.line is not None
     with pytest.raises(UnstatedCaseError):
         next_move(here, here.line.outcome, BUDGET)
     assert refusal_to_accept(here) is None

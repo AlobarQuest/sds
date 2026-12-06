@@ -75,23 +75,28 @@ As a result:
 `field(compare=False)`, so a resend at a later time is equal and answers `STORED`. I didn't change
 that. `==` also compares `by`, so `add_an_answer` refuses the same approval from another login at
 the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the reason only, as choice
-5 says, so the same acceptance from another login at the client answers `STORED` and adds nothing.
+5 says, so the same acceptance from another login at the client answers `STORED` and adds nothing
+(`test_rule_21_the_same_acceptance_from_another_login_at_the_client_is_stored_once`).
 
 ## Tests and checks run
 
-- **Collected:** 8,176 at `344f72d` before the change, 8,338 after (+162).
-- **`make check`, locally on `4bd3096`,** with `SDS_TEST_DATABASE` naming `sds_test_hq_w_462`:
-  `lint`, `format`, and `types` passed (611 Python files). `tests` passed (8,338 collected, 8,338
+- **Collected:** 8,176 at `344f72d` before the change, 8,350 after (+174).
+- **`make check`, locally on the final tree,** with `SDS_TEST_DATABASE` naming `sds_test_hq_w_462`:
+  `lint`, `format`, and `types` passed (614 Python files). `tests` passed (8,350 collected, 8,350
   passed). `recorded failures` gave 0 failed. `areas`, `words`, `secrets`, and `secret files`
   passed. The run ended with `all checks: passed`.
 - **CI:** recorded under "CI" in the following section once the run finishes.
 - **Mutations,** each applied alone to `add_an_acceptance.py`, run against the new tests, and
   reverted:
-  1. The fields checked before the token: 3 tests fail (`test_the_token_is_checked_before_anything_else_is_read[every field wrong]`, `test_a_reason_over_its_cap_is_refused_even_with_accept`, and the route's `test_a_refused_token_is_refused_before_the_record_is_read[round and number]`).
-  2. The reason-with-accept refusal dropped: 2 tests fail (the module's and the route's
-     `[a reason with accept]`).
-  3. `STORED` answered for the opposite answer: 8 tests fail (the `ANSWERED` case, every
-     `test_rule_28_another_answer_...` case, and both race tests).
+  1. The fields checked before the token: 3 tests fail
+     (`test_rule_30_the_token_is_checked_before_anything_else_is_read[every field wrong]`,
+     `test_rule_30_a_reason_over_its_cap_is_refused_even_with_accept`, and the route's
+     `test_a_refused_token_is_refused_before_the_record_is_read[round and number]`).
+  2. The reason-with-accept refusal dropped: 2 tests fail (`test_rule_30_a_field_that_isnt_whole_...`
+     and the route's `test_an_acceptance_the_path_refuses_...`, each `[a reason with accept]`).
+  3. `STORED` answered for the opposite answer: 10 tests fail (the `ANSWERED` case through the
+     module and through the route, every `test_rule_28_another_answer_...` case, both race tests,
+     and `test_rule_28_the_refusal_is_never_another_answer_s`).
 - **`/code-review` (medium) on `main...HEAD`:** four findings. I changed nothing for them:
   1. `next_move` raises for ended work where it used to wait. Its only caller, the conveyor's
      `step`, returns stopped, cancelled, closed, and finished work before it calls `next_move`, and
@@ -131,13 +136,17 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
   reason. f1's helpers are imported from `tests/orchestrator/not_accepted/conftest.py`.
 - **Repeats (rule 21) and races (rule 28):** both of those, plus the same answer added first,
   which is stored.
-- **Rules 7, 11, and 31:** the entry names `WHO_ANSWERED`. A login that names any other kind of
-  actor adds nothing.
-- **Rule 23:** for six sent cases and every refused case, nothing written (the response, its
-  headers, stdout, stderr, and the log) holds the token, the reason, or the work's name. The
-  positive control is that `client path answered` is in what was written.
+- **Rules 7, 11, 30, and 31** each have their own file in `tests/release/acceptance/`. Rule 7: a
+  login that names any other kind of actor adds nothing. Rule 11: the entry names `WHO_ANSWERED`.
+  Rule 30: the order of the checks and each field. Rule 31: the entry is a person's, never an
+  `AcceptedByCheck`, and a token the checker doesn't prove adds nothing.
+- **Rule 23:** for six sent cases and every refused case, nothing written holds the token, the
+  reason, or the work's name. "Written" is the response, its headers, the alerts sent, stdout,
+  stderr, and the log. The wrong-token case searches for the token sent as well as the good one.
+  The positive control is that `client path answered` is in what was written.
 - **The shared helper:** one parametrized test over nine places shows `next_move` waits exactly
-  when `refusal_to_accept` gives none.
+  when `refusal_to_accept` gives none. `test_next_move_refuses_three_cases_the_helper_leaves_to_it`
+  pins the three places where `next_move` raises and the helper gives none (see "Concerns").
 - **Expected counts:** the parametrized tests over `Refusal` in `tests/change_manager/` gained one
   case each and pass on `page_text`'s fallback text, with no assertion changed.
 
@@ -152,8 +161,8 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
 - `src/sds/orchestrator/next_move.py` (the wait and its docstring)
 - `src/sds/orchestrator/place.py` (`clients_answer` made public)
 - `tests/orchestrator/accepting/test_accepting.py`
-- `tests/release/acceptance/`: `conftest.py`, `test_add_an_acceptance.py`, `test_rule_21.py`,
-  `test_rule_28.py`, `test_rule_31.py`
+- `tests/release/acceptance/`: `conftest.py`, `test_add_an_acceptance.py`, `test_rule_7.py`,
+  `test_rule_11.py`, `test_rule_21.py`, `test_rule_28.py`, `test_rule_30.py`, `test_rule_31.py`
 - `tests/instance/web/client_paths/acceptance/`: `conftest.py`, `test_the_route.py`,
   `test_rule_10.py`, `test_rule_23.py`
 - This report.
@@ -188,8 +197,9 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
   `next_move` still raises for each, before the helper is read. The path, though, takes an
   acceptance in those states. Each one is a record the conveyor already refuses by name, and an
   acceptance added there has no effect. Rule 10 says only the door decides who accepts. I didn't
-  restate `next_move`'s conditions in the helper, which build quality 1 would weigh against. If HQ
-  wants the path to refuse them, the move is to give these checks one home that both read.
+  restate `next_move`'s conditions in the helper, which build quality 1 would weigh against.
+  `test_next_move_refuses_three_cases_the_helper_leaves_to_it` pins this behavior. If HQ wants the
+  path to refuse them, the move is to give these checks one home that both read.
 - **`next_move` has a new `UnstatedCaseError`:** Verify is done for work someone asked for, with
   no answer, but the helper names a case (stopped, cancelled, closed, finished, or `NOT_WAITING`).
   The conveyor never reaches it, because `step` returns ended work first. It used to give `Wait`
@@ -210,15 +220,17 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
 - **6** (every stage accounted for): the end after a not-accept writes f1's "nothing was needed"
   lines at Release and Watch and report, tested through the route.
 - **7** (only the client approves the client's work): only a login the checker names as a person at
-  the client adds an entry. Any other actor kind adds nothing (`test_rule_31.py`).
+  the client adds an entry. Any other actor kind adds nothing (`test_rule_7.py`).
 - **8** (house rules): not touched.
 - **9** (a change that breaks the app never rolled out): not touched. The acceptance comes after
   Verify's check.
 - **10** (two acceptances for work the client asked for): the path is the client's acceptance, and
-  only for work someone asked for, once Verify has its line. `next_move` waits exactly when the
+  only for work someone asked for, once Verify has its line
+  (`client_paths/acceptance/test_rule_10.py`). `next_move` waits exactly when the
   path may take it (one helper, tested over places), and the client's acceptance moves the work
   with no `AcceptedByCheck`.
-- **11** (the record names who acted): the entry names the person the checker names.
+- **11** (the record names who acted): the entry names the person the checker names
+  (`test_rule_11.py`).
 - **12** (an instance holds only its own client's secrets): not touched.
 - **14** (instances differ only in settings and secrets): no client-specific code.
 - **15** and **33** (one repeatable process; everything pinned): no dependency or process change.
@@ -240,9 +252,9 @@ the client as `ANOTHER_ANSWER`. The acceptance path compares the kind and the re
   refused. Nothing is edited (`test_rule_28.py`).
 - **30** (everything from outside is checked before it's used): the token, the caps, each field,
   the characters, the token in a text, and the secret screen are all checked before the record is
-  read.
+  read (`test_rule_30.py`).
 - **31** (an approval is proven, and the record says what kind): the entry is tied to the proven
-  login and recorded as a person at the client's.
+  login and recorded as a person at the client's (`test_rule_31.py`).
 - **34** (Make can't change what Verify checks): not touched.
 - **35** (the Warden's stop outranks everything): a stopped work is refused `STOPPED`, and an
   acceptance that lands after a stop has no effect.
