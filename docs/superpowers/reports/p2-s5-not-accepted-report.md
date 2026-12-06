@@ -44,8 +44,9 @@ I built HQ's eight choices as written:
    `because`. I left `release/__init__.py` and `change_manager/__init__.py` unchanged.
 8. **The word.** `words` passed. `NotAccepted` and the line's text needed no exception.
 
-`release/stage.py`'s `_check_accepted` reads `place.accepted` through `where_it_stands`, so it reads
-the same helper. It isn't reached for not-accepted work, which never moves to Release.
+`release/stage.py`'s `_check_accepted` reads `place.accepted` from `where_it_stands` for work
+someone asked for, so it reads the same helper. For other work, it reads `AcceptedByCheck` from the
+entries itself, unchanged. Release isn't reached for not-accepted work, which never moves there.
 
 ## Tests and checks
 
@@ -54,7 +55,8 @@ I wrote the tests first. Before the entry existed, both new test directories fai
 tests failed: every conveyor and place test, plus two of my own test mistakes, which I fixed. Then
 `place.py`, `next_move.py`, and `conveyor.py` made them pass.
 
-- **New tests**, 75 in all:
+- **New tests**, 73 in all: 49 under `tests/orchestrator/not_accepted/` and 24 under
+  `tests/record/not_accepted/`.
   - `tests/orchestrator/not_accepted/`:
     - `test_the_entry.py`: refused at every stage but Release; a blank or non-text reason refused;
       no reason allowed; the reason kept as given; a key with no name, so one per round; a kind of
@@ -99,11 +101,14 @@ tests failed: every conveyor and place test, plus two of my own test mistakes, w
   - Putting the reason in the lines: 8 tests fail, including the rule 23 search.
 - **`make check`, locally**, with `SDS_TEST_DATABASE` naming my database `sds_test_hq_w_461`
   (created with `createdb`): `all checks: passed`. Lint, format, types, tests, areas, words,
-  secrets, and secret files passed, and `recorded failures: 0 failed`. My first run failed `types`,
-  because Pyright flagged `where_it_stands`'s optional result in a test helper. That failure also
-  failed `tests`, since the checks area runs the checks on the tree. The helper now asserts the
-  place isn't None.
-- **Collected tests:** 8,101 before, 8,176 after.
+  secrets, and secret files passed, and `recorded failures: 0 failed`. My first run failed `types`
+  and `tests`. Pyright flagged `where_it_stands`'s optional result in a new test helper. I didn't
+  read which test failed. After the helper asserted the place isn't None, both passed.
+- **Collected tests:** 8,176 after. My first count at the start, and HQ's, was 8,101. A clean
+  scratch tree of `f6440e6`, counted afterward by the same command, collects 8,103, and I didn't
+  find why the first count differed. Per file, the only changes from `f6440e6` are the 10 new test
+  files, which hold 73 tests: 8,103 plus 73 is 8,176. No existing file's count changed, so the
+  record's tests that loop over `every_kind` gained no cases.
 - **CI**, run 47636016250 on `2a8d2a3`: `all checks: passed`, with 8,176 tests collected and
   passed, and `recorded failures: 0 failed`. The tests check took about 8 minutes 51 seconds, from
   10:00:24 to 10:09:15 UTC.
@@ -149,6 +154,8 @@ tests failed: every conveyor and place test, plus two of my own test mistakes, w
 ## Concerns
 
 - None that block the piece.
+- I wrote one `make check` output file at `/tmp/w461-check.txt`, directly in `/tmp`, not in a new
+  `/tmp` directory as the handoff says. I deleted it right after reading it. It held no secret.
 - A cancel added in the gap between `NotAccepted` and the step that ends the work counts, and the
   work is then cancelled, not ended as not accepted. That's today's `_ended` rule, unchanged as
   choice 6 says, and pinned. If HQ wants a `NotAccepted` to end the client's say, as the move to
@@ -194,7 +201,7 @@ tests failed: every conveyor and place test, plus two of my own test mistakes, w
 3. **One part does one job:** the entry, the reader, the move, and the lines are each a small
    change in their own part.
 4. **Stated contract:** `MoveTo.because` is documented, and tests check both its use and its absence.
-5. **Tests prove behavior and run:** 75 new tests run in `make check`, and three mutations each
+5. **Tests prove behavior and run:** 73 new tests run in `make check`, and three mutations each
    make some of them fail.
 6. **Nothing dead:** `_accepted` is gone. Its rule lives in `_clients_answer`.
 7. **Documents say what the code does:** `next_move.py`'s, `Place`'s, `MoveTo`'s, and
