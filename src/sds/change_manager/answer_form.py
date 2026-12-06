@@ -1,10 +1,12 @@
 """The answer form's body, read and checked with no form parser (rule 30).
 
 The body is read under `MOST_BYTES`, counted as it arrives, so a longer one is refused before it's
-held whole. It must be sent as `FORM_TYPE`, with no parameter but a UTF-8 charset, be strict UTF-8,
-and parse strictly: each of `FIELDS` at most once and no other, a fingerprint and a choice present,
-and the choice one of `Choice`'s. Percent escapes are undone as strict UTF-8 too. A blank reason is
-none, since a browser sends the reason's box empty when the person writes nothing.
+held whole. It must be sent as `FORM_TYPE`, with no parameter but a UTF-8 charset, and be read by
+`fields_of`, the one strict reader both of Change Manager's forms use: strict UTF-8, percent escapes
+undone as strict UTF-8 too, and a strict parse, each field at most once and no other. Here the
+fields are `FIELDS`, with a fingerprint and a choice present, and the choice one of `Choice`'s. A
+blank reason is none, since a browser sends the reason's box empty when the person writes nothing.
+`REASON` is the reason box's name on both forms.
 """
 
 from collections.abc import AsyncIterator
@@ -56,8 +58,9 @@ async def body_under_the_cap(chunks: AsyncIterator[bytes]) -> bytes | None:
     return bytes(held)
 
 
-def posted_answer(body: bytes) -> Posted | None:
-    """The answer the body gives, or None for one that isn't an answer form."""
+def fields_of(body: bytes, fields: frozenset[str]) -> dict[str, str] | None:
+    """The body's fields, or None for a body that isn't strict UTF-8, doesn't parse strictly,
+    repeats a name, or names a field not in `fields`."""
     try:
         pairs = parse_qsl(
             body.decode("utf-8"),
@@ -65,15 +68,22 @@ def posted_answer(body: bytes) -> Posted | None:
             strict_parsing=True,
             encoding="utf-8",
             errors="strict",
-            max_num_fields=len(FIELDS),
+            max_num_fields=len(fields),
         )
     except ValueError:
-        # Not swallowed: a body that isn't UTF-8, or doesn't parse, isn't an answer form.
+        # Not swallowed: a body that isn't UTF-8, or doesn't parse, isn't one of the forms.
         return None
     names = [name for name, _value in pairs]
-    if len(set(names)) != len(names) or not set(names) <= FIELDS:
+    if len(set(names)) != len(names) or not set(names) <= fields:
         return None
-    given = dict(pairs)
+    return dict(pairs)
+
+
+def posted_answer(body: bytes) -> Posted | None:
+    """The answer the body gives, or None for one that isn't an answer form."""
+    given = fields_of(body, FIELDS)
+    if given is None:
+        return None
     if FINGERPRINT not in given or given.get(CHOICE) not in {one.value for one in Choice}:
         return None
     reason = given.get(REASON, "")

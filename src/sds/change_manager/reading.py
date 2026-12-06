@@ -8,7 +8,9 @@ and an unexpected key or a missing one is couldn't check. Each entry is checked 
 and no further: its columns are the record's, which this area doesn't read. Each version's content
 must have exactly a proposal version's parts, and its fingerprint must be the one the caller
 computes from that content, `FINGERPRINT_PREFIX` and the SHA-256 of `encoding_of(content)`.
-Otherwise the read couldn't check, naming the work and the version's number.
+Otherwise the read couldn't check, naming the work and the version's number. The instance gives a
+place's or a version's `may_*` as whether its refusal is none, so one that disagrees couldn't
+check too, naming the work, and the version's number for a version.
 
 A version holds its content's encoding, and gives its content and its fingerprint from it each
 time, so no fingerprint a person types can stand for the one the caller computed.
@@ -160,9 +162,15 @@ def _work(given: object) -> Work:
         client=member[CLIENT],
         member=member[NAME],
         entries=tuple(_entry(entry) for entry in fields[ENTRIES]),
-        place=None if place is None else Place(**_fields(place, PLACE_FORM, "a work's place")),
+        place=None if place is None else _place(fields[WORK], place),
         versions=tuple(_version(fields[WORK], version) for version in fields[VERSIONS]),
     )
+
+
+def _place(work: str, given: object) -> Place:
+    fields = _fields(given, PLACE_FORM, "a work's place")
+    _may_agrees(fields, MAY_ACCEPT, f"work {work}'s place")
+    return Place(**fields)
 
 
 def _entry(given: object) -> Mapping[str, object]:
@@ -181,6 +189,7 @@ def _version(work: str, given: object) -> Version:
         raise NotItsForm(f"work {work}'s version {number} doesn't hold its parts") from None
     if fields[FINGERPRINT] != FINGERPRINT_PREFIX + fingerprint_of(encoding).sha256:
         raise NotItsForm(f"work {work}'s version {number}: its fingerprint isn't its content's")
+    _may_agrees(fields, MAY_ANSWER, f"work {work}'s version {number}")
     return Version(
         work=work,
         number=number,
@@ -188,6 +197,12 @@ def _version(work: str, given: object) -> Version:
         may_answer=fields[MAY_ANSWER],
         refusal=fields[REFUSAL],
     )
+
+
+def _may_agrees(fields: Mapping[str, Any], may: str, where: str) -> None:
+    """Raises `NotItsForm` when `fields[may]` isn't whether its refusal is none."""
+    if fields[may] is not (fields[REFUSAL] is None):
+        raise NotItsForm(f"{where}: its {may} disagrees with its {REFUSAL}")
 
 
 def _fields(given: object, form: Form, what: str) -> dict[str, Any]:
