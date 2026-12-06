@@ -84,7 +84,9 @@ all checks: passed
 
 That's 44 more tests than the base (20 + 7 + 4 + 12 + 1). The instance's web tests still collect and pass at the
 same counts (`test_health.py` 8, `test_errors.py` 10, `test_rule_21.py` 14), and no file under `tests/instance/`
-changed. The final local run, after the report's first commit, gave the same lines.
+changed. The final local run, after the report's first commit, gave the same lines, except that `secrets` read
+`680 files, and 1241 versions of files and 123 commits`. A value that differs from a refused one only by losing the
+defect, with the marker kept, reads as good, so each out-of-limit case refuses for its stated defect.
 
 **CI on PR #93** (run `47595144799`, `make check` passed in 7m16s), from the job log:
 
