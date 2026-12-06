@@ -69,7 +69,9 @@ Written before the code; the first run failed on the missing import, then 21 pas
 `make check` (with `SDS_TEST_DATABASE` naming my own database, `sds_test_hq_w_465`):
 `tests: passed (8595 tests collected, 8595 passed ...)`, then `all checks: passed`. Base was 8,574;
 the 21 new tests make 8,595. The first local run failed only because `SDS_TEST_DATABASE` wasn't set;
-no timing failure appeared. The final run's results, after merging `origin/main`, are in the PR.
+no timing failure appeared. After merging `origin/main` (already up to date), the final local run
+gave the same count and `all checks: passed`. PR #103's CI (run 47658379511) gave `tests: passed
+(8595 tests collected, 8595 passed ...)` and `all checks: passed`.
 
 ## Reviews
 
