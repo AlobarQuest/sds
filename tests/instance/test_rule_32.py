@@ -8,6 +8,7 @@ from sds.instance.declarations import Declarations
 from sds.instance.kinds import (
     LONGEST_ADDRESS,
     LONGEST_NAME,
+    BitwardenId,
     BoundedName,
     Choices,
     DeclarationRefusedError,
@@ -16,6 +17,7 @@ from sds.instance.kinds import (
     Switch,
     WholeNumber,
     WholeNumberOrNone,
+    WrongTypeError,
 )
 from sds.record.secret_samples import SECRET_SAMPLES
 
@@ -345,3 +347,51 @@ def test_rule_32_a_value_with_a_secrets_shape_refuses(setting, shape):
     # Of the same length and form, without the shape, it's accepted: the shape is what refuses.
     if " " not in sample:
         assert setting.allows(_in(setting, "a" * len(sample))) is True
+
+
+# A Bitwarden ID: one UUID in lowercase hex, the form Bitwarden gives every ID.
+
+ID = BitwardenId(name="project", meaning="Which project.")
+# Made-up IDs, of the form `uuid.uuid4` gives.
+AN_ID = "8b2e4f2c-1d3a-4b5c-9e8f-7a6b5c4d3e2f"
+
+
+@pytest.mark.parametrize(
+    "value", [AN_ID, "00000000-0000-0000-0000-000000000000", "ffffffff-ffff-ffff-ffff-ffffffffffff"]
+)
+def test_rule_32_a_bitwarden_id_of_the_allowed_form_is_accepted(read, value):
+    assert read(f'project = "{value}"', ID).value_of(ID) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        AN_ID.upper(),
+        f"{{{AN_ID}}}",
+        AN_ID.rpartition("-")[0],
+        AN_ID.replace("-", ""),
+        f"{AN_ID} ",
+        f" {AN_ID}",
+        f"{AN_ID}\\n",
+        f"{AN_ID}a",
+        f"a{AN_ID}",
+        f"urn:uuid:{AN_ID}",
+        AN_ID.replace("8", "g", 1),
+        "",
+    ],
+)
+def test_rule_32_a_bitwarden_id_outside_the_allowed_form_refuses(refused, value):
+    (problem,) = refused(f'project = "{value}"', ID)
+    assert problem == f"project: it's outside what the code allows: {ID.limit}"
+    if value:
+        assert value not in problem
+
+
+def test_rule_32_a_bitwarden_id_says_its_limit():
+    assert ID.limit == "a UUID in lowercase hex"
+
+
+@pytest.mark.parametrize("value", [None, 1, True, [AN_ID], {"id": AN_ID}, AN_ID.encode()])
+def test_rule_32_a_bitwarden_id_that_is_not_text_is_the_wrong_type(value):
+    with pytest.raises(WrongTypeError):
+        ID.typed(value)
