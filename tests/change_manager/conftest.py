@@ -7,6 +7,9 @@ builds it: a login checker that knows one token, Change Manager's credential, an
 that lists its works, the client's members, and a clock. Each request the guard sends goes to it
 through FastAPI's test client, so nothing reaches a network.
 
+Change Manager's settings are written to a configuration file of made-up values, with a line
+changed or left out where a test says.
+
 Every secret here is made when the tests run, and no file holds one.
 """
 
@@ -19,7 +22,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from sds.change_manager.caller import Caller
+from sds.change_manager.settings import CHANGE_MANAGER_ADDRESS
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.login_settings import CHANGE_MANAGER, LOGIN_SERVICE, PUBLISHED_KEYS
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
@@ -31,6 +36,7 @@ from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownVersion, ShownWork
 from sds.record.samples import VERSION
 from tests.decide.conftest import KnowsOneToken, proposed, requested
+from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
 from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup
@@ -176,3 +182,36 @@ def real_caller(record, token, credential_text):
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
     return Caller(INSTANCE, outbound, SecretValue(credential_text))
+
+
+# Change Manager's settings.
+
+CHANGE_MANAGER_ADDRESS_VALUE = "https://change-manager.example.test/signed-in/"
+
+
+def good_setting_lines():
+    """Change Manager's settings as a configuration file says them, each value made up, as TOML."""
+    return {
+        LOGIN_SERVICE.name: f'"{ISSUER}"',
+        PUBLISHED_KEYS.name: f'"{KEYS_ADDRESS}"',
+        CHANGE_MANAGER.name: f'"{AUDIENCE}"',
+        CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
+    }
+
+
+@pytest.fixture
+def settings_file(tmp_path):
+    """A configuration file of the good lines, with `changes` (a value as TOML writes it), and
+    without each name in `left_out`. Gives the file's path."""
+
+    def write(left_out=(), **changes):
+        lines = {
+            name: value
+            for name, value in (good_setting_lines() | changes).items()
+            if name not in left_out
+        }
+        path = tmp_path / "change-manager.toml"
+        path.write_text("".join(f"{name} = {value}\n" for name, value in lines.items()))
+        return path
+
+    return write
