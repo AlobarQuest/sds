@@ -128,8 +128,10 @@ def test_work_with_no_link_shows_no_link_in_place_of_the_forms(read_body):
 def test_a_work_name_with_markup_is_escaped_in_the_forms(page_of):
     response = page_of(AT_THE_GATE, MARKED)
     assert "<b>" not in response.text
+    link = link_to(MARKED)
+    assert link is not None
     actions = [form["action"] for form in Forms(response.text).acceptance_forms()]
-    assert actions == [acceptance_path(link_to(MARKED), 1)] * 2
+    assert actions == [acceptance_path(link, 1)] * 2
 
 
 def test_the_works_list_marks_work_the_client_may_accept_as_waiting(
