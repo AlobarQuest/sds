@@ -205,8 +205,13 @@ def _said(answer: ClientsAnswer) -> tuple[type, str | None]:
 
 
 def _after_adding(record: Record, entry: ClientsAnswer) -> IntakeAnswer:
-    """Stored only when the answer that stands for the round is this one's kind and reason."""
+    """Stored only when the answer that stands for the round is this one's kind and reason. A
+    record that no longer holds the work gives couldn't check in fixed words."""
     read = _read(record, entry.work)
+    if isinstance(read, IntakeAnswer) and read.refusal is Refusal.NO_SUCH_WORK:
+        return couldnt_check(
+            "after the acceptance was sent to the record, the record held no entry for the work"
+        )
     if isinstance(read, IntakeAnswer):
         return couldnt_check(f"after the acceptance was sent to the record, {read.reason}")
     answer = _answer_of(read, entry)
