@@ -272,7 +272,8 @@ BAD_PROJECTS = [
     ('[project]\nname = "demo"\ndependencies = "idna==3.10"\n', "[project].dependencies"),
     ('[project]\nname = "demo"\ndependencies = [1]\n', "[project].dependencies"),
     (
-        '[project]\nname = "demo"\ndependencies = []\n[dependency-groups]\ndev = [{ include-group = "x" }]\n',
+        '[project]\nname = "demo"\ndependencies = []\n'
+        '[dependency-groups]\ndev = [{ include-group = "x" }]\n',
         "[dependency-groups].dev",
     ),
     ('dependency-groups = 3\n[project]\nname = "demo"\ndependencies = []\n', "[dependency-groups]"),
