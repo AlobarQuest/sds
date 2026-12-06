@@ -20,6 +20,7 @@ LOADED = (
     "sds.change_manager.application",
     "sds.change_manager.json_object",
     "sds.change_manager.pending_sign_ins",
+    "sds.change_manager.sessions",
     "sds.change_manager.sign_in_parts",
     "sds.change_manager.sign_in",
 )

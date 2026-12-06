@@ -8,6 +8,12 @@ login service's name: each must be on the login service's host, and have a path 
 characters, with no dot segment, escaped or not. The outbound guard would refuse such a path on
 every sign-in; it's refused once, here, at start.
 
+Change Manager's own address's path is where the login service sends the person back, and where the
+callback's route is mounted (`callback_path`). It's judged here too: a URL path's characters, with
+no dot segment. It also can't be `/` or another of Change Manager's own paths (`FIXED_PATHS`), and
+can't hold a `%` escape, since a route is matched on the path with its escapes undone, so one
+mounted at an escape never answers.
+
 A refusal names its setting and never its value. A check's refusal about one of its parts is turned
 into one that names that part's setting, as the instance's login settings do; a refusal about no
 part is raised as it is.
@@ -36,6 +42,15 @@ from sds.instance.settings import Settings, SettingsRefusedError
 NOT_A_PLAIN_PATH: Final = (
     "it has no path, or one with a dot segment or a character a path can't hold"
 )
+A_FIXED_PATH: Final = "its path is / or another of Change Manager's own paths"
+AN_ESCAPE: Final = "its path holds a % escape, which no route answers"
+# Change Manager's own paths: the live route's (`sds.instance.web.every_application`), the sign-in's
+# start and sign-out, and its home page.
+LIVE_PATH: Final = "/health/live"
+SIGN_IN_PATH: Final = "/sign-in"
+SIGN_OUT_PATH: Final = "/sign-out"
+HOME_PATH: Final = "/"
+FIXED_PATHS: Final = frozenset({LIVE_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, HOME_PATH})
 
 
 @dataclass(frozen=True)
@@ -50,6 +65,7 @@ class SignInParts:
     token_path: str
     change_manager: str
     change_manager_address: str
+    callback_path: str
 
 
 def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
@@ -72,6 +88,7 @@ def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
     token_host, token_path = _judged(
         LOGIN_SERVICE_TOKEN, settings.value_of(LOGIN_SERVICE_TOKEN), login_host
     )
+    change_manager_address = settings.value_of(CHANGE_MANAGER_ADDRESS)
     return SignInParts(
         checker=checker,
         outbound=outbound,
@@ -79,7 +96,8 @@ def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
         token_host=token_host,
         token_path=token_path,
         change_manager=settings.value_of(CHANGE_MANAGER),
-        change_manager_address=settings.value_of(CHANGE_MANAGER_ADDRESS),
+        change_manager_address=change_manager_address,
+        callback_path=_callback_path(change_manager_address),
     )
 
 
@@ -88,6 +106,22 @@ def _judged(setting: HttpsAddress, address: str, login_host: str) -> tuple[str, 
     host, path = host_and_path(address)
     if host != login_host:
         raise SettingsRefusedError((f"{setting.name}: it isn't on the login service's host",))
+    _judge_path(setting, path)
+    return host, path
+
+
+def _callback_path(address: str) -> str:
+    """The path of Change Manager's own `address`, where the callback's route is mounted, once it's
+    judged; otherwise a refusal naming its setting."""
+    _host, path = host_and_path(address)
+    _judge_path(CHANGE_MANAGER_ADDRESS, path)
+    if path in FIXED_PATHS:
+        raise SettingsRefusedError((f"{CHANGE_MANAGER_ADDRESS.name}: {A_FIXED_PATH}",))
+    if "%" in path:
+        raise SettingsRefusedError((f"{CHANGE_MANAGER_ADDRESS.name}: {AN_ESCAPE}",))
+    return path
+
+
+def _judge_path(setting: HttpsAddress, path: str) -> None:
     if PATH.fullmatch(path) is None or DOT_SEGMENTS & set(unquote(path).split("/")):
         raise SettingsRefusedError((f"{setting.name}: {NOT_A_PLAIN_PATH}",))
-    return host, path

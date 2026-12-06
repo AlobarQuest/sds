@@ -8,18 +8,27 @@ from typing import Any
 import pytest
 
 from sds.change_manager.settings import (
+    CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
 )
-from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.change_manager.sign_in_parts import (
+    A_FIXED_PATH,
+    AN_ESCAPE,
+    FIXED_PATHS,
+    NOT_A_PLAIN_PATH,
+    sign_in_parts,
+)
 from sds.identity_and_secrets.login_settings import LOGIN_SERVICE, PUBLISHED_KEYS
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, SignInTokenChecker
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.settings import SettingsRefusedError
 from tests.change_manager.conftest import (
     AUTHORIZATION_ADDRESS,
+    CALLBACK_PATH,
     CHANGE_MANAGER_ADDRESS_VALUE,
+    CHANGE_MANAGER_BASE,
     TOKEN_PATH,
 )
 from tests.identity_and_secrets.conftest import AUDIENCE, LOGIN_HOST
@@ -139,3 +148,51 @@ def test_a_refusal_about_no_setting_is_raised_as_it_is(settings_file):
     with pytest.raises(CheckerRefusedError) as refusal:
         sign_in_parts(settings, not_the_guard)
     assert refusal.value.part is None
+
+
+# The callback's path: Change Manager's own address's, judged at start, as a route can be mounted.
+
+
+def test_the_callback_path_is_change_managers_addresss_path(settings_file, outbound):
+    parts = built(settings_file, outbound)
+    assert parts.callback_path == CALLBACK_PATH
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/{marker}/../signed-in/",
+        "/{marker}/./signed-in/",
+        "/{marker}/%2e%2e/signed-in/",
+        "/{marker}|/signed-in/",
+    ],
+)
+def test_a_callback_path_that_isnt_plain_refuses_naming_its_setting(
+    settings_file, outbound, marker, path
+):
+    address = f"{CHANGE_MANAGER_BASE}{path.format(marker=marker)}"
+    refused = refusal_of(settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: address})
+    assert refused.problems == (f"{CHANGE_MANAGER_ADDRESS.name}: {NOT_A_PLAIN_PATH}",)
+    assert marker not in str(refused)
+
+
+@pytest.mark.parametrize("path", ["/", *sorted(FIXED_PATHS)])
+def test_a_callback_path_change_manager_already_routes_refuses_naming_its_setting(
+    settings_file, outbound, path
+):
+    refused = refusal_of(
+        settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: f"{CHANGE_MANAGER_BASE}{path}"}
+    )
+    assert refused.problems == (f"{CHANGE_MANAGER_ADDRESS.name}: {A_FIXED_PATH}",)
+
+
+@pytest.mark.parametrize("path", ["/{marker}%2Dsigned-in/", "/sign%2Din", "/{marker}/%41/"])
+def test_a_callback_path_with_an_escape_refuses_naming_its_setting(
+    settings_file, outbound, marker, path
+):
+    # A route is matched on the path with its escapes undone, so one mounted at an escape never
+    # answers.
+    address = f"{CHANGE_MANAGER_BASE}{path.format(marker=marker)}"
+    refused = refusal_of(settings_file, outbound, **{CHANGE_MANAGER_ADDRESS.name: address})
+    assert refused.problems == (f"{CHANGE_MANAGER_ADDRESS.name}: {AN_ESCAPE}",)
+    assert marker not in str(refused)

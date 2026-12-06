@@ -6,6 +6,7 @@ server error is at the end: nothing a request or its exception said reaches the 
 Both are made when the tests run, so no file holds one.
 """
 
+import dataclasses
 import json
 import logging
 import secrets
@@ -14,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
+from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller, Choice
 from sds.change_manager.pending_sign_ins import MOST
 from sds.change_manager.sign_in import Started
@@ -23,9 +25,13 @@ from sds.instance.web.request_ids import HEADER
 from sds.intake.answers import Refusal, Taken
 from sds.record.secret_samples import SECRET_SAMPLES
 from tests.change_manager.conftest import (
+    BUILD,
+    CALLBACK_PATH,
     INSTANCE,
     Failing,
     MadeUpInstance,
+    WrongShape,
+    client_of,
     failing_change_manager,
     nonce_of,
 )
@@ -283,3 +289,85 @@ def test_rule_23_a_server_errors_answer_holds_nothing_the_request_or_exception_s
     [line] = [line for line in logged.splitlines() if "server error" in line]
     assert f"error_type={Failing.__name__}" in line
     assert f"request_id={response.headers[HEADER]}" in line
+
+
+# The sign-in's routes: the code, the state, the login service's `error_description`, and the
+# token reach no reply, except the state in the start's own state cookie and address, where it's
+# put by design, and no log line. The routes log nothing of their own, so two positive controls
+# show the captures aren't empty: the state is found in the start's state cookie, and the server
+# error's line is captured for a `ValueError` from the exchange.
+
+
+def reply_text(response, leave_out=()):
+    """The reply's body and every header but those named in `leave_out`, as text."""
+    headers = [
+        f"{name}: {value}"
+        for name, value in response.headers.multi_items()
+        if name.lower() not in leave_out
+    ]
+    return "\n".join([response.text, *headers])
+
+
+def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_reply_or_log(
+    change_manager, parts, pending, sessions, made_up_login_service, login_service, capsys, caplog
+):
+    caplog.set_level(logging.INFO)
+    # The test client's own request line names the URL it sent, query and all; it's the caller's
+    # log, not the application's, so it's left out.
+    caplog.set_level(logging.WARNING, logger="httpx")
+    code = f"made-up-code-{secrets.token_hex(16)}"
+    description = f"made-up-description-{secrets.token_hex(16)}"
+    replies = []
+
+    def started():
+        response = change_manager.get("/sign-in")
+        state = parse_qs(urlsplit(response.headers["location"]).query)["state"][0]
+        # The positive control: the state is in the state cookie, by design.
+        assert any(state in one for one in response.headers.get_list("set-cookie"))
+        replies.append(reply_text(response, leave_out={"location", "set-cookie"}))
+        return state, parse_qs(urlsplit(response.headers["location"]).query)["nonce"][0]
+
+    def called_back(client, state, **params):
+        client.cookies.clear()
+        response = client.get(
+            CALLBACK_PATH,
+            params={"state": state, "code": code, **params},
+            headers={"Cookie": f"__Host-sign-in-state={state}"},
+        )
+        replies.append(reply_text(response))
+        return response
+
+    state, nonce = started()
+    token = login_service.token(login_service.claims(nonce=nonce))
+    made_up_login_service.gives_token(token)
+    signed_in = called_back(change_manager, state)
+    assert signed_in.status_code == 303
+    states = [state]
+    state, _nonce = started()
+    states.append(state)
+    made_up_login_service.gives(400, {"error": "invalid_grant", "error_description": description})
+    assert called_back(change_manager, state).status_code == 403
+    state, _nonce = started()
+    states.append(state)
+    given_error = called_back(
+        change_manager, state, error="access_denied", error_description=description
+    )
+    assert given_error.status_code == 403
+    wrong_shape = client_of(
+        change_manager_application(
+            BUILD,
+            sign_in_parts=dataclasses.replace(parts, outbound=WrongShape()),
+            pending=pending,
+            sessions=sessions,
+        )
+    )
+    state, _nonce = started()
+    states.append(state)
+    assert called_back(wrong_shape, state).status_code == 500
+    logged = written(capsys, caplog)
+    # The positive control: the server error's line was captured.
+    [line] = [line for line in logged.splitlines() if "server error" in line]
+    assert "error_type=ValueError" in line
+    everything = "\n".join([*replies, logged])
+    held = [code, description, token.reveal(), *states]
+    assert [value for value in held if value in everything] == []

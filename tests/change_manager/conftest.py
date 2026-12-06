@@ -7,8 +7,9 @@ builds it: a login checker that knows one token, Change Manager's credential, an
 that lists its works, the client's members, and a clock. Each request the guard sends goes to it
 through FastAPI's test client, so nothing reaches a network.
 
-Change Manager's application can be built with a route that raises, for its answer to a server
-error.
+Change Manager's application is built from its parts: inert, with a login service that's never
+reached, for the routes that don't sign in; to the made-up login service, through a test client on
+Change Manager's own https address; or with a route that raises, for its answer to a server error.
 
 Change Manager's settings are written to a configuration file of made-up values, with a line
 changed or left out where a test says.
@@ -22,7 +23,10 @@ Every secret here is made when the tests run, and no file holds one.
 
 import json
 import secrets
+import tempfile
+import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -32,6 +36,7 @@ from sqlalchemy import create_engine
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller
 from sds.change_manager.pending_sign_ins import PendingSignIns
+from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
@@ -335,10 +340,86 @@ def nonce_of(answer):
 
 def failing_change_manager(message):
     """Change Manager's application, with `/boom`, a route that raises `Failing(message)`."""
-    application = change_manager_application(BUILD)
+    application = inert_change_manager(BUILD)
 
     @application.get("/boom")
     def boom():
         raise Failing(message)
 
     return application
+
+
+# Change Manager's application, built from its parts.
+
+CHANGE_MANAGER_BASE = f"https://{urlsplit(CHANGE_MANAGER_ADDRESS_VALUE).netloc}"
+CALLBACK_PATH = urlsplit(CHANGE_MANAGER_ADDRESS_VALUE).path
+
+
+def never_found(method, url, headers, body, timeout):
+    """Stands where the HTTPS sender stands, and gives every request a 404."""
+    return Reply(404, b"")
+
+
+def inert_change_manager(build):
+    """Change Manager's application for `build`, from the good settings, with a login service that
+    gives every request a 404, and fresh pending sign-ins and sessions."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "change-manager.toml"
+        lines = good_setting_lines().items()
+        path.write_text("".join(f"{name} = {value}\n" for name, value in lines))
+        settings = read_change_managers_settings(path)
+    parts = sign_in_parts(settings, Outbound(never_found, sleep=lambda _seconds: None))
+    return change_manager_application(
+        build,
+        sign_in_parts=parts,
+        pending=PendingSignIns(time.monotonic),
+        sessions=Sessions(time.time),
+    )
+
+
+class WallClock:
+    """Epoch seconds a test sets."""
+
+    def __init__(self):
+        self.now = float(int(time.time()))
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def wall_clock():
+    return WallClock()
+
+
+@pytest.fixture
+def sessions(wall_clock):
+    return Sessions(wall_clock)
+
+
+@pytest.fixture
+def parts(settings_file, made_up_login_service):
+    """The sign-in's parts from the good settings, to the made-up login service."""
+    outbound = Outbound(made_up_login_service, sleep=lambda _seconds: None)
+    return sign_in_parts(read_change_managers_settings(settings_file()), outbound)
+
+
+class WrongShape:
+    """Stands where the outbound guard stands, and refuses every request as one of the wrong
+    shape, as the guard does a request this code made wrongly."""
+
+    def send(self, *args, **options):
+        raise ValueError("made-up wrong shape")
+
+
+def client_of(application):
+    """A test client on Change Manager's own address, which follows no redirect."""
+    return TestClient(application, base_url=CHANGE_MANAGER_BASE, follow_redirects=False)
+
+
+@pytest.fixture
+def change_manager(parts, pending, sessions):
+    """A test client of Change Manager's application, signing in at the made-up login service."""
+    return client_of(
+        change_manager_application(BUILD, sign_in_parts=parts, pending=pending, sessions=sessions)
+    )
