@@ -1,0 +1,72 @@
+"""The names on the wire between Change Manager and its instance, in one home (build quality 1).
+
+The instance's paths (`sds.instance.web.arriving`, `client_paths`, and `record_reply`) and Change
+Manager's caller (`sds.change_manager.caller`) both import them. This module pulls in nothing but
+the standard library and the answers Intake gives, so the caller can import it without the
+instance's web framework, the record, Decide, or the orchestrator.
+
+- The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
+  `Authorization` with the `BEARER` scheme, in any case.
+- The paths: `RECORD` (read), `ANSWERS` (add an answer), and `REQUESTS` (add a request), with the
+  fields each POST takes.
+- The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
+  doesn't open the paths.
+- The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
+  `sds.instance.web.record_reply` states it.
+"""
+
+from types import MappingProxyType
+from typing import Final
+
+from sds.intake.answers import Taken
+
+CREDENTIAL_HEADER: Final = "X-Change-Manager-Credential"
+BEARER: Final = "bearer"
+
+RECORD: Final = "/record"
+ANSWERS: Final = "/answers"
+REQUESTS: Final = "/requests"
+
+STATUSES: Final = MappingProxyType(
+    {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}
+)
+CREDENTIAL_REFUSED: Final = 403
+
+# An answer's fields, and the two choices it may give: `sds.orchestrator.entries.Answer`'s values.
+WORK: Final = "work"
+NUMBER: Final = "number"
+FINGERPRINT: Final = "fingerprint"
+ANSWER: Final = "answer"
+REASON: Final = "reason"
+ANSWER_FIELDS: Final = frozenset({WORK, NUMBER, FINGERPRINT, ANSWER, REASON})
+APPROVE: Final = "approve"
+REFUSE: Final = "refuse"
+FINGERPRINT_PREFIX: Final = "sha256:"
+
+# A request's fields.
+NAME: Final = "name"
+TEXT: Final = "text"
+MEMBER: Final = "member"
+REQUEST_FIELDS: Final = frozenset({NAME, TEXT, MEMBER})
+
+# An answer's reply.
+TAKEN: Final = "taken"
+REFUSAL: Final = "refusal"
+
+# The read's reply. `WORK`, `MEMBER`, `NAME`, `NUMBER`, `FINGERPRINT`, and `REFUSAL` are the
+# preceding ones.
+WORKS: Final = "works"
+UNREAD: Final = "unread"
+WHY: Final = "why"
+CLIENT: Final = "client"
+ENTRIES: Final = "entries"
+PLACE: Final = "place"
+VERSIONS: Final = "versions"
+CONTENT: Final = "content"
+MAY_ANSWER: Final = "may_answer"
+STAGE: Final = "stage"
+ROUND: Final = "round"
+FINISHED: Final = "finished"
+STOPPED: Final = "stopped"
+CANCELLED: Final = "cancelled"
+CLOSED: Final = "closed"

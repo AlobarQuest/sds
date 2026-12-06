@@ -16,6 +16,29 @@ read route's log line.
 from typing import Any
 
 from sds.decide.answering import CantAnswer
+from sds.instance.web.wire import (
+    CANCELLED,
+    CLIENT,
+    CLOSED,
+    CONTENT,
+    ENTRIES,
+    FINGERPRINT,
+    FINISHED,
+    MAY_ANSWER,
+    MEMBER,
+    NAME,
+    NUMBER,
+    PLACE,
+    REFUSAL,
+    ROUND,
+    STAGE,
+    STOPPED,
+    UNREAD,
+    VERSIONS,
+    WHY,
+    WORK,
+    WORKS,
+)
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
@@ -26,20 +49,20 @@ from sds.record.rows import row_of
 def reply_of(works: tuple[ShownWork | UnreadWork, ...]) -> dict[str, Any]:
     """Raises what `row_of` raises for an entry that can't be put in a row."""
     return {
-        "works": [_work(work) for work in works if type(work) is ShownWork],
-        "unread": [
-            {"work": work.work, "why": work.why.name} for work in works if type(work) is UnreadWork
+        WORKS: [_work(work) for work in works if type(work) is ShownWork],
+        UNREAD: [
+            {WORK: work.work, WHY: work.why.name} for work in works if type(work) is UnreadWork
         ],
     }
 
 
 def _work(work: ShownWork) -> dict[str, Any]:
     return {
-        "work": work.work,
-        "member": {"client": work.member.client, "name": work.member.name},
-        "entries": [_entry(entry) for entry in work.entries],
-        "place": _place(work.place),
-        "versions": [_version(version) for version in work.versions],
+        WORK: work.work,
+        MEMBER: {CLIENT: work.member.client, NAME: work.member.name},
+        ENTRIES: [_entry(entry) for entry in work.entries],
+        PLACE: _place(work.place),
+        VERSIONS: [_version(version) for version in work.versions],
     }
 
 
@@ -53,23 +76,23 @@ def _place(place: Place | None) -> dict[str, object] | None:
     if place is None:
         return None
     return {
-        "stage": place.stage.value,
-        "round": place.round,
-        "finished": place.finished,
-        "stopped": place.stopped is not None,
-        "cancelled": place.cancelled is not None,
-        "closed": place.closed is not None,
+        STAGE: place.stage.value,
+        ROUND: place.round,
+        FINISHED: place.finished,
+        STOPPED: place.stopped is not None,
+        CANCELLED: place.cancelled is not None,
+        CLOSED: place.closed is not None,
     }
 
 
 def _version(version: ShownVersion) -> dict[str, object]:
     refusal = version.refusal
     return {
-        "number": version.number,
-        "content": version.content,
-        "fingerprint": str(version.fingerprint),
-        "may_answer": refusal is None,
-        "refusal": _refusal_name(refusal),
+        NUMBER: version.number,
+        CONTENT: version.content,
+        FINGERPRINT: str(version.fingerprint),
+        MAY_ANSWER: refusal is None,
+        REFUSAL: _refusal_name(refusal),
     }
 
 
