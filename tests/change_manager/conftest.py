@@ -7,6 +7,9 @@ builds it: a login checker that knows one token, Change Manager's credential, an
 that lists its works, the client's members, and a clock. Each request the guard sends goes to it
 through FastAPI's test client, so nothing reaches a network.
 
+Change Manager's application can be built with a route that raises, for its answer to a server
+error.
+
 Change Manager's settings are written to a configuration file of made-up values, with a line
 changed or left out where a test says.
 
@@ -26,6 +29,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
+from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.settings import (
@@ -324,3 +328,21 @@ def query_of(answer):
 
 def nonce_of(answer):
     return query_of(answer)["nonce"][0]
+
+
+# Change Manager's application with a route that fails on purpose.
+
+
+class Failing(Exception):
+    """What the failing route raises. Its message is what the test gives it."""
+
+
+def failing_change_manager(message):
+    """Change Manager's application, with `/boom`, a route that raises `Failing(message)`."""
+    application = change_manager_application(BUILD)
+
+    @application.get("/boom")
+    def boom():
+        raise Failing(message)
+
+    return application

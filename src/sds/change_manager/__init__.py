@@ -17,7 +17,9 @@ of work they asked for, or that they don't accept it, with a reason if they give
 caller gives the client's works as the record holds them, each version's fingerprint computed from
 its content, and for each call one of three answers: stored (or the works), refused naming the
 refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
-one; its application (`application`) gives whether the process is live and which build it runs.
+one; its application (`application`) gives whether the process is live and which build it runs,
+and for an exception nothing else answers, a 500 in the one error shape with the request id and
+one log line naming the exception's type, with no alert.
 Its sign-in's start gives the browser's address at the login service and the sign-in's state, or
 couldn't check; its finish gives the person's signed login token and when it expires, refused
 naming what was refused, or couldn't check.
