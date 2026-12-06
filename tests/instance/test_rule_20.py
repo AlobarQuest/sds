@@ -4,6 +4,7 @@ import pytest
 
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import (
+    BitwardenId,
     BoundedName,
     Choices,
     HttpsAddress,
@@ -218,3 +219,26 @@ def test_rule_20_an_address_or_a_name_outside_its_limit_refuses_and_is_named(
 ):
     (problem,) = refused(f"{setting.name} = {value}\n", setting)
     assert problem.startswith(f"{setting.name}: it's outside what the code allows")
+
+
+PROJECT = BitwardenId(name="project", meaning="Which project.")
+# A made-up ID, of the form `uuid.uuid4` gives.
+AN_ID = "8b2e4f2c-1d3a-4b5c-9e8f-7a6b5c4d3e2f"
+
+
+def test_rule_20_a_good_bitwarden_id_is_given_back(read):
+    assert read(f'project = "{AN_ID}"\n', PROJECT).value_of(PROJECT) == AN_ID
+
+
+@pytest.mark.parametrize("value", ["1", "true", f'["{AN_ID}"]', f'{{ id = "{AN_ID}" }}'])
+def test_rule_20_a_wrong_type_for_a_bitwarden_id_refuses_and_is_named(refused, value):
+    problems = refused(f"project = {value}\n", PROJECT)
+    assert problems == ("project: it isn't a Bitwarden ID as text",)
+
+
+@pytest.mark.parametrize("value", [AN_ID.upper(), f"{{{AN_ID}}}", f"{AN_ID} ", ""])
+def test_rule_20_a_bitwarden_id_outside_its_limit_refuses_and_is_named(refused, value):
+    problems = refused(f'project = "{value}"\n', PROJECT)
+    assert problems == ("project: it's outside what the code allows: a UUID in lowercase hex",)
+    assert AN_ID not in str(problems)
+    assert AN_ID.upper() not in str(problems)

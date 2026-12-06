@@ -1,13 +1,16 @@
 """The kinds of setting an area can declare. Each says how a value narrows what the code allows.
 
 No kind holds free text, and none is a secret's home: `SecretName` names a secret, and its value
-comes from the store. Two kinds hold text of a form the code fixes: `HttpsAddress`, one https
-address; and `BoundedName`, one name of a few listed characters, such as a login a login service
-gives. What they're declared for is a host, a path, or an identifier, which the model calls
-settings, not secrets; a login service shows each of them to anyone, in what it publishes or in
-every token it signs. Each refuses a value with one of the secret shapes in
-`sds.checks.secret_shapes`, and no refusal repeats a value. A secret with no listed shape, such as
-random letters and digits, can't be told from a name by its form, and fits a `BoundedName`.
+comes from the store. Three kinds hold text of a form the code fixes: `HttpsAddress`, one https
+address; `BoundedName`, one name of a few listed characters, such as a login a login service
+gives; and `BitwardenId`, one UUID in lowercase hex, the form of every ID Bitwarden gives. What
+they're declared for is a host, a path, or an identifier, which the model calls settings, not
+secrets; a login service shows each of the first two to anyone, in what it publishes or in every
+token it signs, and a Bitwarden ID names where a secret is kept, never its value. Each refuses a
+value with one of the secret shapes in `sds.checks.secret_shapes`: `BitwardenId` by its form
+alone, since every shape needs a character a UUID in lowercase hex doesn't hold. No refusal
+repeats a value. A secret with no listed shape, such as random letters and digits, can't be told
+from a name by its form, and fits a `BoundedName`.
 """
 
 import re
@@ -22,6 +25,7 @@ from sds.identity_and_secrets.address_characters import (
     holds_only_address_characters,
     starts_with_https_scheme,
 )
+from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.instance.setting_names import is_a_name
 
 # How a file says "none" for a number. TOML has no value for it.
@@ -286,10 +290,39 @@ class BoundedName(Setting[str]):
         return f"from 1 to {self.longest} of {NAME_CHARACTERS}, with no secret's shape"
 
 
+@dataclass(frozen=True, kw_only=True)
+class BitwardenId(Setting[str]):
+    """One Bitwarden ID, such as an organization's or a project's: a UUID in lowercase hex."""
+
+    def _declaration_problem(self) -> None:
+        return None
+
+    def typed(self, value: object) -> str:
+        if type(value) is not str:
+            raise WrongTypeError("it isn't a Bitwarden ID as text")
+        return value
+
+    def allows(self, value: str) -> bool:
+        return UUID_HEX.fullmatch(value) is not None
+
+    @property
+    def limit(self) -> str:
+        return "a UUID in lowercase hex"
+
+
 def _is_texts(allowed: object) -> bool:
     if type(allowed) is not frozenset or not allowed:
         return False
     return all(type(text) is str for text in allowed)
 
 
-KINDS = (WholeNumber, WholeNumberOrNone, Choices, Switch, SecretName, HttpsAddress, BoundedName)
+KINDS = (
+    WholeNumber,
+    WholeNumberOrNone,
+    Choices,
+    Switch,
+    SecretName,
+    HttpsAddress,
+    BoundedName,
+    BitwardenId,
+)
