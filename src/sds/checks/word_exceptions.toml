@@ -17,3 +17,8 @@ reason = "npm names its lock file so; this is the one place the name is written.
 file = "src/sds/modules/github/reader.py"
 phrase = "ENTRIES_KEY: Final = \"packages\""
 reason = "npm names this key of its lock file so; this is the one place the key is written."
+
+[[exception]]
+file = "src/sds/checks/pins_check.py"
+phrase = "ENTRIES_KEY: Final = \"package\""
+reason = "uv names the key of its lock file's entries so; this is the one place the key is written."

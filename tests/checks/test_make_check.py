@@ -44,7 +44,7 @@ ALREADY = read_recorded_failures(ROOT)
 FILTERED = PurePosixPath("tests/checks/test_result.py")
 READS_THE_WORDS = PurePosixPath("tests/checks/test_word_list.py")
 KEPT = {FILTERED, READS_THE_WORDS}
-NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets", "secret files")
+NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets", "secret files", "pins")
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
 MAKE_ERROR = re.compile(
