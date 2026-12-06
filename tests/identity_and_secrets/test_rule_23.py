@@ -5,13 +5,16 @@ accident, can be named by fingerprint, and can be scrubbed from text.
 
 The login token's part: the token is a credential, so it never shows. Not in an answer, its
 reason, or its `repr`; not in an error's text; and never sent anywhere. No claim's value or key id
-from the token shows either.
+from the token shows either. The sign-in check's answers and errors show neither the token, nor
+the nonce given or claimed, nor the login its `sub` names.
 """
 
 import copy
 import logging
 import pickle
+import secrets
 
+import jwt
 import pytest
 
 from sds.identity_and_secrets.commands import command
@@ -21,6 +24,7 @@ from sds.identity_and_secrets.login_tokens import (
     CheckerRefusedError,
     LoginTokenChecker,
     Part,
+    SignedIn,
 )
 from sds.identity_and_secrets.machine_callers import (
     MachineCallers,
@@ -376,3 +380,110 @@ def test_rule_23_a_permit_refusal_is_scrubbed_of_both_secrets(held, other_held):
     assert held.reveal() not in str(refused.value)
     assert other_held.reveal() not in str(refused.value)
     assert sent == []
+
+
+# The sign-in check's part. Each marker is made when the test runs, so no test text holds it.
+def _marker(kind: str) -> str:
+    return f"{kind}-{secrets.token_hex(6)}"
+
+
+def _sign_in_cases(login_service, nonce: str, sub: str) -> list[tuple[SecretValue, SignedIn]]:
+    """Tokens the sign-in check signs in or refuses at each check, with the answer each gets."""
+    claims = login_service.claims(nonce=nonce, sub=sub)
+    refused = [
+        login_service.token(claims | {"nonce": _marker("another-nonce")}),
+        login_service.token(claims | {"nonce": [nonce]}),
+        login_service.token(claims | {"sub": "  "}),
+        login_service.token(claims | {"sub": [sub]}),
+        login_service.token(claims | {"exp": float(claims["exp"])}),
+        login_service.token(claims | {"aud": DISTINCT_AUDIENCE}),
+        login_service.token(claims | {"exp": 1}),
+        login_service.token(claims, kid=DISTINCT_KEY_ID),
+        by_hand({"alg": DISTINCT_KEY_ID}, claims, b""),
+    ]
+    return [(login_service.token(claims), SignedIn.SIGNED_IN)] + [
+        (token, SignedIn.REFUSED) for token in refused
+    ]
+
+
+def test_rule_23_no_sign_in_answer_shows_the_token_the_nonce_or_the_login(
+    sign_in_checker, login_service
+):
+    nonce, sub = _marker("nonce"), _marker("login")
+    for token, expected in _sign_in_cases(login_service, nonce, sub):
+        answer = sign_in_checker.check(token, nonce=nonce)
+        assert answer.answer is expected
+        shown = _shown_in_answer(answer)
+        for part in filter(None, [token.reveal(), *token.reveal().split(".")]):
+            assert part not in shown
+        for value in [nonce, sub, DISTINCT_AUDIENCE, DISTINCT_KEY_ID]:
+            assert value not in shown
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [Reply(503, b""), Reply(200, b"not json"), Reply(200, b"{}"), OSError("no route")],
+)
+def test_rule_23_a_sign_in_that_couldnt_be_checked_shows_no_token_nonce_or_login(
+    sign_in_checker, login_service, keys_sender, reply
+):
+    keys_sender.reply = reply
+    nonce, sub = _marker("nonce"), _marker("login")
+    token = login_service.token(login_service.claims(nonce=nonce, sub=sub))
+    answer = sign_in_checker.check(token, nonce=nonce)
+    assert answer.answer is SignedIn.COULDNT_CHECK
+    shown = _shown_in_answer(answer)
+    for value in [token.reveal(), nonce, sub]:
+        assert value not in shown
+
+
+def test_rule_23_a_sign_in_check_that_errors_shows_no_token(
+    sign_in_checker, login_service, monkeypatch
+):
+    nonce = _marker("nonce")
+    token = login_service.token(login_service.claims(nonce=nonce))
+
+    def fails(*_args, **_kwargs):
+        raise RuntimeError(f"the library failed on {token.reveal()} for {nonce}")
+
+    monkeypatch.setattr(jwt, "decode", fails)
+    answer = sign_in_checker.check(token, nonce=nonce)
+    assert answer.answer is SignedIn.COULDNT_CHECK
+    shown = _shown_in_answer(answer)
+    assert token.reveal() not in shown and nonce not in shown
+
+
+@pytest.mark.parametrize("around", [" {}", "{}\n", "{}\t", "{}\udc80"])
+def test_rule_23_a_bad_given_nonce_is_named_without_its_value(
+    sign_in_checker, login_service, around
+):
+    nonce = _marker("nonce")
+    with pytest.raises(ValueError) as raised:
+        sign_in_checker.check(login_service.token(), nonce=around.format(nonce))
+    said = f"{raised.value} {raised.value.args} {raised.value!r} {vars(raised.value)}"
+    assert "nonce" in said
+    assert nonce not in said
+    assert raised.value.__context__ is None and raised.value.__cause__ is None
+
+
+def test_rule_23_a_sign_in_token_given_as_text_is_refused_without_repeating_it(
+    sign_in_checker, login_service
+):
+    nonce = _marker("nonce")
+    text = login_service.token(login_service.claims(nonce=nonce)).reveal()
+    with pytest.raises(TypeError) as raised:
+        sign_in_checker.check(text, nonce=nonce)
+    assert text not in str(raised.value) and nonce not in str(raised.value)
+
+
+def test_rule_23_the_sign_in_check_never_sends_the_token_or_the_nonce(
+    sign_in_checker, login_service, keys_sender, outbound
+):
+    nonce = _marker("nonce")
+    token = login_service.token(login_service.claims(nonce=nonce))
+    sign_in_checker.check(token, nonce=nonce)
+    assert outbound.credentials == [None]
+    for method, url, headers, body in keys_sender.sent:
+        sent = " ".join([method, url, *headers, *headers.values()])
+        assert token.reveal() not in sent and nonce not in sent
+        assert body is None

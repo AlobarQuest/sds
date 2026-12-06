@@ -1,5 +1,5 @@
 """Who a signed login token names: the one login, refused, or couldn't check (HQ decisions D-106
-and D-128; rules 7, 11, 23, 30, and 31).
+and D-128; rules 7, 11, 23, 30, and 31). And Change Manager's sign-in check, which needs no login.
 
 A checker serves one instance, and checks for one person: a person at the client, for a client's
 token, or the Warden, for the Warden's. It's built from the login service's issuer (on a lowercase
@@ -30,14 +30,27 @@ shares, can't be used. Keys that can't be fetched or used, or a check that error
 check: never refused and never who it is, so nothing is recorded. A token that isn't ASCII, or whose
 header can't be read (too deeply nested included), is refused as not a token before any fetch.
 
+The sign-in check, `SignInTokenChecker`, serves the client's Change Manager, which holds no login:
+it checks the token the login service hands back at a sign-in. It's built from the same issuer,
+keys address, and audience, refused by the same `Part`, and makes the same shared checks, through
+the same code and one decode, refusing a failed one by the same `Refusal`; it compares no subject.
+Then, in this order, `sub` must be text, not blank, or the token names no login; its `nonce` must
+be text equal to the one Change Manager sent, compared in constant time, or it wasn't made for this
+sign-in; and its `exp` must be a whole number, not a float, true, or false, or it's out of its
+time. A token that passes is signed in, with its `exp` as when it expires, unchanged: the leeway
+lets it be up to `LEEWAY_SECONDS` past, and nothing here caps how far ahead it is. The nonce given
+must be UTF-8 text, not blank, with no space around it.
+
 The token is a secret's value. No answer, reason, or error repeats it, any part of it, or any of
-its claims: a reason is a fixed text, with an error's type at most. Nothing here logs.
+its claims, with one exception: a sign-in that's signed in gives the token's `exp`. None repeats
+the nonce given either. A reason is a fixed text, with an error's type at most. Nothing here logs.
 """
 
+import hmac
 import json
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Any, Final, NoReturn
 from urllib.parse import unquote, urlsplit
 
 import jwt
@@ -181,96 +194,203 @@ class LoginTokenChecker:
     ) -> None:
         """Refuses a bad part with a `CheckerRefusedError` that names it, never repeating its
         value. A person that isn't one of `PEOPLE` is refused with no part."""
-        # The issuer is judged whole before the keys address is compared with it, so a bad host
-        # both share is refused by the issuer's name.
-        issuer_host = _https_host(issuer, Part.ISSUER)
-        if HOST.fullmatch(issuer_host) is None:
-            raise CheckerRefusedError("the issuer is on a lowercase DNS name", Part.ISSUER)
-        issuer_path = urlsplit(issuer).path
-        if issuer_path and not _plain_path(issuer_path):
-            raise CheckerRefusedError(
-                "the issuer has no path, or a plain one with no dot segment", Part.ISSUER
-            )
-        keys_host = _https_host(keys_address, Part.KEYS_ADDRESS)
-        keys_path = urlsplit(keys_address).path
-        if keys_host != issuer_host:
-            raise CheckerRefusedError(
-                "the keys address is on the issuer's host, with no port", Part.KEYS_ADDRESS
-            )
-        if not _plain_path(keys_path):
-            raise CheckerRefusedError(
-                "the keys address has a path, with no dot segment", Part.KEYS_ADDRESS
-            )
-        for part, value in ((Part.AUDIENCE, audience), (Part.LOGIN, login)):
-            if not isinstance(value, str) or not value.strip() or value != value.strip():
-                raise CheckerRefusedError(
-                    f"the {part.value} is text, not blank, with no space around it", part
-                )
-        if not isinstance(outbound, Outbound):
-            raise CheckerRefusedError("the keys are fetched only through the outbound guard")
+        keys_host, keys_path = _judged_addresses(issuer, keys_address)
+        _judge_text(Part.AUDIENCE, audience)
+        _judge_text(Part.LOGIN, login)
+        _judge_outbound(outbound)
         if not isinstance(person, ActorKind) or person not in PEOPLE:
             raise CheckerRefusedError("the checker checks for a person at the client or the Warden")
-        self._issuer = issuer
-        self._keys_host = keys_host
-        self._keys_path = keys_path
-        self._audience = audience
+        self._checks = _SharedChecks(issuer, keys_host, keys_path, audience, outbound)
         self._login = login
         self._person = person
-        self._outbound = outbound
 
     def check(self, token: SecretValue) -> TokenAnswer:
         """Who `token` names: the one login, a refusal naming the check that failed, or couldn't
         check."""
-        if not isinstance(token, SecretValue):
-            raise TypeError("a login token is taken only as a secret's value")
+        _require_a_secret(token)
+        try:
+            self._checks.claims(token, subject=self._login)
+        except _Refused as refused:
+            # Not swallowed: a token that fails a check is refused, naming the check.
+            return TokenAnswer(Checked.REFUSED, refusal=refused.refusal)
+        except _CouldntCheck as error:
+            # Not swallowed: couldn't check is the third answer, with its scrubbed reason.
+            return TokenAnswer(Checked.COULDNT_CHECK, reason=str(error))
+        return TokenAnswer(Checked.WHO_IT_IS, actor=Actor(self._person, self._login))
+
+
+class SignedIn(Enum):
+    SIGNED_IN = "signed in"
+    REFUSED = "refused"
+    COULDNT_CHECK = "couldn't check"
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("a check has three answers; compare it with `is`")
+
+
+class SignInRefusal(Enum):
+    """The sign-in check's own refusals. The checks it shares are refused by `Refusal`'s."""
+
+    NAMES_NO_LOGIN = "it names no login"
+    NOT_THIS_SIGN_IN = "it wasn't made for this sign-in"
+
+
+@dataclass(frozen=True)
+class SignInAnswer:
+    """One sign-in check's answer. Only signed in gives an expiry, the token's `exp`; only refused
+    names a check that failed; couldn't check gives its reason."""
+
+    answer: SignedIn
+    expires_at: int | None = None
+    refusal: Refusal | SignInRefusal | None = None
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.answer, SignedIn) or not isinstance(self.reason, str):
+            raise ValueError("an answer is signed in, refused, or couldn't check")
+        signed_in = self.answer is SignedIn.SIGNED_IN
+        if (self.expires_at is not None) is not signed_in or (
+            signed_in and type(self.expires_at) is not int
+        ):
+            raise ValueError("only signed in gives an expiry, and always a whole number")
+        refused = self.answer is SignedIn.REFUSED
+        if (self.refusal is not None) is not refused or (
+            refused and not isinstance(self.refusal, (Refusal, SignInRefusal))
+        ):
+            raise ValueError("only a refusal names which check failed, and always does")
+        if self.refusal is not None:
+            # A refusal's reason is the check it names, and nothing else.
+            if self.reason not in ("", self.refusal.value):
+                raise ValueError("a refusal's reason is the check that failed")
+            object.__setattr__(self, "reason", self.refusal.value)
+        elif (self.answer is SignedIn.COULDNT_CHECK) is not bool(self.reason.strip()):
+            raise ValueError("couldn't check gives a reason; signed in gives none")
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("a check has three answers; compare its `answer` with `is`")
+
+
+class SignInTokenChecker:
+    def __init__(
+        self, *, issuer: str, keys_address: str, audience: str, outbound: Outbound
+    ) -> None:
+        """Refuses a bad part as `LoginTokenChecker` does, by the same `Part`."""
+        keys_host, keys_path = _judged_addresses(issuer, keys_address)
+        _judge_text(Part.AUDIENCE, audience)
+        _judge_outbound(outbound)
+        self._checks = _SharedChecks(issuer, keys_host, keys_path, audience, outbound)
+
+    def check(self, token: SecretValue, *, nonce: str) -> SignInAnswer:
+        """Whether `token` signs someone in for the sign-in that sent `nonce`: signed in, with the
+        token's expiry; a refusal naming the check that failed; or couldn't check."""
+        _require_a_secret(token)
+        given = _given_nonce(nonce)
+        try:
+            claims = self._checks.claims(token, subject=None)
+        except _Refused as refused:
+            # Not swallowed: a token that fails a check is refused, naming the check. With no
+            # login to compare, the shared checks refuse a subject only when it's missing or
+            # isn't text: the token names no login.
+            refusal = refused.refusal
+            if refusal is Refusal.NOT_THE_LOGIN:
+                return SignInAnswer(SignedIn.REFUSED, refusal=SignInRefusal.NAMES_NO_LOGIN)
+            return SignInAnswer(SignedIn.REFUSED, refusal=refusal)
+        except _CouldntCheck as error:
+            # Not swallowed: couldn't check is the third answer, with its scrubbed reason.
+            return SignInAnswer(SignedIn.COULDNT_CHECK, reason=str(error))
+        subject = claims.get("sub")
+        if type(subject) is not str or not subject.strip():
+            return SignInAnswer(SignedIn.REFUSED, refusal=SignInRefusal.NAMES_NO_LOGIN)
+        claimed = claims.get("nonce")
+        claimed_bytes = _utf8(claimed) if type(claimed) is str else None
+        if claimed_bytes is None or not hmac.compare_digest(claimed_bytes, given):
+            return SignInAnswer(SignedIn.REFUSED, refusal=SignInRefusal.NOT_THIS_SIGN_IN)
+        expires_at = claims["exp"]
+        # The library takes an `exp` that's a float, or true or false, as a number.
+        if type(expires_at) is not int:
+            return SignInAnswer(SignedIn.REFUSED, refusal=Refusal.OUT_OF_ITS_TIME)
+        return SignInAnswer(SignedIn.SIGNED_IN, expires_at=expires_at)
+
+
+class _Refused(Exception):
+    """A token that failed a shared check. Its text is the refusal's, never the token's."""
+
+    def __init__(self, refusal: Refusal) -> None:
+        super().__init__(refusal.value)
+        self.refusal = refusal
+
+
+class _SharedChecks:
+    """The checks both checkers make, from parts already judged: the token is signed by the service
+    with a key it publishes and names it as issuer, is for the one audience, names the subject if
+    one is given, and hasn't expired."""
+
+    def __init__(
+        self, issuer: str, keys_host: str, keys_path: str, audience: str, outbound: Outbound
+    ) -> None:
+        self._issuer = issuer
+        self._keys_host = keys_host
+        self._keys_path = keys_path
+        self._audience = audience
+        self._outbound = outbound
+
+    def claims(self, token: SecretValue, *, subject: str | None) -> dict[str, Any]:
+        """The token's claims, once it passes every shared check. Raises `_Refused` for a check it
+        fails, or `_CouldntCheck`, whose reason holds nothing of the token."""
+        try:
+            return self._checked(token, subject)
+        except _CouldntCheck as error:
+            # Not swallowed: raised again, its reason scrubbed of the token. Nothing here logs.
+            raise _CouldntCheck(scrub(str(error), [token])) from None
+
+    def _checked(self, token: SecretValue, subject: str | None) -> dict[str, Any]:
         # A token is base64url parts joined by dots: ASCII text, never anything else.
         if not token.reveal().isascii():
-            return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_A_TOKEN)
+            raise _Refused(Refusal.NOT_A_TOKEN)
         try:
             header = jwt.get_unverified_header(token.reveal())
         except (InvalidTokenError, RecursionError):
             # Not swallowed: a header that can't be read is refused as not a token.
-            return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_A_TOKEN)
+            raise _Refused(Refusal.NOT_A_TOKEN) from None
         except Exception as error:
             # Not swallowed: reading the header errored, which gives couldn't check, naming only
             # the error's type, since its text can hold the token. Nothing here logs.
-            return _couldnt_check(f"reading the header raised {type(error).__name__}", token)
+            raise _CouldntCheck(f"reading the header raised {type(error).__name__}") from None
         algorithm, key_id = header.get("alg"), header.get("kid")
         if not isinstance(algorithm, str):
-            return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_A_TOKEN)
+            raise _Refused(Refusal.NOT_A_TOKEN)
         if algorithm not in ALGORITHMS:
-            return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
-        try:
-            keys = self._published_keys()
-        except _CouldntCheck as error:
-            return _couldnt_check(str(error), token)
+            raise _Refused(Refusal.NOT_SIGNED_BY_THE_SERVICE)
+        keys = self._published_keys()
         key = keys.get(key_id) if isinstance(key_id, str) else None
         if key is None or key.algorithm_name != algorithm:
-            return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
-        return self._verified(token, key)
+            raise _Refused(Refusal.NOT_SIGNED_BY_THE_SERVICE)
+        return self._verified(token, key, subject)
 
-    def _verified(self, token: SecretValue, key: PyJWK) -> TokenAnswer:
+    def _verified(self, token: SecretValue, key: PyJWK, subject: str | None) -> dict[str, Any]:
         try:
-            jwt.decode(
+            return jwt.decode(
                 token.reveal(),
                 key=key,
                 algorithms=[key.algorithm_name],
                 audience=self._audience,
                 issuer=self._issuer,
-                subject=self._login,
+                subject=subject,
                 leeway=LEEWAY_SECONDS,
                 options={"require": list(REQUIRED_CLAIMS), "strict_aud": True},
             )
         except MissingRequiredClaimError as error:
-            return TokenAnswer(Checked.REFUSED, refusal=_MISSING[error.claim])
+            # Not swallowed: a token missing a claim is refused, naming the check it needs.
+            raise _Refused(_MISSING[error.claim]) from None
         except InvalidTokenError as error:
-            refusal = next(refusal for kind, refusal in _FAILED if isinstance(error, kind))
-            return TokenAnswer(Checked.REFUSED, refusal=refusal)
+            # Not swallowed: a token that fails a check is refused, naming the check.
+            raise _Refused(
+                next(refusal for kind, refusal in _FAILED if isinstance(error, kind))
+            ) from None
         except Exception as error:
             # Not swallowed: a check that errors gives couldn't check, the third answer, naming
             # only the error's type, since the library's text can hold the token. Nothing logs.
-            return _couldnt_check(f"the check raised {type(error).__name__}", token)
-        return TokenAnswer(Checked.WHO_IT_IS, actor=Actor(self._person, self._login))
+            raise _CouldntCheck(f"the check raised {type(error).__name__}") from None
 
     def _published_keys(self) -> dict[str, PyJWK]:
         """The keys the service publishes, by key id, each bound to its one algorithm."""
@@ -301,6 +421,66 @@ class LoginTokenChecker:
 
     def _permit(self, method: str, host: str, path: str) -> bool:
         return method == "GET" and host == self._keys_host and path == self._keys_path
+
+
+def _judged_addresses(issuer: str, keys_address: str) -> tuple[str, str]:
+    """The keys address's host and path, once the issuer and the keys address are both judged."""
+    # The issuer is judged whole before the keys address is compared with it, so a bad host both
+    # share is refused by the issuer's name.
+    issuer_host = _https_host(issuer, Part.ISSUER)
+    if HOST.fullmatch(issuer_host) is None:
+        raise CheckerRefusedError("the issuer is on a lowercase DNS name", Part.ISSUER)
+    issuer_path = urlsplit(issuer).path
+    if issuer_path and not _plain_path(issuer_path):
+        raise CheckerRefusedError(
+            "the issuer has no path, or a plain one with no dot segment", Part.ISSUER
+        )
+    keys_host = _https_host(keys_address, Part.KEYS_ADDRESS)
+    keys_path = urlsplit(keys_address).path
+    if keys_host != issuer_host:
+        raise CheckerRefusedError(
+            "the keys address is on the issuer's host, with no port", Part.KEYS_ADDRESS
+        )
+    if not _plain_path(keys_path):
+        raise CheckerRefusedError(
+            "the keys address has a path, with no dot segment", Part.KEYS_ADDRESS
+        )
+    return keys_host, keys_path
+
+
+def _judge_text(part: Part, value: object) -> None:
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise CheckerRefusedError(
+            f"the {part.value} is text, not blank, with no space around it", part
+        )
+
+
+def _judge_outbound(outbound: object) -> None:
+    if not isinstance(outbound, Outbound):
+        raise CheckerRefusedError("the keys are fetched only through the outbound guard")
+
+
+def _require_a_secret(token: object) -> None:
+    if not isinstance(token, SecretValue):
+        raise TypeError("a login token is taken only as a secret's value")
+
+
+def _given_nonce(nonce: object) -> bytes:
+    """The nonce Change Manager sent, as UTF-8. The error never repeats it."""
+    if type(nonce) is str and nonce.strip() and nonce == nonce.strip():
+        encoded = _utf8(nonce)
+        if encoded is not None:
+            return encoded
+    raise ValueError("the nonce is UTF-8 text, not blank, with no space around it")
+
+
+def _utf8(text: str) -> bytes | None:
+    """`text` as UTF-8, or None for text that has no UTF-8 form (a lone surrogate)."""
+    try:
+        return text.encode()
+    except UnicodeEncodeError:
+        # Not swallowed: None is the answer for text with no UTF-8 form; each caller refuses it.
+        return None
 
 
 def _https_host(address: object, part: Part) -> str:
@@ -387,7 +567,3 @@ def _shape_of(key: object) -> tuple[str, str]:
     if not found or key.get("alg", found[0]) != found[0]:
         raise _CouldntCheck("a published key isn't of a type and algorithm on the list")
     return key_id, found[0]
-
-
-def _couldnt_check(reason: str, token: SecretValue) -> TokenAnswer:
-    return TokenAnswer(Checked.COULDNT_CHECK, reason=scrub(reason, [token]))
