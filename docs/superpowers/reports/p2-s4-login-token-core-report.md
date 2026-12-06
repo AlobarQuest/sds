@@ -78,7 +78,18 @@ final tree:
 I ran it once without `SDS_TEST_DATABASE`, and only the record tests errored in setup for want of the
 variable. I created the database `sds_test_hq_w_456`, following earlier workers' naming.
 
-**CI.** See the following CI section.
+**CI.** PR #94, run `47599866222`, job "make check": pass in 6m19s, on `6d2af7d`. The lines from its
+log:
+
+- `tests: passed (7647 tests collected, 7647 passed …)`
+- `recorded failures: 0 failed`
+- `areas: passed (566 files of code)`
+- `words: passed (574 files)`
+- `secrets: passed (682 files, and 1250 versions of files and 128 commits)`
+- `secret files: passed (3 patterns of secret files)`
+- `all checks: passed`
+
+This commit adds only these CI lines to the report, and it gets its own CI run on the PR.
 
 **Reviews.**
 
