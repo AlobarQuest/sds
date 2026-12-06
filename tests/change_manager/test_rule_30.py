@@ -1,16 +1,22 @@
 """Rule 30, the caller's part: the read's reply comes from outside Change Manager, so it's checked
 against its closed form, and each version's fingerprint against its content, before it's used.
-Anything else couldn't check."""
+Anything else couldn't check. The sign-in's part is at the end."""
 
 import copy
+import dataclasses
 import json
 
 import pytest
 
+from sds.change_manager.settings import read_change_managers_settings
+from sds.change_manager.sign_in import SignIn, TokenError
+from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.identity_and_secrets.login_tokens import Refusal, SignedIn, SignInRefusal
+from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.record.samples import VERSION_2
-from tests.change_manager.conftest import WORK
+from tests.change_manager.conftest import WORK, nonce_of
 
 
 def read_with(caller, instance, token, body):
@@ -161,3 +167,132 @@ def test_rule_30_a_reply_nested_too_deep_couldnt_check(caller, instance, token, 
     if where[-1] == wire.ENTRIES:
         body = body.replace(deep, b'[{"deep": ' + deep + b"}]")
     assert couldnt(read_with(caller, instance, token, body))
+
+
+# The sign-in's part: the login service's reply to the code's exchange is checked before it's used.
+# A 200 that's one JSON object with an ID token is read on, and its token checked; a 400 that's one
+# JSON object naming one of RFC 6749's errors is refused, naming it; anything else couldn't check.
+
+
+def finished_with(sign_in, made_up_login_service, reply):
+    answer = sign_in.start()
+    if isinstance(reply, Exception):
+        made_up_login_service.token_reply = reply
+    else:
+        made_up_login_service.gives(*reply)
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert made_up_login_service.asked_only_its_own_addresses()
+    return finished
+
+
+def test_rule_30_a_200_with_one_object_holding_an_id_token_is_read_and_checked(
+    sign_in, made_up_login_service, login_service
+):
+    answer = sign_in.start()
+    token = login_service.token(login_service.claims(nonce=nonce_of(answer)))
+    made_up_login_service.gives_token(token)
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert finished.answer is SignedIn.SIGNED_IN
+    assert finished.token == token
+
+
+@pytest.mark.parametrize("error", list(TokenError), ids=lambda error: error.value)
+def test_rule_30_a_400_naming_one_of_the_closed_errors_is_refused_naming_it(
+    sign_in, made_up_login_service, error
+):
+    body = {"error": error.value, "error_description": "made-up description text"}
+    finished = finished_with(sign_in, made_up_login_service, (400, body))
+    assert finished.answer is SignedIn.REFUSED
+    assert finished.refusal is error
+    assert error.value in finished.reason
+    assert "made-up description text" not in repr(finished) + finished.reason
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (200, {}),
+        (200, {"id_token": None}),
+        (200, {"id_token": 7}),
+        (200, {"id_token": ["made-up"]}),
+        (200, {"id_token": ""}),
+        (200, {"id_token": " made-up-padded"}),
+        (200, {"id_token": "made-up-padded "}),
+        (200, {"access_token": "made-up-access"}),
+        (200, ["made-up"]),
+        (200, b"not json"),
+        (200, b'{"id_token": "a", "id_token": "b"}'),
+        (200, b'{"id_token": NaN}'),
+        (200, b""),
+        (400, {"error": "made_up_error"}),
+        (400, {"error": "Invalid_Grant"}),
+        (400, {"error": "invalid_grant "}),
+        (400, {"error": ["invalid_grant"]}),
+        (400, {"error": None}),
+        (400, {}),
+        (400, ["invalid_grant"]),
+        (400, b"invalid_grant"),
+        (400, b'{"error": "invalid_grant", "error": "invalid_grant"}'),
+        (401, {"error": "invalid_client"}),
+        (403, {"error": "invalid_grant"}),
+        (500, {"id_token": "made-up"}),
+        (503, b""),
+        (201, {"id_token": "made-up"}),
+    ],
+)
+def test_rule_30_any_other_reply_couldnt_check(sign_in, made_up_login_service, reply):
+    finished = finished_with(sign_in, made_up_login_service, reply)
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert finished.reason.strip()
+
+
+@pytest.mark.parametrize("raised", [OSError("made-up"), RuntimeError("made-up")])
+def test_rule_30_no_answer_couldnt_check(sign_in, made_up_login_service, raised):
+    finished = finished_with(sign_in, made_up_login_service, raised)
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert finished.reason == "the login service couldn't be asked: NoAnswer"
+
+
+def test_rule_30_a_redirect_couldnt_check_and_isnt_followed(sign_in, made_up_login_service):
+    finished = finished_with(sign_in, made_up_login_service, (302, b""))
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert len(made_up_login_service.posts()) == 1
+
+
+def test_rule_30_a_gateway_error_is_never_sent_again(sign_in, made_up_login_service):
+    # The code is used once: a POST is never sent a second time.
+    finished = finished_with(sign_in, made_up_login_service, (503, b""))
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert len(made_up_login_service.posts()) == 1
+
+
+def test_rule_30_an_id_token_that_isnt_a_token_is_refused_by_the_check(
+    sign_in, made_up_login_service
+):
+    finished = finished_with(sign_in, made_up_login_service, (200, {"id_token": "not.a.token"}))
+    assert finished.answer is SignedIn.REFUSED
+    assert finished.refusal is Refusal.NOT_A_TOKEN
+
+
+def test_rule_30_a_request_the_guard_refuses_couldnt_check(
+    settings_file, made_up_login_service, pending
+):
+    outbound = Outbound(made_up_login_service, sleep=lambda _seconds: None)
+    parts = sign_in_parts(read_change_managers_settings(settings_file()), outbound)
+    # A host that isn't a lowercase DNS name: the guard refuses it before anything is sent.
+    sign_in = SignIn(dataclasses.replace(parts, token_host="LOGIN.example.test"), pending)
+    answer = sign_in.start()
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert finished.answer is SignedIn.COULDNT_CHECK
+    assert finished.reason == "the login service couldn't be asked: Refused"
+    assert made_up_login_service.sent == []
+
+
+def test_rule_30_an_id_token_with_no_nonce_is_refused_by_the_check(
+    sign_in, made_up_login_service, login_service
+):
+    made_up_login_service.gives_token(login_service.token(login_service.claims()))
+    answer = sign_in.start()
+    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    assert finished.answer is SignedIn.REFUSED
+    assert finished.refusal is SignInRefusal.NOT_THIS_SIGN_IN

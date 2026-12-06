@@ -4,7 +4,11 @@ Takes in:
 The record, read through the instance's path for reading it, and a client's answer, with the
 client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
 guard, and Change Manager's credential, good only at that instance; each call takes the person's
-login token. Its settings (`settings`) take the configuration file's path.
+login token. Its settings (`settings`) take the configuration file's path. Its sign-in
+(`sign_in`) is built from those settings and the outbound guard (`sign_in_parts`), with the login
+service's two sign-in addresses, and keeps its pending sign-ins in memory (`pending_sign_ins`); its
+finish takes the login service's callback: the callback's state, the browser's state, and the
+one-use code.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one,
@@ -14,6 +18,9 @@ caller gives the client's works as the record holds them, each version's fingerp
 its content, and for each call one of three answers: stored (or the works), refused naming the
 refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
 one; its application (`application`) gives whether the process is live and which build it runs.
+Its sign-in's start gives the browser's address at the login service and the sign-in's state, or
+couldn't check; its finish gives the person's signed login token and when it expires, refused
+naming what was refused, or couldn't check.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.
 """

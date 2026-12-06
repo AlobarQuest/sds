@@ -1,4 +1,4 @@
-"""Change Manager's settings and application load light: none of the record, Decide, the
+"""Change Manager's settings, application, and sign-in load light: none of the record, Decide, the
 orchestrator's conveyor, the client's paths, or the instance's health comes with them, so Change
 Manager's image needs none of them."""
 
@@ -13,12 +13,23 @@ HEAVY = (
     "sds.instance.web.client_paths",
     "sds.instance.web.health",
 )
-LOADED = ("sds.change_manager.settings", "sds.change_manager.application")
+LOADED = (
+    "sds.change_manager.settings",
+    "sds.change_manager.application",
+    "sds.change_manager.json_object",
+    "sds.change_manager.pending_sign_ins",
+    "sds.change_manager.sign_in_parts",
+    "sds.change_manager.sign_in",
+)
 
 WHAT_THEY_PULL_IN = """
 import json, sys
 import sds.change_manager.settings
 import sds.change_manager.application
+import sds.change_manager.json_object
+import sds.change_manager.pending_sign_ins
+import sds.change_manager.sign_in_parts
+import sds.change_manager.sign_in
 print(json.dumps(sorted(sys.modules)))
 """
 
