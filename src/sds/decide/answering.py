@@ -34,7 +34,7 @@ def version_to_answer(
 ) -> Proposed | CantAnswer | CouldntRead:
     """The stored proposal version with this number, in the round the work came to Decide in."""
     if place.door is None:
-        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
+        return CouldntRead(DOOR.unread)
     round = decide_round(entries)
     if round is None:
         return CantAnswer.NOT_AT_DECIDE

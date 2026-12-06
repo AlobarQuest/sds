@@ -40,13 +40,13 @@ def refusal_to_cancel(place: Place) -> CantCancel | CouldntRead | None:
     if refusal is not None:
         return refusal
     if place.decided in APPROVED_BY.only_when and place.approved_by is None:
-        return CouldntRead(f"Decide's {APPROVED_BY.name} couldn't be read")
+        return CouldntRead(APPROVED_BY.unread)
     if place.approved_by is Approval.A_HOUSE_RULE:
         return CantCancel.A_HOUSE_RULE
     if place.approved_by in THE_CLIENTS:
         return None
     if place.door is None:
-        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
+        return CouldntRead(DOOR.unread)
     if place.door is Door.SOMEONE_ASKED:
         return None
     return CantCancel.NOT_APPROVED_AT_DECIDE

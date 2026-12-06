@@ -154,7 +154,7 @@ def _door(given: Given) -> Door:
     if place is None:
         raise CouldntCheckError(given.work, "where the work stands couldn't be read")
     if place.door is None:
-        raise CouldntCheckError(given.work, f"Intake's {DOOR.name} couldn't be read")
+        raise CouldntCheckError(given.work, DOOR.unread)
     return place.door
 
 
