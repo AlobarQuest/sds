@@ -191,12 +191,13 @@ def test_an_sdist_without_a_sha256_hash_fails(check, unhashed):
     assert "c3c3" not in checked.reason.lower()
 
 
-def test_each_wheel_without_a_sha256_hash_is_counted(check):
-    bare = '{ url = "https://example.test/b.whl" }'
+@pytest.mark.parametrize(("bare", "counted"), [(1, "a wheel"), (2, "2 wheels")])
+def test_each_wheel_without_a_sha256_hash_is_counted(check, bare, counted):
+    wheels = (WHEEL, *['{ url = "https://example.test/b.whl" }'] * bare)
 
-    checked = check(lock_text=lock(entry(wheels=(WHEEL, bare, bare))))
+    checked = check(lock_text=lock(entry(wheels=wheels)))
 
-    assert_failed(checked, f"{LOCK_FILE}: idna 3.10 has 2 wheels without a sha256 hash")
+    assert_failed(checked, f"{LOCK_FILE}: idna 3.10 has {counted} without a sha256 hash")
 
 
 def test_the_project_itself_is_left_out(check):

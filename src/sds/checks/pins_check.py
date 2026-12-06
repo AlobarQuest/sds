@@ -122,7 +122,8 @@ def _entry_problems(entry: dict[str, Any], key: str, named: str) -> list[str]:
         problems.append(f"{LOCK_FILE}: {named} has an sdist without a sha256 hash")
     unhashed = sum(not _hashed(wheel) for wheel in wheels)
     if unhashed:
-        problems.append(f"{LOCK_FILE}: {named} has {unhashed} wheels without a sha256 hash")
+        wheel_count = "a wheel" if unhashed == 1 else f"{unhashed} wheels"
+        problems.append(f"{LOCK_FILE}: {named} has {wheel_count} without a sha256 hash")
     return problems
 
 
