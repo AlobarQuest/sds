@@ -125,8 +125,10 @@ class _Pages:
         posted = posted_acceptance(body)
         if posted is None:
             return message(400, text.NOT_A_FORM, signed_in=True)
-        work, round = request.path_params["work"], request.path_params["round"]
-        return await run_in_threadpool(self._accepted, token, session_id, work, round, posted)
+        work, posted_round = request.path_params["work"], request.path_params["round"]
+        return await run_in_threadpool(
+            self._accepted, token, session_id, work, posted_round, posted
+        )
 
     async def _form_body(
         self, request: Request
@@ -168,7 +170,7 @@ class _Pages:
         token: SecretValue,
         session_id: str | None,
         work: str,
-        round: str,
+        posted_round: str,
         posted: PostedAcceptance,
     ) -> Response:
         """The record read again, and the acceptance sent only when the posted round is the one the
@@ -179,7 +181,7 @@ class _Pages:
         named = _work_named(works, work)
         if named is None:
             return message(404, text.NO_SUCH_WORK, signed_in=True)
-        if named.place is None or round != str(named.place.round):
+        if named.place is None or posted_round != str(named.place.round):
             return message(409, text.MOVED_ON, signed_in=True)
         given = self._caller.accept(
             token, named, named.place.round, posted.acceptance, posted.reason

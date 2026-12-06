@@ -119,7 +119,7 @@ def test_work_with_no_link_shows_no_link_in_place_of_the_forms(read_body):
     read_body[wire.WORKS][0][wire.PLACE] = AT_THE_GATE
     read_body[wire.WORKS][0][wire.WORK] = "."
     [work], _unread = works_of(read_body)
-    page = Forms(work_page(work).body.decode())
+    page = Forms(bytes(work_page(work).body).decode())
     assert page.acceptance_forms() == []
     assert ACCEPTANCE_HEADING in page.text
     assert NO_LINK in page.text
