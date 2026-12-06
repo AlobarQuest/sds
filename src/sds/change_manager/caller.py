@@ -43,7 +43,6 @@ from sds.identity_and_secrets.outbound import (
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.web.wire import (
     ANSWER,
-    ANSWER_FIELDS,
     ANSWERS,
     APPROVE,
     CREDENTIAL_HEADER,
@@ -128,6 +127,7 @@ class Caller:
 
     def read(self, token: SecretValue) -> ReadAnswer:
         """The person's works, as the record holds them, read with their login token."""
+        _check_token(token)
         given = self._send("GET", RECORD, token, None)
         if isinstance(given, IntakeAnswer):
             return self._logged(RECORD, None, _read_answer(given))
@@ -139,6 +139,10 @@ class Caller:
             # Not swallowed: a reply not in its form couldn't check, naming where, never a value.
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason=f"the read's reply: {error}")
             return self._logged(RECORD, given.status, answer)
+        except RecursionError:
+            # Not swallowed: a reply nested too deep to read couldn't check.
+            answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")
+            return self._logged(RECORD, given.status, answer)
         return self._logged(RECORD, given.status, ReadAnswer(Taken.STORED, works, unread))
 
     def answer(
@@ -146,6 +150,7 @@ class Caller:
     ) -> IntakeAnswer:
         """The person's answer to `version`, which the read gave: stored, refused, or couldn't
         check. It's sent once."""
+        _check_token(token)
         if type(version) is not Version:
             raise ValueError("an answer is to a version the read gave")
         if type(choice) is not Choice:
@@ -159,10 +164,6 @@ class Caller:
             ANSWER: choice.value,
             REASON: reason,
         }
-        if body.keys() != ANSWER_FIELDS:
-            return self._logged(
-                ANSWERS, None, couldnt_check("the answer's fields aren't the path's")
-            )
         given = self._send("POST", ANSWERS, token, json.dumps(body, ensure_ascii=False).encode())
         if isinstance(given, IntakeAnswer):
             return self._logged(ANSWERS, None, given)
@@ -213,6 +214,11 @@ class Caller:
             refusal=refusal,
         )
         return answer
+
+
+def _check_token(token: object) -> None:
+    if type(token) is not SecretValue:
+        raise ValueError("a person's login token is a secret's value")
 
 
 def _not_stored(reply: Reply) -> IntakeAnswer:

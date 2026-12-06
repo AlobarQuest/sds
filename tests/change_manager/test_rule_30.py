@@ -3,6 +3,7 @@ against its closed form, and each version's fingerprint against its content, bef
 Anything else couldn't check."""
 
 import copy
+import json
 
 import pytest
 
@@ -149,4 +150,14 @@ def test_rule_30_a_fingerprint_with_another_prefix_couldnt_check(
 ):
     sha256 = read_body[wire.WORKS][0][wire.VERSIONS][0][wire.FINGERPRINT].split(":")[1]
     body = changed(read_body, *VERSION, wire.FINGERPRINT, to=f"SHA256:{sha256}")
+    assert couldnt(read_with(caller, instance, token, body))
+
+
+@pytest.mark.parametrize("where", [(wire.WORKS, 0, wire.ENTRIES), (*VERSION, wire.CONTENT, "kind")])
+def test_rule_30_a_reply_nested_too_deep_couldnt_check(caller, instance, token, read_body, where):
+    deep = b"[" * 900 + b"]" * 900
+    marked = changed(read_body, *where, to="DEEP")
+    body = json.dumps(marked).encode().replace(b'"DEEP"', deep)
+    if where[-1] == wire.ENTRIES:
+        body = body.replace(deep, b'[{"deep": ' + deep + b"}]")
     assert couldnt(read_with(caller, instance, token, body))

@@ -108,3 +108,15 @@ def test_a_reason_that_isnt_text_is_refused_before_anything_is_sent(
     with pytest.raises(ValueError, match="reason"):
         caller.answer(token, version, Choice.REFUSE, 7)
     assert instance.sent == []
+
+
+def test_a_token_that_isnt_a_secrets_value_is_refused_before_anything_is_sent(
+    caller, instance, token, version
+):
+    for call in (
+        lambda: caller.read(token.reveal()),
+        lambda: caller.answer(token.reveal(), version, Choice.APPROVE),
+    ):
+        with pytest.raises(ValueError, match="token"):
+            call()
+    assert instance.sent == []
