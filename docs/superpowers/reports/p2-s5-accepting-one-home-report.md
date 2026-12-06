@@ -49,20 +49,28 @@ because they pin behavior the conveyor already has.
 
 - `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_464 make check` at `12dd544`: `all checks: passed`.
   - lint, format, and types each passed (627 Python files).
-  - `tests: passed` (8574 collected, 8574 passed).
+  - `tests: passed`. Its `tests:` line was filtered out of my run's output, so the count comes from
+    `pytest --co` (8,574) and from CI.
   - `recorded failures: 0 failed`.
   - `areas: passed (628)`, `words: passed (636 files)`.
   - `secrets: passed (751 files, 1385 versions, 131 commits)`, `secret files: passed`.
 - **Collected tests:** 8,524 before, 8,574 after (+50).
-  - `tests/orchestrator/accepting/test_accepting.py`: 34 → 71.
+  - `tests/orchestrator/accepting/test_accepting.py`: 34 → 71. The 34 is computed from the old file's
+    parameters, because collecting it outside the tree failed; it agrees with the +50 total.
   - `tests/orchestrator/accepting/test_ended_work_never_reaches_next_move.py` (new): 5.
   - `tests/release/acceptance/test_records_sds_cant_judge.py` (new): 5.
   - `tests/instance/web/client_paths/reading/test_a_record_sds_cant_judge.py` (new): 3.
   - `tests/instance/web/client_paths/reading/test_whether_it_may_be_accepted.py`: 10, unchanged and passing.
 - **Mutations**, each on a copy that I restored afterward:
-  - With the cases judged before `_ended`, the precedence test fails (`[STOPPED-…]` and the other ended members).
+  - With the cases judged before `_ended`, 13 tests fail, all in
+    `test_a_case_is_judged_after_the_work_ends_and_after_where_and_when_it_waits`: `STOPPED`, `CANCELLED`, `CLOSED`,
+    and `NOT_THIS_ROUND` with each case, and `NOT_WAITING` with the first.
   - With the second case dropped from the shared function, 8 tests fail, among them `test_next_move.py`'s
     `test_a_candidate_that_verify_did_not_check_is_refused_by_name` and the path's seeded record.
+- **CI:** run 47653679469 on `be528b7` (the code commit `12dd544` plus the first version of this report):
+  `success`. Its log has `tests: passed (8574 tests collected, 8574 passed`, `recorded failures: 0 failed`,
+  `areas`, `words`, `secrets`, and `secret files` passed, and `all checks: passed`. The later push changes only this
+  report.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't required.
 - `/code-review` (medium, `origin/main...HEAD`): no findings.
 
@@ -122,7 +130,8 @@ because they pin behavior the conveyor already has.
 ## Build qualities
 
 1. **One home:** The three cases have one home, `case_sds_cant_judge`. `HOLDS_A_CANDIDATE` moved with them.
-2. **Couldn't check:** Each case gives `CouldntRead` and couldn't check (503 on the read), never "may answer".
+2. **Couldn't check:** Each case gives `CouldntRead` from the helper, couldn't check from the path, and
+   `may_accept` false with refusal `CouldntRead` on the read. None gives "may answer".
 3. **One job:** The function is 12 lines, and the helper gains 3.
 4. **Stated contract:** The function returns a message or none, and tests on both callers check it.
 5. **Tests prove behavior:** Red before green, and two mutations caught.
