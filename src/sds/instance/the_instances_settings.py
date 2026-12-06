@@ -1,0 +1,40 @@
+"""The instance's settings, read and checked together at its start (rules 20 and 32).
+
+`THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
+the size limit, the six login settings, and the Bitwarden adapter's five. Change Manager's own
+settings aren't in it; Change Manager reads them with its own reader.
+
+`read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
+every setting reads does it run the two cross-setting checks, both of them, and raise one refusal
+holding every problem from both: the logins' problems first, then the projects'. No problem holds a
+value. Nothing here imports Change Manager, and Change Manager imports nothing here.
+"""
+
+from pathlib import Path
+from typing import Final
+
+from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING, check_the_logins_differ
+from sds.instance.declarations import Declarations
+from sds.instance.settings import Settings, SettingsRefusedError, read_settings
+from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
+from sds.propose.size_limit import SIZE_LIMIT
+
+THE_INSTANCES_SETTINGS: Final = (SIZE_LIMIT, *EVERY_LOGIN_SETTING, *BITWARDEN_SETTINGS)
+
+# Each check that compares settings with each other, in the order its problems are given.
+_CROSS_SETTING_CHECKS: Final = (check_the_logins_differ, check_the_projects_differ)
+
+
+def read_the_instances_settings(path: Path) -> Settings:
+    """Every one of the instance's settings in the configuration file at `path`, checked alone and
+    together, or a `SettingsRefusedError` naming each bad one."""
+    settings = read_settings(path, Declarations(THE_INSTANCES_SETTINGS))
+    problems: list[str] = []
+    for check in _CROSS_SETTING_CHECKS:
+        try:
+            check(settings)
+        except SettingsRefusedError as refusal:
+            problems.extend(refusal.problems)
+    if problems:
+        raise SettingsRefusedError(tuple(problems))
+    return settings

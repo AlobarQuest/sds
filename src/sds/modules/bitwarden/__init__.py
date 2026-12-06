@@ -10,8 +10,9 @@ the calls.
 
 `settings` declares the adapter's settings: the organization, SDS's own project for the client,
 the client's other project, and the API and identity servers' addresses. Its
-`check_the_projects_differ` refuses the two projects equal; the instance's start runs it. Building
-the store, the writer, and the temporary secrets' part from those settings is the wiring piece's.
+`check_the_projects_differ` refuses the two projects equal; the instance's start read,
+`sds.instance.the_instances_settings.read_the_instances_settings`, runs it. Building the store,
+the writer, and the temporary secrets' part from those settings is the wiring piece's.
 
 The SDK makes its own HTTPS calls, so it doesn't send through the outbound guard: the two addresses
 it's built with, the calls it's asked for, and a check of every reply confine it instead. A reply

@@ -7,8 +7,9 @@ refuses when the settings are read, naming the setting. The access token isn't a
 
 SDS's own secrets and a client's other secrets are never in the same project, so
 `check_the_projects_differ` refuses the two project settings when they're equal, naming both and
-no value. The instance's start runs it. Building the store, the writer, and the temporary secrets'
-part from these settings is the wiring piece's: nothing here builds a part.
+no value. The instance's start read, `read_the_instances_settings` in
+`sds.instance.the_instances_settings`, runs it. Building the store, the writer, and the temporary
+secrets' part from these settings is the wiring piece's: nothing here builds a part.
 """
 
 from typing import Final

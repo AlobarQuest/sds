@@ -1,0 +1,69 @@
+import uuid
+
+import pytest
+
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN,
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+    WARDENS_LOGIN,
+    WARDENS_VIEW,
+)
+from sds.instance.settings import SettingsRefusedError
+from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.modules.bitwarden.settings import (
+    API_SERVER,
+    CLIENT_PROJECT,
+    IDENTITY_SERVER,
+    ORGANIZATION,
+    SDS_PROJECT,
+)
+from sds.propose.size_limit import SIZE_LIMIT
+
+
+@pytest.fixture
+def values():
+    """A made-up value for each of the instance's settings, as a file holds it. The IDs are made
+    at run time."""
+    return {
+        SIZE_LIMIT.name: "40",
+        LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',
+        PUBLISHED_KEYS.name: '"https://id.example.test/application/o/sds/jwks/"',
+        CHANGE_MANAGER.name: '"made-up-change-manager"',
+        LOGIN.name: '"made-up-login"',
+        WARDENS_VIEW.name: '"made-up-wardens-view"',
+        WARDENS_LOGIN.name: '"made-up-wardens-login"',
+        ORGANIZATION.name: f'"{uuid.uuid4()}"',
+        SDS_PROJECT.name: f'"{uuid.uuid4()}"',
+        CLIENT_PROJECT.name: f'"{uuid.uuid4()}"',
+        API_SERVER.name: '"https://api.bitwarden.example.test"',
+        IDENTITY_SERVER.name: '"https://identity.bitwarden.example.test"',
+    }
+
+
+@pytest.fixture
+def read(tmp_path, values):
+    """Read the made-up values, with these changes, as the instance's configuration file. A
+    change to None leaves its setting out."""
+
+    def read_with(**changes):
+        lines = values | changes
+        text = "".join(f"{name} = {value}\n" for name, value in lines.items() if value is not None)
+        path = tmp_path / "configuration.toml"
+        path.write_text(text)
+        return read_the_instances_settings(path)
+
+    return read_with
+
+
+@pytest.fixture
+def refused(read):
+    """The problems the made-up values, with these changes, are refused for."""
+
+    def problems(**changes):
+        with pytest.raises(SettingsRefusedError) as refusal:
+            read(**changes)
+        return refusal.value.problems
+
+    return problems
