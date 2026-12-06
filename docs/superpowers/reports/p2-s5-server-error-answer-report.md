@@ -41,14 +41,15 @@ the final push.
 
 ### `make check`, locally
 
-`make check` on `6960dcb` plus this report, with `SDS_TEST_DATABASE` naming my local database
+`make check` on `6960dcb` plus this report's first commit, with `SDS_TEST_DATABASE` naming my local database
 `sds_test_hq_w_458`, which I created and left in place, as earlier workers did:
 
-- `tests: passed (7896 tests collected, 7896 passed: ...)`; the base had 7,834, so this adds 62.
+- `tests: passed (7886 tests collected, 7886 passed: ...)`; the base had 7,834, so this adds 52.
 - `recorded failures: 0 failed`
 - `areas: passed (578 files of code)`
 - `words: passed (586 files)`
-- `secrets: passed`
+- `secrets: passed (696 files, and 1285 versions of files and 128 commits)`
+- `lint`, `format`, and `types`: `passed (577 Python files)`
 - `all checks: passed`
 
 The CI lines are added in the following section after the PR's run.
@@ -173,7 +174,7 @@ Filled in after the PR's run.
 3. **One part does one job:** the core answers and logs (107 lines); the alarm adds the alert.
 4. **Parts talk through a stated contract:** `after` takes a `ServerError` and must raise nothing. The type is
    checked by `make check`'s type check; the no-raise part isn't checked (see Concerns).
-5. **Tests prove behavior, and they run:** 62 new collected tests, each shown red first, all green.
+5. **Tests prove behavior, and they run:** 52 new collected tests, each shown red first, all green.
 6. **Nothing dead stays:** the alarm's copies of the moved names and readers are gone.
 7. **A document says what the code does:** the choice 7 docstrings are rewritten; `instance/__init__.py` stays
    true.
