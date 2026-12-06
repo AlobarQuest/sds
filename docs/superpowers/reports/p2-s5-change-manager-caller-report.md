@@ -87,7 +87,7 @@ tests: passed (7459 tests collected, 7459 passed ...)
 recorded failures: 0 failed
 areas: passed (557 files of code)
 words: passed (565 files)
-SECRETS_LINE
+secrets: passed (671 files, and 1234 versions of files and 125 commits)
 secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
