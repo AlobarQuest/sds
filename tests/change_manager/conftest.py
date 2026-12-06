@@ -378,13 +378,16 @@ def inert_change_manager(build):
 
 
 class WallClock:
-    """Epoch seconds a test sets."""
+    """Epoch seconds a test sets, moved on by `step` after each reading."""
 
     def __init__(self):
         self.now = float(int(time.time()))
+        self.step = 0.0
 
     def __call__(self):
-        return self.now
+        read = self.now
+        self.now += self.step
+        return read
 
 
 @pytest.fixture

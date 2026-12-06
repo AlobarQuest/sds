@@ -46,7 +46,8 @@ class Sessions:
         return f"Sessions({len(self)} held)"
 
     def __len__(self) -> int:
-        return len(self._held)
+        with self._lock:
+            return len(self._held)
 
     def begin(self, token: SecretValue, expires_at: int) -> str | None:
         """A new session's id, holding `token` until it ends; or None at `MOST`, once the ended

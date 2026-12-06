@@ -9,10 +9,11 @@ decision D-106; rules 23 and 30).
 - `GET` at the callback's path (`SignInParts.callback_path`) finishes it, with the query's `state`
   and `code` and the state cookie. A parameter given more than once is passed as none, and so is
   the code when the login service gives an `error`; its `error` and `error_description` are never
-  repeated, logged, or kept. Signed in begins a new session, ends the one the request's session
-  cookie named, if any, so no session id is ever fixed in advance, and is a 303 to `/` setting the
-  session cookie. Refused is a 403; couldn't check is a 503, and so is a signed-in finish when the
-  most sessions are held: the code is spent, and the person starts again. The two are told apart by
+  repeated, logged, or kept. Signed in begins a new session, then ends the one the request's
+  session cookie named, if any, so no session id is ever fixed in advance, and is a 303 to `/`
+  setting the session cookie. Refused is a 403; couldn't check is a 503, and so is a signed-in
+  finish when no session can begin, at the most held: the code is spent, the session the cookie
+  named is kept, and the person starts again. The two are told apart by
   their codes alone, never by the sign-in's reason. Whatever its answer, the state cookie is
   cleared. A refused callback ends no session, so a link from another site can't sign a person
   out.
@@ -83,11 +84,15 @@ def sign_in_routes(sign_in: SignIn, sessions: Sessions, callback_path: str) -> A
             return _error(403, REFUSED, REFUSED_MESSAGE)
         if finished.token is None or finished.expires_at is None:
             return _couldnt_check()
-        sessions.end(earlier)
         session_id = sessions.begin(finished.token, finished.expires_at)
-        seconds = None if session_id is None else sessions.seconds_left(session_id)
-        if session_id is None or not seconds:
+        if session_id is None:
             return _couldnt_check()
+        seconds = sessions.seconds_left(session_id)
+        if not seconds:
+            # It ended as it began: none is left that no cookie names.
+            sessions.end(session_id)
+            return _couldnt_check()
+        sessions.end(earlier)
         response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
         _set_cookie(response, SESSION_COOKIE, session_id, seconds)
         return response

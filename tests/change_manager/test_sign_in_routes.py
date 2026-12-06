@@ -293,6 +293,30 @@ def test_refused_and_couldnt_check_are_told_apart_by_their_codes_alone(
     assert other.json()["error"]["message"] == refused_error["message"]
 
 
+def test_at_the_most_sessions_a_sign_in_keeps_the_session_its_cookie_named(
+    signed_in, sessions, expires_at
+):
+    first, token = signed_in()
+    first_id = set_cookies(first)[SESSION_COOKIE][0]
+    for _ in range(MOST_SESSIONS - 1):
+        sessions.begin(SecretValue("made-up-token-value"), expires_at)
+    response, _token = signed_in(**{SESSION_COOKIE: first_id})
+    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert sessions.token_of(first_id) == token
+
+
+def test_a_session_whose_last_second_passes_as_it_begins_is_ended_not_left(
+    signed_in, sessions, wall_clock, expires_at
+):
+    # Each reading of the clock is half a second later, so the session begins with a second and
+    # a fifth left, and has none by the time its cookie's length is read.
+    wall_clock.now = expires_at - 1.2
+    wall_clock.step = 0.5
+    response, _token = signed_in()
+    assert_an_error(response, 503, "sign_in_couldnt_check")
+    assert len(sessions) == 0
+
+
 def test_a_refused_callback_ends_no_session(signed_in, change_manager, sessions):
     response, token = signed_in()
     session_id = set_cookies(response)[SESSION_COOKIE][0]
@@ -389,6 +413,15 @@ def test_every_sign_in_routes_answer_is_never_stored_or_referred(
     for answer in answers:
         headers = {name.lower(): value for name, value in answer.headers.items()}
         assert NO_STORE.items() <= headers.items()
+
+
+def test_every_path_change_manager_mounts_but_the_callbacks_is_one_of_its_own(change_manager):
+    mounted = {
+        route.path
+        for included in change_manager.app.routes
+        for route in included.original_router.routes
+    }
+    assert mounted - {CALLBACK_PATH} <= FIXED_PATHS
 
 
 def test_change_managers_own_paths_are_its_routes_and_home_isnt_mounted_yet(change_manager):
