@@ -5,13 +5,12 @@ import pytest
 
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
-from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
-from tests.orchestrator.branch_moved.conftest import MOVED, NOT_SAID, line, moved
+from tests.orchestrator.branch_moved.conftest import MOVED, NOT_SAID, line, moved, stands
 
 
 def rebuilt(flow, *entries):
-    return where_it_stands(flow.work, entries).rebuilt_rounds
+    return stands(flow, entries).rebuilt_rounds
 
 
 def test_a_branch_move_rebuilds_the_next_round(flow):

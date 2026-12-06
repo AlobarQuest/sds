@@ -4,7 +4,7 @@ by hand here, and on the conveyor a scripted Release says it."""
 
 from sds.orchestrator.entries import Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, Approval, Door, WhyReleaseFailed
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 
@@ -44,6 +44,13 @@ def place_at(flow, stage, round=1, **changes):
         "approved_by": Approval.THE_CLIENT,
     }
     return Place(**(values | changes))
+
+
+def stands(flow, entries) -> Place:
+    """Where the work stands in `entries`, which hold a move."""
+    place = where_it_stands(flow.work, entries)
+    assert place is not None
+    return place
 
 
 def release_fails_once_with_the_fact(flow):

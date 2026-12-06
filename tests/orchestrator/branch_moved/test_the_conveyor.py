@@ -2,9 +2,8 @@
 the next round, and Verify checks it again."""
 
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
-from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact
+from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact, stands
 
 
 def test_the_work_is_made_and_verified_again_in_the_next_round(flow):
@@ -18,7 +17,7 @@ def test_the_work_is_made_and_verified_again_in_the_next_round(flow):
         (Stage.VERIFY, 2),
     ]
     assert (Stage.RELEASE, 1, Outcome.FAILED) in flow.lines()
-    assert where_it_stands(flow.work, flow.record.entries(flow.work)).rebuilt_rounds == (2,)
+    assert stands(flow, flow.record.entries(flow.work)).rebuilt_rounds == (2,)
 
 
 def test_no_stage_is_accounted_for_by_the_move(flow):

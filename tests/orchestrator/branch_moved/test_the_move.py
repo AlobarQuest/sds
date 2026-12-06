@@ -20,8 +20,7 @@ SPENT = {"model_calls": 5, "cost": 500}
 def test_a_branch_move_goes_round_again_whatever_the_budget(flow, attempts, round, used):
     place = place_at(flow, Stage.RELEASE, round, line=line(flow, round=round), **used)
     then = next_move(place, Outcome.FAILED, Budget(attempts=attempts, cost=100))
-    assert then == MoveTo(Stage.MAKE, round + 1)
-    assert then.accounts_for == ()
+    assert then == MoveTo(Stage.MAKE, round + 1, accounts_for=())
 
 
 @pytest.mark.parametrize("facts", NOT_SAID.values(), ids=NOT_SAID.keys())

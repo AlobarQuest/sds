@@ -4,9 +4,8 @@ never counted, and a failed one is counted once."""
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.next_move import MoveTo, Stop, next_move
-from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
-from tests.orchestrator.branch_moved.conftest import line, moved, place_at
+from tests.orchestrator.branch_moved.conftest import line, moved, place_at, stands
 
 ONE = Budget(attempts=1, cost=100)
 TWO = Budget(attempts=2, cost=100)
@@ -27,7 +26,7 @@ def test_the_count_is_read_from_the_record(flow):
         moved(flow, Stage.VERIFY, 2),
         line(flow, Stage.VERIFY, 2),
     )
-    place = where_it_stands(flow.work, entries)
+    place = stands(flow, entries)
     assert next_move(place, Outcome.FAILED, ONE) == Stop("all 1 attempts failed")
 
 
