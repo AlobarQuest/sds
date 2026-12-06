@@ -260,4 +260,24 @@ log, not the server's. The server's access log is e4's.
 
 ## Final check
 
-The final run's lines are in the following section, after the report is committed.
+After the report was committed and `origin/main` merged (no new commits), the local
+`make check` on `29e6f84` gave the following lines:
+
+- `tests: passed (7957 tests collected, 7957 passed ...)`
+- `lint: passed`, `format: passed`, and `types: passed` (581 Python files)
+- `recorded failures: 0 failed`
+- `areas: passed (582 files of code)`
+- `words: passed (590 files)`
+- `secrets: passed (701 files, and 1298 versions of files and 128 commits)`
+- `all checks: passed`
+
+CI on PR #97 (run 47625485915, `make check`, passed in 6m19s) gave the following lines:
+
+- `tests: passed (7957 tests collected, 7957 passed ...)`
+- `recorded failures: 0 failed`
+- `areas: passed (582 files of code)`
+- `words: passed (590 files)`
+- `secrets: passed (701 files, and 1298 versions of files and 129 commits)`
+- `all checks: passed`
+
+The base, `10efeb1`, collected 7,886 tests.
