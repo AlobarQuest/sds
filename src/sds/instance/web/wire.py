@@ -13,7 +13,9 @@ instance's web framework, the record, Decide, or the orchestrator.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
-  `sds.instance.web.record_reply` states it.
+  `sds.instance.web.record_reply` states it: a version says whether the client may answer it
+  (`MAY_ANSWER`), and a work's place whether the client may accept its round (`MAY_ACCEPT`), each
+  beside a `REFUSAL`.
 """
 
 from types import MappingProxyType
@@ -72,6 +74,7 @@ PLACE: Final = "place"
 VERSIONS: Final = "versions"
 CONTENT: Final = "content"
 MAY_ANSWER: Final = "may_answer"
+MAY_ACCEPT: Final = "may_accept"
 STAGE: Final = "stage"
 FINISHED: Final = "finished"
 STOPPED: Final = "stopped"

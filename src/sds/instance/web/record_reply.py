@@ -6,11 +6,16 @@ couldn't be read, by its name and why: the `Unreadable` member's name. Its error
 read route's log line.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
-- Where a work stands is its stage, its round, and whether it's finished, stopped, cancelled, or
-  closed, or null when it hasn't entered the flow. Its entries say the rest.
+- Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or
+  closed, and whether the client may accept or not accept the round it stands in, as
+  `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't,
+  `refusal` names the `CantAccept` member, or `CouldntRead`. A work that hasn't entered the flow has
+  a null place. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
-  `CouldntRead` by its class name alone, since its reason can repeat what the record holds.
+  `CouldntRead`.
+
+`CouldntRead` is named by its class name alone, since its reason can repeat what the record holds.
 """
 
 from typing import Any
@@ -24,6 +29,7 @@ from sds.instance.web.wire import (
     ENTRIES,
     FINGERPRINT,
     FINISHED,
+    MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
     NAME,
@@ -39,6 +45,7 @@ from sds.instance.web.wire import (
     WORK,
     WORKS,
 )
+from sds.orchestrator.accepting import CantAccept, refusal_to_accept
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
@@ -75,6 +82,7 @@ def _entry(entry: Entry) -> dict[str, object]:
 def _place(place: Place | None) -> dict[str, object] | None:
     if place is None:
         return None
+    refusal = refusal_to_accept(place)
     return {
         STAGE: place.stage.value,
         ROUND: place.round,
@@ -82,6 +90,8 @@ def _place(place: Place | None) -> dict[str, object] | None:
         STOPPED: place.stopped is not None,
         CANCELLED: place.cancelled is not None,
         CLOSED: place.closed is not None,
+        MAY_ACCEPT: refusal is None,
+        REFUSAL: _refusal_name(refusal),
     }
 
 
@@ -96,7 +106,7 @@ def _version(version: ShownVersion) -> dict[str, object]:
     }
 
 
-def _refusal_name(refusal: CantAnswer | CouldntRead | None) -> str | None:
+def _refusal_name(refusal: CantAnswer | CantAccept | CouldntRead | None) -> str | None:
     if refusal is None:
         return None
     if isinstance(refusal, CouldntRead):

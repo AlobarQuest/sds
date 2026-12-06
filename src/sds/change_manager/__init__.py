@@ -13,7 +13,9 @@ sessions (`sessions`), whose clock gives epoch seconds, and its caller; its sign
 (`sign_in_routes`) take the browser's start, the login service's callback with its query and the
 state cookie, and a sign-out with the session cookie and its `Origin`. Its pages (`page_routes`)
 take the session cookie, a work's name and a version's number in the path, and an answer form
-(`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its `Origin`.
+(`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its `Origin`; and a
+work's name and a round in the path, and an acceptance form (`acceptance_form`): accept or don't
+accept, and a reason or none, with its `Origin`.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one,
@@ -35,8 +37,10 @@ shape from another origin. A session holds the person's login token until it end
 whatever holds the session's id. Its pages (`pages`) give HTML: signed out, a link to sign in, or a
 401; signed in, the client's works and the unread ones, and one work's page with each proposal
 version's parts, its fingerprint, what happened, and the answer form only where the client may
-answer. An answer gives a 303 to the work's page when it's stored, or a page in fixed text
-(`page_text`): refused, the version changed, the form refused, or the answer wasn't recorded. A
+answer; and, where the client may accept the round the work stands in, a form to accept it and one
+not to accept it with a reason. An answer or an acceptance gives a 303 to the work's page when it's
+stored, or a page in fixed text (`page_text`): refused, the version changed or the work moved on,
+the form refused, or it wasn't recorded. A
 login the instance refuses ends the session and clears its cookie.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.

@@ -60,6 +60,8 @@ from sds.instance.web.record_reply import reply_of
 from sds.instance.web.wire import ANSWERS
 from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
@@ -217,6 +219,21 @@ def at_decide(record):
         flow.run_to(Stage.PROPOSE)
         flow.record.add(proposed(flow, version=version))
         flow.run_to(Stage.DECIDE)
+        return flow
+
+    return run
+
+
+@pytest.fixture
+def waiting_for_acceptance(at_decide):
+    """Run asked-for work to Decide, then on until it waits at Verify, with Verify's done line in,
+    for the client's acceptance of its round. Nothing accepts it."""
+
+    def run(work, version=VERSION):
+        flow = at_decide(work, version)
+        assert flow.run().kind is StepKind.WAITING
+        assert flow.visits()[-1][0] is Stage.VERIFY
+        assert flow.lines()[-1] == (Stage.VERIFY, flow.visits()[-1][1], Outcome.DONE)
         return flow
 
     return run

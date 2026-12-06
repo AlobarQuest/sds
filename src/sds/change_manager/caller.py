@@ -1,18 +1,20 @@
-"""Change Manager's caller: the one part that calls its instance, to read the record and to add an
-answer (HQ decisions D-105 and D-129).
+"""Change Manager's caller: the one part that calls its instance, to read the record, to add an
+answer to a proposal version, and to add the client's acceptance of a round, or that they don't
+accept it (HQ decisions D-105, D-129, and D-132).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
-`GET` of `RECORD` and a `POST` of `ANSWERS` there, and nothing else (rule 25). Every call sends
-two secrets, and each goes only in its own header (rule 23): the signed-in person's login token
-as the guard's credential, sent as `Authorization: Bearer`, and Change Manager's credential, good
-only at its own instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put
-in a body, or held by an answer the caller gives back; every reason is scrubbed of both.
+`GET` of `RECORD` and a `POST` of `ANSWERS` there, and nothing else (rule 25): an answer and an
+acceptance both go to `ANSWERS`, told apart by their fields. Every call sends two secrets, and each
+goes only in its own header (rule 23): the signed-in person's login token as the guard's
+credential, sent as `Authorization: Bearer`, and Change Manager's credential, good only at its own
+instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held
+by an answer the caller gives back; every reason is scrubbed of both.
 
 Every reply is one of three answers (build quality 2), using Intake's `Taken` and `Refusal`:
 
-- 200: stored, for an answer whose reply is exactly `{taken: stored}`; the works, for a read whose
-  reply is in its closed form (`sds.change_manager.reading`, rule 30).
+- 200: stored, for an answer or an acceptance whose reply is exactly `{taken: stored}`; the works,
+  for a read whose reply is in its closed form (`sds.change_manager.reading`, rule 30).
 - 400 that's exactly `{taken: refused, refusal: <a Refusal member's name>}`: refused, naming it.
 - 403: couldn't check, naming Change Manager's credential, which the instance refused. It's never
   refused: the person did nothing wrong.
@@ -20,8 +22,9 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
   guard's refusal or `NoAnswer`, named by the error's type. A read's reply that holds either
   secret couldn't check too, before it's read, so no work given back holds one.
 
-An answer is sent once. With no reply it's couldn't check, and the caller never sends it again:
-the person is told the answer wasn't recorded. A read is a `GET`, which the guard may try again.
+An answer or an acceptance is sent once. With no reply it's couldn't check, and the caller never
+sends it again: the person is told it wasn't recorded. A read is a `GET`, which the guard may try
+again.
 """
 
 import json
@@ -44,6 +47,7 @@ from sds.identity_and_secrets.outbound import (
 )
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.web.wire import (
+    ACCEPT,
     ANSWER,
     ANSWERS,
     APPROVE,
@@ -51,18 +55,30 @@ from sds.instance.web.wire import (
     CREDENTIAL_REFUSED,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
+    NOT_ACCEPT,
     NUMBER,
     REASON,
     RECORD,
     REFUSAL,
     REFUSE,
+    ROUND,
     STATUSES,
     TAKEN,
     WORK,
 )
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, Taken, couldnt_check, refused
 
-__all__ = ["Caller", "Choice", "Place", "ReadAnswer", "UnreadWork", "Version", "Work", "permit_for"]
+__all__ = [
+    "Acceptance",
+    "Caller",
+    "Choice",
+    "Place",
+    "ReadAnswer",
+    "UnreadWork",
+    "Version",
+    "Work",
+    "permit_for",
+]
 
 ALLOWED: Final = frozenset({("GET", RECORD), ("POST", ANSWERS)})
 TIMEOUT: Final = 10.0
@@ -78,6 +94,13 @@ class Choice(Enum):
 
     APPROVE = APPROVE
     REFUSE = REFUSE
+
+
+class Acceptance(Enum):
+    """The person's answer to a round of work they asked for."""
+
+    ACCEPT = ACCEPT
+    NOT_ACCEPT = NOT_ACCEPT
 
 
 @dataclass(frozen=True)
@@ -173,6 +196,34 @@ class Caller:
             ANSWER: choice.value,
             REASON: reason,
         }
+        return self._posted(token, body)
+
+    def accept(
+        self,
+        token: SecretValue,
+        work: Work,
+        round: int,
+        acceptance: Acceptance,
+        reason: str | None = None,
+    ) -> IntakeAnswer:
+        """The person's acceptance of `work`'s `round`, or that they don't accept it, with a reason
+        only then: stored, refused, or couldn't check. It's sent once."""
+        _check_token(token)
+        if type(work) is not Work:
+            raise ValueError("an acceptance is of a work the read gave")
+        if type(round) is not int or round < 1:
+            raise ValueError("an acceptance's round is a whole number, at least 1")
+        if type(acceptance) is not Acceptance:
+            raise ValueError("an acceptance's answer is an `Acceptance`")
+        if reason is not None and type(reason) is not str:
+            raise ValueError("an acceptance's reason is text, or none")
+        if reason is not None and acceptance is Acceptance.ACCEPT:
+            raise ValueError("an acceptance's reason goes only with not accepting")
+        body = {WORK: work.work, ROUND: round, ANSWER: acceptance.value, REASON: reason}
+        return self._posted(token, body)
+
+    def _posted(self, token: SecretValue, body: dict[str, object]) -> IntakeAnswer:
+        """`body` posted once to `ANSWERS`: stored only for a 200 that's exactly stored."""
         given = self._send("POST", ANSWERS, token, json.dumps(body, ensure_ascii=False).encode())
         if isinstance(given, IntakeAnswer):
             return self._logged(ANSWERS, None, given)

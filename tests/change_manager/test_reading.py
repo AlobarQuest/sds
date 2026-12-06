@@ -20,6 +20,8 @@ PLACE = {
     wire.STOPPED: False,
     wire.CANCELLED: False,
     wire.CLOSED: False,
+    wire.MAY_ACCEPT: False,
+    wire.REFUSAL: "NOT_WAITING",
 }
 ROW = {"kind": "Requested", "at": "2026-12-05T12:00:00+00:00", "values": {"text": "a"}}
 
@@ -40,7 +42,14 @@ def test_a_work_is_given_whole(read):
     [work] = answer.works
     assert (work.work, work.client, work.member) == (WORK, "client-1", "member-1")
     assert work.place == Place(
-        stage="Decide", round=1, finished=False, stopped=False, cancelled=False, closed=False
+        stage="Decide",
+        round=1,
+        finished=False,
+        stopped=False,
+        cancelled=False,
+        closed=False,
+        may_accept=False,
+        refusal="NOT_WAITING",
     )
     [row] = work.entries
     assert row["values"]["text"] == "a"

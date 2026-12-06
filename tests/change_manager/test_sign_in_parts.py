@@ -219,6 +219,7 @@ def test_a_callback_path_at_or_under_the_works_pages_refuses_naming_its_setting(
         (WORKS_PATH, True),
         (f"{WORKS_PATH}/", True),
         (f"{WORKS_PATH}/made-up-work/versions/1/answer", True),
+        (f"{WORKS_PATH}/made-up-work/rounds/1/acceptance", True),
         (f"{WORKS_PATH}x/", False),
         (CALLBACK_PATH, False),
     ],
