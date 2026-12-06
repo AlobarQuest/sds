@@ -48,7 +48,12 @@ def test_rule_23_neither_secret_is_logged_or_given_out_whatever_the_reply(
         caller.read(token),
         caller.answer(token, version, Choice.REFUSE, "a reason"),
     )
-    everything = given_out(*answers) + written(capsys, caplog) + repr(caller)
+    logged = written(capsys, caplog)
+    assert "change manager call" in logged
+    assert wire.ANSWERS in logged
+    assert str(status) in logged
+    assert "a reason" not in logged
+    everything = given_out(*answers) + logged + repr(caller)
     assert token.reveal() not in everything
     assert credential_text not in everything
 
@@ -99,3 +104,21 @@ def test_rule_23_an_error_holding_a_secret_isnt_repeated(
     everything = given_out(answer) + written(capsys, caplog)
     assert token.reveal() not in everything
     assert credential_text not in everything
+
+
+@pytest.mark.parametrize("which", ["token", "credential"])
+@pytest.mark.parametrize("where", [wire.WORK, "entries"])
+def test_rule_23_a_read_reply_holding_a_secret_couldnt_check_and_gives_none_out(
+    caller, instance, token, credential_text, read_body, capsys, caplog, which, where
+):
+    secret = token.reveal() if which == "token" else credential_text
+    work = read_body[wire.WORKS][0]
+    if where == wire.WORK:
+        work[wire.WORK] = secret
+    else:
+        work[wire.ENTRIES] = [{"text": f"it says {secret}"}]
+    instance.replies(200, read_body)
+    answer = caller.read(token)
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert answer.works == ()
+    assert secret not in given_out(answer) + written(capsys, caplog)

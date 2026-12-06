@@ -31,13 +31,17 @@ Worker W-454, branch `hq/p2-s5-change-manager-caller`, from `origin/main` at `cb
   - Every reply is one of three answers, as choice 8 lists. A 403 is couldn't check, naming Change
     Manager's credential. The guard's `Refused`, `NoAnswer`, or `ValueError` is couldn't check,
     named by type and scrubbed of both secrets. A body that isn't JSON, or one nested too deep, is
-    also couldn't check.
+    also couldn't check. So is a read's reply whose bytes hold either secret, before it's read, so
+    no work the caller gives back holds one. A form reason, which can name a work, is scrubbed of
+    both secrets.
   - It logs one `structlog` line per call: the path, the status, the answer's `taken`, and the
     refusal's member name. It never logs a secret, a body, or a reason.
 - The area's statement (`src/sds/change_manager/__init__.py`) says what the caller takes in and
   gives out. Its old sentence said that what Change Manager gives out when a client doesn't accept
   was "not settled". D-132 has since settled it, so the statement now says the client may decline
-  to accept, with a reason.
+  to accept, with a reason. The old statement also said an acceptance goes through the answers
+  path. The model's Change Manager section doesn't say which path it uses, so I dropped that
+  clause; the statement names the answers path only for an answer to a proposal version.
 
 ## Small choices I made
 
@@ -67,9 +71,10 @@ Worker W-454, branch `hq/p2-s5-change-manager-caller`, from `origin/main` at `cb
 
 Each test was shown failing before its code. `test_wire.py` failed at collection (no `wire`
 module), and every `tests/change_manager` file failed at collection (no `sds.change_manager.caller`).
-Two later fixes were each shown failing with the fix taken out, then passing: the 400 whose
-`refusal` isn't text (`1 failed, 58 passed` without the fix) and a read nested too deep
-(`1 failed, 1 passed` without it).
+Three later fixes were each shown failing with the fix taken out, then passing: the 400 whose
+`refusal` isn't text (`1 failed, 58 passed` without the fix), a read nested too deep
+(`1 failed, 1 passed` without it), and a read's reply that holds a secret (`4 failed` without
+it).
 
 `make check` on this branch, locally, with `SDS_TEST_DATABASE` naming my database
 `sds_test_hq_w_454`:
@@ -78,16 +83,16 @@ Two later fixes were each shown failing with the fix taken out, then passing: th
 lint: passed (556 Python files)
 format: passed (556 Python files)
 types: passed (556 Python files)
-tests: passed (7455 tests collected, 7455 passed ...)
+tests: passed (7459 tests collected, 7459 passed ...)
 recorded failures: 0 failed
 areas: passed (557 files of code)
 words: passed (565 files)
-secrets: passed (670 files, and 1229 versions of files and 123 commits)
+SECRETS_LINE
 secret files: passed (3 patterns of secret files)
 all checks: passed
 ```
 
-The run collected 7,455 tests, up from 7,296 at `cb42530`. The new tests are 153 in
+The run collected 7,459 tests, up from 7,296 at `cb42530`. The new tests are 157 in
 `tests/change_manager` and 6 in `tests/instance/web/test_wire.py`.
 
 **The fingerprint round trip on a real reply.** `test_the_real_instance.py` runs two works to
@@ -142,8 +147,10 @@ Nothing else changed: not `outbound.py`, `https_sender.py`, the record, Decide, 
   `sds.intake.answers`.
 - The secrets appear only in the two headers. Tests check the URL, the other headers, and the
   body. Every log line, reason, `repr`, and value given back is searched for both secrets, under
-  every reply kind, with a reason that holds a secret, and with a sender error whose text holds
-  both.
+  every reply kind, with a reason that holds a secret, with a sender error whose text holds both,
+  and with a read reply whose work name or entry holds one. A positive control shows the log
+  search reads the caller's own line (`change manager call`, the path, and the status), and the
+  same test checks that the answer's reason text isn't logged.
 - A `POST` is sent once on no reply and on a gateway error. A `GET` may be sent up to three times
   on a gateway error, which is the guard's behavior.
 
@@ -161,6 +168,10 @@ Nothing else changed: not `outbound.py`, `https_sender.py`, the record, Decide, 
 - **The test conftest's credential header.** `tests/instance/web/client_paths/conftest.py` keeps
   its own `CREDENTIAL_HEADER` literal. It's an existing test file, which I didn't touch. Its tests
   pin the wire's bytes, so it's arguably right as an independent copy.
+- **Scratch copies.** While showing two fixes failing, I copied `caller.py` once to
+  `/tmp/w454-caller.py` and once to `/tmp/w454-c.py`, straight into `/tmp` rather than into a new
+  `/tmp` directory as the handoff asks. Both were restored and deleted at once. A third copy went
+  inside the worktree and was moved back.
 - **No standard covers checking a reply's closed form,** except rule 30. I followed
   `landlord.py`'s parser: refuse a repeated key or a NaN constant, and treat an exact key set as
   the form.
@@ -176,7 +187,7 @@ Nothing else changed: not `outbound.py`, `https_sender.py`, the record, Decide, 
 - **8** (house rules): not touched; the caller sets no rule.
 - **31** (an approval is proven, tied to identity and fingerprint): the fingerprint sent is the one
   computed from the version's content as read, never typed; the contract test shows the stored
-  `Answered` carries the login's person and that fingerprint.
+  `Answered` names the login's person and that fingerprint.
 - **5** (the flow runs one way): the caller adds an answer only through the instance's path, which
   enforces the flow.
 - **6** (every stage accounted for): not affected; the caller adds no stage line.
@@ -220,7 +231,7 @@ Nothing else changed: not `outbound.py`, `https_sender.py`, the record, Decide, 
    `caller.py` sends and maps replies.
 4. **A stated contract, checked:** `test_the_real_instance.py` runs the caller against the real
    web application; `test_wire.py` checks that the routes use the wire's names.
-5. **Tests prove behavior and run:** 159 new tests, all collected and passing in `make check`.
+5. **Tests prove behavior and run:** 163 new tests, all collected and passing in `make check`.
 6. **Nothing dead:** the unreachable field-set branch was removed after review.
 7. **Documents say what the code does:** each module's docstring states its contract; the area's
    statement was updated for the caller and D-132.

@@ -17,7 +17,8 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
 - 403: couldn't check, naming Change Manager's credential, which the instance refused. It's never
   refused: the person did nothing wrong.
 - Anything else couldn't check: a 503, another status or body, a body that isn't JSON, or the
-  guard's refusal or `NoAnswer`, named by the error's type.
+  guard's refusal or `NoAnswer`, named by the error's type. A read's reply that holds either
+  secret couldn't check too, before it's read, so no work given back holds one.
 
 An answer is sent once. With no reply it's couldn't check, and the caller never sends it again:
 the person is told the answer wasn't recorded. A read is a `GET`, which the guard may try again.
@@ -66,6 +67,7 @@ ALLOWED: Final = frozenset({("GET", RECORD), ("POST", ANSWERS)})
 TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
+HOLDS_A_SECRET: Final = "the read's reply holds a secret the caller sent"
 
 LOG = structlog.get_logger(__name__)
 
@@ -133,12 +135,18 @@ class Caller:
             return self._logged(RECORD, None, _read_answer(given))
         if given.status != STATUSES[Taken.STORED]:
             return self._logged(RECORD, given.status, _read_answer(_not_stored(given)))
+        held = [token, self._credential]
+        if any(secret.reveal().encode(errors="surrogatepass") in given.body for secret in held):
+            answer = ReadAnswer(Taken.COULDNT_CHECK, reason=HOLDS_A_SECRET)
+            return self._logged(RECORD, given.status, answer)
         try:
             works, unread = works_of(_object_from(given.body))
         except NotItsForm as error:
             # Not swallowed: a reply not in its form couldn't check, naming where, never a value.
-            answer = ReadAnswer(Taken.COULDNT_CHECK, reason=f"the read's reply: {error}")
-            return self._logged(RECORD, given.status, answer)
+            reason = scrub(f"the read's reply: {error}", held)
+            return self._logged(
+                RECORD, given.status, ReadAnswer(Taken.COULDNT_CHECK, reason=reason)
+            )
         except RecursionError:
             # Not swallowed: a reply nested too deep to read couldn't check.
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")

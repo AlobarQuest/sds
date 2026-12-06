@@ -7,9 +7,9 @@ guard, and Change Manager's credential, good only at that instance; each call ta
 login token.
 
 Gives out:
-One answer for one proposal version, approve or refuse, with a reason if the client gives one; and
-a client's acceptance of work they asked for, or that they don't accept it, with a reason if they
-give one. Each is written to the record through the instance's path for adding an answer. Its
+One answer for one proposal version, approve or refuse, with a reason if the client gives one,
+written to the record through the instance's path for adding an answer; and a client's acceptance
+of work they asked for, or that they don't accept it, with a reason if they give one. Its
 caller gives the client's works as the record holds them, each version's fingerprint computed from
 its content, and for each call one of three answers: stored (or the works), refused naming the
 refusal, or couldn't check.
