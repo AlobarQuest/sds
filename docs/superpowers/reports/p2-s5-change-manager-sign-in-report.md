@@ -108,8 +108,8 @@ Local results:
   `recorded failures: 0 failed`, `areas: passed`, `words: passed`, `secrets: passed`, and
   `secret files: passed`. I re-ran it after committing this report; see the following "Final
   check" section.
-- Collected tests: **7,648 at the base** `cfccf05` (counted on a `git archive` copy) and **7,864
-  on this branch**, 216 more.
+- Collected tests: **7,648 at the base** `cfccf05` (counted on a `git archive` copy) and **7,865
+  on this branch**, 217 more.
 - `tests/change_manager`: 370 passed.
 - `code-standards risk --repo .`: `normal` (`{"high_risk": false, "matches": []}`), so I didn't run
   `vendor-review`.
@@ -125,7 +125,19 @@ Local results:
 
 ## Final check
 
-See the PR's CI run and the following lines, added after the push.
+- **Local**, on `16c0ddf` with this report committed (before this section was filled in):
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_457 make check` exited 0 with
+  `all checks: passed`. Every line passed: `tests: passed (7865 tests collected, 7865 passed …)`
+  and `recorded failures: 0 failed`.
+- **CI**, run 47615251191 on `16c0ddf`, from the log:
+  - `tests: passed (7865 tests collected, 7865 passed: …)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (575 files of code)`
+  - `words: passed (583 files)`
+  - `secrets: passed (692 files, and 1268 versions of files and 127 commits)`
+  - `secret files: passed (3 patterns of secret files)`
+  - `all checks: passed`
+- This section's edit is the last commit. It changes only this report, and CI runs again on it.
 
 ## Files changed
 
@@ -252,7 +264,7 @@ Tests:
    - `StartAnswer` and `FinishAnswer` hold their invariants in `__post_init__`, and tests check
      them.
    - `SignInParts` is the contract between the builder and the sign-in.
-5. **Tests prove behavior and run:** 216 new tests, all collected and passing.
+5. **Tests prove behavior and run:** 217 new tests, all collected and passing.
 6. **Nothing dead stays:** `caller.py`'s three helpers moved and weren't copied, and its unused
    `Any` import is gone.
 7. **Documents say what the code does:** `__init__.py`, `settings.py`, and each new module's
