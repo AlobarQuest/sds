@@ -84,7 +84,19 @@ all checks: passed
 
 That's 44 more tests than the base (20 + 7 + 4 + 12 + 1). The instance's web tests still collect and pass at the
 same counts (`test_health.py` 8, `test_errors.py` 10, `test_rule_21.py` 14), and no file under `tests/instance/`
-changed. The final run, after this report was committed, and CI's line are in the PR.
+changed. The final local run, after the report's first commit, gave the same lines.
+
+**CI on PR #93** (run `47595144799`, `make check` passed in 7m16s), from the job log:
+
+```
+tests: passed (7503 tests collected, 7503 passed: ...)
+recorded failures: 0 failed
+areas: passed (565 files of code)
+words: passed (573 files)
+secrets: passed (680 files, and 1241 versions of files and 124 commits)
+secret files: passed (3 patterns of secret files)
+all checks: passed
+```
 
 **Reviews:**
 
