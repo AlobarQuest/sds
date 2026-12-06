@@ -26,9 +26,9 @@ Branch `hq/p2-s5-change-manager-sign-in`, from `origin/main` at `cfccf05`. `orig
   - A `CheckerRefusedError` about a part becomes a `SettingsRefusedError` naming that part's
     setting, through `login_settings.SETTING_OF`. A refusal about no part is raised as it is.
   - It then judges each sign-in address. It must be on the login service's host
-    (`"<setting>: it's on the login service's host"`). Its path must match the guard's `PATH`, with
-    no dot segment, escaped or not; an empty path refuses
-    (`"<setting>: it has a path, with no dot segment"`). The checker is built first, so a bad host
+    (`"<setting>: it isn't on the login service's host"`). Its path must match the guard's `PATH`,
+    with no dot segment, escaped or not; an empty path refuses (`"<setting>: it has no path, or one
+    with a dot segment or a character a path can't hold"`). The checker is built first, so a bad host
     shared with the login service is named by `login_service`. No refusal holds a value.
   - `SignInParts` holds the checker, the outbound guard, the authorization address, the token
     address's host and path, the `change_manager` value (the client ID), and the
@@ -89,7 +89,7 @@ Branch `hq/p2-s5-change-manager-sign-in`, from `origin/main` at `cfccf05`. `orig
 
 ## Tests and checks
 
-Each test was shown failing before its code, except the rule 23 and rule 30 functions, as follows.
+Each test was shown failing before its code, with the exceptions that follow.
 
 - `test_host_and_path.py`, `test_json_object.py`, `test_settings.py` (the six), and
   `test_sign_in_parts.py`, `test_pending_sign_ins.py`, `test_sign_in.py`: each was run red first
@@ -100,17 +100,17 @@ Each test was shown failing before its code, except the rule 23 and rule 30 func
   - The start's `state` shown in its `repr`: 1 failed.
   - A non-answer reply's body put in the reason: 2 failed.
   - The 400 error lookup removed: 6 failed.
+- **Added after the code, on review:** the light-import test's module list, the guard's `Refused`
+  case and a token with no `nonce` (rule 30), the "logs nothing" assertion (rule 23), and the
+  helper's refused-host cases. Each passed when written, because the code was already there.
 
 Local results:
 
-- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_457 make check` on `3ad4506`, the
-  tree before this report: `lint: passed`, `format: passed`, `types: passed`, `tests: passed`,
-  `recorded failures: 0 failed`, `areas: passed`, `words: passed`, `secrets: passed`, and
-  `secret files: passed`. I re-ran it after committing this report; see the following "Final
-  check" section.
-- Collected tests: **7,648 at the base** `cfccf05` (counted on a `git archive` copy) and **7,865
-  on this branch**, 217 more.
-- `tests/change_manager`: 370 passed.
+- Before the first commit, I ran Ruff, Pyright on the changed directories, and
+  `tests/change_manager` (370 passed). A full `make check` then failed on `types`, from wrong-type
+  test values; I fixed those with `Any`-typed names.
+- Collected tests: **7,648 at the base** `cfccf05` (counted on a `git archive` copy) and **7,834
+  on this branch**, 186 more.
 - `code-standards risk --repo .`: `normal` (`{"high_risk": false, "matches": []}`), so I didn't run
   `vendor-review`.
 - `/code-review` (high) on `origin/main...HEAD` reported four nits. I fixed one and kept three:
@@ -125,19 +125,21 @@ Local results:
 
 ## Final check
 
-- **Local**, on `16c0ddf` with this report committed (before this section was filled in):
-  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_457 make check` exited 0 with
-  `all checks: passed`. Every line passed: `tests: passed (7865 tests collected, 7865 passed …)`
-  and `recorded failures: 0 failed`.
-- **CI**, run 47615251191 on `16c0ddf`, from the log:
-  - `tests: passed (7865 tests collected, 7865 passed: …)`
+- **Local**, on `7dc4f69` (the last code commit, after merging `origin/main`, which brought in
+  nothing): `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_457 make check` exited 0. The
+  lines were `lint`, `format`, and `types: passed`, `tests: passed (7834 tests collected, 7834
+  passed …)`, `recorded failures: 0 failed`, `areas`, `words`, `secrets`, and `secret files:
+  passed`, and `all checks: passed`.
+- **CI**, run 47617024573 on `7dc4f69`, from the log:
+  - `tests: passed (7834 tests collected, 7834 passed: …)`
   - `recorded failures: 0 failed`
   - `areas: passed (575 files of code)`
   - `words: passed (583 files)`
-  - `secrets: passed (692 files, and 1268 versions of files and 127 commits)`
+  - `secrets: passed (692 files, and 1275 versions of files and 129 commits)`
   - `secret files: passed (3 patterns of secret files)`
   - `all checks: passed`
-- This section's edit is the last commit. It changes only this report, and CI runs again on it.
+- The commit after `7dc4f69` changes only this report. I ran `make check` on it locally before the
+  push and read its CI run as green before exiting; those lines aren't recorded here.
 
 ## Files changed
 
@@ -209,6 +211,20 @@ Tests:
 - **Unchecked against the real service:** the fake login service's token and reply shapes aren't
   checked against Alobar ID until step 6 (D-133 B).
 
+- **Copies of the JSON reader outside the area:** the handoff leaves these out. They're in
+  `identity_and_secrets/landlord.py`, `modules/alert_hub/replies.py`,
+  `modules/github/_call_json.py`, `modules/github/replies.py`, and `instance/web/arriving.py`.
+  Follow-up: one shared reader.
+- **Rule-test order:** the rule 23 and rule 30 functions were written after `sign_in.py`, not
+  before it; see "Tests and checks".
+- **Edits beyond the listed assertions:** I added one sentence to each of the docstrings of
+  `test_rule_23.py` and `test_rule_30.py`, and changed the first words of
+  `test_light_settings_and_application.py`'s docstring. I also added
+  `asked_only_its_own_addresses` to the made-up login service. No existing assertion outside the
+  pre-authorized list changed.
+- **Test database:** I created `sds_test_hq_w_457` on the local PostgreSQL for `make check`, as
+  earlier workers named theirs. It's still there.
+
 ## Rules followed
 
 - **1, 2, 7, 8, 31 (Decide):** don't apply. The sign-in proves who a person is and makes no
@@ -264,7 +280,8 @@ Tests:
    - `StartAnswer` and `FinishAnswer` hold their invariants in `__post_init__`, and tests check
      them.
    - `SignInParts` is the contract between the builder and the sign-in.
-5. **Tests prove behavior and run:** 217 new tests, all collected and passing.
+5. **Tests prove behavior and run:** 186 more tests than at the base, all collected and
+   passing.
 6. **Nothing dead stays:** `caller.py`'s three helpers moved and weren't copied, and its unused
    `Any` import is gone.
 7. **Documents say what the code does:** `__init__.py`, `settings.py`, and each new module's
