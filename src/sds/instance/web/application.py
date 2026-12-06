@@ -17,31 +17,23 @@ server-error alarm, then FastAPI's handlers for a refused or invalid request.
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Final
 
 from asgi_correlation_id import CorrelationIdMiddleware
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.telemetry import TelemetryConfig
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.instance.web.client_paths import ReadsAndAdds, client_paths
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
+from sds.instance.web.every_application import TELEMETRY_OFF
 from sds.instance.web.health import health_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
 from sds.instance.web.wardens_paths import wardens_paths
 from sds.intake.keeping import ChecksALogin
 from sds.modules.alert_hub.sender import AlertSender
-
-TELEMETRY_OFF: Final[TelemetryConfig] = {
-    "tracing": False,
-    "metrics": False,
-    "logs": False,
-    "auto_configure": False,
-}
 
 
 def web_application(

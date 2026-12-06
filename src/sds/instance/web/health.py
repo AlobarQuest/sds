@@ -3,8 +3,8 @@
 The paths are Infra Brain 217's for a compose app, which version 1 used: the instance's image and
 deployment shape aren't decided yet.
 
-- `/health/live` answers 200 with the build, or `None` when the build is unknown. The key is always
-  there, and nothing guesses it. It touches no database.
+- `/health/live` answers 200 with the build, or `None` when the build is unknown. It's built in
+  `every_application`, which Change Manager shares.
 - `/health/ready` gives one of three answers (build quality 2): ready (200), not ready (503: the
   database answers and the migrations applied aren't this build's), or couldn't check (503: the
   database or the migrations couldn't be read, named by the error's type alone, because its
@@ -21,6 +21,7 @@ from sqlalchemy import Engine
 
 from sds.checks.result import Answer, Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
+from sds.instance.web.every_application import live_routes
 from sds.record.migrate import VERSIONS, are_applied
 
 READY_CHECK: Final = "the record is ready"
@@ -35,13 +36,7 @@ LOG = structlog.get_logger(__name__)
 
 
 def health_routes(build: str | None, engine: Engine) -> APIRouter:
-    if build is not None and (not isinstance(build, str) or not build.strip()):
-        raise ValueError("a build is a name, or None when it's unknown")
-    routes = APIRouter(prefix="/health")
-
-    @routes.get("/live")
-    def live() -> dict[str, str | None]:
-        return {"status": "live", "build": build}
+    routes = live_routes(build)
 
     @routes.get("/ready")
     def ready() -> JSONResponse:

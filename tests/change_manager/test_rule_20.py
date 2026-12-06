@@ -1,0 +1,99 @@
+"""Rule 20, Change Manager's part: it refuses to start on a bad setting, and names the setting.
+
+Each declared setting is tried missing, as the wrong kind, and outside what the code allows, and a
+setting nothing declares is tried too. A refusal never holds the value: each bad value holds a
+marker made when the test runs, and no refusal holds the marker.
+"""
+
+import secrets
+
+import pytest
+
+from sds.change_manager.settings import CHANGE_MANAGER_ADDRESS, read_change_managers_settings
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN,
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+)
+from sds.instance.settings import SettingsRefusedError
+
+DECLARED = (LOGIN_SERVICE, PUBLISHED_KEYS, CHANGE_MANAGER, CHANGE_MANAGER_ADDRESS)
+
+
+@pytest.fixture
+def marker():
+    return f"marker{secrets.token_hex(8)}"
+
+
+def refusal_of(path):
+    with pytest.raises(SettingsRefusedError) as refusal:
+        read_change_managers_settings(path)
+    return refusal.value
+
+
+def test_rule_20_the_good_settings_are_read(settings_file):
+    settings = read_change_managers_settings(settings_file())
+    assert set(settings.declared) == set(DECLARED)
+
+
+@pytest.mark.parametrize("setting", DECLARED, ids=lambda setting: setting.name)
+def test_rule_20_a_missing_setting_refuses_and_is_named(settings_file, setting):
+    refused = refusal_of(settings_file(left_out=(setting.name,)))
+    assert refused.problems == (f"{setting.name}: it's missing",)
+
+
+@pytest.mark.parametrize("setting", DECLARED, ids=lambda setting: setting.name)
+def test_rule_20_a_setting_of_the_wrong_kind_refuses_and_is_named(settings_file, setting, marker):
+    refused = refusal_of(settings_file(**{setting.name: f'["{marker}"]'}))
+    (said,) = refused.problems
+    assert said.startswith(f"{setting.name}: it isn't ")
+    assert marker not in str(refused)
+
+
+@pytest.mark.parametrize(
+    ("setting", "bad"),
+    [
+        (LOGIN_SERVICE, "http://{marker}.example.test/application/o/made-up/"),
+        (PUBLISHED_KEYS, "https://{marker}.example.test:8443/jwks/"),
+        (CHANGE_MANAGER, "{marker} with spaces"),
+        (CHANGE_MANAGER, "{marker}" + "a" * 255),
+        (CHANGE_MANAGER_ADDRESS, "http://{marker}.example.test/signed-in/"),
+        (CHANGE_MANAGER_ADDRESS, "https://{marker}.example.test/signed-in/?then=elsewhere"),
+    ],
+    ids=lambda value: getattr(value, "name", None),
+)
+def test_rule_20_a_setting_outside_what_the_code_allows_refuses_and_is_named(
+    settings_file, setting, bad, marker
+):
+    refused = refusal_of(settings_file(**{setting.name: f'"{bad.format(marker=marker)}"'}))
+    (said,) = refused.problems
+    assert said == f"{setting.name}: it's outside what the code allows: {setting.limit}"
+    assert marker not in str(refused)
+
+
+@pytest.mark.parametrize("name", ["login", "client_secret", "made_up_setting"])
+def test_rule_20_a_setting_nothing_declares_refuses_and_is_named(settings_file, name, marker):
+    refused = refusal_of(settings_file(**{name: f'"{marker}"'}))
+    assert refused.problems == (f"{name}: nothing declares it",)
+    assert marker not in str(refused)
+
+
+def test_rule_20_the_login_isnt_a_change_manager_setting(settings_file):
+    # The instance checks the token's subject (rule 31); Change Manager holds no second copy.
+    refused = refusal_of(settings_file(**{LOGIN.name: '"made-up-login-at-the-client"'}))
+    assert refused.problems == (f"{LOGIN.name}: nothing declares it",)
+
+
+def test_rule_20_every_bad_setting_is_named_at_once(settings_file, marker):
+    path = settings_file(
+        left_out=(LOGIN_SERVICE.name,),
+        **{
+            CHANGE_MANAGER.name: "42",
+            CHANGE_MANAGER_ADDRESS.name: f'"http://{marker}.example.test/"',
+        },
+    )
+    refused = refusal_of(path)
+    named = {problem.partition(":")[0] for problem in refused.problems}
+    assert named == {LOGIN_SERVICE.name, CHANGE_MANAGER.name, CHANGE_MANAGER_ADDRESS.name}
+    assert marker not in str(refused)

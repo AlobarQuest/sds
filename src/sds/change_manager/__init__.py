@@ -4,7 +4,7 @@ Takes in:
 The record, read through the instance's path for reading it, and a client's answer, with the
 client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
 guard, and Change Manager's credential, good only at that instance; each call takes the person's
-login token.
+login token. Its settings (`settings`) take the configuration file's path.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one,
@@ -12,7 +12,8 @@ written to the record through the instance's path for adding an answer; and a cl
 of work they asked for, or that they don't accept it, with a reason if they give one. Its
 caller gives the client's works as the record holds them, each version's fingerprint computed from
 its content, and for each call one of three answers: stored (or the works), refused naming the
-refusal, or couldn't check.
+refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
+one; its application (`application`) gives whether the process is live and which build it runs.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.
 """
