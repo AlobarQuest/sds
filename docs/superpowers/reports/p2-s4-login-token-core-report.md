@@ -56,8 +56,20 @@ code change:
 Both groups stay green after the split.
 
 **New tests, shown failing first.** I committed `test_sign_in_tokens.py` and the new rule 23 and rule 30
-functions in `cdcd543`, before the code. They failed with `ImportError: cannot import name
-'SignInTokenChecker'`, because the conftest fixture imports it.
+functions in `cdcd543`, before the code. I ran only `test_sign_in_tokens.py` at that commit. It failed
+with `ImportError: cannot import name 'SignInTokenChecker'`, raised while loading the conftest. That
+conftest import stops every test in `tests/identity_and_secrets/` at `cdcd543`, the new rule 23 and rule
+30 functions included, but I didn't run those two files on their own there.
+
+**The sign-in order.** `test_a_blank_subject_is_judged_before_the_nonce` was added after the reviews.
+It's a blank `sub` with another nonce, expecting `NAMES_NO_LOGIN`. I swapped the `sub` and `nonce` blocks
+in `SignInTokenChecker.check`, and the run gave `1 failed, 107 passed`. With the file put back (and its
+stale `__pycache__` entry cleared) it gave `108 passed`. The earlier missing-`sub` test couldn't show this
+order, because the core refuses a missing `sub` first.
+
+**No existing test line removed.** `git diff origin/main...HEAD -- tests/identity_and_secrets | grep
+'^-[^-]'` lists five lines: three import lines that were extended, and two docstring lines that were
+extended. No assertion and no conftest fixture changed.
 
 **After the code.** `pytest tests/identity_and_secrets` gave `1023 passed`.
 
@@ -65,9 +77,10 @@ functions in `cdcd543`, before the code. They failed with `ImportError: cannot i
 final tree:
 
 - `lint`, `format`, and `types`: passed (565 Python files).
-- `tests: passed (7647 tests collected, 7647 passed …)`. That's 7,503 at `f5bbcdf`, per the handoff,
-  plus 144 new tests: 107 in `test_sign_in_tokens.py`, 11 pinning tests, 12 for rule 23, and 14 for
-  rule 30.
+- `tests: passed (7648 tests collected, 7648 passed …)`. The base count is 7,503, which I read from
+  main's CI run `47596858153` at `f5bbcdf` (`tests: passed (7503 tests collected, 7503 passed`). The
+  145 new tests are 108 in `test_sign_in_tokens.py`, 11 pinning tests, 12 for rule 23, and 14 for rule
+  30.
 - `recorded failures: 0 failed`
 - `areas: passed (566 files of code)`
 - `words: passed (574 files)`
@@ -94,6 +107,8 @@ This commit adds only these CI lines to the report, and it gets its own CI run o
 **Reviews.**
 
 - `code-standards risk`: `high-risk`, matching auth and secrets on `login_tokens.py` and the tests.
+Both reviews ran at `38c5ebe`, before the sign-in order test was added (that change is a test only).
+
 - `/code-review` (high) gave 5 findings:
   - Fixed: the docstring didn't state the expiry's leeway or the missing cap.
   - Fixed: `test_rule_23.py`'s docstring didn't mention the sign-in part.
@@ -104,7 +119,7 @@ This commit adds only these CI lines to the report, and it gets its own CI run o
     sharing them would change `TokenAnswer`.
 - `vendor-review`, directory `/tmp/w456-vendor-review.f4FGvZ`: "Review complete: 2 of 2 seats
   succeeded; agy off by configuration". Claude approved with 0 findings, and Codex approved with 0
-  findings, with 0 dropped. agy was off by configuration, not failed. **Approved.**
+  findings, with 0 dropped. `findings.json` lists no findings, so there was nothing to reproduce. agy was off by configuration, not failed. **Approved.**
 
 ## Files changed
 
@@ -147,6 +162,11 @@ This commit adds only these CI lines to the report, and it gets its own CI run o
 - **`expires_at` has no upper bound, and can be up to 30 seconds in the past.** The docstring states
   both. e2b or e2c must cap a session's length (#29 follow-up 3).
 - **`SignInAnswer` repeats `TokenAnswer`'s invariants**, by design under choices 2 and 5.
+- **An `exp` that isn't a number is decided in the core, before choice 4's `exp` step.** A text `exp`
+  (`"tomorrow"`) is refused as `NOT_A_TOKEN`, as the instance checker refuses it. A list `exp` (`[1]`)
+  gives couldn't check ("the check raised TypeError"), because the library raises a `TypeError` that's
+  outside its token errors. Both checkers behave the same way, so I made no code change. Refusing such an
+  `exp` as `OUT_OF_ITS_TIME` would be a candidate follow-up for both.
 - I found no disagreement between the handoff's rules and this repository's `CLAUDE.md` or code. The
   standards section covered every concern this change touches.
 
@@ -190,7 +210,7 @@ This commit adds only these CI lines to the report, and it gets its own CI run o
    fetched or used never give signed in.
 3. **One job per part.** Judging, the shared checks, and each entry point are separate and short.
 4. **A stated contract.** `SignInAnswer`'s `__post_init__` enforces its contract, and tests check it.
-5. **Tests that run.** All 144 new tests ran in `make check`.
+5. **Tests that run.** All 145 new tests ran in `make check`.
 6. **Nothing dead.** `_couldnt_check` and `LoginTokenChecker._verified` were removed, and their work moved
    to the core.
 7. **The docstring says what the code does.** It covers the sign-in check, the expiry exception, the

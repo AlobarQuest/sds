@@ -92,6 +92,11 @@ def test_a_missing_subject_is_judged_before_the_nonce(sign_in_checker, login_ser
     assert sign_in_checker.check(token, nonce=NONCE).refusal is SignInRefusal.NAMES_NO_LOGIN
 
 
+def test_a_blank_subject_is_judged_before_the_nonce(sign_in_checker, login_service):
+    token = login_service.token(_claims(login_service, sub=" ", nonce="another-nonce"))
+    assert sign_in_checker.check(token, nonce=NONCE).refusal is SignInRefusal.NAMES_NO_LOGIN
+
+
 def test_the_nonce_is_judged_before_the_expirys_type(sign_in_checker, login_service):
     claims = _claims(login_service, nonce="another-nonce", exp=time.time() + 300)
     answer = sign_in_checker.check(login_service.token(claims), nonce=NONCE)
