@@ -2,13 +2,17 @@
 
 Takes in:
 The record, read through the instance's path for reading it, and a client's answer, with the
-client's signed login token.
+client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
+guard, and Change Manager's credential, good only at that instance; each call takes the person's
+login token.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one; and
-a client's acceptance of work they asked for. Each is written to the record through the instance's
-path for adding an answer. What it gives out when a client doesn't accept the result is not
-settled.
+a client's acceptance of work they asked for, or that they don't accept it, with a reason if they
+give one. Each is written to the record through the instance's path for adding an answer. Its
+caller gives the client's works as the record holds them, each version's fingerprint computed from
+its content, and for each call one of three answers: stored (or the works), refused naming the
+refusal, or couldn't check.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.
 """
