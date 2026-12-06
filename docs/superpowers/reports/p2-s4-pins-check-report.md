@@ -60,6 +60,9 @@ Worker W-470, branch `hq/p2-s4-pins-check`, base `1add4b5`. Handoff:
   was still `1add4b5`): `all checks: passed`; `tests: passed (8744 tests collected, 8744 passed …)`;
   `recorded failures: 0 failed`; `pins: passed (53 locked dependencies and direct requirements)`.
   The 8,744 are the base 8,683, plus 60 in `test_pins_check.py` and 1 in `test_rule_33.py`.
+- The PR's CI (sds #108, run `47681985164`, on the same tree with the report's previous commit):
+  `all checks: passed`; `tests: passed (8744 tests collected, 8744 passed …)`;
+  `pins: passed (53 locked dependencies and direct requirements)`.
 - No timing-only failure of `test_a_long_line_is_read_in_a_few_seconds` occurred.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium, `main...HEAD`): four nits. I fixed one ("1 wheels" now reads "a wheel",
