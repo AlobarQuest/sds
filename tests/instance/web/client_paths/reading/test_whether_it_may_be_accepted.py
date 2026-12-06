@@ -12,6 +12,7 @@ import pytest
 from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.cancelling import CouldntRead
 from tests.decide.conftest import requested
+from tests.instance.web.client_paths.reading.conftest import place_of
 from tests.release.acceptance.conftest import CASES, COULDNT_READ, waits
 
 FROM_THE_READ = [one for one in CantAccept if one is not CantAccept.NOT_THIS_ROUND]
@@ -21,13 +22,6 @@ def set_up(make_flow, setup):
     flow = make_flow("work-a")
     flow.record.add(requested(flow))
     setup(flow)
-
-
-def place_of(read, work):
-    response = read()
-    assert response.status_code == 200
-    [shown] = [one for one in response.json()["works"] if one["work"] == work]
-    return shown["place"]
 
 
 def test_work_at_the_gate_may_be_accepted_with_no_refusal(read, make_flow):

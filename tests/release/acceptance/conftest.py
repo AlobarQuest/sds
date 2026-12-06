@@ -2,7 +2,8 @@
 orchestrator tests' conveyor; a login checker that knows one token; and an acceptance as it arrives.
 
 `CASES` sets a flow up for each case the path refuses, or can't check, so the module's tests and the
-route's tests judge the same ones. f1's helpers are imported, not copied.
+route's tests judge the same ones. f1's helpers are imported, not copied. `UNJUDGED` and `seed` add
+to a record, entry by entry, each case `next_move` refuses before the client's acceptance.
 """
 
 import secrets
@@ -15,7 +16,8 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import Refusal, Taken
 from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Cancelled, Closed, Outcome, Stopped
+from sds.orchestrator.entries import Cancelled, Closed, Moved, Outcome, StageLine, Stopped
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import Stage
 from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
 from tests.decide.conftest import KnowsOneToken
@@ -118,6 +120,37 @@ CASES = {
     CantAccept.ANSWERED: (_answered, 1, Acceptance.NOT_ACCEPT),
     COULDNT_READ: (_door_unread, 1, Acceptance.ACCEPT),
 }
+
+
+ASKED = (DOOR.said(Door.SOMEONE_ASKED),)
+APPROVED = (APPROVED_BY.said(Approval.THE_CLIENT),)
+# Each stage up to Verify, in round 1: its outcome and facts, or None for no line.
+WAITS = {
+    Stage.INTAKE: (Outcome.DONE, ASKED),
+    Stage.PROPOSE: (Outcome.DONE, ()),
+    Stage.DECIDE: (Outcome.DONE, APPROVED),
+    Stage.MAKE: (Outcome.DONE, ()),
+    Stage.VERIFY: (Outcome.DONE, ()),
+}
+# Each case, by its name in `tests/orchestrator/accepting/conftest.py`'s `MESSAGES`, as the stages it
+# changes.
+UNJUDGED = {
+    "no done line at Decide": {Stage.DECIDE: None},
+    "a candidate and nothing checked": {Stage.VERIFY: (Outcome.NOTHING_NEEDED, ())},
+    "approval unread": {Stage.DECIDE: (Outcome.DONE, ())},
+}
+
+
+def seed(flow, changed):
+    """Add a move to each stage up to Verify, and each stage's line, as `changed` alters them."""
+    at = {"work": flow.work, "round": 1, "by": flow.instance, "at": flow.now}
+    for stage, said in (WAITS | changed).items():
+        flow.record.add(Moved(stage=stage, **at))
+        if said is not None:
+            outcome, facts = said
+            flow.record.add(
+                StageLine(stage=stage, outcome=outcome, line="a line", facts=facts, **at)
+            )
 
 
 def is_cant_accept(found, why):
