@@ -272,10 +272,10 @@ BAD_PROJECTS = [
     ('[project]\nname = "demo"\ndependencies = "idna==3.10"\n', "[project].dependencies"),
     ('[project]\nname = "demo"\ndependencies = [1]\n', "[project].dependencies"),
     (
-        '[project]\nname = "demo"\n[dependency-groups]\ndev = [{ include-group = "x" }]\n',
+        '[project]\nname = "demo"\ndependencies = []\n[dependency-groups]\ndev = [{ include-group = "x" }]\n',
         "[dependency-groups].dev",
     ),
-    ('dependency-groups = 3\n[project]\nname = "demo"\n', "[dependency-groups]"),
+    ('dependency-groups = 3\n[project]\nname = "demo"\ndependencies = []\n', "[dependency-groups]"),
 ]
 
 
@@ -321,3 +321,105 @@ def test_wheels_that_arent_a_list_couldnt_check(check):
     checked = check(lock_text=lock(text))
 
     assert_couldnt_check(checked, f"{LOCK_FILE}: {ENTRIES_KEY}[1].wheels isn't")
+
+
+def test_the_project_built_from_a_virtual_source_is_left_out(check):
+    text = lock(entry()).replace('editable = "."', 'virtual = "."')
+
+    checked = check(lock_text=text)
+
+    assert checked.answer is Answer.PASSED, checked
+    assert checked.examined.startswith("2 ")
+
+
+def test_a_registry_copy_under_the_projects_name_is_examined(check):
+    checked = check(lock_text=lock(entry(), entry("Demo", "0.1.0")))
+
+    assert checked.answer is Answer.PASSED, checked
+    assert checked.examined.startswith("3 ")
+
+
+@pytest.mark.parametrize(
+    "source",
+    ['{ git = "https://example.test/demo.git" }', '{ editable = "demo" }', '{ virtual = "src" }'],
+)
+def test_another_source_under_the_projects_name_fails(check, source):
+    checked = check(lock_text=lock(entry(), entry("demo", "0.2.0", source=source)))
+
+    assert_failed(checked, f"{LOCK_FILE}: demo 0.2.0 isn't from a registry")
+
+
+def test_missing_direct_requirements_couldnt_check(check):
+    checked = check(project_text='[project]\nname = "demo"\n')
+
+    assert checked.answer is Answer.COULDNT_CHECK, checked
+    assert checked.reason == f"{PROJECT_FILE}: [project].dependencies is missing"
+
+
+@pytest.mark.parametrize("key", ["dependencies", "optional-dependencies"])
+def test_requirements_read_from_outside_the_file_couldnt_check(check, key):
+    text = f'[project]\nname = "demo"\ndynamic = ["version", "{key}"]\ndependencies = []\n'
+
+    checked = check(project_text=text)
+
+    assert checked.answer is Answer.COULDNT_CHECK, checked
+    assert checked.reason == (
+        f"{PROJECT_FILE}: [project].dynamic names {key}, so they aren't in {PROJECT_FILE}"
+    )
+
+
+def test_a_project_with_no_groups_or_extras_passes(check):
+    checked = check(project_text='[project]\nname = "demo"\ndependencies = ["idna==3.10"]\n')
+
+    assert checked.answer is Answer.PASSED, checked
+
+
+def test_a_requirement_in_any_group_is_checked(check):
+    text = project(dev=("idna==3.10",)) + 'lint = ["ruff>=1"]\n'
+
+    checked = check(project_text=text)
+
+    assert_failed(checked, "ruff in [dependency-groups].lint isn't pinned")
+
+
+def test_a_requirement_in_an_extra_is_checked(check):
+    text = project() + '\n[project.optional-dependencies]\nfast = ["idna==3.10", "orjson"]\n'
+
+    checked = check(project_text=text)
+
+    assert_failed(checked, "orjson in [project.optional-dependencies].fast isn't pinned")
+
+
+def test_pinned_extras_and_groups_are_counted_and_pass(check):
+    text = (
+        project(dev=("idna==3.10",))
+        + 'lint = ["idna==3.10"]\n\n[project.optional-dependencies]\nfast = ["idna==3.10"]\n'
+    )
+
+    checked = check(project_text=text)
+
+    assert checked.answer is Answer.PASSED, checked
+    assert checked.examined.startswith("5 ")
+
+
+BAD_REQUIREMENT_LISTS = [
+    ('dynamic = "dependencies"\n', "[project].dynamic"),
+    ("optional-dependencies = 3\n", "[project.optional-dependencies]"),
+    ('optional-dependencies = { fast = "idna==3.10" }\n', "[project.optional-dependencies].fast"),
+    ("optional-dependencies = { fast = [1] }\n", "[project.optional-dependencies].fast"),
+]
+
+
+@pytest.mark.parametrize(("line", "key"), BAD_REQUIREMENT_LISTS)
+def test_a_requirement_list_of_another_shape_couldnt_check(check, line, key):
+    text = '[project]\nname = "demo"\ndependencies = []\n' + line
+
+    checked = check(project_text=text)
+
+    assert_couldnt_check(checked, f"{PROJECT_FILE}: {key} isn't")
+
+
+def test_a_group_that_isnt_a_list_couldnt_check(check):
+    checked = check(project_text=project() + 'lint = "ruff==1"\n')
+
+    assert_couldnt_check(checked, f"{PROJECT_FILE}: [dependency-groups].lint isn't")

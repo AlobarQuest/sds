@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, words, secrets, and secret files, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, and pins, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -100,6 +100,19 @@ repository, git fails, or a `.gitignore` can't be read.
 - `src/sds/checks/secret_files.py` is the one list of patterns, copied from security-standards'
   rule `bws.secret-files-gitignored`. It says from which commit, and why `*-migration/` isn't
   there.
+
+The pins check fails when a direct requirement in `pyproject.toml` isn't pinned to one version
+with `==`, or is pinned to a version that `uv.lock` doesn't hold for its name. The direct
+requirements are `[project].dependencies` and every list under `[project.optional-dependencies]`
+and `[dependency-groups]`. It also fails when a dependency in `uv.lock` isn't from a registry, has
+no sdist or wheel, or has an sdist or a wheel without a sha256 hash; the project's own entry, with
+an editable or virtual source of `.`, is left out. A finding names the file and the dependency or
+the requirement, never a hash. It gives couldn't check when either file is missing, can't be read,
+or isn't valid TOML, when the lock isn't version 1, when a table isn't the shape it reads, when
+`[project].dependencies` is missing, when `[project].dynamic` names `dependencies` or
+`optional-dependencies`, or when it examines nothing.
+
+- `src/sds/checks/pins_check.py` says what it reads.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 
