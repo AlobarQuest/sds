@@ -92,7 +92,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
     arrival = arrivals[-1]
     stage, round = arrival.stage, arrival.round
     ended = _ended(entries)
-    answer = _clients_answer(entries, round)
+    answer = clients_answer(entries, round)
     return Place(
         work=work,
         stage=stage,
@@ -232,7 +232,7 @@ def asks_the_client_at_decide(called: Called) -> bool:
     )
 
 
-def _clients_answer(entries: Sequence[Entry], round: int) -> Accepted | NotAccepted | None:
+def clients_answer(entries: Sequence[Entry], round: int) -> Accepted | NotAccepted | None:
     """The client's answer for its own round: the first acceptance or not accepting that comes
     once Verify has its line. A later answer of either kind in the round has no effect."""
     verified = False

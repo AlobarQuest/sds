@@ -11,4 +11,7 @@ stage asks the write again, each try with a name of its own, up to `this_round.T
 round. A reply a person stood in for, a reply that can't be read, and the last try's couldn't check
 each raise an error by name, and are never asked again. Every other answer raises an error by name
 too, since what Release gives out after the merge isn't built.
+
+`add_an_acceptance` is the path that takes the client's acceptance, or their not accepting, of a
+round of work they asked for, and adds it to the record at Release (D-132).
 """
