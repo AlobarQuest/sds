@@ -1,23 +1,36 @@
 """Rule 23, the caller's part: neither the person's login token nor Change Manager's credential
 goes anywhere but its own header. No URL, body, log line, reason, or value the caller gives out
-holds either, whatever the reply. The sign-in's part is at the end.
+holds either, whatever the reply. The sign-in's part follows, and the application's answer to a
+server error is at the end: nothing a request or its exception said reaches the reply or a log.
 
 Both are made when the tests run, so no file holds one.
 """
 
 import json
+import logging
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from fastapi.testclient import TestClient
 
 from sds.change_manager.caller import Caller, Choice
 from sds.change_manager.pending_sign_ins import MOST
 from sds.change_manager.sign_in import Started
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.web import wire
+from sds.instance.web.request_ids import HEADER
 from sds.intake.answers import Refusal, Taken
-from tests.change_manager.conftest import INSTANCE, MadeUpInstance, nonce_of
+from sds.record.secret_samples import SECRET_SAMPLES
+from tests.change_manager.conftest import (
+    INSTANCE,
+    Failing,
+    MadeUpInstance,
+    failing_change_manager,
+    nonce_of,
+)
+
+SECRET_KINDS = [kind for kind, _sample in SECRET_SAMPLES]
 
 REPLIES = [
     (200, {wire.TAKEN: Taken.STORED.value}),
@@ -241,3 +254,32 @@ def test_rule_23_the_sign_in_logs_nothing(
     sign_in.finish(other.state, other.state, "made-up-code-1")
     captured = capsys.readouterr()
     assert (captured.out, captured.err, caplog.records) == ("", "", [])
+
+
+# The application's answer to a server error.
+
+
+@pytest.mark.parametrize("sample", [sample for _kind, sample in SECRET_SAMPLES], ids=SECRET_KINDS)
+def test_rule_23_a_server_errors_answer_holds_nothing_the_request_or_exception_said(
+    capsys, caplog, sample
+):
+    caplog.set_level(logging.DEBUG)
+    # The test client's own request line names the URL it sent; it's the caller's log, not the
+    # application's, so it's left out.
+    caplog.set_level(logging.WARNING, logger="httpx")
+    client = TestClient(failing_change_manager(f"postgresql://someone:{sample}@db.example.test/x"))
+    response = client.get(
+        "/boom",
+        params={"q": sample},
+        headers={"Authorization": f"Bearer {sample}", "Cookie": f"session={sample}"},
+    )
+    assert response.status_code == 500
+    logged = written(capsys, caplog)
+    everything = "\n".join([response.text, str(response.headers), logged])
+    assert sample not in everything
+    assert "someone" not in everything
+    assert "Traceback" not in everything
+    # The positive control: the line was captured, so the absences above mean something.
+    [line] = [line for line in logged.splitlines() if "server error" in line]
+    assert f"error_type={Failing.__name__}" in line
+    assert f"request_id={response.headers[HEADER]}" in line

@@ -1,6 +1,6 @@
 """Change Manager's settings, application, and sign-in load light: none of the record, Decide, the
-orchestrator's conveyor, the client's paths, or the instance's health comes with them, so Change
-Manager's image needs none of them."""
+orchestrator's conveyor, the client's paths, the instance's health, the modules, or SQLAlchemy comes
+with them, so Change Manager's image needs none of them."""
 
 import json
 import subprocess
@@ -12,6 +12,8 @@ HEAVY = (
     "sds.orchestrator.conveyor",
     "sds.instance.web.client_paths",
     "sds.instance.web.health",
+    "sds.modules",
+    "sqlalchemy",
 )
 LOADED = (
     "sds.change_manager.settings",

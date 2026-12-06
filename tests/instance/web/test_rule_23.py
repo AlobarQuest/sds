@@ -1,4 +1,5 @@
-"""Rule 23, the web application's part: nothing an exception said leaves the server-error alarm.
+"""Rule 23, the web application's part: nothing an exception said leaves the server-error alarm,
+or the server error's answer it's built on.
 
 An exception's text can hold a secret, so each test's route raises one whose message holds a
 secret's shape, from `sds.record.secret_samples`, joined from pieces when the tests run. The shape
@@ -8,8 +9,11 @@ must reach no response, alert, or log line, and no traceback is written anywhere
 import logging
 
 import pytest
+from fastapi.testclient import TestClient
 
+from sds.instance.web.request_ids import HEADER
 from sds.record.secret_samples import SECRET_SAMPLES
+from tests.instance.web.conftest import answer_only_application
 
 SHAPES = range(len(SECRET_SAMPLES))
 NAMES = [kind for kind, _ in SECRET_SAMPLES]
@@ -81,3 +85,28 @@ def test_rule_23_a_secret_in_a_refused_requests_input_isnt_repeated(client, body
     assert response.status_code == 422
     assert sample not in response.text
     assert body(response)["code"] == "invalid_request"
+
+
+# The server error's answer alone, with no alarm around it: what Change Manager mounts.
+
+
+class NoAlertHub:
+    """`everything_written` reads an alert-hub's sent alerts; the answer alone has no sender."""
+
+    sent = ()
+
+
+@pytest.mark.parametrize("path", ["/boom", "/items/a", "/stream"])
+def test_rule_23_the_answer_alone_lets_no_exceptions_secret_reach_a_reply_or_log(
+    message, capsys, caplog, sample, path
+):
+    caplog.set_level(logging.DEBUG)
+    response = TestClient(answer_only_application(message)).get(path)
+    written = everything_written(response, NoAlertHub(), capsys, caplog)
+    assert sample not in written
+    assert "someone" not in written
+    assert "Traceback" not in written
+    # The positive control: the line was written, so the absences above mean something.
+    [line] = [line for line in written.splitlines() if "server error" in line]
+    assert "error_type=Failing" in line
+    assert f"request_id={response.headers[HEADER]}" in line
