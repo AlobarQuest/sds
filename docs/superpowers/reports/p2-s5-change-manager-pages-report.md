@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: Change Manager's pages (step 5, piece e3)
 
-Worker W-460, branch `hq/p2-s5-change-manager-pages`, from `origin/main` at `90c6b1d`. `origin/main`
-had nothing new to merge when I checked before the final push.
+Worker W-460, branch `hq/p2-s5-change-manager-pages`, from `origin/main` at `90c6b1d`; PR #98
+(open, not merged). `origin/main` had nothing new to merge when I fetched it before the push.
 
 ## What I built
 
@@ -18,7 +18,9 @@ had nothing new to merge when I checked before the final push.
     re-read and the answer run through `run_in_threadpool`.
   - The page routes are plain `def`, as bound methods of one small class, so ruff's complexity
     limit holds.
-- **`pages.py`** builds HTML with the standard library. Every value that isn't fixed text goes
+- **`pages.py`** builds HTML with the standard library. JSON can give a lone surrogate, which UTF-8
+  can't encode. Each such character is shown as `?`, so one value can't turn a page into a 500. A
+  work whose name holds one has no link. Every value that isn't fixed text goes
   through `html.escape(value, quote=True)`: names, members, place, entry column names and values,
   content parts, and the fingerprint. A value that isn't text is shown as JSON, then escaped.
   - The pages have no script, no style, and no template.
@@ -88,8 +90,10 @@ had nothing new to merge when I checked before the final push.
 
 ## Tests and checks
 
-- **Base:** 7,957 tests collected at `90c6b1d` (`pytest --collect-only`). **Now:** 8,096.
-- **Failing before the code**, each one seen:
+- **Base:** 7,957 tests collected at `90c6b1d` (`pytest --collect-only`). **Now:** 8,101.
+- **Failing before the code**, each one seen. One exception: I wrote the `sign_in_parts.py` change
+  before its tests. To show the tests failing, I set the change aside in a copy, ran them against
+  the file at `90c6b1d`, then put the change back.
   - `test_rule_20.py`'s two new `/works` cases failed against the old `sign_in_parts.py`:
     `2 failed, 29 passed`.
   - The new `test_sign_in_parts.py` and `test_sign_in_routes.py` tests stopped at collection with
@@ -102,6 +106,14 @@ had nothing new to merge when I checked before the final push.
     application with an unexpected keyword. The `LOADED` test failed on the missing modules.
   - After `/code-review`, the three `test_a_form_type_with_another_charset_or_parameter_is_a_400`
     cases failed before `is_a_form` changed: `3 failed, 1 passed`.
+  - `test_the_origin_is_judged_before_the_session` (another origin, no session: 403, no body read)
+    failed with the two checks swapped in the route (`1 failed`). It passes as built. Before it,
+    no test told the two orders apart.
+  - `test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link` failed with a 500
+    (`UnicodeEncodeError`) before `pages.py` replaced such characters.
+  - Two tests passed when first written, proving behavior that was already there: a work named
+    `made-up/versions/1/answer` goes from link to page and is answered under its own name, and
+    an answer route's page has `PAGE_HEADERS`.
 - **The "done when" test**
   (`test_done_when_a_signed_in_person_approves_and_the_record_holds_it_as_theirs`) goes through the
   real instance with `real_caller_checking_logins`. It does the following:
@@ -118,13 +130,22 @@ had nothing new to merge when I checked before the final push.
     captured.
   - **I quieted only the `httpx` logger, to `WARNING`**, as #96 and #97 do: the test client's
     request line is the test's log, not the application's.
-- **`make check`** on `605d3f1`, locally, with `SDS_TEST_DATABASE` naming my own database
-  `sds_test_hq_w_460`, ended with `all checks: passed`. lint, format, and types passed.
-  `tests: passed (8096 tests collected, 8096 passed`, then `recorded failures: 0 failed`, `areas:
-  passed (588 files of code)`, `words: passed (596 files)`, and `secrets: passed`. Without the
-  database, the record's tests error in setup. The CI lines are in the PR once CI runs.
-- **`code-standards risk --repo .`:** `normal`, so `vendor-review` wasn't needed.
-- **`/code-review`** (medium) gave four findings:
+- **`make check` locally** on `3fdb369`, the last code commit, with `SDS_TEST_DATABASE` naming my
+  own database `sds_test_hq_w_460`, ended with `all checks: passed`. Without the database, the
+  record's tests error in setup. The commit that follows changes only this report.
+- **`make check` in CI** on PR #98 (run `47631654898`, head `3fdb369`) ended with
+  `all checks: passed`. These lines are from the job log:
+  - `tests: passed (8101 tests collected, 8101 passed: ...)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (588 files of code)`
+  - `words: passed (596 files)`
+  - `secrets: passed (708 files, and 1318 versions of files and 132 commits)`
+  - lint, format, types, and secret files: passed.
+- **`code-standards risk --repo . --base origin/main --json`** (`origin/main` is its default base):
+  `{"high_risk": false, "matches": [], "governance_skipped": false, "empty": false}`. It isn't
+  high-risk, so `vendor-review` wasn't needed and didn't run.
+- **`/code-review`, first round** (medium) gave four findings. I'd given it `main...HEAD`, and my
+  local `main` was stale; the findings were all on this piece's files.
   - **Fixed:** the charset finding. `is_a_form` had accepted any parameter; now only an absent
     charset or UTF-8's.
   - **Not real here:** an explicit `:443` or user in the address breaking the origin. The
@@ -134,6 +155,11 @@ had nothing new to merge when I checked before the final push.
     `Version` through `encoding_of`, which refuses content without exactly `PARTS`.
   - **Left as is (nit):** an `Origin`-refused page offers a sign-in link to a person who may still
     be signed in. The route reads nothing before that check, by design.
+- **`/code-review`, second round** (medium, `origin/main...HEAD`, after every fix) gave three nits:
+  - The address's port, again: not real, as in the first round.
+  - A quoted `charset="utf-8"` is refused. Left as is: a browser's form sends no charset.
+  - A work named like the answer path's own suffix. I added the test above: the greedy `{work:path}`
+    gives the name whole, and the answer is sent under it.
 
 ## Files changed
 
@@ -183,7 +209,12 @@ had nothing new to merge when I checked before the final push.
 4. **A work named `""`, `.`, or `..` can't be answered through Change Manager.** It's listed
    without a link. Intake can store a request under such a name, so HQ may want Intake to refuse
    it.
-5. **No standard covers HTML output or cross-site requests.** HQ's standards section says so too.
+5. **A work name holding `/` or `%` depends on the proxy.** The link escapes them as `%2F` and
+   `%25`, and the route gets them decoded. Whatever e4 puts in front of Change Manager must pass
+   those escapes through unchanged. The test client can't show that.
+6. **The `/tmp` paths.** My first check logs went to plain `/tmp/w460-check-*.log` files, not a new
+   directory. Later ones went to new `mktemp` directories. All are my own throwaway files.
+7. **No standard covers HTML output or cross-site requests.** HQ's standards section says so too.
    Choices 7 and 8 are HQ's, and I followed them as written.
 
 ## Rules followed
@@ -249,8 +280,8 @@ had nothing new to merge when I checked before the final push.
 3. **One part, one job:** text, HTML, the form, and the routes are four small modules.
 4. **Stated contracts, checked:** the page's form and the route share field names, and the "done
    when" test posts the fields parsed from the page through the real instance.
-5. **Tests prove behavior, and they run:** 139 new tests, all collected and passing in
-   `make check`.
+5. **Tests prove behavior, and they run:** 144 new tests, all collected and passing in
+   `make check`, locally and in CI.
 6. **Nothing dead stays:** the one unreachable branch is under Self-review.
 7. **A document says what the code does:** the module docstrings and `__init__.py`'s "Takes in" and
    "Gives out" describe the routes, statuses, and headers as built.
