@@ -4,6 +4,8 @@ When Decide says nothing was needed, the work changes nothing (rule 6). No later
 gets a "nothing was needed" line, and the work finishes, with no acceptance (D-97).
 
 Work someone asked for waits at Verify for the client's acceptance, whatever approved it (rule 10).
+It waits only when `sds.orchestrator.accepting` says the client may answer; any other case there is
+refused by name.
 Work that something happened to start is accepted by SDS's check at Verify, whatever approved it:
 a directive, a house rule, or the client at Decide. The record names that acceptance as a
 machine's (rule 31).
@@ -22,7 +24,9 @@ read.
 
 from dataclasses import dataclass
 
+from sds.orchestrator.accepting import CantAccept, refusal_once_verified
 from sds.orchestrator.budget import Budget
+from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
 from sds.orchestrator.place import Place
@@ -100,9 +104,16 @@ def _forward(place: Place, outcome: Outcome) -> Next:
     if place.not_accepted is not None:
         because = f"the client didn't accept round {place.round}"
         return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY, because=because)
-    if not place.accepted:
+    if place.accepted:
+        return MoveTo(Stage.RELEASE, place.round)
+    why = refusal_once_verified(place, outcome)
+    if why is None:
         return Wait("Release waits for the client's acceptance")
-    return MoveTo(Stage.RELEASE, place.round)
+    raise UnstatedCaseError(f"Verify has its line, and {_reason(why)}")
+
+
+def _reason(why: CantAccept | CouldntRead) -> str:
+    return why.value if isinstance(why, CantAccept) else why.reason
 
 
 def _sds_check_accepts(place: Place) -> bool:

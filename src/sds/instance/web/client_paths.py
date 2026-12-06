@@ -1,5 +1,5 @@
-"""The client's paths, which Change Manager calls: read the record, add an answer, and add a request
-(HQ decisions D-105 and D-129).
+"""The client's paths, which Change Manager calls: read the record, add an answer or an acceptance,
+and add a request (HQ decisions D-105, D-129, and D-132).
 
 The instance has four paths, all opened by Change Manager's credential (D-131): these three, and the
 Warden's act, `sds.instance.web.wardens_paths`. The steps they share are
@@ -8,8 +8,14 @@ Warden's act, `sds.instance.web.wardens_paths`. The steps they share are
 - `GET /record` gives the client's works, as `sds.record.read_the_record` gives them, in the form
   `sds.instance.web.record_reply` states. It reads no body.
 
-- `POST /answers` takes `work`, `number`, `fingerprint` (as `sha256:<hex>`), `answer` (`approve` or
-  `refuse`), and `reason` (optional), and gives them to `sds.decide.add_an_answer`.
+- `POST /answers` takes an approval or an acceptance, told apart by `round`. A body whose fields
+  hold `round` is the client's acceptance of that round: `work`, `round`, `answer` (`accept` or
+  `not_accept`), and `reason` (optional, and only with `not_accept`), given to
+  `sds.release.add_an_acceptance`. Every other body is an answer to a proposal version: `work`,
+  `number`, `fingerprint` (as `sha256:<hex>`), `answer` (`approve` or `refuse`), and `reason`
+  (optional), given to `sds.decide.add_an_answer`. Each takes only its own fields: a body with a
+  field its kind doesn't take, such as `round` with `number`, arrives with none, and is refused
+  after the token's check.
 - `POST /requests` takes `name`, `text`, and `member`, and gives them to `sds.intake.add_a_request`,
   with the client's members.
 
@@ -44,6 +50,7 @@ says that no cache may keep it.
 
 from collections.abc import Callable
 from datetime import datetime
+from enum import Enum
 from types import MappingProxyType
 from typing import Annotated, Any, Final, Protocol
 
@@ -66,6 +73,7 @@ from sds.instance.web.arriving import (
 )
 from sds.instance.web.record_reply import reply_of
 from sds.instance.web.wire import (
+    ACCEPTANCE_FIELDS,
     ANSWER,
     ANSWER_FIELDS,
     ANSWERS,
@@ -78,6 +86,7 @@ from sds.instance.web.wire import (
     RECORD,
     REQUEST_FIELDS,
     REQUESTS,
+    ROUND,
     TEXT,
     WORK,
 )
@@ -91,6 +100,7 @@ from sds.orchestrator.entries import Answer
 from sds.orchestrator.record import Record
 from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
 from sds.record.work_list import WorkList
+from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
 
 NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
 NOT_READ: Final = couldnt_check("the record couldn't be read for the client")
@@ -124,12 +134,14 @@ def client_paths(
         if isinstance(taken, IntakeAnswer):
             return reply(PREFIX, ANSWERS, taken)
         token, at = taken
+        if ROUND in call.fields:
+            return reply(PREFIX, ANSWERS, _acceptance(record, checker, call, token, at))
         fields = only(call.fields, ANSWER_FIELDS)
         answer = AnswerArrival(
             work=given(fields, WORK),
             number=given(fields, NUMBER),
             fingerprint=_fingerprint(given(fields, FINGERPRINT)),
-            answer=_answer(given(fields, ANSWER)),
+            answer=_from_values(Answer, given(fields, ANSWER)),
             reason=given(fields, REASON),
             token=token,
             at=at,
@@ -161,6 +173,22 @@ def client_paths(
     return routes
 
 
+def _acceptance(
+    record: Record, checker: ChecksALogin, call: OpenedCall, token: SecretValue, at: datetime
+) -> IntakeAnswer:
+    """The client's acceptance of a round, given to `add_an_acceptance`."""
+    fields = only(call.fields, ACCEPTANCE_FIELDS)
+    acceptance = AcceptanceArrival(
+        work=given(fields, WORK),
+        round=given(fields, ROUND),
+        answer=_from_values(Acceptance, given(fields, ANSWER)),
+        reason=given(fields, REASON),
+        token=token,
+        at=at,
+    )
+    return add_an_acceptance(record, checker, acceptance)
+
+
 def _fingerprint(given: Any) -> Any:
     """A `Fingerprint` from `sha256:<hex>`; anything else as it arrived, for the path to refuse."""
     if isinstance(given, str) and given.startswith(FINGERPRINT_PREFIX):
@@ -172,9 +200,10 @@ def _fingerprint(given: Any) -> Any:
     return given
 
 
-def _answer(given: Any) -> Any:
-    """An `Answer` from its value; anything else as it arrived, for the path to refuse."""
-    return next((answer for answer in Answer if answer.value == given), given)
+def _from_values[E: Enum](kind: type[E], given: Any) -> E | Any:
+    """The member of `kind` whose value arrived; anything else as it arrived, for the path to
+    refuse."""
+    return next((member for member in kind if member.value == given), given)
 
 
 def _members(path: str, members: Callable[[], object]) -> object:

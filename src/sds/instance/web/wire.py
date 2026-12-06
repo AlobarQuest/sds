@@ -7,8 +7,9 @@ instance's web framework, the record, Decide, or the orchestrator.
 
 - The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
   `Authorization` with the `BEARER` scheme, in any case.
-- The paths: `RECORD` (read), `ANSWERS` (add an answer), and `REQUESTS` (add a request), with the
-  fields each POST takes.
+- The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, or the client's
+  acceptance of a round, told apart by `ROUND`), and `REQUESTS` (add a request), with the fields
+  each POST takes.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
@@ -43,6 +44,13 @@ APPROVE: Final = "approve"
 REFUSE: Final = "refuse"
 FINGERPRINT_PREFIX: Final = "sha256:"
 
+# An acceptance's fields, told from an answer's by `ROUND`, and the two choices it may give:
+# `sds.release.add_an_acceptance.Acceptance`'s values (D-132).
+ROUND: Final = "round"
+ACCEPTANCE_FIELDS: Final = frozenset({WORK, ROUND, ANSWER, REASON})
+ACCEPT: Final = "accept"
+NOT_ACCEPT: Final = "not_accept"
+
 # A request's fields.
 NAME: Final = "name"
 TEXT: Final = "text"
@@ -53,8 +61,8 @@ REQUEST_FIELDS: Final = frozenset({NAME, TEXT, MEMBER})
 TAKEN: Final = "taken"
 REFUSAL: Final = "refusal"
 
-# The read's reply. `WORK`, `MEMBER`, `NAME`, `NUMBER`, `FINGERPRINT`, and `REFUSAL` are the
-# preceding ones.
+# The read's reply. `WORK`, `ROUND`, `MEMBER`, `NAME`, `NUMBER`, `FINGERPRINT`, and `REFUSAL` are
+# the preceding ones.
 WORKS: Final = "works"
 UNREAD: Final = "unread"
 WHY: Final = "why"
@@ -65,7 +73,6 @@ VERSIONS: Final = "versions"
 CONTENT: Final = "content"
 MAY_ANSWER: Final = "may_answer"
 STAGE: Final = "stage"
-ROUND: Final = "round"
 FINISHED: Final = "finished"
 STOPPED: Final = "stopped"
 CANCELLED: Final = "cancelled"

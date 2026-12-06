@@ -28,6 +28,8 @@ class Refusal(Enum):
     `sds.orchestrator.closing.CantClose`.
     An answer the client can't give gives `CANT_ANSWER`, and its detail is the reason, from
     `sds.decide.answering.CantAnswer`.
+    An acceptance the client can't give gives `CANT_ACCEPT`, and its detail is the reason, from
+    `sds.orchestrator.accepting.CantAccept`.
     """
 
     NOT_WHOLE = "it isn't a whole reported fact"
@@ -46,6 +48,7 @@ class Refusal(Enum):
     CANT_ANSWER = "the client can't answer the work"
     NOT_THE_VERSION = "its fingerprint isn't the proposal version's"
     ANOTHER_ANSWER = "another answer is stored for its proposal version"
+    CANT_ACCEPT = "the client can't accept or not accept the work"
     NOT_A_KIND = "its kind of fact isn't declared"
     NOT_ITS_VALUES = "its values aren't the ones its kind of fact names"
     NOT_BY_A_MODULE = "a fact with a kind is reported by a module"
