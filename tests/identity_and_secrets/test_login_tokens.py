@@ -199,3 +199,27 @@ def test_a_request_the_guard_refuses_gives_couldnt_check(login_service, keys_sen
         **GOOD, person=ActorKind.PERSON_AT_THE_CLIENT, outbound=RefusingOutbound(keys_sender)
     )
     assert checker.check(login_service.token()).answer is Checked.COULDNT_CHECK
+
+
+# Tokens that fail two checks at once, or miss two required claims: which refusal each gets is
+# pinned, so sharing the checks with the sign-in check doesn't change it.
+@pytest.mark.parametrize(
+    ("changed", "refusal"),
+    [
+        ({"aud": "another-audience", "sub": "another-login"}, Refusal.NOT_FOR_THIS_AUDIENCE),
+        ({"exp": 1, "aud": "another-audience"}, Refusal.OUT_OF_ITS_TIME),
+        (
+            {"iss": "https://another.example.test/", "sub": "another-login"},
+            Refusal.NOT_SIGNED_BY_THE_SERVICE,
+        ),
+        ({"exp": 1, "sub": "another-login"}, Refusal.OUT_OF_ITS_TIME),
+        ({"aud": None, "sub": None}, Refusal.NOT_FOR_THIS_AUDIENCE),
+        ({"iss": None, "exp": None}, Refusal.NOT_SIGNED_BY_THE_SERVICE),
+        ({"sub": None, "exp": None}, Refusal.NOT_THE_LOGIN),
+    ],
+)
+def test_a_token_that_fails_two_checks_gets_one_pinned_refusal(
+    checker, login_service, changed, refusal
+):
+    answer = checker.check(login_service.token(login_service.claims(**changed)))
+    assert answer.refusal is refusal
