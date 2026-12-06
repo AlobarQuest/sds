@@ -54,13 +54,20 @@ def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
     assert all(MARKER not in repr(entry) for entry in releasing.flow.record.kept)
 
 
+# Each secret's shape that GitHub's reason can hold, by its place in the list.
+FITS = [
+    number
+    for number, (_, value) in enumerate(SECRET_SAMPLES)
+    if GITHUBS_REASON.fullmatch(f"Refused {value}") is not None
+]
+
+
+@pytest.mark.parametrize("shape", FITS, ids=lambda number: SECRET_SAMPLES[number][0])
 def test_rule_23_githubs_reason_with_a_secrets_shape_stops_the_work_at_the_records_screen(
-    releasing,
+    releasing, shape
 ):
-    kind, value = SECRET_SAMPLES[2]
+    kind, value = SECRET_SAMPLES[shape]
     message = f"Refused {value}"
-    fits = GITHUBS_REASON.fullmatch(message) is not None
-    assert fits
     releasing.answer = PutAnswer(
         "made-up", Put.REFUSED, why=Why.GITHUB, reason=MARKER, githubs_reason=message
     )

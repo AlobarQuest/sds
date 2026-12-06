@@ -6,8 +6,8 @@ reply's data are text, so each is a JSON object. The ask holds the `candidate` a
 commit, and nothing else: which repository is the station's. The reply holds the same two, the
 write's `answer` by its value, the `commit` the default branch holds for done and already there,
 and the case's value as `why` for refused. A refusal for GitHub's own reason also holds GitHub's
-message as `githubs_reason`, when the writer kept one: 1 to 200 printable ASCII characters, free of
-the token. The same answer gives the same text.
+message as `githubs_reason`, when the writer kept one: 1 to 200 printable ASCII characters, which
+the writer keeps only when it doesn't hold the token. The same answer gives the same text.
 
 A reply never holds a write's `reason`. GitHub's message reaches the record only as
 `githubs_reason`, where the record's secret screen reads it (rule 23). `read_reply` gives each
