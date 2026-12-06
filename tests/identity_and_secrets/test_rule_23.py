@@ -27,7 +27,7 @@ from sds.identity_and_secrets.machine_callers import (
     MachineCredential,
     NotAMachineCaller,
 )
-from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.outbound import HeaderSecret, Outbound, Refused, Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.settings import SettingsRefusedError
@@ -320,3 +320,59 @@ def test_rule_23_an_address_the_checker_refuses_is_named_without_its_value(outbo
     said = f"{refusal.value} {refusal.value.args} {vars(refusal.value)}"
     assert refusal.value.part is Part(part.replace("_", " "))
     assert HIDDEN not in said
+
+
+SECRET_HEADER = "X-Made-Up-Credential"
+
+
+def _guarded_send(sent, path="/items", **given):
+    arguments = {
+        "query": (),
+        "headers": {"User-Agent": "rule-23-tests/1"},
+        "permit": lambda method, host, path: True,
+        "credential": None,
+        "body": None,
+        "timeout": 3.0,
+    } | given
+    outbound = Outbound(sent.append, sleep=lambda wait: None)
+    return outbound.send("POST", "api.example.test", path, **arguments)
+
+
+def test_rule_23_a_second_secret_that_could_add_a_header_is_refused_without_repeating_it():
+    held = SecretValue("made-up\nX-Other: value")
+    sent = []
+    with pytest.raises(ValueError) as refused:
+        _guarded_send(sent, header_secret=HeaderSecret(SECRET_HEADER, held))
+    assert "made-up" not in str(refused.value)
+    assert sent == []
+
+
+@pytest.mark.parametrize("in_body", ["first", "second"])
+def test_rule_23_a_body_holding_either_secret_is_refused_naming_neither(held, other_held, in_body):
+    value = held if in_body == "first" else other_held
+    sent = []
+    with pytest.raises(Refused) as refused:
+        _guarded_send(
+            sent,
+            credential=held,
+            header_secret=HeaderSecret(SECRET_HEADER, other_held),
+            body=f'{{"note": "{value.reveal()}"}}'.encode(),
+        )
+    assert held.reveal() not in str(refused.value)
+    assert other_held.reveal() not in str(refused.value)
+    assert sent == []
+
+
+def test_rule_23_a_permit_refusal_is_scrubbed_of_both_secrets(held, other_held):
+    sent = []
+    with pytest.raises(Refused) as refused:
+        _guarded_send(
+            sent,
+            path=f"/a/{held.reveal()}/{other_held.reveal()}",
+            credential=held,
+            header_secret=HeaderSecret(SECRET_HEADER, other_held),
+            permit=lambda method, host, path: False,
+        )
+    assert held.reveal() not in str(refused.value)
+    assert other_held.reveal() not in str(refused.value)
+    assert sent == []

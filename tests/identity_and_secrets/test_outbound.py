@@ -1,5 +1,5 @@
-"""The outbound guard: the permit is asked first, about the path that is sent, and a credential
-goes only into the Authorization header."""
+"""The outbound guard: the permit is asked first, about the path that is sent, a credential goes
+only into the Authorization header, and a second secret only into the header its caller names."""
 
 import math
 
@@ -8,6 +8,7 @@ import pytest
 from sds.identity_and_secrets.outbound import (
     ATTEMPTS,
     RETRY_WAIT,
+    HeaderSecret,
     NoAnswer,
     Outbound,
     Refused,
@@ -335,6 +336,106 @@ def test_a_body_that_holds_the_credential_is_refused_without_repeating_it(waits,
 def test_a_post_with_a_body_is_never_tried_again(waits, held):
     sender = Sender(Reply(503, b""), Reply(202, b"{}"))
     reply = send(Outbound(sender, sleep=waits.append), method="POST", body=b"{}", credential=held)
+    assert reply == Reply(503, b"")
+    assert len(sender.sent) == 1
+    assert waits == []
+
+
+CREDENTIAL_HEADER = "X-Made-Up-Credential"
+EXPECTED = {"User-Agent": HEADERS["User-Agent"]}
+
+
+def given_as(name, value):
+    return HeaderSecret(name=name, value=value)
+
+
+@pytest.mark.parametrize("first", [False, True])
+@pytest.mark.parametrize("second", [False, True])
+def test_each_secret_goes_only_into_its_own_header_with_or_without_the_other(
+    waits, held, other_held, first, second
+):
+    sender = Sender(Reply(200, b"{}"))
+    given = {"credential": held} if first else {}
+    if second:
+        given["header_secret"] = given_as(CREDENTIAL_HEADER, other_held)
+    send(Outbound(sender, sleep=waits.append), query=(("page", "2"), ("x", "y")), **given)
+    expected = dict(EXPECTED)
+    if first:
+        expected["Authorization"] = f"Bearer {held.reveal()}"
+    if second:
+        expected[CREDENTIAL_HEADER] = other_held.reveal()
+    assert sender.sent == [("GET", f"https://{HOST}/items?page=2&x=y", expected, None, 3.0)]
+
+
+@pytest.mark.parametrize("name", ["Authorization", "authorization", "HOST", "host", "user-agent"])
+def test_a_second_secret_under_a_name_the_guard_owns_is_refused(waits, other_held, name):
+    sender = Sender()
+    with pytest.raises(ValueError, match=name) as refused:
+        send(Outbound(sender, sleep=waits.append), header_secret=given_as(name, other_held))
+    assert other_held.reveal() not in str(refused.value)
+    assert sender.sent == []
+
+
+CLASHES = [CREDENTIAL_HEADER.lower(), CREDENTIAL_HEADER.upper(), CREDENTIAL_HEADER]
+
+
+@pytest.mark.parametrize("name", CLASHES)
+def test_a_second_secret_whose_name_headers_also_hold_is_refused(waits, other_held, name):
+    sender = Sender()
+    with pytest.raises(ValueError, match=CREDENTIAL_HEADER):
+        send(
+            Outbound(sender, sleep=waits.append),
+            headers={**HEADERS, name: "text"},
+            header_secret=given_as(CREDENTIAL_HEADER, other_held),
+        )
+    assert sender.sent == []
+
+
+@pytest.mark.parametrize("name", ["", "X Credential", "X-Credential\r\nX-Other", "X:Y", 7, None])
+def test_a_second_secret_under_a_name_of_the_wrong_shape_is_refused(waits, other_held, name):
+    sender = Sender()
+    with pytest.raises(ValueError, match="header"):
+        send(Outbound(sender, sleep=waits.append), header_secret=given_as(name, other_held))
+    assert sender.sent == []
+
+
+@pytest.mark.parametrize("value", ["made-up-text", b"made-up-bytes", None])
+def test_a_second_secret_that_isnt_a_secrets_value_is_refused(waits, value):
+    sender = Sender()
+    with pytest.raises(ValueError, match="secret's value"):
+        send(Outbound(sender, sleep=waits.append), header_secret=given_as(CREDENTIAL_HEADER, value))
+    assert sender.sent == []
+
+
+@pytest.mark.parametrize("given", ["made-up-text", ("X-A", "made-up-text"), 7])
+def test_a_second_secret_of_the_wrong_kind_is_refused(waits, given):
+    sender = Sender()
+    with pytest.raises(ValueError, match="header"):
+        send(Outbound(sender, sleep=waits.append), header_secret=given)
+    assert sender.sent == []
+
+
+def test_a_get_with_a_second_secret_is_tried_again(waits, held, other_held):
+    sender = Sender(Reply(503, b""), TimeoutError(), Reply(200, b"{}"))
+    reply = send(
+        Outbound(sender, sleep=waits.append),
+        credential=held,
+        header_secret=given_as(CREDENTIAL_HEADER, other_held),
+    )
+    assert reply == Reply(200, b"{}")
+    assert len(sender.sent) == ATTEMPTS
+    assert waits == [RETRY_WAIT] * (ATTEMPTS - 1)
+    assert all(sent[2][CREDENTIAL_HEADER] == other_held.reveal() for sent in sender.sent)
+
+
+def test_a_post_with_a_second_secret_is_sent_once(waits, other_held):
+    sender = Sender(Reply(503, b""), Reply(202, b"{}"))
+    reply = send(
+        Outbound(sender, sleep=waits.append),
+        method="POST",
+        body=b"{}",
+        header_secret=given_as(CREDENTIAL_HEADER, other_held),
+    )
     assert reply == Reply(503, b"")
     assert len(sender.sent) == 1
     assert waits == []
