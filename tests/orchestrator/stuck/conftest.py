@@ -1,7 +1,7 @@
 """Work that's stuck at Release: GitHub refused the merge for its own reason (HQ decision D-127).
 
-The merge module's call and its reply are added here by hand, since Release doesn't write the stuck
-entry yet. The reply's words are made up, and no test finds them in what the work's step or alarm
+The merge module's call and its reply are added here by hand, so these tests don't need Release's
+stage; Release on the conveyor is in `tests/release/stuck/`. The reply's words are made up, and no test finds them in what the work's step or alarm
 says.
 """
 
