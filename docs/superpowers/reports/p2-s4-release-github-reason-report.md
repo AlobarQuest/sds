@@ -65,8 +65,8 @@ Each of the following items follows one of HQ's choices.
 ## Tests and checks run
 
 - `make check` with `SDS_TEST_DATABASE` naming my own database, `sds_test_hq_w_473`:
-  - `tests: passed (8808 tests collected, 8808 passed …)`. The base was 8,764, so this change adds
-    44.
+  - `tests: passed (8814 tests collected, 8814 passed …)`. The base was 8,764, so this change adds
+    50.
   - Final line: `all checks: passed`, on the tree with this report committed.
 - No timing-only failure happened, so nothing needed a rerun.
 - Mutations: I applied each one alone, ran `tests/modules/github` and `tests/release`, and
@@ -174,7 +174,7 @@ The PR's CI result is on the PR.
 4. **Parts talk through a stated contract, and something checks it.** The contract is the reply's
    keys and the bound on `githubs_reason`, stated in the docstring. `read_reply` and
    `PutAnswer.__post_init__` check it, and tests cover each refused shape.
-5. **Tests prove behavior, and they run.** 44 tests were added, and three mutations are each
+5. **Tests prove behavior, and they run.** 50 tests were added, and three mutations are each
    caught.
 6. **Nothing dead stays.** The `": message"` formatting moved into `_refusal`, and the old
    constant's home in `writer.py` is gone.
