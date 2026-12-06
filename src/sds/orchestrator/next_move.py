@@ -122,7 +122,7 @@ def _sds_check_accepts(place: Place) -> bool:
     accepted by SDS's check (rule 10). Only the door decides; what approved the work was read
     before, by `case_sds_cant_judge`."""
     if place.door is None:
-        raise UnstatedCaseError(f"Intake's {DOOR.name} couldn't be read")
+        raise UnstatedCaseError(DOOR.unread)
     return place.door is Door.SOMETHING_HAPPENED
 
 

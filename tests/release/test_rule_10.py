@@ -5,12 +5,11 @@ itself, and one kind of acceptance never stands in for the other."""
 import pytest
 
 from sds.orchestrator.entries import Accepted, AcceptedByCheck, Outcome, StageLine
-from sds.orchestrator.kind_of_work import Door
+from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stages import Stage
 from sds.release.stage import (
     BY_THE_CHECK_MISSING,
     BY_THE_CLIENT_MISSING,
-    DOOR_UNREAD,
     NotAcceptedError,
     ReleaseStage,
 )
@@ -82,7 +81,7 @@ def test_rule_10_an_acceptance_of_an_earlier_round_doesnt_count():
 @pytest.mark.parametrize("door", list(Door))
 def test_rule_10_a_door_that_cant_be_read_is_refused_by_name(door):
     raised = AtRelease(door=door, door_said=False).raised(NotAcceptedError)
-    assert str(raised) == f"{WORK}: Release isn't accepted: {DOOR_UNREAD}"
+    assert str(raised) == f"{WORK}: Release isn't accepted: {DOOR.unread}"
 
 
 def test_rule_10_the_checks_acceptance_of_an_earlier_round_doesnt_count():

@@ -53,7 +53,7 @@ def refusal_once_verified(
     because `next_move` holds that outcome and its place often has no line yet. None means Verify
     has no line."""
     if place.door is None:
-        return CouldntRead(f"Intake's {DOOR.name} couldn't be read")
+        return CouldntRead(DOOR.unread)
     if place.door is not Door.SOMEONE_ASKED:
         return CantAccept.NOT_ASKED_FOR
     ended = _ended(place)
@@ -98,5 +98,5 @@ def case_sds_cant_judge(place: Place, verified: Outcome | None) -> str | None:
     if verified is Outcome.NOTHING_NEEDED and place.made is Outcome.DONE:
         return "Make made a candidate and Verify checked nothing"
     if place.door is not None and place.approved_by is None:
-        return f"Decide's {APPROVED_BY.name} couldn't be read"
+        return APPROVED_BY.unread
     return None

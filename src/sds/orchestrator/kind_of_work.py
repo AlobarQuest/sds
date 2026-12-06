@@ -48,6 +48,11 @@ class KindFact:
     values: FactValues
     only_when: frozenset[Outcome]
 
+    @property
+    def unread(self) -> str:
+        """What a stage says when it needs this fact and it couldn't be read."""
+        return f"{self.stage.value}'s {self.name} couldn't be read"
+
     def said(self, value: FactValue) -> tuple[str, str]:
         if not isinstance(value, self.values):
             raise ValueError(f"{self.name} can't be {value!r}")

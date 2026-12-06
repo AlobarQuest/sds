@@ -50,7 +50,6 @@ from sds.orchestrator.this_round import TRIES
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED
 
-DOOR_UNREAD: Final = f"Intake's {DOOR.name} couldn't be read"
 BY_THE_CLIENT_MISSING: Final = (
     "work someone asked for has no acceptance by the client in this round, after Verify's line"
 )
@@ -166,7 +165,7 @@ def _put(name: str, commit: str, base: str, member: str) -> Returned:
 def _check_accepted(given: Given) -> None:
     place = where_it_stands(given.work, given.entries)
     if place is None or place.door is None:
-        raise NotAcceptedError(given.work, DOOR_UNREAD)
+        raise NotAcceptedError(given.work, DOOR.unread)
     if place.door is Door.SOMEONE_ASKED:
         if not place.accepted:
             raise NotAcceptedError(given.work, BY_THE_CLIENT_MISSING)
