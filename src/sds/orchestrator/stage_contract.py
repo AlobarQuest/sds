@@ -18,6 +18,11 @@ from sds.orchestrator.stages import Stage
 # Where what a piece of work may act on is named. Nothing after the decision adds to it.
 NAMES_THE_WORK = (Stage.INTAKE, Stage.PROPOSE)
 
+NOT_RELEASE = "only Release gives work out as stuck"
+STUCK_ON_NO_REPLY = "it gave back stuck without naming a reply to its call in this round"
+STUCK_ON_NOT_STUCK = "it named a reply it's stuck on with an outcome that isn't stuck"
+STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
+
 
 @dataclass(frozen=True)
 class Given:
@@ -57,13 +62,19 @@ class Given:
 
 @dataclass(frozen=True)
 class Returned:
-    """`line` is what the record says was done, or that nothing was needed."""
+    """`line` is what the record says was done, or that nothing was needed.
+
+    `stuck_on` is the call name of the stage's reply that holds GitHub's refusal, given only with
+    `Outcome.STUCK` (D-127). For stuck work, the conveyor records the stuck entry and not `line`,
+    so the stage's line for the round stays unwritten.
+    """
 
     outcome: Outcome
     line: str
     call: Call | None = None
     names: tuple[str, ...] = ()
     facts: tuple[tuple[str, str], ...] = ()
+    stuck_on: str | None = None
 
 
 class StageContract(Protocol):
@@ -92,6 +103,10 @@ def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
         return ("it didn't give back one outcome and what it adds",)
     if type(returned.outcome) is not Outcome:
         return ("its outcome isn't one of the contract's",)
+    if returned.outcome is Outcome.STUCK:
+        return (*_line_problems(returned), *_stuck_problems(given, returned))
+    if returned.stuck_on is not None:
+        return (STUCK_ON_NOT_STUCK,)
     return (
         *_line_problems(returned),
         *_names_problems(given, returned),
@@ -104,6 +119,21 @@ def _line_problems(returned: Returned) -> tuple[str, ...]:
     if type(returned.line) is not str or not returned.line.strip():
         return ("it gave back no line for the record",)
     return ()
+
+
+def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    """Only Release gives work out as stuck, adding nothing but the reply it's stuck on: one to its
+    own call in this round. `kind_fact_problems` has nothing to check, since stuck says no facts."""
+    problems = []
+    if given.stage is not Stage.RELEASE:
+        problems.append(NOT_RELEASE)
+    if returned.call is not None or returned.names != () or returned.facts != ():
+        problems.append(STUCK_WITH_MORE)
+    if not _are_names((returned.stuck_on,)) or not any(
+        (reply.round, reply.name) == (given.round, returned.stuck_on) for reply in given.replies()
+    ):
+        problems.append(STUCK_ON_NO_REPLY)
+    return tuple(problems)
 
 
 def _names_problems(given: Given, returned: Returned) -> tuple[str, ...]:

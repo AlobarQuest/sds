@@ -23,6 +23,7 @@ class Outcome(Enum):
     NOTHING_NEEDED = "nothing was needed"
     FAILED = "failed"
     CALL = "a station is called"
+    STUCK = "the work is stuck"
 
 
 ENDS_A_STAGE = frozenset({Outcome.DONE, Outcome.NOTHING_NEEDED, Outcome.FAILED})

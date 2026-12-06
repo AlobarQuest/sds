@@ -5,6 +5,7 @@ import pytest
 
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.calls import ModuleCall, Reply
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
@@ -76,6 +77,14 @@ def test_a_couldnt_check_that_acted_on_something_is_never_asked_again():
     tried(put_reply(ANSWERS["couldn't check"], acted_on=(MEMBER,))).raised(ActedOnError)
 
 
-@pytest.mark.parametrize("why", [Why.BRANCH_MOVED, Why.GITHUB])
-def test_a_refusal_is_never_asked_again(why):
-    tried(put_reply(ANSWERS[f"refused: {why.name}"])).raised(NotBuiltError)
+def test_a_refusal_is_never_asked_again():
+    tried(put_reply(ANSWERS[f"refused: {Why.BRANCH_MOVED.name}"])).raised(NotBuiltError)
+
+
+def test_githubs_own_refusal_on_a_later_try_is_stuck_on_that_try_with_no_further_try():
+    returned = tried(COULDNT, put_reply(ANSWERS[f"refused: {Why.GITHUB.name}"])).run()
+    assert (returned.outcome, returned.stuck_on, returned.call) == (
+        Outcome.STUCK,
+        try_name(PUT, 2),
+        None,
+    )

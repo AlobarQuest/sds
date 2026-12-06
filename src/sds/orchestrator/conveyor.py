@@ -47,6 +47,7 @@ from sds.orchestrator.entries import (
     Replied,
     StageLine,
     Stopped,
+    Stuck,
     check_time,
 )
 from sds.orchestrator.limits import PastLimit, TimeLimits
@@ -285,6 +286,12 @@ class Orchestrator:
         )
 
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
+        """Run the stage, and keep what it gave back: a call, a line, or, for stuck work, the stuck
+        entry, by the instance, naming the reply the stage is stuck on (D-127).
+
+        The contract checks that a stuck work's reply is in the record at its place, so the
+        record's `RefusedStuckError` can't be reached from here. If it is, it raises.
+        """
         overspent = self.budget.is_overspent(place)
         if overspent is not None:
             return self._stop(place, overspent, now)
@@ -301,9 +308,25 @@ class Orchestrator:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
         if returned.call is not None:
             return self._place_call(place, returned.call, now)
+        if returned.outcome is Outcome.STUCK:
+            return self._stuck(place, returned, now)
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
+
+    def _stuck(self, place: Place, returned: Returned, now: datetime) -> Step:
+        """The step is the one `_waits_for_the_warden` gives on the next step (rule 21)."""
+        assert returned.stuck_on is not None
+        stuck = Stuck(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            call_name=returned.stuck_on,
+        )
+        stops = self._keep(place, stuck, f"the stuck entry at {place.stage.value}", now)
+        return stops or Step(StepKind.STUCK, stuck.said)
 
     def _place_call(self, place: Place, call: Call, now: datetime) -> Step:
         """Put the call in the record. The next step asks the station.
