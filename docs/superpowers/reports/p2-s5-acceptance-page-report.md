@@ -23,7 +23,8 @@ Each of HQ's eleven choices is built as written.
    `Acceptance`, a reason that isn't text or none, and a reason with `ACCEPT`. The body is
    `{WORK, ROUND, ANSWER, REASON}`. `answer` and `accept` share one `_posted` (send once to
    `ANSWERS`, `_not_stored`, the `STORED` body check, `_logged`), so the reply handling has one
-   home; `answer`'s body is still built as before. `ALLOWED` is unchanged, and the caller imports
+   home. `answer`'s checks and its body's dict literal are as before; only its send-and-reply tail
+   moved into `_posted` (see the following small choices). `ALLOWED` is unchanged, and the caller imports
    only `wire` (`test_light_import.py` passes unchanged).
 4. **e1b's departure settled**: `test_the_caller.py` holds a test that the body keys `answer` sends
    equal `wire.ANSWER_FIELDS`, and that `accept` sends equal `wire.ACCEPTANCE_FIELDS`, both read
@@ -56,6 +57,12 @@ Each of HQ's eleven choices is built as written.
     reason or the token; the routes log nothing; the caller's line is `_logged`'s.
 
 ### Small choices I made
+
+- **`answer`'s send-and-reply tail moved into `_posted`.** The handoff says "Don't restructure
+  `answer`" and also "the same reply handling". I took the second as the one home for the reply
+  handling, and kept `answer`'s checks and body unchanged; every existing `answer` test passes
+  unchanged. HQ can reject this: putting the tail back in `answer` and copying it into `accept`
+  is a mechanical change.
 
 - **The round's check compares text.** The posted round must equal `str(place.round)`, so `01`,
   `+1`, `١`, or a 5,000-digit number is a 409 with nothing sent, and nothing calls `int()` on what
@@ -116,7 +123,8 @@ also catches: `body.decode()` on a `memoryview`, then `link_to(...)` as `str | N
 
 ### CI
 
-Run 47649172182 on `9872700`: success. `all checks: passed`, with tests passed (8,524 collected,
+Run 47649172182 on `9872700`, the last commit that changes code: success. The commits after it
+change only this report. `all checks: passed`, with tests passed (8,524 collected,
 8,524 passed), `recorded failures: 0 failed`, and words, areas, secrets, and secret files passed.
 The tests check took about 7 minutes 5 seconds (the types line at 12:26:07 UTC, the tests line at
 12:33:12 UTC); the whole `make check` step took 7 minutes 23 seconds.
@@ -126,26 +134,44 @@ The tests check took about 7 minutes 5 seconds (the types line at 12:26:07 UTC, 
 Each was applied to the committed code, the acceptance tests run, and the file restored with
 `git checkout`.
 
-1. **Send before the round check** (`_accepted` calls `caller.accept` before the 409): fails
-   `test_the_route.py::test_a_round_the_work_doesnt_stand_in_is_a_409_that_sends_nothing` for every
-   case (`[2]`, `[0]`, `[one]`, `[01x]`, `[١]`, and more).
+1. **Send before the round check** (`_accepted` calls `caller.accept` before the 409): 9 failed,
+   154 passed. It fails all 7 cases of
+   `test_the_route.py::test_a_round_the_work_doesnt_stand_in_is_a_409_that_sends_nothing`,
+   `test_work_not_in_the_flow_is_a_409_that_sends_nothing`, and
+   `test_the_round_is_checked_after_the_read_and_before_the_send`.
 2. **Accept a reason with accept in the form** (the `ACCEPT` check removed from
    `posted_acceptance`): fails `test_the_form.py::test_a_body_that_isnt_an_acceptance_form_gives_none[acceptance=accept&reason=it%27s+right]`
    and `test_the_route.py::test_a_body_that_isnt_an_acceptance_form_is_a_400[...]` (2 failed, 161
    passed).
-3. **Drop `MAY_ACCEPT` from `PLACE_FORM`**: fails all three `test_rule_10.py` tests,
-   `test_rule_30.py::test_rule_30_a_place_in_its_form_is_read`, and
-   `test_rule_30_a_place_missing_either_key_couldnt_check[may_accept]`, among others.
+3. **Drop `MAY_ACCEPT` from `PLACE_FORM`**: 58 failed, 105 passed. Every read with the key then
+   couldn't check, so it fails all three `test_rule_10.py` tests,
+   `test_rule_30.py::test_rule_30_a_place_in_its_form_is_read` and
+   `test_rule_30_a_place_missing_either_key_couldnt_check[may_accept]`, 14 page tests, and 38 route
+   tests.
 
 ### Reviews
 
-- `/code-review` (high) found one important issue: the types check failed on
-  `work_page(work).body.decode()` in `test_the_page.py` (`body` may be a `memoryview`). Fixed in
-  `3ef19fa`. It also found two nits in this change. The first, `round` shadowing the builtin in the
-  route, is fixed (`posted_round`). The second, the duplicated strict parse, is listed under
-  concerns. A third nit, `PendingSignIns.__len__` reading without its lock, is in a file this
-  piece doesn't own and was there before; it's listed under concerns.
-- `code-standards risk`: `normal`, so `vendor-review` wasn't run.
+- The first `/code-review` (high) ran at `fb4ce62` on `main...HEAD`. My local `main` was 82
+  commits behind `origin/main`, so it read more than this piece. It found one important issue in
+  this change: the types check failed on `work_page(work).body.decode()` in `test_the_page.py`
+  (`body` may be a `memoryview`), fixed in `3ef19fa`. It also flagged `round` shadowing the builtin
+  in the route, renamed `posted_round`.
+- The second `/code-review` (high) ran at `1e8f422` on `origin/main...HEAD`, the 24 files of this
+  piece. It found no important issue and five nits:
+  1. "Don't accept" ends the work in one click with no confirmation and an optional reason. That's
+     the form the handoff (choice 7) and D-132 ("may give a reason") specify; listed under concerns
+     for HQ.
+  2. The closed form doesn't check that `may_accept` agrees with `refusal is None`. Listed under
+     concerns.
+  3. The acceptance route reuses the answer's 400, 413, and 503 texts. That's a listed small
+     choice.
+  4. The strict parse has two copies. Listed under concerns.
+  5. `round` names a parameter in `caller.accept` and `acceptance_path`. Both signatures are the
+     handoff's own (choices 3 and 7), so I kept them.
+- `code-standards risk --repo .` gives `normal`. With `--json` against its default base,
+  `origin/main`, it gives `{"high_risk": false, "matches": [], "governance_skipped": false,
+  "empty": false}`: the diff wasn't empty and matched no high-risk path. `vendor-review` wasn't
+  required, and I didn't run it.
 
 ## Files changed
 
@@ -185,6 +211,13 @@ Each was applied to the committed code, the acceptance tests run, and the file r
 - **`PendingSignIns.__len__`** (`src/sds/change_manager/pending_sign_ins.py:55`) reads its dict
   without its lock, where `Sessions.__len__` takes it. It was there before this piece; it isn't a
   file I own.
+- **"Don't accept" is one click.** The page offers it beside "Accept", with an optional reason and
+  no confirmation, as the handoff specifies; once sent, the work ends and the page shows only that
+  the round has an answer. HQ may want a confirmation step, or a required reason, later.
+- **The place's two keys aren't checked against each other.** A reply with `may_accept: true` and a
+  refusal, or `false` with none, passes the closed form; the page goes by `may_accept`. The
+  version's `may_answer` and `refusal` have the same gap. The instance always sends them in step,
+  from one call. A check in `reading` would cover both.
 - **A flake under load**: my first full `make check`, after the first slice, failed once in
   `tests/record/test_rule_29.py` with `the copy can't be read: OperationalError`. The file passed
   alone (50 passed), and every later full run, local and in CI, passed it. `p2-s4-covers-edge-cases-report.md` records
