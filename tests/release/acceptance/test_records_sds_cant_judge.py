@@ -9,6 +9,7 @@ from sds.intake.answers import STORED, Taken
 from tests.orchestrator.accepting.conftest import MESSAGES
 from tests.release.acceptance.conftest import UNJUDGED, seed
 
+
 def test_a_seeded_record_that_waits_takes_the_acceptance(flow, accept):
     """The control: the seed itself is a record the client may answer."""
     seed(flow, {})

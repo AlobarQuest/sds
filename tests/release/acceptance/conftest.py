@@ -132,8 +132,8 @@ WAITS = {
     Stage.MAKE: (Outcome.DONE, ()),
     Stage.VERIFY: (Outcome.DONE, ()),
 }
-# Each case, by its name in `tests/orchestrator/accepting/conftest.py`'s `MESSAGES`, as the stages it
-# changes.
+# Each case, by its name in `MESSAGES` (`tests/orchestrator/accepting/conftest.py`), as the stages
+# it changes.
 UNJUDGED = {
     "no done line at Decide": {Stage.DECIDE: None},
     "a candidate and nothing checked": {Stage.VERIFY: (Outcome.NOTHING_NEEDED, ())},
