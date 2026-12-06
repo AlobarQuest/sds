@@ -25,8 +25,8 @@ from sds.identity_and_secrets.address_characters import (
     holds_only_address_characters,
     starts_with_https_scheme,
 )
+from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.instance.setting_names import is_a_name
-from sds.modules.uuids import UUID_HEX
 
 # How a file says "none" for a number. TOML has no value for it.
 NONE = "none"

@@ -22,12 +22,12 @@ from typing import Final
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.replies import Unusable, is_not_found, login_worked
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
-from sds.modules.uuids import UUID_HEX
 
 # Printable ASCII other than a space or a backslash.
 ADDRESS_CHARACTERS: Final = re.compile(r"[!-\[\]-~]+")

@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from sds.modules.uuids import UUID_HEX
+from sds.identity_and_secrets.uuids import UUID_HEX
 
 
 def test_a_uuid_in_lowercase_hex_matches():

@@ -21,9 +21,9 @@ from typing import Final
 
 from sds.checks.secret_shapes import redacted
 from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.alert_hub.answers import Send, SendAnswer
-from sds.modules.uuids import UUID_HEX
 
 ACCEPTED: Final = 202
 INVALID: Final = 400
