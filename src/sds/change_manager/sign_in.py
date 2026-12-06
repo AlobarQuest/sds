@@ -232,9 +232,10 @@ class SignIn:
                 body=form,
                 timeout=TIMEOUT_SECONDS,
             )
-        except (Refused, NoAnswer, ValueError) as error:
-            # Not swallowed: the exchange couldn't be made or got no reply, which couldn't check,
-            # named by the error's type alone, since its text can hold what was sent.
+        except (Refused, NoAnswer) as error:
+            # Not swallowed: the exchange wasn't sent or got no reply, which couldn't check, named
+            # by the error's type alone, since its text can hold what was sent. A `ValueError` is
+            # a request of the wrong shape, a mistake in this code, and is raised as it is.
             return _couldnt_check(f"the login service couldn't be asked: {type(error).__name__}")
         token = _id_token_from(reply)
         if not isinstance(token, SecretValue):
