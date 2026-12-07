@@ -43,6 +43,10 @@ committed and the tree clean. Results:
 A first run without `SDS_TEST_DATABASE` set gave `tests: couldn't check` (PostgreSQL tests errored in
 setup); I created `sds_test_hq_w_478` and reran. No timing-only failure occurred.
 
+In the PR's CI (sds #116, run 47767255936 on the PR's first push): `make check` passed in 7m4s, with
+`tests: passed (9047 tests collected, 9047 passed)` and `all checks: passed`. The commit that adds
+this paragraph changes only the report.
+
 ## Files changed
 
 - `src/sds/release/stage.py` (`MOVED_LINE` only)
