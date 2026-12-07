@@ -6,16 +6,19 @@ on a token made for the Warden's system-wide view.
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
   instance's time. The Warden closes a request that came to the Warden, or work that Release raised
   as stuck (D-127).
+- `POST /retries` takes `work`, the work's name, and gives it to
+  `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token and the
+  instance's time. The Warden retries Release on work that Release raised as stuck (D-127).
 
-The model's Warden's act also takes a hold's lift and a retry of stuck work. Neither has a route.
-Nothing holds work yet, so a lift has nothing to act on. The retry is in the record and Release
-(`sds.orchestrator.entries.Retried`), and its route isn't built yet.
+The model's Warden's act also takes a hold's lift, which has no route: nothing holds work yet, so a
+lift has nothing to act on.
 Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
 bearer token, then the body. `close_the_work` checks the token with the Warden's login checker
-before it reads a field, and the client's login checker never sees this path. The close names the
-Warden the checker names (rule 11), and adds no approval, answer, or directive (rule 7).
+before it reads a field, and so does `retry_the_work`; the client's login checker never sees this
+path. The close and the retry name the Warden the checker names (rule 11), and add no approval,
+answer, or directive (rule 7).
 
 The answers are the client's paths' statuses: stored 200, refused 400 naming the `Refusal` member,
 and couldn't check 503 (build quality 2). No reply or log line repeats the work's name, the token,
@@ -34,10 +37,14 @@ from sds.instance.web.arriving import OpenedCall, arrived, given, only, ready, r
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
+from sds.orchestrator.one_act import Arrival
 from sds.orchestrator.record import Record
+from sds.orchestrator.retry_the_work import RetryArrival, retry_the_work
 
 CLOSES: Final = "/closes"
 CLOSE_FIELDS: Final = frozenset({"work"})
+RETRIES: Final = "/retries"
+RETRY_FIELDS: Final = frozenset({"work"})
 PREFIX: Final = "Warden's path"
 
 
@@ -53,14 +60,28 @@ def wardens_paths(
     routes = APIRouter()
     call_of = arrived(credential, PREFIX)
 
-    @routes.post(CLOSES)
-    def close(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+    def one_work(
+        call: OpenedCall,
+        path: str,
+        taken_fields: frozenset[str],
+        arrival: type[Arrival],
+        act: Callable[[Record, ChecksALogin, object], IntakeAnswer],
+    ) -> JSONResponse:
+        """The Warden's act on one work, named by the body's `work`."""
         taken = ready(call, clock)
         if isinstance(taken, IntakeAnswer):
-            return reply(PREFIX, CLOSES, taken)
+            return reply(PREFIX, path, taken)
         token, at = taken
-        fields = only(call.fields, CLOSE_FIELDS)
-        arrival = CloseArrival(work=given(fields, "work"), token=token, at=at)
-        return reply(PREFIX, CLOSES, close_the_work(record, checker, arrival))
+        fields = only(call.fields, taken_fields)
+        sent = arrival(work=given(fields, "work"), token=token, at=at)
+        return reply(PREFIX, path, act(record, checker, sent))
+
+    @routes.post(CLOSES)
+    def close(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+        return one_work(call, CLOSES, CLOSE_FIELDS, CloseArrival, close_the_work)
+
+    @routes.post(RETRIES)
+    def retry(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+        return one_work(call, RETRIES, RETRY_FIELDS, RetryArrival, retry_the_work)
 
     return routes

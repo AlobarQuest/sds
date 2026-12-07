@@ -1,5 +1,5 @@
-"""One person's act on work, at the place where it stands: the client's cancel and the Warden's
-close share it (HQ decisions D-109 and D-128).
+"""One person's act on work, at the place where it stands: the client's cancel, the Warden's close,
+and the Warden's retry share it (HQ decisions D-109, D-127, and D-128).
 
 An act arrives with the work's name, a signed login token, and when it arrived. The token is
 checked first, and only a token the checker names the entry's one kind of person for is taken; then
@@ -10,7 +10,8 @@ token checker names (rule 11). It touches nothing outside the record.
 The read and the add are two acts, so between them the record can gain an entry that ends the
 person's say, or another of the same act in the same place. The earlier entry in the record wins,
 so the act reads the record again after its add, or after the record refuses it as another in the
-same place, and answers from it: stored only when the record reads the work as ended by this entry.
+same place, and answers from it: stored only when the record reads the work as this entry leaves it
+(`Act.unstored`).
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -35,7 +36,7 @@ from sds.intake.keeping import (
     who_asked,
 )
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import Cancelled, Closed, ConflictError
+from sds.orchestrator.entries import ConflictError, Entry
 from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import FIRST
@@ -59,11 +60,15 @@ class Act:
     that holds its entry, which an answer names as well. `by` is the kind of person the token
     checker must name, the one kind the entry can be by. `may` gives None when the person may act
     on the work where it stands, or the answer that refuses it; `cant` is the refusal for an entry
-    the record won't take."""
+    the record won't take.
+
+    The methods are a cancel's and a close's, whose entry holds only where the work stands. An act
+    whose entry holds more, or that `ended_as` doesn't hold, gives its own: the Warden's retry
+    (`sds.orchestrator.retry_the_work`)."""
 
     name: str
     arrival: type[Arrival]
-    entry: type[Cancelled] | type[Closed]
+    entry: type[Entry]
     by: ActorKind
     may: Callable[[Place], IntakeAnswer | None]
     ended_as: str
@@ -74,6 +79,22 @@ class Act:
             raise ValueError("an act is by the one kind of person its entry can be by")
         if self.ended_as not in {place_field.name for place_field in fields(Place)}:
             raise ValueError("an act's entry is held in a field of where the work stands")
+
+    def made(self, place: Place, who: Actor, at: datetime) -> Entry:
+        """The entry the act adds, at the stage and round where the work stands."""
+        return self.entry(work=place.work, stage=place.stage, round=place.round, by=who, at=at)
+
+    def screened(self, work: str, who: Actor, at: datetime) -> Entry:
+        """The entry with the work's name as it arrived, screened against the key's columns before
+        the record is read, and never stored: here, at the first stage."""
+        return self.entry(work=work, stage=FIRST, round=1, by=who, at=at)
+
+    def unstored(self, place: Place, entry: Entry) -> str | None:
+        """None when the record, read after the add, reads the work as `entry` leaves it; otherwise
+        what it doesn't read."""
+        if getattr(place, self.ended_as) == entry:
+            return None
+        return f"the record doesn't read the work as {self.ended_as}"
 
 
 def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
@@ -89,7 +110,7 @@ def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> In
     answer = act.may(place)
     if answer is not None:
         return answer
-    entry = act.entry(work=place.work, stage=place.stage, round=place.round, by=who, at=at)
+    entry = act.made(place, who, at)
     try:
         record.add(entry)
     except ConflictError:
@@ -125,9 +146,7 @@ def _checked(
         return refused(Refusal.CANT_BE_KEPT, "its name holds a character the record can't keep")
     if holds_the_token(token, work):
         return refused(Refusal.A_SECRET, "it holds its own login token")
-    # Screened as it arrived, at the first stage; this entry is never stored.
-    screened = act.entry(work=work, stage=FIRST, round=1, by=who, at=at)
-    refusal = refusal_of(screened, KEY_COLUMNS)
+    refusal = refusal_of(act.screened(work, who, at), KEY_COLUMNS)
     if refusal is not None:
         return refusal
     return work, at, who
@@ -148,14 +167,15 @@ def _place(record: Record, work: str) -> Place | IntakeAnswer:
     return place
 
 
-def _after_adding(act: Act, record: Record, entry: Cancelled | Closed) -> IntakeAnswer:
-    """Stored only when the record now reads the work as ended by this entry."""
+def _after_adding(act: Act, record: Record, entry: Entry) -> IntakeAnswer:
+    """Stored only when the record now reads the work as this entry leaves it."""
     place = _place(record, entry.work)
     if isinstance(place, IntakeAnswer):
         return couldnt_check(f"after the {act.name} was sent to the record, {place.reason}")
-    if getattr(place, act.ended_as) == entry:
+    unstored = act.unstored(place, entry)
+    if unstored is None:
         return STORED
     lost = act.may(place)
     if lost is None:
-        return couldnt_check(f"the record doesn't read the work as {act.ended_as}")
+        return couldnt_check(unstored)
     return lost
