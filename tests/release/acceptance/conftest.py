@@ -21,6 +21,7 @@ from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.stages import Stage
 from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
 from tests.decide.conftest import KnowsOneToken
+from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact
 from tests.orchestrator.conftest import Flow
 from tests.orchestrator.not_accepted.conftest import something_happened, verify_waits_on_a_call
 
@@ -108,6 +109,12 @@ def _door_unread(flow):
     assert flow.run().kind is StepKind.REFUSED
 
 
+def _rebuilt(flow):
+    release_fails_once_with_the_fact(flow)
+    flow.run_to(Stage.RELEASE)
+    assert flow.run().kind is StepKind.REFUSED
+
+
 # Each case: how the flow is set up, the round the acceptance names, and its answer.
 CASES = {
     CantAccept.NOT_ASKED_FOR: (_happened, 1, Acceptance.ACCEPT),
@@ -118,6 +125,7 @@ CASES = {
     CantAccept.NOT_WAITING: (_not_waiting, 1, Acceptance.ACCEPT),
     CantAccept.NOT_THIS_ROUND: (waits, 2, Acceptance.ACCEPT),
     CantAccept.ANSWERED: (_answered, 1, Acceptance.NOT_ACCEPT),
+    CantAccept.A_REBUILT_ROUND: (_rebuilt, 2, Acceptance.ACCEPT),
     COULDNT_READ: (_door_unread, 1, Acceptance.ACCEPT),
 }
 
