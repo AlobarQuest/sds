@@ -111,6 +111,8 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         return None
     arrival = arrivals[-1]
     stage, round = arrival.stage, arrival.round
+    stop = _first_stop(entries)
+    stopped = None if stop is None else entries[stop]
     ended = _ended(entries)
     answer = clients_answer(entries, round)
     return Place(
@@ -122,7 +124,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         unanswered=_unanswered(entries, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
-        stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
+        stopped=stopped if isinstance(stopped, Stopped) else None,
         stuck=_stuck(entries, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=ended if isinstance(ended, Closed) else None,
@@ -191,14 +193,21 @@ def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     Decide's line naming an approval that isn't the client's, or whose approval can't be read
     (rule 8). Once one cancel doesn't count, no later one does, since what came before it stays.
     """
-    for number, entry in enumerate(entries):
-        if isinstance(entry, Stopped):
-            return None
+    before_stop = entries[: _first_stop(entries)]
+    for number, entry in enumerate(before_stop):
         if isinstance(entry, Closed):
             return entry
-        if isinstance(entry, Cancelled) and _cancel_counts(entries[:number]):
+        if isinstance(entry, Cancelled) and _cancel_counts(before_stop[:number]):
             return entry
     return None
+
+
+def _first_stop(entries: Sequence[Entry]) -> int | None:
+    """Where the first stop is among the entries, whatever its stage and round. None when
+    there's no stop."""
+    return next(
+        (number for number, entry in enumerate(entries) if isinstance(entry, Stopped)), None
+    )
 
 
 def _cancel_counts(before: Sequence[Entry]) -> bool:
@@ -236,10 +245,9 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
 
 def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
     """The last `Stuck` here whose call name no `Retried` here, before any stop, names."""
-    stop = next(
-        (number for number, entry in enumerate(entries) if isinstance(entry, Stopped)), None
-    )
-    retried = {entry.call_name for entry in retried_here(entries[:stop], stage, round)}
+    retried = {
+        entry.call_name for entry in retried_here(entries[: _first_stop(entries)], stage, round)
+    }
     return next(
         (
             entry
