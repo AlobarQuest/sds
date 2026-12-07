@@ -1,5 +1,6 @@
 """Rule 28, for stuck work: the entry is only ever added. The same entry again adds nothing, another
-under the same call name is refused, and one under a new call name in the same round is added."""
+under the same call name is refused, and one under a new call name in the same round is added. A
+retry that names no stuck entry is refused, and adds nothing."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -8,7 +9,9 @@ import pytest
 
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import ConflictError, Stuck
-from tests.orchestrator.stuck.conftest import add_refusal, stuck_entry
+from sds.orchestrator.stages import Stage
+from sds.record.errors import RefusedRetriedError
+from tests.orchestrator.stuck.conftest import add_refusal, retried_entry, stuck_entry
 
 
 def test_rule_28_the_same_entry_again_adds_nothing(flow, stuck):
@@ -42,3 +45,21 @@ def test_rule_28_its_key_is_the_work_where_it_stands_and_the_call_name(flow, stu
         1,
         "merge",
     )
+
+
+def test_rule_28_a_retry_naming_no_stuck_entry_is_refused_and_nothing_is_added(flow):
+    flow.run_to(Stage.RELEASE)
+    add_refusal(flow)
+    kept = list(flow.record.kept)
+    with pytest.raises(RefusedRetriedError):
+        flow.record.add(retried_entry(flow))
+    assert flow.record.kept == kept
+
+
+def test_rule_28_the_same_retry_again_adds_nothing(flow, stuck):
+    stuck()
+    entry = retried_entry(flow)
+    flow.record.add(entry)
+    kept = list(flow.record.kept)
+    flow.record.add(replace(entry, at=entry.at + timedelta(hours=1)))
+    assert flow.record.kept == kept

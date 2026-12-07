@@ -376,6 +376,7 @@ class Stuck(Entry):
     `call_name` names the call whose `Replied`, at the same work, stage, and round, holds the
     refusal; that reply is the one home of GitHub's words, and this entry holds none of them. Its
     name is `call_name`, so a later refusal under a new call name in the same round is a new entry.
+    The Warden's `Retried` of the same call name answers it, and the work is no longer stuck.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
@@ -400,6 +401,33 @@ class Stuck(Entry):
             f"GitHub refused the merge at {self.stage.value}, and its reason is in the record, "
             f"in the reply to the call {self.call_name}"
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Retried(Entry):
+    """The Warden retries Release on stuck work (HQ decision D-127), at the stage and round where
+    the work stands. It isn't a failed round, so the round doesn't change and rule 37's count
+    doesn't move.
+
+    `call_name` is the call name of the `Stuck` it retries, and its name, so one retry answers one
+    stuck entry, and a repeat of it is a repeat. It holds no text of its own and none of GitHub's
+    words.
+    """
+
+    by_whom = frozenset({ActorKind.WARDEN})
+
+    call_name: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.RELEASE:
+            raise ValueError("the Warden retries only at Release")
+        if type(self.call_name) is not str or not self.call_name.strip():
+            raise ValueError("a retry names the call of the stuck entry it retries")
+
+    @property
+    def name(self) -> str:
+        return self.call_name
 
 
 @dataclass(frozen=True, kw_only=True)

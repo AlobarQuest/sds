@@ -8,7 +8,8 @@ on a token made for the Warden's system-wide view.
   as stuck (D-127).
 
 The model's Warden's act also takes a hold's lift and a retry of stuck work. Neither has a route.
-Nothing holds work yet, so a lift has nothing to act on, and retrying stuck work isn't built.
+Nothing holds work yet, so a lift has nothing to act on. The retry is in the record and Release
+(`sds.orchestrator.entries.Retried`), and its route isn't built yet.
 Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the

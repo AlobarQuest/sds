@@ -22,7 +22,8 @@ class Record(Protocol):
         gives a problem with it.
 
         Adding a `Stuck` raises, without repeating it, when the record holds no `Replied` of its
-        call name at its work, stage, and round.
+        call name at its work, stage, and round. Adding a `Retried` raises, without repeating it,
+        when the record holds no `Stuck` of its call name at its work, stage, and round.
 
         An entry that holds a secret's shape (`sds.checks.secret_shapes`) raises, without repeating
         it, and nothing is added. That's checked before whether it's a repeat, so a repeat of a

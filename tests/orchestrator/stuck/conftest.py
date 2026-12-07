@@ -1,4 +1,5 @@
-"""Work that's stuck at Release: GitHub refused the merge for its own reason (HQ decision D-127).
+"""Work that's stuck at Release: GitHub refused the merge for its own reason (HQ decision D-127),
+and the Warden's retry of it.
 
 The merge module's call and its reply are added here by hand, so these tests don't need Release's
 stage; Release on the conveyor is in `tests/release/stuck/`. The reply's words are made up, and no
@@ -8,7 +9,7 @@ test finds them in what the work's step or alarm says.
 import pytest
 
 from sds.orchestrator.calls import ModuleCall, Reply
-from sds.orchestrator.entries import Called, Replied, Stuck
+from sds.orchestrator.entries import Called, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
 
 MERGE = "merge"
@@ -42,3 +43,8 @@ def add_refusal(flow, call_name=MERGE, round=1):
 def stuck_entry(flow, call_name=MERGE, by=None, **changes):
     values = {"work": flow.work, "stage": Stage.RELEASE, "round": 1, "at": flow.now}
     return Stuck(**(values | changes), by=by or flow.instance, call_name=call_name)
+
+
+def retried_entry(flow, call_name=MERGE, by=None, **changes):
+    values = {"work": flow.work, "stage": Stage.RELEASE, "round": 1, "at": flow.now}
+    return Retried(**(values | changes), by=by or flow.warden, call_name=call_name)
