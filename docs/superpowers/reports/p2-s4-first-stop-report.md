@@ -28,7 +28,7 @@ unchanged.
 
 - `make check` with `SDS_TEST_DATABASE` set to my own database, `sds_test_hq_w_484`. Before the test
   file was added: `tests: passed (9214 tests collected, 9214 passed ...)`, then
-  `all checks: passed`. The final run, after the report was committed, is in the following list.
+  `all checks: passed`.
 - `code-standards risk --repo .`: `normal`. `vendor-review` wasn't needed.
 - `/code-review` (medium, `main...HEAD`): three nits, none adopted. For details, see the
   self-review section.
@@ -47,7 +47,12 @@ saved copy.
 
 ### Final `make check`
 
-See the following section; it's filled in after the report is committed.
+Run on a clean tree after the report and the test were committed, with `origin/main` merged:
+`tests: passed (9215 tests collected, 9215 passed ...)` (base 9,214, plus the one new test), and
+`all checks: passed`. Every other check passed too: lint, format, and types on 702 Python files;
+recorded failures 0 failed; areas, words, secrets, secret files, and pins. The timing test in
+`tests/checks/test_secret_files_check.py` didn't fail, so no rerun was needed. The only change to
+this file after that run is this paragraph, and the PR's CI runs the same gate on it.
 
 ## Files changed
 
