@@ -51,7 +51,10 @@ the final diff holds neither.
 
 ### Final check
 
-FINAL_CHECK_PLACEHOLDER
+`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_483 make check`, after merging `origin/main`
+(already at `8cde54c`) with this report committed: exit 0, `tests: passed (9214 tests collected, 9214
+passed: ...)` (base: 9,214; no test added), and `all checks: passed`. No timing-only failure
+occurred, so no rerun was needed. The PR's CI result is in the PR.
 
 ## Files changed
 
