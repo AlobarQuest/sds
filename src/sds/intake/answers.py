@@ -26,6 +26,8 @@ class Refusal(Enum):
     `sds.orchestrator.cancelling.CantCancel`. A cancel's refusal can change as the work moves on.
     A close the Warden can't make gives `CANT_CLOSE`, and its detail is the reason, from
     `sds.orchestrator.closing.CantClose`.
+    A retry the Warden can't make gives `CANT_RETRY`, and its detail is the reason, from
+    `sds.orchestrator.retrying.CantRetry`.
     An answer the client can't give gives `CANT_ANSWER`, and its detail is the reason, from
     `sds.decide.answering.CantAnswer`.
     An acceptance the client can't give gives `CANT_ACCEPT`, and its detail is the reason, from
@@ -43,6 +45,7 @@ class Refusal(Enum):
     ANOTHER_WORK = "another work goes by its name"
     CANT_CANCEL = "the client can't cancel the work"
     CANT_CLOSE = "the Warden can't close the work"
+    CANT_RETRY = "the Warden can't retry the work"
     NO_SUCH_WORK = "no work goes by its name"
     NOT_AN_ANSWER = "it isn't a whole answer"
     CANT_ANSWER = "the client can't answer the work"

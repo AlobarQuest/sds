@@ -1,5 +1,6 @@
 """The Warden's path under test: a request that came to the Warden on the PostgreSQL record, a
 Warden's login checker that knows one token, Change Manager's credential, and a way to post a close.
+Stuck work, made the same way, and a way to post a retry.
 
 The request is taken to the Warden in memory with `tests/orchestrator/close/conftest.py`'s helper,
 then copied to the record's PostgreSQL database, as the client's paths' `at_decide` is. The record,
@@ -29,6 +30,7 @@ from tests.instance.web.client_paths.conftest import (
     watched,
 )
 from tests.orchestrator.close.conftest import KnowsOneToken, came_to_the_warden
+from tests.orchestrator.stuck.conftest import stuck
 
 __all__ = [
     "answer_body",
@@ -45,10 +47,12 @@ __all__ = [
     "post",
     "record",
     "request_body",
+    "stuck",
     "token",
     "watched",
 ]
 CLOSES = "/closes"
+RETRIES = "/retries"
 
 
 class NamesTheWarden(KnowsOneToken):
@@ -86,3 +90,23 @@ def close(post, flow):
         return post(CLOSES, {"work": flow.work} if body is None else body, **sent)
 
     return posted
+
+
+@pytest.fixture
+def retry(post, flow):
+    """Post a retry of the flow's work, or of the body given, with the headers given."""
+
+    def posted(body=None, **sent):
+        return post(RETRIES, {"work": flow.work} if body is None else body, **sent)
+
+    return posted
+
+
+@pytest.fixture
+def stuck_work(flow, stuck, record):
+    """The flow's work, made stuck at Release in memory, with its entries copied to PostgreSQL in
+    their order."""
+    raised = stuck()
+    for entry in flow.record.kept:
+        record.add(entry)
+    return raised

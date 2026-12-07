@@ -1,8 +1,8 @@
 """Work that Release gave out as stuck, and that the Warden retried, on the conveyor.
 
 The station answers each call to the write by its name: `answers` holds the answer for a call name,
-and any other name gets GitHub's own refusal. The Warden's retry is added to the record by hand,
-since its route isn't built.
+and any other name gets GitHub's own refusal. The Warden's retry is added to the record by hand
+here; `test_the_retry_act.py` makes it through `sds.orchestrator.retry_the_work`.
 """
 
 import pytest
