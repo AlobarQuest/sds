@@ -63,8 +63,9 @@ Mutations, each run against `tests/orchestrator/test_closing.py` and `tests/orch
 
 - On `2c90b82`, before the scope amendment: `all checks: passed`, with 9,057 tests collected and
   9,057 passed (base: 9,047). Recorded failures: 0 failed.
-- On the final commit, after the amendment and with this report committed: the result is in the
-  PR description. No timing-only failure appeared, so I made no rerun.
+- After the amendment, with this report committed and `origin/main` merged: `all checks: passed`,
+  with 9,057 tests collected and 9,057 passed, and recorded failures 0 failed. I ran it again after
+  writing this line into the report, with the same answer. No timing-only failure appeared.
 
 `origin/main` was merged before the push; it had nothing new beyond `36978cc`.
 
