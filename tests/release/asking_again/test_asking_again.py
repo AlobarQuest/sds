@@ -6,6 +6,7 @@ import pytest
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Outcome
+from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
@@ -27,6 +28,7 @@ from tests.release.conftest import (
 )
 
 COULDNT = put_reply(ANSWERS["couldn't check"])
+MOVED = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
 
 
 def tried(*replies):
@@ -78,7 +80,8 @@ def test_a_couldnt_check_that_acted_on_something_is_never_asked_again():
 
 
 def test_a_refusal_is_never_asked_again():
-    tried(put_reply(ANSWERS[f"refused: {Why.BRANCH_MOVED.name}"])).raised(NotBuiltError)
+    returned = tried(put_reply(ANSWERS[f"refused: {Why.BRANCH_MOVED.name}"])).run()
+    assert (returned.outcome, returned.facts, returned.call) == (Outcome.FAILED, (MOVED,), None)
 
 
 def test_githubs_own_refusal_on_a_later_try_is_stuck_on_that_try_with_no_further_try():

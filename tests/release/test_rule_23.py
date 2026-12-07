@@ -23,7 +23,6 @@ from tests.release.conftest import ANSWERS, MARKER, AtRelease, put_reply
 RAISES = {
     "done": NotBuiltError,
     "already there": NotBuiltError,
-    "refused: BRANCH_MOVED": NotBuiltError,
     "refused: CANDIDATE": BrokenGuaranteeError,
     "couldn't check": CouldntCheckError,
 }
@@ -53,6 +52,15 @@ def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
         releasing.through_the_tries()
     releasing.raised(RAISES[name])
     assert all(MARKER not in repr(entry) for entry in releasing.flow.record.kept)
+
+
+def test_rule_23_the_branch_moved_line_and_fact_hold_none_of_the_writes_reason():
+    """Neither the writer's reason nor the reason the module's reply is read with."""
+    returned = AtRelease().reply(put_reply(ANSWERS["refused: BRANCH_MOVED"])).run()
+    assert returned.outcome is Outcome.FAILED
+    for reason in (MARKER, Why.BRANCH_MOVED.value):
+        assert reason not in returned.line
+        assert all(reason not in repr(fact) for fact in returned.facts)
 
 
 # GitHub's own refusal, with its reason and its own words: Release gives the work out as stuck.

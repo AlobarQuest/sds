@@ -1,15 +1,17 @@
-"""The write's reply, each answer: no answer here ends the stage. GitHub's own refusal gives the
-work out as stuck. What Release does after the other answers isn't built, so each raises an error by
-name, and none repeats the reply. Couldn't check raises after its last try."""
+"""The write's reply, each answer: no answer here ends the stage. A moved default branch gives a
+failed line saying so, and GitHub's own refusal gives the work out as stuck. What Release does after
+the other answers isn't built, so each raises an error by name, and none repeats the reply.
+Couldn't check raises after its last try."""
 
 import pytest
 
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.entries import Outcome
+from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
     AFTER_THE_MERGE,
-    BRANCH_MOVED,
+    MOVED_LINE,
     PUT,
     TRIES_USED,
     BrokenGuaranteeError,
@@ -35,8 +37,11 @@ def test_until_the_deploy_piece_a_merge_that_landed_is_refused_as_not_built(name
     not_built(name, AFTER_THE_MERGE)
 
 
-def test_a_moved_default_branch_waits_on_makes_rebuild():
-    not_built(f"refused: {Why.BRANCH_MOVED.name}", BRANCH_MOVED)
+def test_a_moved_default_branch_gives_a_failed_line_with_the_fact_alone():
+    returned = answered(f"refused: {Why.BRANCH_MOVED.name}").run()
+    assert (returned.outcome, returned.line) == (Outcome.FAILED, MOVED_LINE)
+    assert returned.facts == (WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED),)
+    assert (returned.call, returned.names, returned.stuck_on) == (None, (), None)
 
 
 def test_githubs_own_refusal_gives_stuck_naming_the_replys_call():
