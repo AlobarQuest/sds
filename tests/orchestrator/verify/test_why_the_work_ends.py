@@ -4,7 +4,13 @@ failed line, once, and only with the value the contract holds."""
 import pytest
 
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import KIND_FACTS, WHY_THE_WORK_ENDS, WhyTheWorkEnds
+from sds.orchestrator.kind_of_work import (
+    APPROVED_BY,
+    DOOR,
+    KIND_FACTS,
+    WHY_THE_WORK_ENDS,
+    WhyTheWorkEnds,
+)
 from sds.orchestrator.stage_contract import Given, Returned, contract_problems
 from sds.orchestrator.stages import Stage
 
@@ -57,7 +63,7 @@ def test_a_value_the_contract_lacks_is_refused():
 
 
 def test_the_other_facts_problems_still_name_their_own_outcomes():
-    [door, approved_by] = [fact for fact in KIND_FACTS if fact is not WHY_THE_WORK_ENDS]
+    [door, approved_by] = [fact for fact in KIND_FACTS if fact in (DOOR, APPROVED_BY)]
     assert approved_by.problems(Stage.DECIDE, Outcome.FAILED, (("approved by", "the client"),)) == [
         "approved by is said only when Decide is done"
     ]

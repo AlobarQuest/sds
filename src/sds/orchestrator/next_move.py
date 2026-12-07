@@ -13,6 +13,11 @@ machine's (rule 31).
 When Verify's failed line says the proposal is out of date, the work ends with no further round and
 no alert: Release and Watch and report each get a "nothing was needed" line (D-124).
 
+When Release's failed line says the default branch moved after Verify, the work goes round again:
+to Make in the next round, with no stage accounted for. The budget isn't asked for that round, since
+a rebuild that needs no model doesn't count against rule 37's budget; a model call at Make is still
+refused over budget. Any other failed Release is a case the model doesn't state.
+
 When the client doesn't accept the result of a round of work they asked for, the work ends as a
 refusal ends it, with no further round and no alert: Release and Watch and report each get a
 "nothing was needed" line that says the client didn't accept that round (D-132). Work something
@@ -32,7 +37,7 @@ from sds.orchestrator.budget import Budget
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import Place, branch_moved
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
@@ -128,13 +133,16 @@ def _sds_check_accepts(place: Place) -> bool:
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:
     """A failed round is an entry at Make and at Verify. A Verify line that says the proposal is
-    out of date ends the work, whatever the budget says (D-124)."""
+    out of date ends the work, whatever the budget says (D-124). A Release line that says the
+    default branch moved starts a rebuilt round, whatever the budget says."""
     if place.stage is Stage.MAKE:
         return _next_round(place, budget, (Stage.VERIFY,))
     if place.stage is Stage.VERIFY and _out_of_date(place):
         return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY)
     if place.stage is Stage.VERIFY:
         return _next_round(place, budget, ())
+    if place.stage is Stage.RELEASE and branch_moved(place.line):
+        return MoveTo(Stage.MAKE, place.round + 1)
     raise UnstatedCaseError(f"{place.stage.value} failed")
 
 

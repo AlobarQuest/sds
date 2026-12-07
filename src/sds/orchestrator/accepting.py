@@ -13,6 +13,10 @@ by (`case_sds_cant_judge`): a stage that holds a candidate reached without a don
 Verify's "nothing was needed" after Make made a candidate; and Decide's approval unread. They're
 judged once the work waits at Verify in the round, so ended work keeps its name, and before an
 answer the round holds.
+
+In a round rebuilt because the default branch moved, work someone asked for is refused by name. The
+model says the client isn't asked again when the rebuilt change is the same as the one they
+accepted, and accepts again when it differs; whether it's the same isn't built.
 """
 
 from enum import Enum
@@ -38,6 +42,10 @@ class CantAccept(Enum):
     NOT_WAITING = "the work doesn't wait for the client's acceptance"
     NOT_THIS_ROUND = "the work doesn't stand in that round"
     ANSWERED = "the round already holds the client's answer"
+    A_REBUILT_ROUND = (
+        "the round was rebuilt after the default branch moved, and whether the change is the same "
+        "as the one the client accepted isn't built"
+    )
 
 
 def refusal_to_accept(place: Place, round: int | None = None) -> CantAccept | CouldntRead | None:
@@ -61,6 +69,8 @@ def refusal_once_verified(
         return ended
     if place.stage is not Stage.VERIFY or verified not in VERIFIED:
         return CantAccept.NOT_WAITING
+    if place.round in place.rebuilt_rounds:
+        return CantAccept.A_REBUILT_ROUND
     if round is not None and round != place.round:
         return CantAccept.NOT_THIS_ROUND
     case = case_sds_cant_judge(place, verified)

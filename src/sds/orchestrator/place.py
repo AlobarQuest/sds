@@ -25,7 +25,14 @@ from sds.orchestrator.entries import (
     Stopped,
     Stuck,
 )
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
+from sds.orchestrator.kind_of_work import (
+    APPROVED_BY,
+    DOOR,
+    WHY_RELEASE_FAILED,
+    Approval,
+    Door,
+    WhyReleaseFailed,
+)
 from sds.orchestrator.stages import LAST, Stage
 
 # What approved work the client may cancel: the client, or one of their directives (D-109).
@@ -56,6 +63,10 @@ class Place:
     stands (D-127). Unlike a stop, it doesn't keep the Warden's close from counting.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
+
+    `rebuilt_rounds` are the rounds that started because Release's line in the round before failed
+    saying the default branch moved (`branch_moved`). A fact that's missing or can't be read counts
+    as no rebuild, and so does a branch move in the last round, until the next round starts.
     """
 
     work: str
@@ -79,6 +90,7 @@ class Place:
     not_accepted: NotAccepted | None = None
     model_calls: int = 0
     cost: int = 0
+    rebuilt_rounds: tuple[int, ...] = ()
 
     @property
     def finished(self) -> bool:
@@ -120,6 +132,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         not_accepted=answer if isinstance(answer, NotAccepted) else None,
         model_calls=_model_calls(entries),
         cost=_cost(entries),
+        rebuilt_rounds=_rebuilt_rounds(entries),
     )
 
 
@@ -142,6 +155,26 @@ def first_entry(work: str, entries: Sequence[Entry]) -> Requested | Happened | N
     if type(first.member) is not str or not first.member.strip():
         return None
     return first
+
+
+def branch_moved(line: StageLine | None) -> bool:
+    """Whether the line is Release's, failed, and says the default branch moved."""
+    if line is None or line.stage is not WHY_RELEASE_FAILED.stage:
+        return False
+    if line.outcome not in WHY_RELEASE_FAILED.only_when:
+        return False
+    return WHY_RELEASE_FAILED.read(line.facts) is WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED
+
+
+def _rebuilt_rounds(entries: Sequence[Entry]) -> tuple[int, ...]:
+    rounds = {entry.round for entry in entries if isinstance(entry, Moved)}
+    return tuple(
+        sorted(
+            round + 1
+            for round in rounds
+            if round + 1 in rounds and branch_moved(_line(entries, Stage.RELEASE, round))
+        )
+    )
 
 
 def _starts_release(entry: Entry) -> bool:

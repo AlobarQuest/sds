@@ -12,6 +12,7 @@ from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
+from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact
 
 ORDER = list(Stage)
 
@@ -105,6 +106,13 @@ def test_rule_5_an_acceptance_before_verify_is_done_does_not_count(flow):
     flow.accept(round=1)
     assert flow.run().kind is StepKind.WAITING
     assert flow.visits()[-1] == (Stage.VERIFY, 1)
+
+
+def test_rule_5_a_branch_move_goes_round_again_to_make_and_never_to_decide(flow):
+    release_fails_once_with_the_fact(flow)
+    flow.run_accepted()
+    assert flow.visits()[-2:] == [(Stage.MAKE, 2), (Stage.VERIFY, 2)]
+    assert [stage for stage, _ in flow.visits()].count(Stage.DECIDE) == 1
 
 
 @pytest.mark.parametrize("actor", ["warden", "instance", "module_actor", "model_actor"])

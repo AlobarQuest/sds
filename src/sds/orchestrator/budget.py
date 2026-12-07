@@ -7,7 +7,9 @@ from sds.orchestrator.place import Place
 
 @dataclass(frozen=True)
 class Budget:
-    """`attempts` bounds the rounds at Make and the model calls at Make, each on its own.
+    """`attempts` bounds the failed rounds and the model calls at Make, each on its own. A round
+    rebuilt because the default branch moved (`Place.rebuilt_rounds`) isn't a failed round, so it's
+    never counted.
 
     `cost` is counted in whatever the model station's replies count it in.
     """
@@ -23,7 +25,7 @@ class Budget:
 
     def refuses_a_round(self, place: Place) -> str | None:
         """Why no further round may start, or None."""
-        if place.round >= self.attempts:
+        if place.round - len(place.rebuilt_rounds) >= self.attempts:
             return f"all {self.attempts} attempts failed"
         if place.model_calls == 0:
             return None
