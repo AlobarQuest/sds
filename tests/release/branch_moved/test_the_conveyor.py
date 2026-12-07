@@ -1,6 +1,6 @@
 """On the conveyor, GitHub's refusal because the default branch moved writes one failed Release
 line in round 1, saying so, and the work moves to Make in round 2. Make's rebuild isn't joined
-(D-99), so these tests stop at the move."""
+(D-99): the flow's Make is scripted, so these tests stop at the move."""
 
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.conveyor import StepKind
