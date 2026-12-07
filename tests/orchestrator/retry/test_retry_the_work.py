@@ -193,3 +193,13 @@ def test_a_record_that_fails_is_couldnt_check_with_its_reason(flow, stuck, retry
     assert "OSError" in answer.reason
     assert "went away" not in answer.reason
     assert retries_of(flow) == []
+
+
+def test_a_retry_of_work_that_isnt_stuck_never_makes_an_entry(flow, retry, monkeypatch):
+    """Should who may retry ever let work that isn't stuck through, the retry raises rather than add
+    an entry that names no stuck call."""
+    flow.run_to(Stage.RELEASE)
+    monkeypatch.setattr("sds.orchestrator.retry_the_work.refusal_to_retry", lambda place: None)
+    with pytest.raises(ValueError, match="^only stuck work is retried$"):
+        retry()
+    assert retries_of(flow) == []

@@ -59,15 +59,16 @@ class _Retry(Act):
     the field it answers rather than the one that holds it."""
 
     def made(self, place: Place, who: Actor, at: datetime) -> Retried:
-        # Only stuck work is retried; with no stuck entry, `Retried` refuses the blank call name.
-        call_name = place.stuck.call_name if place.stuck is not None else ""
+        # `take` asks `may` first, and it refuses work that isn't stuck.
+        if place.stuck is None:
+            raise ValueError("only stuck work is retried")
         return Retried(
             work=place.work,
             stage=place.stage,
             round=place.round,
             by=who,
             at=at,
-            call_name=call_name,
+            call_name=place.stuck.call_name,
         )
 
     def screened(self, work: str, who: Actor, at: datetime) -> Retried:

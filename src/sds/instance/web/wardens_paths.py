@@ -73,8 +73,8 @@ def wardens_paths(
             return reply(PREFIX, path, taken)
         token, at = taken
         fields = only(call.fields, taken_fields)
-        arrived = arrival(work=given(fields, "work"), token=token, at=at)
-        return reply(PREFIX, path, act(record, checker, arrived))
+        sent = arrival(work=given(fields, "work"), token=token, at=at)
+        return reply(PREFIX, path, act(record, checker, sent))
 
     @routes.post(CLOSES)
     def close(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
