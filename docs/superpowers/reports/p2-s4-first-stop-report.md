@@ -54,6 +54,9 @@ recorded failures 0 failed; areas, words, secrets, secret files, and pins. The t
 `tests/checks/test_secret_files_check.py` didn't fail, so no rerun was needed. The only change to
 this file after that run is this paragraph, and the PR's CI runs the same gate on it.
 
+PR #122's CI (`pull_request` run 47828647089) gave the same lines:
+`tests: passed (9215 tests collected, 9215 passed ...)` and `all checks: passed`.
+
 ## Files changed
 
 - `src/sds/orchestrator/place.py`: the helper and its three users.
