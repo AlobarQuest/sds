@@ -60,8 +60,8 @@ Mutations, each reverted afterward (`git diff --stat` confirmed each file was ba
 `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_482 make check` on `e34e556` (`origin/main` merged; it was a no-op):
 lint, format, and types passed (701 Python files); `tests: passed (9214 tests collected, 9214 passed ...)` (base 9,209, plus
 these five); `recorded failures: 0 failed`; areas, words, secrets, secret files, and pins passed; `all checks: passed`. No
-timing failure happened, so nothing was rerun. I'll run the check once more after this report is committed, and the PR's CI
-runs it as well.
+timing failure happened, so nothing was rerun. After I committed this report, `make check` passed again locally, with the
+same 9,214 tests. In PR #120's CI, run 47804297784 passed: `tests: passed (9214 tests collected ...)` and `all checks: passed`.
 
 `code-standards risk --repo .`: `normal`, so I didn't run `vendor-review`.
 
