@@ -19,9 +19,12 @@ The module docstring stays as it is: no sentence in it became wrong.
 
 ## Small choices I made
 
-- Names: `no_done_line_at_decide` and `A_CANDIDATE_AND_NOTHING_CHECKED`. Both use the glossary's words
-  (done line, Decide, candidate); neither holds a word from the "don't use" list, and the words
-  check passes.
+- Names: `no_done_line_at_decide` and `A_CANDIDATE_AND_NOTHING_CHECKED`. Each word is the model's:
+  Decide, Make, and Verify are stage names; "done line" is rule 6's term; "candidate" is rules 27
+  and 34's, and the glossary's own definition of "statement" uses it. "Candidate" and "done line"
+  have no rows of their own in the glossary table, and both already appear in this module
+  (`HOLDS_A_CANDIDATE`, the messages). Neither name holds a word from the "don't use" list, and the
+  words check passes.
 - Each home has a one-line explanation (a comment on the constant, a docstring on the function),
   matching the comments on `VERIFIED` and `HOLDS_A_CANDIDATE`.
 
@@ -54,7 +57,10 @@ the final diff holds neither.
 `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_483 make check`, after merging `origin/main`
 (already at `8cde54c`) with this report committed: exit 0, `tests: passed (9214 tests collected, 9214
 passed: ...)` (base: 9,214; no test added), and `all checks: passed`. No timing-only failure
-occurred, so no rerun was needed. The PR's CI result is in the PR.
+occurred, so no rerun was needed.
+
+PR #121's CI, run 47811756636 on `28d54db`: success, `tests: passed (9214 tests collected, 9214
+passed`, and `all checks: passed`. The commit after it changes only this report.
 
 ## Files changed
 
@@ -64,7 +70,7 @@ occurred, so no rerun was needed. The PR's CI result is in the PR.
 
 ## Self-review
 
-- `/code-review` (low) on `main...HEAD`: no findings.
+- `/code-review` (low) on `main...HEAD`, run as a fork: it returned `(none)` and reported no finding.
 - `code-standards risk --repo .`: `normal`, so no vendor review.
 - The text `case_sds_cant_judge` returns is identical character for character: the f-string and the
   literal moved without edits, and the tests that match the fragments in `test_rule_10.py` and
@@ -72,7 +78,11 @@ occurred, so no rerun was needed. The PR's CI result is in the PR.
 
 ## Concerns
 
-None. No rule and no standard disagreed, and no stop point was reached.
+- The full texts now appear only in `accepting.py` (the two homes and the module docstring's prose);
+  `test_rule_10.py:364` and `test_next_move.py:104` match the fragment "Verify checked nothing", as the
+  handoff left them.
+
+Otherwise none. No rule and no standard disagreed, and no stop point was reached.
 
 ## Rules followed
 
