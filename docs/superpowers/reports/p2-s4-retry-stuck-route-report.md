@@ -126,6 +126,11 @@ committed:
 No timing-only failure came up, so nothing was rerun. The only commit after this check fills in
 these lines.
 
+### CI
+
+PR #119, run 47795189482 on `5defb53`: `make check` passed, `tests: passed (9209 tests collected,
+9209 passed)`, `all checks: passed`. The only commit after `5defb53` adds this section.
+
 ### Reviews
 
 - `/code-review` (medium): three nits. I fixed two: `one_work`'s local named `arrived` shadowed
