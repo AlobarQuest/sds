@@ -103,7 +103,9 @@ Checks:
   `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`, because this report was
   untracked during the run (I wrote it while the run went). Every other check passed: lint, format,
   types, recorded failures (0 failed), areas, words, secrets, secret files, pins.
-- The final `make check`, after committing this report: RESULT_2.
+- The final `make check`, after committing this report: `all checks: passed`, 9,122 tests
+  collected and 9,122 passed (base: 9,057, so 65 new). No timing-only failure appeared, so nothing
+  was rerun.
 
 ## Files changed
 
