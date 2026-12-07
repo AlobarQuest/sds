@@ -1,6 +1,7 @@
 """Work whose default branch moved after Verify: Release's failed line says so, and the work goes
-round again, to Make in the next round. Release's stage doesn't say it yet, so its lines are built
-by hand here, and on the conveyor a scripted Release says it."""
+round again, to Make in the next round. These tests exercise the orchestrator's side (the move, the
+count, the acceptance, and the contract) apart from Release's stage, so its lines are built by hand
+here, and on the conveyor a scripted Release says it."""
 
 from sds.orchestrator.entries import Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, Approval, Door, WhyReleaseFailed

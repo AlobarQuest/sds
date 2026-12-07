@@ -29,6 +29,8 @@ def test_the_refusal_writes_one_failed_line_with_the_fact(releasing):
         MOVED_LINE,
         (MOVED,),
     )
+    # Where the work goes next is the orchestrator's decision, so Release's line doesn't say it.
+    assert "Make" not in line.line and "round" not in line.line
     assert line.by == flow.instance
     assert step.kind is StepKind.RAN
     assert not step.alert
