@@ -1,5 +1,4 @@
-"""A record with two stops: the work is stopped by the first, whatever its stage and round
-(rule 35)."""
+"""A record with two stops: the work is stopped by the first, whatever its stage and round."""
 
 from sds.orchestrator.entries import Stopped
 from sds.orchestrator.place import where_it_stands
