@@ -22,6 +22,7 @@ def test_rule_25_the_permit_allows_its_two_paths(method, path):
     [
         ("POST", INSTANCE, wire.REQUESTS),
         ("POST", INSTANCE, "/closes"),
+        ("POST", INSTANCE, "/retries"),
         ("GET", INSTANCE, wire.ANSWERS),
         ("POST", INSTANCE, wire.RECORD),
         ("PUT", INSTANCE, wire.ANSWERS),

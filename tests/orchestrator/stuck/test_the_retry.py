@@ -4,7 +4,7 @@ it. Release on the conveyor after a retry is in `tests/release/retried/`."""
 import pytest
 
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Retried
+from sds.orchestrator.entries import Retried, Stopped
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.stuck.conftest import add_refusal, retried_entry, stuck_entry
@@ -78,3 +78,24 @@ def test_a_repeat_of_the_retry_adds_nothing(flow, stuck):
     kept = list(flow.record.kept)
     flow.record.add(entry)
     assert flow.record.kept == kept
+
+
+def stopped(flow):
+    return Stopped(
+        work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+
+
+def test_a_retry_after_a_stop_leaves_the_work_stuck(flow, stuck):
+    """The retry stays in the record and changes nothing, as a close after a stop does."""
+    raised = stuck()
+    flow.record.add(stopped(flow))
+    flow.record.add(retried_entry(flow))
+    assert place_of(flow).stuck == raised
+
+
+def test_a_retry_before_a_stop_still_answers_the_stuck_entry(flow, stuck):
+    stuck()
+    flow.record.add(retried_entry(flow))
+    flow.record.add(stopped(flow))
+    assert place_of(flow).stuck is None
