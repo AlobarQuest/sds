@@ -31,7 +31,17 @@ Branch `hq/p2-s4-branch-moved-followups`, from `origin/main` at `2641ea9`. `orig
 
 ### make check
 
-FILLED_BELOW
+Run as `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_478 make check`, with the report
+committed and the tree clean. Results:
+
+- lint, format, and types: passed (678 Python files).
+- `tests: passed (9047 tests collected, 9047 passed)`. The count matches the base's 9,047, because
+  the change adds an assertion, not a test.
+- areas, words, secrets, secret files, and pins: passed. Recorded failures: none.
+- `all checks: passed`.
+
+A first run without `SDS_TEST_DATABASE` set gave `tests: couldn't check` (PostgreSQL tests errored in
+setup); I created `sds_test_hq_w_478` and reran. No timing-only failure occurred.
 
 ## Files changed
 
