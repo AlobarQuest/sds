@@ -101,7 +101,14 @@ Each was applied by hand, run, and reverted.
 `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_481 make check`, with this report
 committed:
 
-FINAL_CHECK_PLACEHOLDER
+- `lint: passed (701 Python files)`, `format: passed`, `types: passed`
+- `tests: passed (9208 tests collected, 9208 passed)`: base 9,122, plus 86 new
+- `recorded failures: 0 failed`, `areas: passed (702 files of code)`, `words: passed (710 files)`,
+  `secrets: passed`, `secret files: passed`
+- `all checks: passed`
+
+No timing-only failure came up, so nothing was rerun. The only commit after this check fills in
+these lines.
 
 ### Reviews
 
