@@ -68,7 +68,7 @@ A_STATEMENT: Final = "the candidate has a statement, and its acts aren't built"
 NO_MEMBER: Final = "the work names no member"
 
 AFTER_THE_MERGE: Final = "what Release gives out after the merge isn't built"
-MOVED_LINE: Final = "the default branch moved after Verify, so the work goes round again at Make"
+MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
