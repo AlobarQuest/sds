@@ -10,11 +10,12 @@ stuck entry that stands there, read from the record, never from what arrived. It
 no answer, and no directive (rule 7), and touches nothing outside the record. The steps it shares
 with the client's cancel and the Warden's close are `sds.orchestrator.one_act`'s.
 
-The read and the add are two acts, so between them the Warden can close the work, and another
-retry can come in. The earlier entry in the record wins, so the path reads the record again after
-its add, or after the record refuses it as another retry of the same stuck entry, and answers from
-it: stored when the work isn't closed or cancelled and the stuck entry it named no longer stands. A
-retry that came after a close is kept with no effect, and is refused by name.
+The read and the add are two acts, so between them the Warden can close or stop the work, and
+another retry can come in. The earlier entry in the record wins, so the path reads the record again
+after its add, or after the record refuses it as another retry of the same stuck entry, and answers
+from it: stored when the work isn't closed, cancelled, or stopped and the stuck entry it named no
+longer stands. A retry that came after a close or a stop is kept with no effect, and is refused by
+name.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -44,7 +45,7 @@ class RetryArrival(Arrival):
 
 def retry_the_work(record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
     """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
-    retry refused because it lost the race to a close, add an entry."""
+    retry refused because it lost the race to a close or a stop, add an entry."""
     return take(_RETRY, record, checker, arrived)
 
 
@@ -79,6 +80,8 @@ class _Retry(Act):
     def unstored(self, place: Place, entry: Entry) -> str | None:
         if place.closed is not None or place.cancelled is not None:
             return "the record reads the work as ended"
+        if place.stopped is not None:
+            return "the record reads the work as stopped"
         if place.stuck is not None and place.stuck.name == entry.name:
             return "the record still reads the work as stuck on the call it retried"
         return None

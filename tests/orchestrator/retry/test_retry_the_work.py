@@ -149,6 +149,44 @@ def test_a_retry_that_loses_the_race_to_a_close_is_refused_and_kept_with_no_effe
     assert flow.step().kind is StepKind.CLOSED
 
 
+def test_a_retry_that_loses_the_race_to_a_stop_is_refused_and_kept_with_no_effect(
+    flow, stuck, retry
+):
+    """The Warden's stop is added between the path's read and its add."""
+    raised = stuck()
+    before = flow.record.entries(flow.work)
+    stop = Stopped(
+        work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+    answer = retry(record=Spy(flow.record, before_add=lambda: flow.record.add(stop)))
+    cant_retry(answer, CantRetry.STOPPED)
+    # The retry is kept after the stop, and nothing before it is edited or removed.
+    [kept] = retries_of(flow)
+    assert flow.record.entries(flow.work) == (*before, stop, kept)
+    assert place_of(flow).stuck == raised
+
+
+def test_a_retry_that_loses_the_race_to_another_retry_and_a_stop_is_refused_as_stopped(
+    flow, stuck, retry
+):
+    """Another Warden's retry of the same stuck entry, and then the Warden's stop, are added
+    between the path's read and its add. The stuck entry no longer stands, but the stop came after
+    the path's read, so the path's retry isn't stored."""
+    stuck()
+    other = retried_entry(flow, by=flow.warden)
+    stop = Stopped(
+        work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+
+    def both():
+        flow.record.add(other)
+        flow.record.add(stop)
+
+    answer = retry(record=Spy(flow.record, before_add=both))
+    cant_retry(answer, CantRetry.STOPPED)
+    assert retries_of(flow) == [other]
+
+
 def test_a_retry_that_loses_the_race_to_another_wardens_retry_answers_from_the_record(
     flow, stuck, retry
 ):

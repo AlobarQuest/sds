@@ -62,8 +62,8 @@ class Place:
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
     stands, that no `Retried` there names (D-127). Once the Warden retries, the work isn't stuck,
-    until a later `Stuck` in the round. Unlike a stop, it doesn't keep the Warden's close from
-    counting.
+    until a later `Stuck` in the round. A `Retried` after any stop has no effect, as a close after
+    one has none. Unlike a stop, it doesn't keep the Warden's close from counting.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
 
@@ -235,8 +235,11 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
 
 
 def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
-    """The last `Stuck` here whose call name no `Retried` here names."""
-    retried = {entry.call_name for entry in retried_here(entries, stage, round)}
+    """The last `Stuck` here whose call name no `Retried` here, before any stop, names."""
+    stop = next(
+        (number for number, entry in enumerate(entries) if isinstance(entry, Stopped)), None
+    )
+    retried = {entry.call_name for entry in retried_here(entries[:stop], stage, round)}
     return next(
         (
             entry
