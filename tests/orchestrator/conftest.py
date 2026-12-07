@@ -12,6 +12,7 @@ from sds.orchestrator.entries import (
     Moved,
     Outcome,
     Replied,
+    Retried,
     StageLine,
     Stuck,
     is_repeat,
@@ -22,8 +23,9 @@ from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
-from sds.record.errors import RefusedReplyError, RefusedStuckError
+from sds.record.errors import RefusedReplyError, RefusedRetriedError, RefusedStuckError
 from sds.record.reply_check import refusal_of
+from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import check_kind
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
@@ -59,6 +61,8 @@ class InMemoryRecord:
             self.check_reply(entry)
         if isinstance(entry, Stuck):
             self.check_stuck(entry)
+        if isinstance(entry, Retried):
+            self.check_retried(entry)
         self.keep(entry)
 
     def check_kind(self, entry):
@@ -79,6 +83,11 @@ class InMemoryRecord:
         refusal = refusal_of_stuck(self.entries(entry.work), entry)
         if refusal is not None:
             raise RefusedStuckError(refusal)
+
+    def check_retried(self, entry):
+        refusal = refusal_of_retried(self.entries(entry.work), entry)
+        if refusal is not None:
+            raise RefusedRetriedError(refusal)
 
     def keep(self, entry):
         self.kept.append(entry)

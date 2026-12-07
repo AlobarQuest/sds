@@ -29,6 +29,7 @@ from sds.orchestrator.entries import (
     Proposed,
     Replied,
     Requested,
+    Retried,
     StageLine,
     Stopped,
     Stuck,
@@ -203,14 +204,15 @@ def every_kind(work: str) -> tuple[Entry, ...]:
 
 
 def _stuck(work: str) -> tuple[Entry, ...]:
-    """GitHub refused the merge (D-127): the merge's call, its reply, and the stuck entry that
-    names that reply."""
+    """GitHub refused the merge (D-127): the merge's call, its reply, the stuck entry that names
+    that reply, and the Warden's retry that names the stuck entry."""
     merge = ModuleCall(name="merge", ask="?", module="module-1")
     refusal = Reply(MODULE, 'refused: "é", \U0001f600, \\, and a second\nline')
     return (
         replace(called(work, merge), stage=Stage.RELEASE, round=3, at=WEST),
         replace(replied(work, merge.name, refusal), stage=Stage.RELEASE, round=3, at=WEST),
         Stuck(work=work, stage=Stage.RELEASE, round=3, by=INSTANCE, at=NAMED, call_name="merge"),
+        Retried(work=work, stage=Stage.RELEASE, round=3, by=WARDEN, at=ODD, call_name="merge"),
     )
 
 

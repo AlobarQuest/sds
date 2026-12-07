@@ -29,7 +29,9 @@ reply a person gave, one that can't be read, and every other answer are never as
 No answer here gives Release a done line. GitHub's refusal because the default branch moved gives
 a failed line, with the fact that says so, and no call: the work goes round again at Make. GitHub's
 own refusal gives the work out as stuck (D-127), naming the call whose reply holds the refusal, so
-the work stops at Release and comes to the Warden. What Release does after each other answer isn't
+the work stops at Release and comes to the Warden. After the Warden's retry, the call's name is
+`PUT` followed by the retry's number, so the reply to the refused call isn't read again, and each
+retry has `this_round.TRIES` tries of its own. What Release does after each other answer isn't
 built, so each raises an error by name. Each error names the work and its case, and nothing Release
 gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 """
@@ -46,7 +48,7 @@ from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, Replied, StageLine
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
-from sds.orchestrator.place import first_entry, where_it_stands
+from sds.orchestrator.place import first_entry, retried_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
@@ -141,14 +143,22 @@ class ReleaseStage:
         _check_accepted(given)
         commit, base = _releasable(given, _candidate(given))
         member = _member(given)
-        tried = this_round.tries(given, PUT)
+        name = _call_name(given)
+        tried = this_round.tries(given, name)
         if tried.replied is None:
-            return _put(PUT, commit, base, member)
+            return _put(name, commit, base, member)
         answer = _read(given, tried.replied, member, commit, base)
         again = tried.asked_again(answer.answer is Put.COULDNT_CHECK)
         if again is not None:
             return _put(again, commit, base, member)
         return _after_the_write(given, tried.replied, answer)
+
+
+def _call_name(given: Given) -> str:
+    """The write's call name in this round: `PUT`, or after the Warden's retries, a name that
+    counts them."""
+    retries = len(retried_here(given.entries, Stage.RELEASE, given.round))
+    return PUT if retries == 0 else f"{PUT}, after the Warden's retry {retries}"
 
 
 def _put(name: str, commit: str, base: str, member: str) -> Returned:

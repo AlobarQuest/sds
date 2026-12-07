@@ -31,6 +31,7 @@ from sds.orchestrator.entries import (
     Proposed,
     Replied,
     Requested,
+    Retried,
     StageLine,
     Stopped,
     Stuck,
@@ -114,6 +115,11 @@ def _came_to_the_warden(common: Common, name: str, fields: Fields) -> Entry:
 def _stuck(common: Common, name: str, fields: Fields) -> Entry:
     """Its call name is the row's name, so it has no body."""
     return Stuck(**common, call_name=name)
+
+
+def _retried(common: Common, name: str, fields: Fields) -> Entry:
+    """Its call name is the row's name, so it has no body."""
+    return Retried(**common, call_name=name)
 
 
 def _requested_body(entry: Requested) -> dict[str, object]:
@@ -307,6 +313,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Closed: Kind(_no_body, _closed),
     Stopped: Kind(_stopped_body, _stopped),
     Stuck: Kind(_no_body, _stuck),
+    Retried: Kind(_no_body, _retried),
 }
 
 

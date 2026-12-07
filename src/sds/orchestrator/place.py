@@ -21,6 +21,7 @@ from sds.orchestrator.entries import (
     Proposed,
     Replied,
     Requested,
+    Retried,
     StageLine,
     Stopped,
     Stuck,
@@ -60,7 +61,9 @@ class Place:
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
-    stands (D-127). Unlike a stop, it doesn't keep the Warden's close from counting.
+    stands, that no `Retried` there names (D-127). Once the Warden retries, the work isn't stuck,
+    until a later `Stuck` in the round. Unlike a stop, it doesn't keep the Warden's close from
+    counting.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
 
@@ -120,7 +123,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
         stopped=next((entry for entry in entries if isinstance(entry, Stopped)), None),
-        stuck=_last_here(entries, Stuck, stage, round),
+        stuck=_stuck(entries, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=ended if isinstance(ended, Closed) else None,
         release_started=any(_starts_release(entry) for entry in entries),
@@ -222,17 +225,35 @@ def proposed_here(entries: Sequence[Entry], stage: Stage, round: int) -> Propose
     return _here(entries, Proposed, stage, round)
 
 
+def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Retried, ...]:
+    """The Warden's retries at this stage and round, in the order they were added."""
+    return tuple(
+        entry
+        for entry in entries
+        if isinstance(entry, Retried) and (entry.stage, entry.round) == (stage, round)
+    )
+
+
+def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
+    """The last `Stuck` here whose call name no `Retried` here names."""
+    retried = {entry.call_name for entry in retried_here(entries, stage, round)}
+    return next(
+        (
+            entry
+            for entry in reversed(entries)
+            if isinstance(entry, Stuck)
+            and (entry.stage, entry.round) == (stage, round)
+            and entry.call_name not in retried
+        ),
+        None,
+    )
+
+
 def _here[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round: int) -> E | None:
     for entry in entries:
         if isinstance(entry, kind) and (entry.stage, entry.round) == (stage, round):
             return entry
     return None
-
-
-def _last_here[E: Entry](
-    entries: Sequence[Entry], kind: type[E], stage: Stage, round: int
-) -> E | None:
-    return _here(tuple(reversed(entries)), kind, stage, round)
 
 
 def _outcome(entries: Sequence[Entry], stage: Stage, round: int) -> Outcome | None:

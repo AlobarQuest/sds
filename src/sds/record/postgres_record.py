@@ -6,11 +6,17 @@ from typing import Any
 from sqlalchemy import Connection, Engine, Function, Table, func, insert, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from sds.orchestrator.entries import Entry, Replied, Stuck, is_repeat
-from sds.record.errors import NotAddedError, RefusedReplyError, RefusedStuckError
+from sds.orchestrator.entries import Entry, Replied, Retried, Stuck, is_repeat
+from sds.record.errors import (
+    NotAddedError,
+    RefusedReplyError,
+    RefusedRetriedError,
+    RefusedStuckError,
+)
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_entries import is_repeat as is_repeat_about_member
 from sds.record.reply_check import refusal_of
+from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import MEMBER_ROWS, WORK_ROWS, Rows
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
@@ -36,6 +42,8 @@ class PostgresRecord:
                 _check_reply(kept, entry)
             if isinstance(entry, Stuck):
                 _check_stuck(kept, entry)
+            if isinstance(entry, Retried):
+                _check_retried(kept, entry)
             return True
 
         _add(self._engine, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
@@ -139,6 +147,12 @@ def _check_stuck(kept: tuple[Entry, ...], entry: Stuck) -> None:
     refusal = refusal_of_stuck(kept, entry)
     if refusal is not None:
         raise RefusedStuckError(f"{WORK_ROWS.about(entry)}, is refused: {refusal}")
+
+
+def _check_retried(kept: tuple[Entry, ...], entry: Retried) -> None:
+    refusal = refusal_of_retried(kept, entry)
+    if refusal is not None:
+        raise RefusedRetriedError(f"{WORK_ROWS.about(entry)}, is refused: {refusal}")
 
 
 def _why(error: Exception) -> str:

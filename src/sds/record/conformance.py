@@ -12,13 +12,14 @@ from typing import Any, Protocol
 from sds.checks.result import Result
 from sds.checks.run_check import Found, run_check
 from sds.orchestrator.actors import ActorKind
-from sds.orchestrator.calls import PersonCall, Reply
+from sds.orchestrator.calls import ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Called,
     ConflictError,
     Entry,
     Moved,
     Replied,
+    Retried,
     StageLine,
     Stopped,
     Stuck,
@@ -27,13 +28,14 @@ from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.record.errors import (
     RefusedReplyError,
+    RefusedRetriedError,
     RefusedStuckError,
     SecretInEntryError,
     UnknownKindError,
 )
 from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
-from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, called, every_kind, replied
+from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, WARDEN, called, every_kind, replied
 from sds.record.secret_samples import SECRET_SAMPLES
 
 # What a refused reply says. It's looked for in the refusal.
@@ -156,6 +158,25 @@ def _a_stuck_naming_no_reply_is_refused(record: Record, work: str) -> list[str]:
     return problems
 
 
+def _a_retry_naming_no_stuck_entry_is_refused(record: Record, work: str) -> list[str]:
+    """A stuck entry of its call name is kept, in another round, so a record that matches on the
+    name alone takes it."""
+    call = ModuleCall(name=WORDS, ask="?", module="module-1")
+    at_release = {"stage": Stage.RELEASE, "round": 1}
+    kept = (
+        replace(called(work, call), **at_release),
+        replace(replied(work, WORDS, Reply(MODULE, "no")), **at_release),
+        Stuck(work=work, **at_release, by=INSTANCE, at=NOON, call_name=WORDS),
+    )
+    for entry in kept:
+        record.add(entry)
+    retried = Retried(work=work, stage=Stage.RELEASE, round=2, by=WARDEN, at=NOON, call_name=WORDS)
+    problems = refused(record, retried, RefusedRetriedError, "a retry that names no stuck entry")
+    if not are_same(record.entries(work), kept):
+        problems.append("it kept a refused retry")
+    return problems
+
+
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     """A secret's shape of each kind, and one in each kind of entry, its work holding it."""
     added = [
@@ -216,5 +237,6 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_reply_to_no_call_is_refused,
     _a_reply_its_call_refuses_is_refused,
     _a_stuck_naming_no_reply_is_refused,
+    _a_retry_naming_no_stuck_entry_is_refused,
     _a_secret_is_refused,
 )

@@ -29,6 +29,10 @@ class RefusedStuckError(RecordError):
     """A stuck entry that names no reply in the record at its work, stage, and round."""
 
 
+class RefusedRetriedError(RecordError):
+    """A retry that names no stuck entry in the record at its work, stage, and round."""
+
+
 class NotAddedError(RecordError):
     """The database refused the entry, or gave no answer. Adding it again is safe either way."""
 
