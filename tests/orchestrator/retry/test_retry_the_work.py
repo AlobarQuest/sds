@@ -10,7 +10,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Stopped
 from sds.orchestrator.retrying import CantRetry
 from sds.orchestrator.stages import Stage
-from tests.orchestrator.close.conftest import WHO_CLOSED, Failing, Spy, closed
+from tests.orchestrator.close.conftest import WHO_CLOSED, Failing, Spy, came_to_the_warden, closed
 from tests.orchestrator.retry.conftest import place_of, retries_of
 from tests.orchestrator.stuck.conftest import add_refusal, retried_entry, stuck_entry
 
@@ -83,6 +83,13 @@ def test_a_retry_a_new_stuck_entry_and_a_retry_add_one_retry_for_each(flow, stuc
 def test_work_at_release_that_isnt_stuck_is_refused_as_not_stuck(flow, retry):
     flow.run_to(Stage.RELEASE)
     cant_retry(retry(), CantRetry.NOT_STUCK)
+    assert retries_of(flow) == []
+
+
+def test_closed_work_with_no_stuck_entry_is_refused_as_closed(flow, retry):
+    came_to_the_warden(flow)
+    flow.record.add(closed(flow))
+    cant_retry(retry(), CantRetry.CLOSED)
     assert retries_of(flow) == []
 
 

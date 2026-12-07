@@ -57,14 +57,23 @@ Each new test was written before the code and seen to fail on `53af67a`: the orc
 release tests with `ModuleNotFoundError: sds.orchestrator.retry_the_work`, and the route tests with
 10 failures (404s) while the close's route tests passed.
 
-New tests (85 at the first full run, 86 with the guard test added after review):
+The collected count rises by 87 over the base's 9,122: 83 new tests in new files, and 4 cases that
+existing Change Manager tests add on their own because they're parametrized over every `Refusal`
+member (`test_replies.py`, `test_answer_route.py`, `acceptance/test_the_route.py`, and
+`acceptance/test_the_caller.py`, one each). Change Manager gives `CANT_RETRY` its generic text,
+"The instance refused this, so nothing was recorded.", with 409, as it does `CANT_CLOSE`; no file
+outside this handoff's list changed. I found the split by comparing per-file counts with the base
+run's.
+
+The new tests:
 
 - `tests/orchestrator/retry/test_retrying.py` (15): each `CantRetry` case by name, closed,
   cancelled, and stopped with a `Stuck` standing, the order between them, not stuck at every
   stage, and each text.
-- `tests/orchestrator/retry/test_retry_the_work.py` (20): stored with one `Retried` by the
+- `tests/orchestrator/retry/test_retry_the_work.py` (21): stored with one `Retried` by the
   checker's Warden at Release in the same round, naming the `Stuck`'s call name, and no longer
-  stuck. Each refusal through the act: not stuck, closed with a `Stuck` standing, cancelled,
+  stuck. Each refusal through the act: not stuck, closed with no `Stuck`, closed with a `Stuck`
+  standing, cancelled,
   stopped, and finished. A repeat retry adds nothing. Retry, then a second `Stuck`, then a second
   retry adds two `Retried`, one for each call name. With two `Stuck` entries standing, the retry
   names the later one. A close that wins the race leaves the retry refused by name and kept with
@@ -73,7 +82,10 @@ New tests (85 at the first full run, 86 with the guard test added after review):
   no such work; the record unreadable on read or on add gives couldn't check. Work that isn't
   stuck never gets an entry, even if `refusal_to_retry` let it through.
 - `tests/orchestrator/retry/test_rule_7.py`, `test_rule_11.py`, `test_rule_21.py`,
-  `test_rule_23.py`, `test_rule_28.py`, `test_rule_30.py`, and `test_rule_35.py` (36 in all).
+  `test_rule_23.py`, `test_rule_28.py`, `test_rule_30.py`, and `test_rule_35.py` (36 in all). At the
+  act, a login the checker names as the client gives couldn't check, as `who_asked` answers any
+  path for a person it doesn't take (D-128); HQ's list says "refused". Through the route with the
+  real checkers, the client's token is refused as `LOGIN_REFUSED` (`test_the_retry_logins.py`).
 - `tests/release/retried/test_the_retry_act.py` (1): after a retry made through `retry_the_work`,
   Release's call is `"<PUT>, after the Warden's retry 1"`, in round 1.
 - `tests/instance/web/wardens_paths/test_the_retry_route.py` (8): stored 200, a second retry and
@@ -96,13 +108,17 @@ Each was applied by hand, run, and reverted.
 | (b) the retry's call name is `"merge"`, not `place.stuck.call_name` | `test_rule_30.py::test_rule_30_the_retried_call_name_is_the_stuck_entrys_from_the_record`, `test_retry_the_work.py::test_stuck_work_is_retried_by_the_warden_at_release_in_its_round`, `tests/release/retried/test_the_retry_act.py`, and 3 more |
 | (c) the route answers stored for a refused retry | `test_the_retry_route.py::test_a_second_retry_is_refused_as_cant_retry`, `test_work_that_isnt_stuck_is_refused_as_cant_retry`, `test_the_retry_logins.py::test_the_clients_token_is_refused_and_adds_nothing`, and 3 more |
 
+A fourth, after the first push: `refusal_to_retry` refuses closed work only when it's also stuck.
+`test_retry_the_work.py::test_closed_work_with_no_stuck_entry_is_refused_as_closed` catches it,
+with one more.
+
 ### Final check
 
 `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_481 make check`, with this report
 committed:
 
 - `lint: passed (701 Python files)`, `format: passed`, `types: passed`
-- `tests: passed (9208 tests collected, 9208 passed)`: base 9,122, plus 86 new
+- `tests: passed (FINAL_COUNT)`
 - `recorded failures: 0 failed`, `areas: passed (702 files of code)`, `words: passed (710 files)`,
   `secrets: passed`, `secret files: passed`
 - `all checks: passed`
@@ -162,7 +178,11 @@ these lines.
    refused. A test pins this (`test_a_retry_that_loses_the_race_to_another_wardens_retry_answers_from_the_record`).
    If HQ wants it refused, `take` can pass whether the add conflicted, and answer from `may` then;
    cancel and close wouldn't change. Two retries by the same Warden are one repeat, since `at`
-   isn't compared, so they add nothing and both answer stored.
+   isn't compared, so they add nothing and both answer stored. The same holds for a `Stopped` added
+   between the read and the add: the retry's stored test asks only about a close and a cancel, so
+   the retry answers stored, where a close in that race is refused as `STOPPED`. The conveyor holds
+   stopped work either way. Adding `place.stopped` to the retry's test would refuse it, if HQ
+   wants that.
 2. **Text outside the first paragraph changed in `one_act.py`.** The handoff says to change only
    the first paragraph. The third paragraph's last sentence said "stored only when the record reads
    the work as ended by this entry", which isn't true of the retry, so it now says "as this entry
@@ -233,7 +253,7 @@ these lines.
    the route only reads the call.
 4. **A stated contract, checked:** `Act`'s methods are its contract with each act, and the cancel's
    and close's tests run through the base methods unchanged.
-5. **Tests prove behavior, and they run:** 86 new tests run in `make check`, on PostgreSQL for the
+5. **Tests prove behavior, and they run:** 83 new tests run in `make check`, on PostgreSQL for the
    route; three mutations were each caught.
 6. **Nothing dead stays:** the route's duplicated steps became one function; no code is left over.
 7. **A document says what the code does:** the module docstrings were updated where they became
