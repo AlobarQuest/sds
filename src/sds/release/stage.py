@@ -26,11 +26,12 @@ up to `this_round.TRIES` tries (rule 21). That's safe because the module answers
 a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
 reply a person gave, one that can't be read, and every other answer are never asked again.
 
-No answer here ends the stage. GitHub's own refusal gives the work out as stuck (D-127), naming
-the call whose reply holds the refusal, so the work stops at Release and comes to the Warden. What
-Release does after each other answer isn't built, so each raises an error by name. Each error names
-the work and its case, and nothing Release gives back holds the reply's text, its reason, or
-GitHub's words (rule 23).
+No answer here gives Release a done line. GitHub's refusal because the default branch moved gives
+a failed line, with the fact that says so, and no call: the work goes round again at Make. GitHub's
+own refusal gives the work out as stuck (D-127), naming the call whose reply holds the refusal, so
+the work stops at Release and comes to the Warden. What Release does after each other answer isn't
+built, so each raises an error by name. Each error names the work and its case, and nothing Release
+gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 """
 
 from dataclasses import dataclass
@@ -44,7 +45,7 @@ from sds.modules.github.write_answers import Put, PutAnswer, Why
 from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, Replied, StageLine
-from sds.orchestrator.kind_of_work import DOOR, Door
+from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
 from sds.orchestrator.place import first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
@@ -67,7 +68,7 @@ A_STATEMENT: Final = "the candidate has a statement, and its acts aren't built"
 NO_MEMBER: Final = "the work names no member"
 
 AFTER_THE_MERGE: Final = "what Release gives out after the merge isn't built"
-BRANCH_MOVED: Final = "a moved default branch goes round again; Make's rebuild isn't joined"
+MOVED_LINE: Final = "the default branch moved after Verify, so the work goes round again at Make"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
@@ -230,12 +231,14 @@ def _read(given: Given, replied: Replied, member: str, commit: str, base: str) -
 
 
 def _after_the_write(given: Given, replied: Replied, answer: PutAnswer) -> Returned:
-    """GitHub's own refusal gives the work out as stuck, on the reply's own call name: after an
-    asked-again try, that's the later try's. Every other answer raises by name."""
+    """A moved default branch gives a failed line with the fact that says so. GitHub's own refusal
+    gives the work out as stuck, on the reply's own call name: after an asked-again try, that's the
+    later try's. Every other answer raises by name."""
     if answer.why is Why.CANDIDATE:
         raise BrokenGuaranteeError(given.work)
     if answer.why is Why.BRANCH_MOVED:
-        raise NotBuiltError(given.work, BRANCH_MOVED)
+        moved = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
+        return Returned(Outcome.FAILED, MOVED_LINE, facts=(moved,))
     if answer.why is Why.GITHUB:
         return Returned(Outcome.STUCK, STUCK_LINE, stuck_on=replied.call_name)
     if answer.answer is Put.COULDNT_CHECK:
