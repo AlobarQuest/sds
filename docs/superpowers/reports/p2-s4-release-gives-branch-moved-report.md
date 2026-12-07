@@ -32,6 +32,7 @@ still `fe8d012` at the merge, so the merge brought nothing.
   `all checks: passed` with **9,047 tests collected, 9,047 passed** (base 9,041). The count changed
   as follows: `RAISES` lost the branch-moved case in two parametrized tests (−2), the named rule 23
   test was added (+1), and `tests/release/branch_moved/` has 7 new tests (+7).
+- The PR's CI (`make check`, run 47760001732) passed: `all checks: passed`, 9,047 tests collected.
 - No timing-only failure of `test_a_long_line_is_read_in_a_few_seconds` occurred, and no recorded
   failure appeared (`recorded failures: 0 failed`).
 - `code-standards risk --repo .` returned `normal`, so I didn't run `vendor-review`.
