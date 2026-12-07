@@ -421,7 +421,8 @@ class Cancelled(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Closed(Entry):
-    """The Warden closes work that came to them, at the stage and round where it stands.
+    """The Warden closes work that came to them, or that SDS raised as stuck, at the stage and round
+    where it stands.
 
     It holds no text of its own, and its key has no name, so a work has one close in one place.
     Who may close what is `sds.orchestrator.closing`'s to say.

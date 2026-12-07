@@ -1,4 +1,5 @@
-"""The Warden's close: the Warden closes work that came to them (HQ decisions D-109 and D-128).
+"""The Warden's close: the Warden closes work that came to them, or that SDS raised as stuck (HQ
+decisions D-109, D-127, and D-128).
 
 A close arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the

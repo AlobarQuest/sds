@@ -4,12 +4,12 @@ on a token made for the Warden's system-wide view.
 
 - `POST /closes` takes `work`, the work's name, and gives it to
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
-  instance's time. The Warden closes a request that came to the Warden.
+  instance's time. The Warden closes a request that came to the Warden, or work that Release raised
+  as stuck (D-127).
 
 The model's Warden's act also takes a hold's lift and a retry of stuck work. Neither has a route.
-Nothing holds work yet, so a lift has nothing to act on. Release raises work as stuck (D-127), but
-retrying it, and closing it, aren't built. Phase 2 builds this path for tests only; no Change
-Manager page calls it.
+Nothing holds work yet, so a lift has nothing to act on, and retrying stuck work isn't built.
+Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
 bearer token, then the body. `close_the_work` checks the token with the Warden's login checker
