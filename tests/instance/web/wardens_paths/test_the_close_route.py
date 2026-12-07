@@ -14,6 +14,9 @@ from sds.orchestrator.entries import Cancelled, Closed
 from sds.orchestrator.stages import Stage
 from tests.instance.web.client_paths.conftest import CantCheck
 from tests.orchestrator.close.conftest import WHO_CLOSED
+from tests.orchestrator.stuck.conftest import stuck
+
+__all__ = ["stuck"]
 
 REFUSED_AS_NOT_A_CLOSE = (400, {"taken": "refused", "refusal": "NOT_A_REQUEST"})
 CANT_CLOSE = (400, {"taken": "refused", "refusal": "CANT_CLOSE"})
@@ -31,6 +34,16 @@ def test_a_request_that_came_to_the_warden_is_closed(close, came, record):
     assert answered(close()) == (200, {"taken": "stored"})
     [entry] = closes_of(record, came.work)
     assert (entry.stage, entry.round, entry.by) == (Stage.PROPOSE, 1, WHO_CLOSED)
+
+
+def test_stuck_work_is_closed(close, flow, stuck, record):
+    """The stuck work is made in memory with the stuck fixture, then copied to PostgreSQL."""
+    raised = stuck()
+    for entry in flow.record.kept:
+        record.add(entry)
+    assert answered(close()) == (200, {"taken": "stored"})
+    [entry] = closes_of(record, flow.work)
+    assert (entry.stage, entry.round, entry.by) == (Stage.RELEASE, raised.round, WHO_CLOSED)
 
 
 def test_a_second_close_is_refused_as_cant_close(close, came, record):

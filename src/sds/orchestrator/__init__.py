@@ -35,8 +35,8 @@ waiting, so it's never past its limit. The path gives one of three answers: stor
 refusal by name, or couldn't check with a reason.
 
 A close is an entry that names the Warden who made it, at the stage where the work stands, and it's
-the only entry the close adds (rule 7). The Warden may close a request that came to them, until it's
-cancelled or closed; closing stopped work isn't built. The first of a cancel and a close in the
-record wins. Closed work goes no further, and it's never past its limit. The close path gives the
-same three answers as the cancel path.
+the only entry the close adds (rule 7). The Warden may close a request that came to them, or work
+that SDS raised as stuck, until it's cancelled or closed; closing stopped work isn't built. The
+first of a cancel and a close in the record wins. Closed work goes no further, and it's never past
+its limit. The close path gives the same three answers as the cancel path.
 """

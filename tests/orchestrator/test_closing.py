@@ -1,7 +1,8 @@
 """Who may close a work, read from where it stands (D-109).
 
-The Warden may close a request that came to them at Propose, until the work is closed, cancelled,
-stopped, or finished. Every other place is refused by name.
+The Warden may close a request that came to them at Propose, and work that SDS raised as stuck at
+Release, until the work is closed, cancelled, stopped, or finished. Every other place is refused by
+name.
 """
 
 from dataclasses import replace
@@ -22,6 +23,7 @@ from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stages import LAST, Stage
 from tests.orchestrator.close.conftest import came_to_the_warden, closed
+from tests.orchestrator.stuck.conftest import stuck_entry
 
 
 def came(flow):
@@ -130,3 +132,26 @@ def test_a_close_after_a_stop_has_no_effect(flow):
     place = place_of(flow)
     assert place.closed is None
     assert refusal_to_close(place) is CantClose.STOPPED
+
+
+def stuck_at_release(flow, **changes):
+    """Work that SDS raised as stuck at Release, which didn't come to the Warden."""
+    place = place_at(flow, Stage.RELEASE, came_to_the_warden=None, stuck=stuck_entry(flow))
+    return replace(place, **changes)
+
+
+@pytest.mark.parametrize("door", Door)
+def test_stuck_work_may_be_closed_whichever_door_it_came_in_by(flow, door):
+    assert refusal_to_close(stuck_at_release(flow, door=door)) is None
+
+
+def test_stuck_and_stopped_work_is_refused_as_stopped(flow):
+    stop = Stopped(
+        work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="stop"
+    )
+    assert refusal_to_close(stuck_at_release(flow, stopped=stop)) is CantClose.STOPPED
+
+
+def test_stuck_and_closed_work_is_refused_as_closed(flow):
+    close = closed(flow, stage=Stage.RELEASE)
+    assert refusal_to_close(stuck_at_release(flow, closed=close)) is CantClose.CLOSED
