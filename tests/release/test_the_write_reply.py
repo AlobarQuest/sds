@@ -1,7 +1,7 @@
-"""The write's reply, each answer: no answer here ends the stage. A moved default branch gives a
-failed line saying so, and GitHub's own refusal gives the work out as stuck. What Release does after
-the other answers isn't built, so each raises an error by name, and none repeats the reply.
-Couldn't check raises after its last try."""
+"""The write's reply, each answer: no answer here gives Release a done line. A moved default
+branch gives a failed line saying so, and GitHub's own refusal gives the work out as stuck. What
+Release does after the other answers isn't built, so each raises an error by name, and none repeats
+the reply. Couldn't check raises after its last try."""
 
 import pytest
 

@@ -26,10 +26,10 @@ up to `this_round.TRIES` tries (rule 21). That's safe because the module answers
 a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
 reply a person gave, one that can't be read, and every other answer are never asked again.
 
-No answer here ends the stage. GitHub's refusal because the default branch moved gives a failed
-line, with the fact that says so, and no call: the work goes round again at Make. GitHub's own
-refusal gives the work out as stuck (D-127), naming the call whose reply holds the refusal, so the
-work stops at Release and comes to the Warden. What Release does after each other answer isn't
+No answer here gives Release a done line. GitHub's refusal because the default branch moved gives
+a failed line, with the fact that says so, and no call: the work goes round again at Make. GitHub's
+own refusal gives the work out as stuck (D-127), naming the call whose reply holds the refusal, so
+the work stops at Release and comes to the Warden. What Release does after each other answer isn't
 built, so each raises an error by name. Each error names the work and its case, and nothing Release
 gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 """

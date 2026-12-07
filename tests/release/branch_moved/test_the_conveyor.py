@@ -9,7 +9,7 @@ from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from sds.release.stage import MOVED_LINE
-from tests.release.conftest import ANSWERS
+from tests.release.conftest import ANSWERS, MARKER
 
 MOVED = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
 
@@ -60,7 +60,16 @@ def test_a_refusal_on_a_later_try_fails_with_no_further_try(releasing):
     assert flow.step().kind is StepKind.REPLIED
     assert flow.step().kind is StepKind.RAN
     [line] = releases_lines(flow)
-    assert (line.outcome, line.facts) == (Outcome.FAILED, (MOVED,))
+    assert (line.outcome, line.line, line.facts) == (Outcome.FAILED, MOVED_LINE, (MOVED,))
     assert flow.step().kind is StepKind.MOVED
     assert len(flow.module.placed) == 2
     assert [entry for entry in flow.of(Moved) if entry.stage is Stage.MAKE][-1].round == 2
+
+
+def test_rule_23_no_entry_release_adds_holds_the_writes_reason(releasing):
+    """The module's reply never holds the writer's reason, so this guards the stage's own line."""
+    releasing.answer = ANSWERS[f"refused: {Why.BRANCH_MOVED.name}"]
+    flow = releasing.to_the_reply()
+    flow.step()
+    flow.step()
+    assert all(MARKER not in repr(entry) for entry in flow.record.kept)
