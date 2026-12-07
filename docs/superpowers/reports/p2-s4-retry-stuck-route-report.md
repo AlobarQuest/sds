@@ -118,7 +118,7 @@ with one more.
 committed:
 
 - `lint: passed (701 Python files)`, `format: passed`, `types: passed`
-- `tests: passed (FINAL_COUNT)`
+- `tests: passed (9209 tests collected, 9209 passed)`: the base's 9,122, 83 new tests, and 4 new cases of Change Manager tests parametrized over `Refusal`
 - `recorded failures: 0 failed`, `areas: passed (702 files of code)`, `words: passed (710 files)`,
   `secrets: passed`, `secret files: passed`
 - `all checks: passed`
