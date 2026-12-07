@@ -31,6 +31,14 @@ from sds.orchestrator.stages import Stage
 VERIFIED = frozenset({Outcome.DONE, Outcome.NOTHING_NEEDED})
 # The stages where the work holds a candidate, so Decide must have its done line.
 HOLDS_A_CANDIDATE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE)
+# Verify's "nothing was needed" line after Make made a candidate: a record SDS can't judge.
+A_CANDIDATE_AND_NOTHING_CHECKED = "Make made a candidate and Verify checked nothing"
+
+
+def no_done_line_at_decide(stage: Stage) -> str:
+    """A stage that holds a candidate, reached without a done line at Decide: a record SDS can't
+    judge."""
+    return f"{stage.value} was reached without a done line at Decide"
 
 
 class CantAccept(Enum):
@@ -102,11 +110,11 @@ def case_sds_cant_judge(place: Place, verified: Outcome | None) -> str | None:
     `next_move` and by the helper alike.
     """
     if place.stage in HOLDS_A_CANDIDATE and place.decided is not Outcome.DONE:
-        return f"{place.stage.value} was reached without a done line at Decide"
+        return no_done_line_at_decide(place.stage)
     if place.stage is not Stage.VERIFY:
         return None
     if verified is Outcome.NOTHING_NEEDED and place.made is Outcome.DONE:
-        return "Make made a candidate and Verify checked nothing"
+        return A_CANDIDATE_AND_NOTHING_CHECKED
     if place.door is not None and place.approved_by is None:
         return APPROVED_BY.unread
     return None
