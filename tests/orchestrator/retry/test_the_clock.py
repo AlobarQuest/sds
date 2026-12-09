@@ -8,10 +8,12 @@ that.
 
 from datetime import timedelta
 
+import pytest
+
 from sds.intake.answers import STORED
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Moved, Stopped
-from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close.conftest import closed
 from tests.orchestrator.retry.conftest import place_of
@@ -121,3 +123,9 @@ def test_a_new_stuck_entry_after_the_retry_is_an_alert_at_once(flow, stuck, retr
     step = flow.step()
     assert step.kind is StepKind.STUCK
     assert step.alert
+
+
+def test_a_place_that_doesnt_say_when_its_limit_counts_from_raises(flow):
+    place = Place(work=flow.work, stage=Stage.RELEASE, round=1, arrived_at=flow.start)
+    with pytest.raises(ValueError, match="when its limit counts from"):
+        flow.limits.past(place, flow.start + flow.limits.of(Stage.RELEASE))

@@ -46,11 +46,12 @@ class TimeLimits:
         check_time(now)
         if now < place.arrived_at:
             raise ValueError(f"{now} is before {place.work} arrived at {place.stage.value}")
+        if place.finished or place.cancelled is not None or place.closed is not None:
+            return None
         since = place.limit_counts_from
         if since is None:
             raise ValueError(f"{place.work}'s place doesn't say when its limit counts from")
         limit = self.of(place.stage)
-        ended = place.cancelled is not None or place.closed is not None
-        if place.finished or ended or now - since <= limit:
+        if now - since <= limit:
             return None
         return PastLimit(place.work, place.stage, since, limit)
