@@ -1,5 +1,7 @@
 """A version limit: one member, one dependency, and a release version to stay below (D-138)."""
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from sds.members_and_directives.version_limits import VersionLimit
@@ -39,3 +41,8 @@ def test_a_version_limit_is_a_release_version(member, wrong):
     assert repr(wrong) not in str(raised.value)
     if isinstance(wrong, str) and wrong.strip():
         assert wrong.strip() not in str(raised.value)
+
+
+def test_a_version_limit_cant_be_changed(member):
+    with pytest.raises(FrozenInstanceError):
+        setattr(limit(member), "below", "7.0.0")
