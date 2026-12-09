@@ -348,6 +348,26 @@ class AcceptedByCheck(Entry):
         _check_release(self)
 
 
+@dataclass(frozen=True, kw_only=True)
+class AcceptedAsTheSameChange(Entry):
+    """SDS's same-change check is the acceptance of a rebuilt round: a machine's (rule 31, D-136).
+
+    `matched_round` is the earlier round whose client acceptance the rebuilt round's change matched.
+    It's a kind of its own, never an `Accepted`, so it's never read as the client's acceptance. Its
+    key has no name, as `Accepted`'s has none, so a round holds one.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    matched_round: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_release(self)
+        if type(self.matched_round) is not int or not 1 <= self.matched_round < self.round:
+            raise ValueError("the round it matched is an earlier round, by its number")
+
+
 def _check_reason(reason: object, what: str) -> None:
     """The client's reason is text that isn't blank, or there's none."""
     if reason is not None and (type(reason) is not str or not reason.strip()):
