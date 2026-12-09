@@ -40,8 +40,8 @@ class TimeLimits:
 
         The limit counts from `place.limit_counts_from`, so a time between the arrival and a later
         retry is within it. Stopped work isn't finished, so it's still past its limit. A time before
-        the arrival, or a place with no time its limit counts from, raises: it can't be answered,
-        and None means that all is well.
+        the arrival raises, and so does a place with no time its limit counts from, for work still
+        waiting: it can't be answered, and None means that all is well.
         """
         check_time(now)
         if now < place.arrived_at:

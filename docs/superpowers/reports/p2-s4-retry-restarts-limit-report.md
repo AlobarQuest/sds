@@ -30,8 +30,9 @@ Worker W-486. Branch `hq/retry-restarts-limit`, PR AlobarQuest/sds#124 against `
 
 ## Tests and checks
 
-- New `tests/orchestrator/retry/test_the_clock.py`, 8 tests, written before the code. All 7
-  behavior tests failed first for the expected reason: no field, or a `since` of the arrival.
+- New `tests/orchestrator/retry/test_the_clock.py`, 8 tests. The first 7 were written before the
+  code, and each failed first for the expected reason: no field, or a `since` of the arrival. The
+  eighth, for the raise, came with the review fix after `limits.py` changed.
   - A retry at arrival + limit + 1 s: not past at retry + limit; past at retry + limit + 1 s, with
     `since` the retry's time.
   - A time between the arrival and a later retry is within the limit.
@@ -59,7 +60,8 @@ Worker W-486. Branch `hq/retry-restarts-limit`, PR AlobarQuest/sds#124 against `
   `make check` passed again locally with 9,259 tests collected and 9,259 passed.
 - CI: see "CI" at the end of this report.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed and didn't run.
-- `/code-review` (medium) gave four findings:
+- `/code-review` (medium) ran on `2a6239e`, the first commit, before the reorder in `past`, the
+  merge, and the docstring fix. It gave four findings:
   - Taken: `past` raised on a missing `limit_counts_from` before it checked finished or ended
     work. The finished, cancelled, and closed checks now come first, and a test covers the raise.
   - Not taken: "a second `Retried` of the same call name restarts the clock again". The record
@@ -90,6 +92,8 @@ Worker W-486. Branch `hq/retry-restarts-limit`, PR AlobarQuest/sds#124 against `
   hand, which is a stop point. `where_it_stands` always sets it. `past` raises on None, as a time
   it can't answer, and doesn't fall back to `arrived_at`, so the rule "the later of the two" has one
   home. Only `Orchestrator.past_limit` calls `past`, and it always passes a `where_it_stands` place.
+- No other code in `src` reads `arrived_at`, so no other place works out time at a stage from
+  the arrival alone.
 - The field is set at every stage, not only Release. `Retried` and `Stuck` can only be at Release,
   so at other stages it always equals `arrived_at` and their limits behave as before.
 - `retried_here` and `_first_stop` are reused; `_stuck` keeps its own logic, unchanged.
@@ -165,4 +169,11 @@ Worker W-486. Branch `hq/retry-restarts-limit`, PR AlobarQuest/sds#124 against `
   passed)`, `recorded failures: 0 failed`, `areas`, `words`, and `secrets` passed, and
   `all checks: passed`. The tests check took about 7 min 55 s: `types` printed at 19:16:02 and
   `tests` at 19:23:57 UTC. The whole `make check` step took 8 min 15 s.
-- The final push adds the merge of `origin/main` and this report. Its CI run is listed on the PR.
+- The run on `8b99b28` (the merge of `origin/main` at `5b9485e`, and this report), run
+  48387763088: `make check` succeeded with `tests: passed (9259 tests collected, 9259 passed)`,
+  `recorded failures: 0 failed`, `areas`, `words`, and `secrets` passed, and `all checks: passed`.
+  The tests check took about 9 min 33 s: `types` printed at 19:36:34 and `tests` at 19:46:07 UTC.
+- The last commit after it changes only `past`'s docstring (finished, cancelled, or closed work
+  returns None before the raise) and this report. Locally, `make check` on it printed
+  `tests: passed (9259 tests collected, 9259 passed)`, `recorded failures: 0 failed`, and
+  `all checks: passed`. Its CI run is listed on PR #124.
