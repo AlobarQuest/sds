@@ -1,42 +1,16 @@
 """The reporting module writes the dependency into the proposal version of work a fact starts
 (D-123), from the three values its proposal text names, and none when the text names none."""
 
-from dataclasses import replace
-
 import pytest
 
-from sds.members_and_directives.declared import Declared
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Proposed
 from sds.propose.dependency import Dependency
 from sds.propose.from_a_fact import NotBuilt
-from sds.propose.proposal_texts import DependencyValues, ProposalTexts
-from tests.orchestrator.propose.fact.conftest import KIND, TEXT, MemberReader, reported
+from sds.propose.proposal_texts import DependencyValues
+from tests.orchestrator.propose.fact.conftest import NAME, NAMED, NEW, OLD, TEXT, with_dependency
 
-# Made up and distinctive, so a reason that repeated one would be found.
-NAME = "dep-zq31"
-OLD = "7.31.4-zq"
-NEW = "8.0.0-zq"
-VALUE_NAMES = ("library", "from", "to")
-NAMED = DependencyValues(name="library", old="from", new="to")
 PREFIX = "the proposal version from the fact isn't written: "
-
-
-def with_dependency(flow, names=NAMED, values=(NAME, OLD, NEW)):
-    """A kind of fact with three values, reported with `values`, and a text that names `names`."""
-    flow.facts = Declared("kind of fact", (replace(KIND, values=VALUE_NAMES),))
-    flow.members = MemberReader(reported(values=tuple(zip(VALUE_NAMES, values, strict=True))))
-    flow.texts = ProposalTexts(
-        (
-            replace(
-                TEXT,
-                restatement="Update $library.",
-                what_would_change="A pin moves.",
-                what_the_client_sees="$library moves.",
-                dependency=names,
-            ),
-        )
-    )
 
 
 def test_the_version_holds_the_values_the_text_names(fact_flow):

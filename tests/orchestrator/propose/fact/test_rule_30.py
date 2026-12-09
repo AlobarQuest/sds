@@ -1,6 +1,7 @@
 """Rule 30 for work a fact starts, at Propose: where the member's record disagrees with itself or
 with the declarations, the work stops by a reason in fixed words, and no proposal version is
-stored. No reason repeats a value or filled text."""
+stored. No reason repeats a value or filled text. Version limits read for another member, or that
+can't be checked, are refused by a fixed reason, and nothing is kept."""
 
 from dataclasses import replace
 
@@ -8,6 +9,7 @@ import pytest
 
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.people import Member
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Proposed, Stopped
 from sds.propose.from_a_fact import NotBuilt
@@ -20,10 +22,16 @@ from tests.orchestrator.propose.fact.conftest import (
     CLIENT,
     KIND,
     KIND_OF_FACT,
+    MEMBER,
+    NAME,
     TEXT,
+    THE_MEMBER,
+    LimitsReader,
     MemberReader,
+    below,
     reported,
     secret_shaped,
+    with_dependency,
 )
 
 # Built at run time, so no file holds a secret's shape. It has no shape the screen knows either, so
@@ -136,4 +144,53 @@ def test_rule_30_a_list_of_any_wrong_shape_stops_the_work_by_name(fact_flow, lis
     the_texts(may_touch=lambda values: listed)(fact_flow)
     step = fact_flow.step()
     assert step.reason == PREFIX + NotBuilt.MAY_TOUCH_REFUSED.value
+    assert fact_flow.of(Proposed) == []
+
+
+ANOTHER_MEMBER = Member("member-2", THE_MEMBER.client)
+NOT_CHECKED = {
+    "the reader gives another member": (
+        lambda: LimitsReader(member=ANOTHER_MEMBER),
+        "the version limits read are for another member",
+    ),
+    "the reader gives no member": (
+        lambda: LimitsReader(member=MEMBER),
+        "the version limits read are for another member",
+    ),
+    "a limit for another member": (
+        lambda: LimitsReader(below("9.0.0", member=ANOTHER_MEMBER)),
+        "the version limits couldn't be checked",
+    ),
+    "a limit that isn't a limit": (
+        lambda: LimitsReader((NAME, "9.0.0")),
+        "the version limits couldn't be checked",
+    ),
+}
+
+
+@pytest.mark.parametrize(("reader", "reason"), NOT_CHECKED.values(), ids=NOT_CHECKED)
+def test_rule_30_limits_that_can_t_be_checked_are_refused_by_name_and_nothing_is_kept(
+    fact_flow, reader, reason
+):
+    with_dependency(fact_flow)
+    fact_flow.version_limits = reader()
+    kept = list(fact_flow.record.kept)
+    step = fact_flow.step()
+    assert (step.kind, step.reason) == (StepKind.REFUSED, reason)
+    assert fact_flow.record.kept == kept
+
+
+class GivesBackOne(LimitsReader):
+    def limits(self, member):
+        return THE_MEMBER
+
+
+def test_rule_30_a_reader_that_gives_back_the_wrong_shape_is_refused_by_its_type(fact_flow):
+    with_dependency(fact_flow)
+    fact_flow.version_limits = GivesBackOne()
+    step = fact_flow.step()
+    assert (step.kind, step.reason) == (
+        StepKind.REFUSED,
+        "the version limits couldn't be read: TypeError",
+    )
     assert fact_flow.of(Proposed) == []
