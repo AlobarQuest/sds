@@ -59,7 +59,9 @@ PR: https://github.com/AlobarQuest/sds/pull/125 (open, not merged).
   difference is 75 (75 new: 25 for the comparison, 50 for the call).
 - CI: `make check` passed on the PR's first run (run 48395124977). The tests check took about 5 min
   56 s (from `types: passed` at 20:14:05.8 to `tests: passed` at 20:20:02.1); the job took 6 min 40 s.
-  I merged `eb7e058` after that run and pushed again; the second run's result is on the PR.
+  After merging `eb7e058`, the second run (48398772836) passed with 9,334 tests; its tests check took
+  about 7 min 39 s (20:32:52.1 to 20:40:30.8), and the job 8 min 25 s. This report's last commit
+  changes only this file.
 - `recorded failures: 0 failed`; `recorded_failures.toml` is unchanged and empty.
 - Mutations, each applied alone, run against the two new test files, then restored (`git status` clean
   after):
