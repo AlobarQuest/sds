@@ -12,6 +12,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Accepted,
+    AcceptedAsTheSameChange,
     AcceptedByCheck,
     Answer,
     Answered,
@@ -180,6 +181,9 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         _line(work, Stage.VERIFY, Outcome.FAILED),
         Accepted(work=work, stage=Stage.RELEASE, round=2, by=CLIENT, at=NAMED),
         AcceptedByCheck(work=work, stage=Stage.RELEASE, round=2, by=INSTANCE, at=NAMED),
+        AcceptedAsTheSameChange(
+            work=work, stage=Stage.RELEASE, round=3, by=INSTANCE, at=WEST, matched_round=2
+        ),
         NotAccepted(
             work=work,
             stage=Stage.RELEASE,

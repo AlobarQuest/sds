@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from sds.make.candidate import Candidate
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
@@ -15,6 +16,7 @@ from sds.orchestrator.entries import (
     Closed,
     Entry,
     Happened,
+    Made,
     Moved,
     NotAccepted,
     Outcome,
@@ -356,6 +358,29 @@ def clients_answer(entries: Sequence[Entry], round: int) -> Accepted | NotAccept
         if isinstance(entry, (Accepted, NotAccepted)) and verified:
             return entry
     return None
+
+
+def round_candidate(entries: Sequence[Entry], round: int) -> Candidate | None:
+    """That round's candidate, from its `Made`, or None when the round has none. The record holds
+    one `Made` a round. It doesn't judge Make's line; `this_round.candidate` does."""
+    return next(
+        (entry.candidate for entry in entries if isinstance(entry, Made) and entry.round == round),
+        None,
+    )
+
+
+def accepted_round(entries: Sequence[Entry], before: int) -> int | None:
+    """The latest round below `before` that the client accepted, as `clients_answer` reads it, or
+    None. Only the client's `Accepted` counts, never a machine's acceptance, so a chain of rebuilt
+    rounds always names a client's acceptance (D-136)."""
+    return next(
+        (
+            round
+            for round in range(before - 1, 0, -1)
+            if isinstance(clients_answer(entries, round), Accepted)
+        ),
+        None,
+    )
 
 
 def _model_calls(entries: Sequence[Entry]) -> int:

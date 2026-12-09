@@ -15,6 +15,7 @@ from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
     Accepted,
+    AcceptedAsTheSameChange,
     AcceptedByCheck,
     Answer,
     Answered,
@@ -94,6 +95,14 @@ def _not_accepted(common: Common, name: str, fields: Fields) -> Entry:
 
 def _accepted_by_check(common: Common, name: str, fields: Fields) -> Entry:
     return AcceptedByCheck(**common)
+
+
+def _accepted_as_the_same_change_body(entry: AcceptedAsTheSameChange) -> dict[str, object]:
+    return {"matched_round": entry.matched_round}
+
+
+def _accepted_as_the_same_change(common: Common, name: str, fields: Fields) -> Entry:
+    return AcceptedAsTheSameChange(**common, matched_round=fields.number("matched_round"))
 
 
 def _cancelled(common: Common, name: str, fields: Fields) -> Entry:
@@ -308,6 +317,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Accepted: Kind(_no_body, _accepted),
     NotAccepted: Kind(_not_accepted_body, _not_accepted),
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
+    AcceptedAsTheSameChange: Kind(_accepted_as_the_same_change_body, _accepted_as_the_same_change),
     CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),
     Cancelled: Kind(_no_body, _cancelled),
     Closed: Kind(_no_body, _closed),

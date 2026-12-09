@@ -21,8 +21,8 @@ from typing import Final
 
 from sds.make.candidate import Candidate
 from sds.orchestrator.actors import ActorKind
-from sds.orchestrator.entries import Made, Outcome, Replied
-from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.entries import Outcome, Replied
+from sds.orchestrator.place import round_candidate, where_it_stands
 from sds.orchestrator.stage_contract import Given
 
 # The most tries of one call in one round. HQ picked 3 (p2-s4-ask-again); it isn't a setting, since
@@ -41,18 +41,11 @@ class MakesLineError(Exception):
 
 def candidate(given: Given) -> Candidate | None:
     """This round's candidate, or None when Make's line says nothing was needed."""
-    made = next(
-        (
-            entry
-            for entry in given.entries
-            if isinstance(entry, Made) and entry.round == given.round
-        ),
-        None,
-    )
+    made = round_candidate(given.entries, given.round)
     place = where_it_stands(given.work, given.entries)
     outcome = None if place is None else place.made
     if outcome is Outcome.DONE and made is not None:
-        return made.candidate
+        return made
     if outcome is Outcome.NOTHING_NEEDED and made is None:
         return None
     raise MakesLineError(given.work, given.round, outcome, made is not None)
