@@ -64,8 +64,8 @@ The tests came before the code. Their first run failed on import, because neithe
 
 The local `make check` used test database `sds_test_hq_w_489`.
 
-- Before: 9,334 tests at `1d6e6f1`, and 9,396 at `2905051`, the `origin/main` I merged. The 9,396 is 9,398 collected from
-  `git archive origin/main` against this branch's installed package, less the 2 `every_kind` cases the new sample adds.
+- Before: 9,334 tests at `1d6e6f1`, and 9,396 at `2905051`, the `origin/main` I merged (main's own CI run 48421586636
+  reports 9,396 collected).
 - After my change, before the merge: `make check` ended `all checks: passed` with 9,368 tests collected and passed.
 - After merging `origin/main` (`2905051`), `make check` ended `all checks: passed` with the following answers:
   - tests: 9,430 collected, 9,430 passed. That's 32 new tests plus 2 `every_kind` record cases.
@@ -76,7 +76,7 @@ The local `make check` used test database `sds_test_hq_w_489`.
   - secrets: passed (867 files, 1,657 versions of files, 158 commits).
   - secret files: passed.
   - pins: passed.
-- CI (run 48423947420, on the merged branch): `make check` ended `all checks: passed`. Tests: 9,430 collected, 9,430
+- CI (run 48423947420, on merge commit `de3873f`, the last code commit; later commits add only this report): `make check` ended `all checks: passed`. Tests: 9,430 collected, 9,430
   passed. The tests check took about 9 minutes 52 seconds (from types passing at 22:48:21Z to tests passing at
   22:58:13Z), and the whole `make check` step took 10 minutes 18 seconds. `recorded failures` reported 0 failed.
 
@@ -137,10 +137,11 @@ Each of the following three mutations, made one at a time and then reverted, fai
   `every_kind`. Comparing the sets would. That's a test change outside this handoff, and HQ may want it in a later piece.
 - **For the join.** Its writer must take `matched_round` from `accepted_round` and never from elsewhere, and a test at
   that call site needs to pin this. The entry alone can't prove the round it names was the client's acceptance.
-- **The first local `make check`** ended with lint, format, and tests failing. Lint and format were my new files, and
-  `ruff format` fixed them. I didn't keep that run's tests output, so I can't name the test that failed. The next two
-  full runs, before and after the merge, passed every check with no change to any test, so the failure is likely to have
-  come from that run's formatting state or a flaky test. I've recorded it so it isn't lost.
+- **The first local `make check`** ended with lint, format, and tests failing, all from my unformatted lines. Lint and
+  format flagged my new code. The tests failure came from a test in `tests/checks` that runs the checks on a copy of the
+  tree: its nested run printed `format: failed ... src/sds/record/bodies.py:320 unformatted`, the same line. After
+  `ruff format`, the next two full runs, before and after the merge, passed every check with no test changed. No
+  existing test's assertion changed.
 - `this_round.py`'s module docstring already says the record holds one `Made` a round. I didn't edit the docstring.
 
 ## Rules followed
