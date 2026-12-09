@@ -4,11 +4,12 @@ Takes in:
 An act's member and its kind of change, and what's known of that member: its directives, the kinds
 of change each house rule covers, and which house rules are turned off for it. Each part is read
 whole or marked unread. Code declares the features and the kinds of change: SDS's real kinds are
-the two dependency-update kinds, in the Update service.
+the two dependency-update kinds, in the Update service. A version limit takes in a member, a
+dependency's name, and the release version to stay below.
 
 Gives out:
 What covers the act: covered, naming each directive and house rule that covers it; not covered,
 with a reason; or couldn't check, with a reason. It also gives out clients, members, a client's
-portfolio, grants, directives, and the seven house rules, each refusing what the model doesn't
-allow.
+portfolio, grants, directives, the seven house rules, and version limits, each refusing what the
+model doesn't allow.
 """

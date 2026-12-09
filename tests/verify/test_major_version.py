@@ -9,6 +9,8 @@ from sds.checks.result import Answer, Result
 from sds.checks.run_check import Found, run_check
 from sds.verify.major_version import (
     is_a_full_version,
+    is_a_release_version,
+    release_numbers,
     to_a_new_major_version,
     within_its_major_version,
 )
@@ -134,3 +136,59 @@ def test_a_subclass_of_text_is_the_callers_mistake(comparison):
 )
 def test_is_a_full_version_says_whether_a_text_is_semvers_full_form(text, expected):
     assert is_a_full_version(text) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("6.0.0", True),
+        ("0.0.0", True),
+        ("12345678901234567890.0.1", True),
+        ("6", False),
+        ("6.0", False),
+        ("6.0.0-rc.1", False),
+        ("6.0.0+b1", False),
+        ("06.0.0", False),
+        ("v6.0.0", False),
+        ("6.0.0\n", False),
+        (None, False),
+        (b"6.0.0", False),
+    ],
+)
+def test_is_a_release_version_takes_only_the_three_numbers(text, expected):
+    assert is_a_release_version(text) is expected
+
+
+def test_the_three_numbers_ignore_a_pre_release_and_a_build_part():
+    assert release_numbers("6.0.0-rc.1", "new") == release_numbers("6.0.0", "new")
+    assert release_numbers("6.0.0+b1", "new") == release_numbers("6.0.0", "new")
+    assert release_numbers("6.0.0-rc.1+b-1.2", "new") == release_numbers("6.0.0", "new")
+
+
+@pytest.mark.parametrize(
+    ("lower", "higher"),
+    [
+        ("5.9.9", "6.0.0"),
+        ("6.0.9", "6.1.0"),
+        ("6.1.0", "7.0.0"),
+        ("9.0.0", "10.0.0"),
+        ("1.2.9", "1.2.10"),
+        ("99999999999999999999.0.0", "100000000000000000000.0.0"),
+        ("1.99999999999999999999.0", "1.100000000000000000000.0"),
+        (f"{'9' * 5000}.0.0", f"1{'0' * 5000}.0.0"),
+        (f"1.{'9' * 5000}.0", f"1.1{'0' * 5000}.0"),
+        (f"1.0.{'9' * 5000}", f"1.0.1{'0' * 5000}"),
+    ],
+)
+def test_the_three_numbers_order_as_numbers_major_first(lower, higher):
+    assert release_numbers(lower, "new") < release_numbers(higher, "new")
+
+
+@pytest.mark.parametrize("wrong", [MARKED_UNREADABLE, "6.0", "", None, b"6.0.0"])
+def test_the_three_numbers_of_a_text_that_isnt_a_full_version_is_couldnt_check(wrong):
+    def check() -> Found:
+        return Found(1, "x", (repr(release_numbers(wrong, "new")),))
+
+    result = run_check("made-up check", check)
+    assert result.answer is Answer.COULDNT_CHECK
+    assert result.reason == "the new version isn't a full SemVer version"
