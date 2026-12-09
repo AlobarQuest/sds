@@ -26,7 +26,9 @@ one name concluded at a commit; whether one commit is an ancestor of another; a 
 state, head commit, and merge commit; the workflow runs at a commit; the status checks a
 branch's protection requires; and every path a candidate commit changed from a base commit that is
 its ancestor, a rename's old and new path both, with a list as long as GitHub's limit of files
-couldn't check.
+couldn't check; and, from the same comparison, each file such a candidate changed, sorted by path,
+with its status, a rename's old path, and its patch's lines in order, each hunk header as one marker
+without its line numbers, with a file GitHub sends without its patch couldn't check.
 For each GitHub write, done with the commit the default branch now holds; refused, with why (the
 default branch moved, the candidate isn't built on the commit Verify saw, or GitHub refused) and
 the reason; already there, with the commit; or couldn't check with a reason. The write is sent at

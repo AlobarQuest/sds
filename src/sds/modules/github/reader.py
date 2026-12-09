@@ -11,6 +11,10 @@ both for what's absent and for what the token can't see.
 A check run is read from GitHub's check runs for a commit. The token needs read access to checks
 there; without it GitHub answers 403, which is couldn't check.
 
+A candidate's changed lines are read from the same comparison as the files it changed, and each
+file's patch is kept line by line, each hunk header as one marker without its line numbers, which
+shift whenever the base moves. A file GitHub sends without its patch is couldn't check.
+
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
@@ -56,6 +60,11 @@ FILE_LIMIT: Final = 300
 # "the list of changed files is only shown on the first page of results". So the files read asks
 # for that page, with one commit on it, since the commits listed are never used.
 FIRST_PAGE: Final = (("page", "1"), ("per_page", "1"))
+# A patch's hunk header, kept as this one marker. GitHub's patch is a unified diff: a hunk header,
+# then lines that each start with one of LINE_STARTS (`\` is "No newline at end of file").
+HUNK: Final = "@@"
+HUNK_HEADER: Final = re.compile(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
+LINE_STARTS: Final = frozenset({"+", "-", " ", "\\"})
 # GitHub's REST reference (https://docs.github.com/en/rest/repos/contents#get-repository-content):
 # a file of 1 MB or less comes base64-encoded in `content`. For a larger one the reference gives
 # the default media type no shape, so any reply but a whole file in base64 is couldn't check.
@@ -74,6 +83,19 @@ DEPENDENCY_NAME: Final = re.compile(
     r"@[A-Za-z0-9~-][A-Za-z0-9._~-]*/(?!\.\.?$)[A-Za-z0-9._~-]+|[A-Za-z0-9~-][A-Za-z0-9._~-]*"
 )
 NAME_LIMIT: Final = 214
+
+
+@dataclass(frozen=True)
+class FileChange:
+    """One file a candidate changed, and its patch's lines in order, each hunk header as `HUNK`.
+
+    `previous_path` is a rename's old path, and None for every other status.
+    """
+
+    status: str
+    path: str
+    previous_path: str | None
+    lines: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -174,18 +196,28 @@ class GitHubReader:
         asked = f"the files {candidate} changed from {base}"
 
         def read() -> GitHubAnswer[frozenset[str]]:
-            body = self._get(f"compare/{base}...{candidate}", FIRST_PAGE)
-            if not _ancestry(body, base, candidate):
-                raise CouldntCheck("the candidate isn't built on its base")
-            if len(replies.items(body, "commits")) > 1:
-                raise CouldntCheck("GitHub's comparison didn't come back as its first page")
-            files = replies.items(body, "files")
-            if len(files) >= FILE_LIMIT:
-                raise CouldntCheck(
-                    f"GitHub's comparison lists {len(files)} files, and may leave files out"
-                )
+            files = self._compared_files(base, candidate)
             paths = frozenset(path for listed in files for path in _paths(listed))
             return GitHubAnswer(asked, Read.THE_ANSWER, paths)
+
+        return self._answer(asked, read)
+
+    def lines_changed(self, base: str, candidate: str) -> GitHubAnswer[tuple[FileChange, ...]]:
+        """Each file `candidate` changed from `base`, with its patch's lines. Never not there.
+
+        Read from the same comparison as `files_changed`, with the same couldn't check cases. A
+        file GitHub sends without its patch, as it does for a binary file or a large change, is
+        couldn't check too. Files are given sorted by path, so the same reply gives the same answer.
+        """
+        a_commit(base)
+        a_commit(candidate)
+
+        asked = f"the lines {candidate} changed from {base}"
+
+        def read() -> GitHubAnswer[tuple[FileChange, ...]]:
+            files = self._compared_files(base, candidate)
+            changes = sorted((_file_change(listed) for listed in files), key=_by_path)
+            return GitHubAnswer(asked, Read.THE_ANSWER, tuple(changes))
 
         return self._answer(asked, read)
 
@@ -292,6 +324,25 @@ class GitHubReader:
             # Not swallowed: a read that can't tell gives couldn't check, the third answer.
             reason = scrub(str(gap), [self._token])
             return GitHubAnswer(asked, Read.COULDNT_CHECK, reason=reason)
+
+    def _compared_files(self, base: str, candidate: str) -> list[object]:
+        """The files listed on the first page of GitHub's comparison of `base...candidate`.
+
+        `base` has to be `candidate` or an ancestor of it, so that the files are what `candidate`
+        changed; anything else, a reply that isn't the first page, and a list as long as GitHub's
+        limit are couldn't check.
+        """
+        body = self._get(f"compare/{base}...{candidate}", FIRST_PAGE)
+        if not _ancestry(body, base, candidate):
+            raise CouldntCheck("the candidate isn't built on its base")
+        if len(replies.items(body, "commits")) > 1:
+            raise CouldntCheck("GitHub's comparison didn't come back as its first page")
+        files = replies.items(body, "files")
+        if len(files) >= FILE_LIMIT:
+            raise CouldntCheck(
+                f"GitHub's comparison lists {len(files)} files, and may leave files out"
+            )
+        return files
 
     def _get(self, path: str, query: Sequence[tuple[str, str]]) -> dict[str, object]:
         try:
@@ -400,12 +451,44 @@ def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> 
     return ANCESTRY[status]
 
 
+def _named(listed: object) -> tuple[str, str, str | None]:
+    """One file in a comparison's status, path, and a rename's old path (else None)."""
+    path = replies.text(listed, "filename")
+    status = replies.one_of(listed, "status", FILE_STATUSES)
+    previous = replies.text(listed, "previous_filename") if status == "renamed" else None
+    return status, path, previous
+
+
 def _paths(listed: object) -> tuple[str, ...]:
     """The paths one file in a comparison gives: a rename's old and new path, else its own."""
-    path = replies.text(listed, "filename")
-    if replies.one_of(listed, "status", FILE_STATUSES) == "renamed":
-        return path, replies.text(listed, "previous_filename")
-    return (path,)
+    _, path, previous = _named(listed)
+    return (path,) if previous is None else (path, previous)
+
+
+def _file_change(listed: object) -> FileChange:
+    """One file in a comparison, with its patch's lines. Reasons name no path and no line."""
+    status, path, previous = _named(listed)
+    if not isinstance(listed, dict) or "patch" not in listed:
+        raise CouldntCheck("GitHub's comparison leaves out a file's changes")
+    lines = replies.text(listed, "patch").split("\n")
+    if not lines[0].startswith(HUNK):
+        raise CouldntCheck("GitHub's patch doesn't start with a hunk header")
+    return FileChange(status, path, previous, tuple(_line(line) for line in lines))
+
+
+def _line(line: str) -> str:
+    """A patch's line whole, or `HUNK` for a hunk header, whose line numbers are dropped."""
+    if line.startswith(HUNK):
+        if HUNK_HEADER.match(line) is None:
+            raise CouldntCheck("a hunk header in GitHub's patch isn't in its documented form")
+        return HUNK
+    if line[:1] not in LINE_STARTS:
+        raise CouldntCheck("a line of GitHub's patch starts with a character it doesn't document")
+    return line
+
+
+def _by_path(change: FileChange) -> tuple[str, str]:
+    return change.path, change.previous_path or ""
 
 
 def _check_run(run: object, commit: str, name: str) -> CheckRun:
