@@ -7,6 +7,8 @@ than the limit's: `6.0.0-rc.1` is past `6.0.0`. `Dependency` takes only a full v
 check passes or fails. No problem names a version or the dependency.
 """
 
+from collections.abc import Iterable
+
 from sds.checks.run_check import Found
 from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import VersionLimit
@@ -17,17 +19,18 @@ _PAST = "the new version is past the client's version limit"
 
 
 def check_version_limits(
-    dependency: Dependency, member: Member, limits: tuple[VersionLimit, ...]
+    dependency: Dependency, member: Member, limits: Iterable[VersionLimit]
 ) -> Found:
-    """One dependency update examined, and one problem for each applying limit it's past. A limit
-    for another member is the caller's mistake: `ValueError`."""
-    if any(limit.member != member for limit in limits):
-        raise ValueError("a version limit for another member was given")
+    """One dependency update examined, and one problem for each applying limit it's past. The
+    limits are read once through. A limit for another member is the caller's mistake:
+    `ValueError`."""
     new = release_numbers(dependency.new, "new")
-    passed = [
-        limit
-        for limit in limits
-        if limit.dependency == dependency.name
-        and new >= release_numbers(limit.below, "version limit's")
-    ]
-    return Found(1, "dependency update", (_PAST,) * len(passed))
+    problems: list[str] = []
+    for limit in limits:
+        if limit.member != member:
+            raise ValueError("a version limit for another member was given")
+        if limit.dependency == dependency.name and new >= release_numbers(
+            limit.below, "version limit's"
+        ):
+            problems.append(_PAST)
+    return Found(1, "dependency update", tuple(problems))

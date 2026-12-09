@@ -84,3 +84,9 @@ def test_no_result_repeats_a_version_or_the_name():
     texts = (NAME, "7.31.4", "zq", "6.0.0")
     shown = (result.check, result.reason, result.examined, *result.notes, str(result))
     assert all(text not in each for each in shown for text in texts)
+
+
+def test_limits_given_once_through_are_each_read():
+    limits = iter((below("6.0.0"),))
+    found = check_version_limits(update("7.0.0"), MEMBER, limits)
+    assert found.problems == (PAST,)
