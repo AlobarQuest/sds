@@ -11,7 +11,8 @@ from sds.orchestrator.stages import Stage
 
 @dataclass(frozen=True)
 class PastLimit:
-    """The work has been at the stage for longer than its limit. It's an alert."""
+    """The work has waited at the stage for longer than its limit. It's an alert. `since` is when
+    the limit counted from: the arrival, or the Warden's last retry that counts (D-135)."""
 
     work: str
     stage: Stage
@@ -37,14 +38,19 @@ class TimeLimits:
         """None while the wait is within the limit, or when the work is finished, cancelled, or
         closed.
 
-        Stopped work isn't finished, so it's still past its limit. A time before the arrival raises:
-        it can't be answered, and None means that all is well.
+        The limit counts from `place.limit_counts_from`, so a time between the arrival and a later
+        retry is within it. Stopped work isn't finished, so it's still past its limit. A time before
+        the arrival, or a place with no time its limit counts from, raises: it can't be answered,
+        and None means that all is well.
         """
         check_time(now)
         if now < place.arrived_at:
             raise ValueError(f"{now} is before {place.work} arrived at {place.stage.value}")
+        since = place.limit_counts_from
+        if since is None:
+            raise ValueError(f"{place.work}'s place doesn't say when its limit counts from")
         limit = self.of(place.stage)
         ended = place.cancelled is not None or place.closed is not None
-        if place.finished or ended or now - place.arrived_at <= limit:
+        if place.finished or ended or now - since <= limit:
             return None
-        return PastLimit(place.work, place.stage, place.arrived_at, limit)
+        return PastLimit(place.work, place.stage, since, limit)

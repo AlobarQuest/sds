@@ -65,6 +65,12 @@ class Place:
     until a later `Stuck` in the round. A `Retried` after any stop has no effect, as a close after
     one has none. Unlike a stop, it doesn't keep the Warden's close from counting.
 
+    `limit_counts_from` is when the time limit counts from at this stage and round: the later of
+    `arrived_at` and the `at` of the Warden's last retry here that counts (D-135). A retry counts
+    when a `Stuck` here of its call name comes before it in the record, and it comes before any stop
+    and before `closed`. A retry that doesn't count restarts nothing, and SDS's own tries never do.
+    `where_it_stands` always sets it; None is for a place built some other way.
+
     `model_calls` and `cost` are what models have used at Make, over the whole work.
 
     `rebuilt_rounds` are the rounds that started because Release's line in the round before failed
@@ -76,6 +82,7 @@ class Place:
     stage: Stage
     round: int
     arrived_at: datetime
+    limit_counts_from: datetime | None = None
     line: StageLine | None = None
     unanswered: Called | None = None
     came_to_the_warden: CameToTheWarden | None = None
@@ -114,12 +121,14 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
     stop = _first_stop(entries)
     stopped = None if stop is None else entries[stop]
     ended = _ended(entries)
+    closed = ended if isinstance(ended, Closed) else None
     answer = clients_answer(entries, round)
     return Place(
         work=work,
         stage=stage,
         round=round,
         arrived_at=arrival.at,
+        limit_counts_from=_limit_counts_from(entries, arrival, closed),
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
@@ -127,7 +136,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         stopped=stopped if isinstance(stopped, Stopped) else None,
         stuck=_stuck(entries, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
-        closed=ended if isinstance(ended, Closed) else None,
+        closed=closed,
         release_started=any(_starts_release(entry) for entry in entries),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
@@ -258,6 +267,32 @@ def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
         ),
         None,
     )
+
+
+def _limit_counts_from(entries: Sequence[Entry], arrival: Moved, closed: Closed | None) -> datetime:
+    """The later of the arrival and the last retry here that counts. Positions in the record, not
+    times, say what comes before what."""
+    end = _first_stop(entries) if closed is None else _position(entries, closed)
+    counted = entries[:end]
+    retries = retried_here(counted, arrival.stage, arrival.round)
+    last = next((retry for retry in reversed(retries) if _answers_a_stuck(counted, retry)), None)
+    return arrival.at if last is None else max(arrival.at, last.at)
+
+
+def _answers_a_stuck(entries: Sequence[Entry], retried: Retried) -> bool:
+    """Whether a `Stuck` of the retry's call name, at its stage and round, comes before it."""
+    return any(
+        isinstance(entry, Stuck)
+        and (entry.stage, entry.round, entry.call_name)
+        == (retried.stage, retried.round, retried.call_name)
+        for entry in entries[: _position(entries, retried)]
+    )
+
+
+def _position(entries: Sequence[Entry], entry: Entry) -> int:
+    """Where this very entry is among the entries, found by identity, since two entries may be
+    equal."""
+    return next(number for number, kept in enumerate(entries) if kept is entry)
 
 
 def _here[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round: int) -> E | None:

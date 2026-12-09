@@ -252,13 +252,14 @@ def condition_of(step: Step) -> Condition | None:
 
 
 def _past_limit(past: PastLimit) -> Raised:
-    """Said from when the work arrived and its limit, never from the time of the pass, so each
-    pass sends the same alert."""
+    """Said from when the limit counts from, the work's arrival or the Warden's last retry that
+    counts, and from the limit, never from the time of the pass, so each pass sends the same
+    alert."""
     stage = past.stage.value
     return Raised(
         past.work,
         Condition.PAST_LIMIT,
         f"Work past its time limit at {stage}: {past.work}",
-        f"{past.work} has been at {stage} since {past.since.isoformat()}, and its limit there is "
-        f"{past.limit}.",
+        f"{past.work}'s time at {stage} counts from {past.since.isoformat()}, and its limit there "
+        f"is {past.limit}.",
     )
