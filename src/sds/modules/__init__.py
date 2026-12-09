@@ -29,6 +29,9 @@ its ancestor, a rename's old and new path both, with a list as long as GitHub's 
 couldn't check; and, from the same comparison, each file such a candidate changed, sorted by path,
 with its status, a rename's old path, and its patch's lines in order, each hunk header as one marker
 without its line numbers, with a file GitHub sends without its patch couldn't check.
+For two rounds' line-by-line changes, the same when they're equal whole, each file's status, paths,
+and lines in order; different when they aren't; and couldn't check when either read isn't the
+answer, copies a file, or changes no file.
 For each GitHub write, done with the commit the default branch now holds; refused, with why (the
 default branch moved, the candidate isn't built on the commit Verify saw, or GitHub refused) and
 the reason; already there, with the commit; or couldn't check with a reason. The write is sent at
