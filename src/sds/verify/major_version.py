@@ -4,7 +4,9 @@ whether the new one is later (D-123).
 A version text comes from a member's files, from outside SDS (rule 30), so only SemVer 2.0.0's full
 form is read: anything else is couldn't check. The two major-number comparisons read pre-release
 and build parts but don't compare them; whether one version is later compares the pre-release part
-too. No reason here repeats a version text or any part of one: it names the old or the new.
+too. A version limit is a release version, the three numbers alone, which `is_a_release_version`
+reads; `release_numbers` gives any full version's three numbers, to compare with a limit's. No
+reason here repeats a version text or any part of one: it names the old or the new.
 """
 
 import re
@@ -14,9 +16,10 @@ from sds.checks.run_check import CouldntCheckError, Found
 _NUMBER = r"(?:0|[1-9][0-9]*)"
 _PRE_RELEASE_PART = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 _BUILD_PART = r"[0-9A-Za-z-]+"
+_THREE_NUMBERS = rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}"
+_RELEASE = re.compile(_THREE_NUMBERS)
 _SEMVER = re.compile(
-    rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}"
-    rf"(?:-{_PRE_RELEASE_PART}(?:\.{_PRE_RELEASE_PART})*)?"
+    _THREE_NUMBERS + rf"(?:-{_PRE_RELEASE_PART}(?:\.{_PRE_RELEASE_PART})*)?"
     rf"(?:\+{_BUILD_PART}(?:\.{_BUILD_PART})*)?"
 )
 
@@ -60,13 +63,21 @@ def _precedence(
 ) -> tuple[tuple[_Number, ...], tuple[int, tuple[_Identifier, ...]]]:
     """What orders `text`: its three numbers, then a release above any of its pre-releases, whose
     identifiers compare one by one, a longer set higher when all before are equal."""
-    if not is_a_full_version(text):
-        raise CouldntCheckError(f"the {which} version isn't a full SemVer version")
-    core, _, pre_release = text.partition("+")[0].partition("-")
-    numbers = tuple(_numeric(part) for part in core.split("."))
+    numbers = release_numbers(text, which)
+    pre_release = text.partition("+")[0].partition("-")[2]
     if not pre_release:
         return numbers, (1, ())
     return numbers, (0, tuple(_identifier(part) for part in pre_release.split(".")))
+
+
+def release_numbers(text: object, which: str) -> tuple[_Number, _Number, _Number]:
+    """The major, minor, and patch numbers of a full version, ignoring its pre-release and build
+    parts, ordered as numbers, major first. A text that isn't a full version is couldn't check,
+    naming `which` version it is."""
+    if type(text) is not str or not is_a_full_version(text):
+        raise CouldntCheckError(f"the {which} version isn't a full SemVer version")
+    major, minor, patch = text.partition("+")[0].partition("-")[0].split(".")
+    return _numeric(major), _numeric(minor), _numeric(patch)
 
 
 def _numeric(digits: str) -> _Number:
@@ -92,6 +103,12 @@ def is_a_full_version(text: object) -> bool:
     """Whether `text` is text in SemVer 2.0.0's full form, and nothing more: the one parse of a
     version text that SDS has."""
     return type(text) is str and _SEMVER.fullmatch(text) is not None
+
+
+def is_a_release_version(text: object) -> bool:
+    """Whether `text` is text holding SemVer 2.0.0's three numbers and nothing more: no
+    pre-release part and no build part."""
+    return type(text) is str and _RELEASE.fullmatch(text) is not None
 
 
 def _major(text: str, which: str) -> int:

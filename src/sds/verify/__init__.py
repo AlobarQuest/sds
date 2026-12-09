@@ -14,7 +14,8 @@ only what it may touch takes the approved version's list and the candidate. The 
 dependency's move take the approved dependency and the base's and the commit's locked version
 reads. The two comparisons of a dependency's version, within its major version and to a new major
 version, and whether one version is later than another, each take the old and the new version
-text. Whether a text is a full SemVer version takes the text.
+text. Whether a text is a full SemVer version, and whether it's a release version, each take the
+text. A version's three numbers take the text and which version it is.
 
 Gives out: The stage gives out one outcome and its line: done when every check passed, failed when
 any check failed, and nothing was needed when Make made nothing. A failed line whose base check
@@ -36,5 +37,8 @@ examined, and one problem when the new major number isn't the old one's (within 
 or isn't greater (to a new major version). Whether one version is later gives true or false, by
 SemVer 2.0.0's precedence. A text that isn't a full SemVer version is couldn't check. Whether a text
 is a full SemVer version gives true or false: it's the one parse of a version text, which Propose's
-dependency uses too.
+dependency uses too. Whether a text is a release version gives true or false: SemVer's three
+numbers and nothing more, as a version limit holds. A version's three numbers give its major, minor,
+and patch numbers, ordered as numbers, with its pre-release and build parts ignored; a text that
+isn't a full SemVer version is couldn't check.
 """
