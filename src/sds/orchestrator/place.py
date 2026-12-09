@@ -361,8 +361,8 @@ def clients_answer(entries: Sequence[Entry], round: int) -> Accepted | NotAccept
 
 
 def round_candidate(entries: Sequence[Entry], round: int) -> Candidate | None:
-    """That round's candidate, from its `Made`, or None when the round has none. It doesn't judge
-    Make's line; `this_round.candidate` does."""
+    """That round's candidate, from its `Made`, or None when the round has none. The record holds
+    one `Made` a round. It doesn't judge Make's line; `this_round.candidate` does."""
     return next(
         (entry.candidate for entry in entries if isinstance(entry, Made) and entry.round == round),
         None,
