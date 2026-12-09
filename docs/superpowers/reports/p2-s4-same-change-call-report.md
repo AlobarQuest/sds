@@ -3,7 +3,8 @@ Outcome: done
 # Report: the same-change comparison of two rounds, and its call
 
 Handoff: `~/Projects/sds-hq/state/handoffs/p2-s4-same-change-call.md`. Branch `hq/same-change-call`, from
-`origin/main` at `5b9485e` (origin/main hadn't moved at the final merge). PR: __PR__.
+`origin/main` at `5b9485e`, with `origin/main` at `eb7e058` (sds #124) merged before the final push.
+PR: https://github.com/AlobarQuest/sds/pull/125 (open, not merged).
 
 ## What I built
 
@@ -51,9 +52,14 @@ Handoff: `~/Projects/sds-hq/state/handoffs/p2-s4-same-change-call.md`. Branch `h
 
 ## Tests and checks
 
-- `make check`: __CHECK__
-- Collected tests: 9,251 at `5b9485e`; __AFTER__ after (75 new: 25 for the comparison, 50 for the call).
-- CI: __CI__
+- `make check`, locally on the tree merged with `eb7e058`: `all checks: passed`, with lint, format, types, tests,
+  `recorded failures: 0 failed`, `areas`, `words`, `secrets`, `secret files`, and `pins` each passed.
+- Collected tests: locally, 9,251 at `5b9485e`, 9,326 on this branch before the second merge, and 9,334 after it; in CI, 9,259 on
+  `main` at `5b9485e`'s run and 9,334 on this PR's first run, which GitHub merged with `eb7e058`. Each
+  difference is 75 (75 new: 25 for the comparison, 50 for the call).
+- CI: `make check` passed on the PR's first run (run 48395124977). The tests check took about 5 min
+  56 s (from `types: passed` at 20:14:05.8 to `tests: passed` at 20:20:02.1); the job took 6 min 40 s.
+  I merged `eb7e058` after that run and pushed again; the second run's result is on the PR.
 - `recorded failures: 0 failed`; `recorded_failures.toml` is unchanged and empty.
 - Mutations, each applied alone, run against the two new test files, then restored (`git status` clean
   after):
