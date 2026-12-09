@@ -30,7 +30,9 @@ PR: https://github.com/AlobarQuest/sds/pull/125 (open, not merged).
 - `src/sds/modules/github/__init__.py`: two lines, one each for `same_change` and `same_change_call`.
 - `src/sds/modules/__init__.py`: one sentence under "Gives out".
 - Tests: `tests/modules/github/test_same_change.py` and `tests/modules/github/test_same_change_call.py`,
-  committed failing (`99d6e13`) before the code (`36f10ac`). The answering side is built only in the call
+  committed failing (`99d6e13`) before the code (`36f10ac`). The code commit also changed the tests: a
+  `COMMITS` tuple for the four commits, Ruff's formatting, and two tests removed that passed a wrong
+  type on purpose (see the small choices). The answering side is built only in the call
   test file (`answering`): `asked`, `lines_changed` twice through the existing fake GitHub in
   `tests/modules/github/conftest.py`, `compare`, then `reply`.
 
@@ -54,17 +56,18 @@ PR: https://github.com/AlobarQuest/sds/pull/125 (open, not merged).
 
 - `make check`, locally on the tree merged with `eb7e058`: `all checks: passed`, with lint, format, types, tests,
   `recorded failures: 0 failed`, `areas`, `words`, `secrets`, `secret files`, and `pins` each passed.
-- Collected tests: locally, 9,251 at `5b9485e`, 9,326 on this branch before the second merge, and 9,334 after it; in CI, 9,259 on
-  `main` at `5b9485e`'s run and 9,334 on this PR's first run, which GitHub merged with `eb7e058`. Each
-  difference is 75 (75 new: 25 for the comparison, 50 for the call).
-- CI: `make check` passed on the PR's first run (run 48395124977). The tests check took about 5 min
-  56 s (from `types: passed` at 20:14:05.8 to `tests: passed` at 20:20:02.1); the job took 6 min 40 s.
-  After merging `eb7e058`, the second run (48398772836) passed with 9,334 tests; its tests check took
-  about 7 min 39 s (20:32:52.1 to 20:40:30.8), and the job 8 min 25 s. This report's last commit
-  changes only this file.
+- Collected tests: 9,251 at `5b9485e`; 9,259 at `eb7e058` (sds #124 added
+  `tests/orchestrator/retry/test_the_clock.py`, 8 tests); 9,334 on this branch after merging
+  `eb7e058`, the same count locally and in CI. That's 75 new: 25 for the comparison and 50 for the call.
+  Before the second merge, this branch collected 9,326 locally.
+- CI: `make check` passed on every run. The first run (48395124977), which GitHub merged with
+  `eb7e058`, took 5 min 56 s in the tests check (from `types: passed` at 20:14:05.8 to `tests: passed`
+  at 20:20:02.1). After I merged `eb7e058` into the branch, the run for `9496fef` (48398772836) took
+  7 min 39 s in the tests check (20:32:52.1 to 20:40:30.8), and 8 min 25 s for the job. Later commits
+  change only this report; their runs are on the PR.
 - `recorded failures: 0 failed`; `recorded_failures.toml` is unchanged and empty.
-- Mutations, each applied alone, run against the two new test files, then restored (`git status` clean
-  after):
+- Mutations, each applied alone and run against the two new test files. I restored each file from a
+  copy, and the 75 new tests passed again:
   1. Drop context lines before comparing (compare each file's status, paths, and its lines without those
      starting with a space): fails `test_a_change_to_any_part_of_a_file_reads_different[a different
      context line]`, `[a hunk marker in another place]`, and
@@ -116,6 +119,10 @@ PR: https://github.com/AlobarQuest/sds/pull/125 (open, not merged).
   already couldn't check at the reader. The handoff defines the same as "equal reads", and `reader.py` is
   out of this piece's scope, so I didn't change it. HQ might weigh this before the joining piece makes
   the comparison the client's acceptance.
+- How I ran things: my throwaway files (a mutation backup and check logs) went into `/tmp` itself, not
+  into a new `/tmp` directory as the handoff says. I removed them before finishing. I stopped one stale
+  `make check` of my own by process IDs I found with a name search and confirmed against this
+  worktree's command line before stopping them; no other process was touched.
 - The handoff's `## Standards` names no standard for dataclass-based call arguments. `Rounds` replaces four
   positional strings; the sibling calls take positional strings.
 
