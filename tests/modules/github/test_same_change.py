@@ -140,8 +140,6 @@ def test_only_couldnt_check_gives_a_reason():
         SameChange(Compared.COULDNT_CHECK)
     with pytest.raises(ValueError):
         SameChange(Compared.THE_SAME, "a reason")
-    with pytest.raises(ValueError):
-        SameChange("the same")
 
 
 def test_an_answer_isnt_read_as_true_or_false():

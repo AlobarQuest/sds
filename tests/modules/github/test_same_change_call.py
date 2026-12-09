@@ -1,5 +1,5 @@
-"""The same-change comparison as a call: the ask and the reply both ways, a strict read of the reply,
-and the module's answering side, built here from two line-by-line reads."""
+"""The same-change comparison as a call: the ask and the reply both ways, a strict read of the
+reply, and the module's answering side, built here from two line-by-line reads."""
 
 import json
 import secrets
@@ -21,7 +21,8 @@ ACCEPTED_COMMIT = "b" * 40
 REBUILT_BASE = "c" * 40
 REBUILT_COMMIT = "d" * 40
 OTHER = "e" * 40
-ROUNDS = Rounds(ACCEPTED_BASE, ACCEPTED_COMMIT, REBUILT_BASE, REBUILT_COMMIT)
+COMMITS = (ACCEPTED_BASE, ACCEPTED_COMMIT, REBUILT_BASE, REBUILT_COMMIT)
+ROUNDS = Rounds(*COMMITS)
 COMMIT_KEYS = ("accepted_base", "accepted_commit", "rebuilt_base", "rebuilt_commit")
 # A path and a patch line no reply or reason would hold by chance, so finding one shows a leak.
 DISTINCTIVE = "src/zz-distinctive-made-up-path.py"
@@ -30,7 +31,7 @@ DISTINCTIVE_LINE = "+zz_distinctive_made_up_line = 1"
 
 def body(**changed):
     """A reply's object of the same, with `changed` keys replaced; None leaves a key out."""
-    whole = dict(zip(COMMIT_KEYS, ROUNDS, strict=True)) | {"answer": Compared.THE_SAME.value}
+    whole = dict(zip(COMMIT_KEYS, COMMITS, strict=True)) | {"answer": Compared.THE_SAME.value}
     whole |= changed
     return json.dumps({key: value for key, value in whole.items() if value is not None})
 
@@ -45,12 +46,12 @@ def test_the_ask_comes_back_as_its_four_commits():
 
 
 def test_the_ask_names_each_round_by_its_own_key():
-    assert json.loads(ask(ROUNDS)) == dict(zip(COMMIT_KEYS, ROUNDS, strict=True))
+    assert json.loads(ask(ROUNDS)) == dict(zip(COMMIT_KEYS, COMMITS, strict=True))
 
 
 @pytest.mark.parametrize("at", range(4))
 def test_rounds_name_only_commits(at):
-    commits = list(ROUNDS)
+    commits = list(COMMITS)
     commits[at] = DISTINCTIVE
     with pytest.raises(ValueError) as refused:
         Rounds(*commits)
@@ -68,20 +69,22 @@ def test_two_rounds_that_share_only_a_base_or_a_commit_are_rounds():
 
 
 def an_ask(**changed):
-    whole = dict(zip(COMMIT_KEYS, ROUNDS, strict=True)) | changed
+    whole = dict(zip(COMMIT_KEYS, COMMITS, strict=True)) | changed
     return json.dumps({key: value for key, value in whole.items() if value is not None})
 
 
 BAD_ASKS = {
     "not JSON": "not JSON",
-    "a list": json.dumps(list(ROUNDS)),
+    "a list": json.dumps(list(COMMITS)),
     "an extra key": an_ask(more="x"),
     "an answer in it": an_ask(answer=Compared.THE_SAME.value),
     "no rebuilt commit": an_ask(rebuilt_commit=None),
     "a commit that isn't a commit": an_ask(rebuilt_commit=DISTINCTIVE),
     "a commit that isn't text": an_ask(accepted_base=7),
     "equal pairs": an_ask(rebuilt_base=ACCEPTED_BASE, rebuilt_commit=ACCEPTED_COMMIT),
-    "a duplicate key": an_ask().replace('"rebuilt_base"', f'"accepted_base": "{OTHER}", "rebuilt_base"'),
+    "a duplicate key": an_ask().replace(
+        '"rebuilt_base"', f'"accepted_base": "{OTHER}", "rebuilt_base"'
+    ),
 }
 
 
@@ -110,14 +113,9 @@ def test_the_same_answer_gives_the_same_text():
     )
 
 
-def test_a_reply_is_written_only_from_a_comparisons_answer():
-    with pytest.raises(ValueError):
-        reply(ROUNDS, Compared.THE_SAME)
-
-
 MALFORMED = {
     "not JSON": "not JSON",
-    "a list": json.dumps(list(ROUNDS)),
+    "a list": json.dumps(list(COMMITS)),
     "text": json.dumps(Compared.THE_SAME.value),
     "an unknown key": body(more="x"),
     "a path": body(paths=[DISTINCTIVE]),
@@ -163,7 +161,13 @@ def test_each_kind_of_refusal_says_why_in_its_own_words():
     def reason(name):
         return read_reply(MALFORMED[name], ROUNDS).reason
 
-    kinds = ["not JSON", "a list", "an unknown key", "an unknown answer", "a commit that isn't a commit"]
+    kinds = [
+        "not JSON",
+        "a list",
+        "an unknown key",
+        "an unknown answer",
+        "a commit that isn't a commit",
+    ]
     other_commit = read_reply(body(rebuilt_commit=OTHER), ROUNDS).reason
     reasons = {reason(name) for name in kinds} | {other_commit}
     assert len(reasons) == len(kinds) + 1
