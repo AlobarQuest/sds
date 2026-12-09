@@ -17,7 +17,7 @@ def test_a_past_limit_alert_names_the_work_the_stage_and_the_limit(alarm, record
     [sent] = hub.sent
     assert sent["title"] == "Work past its time limit at Release: work-a"
     assert sent["message"] == (
-        "work-a has been at Release since 2026-01-01T00:00:00+00:00, and its limit there is "
+        "work-a's time at Release counts from 2026-01-01T00:00:00+00:00, and its limit there is "
         "1:00:00."
     )
 
