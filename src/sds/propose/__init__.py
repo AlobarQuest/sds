@@ -5,7 +5,8 @@ started, the work's `Happened`, the fact's report in the member's record, the de
 fact, and the proposal texts the reporting module declares for each pair of a kind of fact and a
 kind of change. Its stage raises an error by name for work with neither, and gives back nothing that
 moves it. Its draft reader takes in a model's reply, the client's name and the member's name from
-the work's request, and the size limit's value.
+the work's request, and the size limit's value. Its version limit check takes in a dependency
+update, its member, and that member's version limits, which the caller has read.
 
 Gives out:
 A proposal: what exactly would change, and what it may touch. For a client's request it's the
@@ -18,6 +19,11 @@ The draft reader, which the orchestrator calls on the stored reply, gives one of
 proposal version, built with the client and the member it's given; the work comes to the Warden,
 with the case and who called it, a model by its flag or the size check, a module, by its count; or
 refused, for a reason by name that repeats nothing the reply held.
+
+The version limit check gives out what it found, for `run_check`: one dependency update examined,
+and one problem for each limit that names the dependency exactly and whose three numbers the new
+version's equal or pass, its pre-release part ignored. It passes or fails; an unread store of limits
+is the caller's couldn't check. A limit for another member is the caller's mistake.
 
 A proposal version holds its kind of change for work that came in because something happened,
 written by a module, and none for a request. For a dependency update it can hold the dependency
