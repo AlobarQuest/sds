@@ -17,13 +17,14 @@ from sds.intake.answers import Refusal, Taken
 from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Closed, Moved, Outcome, StageLine, Stopped
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door, RebuiltChange
 from sds.orchestrator.stages import Stage
 from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
 from tests.decide.conftest import KnowsOneToken
 from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact
 from tests.orchestrator.conftest import Flow
 from tests.orchestrator.not_accepted.conftest import something_happened, verify_waits_on_a_call
+from tests.orchestrator.same_change.conftest import scripted_rebuild
 
 COULDNT_READ = "couldn't read"
 
@@ -109,10 +110,16 @@ def _door_unread(flow):
     assert flow.run().kind is StepKind.REFUSED
 
 
-def _rebuilt(flow):
+def _rebuilt_unsaid(flow):
     release_fails_once_with_the_fact(flow)
     flow.run_to(Stage.RELEASE)
     assert flow.run().kind is StepKind.REFUSED
+
+
+def _the_same_change(flow):
+    """Verify's line in round 2 says the change is the same, and no step has read it: the next one
+    moves the work to Release."""
+    scripted_rebuild(flow, RebuiltChange.THE_SAME)
 
 
 # Each case: how the flow is set up, the round the acceptance names, and its answer.
@@ -125,7 +132,8 @@ CASES = {
     CantAccept.NOT_WAITING: (_not_waiting, 1, Acceptance.ACCEPT),
     CantAccept.NOT_THIS_ROUND: (waits, 2, Acceptance.ACCEPT),
     CantAccept.ANSWERED: (_answered, 1, Acceptance.NOT_ACCEPT),
-    CantAccept.A_REBUILT_ROUND: (_rebuilt, 2, Acceptance.ACCEPT),
+    CantAccept.ACCEPTED_AS_THE_SAME_CHANGE: (_the_same_change, 2, Acceptance.ACCEPT),
+    CantAccept.REBUILT_CHANGE_UNSAID: (_rebuilt_unsaid, 2, Acceptance.ACCEPT),
     COULDNT_READ: (_door_unread, 1, Acceptance.ACCEPT),
 }
 

@@ -11,8 +11,10 @@ import pytest
 
 from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.cancelling import CouldntRead
+from sds.orchestrator.kind_of_work import RebuiltChange
 from tests.decide.conftest import requested
 from tests.instance.web.client_paths.reading.conftest import place_of
+from tests.orchestrator.same_change.conftest import scripted_rebuild
 from tests.release.acceptance.conftest import CASES, COULDNT_READ, waits
 
 FROM_THE_READ = [one for one in CantAccept if one is not CantAccept.NOT_THIS_ROUND]
@@ -35,6 +37,15 @@ def test_work_the_client_cant_accept_names_its_refusal(read, make_flow, refusal)
     set_up(make_flow, CASES[refusal][0])
     place = place_of(read, "work-a")
     assert (place["may_accept"], place["refusal"]) == (False, refusal.name)
+
+
+@pytest.mark.parametrize(
+    "said", [RebuiltChange.DIFFERENT, RebuiltChange.COULDNT_BE_COMPARED], ids=lambda one: one.name
+)
+def test_a_rebuilt_round_whose_change_isnt_found_the_same_may_be_accepted(read, make_flow, said):
+    set_up(make_flow, lambda flow: scripted_rebuild(flow, said))
+    place = place_of(read, "work-a")
+    assert (place["may_accept"], place["refusal"]) == (True, None)
 
 
 def test_a_fact_that_couldnt_be_read_is_named_by_its_class_alone(read, make_flow):

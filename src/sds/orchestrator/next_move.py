@@ -10,6 +10,13 @@ Work that something happened to start is accepted by SDS's check at Verify, what
 a directive, a house rule, or the client at Decide. The record names that acceptance as a
 machine's (rule 31).
 
+In a round rebuilt because the default branch moved, work someone asked for whose Verify line says
+the change is the same as the round the client accepted goes to Release, accepted as the same
+change: SDS's check is the round's acceptance, a machine's (D-136). A client's answer the record
+holds in the round is read first. A different change, or one that couldn't be compared, waits for
+the client, as any round does (D-139). Verify's line saying the same in a round that isn't rebuilt,
+or for work something happened to start, is a case the model doesn't state.
+
 When Verify's failed line says the proposal is out of date, the work ends with no further round and
 no alert: Release and Watch and report each get a "nothing was needed" line (D-124).
 
@@ -38,7 +45,12 @@ approval while the door is read.
 
 from dataclasses import dataclass
 
-from sds.orchestrator.accepting import CantAccept, case_sds_cant_judge, refusal_once_verified
+from sds.orchestrator.accepting import (
+    CantAccept,
+    case_sds_cant_judge,
+    rebuilt_change,
+    refusal_once_verified,
+)
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
@@ -47,6 +59,7 @@ from sds.orchestrator.kind_of_work import (
     WHY_PROPOSE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     Door,
+    RebuiltChange,
     WhyProposeEndsTheWork,
     WhyTheWorkEnds,
 )
@@ -68,7 +81,8 @@ class MoveTo:
     line before the move, and that includes `stage` when it's one of them.
 
     `accepted_by_check` is work something happened to start, going to Release: SDS's check at Verify
-    is its acceptance.
+    is its acceptance. `accepted_as_the_same_change` is a rebuilt round of work someone asked for,
+    going to Release: SDS's same-change check is its acceptance (D-136).
 
     `because` is the fixed cause the "nothing was needed" lines say, when the stage's outcome isn't
     it. It holds no text from outside SDS.
@@ -78,6 +92,7 @@ class MoveTo:
     round: int
     accounts_for: tuple[Stage, ...] = ()
     accepted_by_check: bool = False
+    accepted_as_the_same_change: bool = False
     because: str | None = None
 
 
@@ -122,6 +137,13 @@ def _forward(place: Place, outcome: Outcome) -> Next:
         return Finish()
     if stage is not Stage.VERIFY:
         return MoveTo(following(stage), place.round)
+    return _after_verify(place, outcome)
+
+
+def _after_verify(place: Place, outcome: Outcome) -> Next:
+    """What follows Verify's done or "nothing was needed" line: an acceptance, the client's not
+    accepting, or the wait for the client's answer."""
+    the_same = _the_same_change(place)
     if _sds_check_accepts(place):
         return MoveTo(Stage.RELEASE, place.round, accepted_by_check=True)
     if place.not_accepted is not None:
@@ -129,6 +151,8 @@ def _forward(place: Place, outcome: Outcome) -> Next:
         return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY, because=because)
     if place.accepted:
         return MoveTo(Stage.RELEASE, place.round)
+    if the_same:
+        return MoveTo(Stage.RELEASE, place.round, accepted_as_the_same_change=True)
     why = refusal_once_verified(place, outcome)
     if why is None:
         return Wait("Release waits for the client's acceptance")
@@ -146,6 +170,23 @@ def _sds_check_accepts(place: Place) -> bool:
     if place.door is None:
         raise UnstatedCaseError(DOOR.unread)
     return place.door is Door.SOMETHING_HAPPENED
+
+
+def _the_same_change(place: Place) -> bool:
+    """Whether Verify's line says the rebuilt round's change is the same as the round the client
+    accepted. It says so only in a rebuilt round of work someone asked for; anywhere else, it's
+    refused by name, before SDS's check of other work is read. A door that couldn't be read is named
+    first."""
+    if rebuilt_change(place) is not RebuiltChange.THE_SAME:
+        return False
+    if place.door is None:
+        raise UnstatedCaseError(DOOR.unread)
+    said = "Verify's line says the rebuilt change is the same"
+    if place.door is not Door.SOMEONE_ASKED:
+        raise UnstatedCaseError(f"{said}, for work something happened to start")
+    if place.round not in place.rebuilt_rounds:
+        raise UnstatedCaseError(f"{said}, in a round that isn't rebuilt")
+    return True
 
 
 def _after_a_failure(place: Place, budget: Budget) -> Next:

@@ -25,6 +25,11 @@ joined, can't be read, are another member's, or can't be checked are refused wit
 so a later step asks again, and Propose's time limit raises the work (rule 21). No reason names a
 version, the dependency, or an error's text.
 
+When `next_move` moves a rebuilt round of work someone asked for to Release as the same change, a
+step adds SDS's acceptance of the round, by the instance, naming the round whose client acceptance
+the change matched (`sds.orchestrator.place.accepted_round`, the round Verify compared with;
+D-136). With no such round, the step is refused by name and adds nothing.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -47,6 +52,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
 from sds.orchestrator.entries import (
+    AcceptedAsTheSameChange,
     AcceptedByCheck,
     Called,
     CameToTheWarden,
@@ -64,7 +70,12 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
-from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
+from sds.orchestrator.place import (
+    Place,
+    accepted_round,
+    asks_the_client_at_decide,
+    where_it_stands,
+)
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_contract import (
     Returned,
@@ -86,6 +97,10 @@ from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
+NO_ACCEPTED_ROUND = (
+    "Verify's line says the rebuilt change is the same, and no earlier round holds the client's "
+    "acceptance"
+)
 
 
 class StepKind(Enum):
@@ -195,7 +210,7 @@ class Orchestrator:
         if waits is not None:
             return waits
         if place.line is not None:
-            return self._go_on(place, place.line, now)
+            return self._go_on(place, place.line, entries, now)
         if place.unanswered is not None:
             return self._ask(place, place.unanswered, entries, now)
         return self._write_or_run(place, entries, now)
@@ -215,7 +230,9 @@ class Orchestrator:
         self.record.add(Moved(work=work, stage=stage, round=round, by=self.instance, at=now))
         return Step(StepKind.MOVED)
 
-    def _go_on(self, place: Place, line: StageLine, now: datetime) -> Step:
+    def _go_on(
+        self, place: Place, line: StageLine, entries: Sequence[Entry], now: datetime
+    ) -> Step:
         try:
             then = next_move(place, line.outcome, self.budget)
         except UnstatedCaseError as case:
@@ -224,6 +241,8 @@ class Orchestrator:
             return Step(StepKind.FINISHED)
         if isinstance(then, Wait):
             return Step(StepKind.WAITING, then.reason)
+        if isinstance(then, MoveTo) and then.accepted_as_the_same_change:
+            return self._accept_as_the_same_change(place, then, entries, now)
         self._account_for(then, place, line, now)
         if isinstance(then, Stop):
             return self._stop(place, then.reason, now)
@@ -233,6 +252,26 @@ class Orchestrator:
                     work=place.work, stage=then.stage, round=then.round, by=self.instance, at=now
                 )
             )
+        return self._move(place.work, then.stage, then.round, now)
+
+    def _accept_as_the_same_change(
+        self, place: Place, then: MoveTo, entries: Sequence[Entry], now: datetime
+    ) -> Step:
+        """Add SDS's acceptance of the round, naming the round the client accepted, then the move.
+        The move accounts for no stage, so no line comes before it."""
+        matched = accepted_round(entries, then.round)
+        if matched is None:
+            return Step(StepKind.REFUSED, NO_ACCEPTED_ROUND)
+        self.record.add(
+            AcceptedAsTheSameChange(
+                work=place.work,
+                stage=then.stage,
+                round=then.round,
+                by=self.instance,
+                at=now,
+                matched_round=matched,
+            )
+        )
         return self._move(place.work, then.stage, then.round, now)
 
     def _account_for(
