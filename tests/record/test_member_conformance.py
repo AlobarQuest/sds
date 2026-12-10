@@ -116,7 +116,15 @@ class RepeatsTheSecret(InMemoryMemberRecord):
         try:
             super().screen(entry)
         except SecretInEntryError as error:
-            raise SecretInEntryError(f"{error}: {entry.happened}") from None
+            raise SecretInEntryError(f"{error}: {entry.happened}", error.kinds) from None
+
+
+class DropsTheKinds(InMemoryMemberRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(str(error)) from None
 
 
 class KeepsAnEntryThatHoldsASecret(InMemoryMemberRecord):
@@ -147,6 +155,7 @@ BROKEN = {
     ScreensOnlyWhatHappened: "isn't refused",
     RepeatsTheSecret: "repeats it",
     KeepsAnEntryThatHoldsASecret: "kept an entry",
+    DropsTheKinds: "names no kind",
 }
 
 

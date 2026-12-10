@@ -42,4 +42,12 @@ class NotACopyError(RecordError):
 
 
 class SecretInEntryError(RecordError):
-    """The entry holds a secret's shape. The message names the shapes' kinds, never the text."""
+    """The entry holds a secret's shape. The message names the shapes' kinds, never the text.
+
+    `kinds` is those kinds as a field, so that no caller reads them out of the message. A refusal
+    made without them has none.
+    """
+
+    def __init__(self, message: str, kinds: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.kinds = kinds

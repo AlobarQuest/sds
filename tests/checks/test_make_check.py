@@ -44,7 +44,18 @@ ALREADY = read_recorded_failures(ROOT)
 FILTERED = PurePosixPath("tests/checks/test_result.py")
 READS_THE_WORDS = PurePosixPath("tests/checks/test_word_list.py")
 KEPT = {FILTERED, READS_THE_WORDS}
-NAMES = ("lint", "format", "types", "tests", "areas", "words", "secrets", "secret files", "pins")
+NAMES = (
+    "lint",
+    "format",
+    "types",
+    "tests",
+    "areas",
+    "words",
+    "secrets",
+    "secret files",
+    "pins",
+    "exception text",
+)
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.
 MAKE_ERROR = re.compile(
@@ -370,7 +381,7 @@ def test_zero_tests_collected_is_couldnt_check(stand_in_copy):
 
 
 def test_a_check_that_raises_an_error_is_couldnt_check(copy):
-    # Ruff and Pyright pass over this directory. Two checks walk it, and can't read it.
+    # Ruff and Pyright pass over this directory. Four checks walk it, and can't read it.
     closed = copy / ".nox"
     closed.mkdir()
     closed.chmod(0)
@@ -378,7 +389,9 @@ def test_a_check_that_raises_an_error_is_couldnt_check(copy):
         checked = Checked(copy)
     finally:
         closed.chmod(0o755)
-    checked.assert_answers(3, COULDNT, areas=COULDNT, words=COULDNT, secrets=COULDNT)
+    checked.assert_answers(
+        3, COULDNT, areas=COULDNT, words=COULDNT, secrets=COULDNT, **{"exception text": COULDNT}
+    )
     for name in ("areas", "words"):
         assert "PermissionError" in checked.line(name)
     assert "git couldn't list every file" in checked.line("secrets")
