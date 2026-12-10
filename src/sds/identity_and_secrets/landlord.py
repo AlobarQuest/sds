@@ -1,23 +1,23 @@
 """The landlord caller, part of the secret store module (D-130): the one part that reads the
 instance's landlord credential and makes the landlord's asks. Another part asks it for what it
-needs and gets back only that.
+needs and gets back only that. Each ask gives the guard a permit for its own path alone.
 
 The credential is good only at the landlord (D-126). It's read from where it's placed at each ask,
 and no copy is kept between asks; it goes only into the Authorization header, through the outbound
 guard, and is scrubbed from every reason (rule 23).
 
-The landlord's contract for a short-lived GitHub token, stated here once:
+What every ask shares, the name it's for and the landlord's one refusal, is stated in
+`landlord_replies`; the deploy ask's contract is in `landlord_deploy`. The landlord's contract for
+a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
-  repositories, a lowercase DNS label (`RESOURCE_NAME`). A name of another shape is refused,
-  `not_a_name`, before anything is sent. The guard never sends a POST twice; asking again is the
-  caller's choice and is safe: the landlord gives a new token, and the old one expires (rule 21).
+  repositories. The guard never sends a POST twice; asking again is the caller's choice and is
+  safe: the landlord gives a new token, and the old one expires (rule 21).
 - `200`: exactly `{"token", "repository", "expires_at"}`. The token is text of printable ASCII,
   at most `LONGEST_TOKEN` characters; the repository is `owner/name`; the expiry is ISO 8601 with
   a zone, after the time asked and no more than `LONGEST_LIFETIME` after it.
-- `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
-  the client's list. It's one reason, so a refusal never tells a client that another's name exists.
+- `403`: the landlord's one refusal.
 - Anything else couldn't check: another status, another body, or a token for a repository other
   than the one the caller expects the name to stand for (rule 30). The landlord's text never
   reaches a reason.
@@ -28,60 +28,76 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Final, NoReturn, Protocol
+from typing import Final, NoReturn
 
-from sds.identity_and_secrets.outbound import HOST, NoAnswer, Outbound, Permit, Refused, seconds
-from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.landlord_deploy import (
+    DEPLOY_PATH,
+    Deploy,
+    DeployAnswer,
+    couldnt_deploy,
+    deploy_answer_from,
+    deploy_body,
+    deploy_permit_for,
+    is_a_commit,
+)
+from sds.identity_and_secrets.landlord_replies import (
+    HEADERS,
+    REFUSED_KEY,
+    REFUSED_STATUS,
+    RESOURCE,
+    RESOURCE_NAME,
+    CredentialAnswer,
+    PlacedCredential,
+    Refusal,
+    is_a_name,
+    is_the_refusal,
+    object_from,
+    read_credential,
+)
+from sds.identity_and_secrets.outbound import (
+    HOST,
+    NoAnswer,
+    Outbound,
+    Permit,
+    Refused,
+    Reply,
+    seconds,
+)
 from sds.identity_and_secrets.values import SecretValue, scrub
 
+# The names the asks share are at home in `landlord_replies`; they're given here too, so a part
+# that asks for a token imports the token ask's whole contract from one place.
+__all__ = [
+    "EXPIRES_AT",
+    "GITHUB_TOKEN_PATH",
+    "HEADERS",
+    "LONGEST_LIFETIME",
+    "LONGEST_TOKEN",
+    "REFUSED_KEY",
+    "REFUSED_STATUS",
+    "REPOSITORY",
+    "RESOURCE",
+    "RESOURCE_NAME",
+    "TOKEN",
+    "TOKEN_STATUS",
+    "CredentialAnswer",
+    "GitHubToken",
+    "GitHubTokenAnswer",
+    "LandlordCaller",
+    "PlacedCredential",
+    "Refusal",
+    "permit_for",
+]
+
 GITHUB_TOKEN_PATH: Final = "/v1/github-token"
-RESOURCE: Final = "resource"
-RESOURCE_NAME: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 TOKEN_STATUS: Final = 200
 TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
 EXPIRES_AT: Final = "expires_at"
-REFUSED_STATUS: Final = 403
-REFUSED_KEY: Final = "refused"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
 LONGEST_TOKEN: Final = 255
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
 LONGEST_LIFETIME: Final = timedelta(minutes=65)
-HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord-caller/1"}
-
-
-class Refusal(Enum):
-    NOT_ON_THE_LIST = "not_on_the_list"
-    NOT_A_NAME = "not_a_name"
-
-
-@dataclass(frozen=True)
-class CredentialAnswer:
-    """The placed credential's source's answer: the value, not there, or couldn't check. `Read`
-    is the store's; `StoreAnswer` isn't used, since this credential has no secret's name."""
-
-    answer: Read
-    value: SecretValue | None = None
-    reason: str = ""
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.answer, Read) or not isinstance(self.reason, str):
-            raise ValueError("an answer is a `Read`, and its reason is text")
-        expected = SecretValue if self.answer is Read.THE_VALUE else type(None)
-        if type(self.value) is not expected:
-            raise ValueError("only the value holds a secret's value, and it always does")
-        if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
-            raise ValueError("couldn't check gives a reason; the other answers give none")
-
-    def __bool__(self) -> NoReturn:
-        raise TypeError("a read has three answers; compare its `answer` with `is`")
-
-
-class PlacedCredential(Protocol):
-    """Where the instance's landlord credential is placed, beside the Bitwarden token. What it
-    reads is the wiring's. Whatever isn't a `CredentialAnswer`, or raises, couldn't check."""
-
-    def read(self) -> object: ...
 
 
 class GitHubToken(Enum):
@@ -153,6 +169,7 @@ class LandlordCaller:
         self._outbound = outbound
         self._timeout = seconds(timeout)
         self._permit = permit_for(host)
+        self._deploy_permit = deploy_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -164,59 +181,67 @@ class LandlordCaller:
             raise ValueError("an expected repository is text, as owner/name")
         if not isinstance(now, datetime) or now.utcoffset() is None:
             raise ValueError("the time asked is a datetime with a zone")
-        if not isinstance(resource, str) or RESOURCE_NAME.fullmatch(resource) is None:
+        if not is_a_name(resource):
             return GitHubTokenAnswer(GitHubToken.REFUSED, refusal=Refusal.NOT_A_NAME)
-        credential = self._read_credential()
-        if isinstance(credential, GitHubTokenAnswer):
-            return credential
-        answer = self._ask(resource, expected, now, credential)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return _couldnt(credential)
+        reply = self._send(GITHUB_TOKEN_PATH, self._permit, credential, {RESOURCE: resource})
+        answer = _couldnt(reply) if isinstance(reply, str) else _token_answer(reply, expected, now)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
-    def _read_credential(self) -> SecretValue | GitHubTokenAnswer:
-        try:
-            placed = self._credential.read()
-        except Exception as error:
-            # Not swallowed: a source that fails is couldn't check, naming only the error's type,
-            # since its text can hold where the credential is or the value itself.
-            return _couldnt(f"the landlord credential couldn't be read: {type(error).__name__}")
-        if not isinstance(placed, CredentialAnswer):
-            return _couldnt("the landlord credential's source gave what isn't an answer")
-        if placed.answer is Read.NOT_THERE:
-            return _couldnt("the landlord credential isn't there")
-        if placed.answer is Read.COULDNT_CHECK or placed.value is None:
-            return _couldnt("the landlord credential couldn't be read")
-        return placed.value
+    def deploy(self, resource: str, commit: str) -> DeployAnswer:
+        """Asks the landlord to deploy the client's app it names `resource` at `commit`, 40
+        lowercase hex characters. Asking again for the same name and commit is safe."""
+        if not is_a_commit(commit):
+            raise ValueError("a commit is 40 lowercase hex characters")
+        if not is_a_name(resource):
+            return DeployAnswer(Deploy.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_deploy(credential)
+        body = deploy_body(resource, commit)
+        reply = self._send(DEPLOY_PATH, self._deploy_permit, credential, body)
+        if isinstance(reply, str):
+            answer = couldnt_deploy(reply)
+        else:
+            answer = deploy_answer_from(reply.status, reply.body, resource, commit)
+        return replace(answer, reason=scrub(answer.reason, [credential]))
 
-    def _ask(
-        self, resource: str, expected: str, now: datetime, credential: SecretValue
-    ) -> GitHubTokenAnswer:
+    def _send(
+        self, path: str, permit: Permit, credential: SecretValue, body: dict[str, str]
+    ) -> Reply | str:
+        """The landlord's reply to one POST, or the reason there's none to check."""
         try:
-            reply = self._outbound.send(
+            return self._outbound.send(
                 "POST",
                 self._host,
-                GITHUB_TOKEN_PATH,
+                path,
                 query=(),
                 headers=HEADERS,
-                permit=self._permit,
+                permit=permit,
                 credential=credential,
-                body=json.dumps({RESOURCE: resource}).encode(),
+                body=json.dumps(body).encode(),
                 timeout=self._timeout,
             )
         except (Refused, ValueError) as refusal:
             # Not swallowed: the guard refused before sending, so nothing was checked.
-            return _couldnt(f"the guard refused the ask: {refusal}")
+            return f"the guard refused the ask: {refusal}"
         except NoAnswer as failure:
             # Not swallowed: no answer is couldn't check, with the guard's reason.
-            return _couldnt(f"the landlord gave no answer: {failure}")
-        if reply.status == TOKEN_STATUS:
-            return _token_from(reply.body, expected, now)
-        if reply.status == REFUSED_STATUS:
-            return _refusal_from(reply.body)
-        return _couldnt(f"the landlord answered {reply.status}, which its contract doesn't name")
+            return f"the landlord gave no answer: {failure}"
+
+
+def _token_answer(reply: Reply, expected: str, now: datetime) -> GitHubTokenAnswer:
+    if reply.status == TOKEN_STATUS:
+        return _token_from(reply.body, expected, now)
+    if reply.status == REFUSED_STATUS:
+        return _refusal_from(reply.body)
+    return _couldnt(f"the landlord answered {reply.status}, which its contract doesn't name")
 
 
 def _token_from(body: bytes, expected: str, now: datetime) -> GitHubTokenAnswer:
-    parsed = _object_from(body)
+    parsed = object_from(body)
     if parsed is None or set(parsed) != {TOKEN, REPOSITORY, EXPIRES_AT}:
         return _couldnt("the landlord's token reply doesn't have exactly the contract's keys")
     text = parsed[TOKEN]
@@ -247,7 +272,7 @@ def _checked(
 
 
 def _refusal_from(body: bytes) -> GitHubTokenAnswer:
-    if _object_from(body) != {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}:
+    if not is_the_refusal(body):
         return _couldnt("the landlord's 403 reply isn't the contract's one refusal")
     return GitHubTokenAnswer(GitHubToken.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
 
@@ -265,27 +290,6 @@ def _zoned_time(text: object) -> datetime | None:
         # Not swallowed: text that isn't a time is couldn't check, which the caller gives.
         return None
     return parsed if parsed.utcoffset() is not None else None
-
-
-def _object_from(body: bytes) -> dict[str, object] | None:
-    try:
-        parsed = json.loads(body, parse_constant=_refuse_constant, object_pairs_hook=_once_each)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON, gives a key twice, or nests too deep to read is
-        # couldn't check, which the caller gives.
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _once_each(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    given = dict(pairs)
-    if len(given) != len(pairs):
-        raise ValueError("a key is given twice")
-    return given
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")
 
 
 def _couldnt(reason: str) -> GitHubTokenAnswer:
