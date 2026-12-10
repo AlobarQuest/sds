@@ -1,12 +1,14 @@
 """The same-change comparison as a call: the ask and the reply both ways, a strict read of the
-reply, and the module's answering side, built here from two line-by-line reads."""
+reply, and the module's answering side, built here from two line-by-line reads and each round's
+file modes at its candidate commit."""
 
 import json
 import secrets
 
 import pytest
 
-from sds.modules.github.same_change import COPIED, Compared, SameChange, compare
+from sds.modules.github.answers import Read
+from sds.modules.github.same_change import COPIED, Compared, Round, SameChange, compare
 from sds.modules.github.same_change_call import (
     COULDNT_READ,
     Rounds,
@@ -181,14 +183,23 @@ def test_no_reason_repeats_the_reply():
 
 
 # The module's answering side, which `src` doesn't hold: the ask's two rounds read through the
-# reader's `lines_changed` from the fake GitHub, compared, and replied.
+# reader's `lines_changed` from the fake GitHub, then each round's modes at its candidate commit for
+# every file either round changed, compared, and replied.
 
 
 def answering(reader, text):
     rounds = asked(text)
     accepted = reader.lines_changed(rounds.accepted_base, rounds.accepted_commit)
     rebuilt = reader.lines_changed(rounds.rebuilt_base, rounds.rebuilt_commit)
-    return reply(rounds, compare(accepted, rebuilt))
+    paths = {
+        change.path
+        for read in (accepted, rebuilt)
+        if read.answer is Read.THE_ANSWER
+        for change in read.value
+    }
+    accepted_modes = reader.file_modes(rounds.accepted_commit, paths)
+    rebuilt_modes = reader.file_modes(rounds.rebuilt_commit, paths)
+    return reply(rounds, compare(Round(accepted, accepted_modes), Round(rebuilt, rebuilt_modes)))
 
 
 ONE_HUNK = f"@@ -1,2 +1,2 @@\n kept = 1\n-gone = 2\n{DISTINCTIVE_LINE}"
@@ -197,15 +208,18 @@ MOVED_HUNK = f"@@ -1,2 +1,2 @@\n other = 1\n-gone = 2\n{DISTINCTIVE_LINE}"
 
 @pytest.fixture
 def on_round(github, made):
-    """Answers the comparison of `base`...`commit` with `files`, the commit ahead of its base."""
+    """Answers the comparison of `base`...`commit` with `files`, the commit ahead of its base, and
+    the modes at `commit` with DISTINCTIVE's `mode`."""
 
-    def answer(base, commit, files):
+    def answer(base, commit, files, mode="100644"):
         github.on(
             f"{made.REPO}/compare/{base}...{commit}",
             made.comparison("ahead", base, files, [{"sha": commit}]),
             page=1,
             per_page=1,
         )
+        tree = commit[:39] + "f"
+        made.on_modes(github, commit, tree, made.entry(DISTINCTIVE, mode))
 
     return answer
 
@@ -235,3 +249,23 @@ def test_the_module_answers_from_two_line_by_line_reads(
     read = read_reply(text, ROUNDS)
     assert read == expected
     assert DISTINCTIVE not in read.reason
+
+
+def test_the_module_answers_different_when_only_a_files_mode_differs(reader, on_round, made):
+    on_round(ACCEPTED_BASE, ACCEPTED_COMMIT, lines_of(made, ONE_HUNK), mode="100644")
+    on_round(REBUILT_BASE, REBUILT_COMMIT, lines_of(made, ONE_HUNK), mode="100755")
+    text = answering(reader, ask(ROUNDS))
+    assert DISTINCTIVE not in text
+    assert "100755" not in text
+    assert read_reply(text, ROUNDS) == SameChange(Compared.DIFFERENT)
+
+
+def test_the_module_answers_couldnt_check_when_a_rounds_modes_arent_read(
+    reader, on_round, github, made
+):
+    on_round(ACCEPTED_BASE, ACCEPTED_COMMIT, lines_of(made, ONE_HUNK))
+    on_round(REBUILT_BASE, REBUILT_COMMIT, lines_of(made, MOVED_HUNK))
+    tree = REBUILT_COMMIT[:39] + "f"
+    github.on(f"{made.REPO}/git/trees/{tree}", made.tree(tree, truncated=True), recursive=1)
+    read = read_reply(answering(reader, ask(ROUNDS)), ROUNDS)
+    assert read == SameChange(Compared.COULDNT_CHECK, COULDNT_READ)

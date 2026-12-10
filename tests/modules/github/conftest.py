@@ -186,6 +186,26 @@ class Made:
         github.on(f"{cls.REPO}/commits/{commit}", {"sha": commit})
 
     @staticmethod
+    def commit_with_tree(commit, tree):
+        """GitHub's reply for a commit, with the sha of its tree."""
+        return {"sha": commit, "commit": {"tree": {"sha": tree}}}
+
+    @staticmethod
+    def entry(path, mode="100644", kind="blob"):
+        """One entry of a tree: GitHub's `type` is `kind` here."""
+        return {"path": path, "mode": mode, "type": kind, "sha": "f" * 40}
+
+    @staticmethod
+    def tree(sha, *entries, truncated=False):
+        return {"sha": sha, "tree": list(entries), "truncated": truncated}
+
+    @classmethod
+    def on_modes(cls, github, commit, tree_sha, *entries):
+        """Answers the modes read at `commit`, whose tree is `tree_sha`, with `entries`."""
+        github.on(f"{cls.REPO}/commits/{commit}", cls.commit_with_tree(commit, tree_sha))
+        github.on(f"{cls.REPO}/git/trees/{tree_sha}", cls.tree(tree_sha, *entries), recursive=1)
+
+    @staticmethod
     def lock(entries, version=3):
         """npm's lock file, with `entries` under its key for what it locks."""
         root = {"": {"name": "example-app", "version": "1.0.0"}}

@@ -15,6 +15,7 @@ READS = {
     "is_ancestor",
     "files_changed",
     "lines_changed",
+    "file_modes",
     "locked_version",
     "pull_request",
     "workflow_runs",
@@ -35,6 +36,8 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
     reader.is_ancestor(made.COMMIT, made.OTHER_COMMIT)
     reader.files_changed(made.COMMIT, made.OTHER_COMMIT)
     reader.lines_changed(made.COMMIT, made.OTHER_COMMIT)
+    made.on_modes(github, made.THIRD_COMMIT, made.OTHER_COMMIT, made.entry("app.py"))
+    reader.file_modes(made.THIRD_COMMIT, ["app.py"])
     reader.pull_request(7)
     reader.workflow_runs(made.COMMIT, page_limit=2)
     reader.required_checks("main")
