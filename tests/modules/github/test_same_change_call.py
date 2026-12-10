@@ -165,7 +165,6 @@ def test_each_kind_of_refusal_says_why_in_its_own_words():
 
     kinds = [
         "not JSON",
-        "a list",
         "an unknown key",
         "an unknown answer",
         "a commit that isn't a commit",
@@ -173,6 +172,7 @@ def test_each_kind_of_refusal_says_why_in_its_own_words():
     other_commit = read_reply(body(rebuilt_commit=OTHER), ROUNDS).reason
     reasons = {reason(name) for name in kinds} | {other_commit}
     assert len(reasons) == len(kinds) + 1
+    assert reason("a list") == reason("not JSON")
 
 
 def test_no_reason_repeats_the_reply():

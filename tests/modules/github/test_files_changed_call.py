@@ -152,7 +152,6 @@ def test_each_kind_of_refusal_says_why_in_its_own_words():
 
     kinds = [
         "not JSON",
-        "a list",
         "an unknown key",
         "an unknown answer",
         "a duplicate path",
@@ -163,6 +162,7 @@ def test_each_kind_of_refusal_says_why_in_its_own_words():
         "another commit",
     ]
     assert len({reason(name) for name in kinds}) == len(kinds)
+    assert reason("a list") == reason("not JSON")
     assert reason("another base") == reason("another commit")
     assert COULDNT_READ not in {reason(name) for name in kinds}
 
