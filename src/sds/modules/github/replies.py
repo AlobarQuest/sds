@@ -4,9 +4,9 @@ Each raises `CouldntCheck` with a reason that names the field, never GitHub's ow
 outside GitHub's documented set is unknown, and an unknown value is never read as a default.
 """
 
-import json
 from typing import Final
 
+from sds.checks.json_object import object_from as _json_object_from
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import COMMIT
@@ -41,18 +41,10 @@ def object_from(reply: Reply) -> dict[str, object]:
                 "token can't see"
             )
         raise CouldntCheck(f"GitHub answered {reply.status}")
-    try:
-        body = json.loads(reply.body, parse_constant=_refuse_constant)
-    except ValueError:
-        # Not swallowed: a body that isn't JSON is couldn't check, with this reason.
-        raise CouldntCheck("GitHub's reply isn't JSON") from None
-    if not isinstance(body, dict):
+    body = _json_object_from(reply.body)
+    if body is None:
         raise CouldntCheck("GitHub's reply isn't a JSON object")
     return body
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")
 
 
 def field(body: object, key: str) -> object:

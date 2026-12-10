@@ -271,3 +271,20 @@ def test_rule_30_a_locked_version_reply_for_another_dependency_is_couldnt_check(
     for answer in read(text, "left-pad", made.COMMIT, made.OTHER_COMMIT):
         assert answer.answer is Read.COULDNT_CHECK
         assert answer.value is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"number": 7, "number": 7}',
+        b'{"number": ' + b"[" * 100_000 + b"]" * 100_000 + b"}",
+        b'{"number": NaN}',
+    ],
+)
+def test_rule_30_a_body_naming_a_key_twice_nesting_too_deep_or_holding_nan_isnt_an_object(
+    reader, github, made, body
+):
+    github.on(f"{made.REPO}/pulls/7", Reply(200, body))
+    answer = reader.pull_request(7)
+    assert answer.answer is Read.COULDNT_CHECK
+    assert answer.reason == "GitHub's reply isn't a JSON object"

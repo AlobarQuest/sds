@@ -20,6 +20,11 @@ SITES = (
     "modules/running_commit/replies.py",
     "propose/draft.py",
     "modules/github/_call_json.py",
+    "modules/alert_hub/replies.py",
+    "modules/github/replies.py",
+    "modules/github/writer.py",
+    "identity_and_secrets/login_tokens.py",
+    "modules/bitwarden/replies.py",
 )
 GUARDS = ("object_pairs_hook", "parse_constant")
 

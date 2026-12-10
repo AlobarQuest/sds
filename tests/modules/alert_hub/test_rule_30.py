@@ -199,3 +199,16 @@ def test_rule_30_an_info_alert_dropped_for_alert_hubs_budget_is_refused(sender, 
     answer = sender.send(made.alert(severity="info"))
     assert answer.answer is Send.REFUSED
     assert "budget" in answer.reason
+
+
+def test_rule_30_a_reply_naming_a_key_twice_is_couldnt_send(sender, hub, made):
+    hub.answer(
+        Reply(
+            202,
+            b'{"status": "accepted", "status": "accepted",'
+            b' "id": "0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d", "outcome": "created"}',
+        )
+    )
+    answer = sender.send(made.ALERT)
+    assert answer.answer is Send.COULDNT_SEND
+    assert "isn't a JSON object" in answer.reason
