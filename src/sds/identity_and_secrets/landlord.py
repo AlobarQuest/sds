@@ -1,23 +1,23 @@
 """The landlord caller, part of the secret store module (D-130): the one part that reads the
 instance's landlord credential and makes the landlord's asks. Another part asks it for what it
-needs and gets back only that.
+needs and gets back only that. Each ask gives the guard a permit for its own path alone.
 
 The credential is good only at the landlord (D-126). It's read from where it's placed at each ask,
 and no copy is kept between asks; it goes only into the Authorization header, through the outbound
 guard, and is scrubbed from every reason (rule 23).
 
-The landlord's contract for a short-lived GitHub token, stated here once:
+What every ask shares, the name it's for and the landlord's one refusal, is stated in
+`landlord_replies`; the deploy ask's contract is in `landlord_deploy`. The landlord's contract for
+a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
-  repositories, a lowercase DNS label (`RESOURCE_NAME`). A name of another shape is refused,
-  `not_a_name`, before anything is sent. The guard never sends a POST twice; asking again is the
-  caller's choice and is safe: the landlord gives a new token, and the old one expires (rule 21).
+  repositories. The guard never sends a POST twice; asking again is the caller's choice and is
+  safe: the landlord gives a new token, and the old one expires (rule 21).
 - `200`: exactly `{"token", "repository", "expires_at"}`. The token is text of printable ASCII,
   at most `LONGEST_TOKEN` characters; the repository is `owner/name`; the expiry is ISO 8601 with
   a zone, after the time asked and no more than `LONGEST_LIFETIME` after it.
-- `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
-  the client's list. It's one reason, so a refusal never tells a client that another's name exists.
+- `403`: the landlord's one refusal.
 - Anything else couldn't check: another status, another body, or a token for a repository other
   than the one the caller expects the name to stand for (rule 30). The landlord's text never
   reaches a reason.
@@ -30,6 +30,16 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Final, NoReturn
 
+from sds.identity_and_secrets.landlord_deploy import (
+    DEPLOY_PATH,
+    Deploy,
+    DeployAnswer,
+    couldnt_deploy,
+    deploy_answer_from,
+    deploy_body,
+    deploy_permit_for,
+    is_a_commit,
+)
 from sds.identity_and_secrets.landlord_replies import (
     HEADERS,
     REFUSED_KEY,
@@ -44,7 +54,15 @@ from sds.identity_and_secrets.landlord_replies import (
     object_from,
     read_credential,
 )
-from sds.identity_and_secrets.outbound import HOST, NoAnswer, Outbound, Permit, Refused, seconds
+from sds.identity_and_secrets.outbound import (
+    HOST,
+    NoAnswer,
+    Outbound,
+    Permit,
+    Refused,
+    Reply,
+    seconds,
+)
 from sds.identity_and_secrets.values import SecretValue, scrub
 
 # The names the asks share are at home in `landlord_replies`; they're given here too, so a part
@@ -151,6 +169,7 @@ class LandlordCaller:
         self._outbound = outbound
         self._timeout = seconds(timeout)
         self._permit = permit_for(host)
+        self._deploy_permit = deploy_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -167,35 +186,58 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return _couldnt(credential)
-        answer = self._ask(resource, expected, now, credential)
+        reply = self._send(GITHUB_TOKEN_PATH, self._permit, credential, {RESOURCE: resource})
+        answer = _couldnt(reply) if isinstance(reply, str) else _token_answer(reply, expected, now)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
-    def _ask(
-        self, resource: str, expected: str, now: datetime, credential: SecretValue
-    ) -> GitHubTokenAnswer:
+    def deploy(self, resource: str, commit: str) -> DeployAnswer:
+        """Asks the landlord to deploy the client's app it names `resource` at `commit`, 40
+        lowercase hex characters. Asking again for the same name and commit is safe."""
+        if not is_a_commit(commit):
+            raise ValueError("a commit is 40 lowercase hex characters")
+        if not is_a_name(resource):
+            return DeployAnswer(Deploy.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_deploy(credential)
+        body = deploy_body(resource, commit)
+        reply = self._send(DEPLOY_PATH, self._deploy_permit, credential, body)
+        if isinstance(reply, str):
+            answer = couldnt_deploy(reply)
+        else:
+            answer = deploy_answer_from(reply.status, reply.body, resource, commit)
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def _send(
+        self, path: str, permit: Permit, credential: SecretValue, body: dict[str, str]
+    ) -> Reply | str:
+        """The landlord's reply to one POST, or the reason there's none to check."""
         try:
-            reply = self._outbound.send(
+            return self._outbound.send(
                 "POST",
                 self._host,
-                GITHUB_TOKEN_PATH,
+                path,
                 query=(),
                 headers=HEADERS,
-                permit=self._permit,
+                permit=permit,
                 credential=credential,
-                body=json.dumps({RESOURCE: resource}).encode(),
+                body=json.dumps(body).encode(),
                 timeout=self._timeout,
             )
         except (Refused, ValueError) as refusal:
             # Not swallowed: the guard refused before sending, so nothing was checked.
-            return _couldnt(f"the guard refused the ask: {refusal}")
+            return f"the guard refused the ask: {refusal}"
         except NoAnswer as failure:
             # Not swallowed: no answer is couldn't check, with the guard's reason.
-            return _couldnt(f"the landlord gave no answer: {failure}")
-        if reply.status == TOKEN_STATUS:
-            return _token_from(reply.body, expected, now)
-        if reply.status == REFUSED_STATUS:
-            return _refusal_from(reply.body)
-        return _couldnt(f"the landlord answered {reply.status}, which its contract doesn't name")
+            return f"the landlord gave no answer: {failure}"
+
+
+def _token_answer(reply: Reply, expected: str, now: datetime) -> GitHubTokenAnswer:
+    if reply.status == TOKEN_STATUS:
+        return _token_from(reply.body, expected, now)
+    if reply.status == REFUSED_STATUS:
+        return _refusal_from(reply.body)
+    return _couldnt(f"the landlord answered {reply.status}, which its contract doesn't name")
 
 
 def _token_from(body: bytes, expected: str, now: datetime) -> GitHubTokenAnswer:

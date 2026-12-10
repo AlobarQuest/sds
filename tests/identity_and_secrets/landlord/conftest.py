@@ -1,7 +1,8 @@
 """A stand-in landlord, a placed credential, and made-up values. Nothing here is real.
 
-The stand-in answers from the contract in `sds.identity_and_secrets.landlord`: it imports the path,
-the request's key, the reply's keys, and the refusal, and holds no second copy of them. It stands
+The stand-in answers from the contracts in `sds.identity_and_secrets.landlord` and
+`sds.identity_and_secrets.landlord_deploy`: it imports each ask's path, the request's keys, the
+reply's keys, and the refusal, and holds no second copy of them. It stands
 where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
 """
@@ -26,6 +27,7 @@ from sds.identity_and_secrets.landlord import (
     LandlordCaller,
     Refusal,
 )
+from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, DEPLOY_PATH, STARTED_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
@@ -38,6 +40,8 @@ TIMEOUT = 5.0
 NOW = datetime(2026, 12, 5, 17, 0, tzinfo=UTC)
 RESOURCE_NAME = "client-a-app"
 EXPECTED = "client-a/app"
+# A made-up commit: 40 lowercase hex characters.
+MERGED = "c0ffee" * 6 + "abcd"
 # GitHub's installation token lasts an hour; the contract's longest lifetime allows a little more.
 GITHUB_LIFETIME = timedelta(hours=1)
 
@@ -78,9 +82,9 @@ def token_body(
 
 @dataclass
 class StandInLandlord:
-    """Answers a POST to the contract's path from the credential it knows and one client's list,
-    giving a new token for each ask. A reply in `replies` is given in place of its own, in turn,
-    and an exception in `raises` is raised in place of any reply."""
+    """Answers a POST to either contract's path from the credential it knows and one client's list:
+    a new token for each token ask, and started for each deploy ask. A reply in `replies` is given
+    in place of its own, in turn, and an exception in `raises` is raised in place of any reply."""
 
     credential: str = CREDENTIAL
     repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
@@ -100,13 +104,17 @@ class StandInLandlord:
         return self._own(method, url, headers, body)
 
     def _own(self, method, url, headers, body) -> Reply:
-        if method != "POST" or urlsplit(url).path != GITHUB_TOKEN_PATH:
+        path = urlsplit(url).path
+        if method != "POST" or path not in (GITHUB_TOKEN_PATH, DEPLOY_PATH):
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
             return reply(401, {"error": "unknown credential"})
-        name = json.loads(body)[RESOURCE]
+        asked = json.loads(body)
+        name = asked[RESOURCE]
         if name not in self.repositories:
             return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
+        if path == DEPLOY_PATH:
+            return reply(STARTED_STATUS, {RESOURCE: name, COMMIT_KEY: asked[COMMIT_KEY]})
         token = f"{GITHUB_TOKEN}-{len(self.sent)}"
         return reply(TOKEN_STATUS, token_body(token, self.repositories[name]))
 
@@ -166,5 +174,15 @@ def ask(caller):
 
     def asked(resource: object = RESOURCE_NAME, expected: str = EXPECTED, now: datetime = NOW):
         return caller.github_token(resource, expected, now)
+
+    return asked
+
+
+@pytest.fixture
+def deploy(caller):
+    """Asks `caller` to deploy the app named `resource` at `commit`."""
+
+    def asked(resource: object = RESOURCE_NAME, commit: object = MERGED):
+        return caller.deploy(resource, commit)
 
     return asked
