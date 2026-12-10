@@ -9,9 +9,19 @@ import pytest
 
 from sds.identity_and_secrets.https_sender import BodyTooLarge
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.running_commit.answers import Report
+from sds.modules.running_commit.answers import Report, RunningCommitAnswer
+from sds.modules.running_commit.call import NOT_A_COMMIT, NOT_ASKED, REASONS, read_reply
 from sds.modules.running_commit.replies import COMMIT_FIELD
-from tests.modules.running_commit.conftest import COMMIT, reply_with, running
+from tests.modules.running_commit.conftest import (
+    COMMIT,
+    HOST,
+    MARKER,
+    PATH,
+    call_reply,
+    malformed_replies,
+    reply_with,
+    running,
+)
 
 
 def _couldnt_check(reader, app, reply) -> str:
@@ -122,3 +132,31 @@ def test_rule_30_a_well_formed_reply_is_reported(reader, app):
     answer = reader.read()
     assert answer.answer is Report.REPORTED
     assert answer.commit == COMMIT
+
+
+CALL_MALFORMED = malformed_replies(MARKER)
+
+
+@pytest.mark.parametrize("text", CALL_MALFORMED.values(), ids=CALL_MALFORMED.keys())
+def test_rule_30_a_call_reply_of_another_shape_is_couldnt_check_and_never_raises(text):
+    answer = read_reply(text, HOST, PATH)
+    assert answer.answer is Report.COULDNT_CHECK
+    assert answer.reason in REASONS
+    assert MARKER not in answer.reason
+
+
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [
+        ({"host": "other.example.test"}, NOT_ASKED),
+        ({"path": "/version.json"}, NOT_ASKED),
+        ({"commit": COMMIT.upper()}, NOT_A_COMMIT),
+        ({"commit": COMMIT[:39]}, NOT_A_COMMIT),
+        ({"commit": None}, NOT_A_COMMIT),
+    ],
+)
+def test_rule_30_a_reported_call_reply_off_the_ask_or_the_commits_shape_is_couldnt_check(
+    changed, reason
+):
+    text = call_reply("reported", **({"commit": COMMIT} | changed))
+    assert read_reply(text, HOST, PATH) == RunningCommitAnswer(Report.COULDNT_CHECK, reason=reason)

@@ -89,3 +89,42 @@ def outbound(app, waits):
 @pytest.fixture
 def reader(outbound):
     return RunningCommitReader(HOST, PATH, outbound, timeout=TIMEOUT)
+
+
+# Distinctive, so a test can show it never reaches a reason.
+MARKER = "zz-running-commit-marker-q4"
+OTHER_COMMIT = "0" * 40
+
+
+def call_reply(answer: object, **changed: object) -> str:
+    """A call's reply text about the host and path asked, with `changed` keys added or replaced."""
+    return json.dumps({"host": HOST, "path": PATH, "answer": answer} | changed)
+
+
+def malformed_replies(echo: str) -> dict[str, object]:
+    """Call replies of shapes the call doesn't write, each holding `echo` where it can, by case."""
+    reported = "reported"
+    return {
+        "no text": None,
+        "a number": 7,
+        "bytes": call_reply(reported, commit=COMMIT).encode(),
+        "empty": "",
+        "not JSON": f"not json {echo}",
+        "an array": json.dumps([echo]),
+        "a key given twice": call_reply(reported, commit=COMMIT)[:-1] + f', "host": "{echo}"}}',
+        "a constant JSON doesn't have": call_reply(reported, commit=COMMIT)[:-1] + ', "x": NaN}',
+        "no answer": json.dumps({"host": HOST, "path": PATH, "status": echo}),
+        "an unknown answer": call_reply(echo),
+        "an answer that isn't text": call_reply([echo]),
+        "reported without a commit": call_reply(reported),
+        "reported with another key": call_reply(reported, commit=COMMIT, detail=echo),
+        "couldn't check with a commit": call_reply("couldn't check", commit=COMMIT),
+        "couldn't check with a reason": call_reply("couldn't check", reason=echo),
+        "another host": call_reply(reported, commit=COMMIT, host=f"{echo}.example.test"),
+        "another path": call_reply(reported, commit=COMMIT, path=f"/{echo}"),
+        "a host that isn't text": call_reply(reported, commit=COMMIT, host=[echo]),
+        "an upper-case commit": call_reply(reported, commit=COMMIT.upper()),
+        "a short commit": call_reply(reported, commit=COMMIT[:7]),
+        "a commit that isn't one": call_reply(reported, commit=echo),
+        "a commit that isn't text": call_reply(reported, commit=[echo]),
+    }
