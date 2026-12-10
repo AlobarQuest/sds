@@ -16,7 +16,8 @@ words reaches the record through it.
 
 from typing import Final
 
-from sds.modules.github._call_json import commit_in, json_object, text_of
+from sds.checks.json_text import compact_text
+from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.reader import a_dependency_name
 from sds.modules.github.repository import a_commit
@@ -38,7 +39,7 @@ type Reads = tuple[GitHubAnswer[str], GitHubAnswer[str]]
 def ask(name: str, base: str, commit: str) -> str:
     """The ask for `name`'s locked version at `base` and at `commit`. Anything but a dependency's
     name in npm's form and two commits is refused with `ValueError`."""
-    return text_of(_asking(name, base, commit))
+    return compact_text(_asking(name, base, commit))
 
 
 def asked(text: str) -> tuple[str, str, str]:
@@ -59,7 +60,7 @@ def reply(
     """The reply's text for `name`'s reads at `base` and at `commit`. A version that's blank or
     isn't text is refused with `ValueError`."""
     sides = {"at_base": _side(at_base), "at_commit": _side(at_commit)}
-    return text_of(_asking(name, base, commit) | sides)
+    return compact_text(_asking(name, base, commit) | sides)
 
 
 def read_reply(text: object, name: str, base: str, commit: str) -> Reads:

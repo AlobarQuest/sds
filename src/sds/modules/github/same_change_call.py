@@ -19,7 +19,8 @@ through it.
 from dataclasses import astuple, dataclass, fields
 from typing import Final
 
-from sds.modules.github._call_json import commit_in, json_object, text_of
+from sds.checks.json_text import compact_text
+from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import a_commit
 from sds.modules.github.same_change import Compared, SameChange
@@ -54,7 +55,7 @@ REPLY_KEYS: Final = ASK_KEYS | {"answer"}
 
 def ask(rounds: Rounds) -> str:
     """The ask for whether `rounds`' rebuilt round has the same change as its accepted round."""
-    return text_of(_commits(rounds))
+    return compact_text(_commits(rounds))
 
 
 def asked(text: str) -> Rounds:
@@ -71,7 +72,7 @@ def asked(text: str) -> Rounds:
 
 def reply(rounds: Rounds, compared: SameChange) -> str:
     """The reply's text for `rounds` compared. A couldn't check's reason isn't written."""
-    return text_of(_commits(rounds) | {"answer": compared.answer.value})
+    return compact_text(_commits(rounds) | {"answer": compared.answer.value})
 
 
 def read_reply(text: object, rounds: Rounds) -> SameChange:

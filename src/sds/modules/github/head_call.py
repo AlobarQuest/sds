@@ -16,7 +16,8 @@ reply. A reply of couldn't check gives couldn't check, with `COULDNT_READ`.
 
 from typing import Final
 
-from sds.modules.github._call_json import commit_in, json_object, text_of
+from sds.checks.json_text import compact_text
+from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.default_branch import HEAD_ASKED
 from sds.modules.github.repository import a_commit
@@ -33,7 +34,7 @@ WITH_HEAD: Final = REPLY_KEYS | {"head"}
 def ask(commit: str) -> str:
     """The ask for the default branch's head, about `commit`. Anything but a commit is refused with
     `ValueError`."""
-    return text_of({"commit": a_commit(commit)})
+    return compact_text({"commit": a_commit(commit)})
 
 
 def asked(text: str) -> str:
@@ -58,7 +59,7 @@ def reply(commit: str, read: GitHubAnswer[str]) -> str:
     written: dict[str, object] = {"commit": a_commit(commit), "answer": read.answer.value}
     if read.answer is Read.THE_ANSWER:
         written["head"] = a_commit(read.value)
-    return text_of(written)
+    return compact_text(written)
 
 
 def read_reply(text: object, commit: str) -> GitHubAnswer[str]:
