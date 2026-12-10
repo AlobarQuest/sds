@@ -1,7 +1,6 @@
 """What every one of the landlord's asks shares: the name an ask is for, its headers, the
-landlord's one refusal, where the landlord credential is placed, and the reading of a reply's
-JSON. Each ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
-`landlord_deploy`.
+landlord's one refusal, and where the landlord credential is placed. Each ask's own contract is in
+its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy`.
 
 - The name: the landlord's for one of the client's resources, a lowercase DNS label
   (`RESOURCE_NAME`), sent as `RESOURCE`. A name of another shape is refused, `not_a_name`, before
@@ -10,12 +9,12 @@ JSON. Each ask's own contract is in its own file: the GitHub token's in `landlor
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
 """
 
-import json
 import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final, NoReturn, Protocol
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 
@@ -84,26 +83,3 @@ def read_credential(placed: PlacedCredential) -> SecretValue | str:
 def is_the_refusal(body: bytes) -> bool:
     """Whether a `403` reply's body is exactly the landlord's one refusal."""
     return object_from(body) == {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}
-
-
-def object_from(body: bytes) -> dict[str, object] | None:
-    """A reply's body as a JSON object that gives each key once and holds no constant that isn't a
-    JSON number, or none."""
-    try:
-        parsed = json.loads(body, parse_constant=_refuse_constant, object_pairs_hook=_once_each)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON, gives a key twice, or nests too deep to read is
-        # couldn't check, which the caller gives.
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _once_each(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    given = dict(pairs)
-    if len(given) != len(pairs):
-        raise ValueError("a key is given twice")
-    return given
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")

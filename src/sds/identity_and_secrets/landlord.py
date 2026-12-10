@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Final, NoReturn
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_deploy import (
     DEPLOY_PATH,
     Deploy,
@@ -51,7 +52,6 @@ from sds.identity_and_secrets.landlord_replies import (
     Refusal,
     is_a_name,
     is_the_refusal,
-    object_from,
     read_credential,
 )
 from sds.identity_and_secrets.outbound import (

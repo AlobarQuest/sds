@@ -34,8 +34,8 @@ from typing import Final, NoReturn
 
 import structlog
 
-from sds.change_manager.json_object import object_from as _object_from
 from sds.change_manager.reading import NotItsForm, Place, UnreadWork, Version, Work, works_of
+from sds.checks.json_object import object_from as _object_from
 from sds.identity_and_secrets.outbound import (
     HeaderSecret,
     NoAnswer,
