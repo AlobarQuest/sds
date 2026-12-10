@@ -88,7 +88,17 @@ pins: passed (53 locked dependencies and direct requirements)
 all checks: passed
 ```
 
-The CI lines are in the PR's run; HQ reads them there.
+CI on PR #133 (run 48558948144, job `make check`, passed in 10m51s), on the commit before this
+paragraph was added; it changes only this report:
+
+```
+tests: passed (9775 tests collected, 9775 passed: ...)
+recorded failures: 0 failed
+areas: passed (746 files of code)
+words: passed (754 files)
+secrets: passed (906 files, and 1737 versions of files and 165 commits)
+all checks: passed
+```
 
 ## Reviews
 
