@@ -1,7 +1,8 @@
 """The GitHub reader: one repository's reads, each the answer, not there, or couldn't check.
 
 It sends only GETs, through the outbound guard, with its permit for its one repository's paths on
-GitHub's API host; it has no method that writes. Each read takes only the commits, names, and
+GitHub's API host, and, for the default branch's head, one GET of the repository itself on the
+permit for exactly that; it has no method that writes. Each read takes only the commits, names, and
 numbers its caller gives. The token goes only into the Authorization header, and is scrubbed from
 every reason.
 
@@ -21,6 +22,10 @@ when the tree doesn't hold it. A reply for another commit or tree, a tree GitHub
 of another shape or of a mode git doesn't give a tree entry, and a path listed twice are each
 couldn't check, with a reason that never repeats a path or a mode.
 
+The default branch's head is read in two GETs: the repository itself, for its default branch's
+name, then that branch's ref, for its commit. A name that holds the token is couldn't check before
+it's put in a path.
+
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
@@ -32,11 +37,17 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import quote
 
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, seconds
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github._call_json import json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
+from sds.modules.github.default_branch import (
+    HOLDS_THE_TOKEN,
+    a_default_branch,
+    default_branch_text,
+    ref_commit,
+)
 from sds.modules.github.repository import (
     API_HOST,
     Repository,
@@ -45,9 +56,11 @@ from sds.modules.github.repository import (
     a_commit,
     a_count,
     permit_for,
+    permit_for_the_repository,
 )
 
 PAGE_SIZE: Final = 100
+HEAD_ASKED: Final = "the default branch's head"
 HEADERS: Final = {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -359,6 +372,20 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
+    def default_branch_head(self) -> GitHubAnswer[str]:
+        """The commit the repository's default branch points at. Never not there."""
+
+        def read() -> GitHubAnswer[str]:
+            permit = permit_for_the_repository(self._repository)
+            branch = default_branch_text(self._send_get(self._repository.path, (), permit))
+            if scrub(branch, [self._token]) != branch:
+                raise CouldntCheck(HOLDS_THE_TOKEN)
+            branch = a_default_branch(branch)
+            head = ref_commit(self._get(f"git/ref/heads/{branch}", ()), branch)
+            return GitHubAnswer(HEAD_ASKED, Read.THE_ANSWER, head)
+
+        return self._answer(HEAD_ASKED, read)
+
     def _answer[T](self, asked: str, read: Callable[[], GitHubAnswer[T]]) -> GitHubAnswer[T]:
         try:
             return read()
@@ -387,14 +414,20 @@ class GitHubReader:
         return files
 
     def _get(self, path: str, query: Sequence[tuple[str, str]]) -> dict[str, object]:
+        """The JSON object at `path` under the repository, on the reader's permit."""
+        return self._send_get(f"{self._repository.path}/{path}", query, self._permit)
+
+    def _send_get(
+        self, path: str, query: Sequence[tuple[str, str]], permit: Permit
+    ) -> dict[str, object]:
         try:
             reply = self._outbound.send(
                 "GET",
                 API_HOST,
-                f"{self._repository.path}/{path}",
+                path,
                 query=query,
                 headers=HEADERS,
-                permit=self._permit,
+                permit=permit,
                 credential=self._token,
                 body=None,
                 timeout=self._timeout,

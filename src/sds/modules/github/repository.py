@@ -1,7 +1,8 @@
 """The one repository a reader reads, what a caller may name in it, and the permit (rule 25).
 
 A caller's value of the wrong shape is refused with `ValueError` before anything is sent. The
-permit allows a GET to GitHub's API host, over https, for this repository's paths only.
+permit allows a GET to GitHub's API host, over https, for this repository's paths only. A second
+permit allows exactly one GET, of the repository itself, which names its default branch.
 """
 
 import re
@@ -44,6 +45,15 @@ def permit_for(repository: Repository) -> Permit:
 
     def permit(method: str, host: str, path: str) -> bool:
         return method == "GET" and host == API_HOST and path.startswith(inside)
+
+    return permit
+
+
+def permit_for_the_repository(repository: Repository) -> Permit:
+    """Allows exactly the read of `repository` itself, which names its default branch."""
+
+    def permit(method: str, host: str, path: str) -> bool:
+        return host == API_HOST and (method, path) == ("GET", repository.path)
 
     return permit
 

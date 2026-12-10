@@ -151,6 +151,20 @@ class Made:
         }
 
     @staticmethod
+    def repository(default_branch):
+        """GitHub's reply for the repository itself, naming its default branch."""
+        return {"full_name": "example-owner/example-app", "default_branch": default_branch}
+
+    @staticmethod
+    def ref(commit, branch="main"):
+        """GitHub's reply for a branch's ref, naming its commit."""
+        return {
+            "ref": f"refs/heads/{branch}",
+            "node_id": "made-up-node",
+            "object": {"type": "commit", "sha": commit, "url": "https://api.github.com/made-up"},
+        }
+
+    @staticmethod
     def comparison(status, merge_base, files=None, commits=None):
         """A comparison, with the list of files it changed and of its commits when given."""
         body: dict[str, object] = {"status": status, "merge_base_commit": {"sha": merge_base}}
