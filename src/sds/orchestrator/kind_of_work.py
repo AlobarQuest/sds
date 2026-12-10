@@ -3,9 +3,11 @@
 Intake's line says which door the work came in by. Propose's "nothing was needed" line, when the
 dependency update is past the client's version limit, says so, and the work ends (D-137). Decide's
 line, when it's done, says what approved the work: rule 31's kind of approval. Verify's line, when
-it failed because the proposal is out of date, says so, and the work ends (D-124). Release's line,
-when it failed because the default branch moved after Verify, says so, and the work goes round
-again: a branch move doesn't end the work.
+it failed because the proposal is out of date, says so, and the work ends (D-124). Verify's line,
+when it's done in a rebuilt round of asked-for work, says whether the change is the same as the
+round the client accepted, different, or couldn't be compared (D-136, D-139). Release's line, when
+it failed because the default branch moved after Verify, says so, and the work goes round again: a
+branch move doesn't end the work.
 """
 
 from collections.abc import Sequence
@@ -35,16 +37,25 @@ class WhyTheWorkEnds(Enum):
     THE_PROPOSAL_IS_OUT_OF_DATE = "the proposal is out of date"
 
 
+class RebuiltChange(Enum):
+    THE_SAME = "the same as the accepted round's"
+    DIFFERENT = "different from the accepted round's"
+    COULDNT_BE_COMPARED = "couldn't be compared"
+
+
 class WhyReleaseFailed(Enum):
     THE_DEFAULT_BRANCH_MOVED = "the default branch moved"
 
 
-type FactValue = Door | Approval | WhyProposeEndsTheWork | WhyTheWorkEnds | WhyReleaseFailed
+type FactValue = (
+    Door | Approval | WhyProposeEndsTheWork | WhyTheWorkEnds | RebuiltChange | WhyReleaseFailed
+)
 type FactValues = (
     type[Door]
     | type[Approval]
     | type[WhyProposeEndsTheWork]
     | type[WhyTheWorkEnds]
+    | type[RebuiltChange]
     | type[WhyReleaseFailed]
 )
 
@@ -118,10 +129,18 @@ WHY_PROPOSE_ENDS_THE_WORK = KindFact(
 WHY_THE_WORK_ENDS = KindFact(
     "why the work ends", Stage.VERIFY, WhyTheWorkEnds, frozenset({Outcome.FAILED})
 )
+REBUILT_CHANGE = KindFact("rebuilt change", Stage.VERIFY, RebuiltChange, frozenset({Outcome.DONE}))
 WHY_RELEASE_FAILED = KindFact(
     "why Release failed", Stage.RELEASE, WhyReleaseFailed, frozenset({Outcome.FAILED})
 )
-KIND_FACTS = (DOOR, APPROVED_BY, WHY_PROPOSE_ENDS_THE_WORK, WHY_THE_WORK_ENDS, WHY_RELEASE_FAILED)
+KIND_FACTS = (
+    DOOR,
+    APPROVED_BY,
+    WHY_PROPOSE_ENDS_THE_WORK,
+    WHY_THE_WORK_ENDS,
+    REBUILT_CHANGE,
+    WHY_RELEASE_FAILED,
+)
 
 
 def kind_fact_problems(

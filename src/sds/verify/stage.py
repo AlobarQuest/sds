@@ -34,24 +34,44 @@ name, base, or commit are never asked again. Otherwise the stage raises, with no
 stays at Verify until its time limit raises it (rule 21). Otherwise the line says done. What
 follows a line is the conveyor's, acceptance too.
 
+In a round rebuilt because the default branch moved after Verify (`place.rebuilt_rounds`), for work
+someone asked for, a line that would say done first asks the GitHub module whether the rebuilt
+change is the same as the change of the round the client accepted (`place.accepted_round`), each
+round by its candidate's base and commit (D-136, D-139). That call acts on nothing, and its reply is
+read as the files read's is: only the module's own, only this round's, and only for the rounds
+asked, with the module's own couldn't check asked again while a try is left. The done line then
+says, as a fact, that the change is the same, different, or couldn't be compared. With no accepted
+round, a candidate with no commit, or two rounds of one base and commit, there's no call, and the
+change couldn't be compared. Any other reply that can't be read is couldn't be compared at once. The
+answer never changes the line's outcome or its checks. Any other line says no such fact, and work
+something happened to start, or whose door can't be read, makes no call.
+
 Each line and error names checks, their answers, and how many things each examined, and nothing a
 check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar, Final
 
 from sds.checks import run_check
 from sds.checks.result import Answer, Result, combine
 from sds.make.candidate import Candidate
-from sds.modules.github import locked_version_call
+from sds.modules.github import locked_version_call, same_change_call
 from sds.modules.github.answers import Read
 from sds.modules.github.files_changed_call import COULDNT_READ, MODULE, ask, read_reply
+from sds.modules.github.same_change import Compared
+from sds.modules.github.same_change_call import Rounds
 from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome, Proposed, Replied
-from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
-from sds.orchestrator.place import proposed_here
+from sds.orchestrator.kind_of_work import (
+    REBUILT_CHANGE,
+    WHY_THE_WORK_ENDS,
+    Door,
+    RebuiltChange,
+    WhyTheWorkEnds,
+)
+from sds.orchestrator.place import accepted_round, proposed_here, round_candidate, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import MakesLineError as MakesLineError
@@ -61,6 +81,7 @@ from sds.verify.kind_check import KindChecks, check_kind
 from sds.verify.statement import check_statement
 
 FILES_READ: Final = "the files the candidate changed"
+SAME_CHANGE: Final = "whether the rebuilt change is the same"
 VERIFIED: Final = "what was made is what was approved"
 # Propose's round. Rounds after a failure start again at Make, so the approved version is here.
 PROPOSED_IN: Final = 1
@@ -107,7 +128,7 @@ class VerifyStage:
         ):
             if isinstance(answer, Result):
                 checked.results.append(answer)
-        return _judged(given, checked)
+        return _with_the_rebuilt_change(given, candidate, _judged(given, checked))
 
 
 @dataclass
@@ -212,6 +233,82 @@ def _locked_call(name: str, to_read: dependency_move.LockedRead) -> Returned:
     )
     return Returned(
         Outcome.CALL, "the GitHub module is asked for the dependency's locked versions", call=call
+    )
+
+
+_REBUILT_CHANGE = {
+    Compared.THE_SAME: RebuiltChange.THE_SAME,
+    Compared.DIFFERENT: RebuiltChange.DIFFERENT,
+    Compared.COULDNT_CHECK: RebuiltChange.COULDNT_BE_COMPARED,
+}
+
+
+def _with_the_rebuilt_change(given: Given, candidate: Candidate, judged: Returned) -> Returned:
+    """A done line with what the rebuilt change is, or the same-change call while it's asked; any
+    other line, or a round with no comparison, as it is."""
+    if judged.outcome is not Outcome.DONE:
+        return judged
+    rebuilt = _rebuilt_change(given, candidate)
+    if isinstance(rebuilt, Returned):
+        return rebuilt
+    if rebuilt is None:
+        return judged
+    return replace(judged, facts=(*judged.facts, REBUILT_CHANGE.said(rebuilt)))
+
+
+def _rebuilt_change(given: Given, rebuilt: Candidate) -> Returned | RebuiltChange | None:
+    """Whether the rebuilt change is the same as the accepted round's, on the latest try's reply;
+    the same-change call's next try, or its first until a try has a reply; or None when this isn't
+    a rebuilt round of work someone asked for."""
+    place = where_it_stands(given.work, given.entries)
+    if place is None or place.door is not Door.SOMEONE_ASKED:
+        return None
+    if given.round not in place.rebuilt_rounds:
+        return None
+    rounds = _rounds(given, rebuilt)
+    if rounds is None:
+        return RebuiltChange.COULDNT_BE_COMPARED
+    tried = this_round.tries(given, SAME_CHANGE)
+    if tried.replied is None:
+        return _same_change_call(SAME_CHANGE, rounds)
+    if not this_round.by_the_module(tried.replied):
+        return RebuiltChange.COULDNT_BE_COMPARED
+    compared = same_change_call.read_reply(tried.replied.reply.data, rounds)
+    its_own = (
+        compared.answer is Compared.COULDNT_CHECK
+        and compared.reason == same_change_call.COULDNT_READ
+    )
+    again = tried.asked_again(its_own)
+    if again is not None:
+        return _same_change_call(again, rounds)
+    return _REBUILT_CHANGE[compared.answer]
+
+
+def _rounds(given: Given, rebuilt: Candidate) -> Rounds | None:
+    """The accepted round's base and commit and the rebuilt round's, or None when either round has
+    no commit, no round was accepted by the client, or the comparison refuses the two."""
+    matched = accepted_round(given.entries, given.round)
+    if matched is None:
+        return None
+    accepted = round_candidate(given.entries, matched)
+    accepted_compared = None if accepted is None else _compared(accepted)
+    rebuilt_compared = _compared(rebuilt)
+    if accepted_compared is None or rebuilt_compared is None:
+        return None
+    try:
+        return Rounds(*accepted_compared, *rebuilt_compared)
+    except ValueError:
+        # Two rounds the comparison refuses (one base and commit, or a commit that isn't one)
+        # become the couldn't-be-compared fact on Verify's line.
+        return None
+
+
+def _same_change_call(name: str, rounds: Rounds) -> Returned:
+    call = ModuleCall(name=name, ask=same_change_call.ask(rounds), module=MODULE)
+    return Returned(
+        Outcome.CALL,
+        "the GitHub module is asked whether the rebuilt change is the same as the accepted one",
+        call=call,
     )
 
 
