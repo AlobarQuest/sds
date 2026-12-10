@@ -18,6 +18,13 @@ and no size check counts it. What isn't joined, or a member's record that raises
 nothing stored, so a later step tries again. A record that disagrees with itself or with the
 declarations stops the work, by a reason in fixed words.
 
+A version that updates a dependency is checked against the member's version limits before it's
+kept (D-137, D-138). Past a limit, Propose keeps no version, and its line says nothing was needed,
+because the client's version limit stops it; the work then ends with no alert. Limits that aren't
+joined, can't be read, are another member's, or can't be checked are refused with nothing stored,
+so a later step asks again, and Propose's time limit raises the work (rule 21). No reason names a
+version, the dependency, or an error's text.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -29,9 +36,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
+from sds.checks.result import Answer
+from sds.checks.run_check import run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.people import Member
+from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
@@ -50,6 +61,7 @@ from sds.orchestrator.entries import (
     Stuck,
     check_time,
 )
+from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
@@ -66,8 +78,11 @@ from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
 from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
 from sds.propose.proposal_texts import ProposalTexts
+from sds.propose.proposal_version import ProposalVersion
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
+from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
+from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -121,7 +136,8 @@ class Orchestrator:
 
     `members`, `facts`, and `texts` are what the step needs to write the proposal version of work a
     fact started: the member's record, which it only reads, and the declared kinds of fact and
-    proposal texts. With any of them not joined, that step is refused.
+    proposal texts. With any of them not joined, that step is refused. `version_limits` reads the
+    member's version limits; it's needed only for a version that updates a dependency.
     """
 
     instance: Actor
@@ -135,6 +151,7 @@ class Orchestrator:
     members: MemberRecord | None = None
     facts: Declared[KindOfFact] | None = None
     texts: ProposalTexts | None = None
+    version_limits: ReadsVersionLimits | None = None
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -452,6 +469,12 @@ class Orchestrator:
         if isinstance(version, NotBuilt):
             reason = f"the proposal version from the fact isn't written: {version.value}"
             return self._stop(place, reason, now)
+        if version.dependency is not None:
+            past_a_limit = self._past_a_version_limit(happened, version)
+            if isinstance(past_a_limit, Step):
+                return past_a_limit
+            if past_a_limit:
+                return self._ends_at_propose(place, now)
         proposed = Proposed(
             work=place.work,
             stage=place.stage,
@@ -462,6 +485,52 @@ class Orchestrator:
             version=version,
         )
         stops = self._keep(place, proposed, "the proposal version", now)
+        return stops or Step(StepKind.RAN)
+
+    def _past_a_version_limit(self, happened: Happened, version: ProposalVersion) -> bool | Step:
+        """Whether the version's dependency update is past one of the member's version limits, or
+        the refused step when that couldn't be checked (D-138). The reasons are fixed, or name only
+        an error's type, so none repeats a version, the dependency, or what the store said."""
+        assert version.dependency is not None
+        reader = self.version_limits
+        if reader is None:
+            return Step(
+                StepKind.REFUSED, "checking the version limits needs the member's version limits"
+            )
+        expected = member_of(happened)
+        try:
+            member, limits = reader.limits(expected)
+            limits = tuple(limits)
+        except Exception as error:
+            # Not swallowed: refused, so a later step asks again and Propose's time limit raises
+            # the work (rule 21), naming the error's type. Not its text, which can repeat a limit.
+            return Step(
+                StepKind.REFUSED, f"the version limits couldn't be read: {type(error).__name__}"
+            )
+        if not isinstance(member, Member) or MemberName.of(member) != expected:
+            return Step(StepKind.REFUSED, "the version limits read are for another member")
+        dependency = version.dependency
+        result = run_check(
+            "version limits", lambda: check_version_limits(dependency, member, limits)
+        )
+        if result.answer is Answer.PASSED:
+            return False
+        if result.answer is Answer.FAILED:
+            return True
+        # The result's reason can hold an error's text, so it isn't repeated.
+        return Step(StepKind.REFUSED, "the version limits couldn't be checked")
+
+    def _ends_at_propose(self, place: Place, now: datetime) -> Step:
+        """Propose's "nothing was needed" line, which says the client's version limit stops the
+        work. What follows is `next_move`'s (D-137)."""
+        stops_it = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT
+        returned = Returned(
+            Outcome.NOTHING_NEEDED,
+            stops_it.value,
+            facts=(WHY_PROPOSE_ENDS_THE_WORK.said(stops_it),),
+        )
+        line = self._line(place, place.stage, returned, now)
+        stops = self._keep(place, line, "the line from Propose", now)
         return stops or Step(StepKind.RAN)
 
     def _what_is_asked(self, place: Place, called: Called, entries: Sequence[Entry]) -> Asked:

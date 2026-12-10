@@ -8,7 +8,14 @@ import pytest
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome, StageLine
-from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, Approval, Door, WhyTheWorkEnds
+from sds.orchestrator.kind_of_work import (
+    WHY_PROPOSE_ENDS_THE_WORK,
+    WHY_THE_WORK_ENDS,
+    Approval,
+    Door,
+    WhyProposeEndsTheWork,
+    WhyTheWorkEnds,
+)
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
@@ -165,3 +172,36 @@ def test_a_make_failure_goes_round_again_as_before_whatever_its_line_holds(flow)
     assert next_move(here, Outcome.FAILED, BUDGET) == MoveTo(
         Stage.MAKE, 2, accounts_for=(Stage.VERIFY,)
     )
+
+
+VERSION_LIMIT = (WHY_PROPOSE_ENDS_THE_WORK.said(WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT),)
+
+
+def test_propose_needing_nothing_for_the_version_limit_ends_the_work(flow):
+    line = line_at(flow, Stage.PROPOSE, Outcome.NOTHING_NEEDED, facts=VERSION_LIMIT)
+    here = replace(place(flow, Stage.PROPOSE), line=line)
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == MoveTo(
+        Stage.WATCH_AND_REPORT,
+        1,
+        accounts_for=(
+            Stage.DECIDE,
+            Stage.MAKE,
+            Stage.VERIFY,
+            Stage.RELEASE,
+            Stage.WATCH_AND_REPORT,
+        ),
+        because="the client's version limit stops it",
+    )
+
+
+@pytest.mark.parametrize("facts", [(), VERSION_LIMIT * 2], ids=["no fact", "said twice"])
+def test_propose_needing_nothing_without_the_fact_moves_as_before(flow, facts):
+    line = line_at(flow, Stage.PROPOSE, Outcome.NOTHING_NEEDED, facts=facts)
+    here = replace(place(flow, Stage.PROPOSE), line=line)
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == MoveTo(Stage.DECIDE, 1)
+
+
+def test_a_failed_propose_is_still_refused_by_name(flow):
+    here = replace(place(flow, Stage.PROPOSE), line=line_at(flow, Stage.PROPOSE))
+    with pytest.raises(UnstatedCaseError, match="Propose failed"):
+        next_move(here, Outcome.FAILED, BUDGET)

@@ -1,9 +1,11 @@
 """The facts the conveyor reads from stage lines: the one home of their names and values.
 
-Intake's line says which door the work came in by. Decide's line, when it's done, says what approved
-the work: rule 31's kind of approval. Verify's line, when it failed because the proposal is out of
-date, says so, and the work ends (D-124). Release's line, when it failed because the default branch
-moved after Verify, says so, and the work goes round again: a branch move doesn't end the work.
+Intake's line says which door the work came in by. Propose's "nothing was needed" line, when the
+dependency update is past the client's version limit, says so, and the work ends (D-137). Decide's
+line, when it's done, says what approved the work: rule 31's kind of approval. Verify's line, when
+it failed because the proposal is out of date, says so, and the work ends (D-124). Release's line,
+when it failed because the default branch moved after Verify, says so, and the work goes round
+again: a branch move doesn't end the work.
 """
 
 from collections.abc import Sequence
@@ -25,6 +27,10 @@ class Approval(Enum):
     A_HOUSE_RULE = "a house rule"
 
 
+class WhyProposeEndsTheWork(Enum):
+    THE_CLIENTS_VERSION_LIMIT = "the client's version limit stops it"
+
+
 class WhyTheWorkEnds(Enum):
     THE_PROPOSAL_IS_OUT_OF_DATE = "the proposal is out of date"
 
@@ -33,8 +39,14 @@ class WhyReleaseFailed(Enum):
     THE_DEFAULT_BRANCH_MOVED = "the default branch moved"
 
 
-type FactValue = Door | Approval | WhyTheWorkEnds | WhyReleaseFailed
-type FactValues = type[Door] | type[Approval] | type[WhyTheWorkEnds] | type[WhyReleaseFailed]
+type FactValue = Door | Approval | WhyProposeEndsTheWork | WhyTheWorkEnds | WhyReleaseFailed
+type FactValues = (
+    type[Door]
+    | type[Approval]
+    | type[WhyProposeEndsTheWork]
+    | type[WhyTheWorkEnds]
+    | type[WhyReleaseFailed]
+)
 
 # How a problem names each outcome a fact is said with, after the stage's name.
 _SAID_WITH = {
@@ -97,13 +109,19 @@ class KindFact:
 
 DOOR = KindFact("door", Stage.INTAKE, Door, ENDS_A_STAGE)
 APPROVED_BY = KindFact("approved by", Stage.DECIDE, Approval, frozenset({Outcome.DONE}))
+WHY_PROPOSE_ENDS_THE_WORK = KindFact(
+    "why Propose ends the work",
+    Stage.PROPOSE,
+    WhyProposeEndsTheWork,
+    frozenset({Outcome.NOTHING_NEEDED}),
+)
 WHY_THE_WORK_ENDS = KindFact(
     "why the work ends", Stage.VERIFY, WhyTheWorkEnds, frozenset({Outcome.FAILED})
 )
 WHY_RELEASE_FAILED = KindFact(
     "why Release failed", Stage.RELEASE, WhyReleaseFailed, frozenset({Outcome.FAILED})
 )
-KIND_FACTS = (DOOR, APPROVED_BY, WHY_THE_WORK_ENDS, WHY_RELEASE_FAILED)
+KIND_FACTS = (DOOR, APPROVED_BY, WHY_PROPOSE_ENDS_THE_WORK, WHY_THE_WORK_ENDS, WHY_RELEASE_FAILED)
 
 
 def kind_fact_problems(

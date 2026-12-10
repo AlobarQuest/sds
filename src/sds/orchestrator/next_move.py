@@ -23,6 +23,12 @@ refusal ends it, with no further round and no alert: Release and Watch and repor
 "nothing was needed" line that says the client didn't accept that round (D-132). Work something
 happened to start never reads it, since SDS's check is its acceptance.
 
+When Propose's "nothing was needed" line says the client's version limit stops the dependency
+update, the work ends with no further round and no alert: every later stage, Decide included, gets
+a "nothing was needed" line that says so (D-137). The work changes nothing, so Decide's line is
+the one rule 6 allows. Propose's "nothing was needed" without that fact moves on as before, and a
+failed Propose is a case the model doesn't state.
+
 A case the model doesn't state is refused by name, and so is a door that couldn't be read. Three
 records SDS can't judge are refused with the message `sds.orchestrator.accepting` gives them as
 couldn't check, at any forward move: a stage that holds a candidate reached without a done line at
@@ -36,10 +42,18 @@ from sds.orchestrator.accepting import CantAccept, case_sds_cant_judge, refusal_
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import DOOR, WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
+from sds.orchestrator.kind_of_work import (
+    DOOR,
+    WHY_PROPOSE_ENDS_THE_WORK,
+    WHY_THE_WORK_ENDS,
+    Door,
+    WhyProposeEndsTheWork,
+    WhyTheWorkEnds,
+)
 from sds.orchestrator.place import Place, branch_moved
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
+AFTER_PROPOSE = ORDER[ORDER.index(Stage.PROPOSE) + 1 :]
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
 AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 :]
 
@@ -99,6 +113,9 @@ def _forward(place: Place, outcome: Outcome) -> Next:
     if case is not None:
         raise UnstatedCaseError(case)
     stage = place.stage
+    if _the_version_limit_stops_it(place, outcome):
+        because = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT.value
+        return MoveTo(LAST, place.round, accounts_for=AFTER_PROPOSE, because=because)
     if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
         return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:
@@ -144,6 +161,16 @@ def _after_a_failure(place: Place, budget: Budget) -> Next:
     if place.stage is Stage.RELEASE and branch_moved(place.line):
         return MoveTo(Stage.MAKE, place.round + 1)
     raise UnstatedCaseError(f"{place.stage.value} failed")
+
+
+def _the_version_limit_stops_it(place: Place, outcome: Outcome) -> bool:
+    """Propose needed nothing, and its line says the client's version limit stops the work."""
+    if place.stage is not Stage.PROPOSE or outcome is not Outcome.NOTHING_NEEDED:
+        return False
+    if place.line is None:
+        return False
+    stops_it = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT
+    return WHY_PROPOSE_ENDS_THE_WORK.read(place.line.facts) is stops_it
 
 
 def _out_of_date(place: Place) -> bool:
