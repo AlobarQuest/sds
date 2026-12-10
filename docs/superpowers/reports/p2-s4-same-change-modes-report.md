@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: the same-change comparison reads each round's file modes (D-139)
 
-Worker W-491. Branch `hq/same-change-modes`, PR #129 (open, not merged). Built on `4835d31`;
-`origin/main` hadn't moved when I merged it before the push.
+Worker W-491. Branch `hq/same-change-modes`, PR #129 (open, not merged). Built on `4835d31`, then
+merged with `origin/main` at `8b9f5a7` (#128) before the final push (merge `08958de`).
 
 ## What I built
 
@@ -59,10 +59,14 @@ Worker W-491. Branch `hq/same-change-modes`, PR #129 (open, not merged). Built o
 
 - Red first: before the code, `uv run pytest tests/modules/github` failed with
   `ImportError: cannot import name 'TREE_MODES'`.
-- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_491 make check` on `2756f74`, which is
-  the same tree after the merge, ended `all checks: passed`. The lint, format, types, tests, areas,
+- `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_491 make check` on `2756f74`, before
+  the review fixes, ended `all checks: passed`. The lint, format, types, tests, areas,
   words, secrets, secret files, and pins checks all passed, and `recorded failures` reported
-  0 failed. Tests: 9,482 collected and 9,482 passed (9,430 at `4835d31`, so 52 new).
+  0 failed. Tests: 9,482 collected and 9,482 passed (9,430 at `4835d31`).
+- After the review fixes (two more refused-paths cases) and the merge of `origin/main` at `8b9f5a7`,
+  the same command on `08958de` ended `all checks: passed`, with 9,521 collected and 9,521 passed,
+  and `recorded failures: 0 failed`. This piece adds 54 tests (9,484 on `4835d31`), and #128 brought
+  the other 37.
 - CI: see the following section.
 - Mutations: each was applied alone, run against `tests/modules/github`, and then restored. `cmp`
   confirmed the restore against a saved copy.
@@ -89,10 +93,16 @@ Worker W-491. Branch `hq/same-change-modes`, PR #129 (open, not merged). Built o
 
 ## CI
 
-PR #129's `make check` job (run 48436323442) passed. It ended `all checks: passed`, with tests at
+PR #129's `make check` job on `2756f74` (run 48436323442) passed. It ended `all checks: passed`, with tests at
 9,482 collected and 9,482 passed, and `recorded failures: 0 failed`. The tests check took about
 6 minutes 23 seconds in CI: the types check reported at 00:05:02 UTC and the tests check at
 00:11:25 UTC on 2026-12-10. The whole `make check` step took 6 minutes 41 seconds.
+The run on the final head is in the following paragraph.
+
+On the final code head, `08958de` (run 48439394395), `make check` passed: `all checks: passed`, with
+tests at 9,521 collected and 9,521 passed, and `recorded failures: 0 failed`. The tests check took
+about 9 minutes 53 seconds: types reported at 00:24:54 UTC and tests at 00:34:47 UTC. The whole step
+took 10 minutes 19 seconds. The commit after `08958de` changes only this report.
 
 ## Files changed
 
@@ -179,7 +189,7 @@ PR #129's `make check` job (run 48436323442) passed. It ended `all checks: passe
 3. One job per part: the read reads, and `compare` compares; `_modes_of` is a small helper.
 4. A stated contract that something checks: `Round` and `FileMode` are typed, and the call's shape
    is unchanged and still tested.
-5. The tests prove behavior and they run: 52 new tests, and three mutations each caught.
+5. The tests prove behavior and they run: 54 new tests, and three mutations each caught.
 6. Nothing dead stays.
 7. The docstrings of `reader.py`, `same_change.py`, `same_change_call.py`, and `__init__.py` say
    what the code does.
