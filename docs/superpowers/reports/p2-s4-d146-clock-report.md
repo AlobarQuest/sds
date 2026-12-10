@@ -52,7 +52,8 @@ already refused the same way. HQ approved these three edits, and I made no other
   failures and none had another cause. I didn't change the host's Postgres configuration. CI runs these tests; see
   Proof. Afterwards I dropped the database.
 - `ruff check`, `ruff format --check`: pass.
-- `make check`: see Proof.
+- `make check` locally: every check passed except tests, which answered couldn't check, because the PostgreSQL
+  tests have no working login on this host (above). `recorded failures: 0 failed`. CI's run is the proof.
 - `code-standards risk --repo .`: `normal`, so `vendor-review` wasn't required and I didn't run it.
 - `/code-review` (medium) gave three findings:
   1. (important) A repeated waiting-work retry is now refused, not stored. That's the change HQ approved as A (rule
@@ -122,4 +123,7 @@ behaviour is unchanged; `tests/orchestrator/retry/test_the_clock.py` passes as i
 
 ## Proof
 
-PENDING
+- CI run `48675617058` on `ddadf6b` (the head before this report's Proof edit): success.
+  `tests: passed (10634 tests collected, 10634 passed`, above 10,629. `recorded failures: 0 failed`,
+  `all checks: passed`. The only change on the final head after this is this report's text; its CI run is on PR #146.
+- PR: https://github.com/AlobarQuest/sds/pull/146 (not merged).
