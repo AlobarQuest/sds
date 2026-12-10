@@ -42,10 +42,11 @@ Worker W-491. Branch `hq/same-change-modes`, PR #129 (open, not merged). Built o
 - **The call.** `same_change_call.py` changed only in its module docstring. It says the module also
   reads each round's modes at its candidate commit, and that a reply holds no mode.
   `src/sds/modules/github/__init__.py` changed one line.
-- **Tests.** `tests/modules/github/test_file_modes.py` is new and holds 33 tests. The other test
+- **Tests.** `tests/modules/github/test_file_modes.py` is new and holds 35 tests. The other test
   changes are as follows:
   - `test_same_change.py`: every existing call goes through a local `same_change(...)` wrapper that
-    adds equal modes reads. No assertion changed. There are 16 new test functions.
+    adds equal modes reads. No assertion changed. There are 14 new test functions, which collect
+    17 tests.
   - `test_same_change_call.py`: the answering helper reads modes for the union of both rounds'
     paths. There are two new cases, one where only a mode differs and one where a round's tree is
     truncated.
@@ -101,6 +102,7 @@ PR #129's `make check` job (run 48436323442) passed. It ended `all checks: passe
   docstring.
 - `src/sds/modules/github/same_change_call.py`: the docstring only.
 - `src/sds/modules/github/__init__.py`: one line.
+- `src/sds/modules/__init__.py`: the module contract's GitHub-read sentence and comparison sentence.
 - `tests/modules/github/test_file_modes.py`: new.
 - `tests/modules/github/test_same_change.py`, `tests/modules/github/test_same_change_call.py`,
   `tests/modules/github/conftest.py`, `tests/modules/github/test_rule_23.py`, and
@@ -139,7 +141,11 @@ PR #129's `make check` job (run 48436323442) passed. It ended `all checks: passe
   reviewer suggested applying the tree check only to the paths a round itself changed, which would
   give different. If HQ prefers that, it's a two-line change in `_modes_of` plus the flipped test
   `test_a_file_only_the_other_round_changed_missing_from_a_tree_is_couldnt_check`.
-- The Standards section doesn't cover a concern this piece raises.
+- **`src/sds/modules/__init__.py`.** Its module contract lists the GitHub reads in one sentence and
+  the comparison in the next. The handoff allows adding the read to the first sentence. I also
+  updated the second, so the contract doesn't misstate the comparison (build quality 7). That's two
+  sentences, not one; revert the second if HQ wants it kept to one.
+- This piece touches no concern that the Standards section leaves out.
 
 ## Rules followed
 
@@ -181,7 +187,7 @@ PR #129's `make check` job (run 48436323442) passed. It ended `all checks: passe
 
 ## Standards followed
 
-- **Code Brain 4 (BLOCK), no silent swallow:** both new failure paths carry an inline
+- **Code Brain 4 (BLOCK), no silent swallow:** both new failure paths have an inline
   "Not swallowed" reason and come out as couldn't check with that reason. Nothing is logged,
   because the reader's other reads don't log either.
 - **Code Brain 5 (BLOCK), no secrets in logs:** there's no logging, and no reason holds a path, a

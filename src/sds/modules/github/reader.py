@@ -455,7 +455,7 @@ def a_dependency_name(name: object) -> str:
 def _paths_asked(paths: Iterable[str]) -> frozenset[str]:
     """`paths`, if they're a collection of text. Anything else is refused with `ValueError`, which
     doesn't repeat a path."""
-    if isinstance(paths, str):
+    if isinstance(paths, str) or not isinstance(paths, Iterable):
         raise ValueError("paths are a collection of paths, not one text")
     asked = tuple(paths)
     if not all(isinstance(path, str) and path for path in asked):

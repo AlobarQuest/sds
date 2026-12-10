@@ -201,7 +201,7 @@ def test_a_commit_of_the_wrong_shape_is_refused_and_sends_nothing(reader, github
     assert github.sent == []
 
 
-@pytest.mark.parametrize("paths", [[""], [None], "a.py", [7]])
+@pytest.mark.parametrize("paths", [[""], [None], "a.py", [7], None, 7])
 def test_paths_that_arent_text_are_refused_and_send_nothing(reader, github, paths):
     with pytest.raises(ValueError) as refused:
         reader.file_modes(COMMIT, paths)
