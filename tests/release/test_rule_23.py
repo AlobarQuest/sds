@@ -1,5 +1,5 @@
 """Rule 23 at Release: the module's `Replied` entry is the one home of GitHub's words. No error, no
-outcome, and no entry Release causes holds the write's reason or any of them."""
+outcome, no refused step, and no entry Release causes holds the write's reason or any of them."""
 
 import pytest
 
@@ -16,18 +16,25 @@ from sds.release.stage import (
     ActedOnError,
     BrokenGuaranteeError,
     CouldntCheckError,
-    NotBuiltError,
+    NoReleasePartError,
 )
 from tests.release.conftest import ANSWERS, MARKER, AtRelease, put_reply
 
 RAISES = {
-    "done": NotBuiltError,
-    "already there": NotBuiltError,
+    "done": NoReleasePartError,
+    "already there": NoReleasePartError,
     "refused: CANDIDATE": BrokenGuaranteeError,
     "couldn't check": CouldntCheckError,
 }
 # Couldn't check is asked again, so it raises after its last try.
 TRIED = {name: TRIES if name == "couldn't check" else 1 for name in RAISES}
+# On the conveyor with no footprint reader joined, a merge that landed is a refused step.
+ON_THE_CONVEYOR = {
+    "done": None,
+    "already there": None,
+    "refused: CANDIDATE": BrokenGuaranteeError,
+    "couldn't check": CouldntCheckError,
+}
 
 
 @pytest.mark.parametrize("name", RAISES)
@@ -44,13 +51,19 @@ def test_rule_23_an_error_about_what_was_acted_on_names_none_of_it():
     assert MARKER not in str(AtRelease().reply(reply).raised(ActedOnError))
 
 
-@pytest.mark.parametrize("name", RAISES)
+@pytest.mark.parametrize("name", ON_THE_CONVEYOR)
 def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
     releasing.answer = ANSWERS[name]
-    releasing.to_the_reply()
+    flow = releasing.to_the_reply()
     if TRIED[name] > 1:
         releasing.through_the_tries()
-    releasing.raised(RAISES[name])
+    raises = ON_THE_CONVEYOR[name]
+    if raises is None:
+        step = flow.step()
+        assert step.kind is StepKind.REFUSED
+        assert MARKER not in step.reason
+    else:
+        releasing.raised(raises)
     assert all(MARKER not in repr(entry) for entry in releasing.flow.record.kept)
 
 
