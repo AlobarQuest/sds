@@ -34,8 +34,8 @@ from typing import Final, NoReturn
 
 import structlog
 
-from sds.change_manager.json_object import object_from as _object_from
 from sds.change_manager.reading import NotItsForm, Place, UnreadWork, Version, Work, works_of
+from sds.checks.json_object import object_from as _object_from
 from sds.identity_and_secrets.outbound import (
     HeaderSecret,
     NoAnswer,
@@ -287,14 +287,14 @@ def _not_stored(reply: Reply) -> IntakeAnswer:
         return couldnt_check(CREDENTIAL_REFUSED_REASON)
     if reply.status == STATUSES[Taken.REFUSED]:
         given = _object_from(reply.body)
-        if (
-            given is not None
-            and given.keys() == {TAKEN, REFUSAL}
-            and given[TAKEN] == Taken.REFUSED.value
-            and type(given[REFUSAL]) is str
-            and given[REFUSAL] in Refusal.__members__
-        ):
-            return refused(Refusal[given[REFUSAL]])
+        if given is not None and given.keys() == {TAKEN, REFUSAL}:
+            refusal = given[REFUSAL]
+            if (
+                given[TAKEN] == Taken.REFUSED.value
+                and type(refusal) is str
+                and refusal in Refusal.__members__
+            ):
+                return refused(Refusal[refusal])
     if reply.status == STATUSES[Taken.COULDNT_CHECK] and _object_from(reply.body) == {
         TAKEN: Taken.COULDNT_CHECK.value
     }:

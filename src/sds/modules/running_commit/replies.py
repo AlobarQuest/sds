@@ -13,9 +13,9 @@ Release's health check is scoped, so until that's settled a 503 is couldn't chec
 No reason repeats the app's text: a reason names the status, or what's wrong with the body.
 """
 
-import json
 from typing import Final
 
+from sds.checks.json_object import object_from
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
@@ -29,7 +29,7 @@ def answer_from(reply: Reply) -> RunningCommitAnswer:
     """What the app's reply comes to."""
     if reply.status != OK:
         return _couldnt_check(f"the app answered {reply.status}, not {OK}")
-    body = _object_from(reply.body)
+    body = object_from(reply.body)
     if body is None:
         return _couldnt_check("the app's reply isn't one JSON object with each key named once")
     if COMMIT_FIELD not in body:
@@ -38,29 +38,6 @@ def answer_from(reply: Reply) -> RunningCommitAnswer:
     if type(commit) is not str or COMMIT.fullmatch(commit) is None:
         return _couldnt_check("the app's reply doesn't give a commit as 40 lowercase hex")
     return RunningCommitAnswer(Report.REPORTED, commit=commit)
-
-
-def _object_from(body: bytes) -> dict[str, object] | None:
-    """The one JSON object `body` holds, or none."""
-    try:
-        parsed = json.loads(body, parse_constant=_refuse_constant, object_pairs_hook=_once_each)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON (UnicodeDecodeError is a ValueError), names a key
-        # twice, or nests too deep to read is couldn't check, which the caller gives. The error's
-        # own text can repeat the app's, so it isn't kept.
-        return None
-    return parsed if type(parsed) is dict else None
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")
-
-
-def _once_each(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    body = dict(pairs)
-    if len(body) != len(pairs):
-        raise ValueError("a key is named twice")
-    return body
 
 
 def _couldnt_check(reason: str) -> RunningCommitAnswer:

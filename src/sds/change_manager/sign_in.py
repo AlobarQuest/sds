@@ -38,9 +38,9 @@ from enum import Enum
 from typing import Final, NoReturn
 from urllib.parse import urlencode
 
-from sds.change_manager.json_object import object_from
 from sds.change_manager.pending_sign_ins import Pending, PendingSignIns
 from sds.change_manager.sign_in_parts import SignInParts
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.login_tokens import Refusal, SignedIn, SignInRefusal
 from sds.identity_and_secrets.outbound import NoAnswer, Refused, Reply
 from sds.identity_and_secrets.values import SecretValue

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Final, NoReturn
 
+from sds.checks.json_object import object_from
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_STATUS,
@@ -24,7 +25,6 @@ from sds.identity_and_secrets.landlord_replies import (
     Refusal,
     is_a_name,
     is_the_refusal,
-    object_from,
 )
 from sds.identity_and_secrets.outbound import Permit
 

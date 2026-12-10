@@ -13,11 +13,11 @@ read only for their shape before the count; their content is the proposal versio
 it isn't built over the limit.
 """
 
-import json
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
+from sds.checks.json_object import object_from
 from sds.instance.kinds import WrongTypeError
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import CASE_REFUSED, CaseForTheWarden, case_named
@@ -121,24 +121,9 @@ def _object_of(reply: object) -> dict[str, object]:
         raise _RefusedError(Refusal.NOT_A_DRAFT) from None
     if size > CONTENT_BYTES:
         raise _RefusedError(Refusal.OVER_ITS_BYTES)
-    try:
-        value = json.loads(reply, parse_constant=_no_constant, object_pairs_hook=_each_key_once)
-    except (ValueError, RecursionError):
-        # The error can repeat the reply; the refusal says why without it.
-        raise _RefusedError(Refusal.NOT_A_DRAFT) from None
-    if type(value) is not dict:
+    value = object_from(reply)
+    if value is None:
         raise _RefusedError(Refusal.NOT_A_DRAFT)
-    return value
-
-
-def _no_constant(_: str) -> None:
-    raise ValueError("NaN and Infinity aren't JSON")
-
-
-def _each_key_once(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    value = dict(pairs)
-    if len(value) != len(pairs):
-        raise ValueError("an object has a key twice")
     return value
 
 

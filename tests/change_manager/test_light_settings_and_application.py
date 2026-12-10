@@ -18,7 +18,7 @@ HEAVY = (
 LOADED = (
     "sds.change_manager.settings",
     "sds.change_manager.application",
-    "sds.change_manager.json_object",
+    "sds.checks.json_object",
     "sds.change_manager.pending_sign_ins",
     "sds.change_manager.sessions",
     "sds.change_manager.sign_in_parts",
@@ -35,7 +35,7 @@ WHAT_THEY_PULL_IN = """
 import json, sys
 import sds.change_manager.settings
 import sds.change_manager.application
-import sds.change_manager.json_object
+import sds.checks.json_object
 import sds.change_manager.pending_sign_ins
 import sds.change_manager.sign_in_parts
 import sds.change_manager.sign_in
