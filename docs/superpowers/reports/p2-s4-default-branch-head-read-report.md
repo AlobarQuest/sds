@@ -61,7 +61,7 @@ All six of HQ's choices, as written:
 The tests were written first and failed on collection, with no `default_branch`, `head_call`, or
 `permit_for_the_repository` yet. Then I wrote the code.
 
-- New `tests/modules/github/test_default_branch.py` (24): each fixed reason of the shared parse.
+- New `tests/modules/github/test_default_branch.py` (23): each fixed reason of the shared parse.
 - New `tests/modules/github/test_permit_for_the_repository.py` (12): the permit allows only `GET`
   of the repository's path on GitHub's host. It refuses other methods, another host, a path
   under the repository, and other repositories.
@@ -106,7 +106,8 @@ and `all checks: passed`.
 
 ### Reviews
 
-- `code-standards risk --repo .`: `normal`, so no vendor review was needed.
+- `code-standards risk --repo .`, which compares the branch with `origin/main` by default: `normal`,
+  so no vendor review was needed.
 - `/code-review` (medium) on `origin/main...HEAD` gave four nits:
   1. **Fixed.** A test compared `HOLDS_THE_TOKEN` with its own literal. I deleted it, and the
      reader test for a token-holding name now also asserts the token isn't in the answer's
@@ -124,6 +125,7 @@ and `all checks: passed`.
   printed `recorded failures: 0 failed` and `all checks: passed`, with the words and exception
   text checks passing.
 - The local run on `0910e39` collected 10,449. That count included the test the review removed.
+- The commits after `3009c57` change only this report.
 
 ## Files changed
 
@@ -173,6 +175,8 @@ and `all checks: passed`.
   piece could pass the caller's scrub function in.
 - **The test database name.** The handoff names a database pattern only for orchestrator work.
   I used `sds_test_hq_w_502`, following earlier sds reports, and dropped it when I finished.
+- Two scratch files went directly into `/tmp` (the PR body and a check log), not into a new
+  directory there. I removed both.
 - The standards section covers everything this change touches.
 
 ## Rules followed
