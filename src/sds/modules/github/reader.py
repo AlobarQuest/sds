@@ -15,13 +15,19 @@ A candidate's changed lines are read from the same comparison as the files it ch
 file's patch is kept line by line, each hunk header as one marker without its line numbers, which
 shift whenever the base moves. A file GitHub sends without its patch is couldn't check.
 
+A commit's file modes are read from GitHub's tree for that commit, whole: first the commit, for
+its tree's sha, then that tree with `recursive=1`. Each asked path is given its mode, or no mode
+when the tree doesn't hold it. A reply for another commit or tree, a tree GitHub cut short, an entry
+of another shape or of a mode git doesn't give a tree entry, and a path listed twice are each
+couldn't check, with a reason that never repeats a path or a mode.
+
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
 
 import base64
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
 from urllib.parse import quote
@@ -83,6 +89,10 @@ DEPENDENCY_NAME: Final = re.compile(
     r"@[A-Za-z0-9~-][A-Za-z0-9._~-]*/(?!\.\.?$)[A-Za-z0-9._~-]+|[A-Za-z0-9~-][A-Za-z0-9._~-]*"
 )
 NAME_LIMIT: Final = 214
+# git's modes for a tree entry: a file, an executable file, a symbolic link, a submodule, and a
+# directory. GitHub's REST reference lists the same five for a tree's `mode`
+# (https://docs.github.com/en/rest/git/trees#create-a-tree).
+TREE_MODES: Final = frozenset({"100644", "100755", "120000", "160000", "040000"})
 
 
 @dataclass(frozen=True)
@@ -96,6 +106,14 @@ class FileChange:
     path: str
     previous_path: str | None
     lines: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FileMode:
+    """One path's mode at a commit, or None when the commit's tree doesn't hold the path."""
+
+    path: str
+    mode: str | None
 
 
 @dataclass(frozen=True)
@@ -218,6 +236,30 @@ class GitHubReader:
             files = self._compared_files(base, candidate)
             changes = sorted((_file_change(listed) for listed in files), key=_by_path)
             return GitHubAnswer(asked, Read.THE_ANSWER, tuple(changes))
+
+        return self._answer(asked, read)
+
+    def file_modes(self, commit: str, paths: Iterable[str]) -> GitHubAnswer[tuple[FileMode, ...]]:
+        """Each of `paths`' mode at `commit`, sorted by path. Never not there.
+
+        Read from `commit`'s whole tree. A path the tree doesn't hold is given no mode; a tree
+        GitHub cut short is couldn't check, since a path it left out would read as not held.
+        """
+        a_commit(commit)
+        asked_paths = _paths_asked(paths)
+
+        asked = f"the modes of files at {commit}"
+
+        def read() -> GitHubAnswer[tuple[FileMode, ...]]:
+            tree = self._tree_of(commit)
+            body = self._get(f"git/trees/{tree}", (("recursive", "1"),))
+            if replies.commit(body, "sha") != tree:
+                raise CouldntCheck("GitHub answered for another tree")
+            if replies.flag(body, "truncated"):
+                raise CouldntCheck("GitHub's tree was cut short, and may leave files out")
+            modes = _modes(replies.items(body, "tree"))
+            found = (FileMode(path, modes.get(path)) for path in sorted(asked_paths))
+            return GitHubAnswer(asked, Read.THE_ANSWER, tuple(found))
 
         return self._answer(asked, read)
 
@@ -389,6 +431,13 @@ class GitHubReader:
             raise CouldntCheck(f"GitHub's {key} doesn't come to its total_count")
         return found
 
+    def _tree_of(self, commit: str) -> str:
+        """The sha of `commit`'s tree, from GitHub's reply for that commit."""
+        body = self._get(f"commits/{commit}", ())
+        if replies.commit(body, "sha") != commit:
+            raise CouldntCheck("GitHub answered for another commit")
+        return replies.commit(replies.field(replies.field(body, "commit"), "tree"), "sha")
+
     def _prove_commit(self, commit: str) -> None:
         """Raises unless GitHub shows `commit` exists, so that an empty list proves absence."""
         if replies.commit(self._get(f"commits/{commit}", ()), "sha") != commit:
@@ -401,6 +450,30 @@ def a_dependency_name(name: object) -> str:
     if not isinstance(name, str) or len(name) > NAME_LIMIT or not DEPENDENCY_NAME.fullmatch(name):
         raise ValueError("a dependency's name is in npm's form, with or without a scope")
     return name
+
+
+def _paths_asked(paths: Iterable[str]) -> frozenset[str]:
+    """`paths`, if they're a collection of text. Anything else is refused with `ValueError`, which
+    doesn't repeat a path."""
+    if isinstance(paths, str) or not isinstance(paths, Iterable):
+        raise ValueError("paths are a collection of paths, not one text")
+    asked = tuple(paths)
+    if not all(isinstance(path, str) and path for path in asked):
+        raise ValueError("a path is text")
+    return frozenset(asked)
+
+
+def _modes(entries: list[object]) -> dict[str, str]:
+    """Each path in a tree's entries, with its mode. Reasons name no path and no mode."""
+    modes: dict[str, str] = {}
+    for entry in entries:
+        path = replies.text(entry, "path")
+        mode = replies.one_of(entry, "mode", TREE_MODES)
+        replies.text(entry, "type")
+        if path in modes:
+            raise CouldntCheck("GitHub's tree lists a path twice")
+        modes[path] = mode
+    return modes
 
 
 def _lock_entries(contents: dict[str, object]) -> dict[str, object]:

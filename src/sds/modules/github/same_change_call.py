@@ -2,11 +2,13 @@
 
 The ask names two rounds, the round the client accepted and the rebuilt round, each by its base and
 its candidate's commit, in a module call to `files_changed_call.MODULE`. The module reads each
-round's line-by-line changes with the reader's `lines_changed` and compares them with
-`same_change.compare`. A call's ask and a reply's data are text, so each is a JSON object. The ask
-holds the four commits. The reply holds the four commits and the comparison's `answer` by its value,
-and nothing else: no path, no line, and no count of either, since a patch line can hold anything a
-member's code holds, and a reply's data goes into the record (rule 23).
+round's line-by-line changes with the reader's `lines_changed`, and each round's file modes at its
+candidate commit, for every file either round changed, with the reader's `file_modes`; then it
+compares the two rounds with `same_change.compare`. A call's ask and a reply's data are text, so
+each is a JSON object. The ask holds the four commits. The reply holds the four commits and the
+comparison's `answer` by its value, and nothing else: no path, no line, no mode, and no count of
+any of them, since a patch line can hold anything a member's code holds, and a reply's data goes
+into the record (rule 23).
 
 `read_reply` is strict. Text of any other shape, commits other than the ask's, and an answer it
 doesn't know are each couldn't check, with a reason in fixed words that never repeats the reply
