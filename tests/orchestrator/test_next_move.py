@@ -9,6 +9,7 @@ from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import NotAccepted, Outcome, StageLine
 from sds.orchestrator.kind_of_work import (
+    DOOR,
     WHY_PROPOSE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     Approval,
@@ -208,7 +209,7 @@ def test_a_failed_propose_is_still_refused_by_name(flow):
         next_move(here, Outcome.FAILED, BUDGET)
 
 
-def rebuilt(flow, door=Door.SOMEONE_ASKED, **changes):
+def rebuilt(flow, door: Door | None = Door.SOMEONE_ASKED, **changes):
     """Verify in round 2, rebuilt because the default branch moved, where Make needed nothing."""
     made = Outcome.NOTHING_NEEDED
     here = replace(place(flow, Stage.VERIFY, round=2, made=made, accepted=False), door=door)
@@ -269,3 +270,17 @@ def test_the_clients_not_accepting_such_a_round_still_ends_it_as_already_live(fl
 def test_the_clients_acceptance_of_such_a_round_still_ends_it_as_already_live(flow):
     here = rebuilt(flow, accepted=True)
     assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == already_live(2)
+
+
+def test_a_rebuilt_round_whose_door_couldnt_be_read_is_refused_by_name(flow):
+    with pytest.raises(UnstatedCaseError, match=DOOR.unread):
+        next_move(rebuilt(flow, door=None), Outcome.NOTHING_NEEDED, BUDGET)
+
+
+def test_verify_done_after_make_needed_nothing_in_a_rebuilt_round_does_not_end(flow):
+    with pytest.raises(UnstatedCaseError, match="doesn't say whether the change is the same"):
+        next_move(rebuilt(flow), Outcome.DONE, BUDGET)
+    something = rebuilt(flow, Door.SOMETHING_HAPPENED)
+    assert next_move(something, Outcome.DONE, BUDGET) == MoveTo(
+        Stage.RELEASE, 2, accepted_by_check=True
+    )

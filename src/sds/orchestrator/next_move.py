@@ -173,12 +173,16 @@ def _after_verify(place: Place, outcome: Outcome) -> Next:
 
 def _nothing_left_to_change(place: Place, outcome: Outcome) -> bool:
     """A rebuilt round in which Make's line and Verify's line each say nothing was needed. Verify's
-    "nothing was needed" after Make's done line is refused before this, by `case_sds_cant_judge`."""
-    return (
+    "nothing was needed" after Make's done line is refused before this, by `case_sds_cant_judge`.
+    A door that couldn't be read is named, as it is for every other end after Verify."""
+    nothing_left = (
         place.round in place.rebuilt_rounds
         and outcome is Outcome.NOTHING_NEEDED
         and place.made is Outcome.NOTHING_NEEDED
     )
+    if nothing_left and place.door is None:
+        raise UnstatedCaseError(DOOR.unread)
+    return nothing_left
 
 
 def _reason(why: CantAccept | CouldntRead) -> str:
