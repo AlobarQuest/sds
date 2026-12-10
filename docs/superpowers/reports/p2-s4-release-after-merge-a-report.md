@@ -249,4 +249,21 @@ a page today. I changed nothing there.
 
 ## Proof
 
-Filled in after the final local `make check` and the CI run on the PR.
+PR: https://github.com/AlobarQuest/sds/pull/139. The PR's checks don't merge it.
+
+Local `make check` on the committed tree (`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_500`)
+ended `all checks: passed`, with exit 0.
+
+The CI `make check` job (run 48613480470) passed in 8m0s. These lines are quoted from its log:
+
+```
+tests: passed (10291 tests collected, 10291 passed: ...)
+recorded failures: 0 failed
+areas: passed (783 files of code)
+words: passed (791 files)
+secrets: passed (948 files, and 1806 versions of files and 171 commits)
+exception text: passed (782 files of Python)
+all checks: passed
+```
+
+That's 10,291 tests collected, against 10,235 at `260dcac`: the 56 new tests.
