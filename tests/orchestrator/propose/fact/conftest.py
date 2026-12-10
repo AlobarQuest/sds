@@ -1,5 +1,6 @@
 """Work a reported fact starts, at Propose: its `Happened` and `Reported` as Intake stores them, the
-member's record as a reader, and made-up declared kinds of fact and proposal texts."""
+member's record and the member's version limits as readers, and made-up declared kinds of fact and
+proposal texts."""
 
 from dataclasses import replace
 
@@ -7,11 +8,13 @@ import pytest
 
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.people import Client, Member
+from sds.members_and_directives.version_limits import VersionLimit
 from sds.orchestrator.entries import Happened, Outcome
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
-from sds.propose.proposal_texts import ProposalText, ProposalTexts
+from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
 from sds.propose.stage import ProposeStage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.member_entries import MemberName, Reported
@@ -23,6 +26,15 @@ FACT = "library release 1"
 KIND_OF_FACT = "test library release"
 CHANGE = "test routine update"
 VALUES = (("library", "fastjson"), ("version", "2.4.1"))
+THE_MEMBER = Member(MEMBER, Client(CLIENT, "a login at the client's identity provider"))
+
+# A dependency update's values. Made up and distinctive, so a reason or entry that repeated one
+# would be found.
+NAME = "dep-zq31"
+OLD = "7.31.4-zq"
+NEW = "8.0.0-zq"
+VALUE_NAMES = ("library", "from", "to")
+NAMED = DependencyValues(name="library", old="from", new="to")
 
 
 def secret_shaped():
@@ -72,6 +84,34 @@ class RaisingReader(MemberReader):
         raise ConnectionError("a secret-free but private detail")
 
 
+class LimitsReader:
+    """The member's version limits, read only. It gives back `member`, the work's unless a test
+    says otherwise, with the limits it holds."""
+
+    def __init__(self, *kept, member: object = THE_MEMBER):
+        self.kept = kept
+        self.member = member
+        self.read = []
+
+    def limits(self, member):
+        self.read.append(member)
+        return (self.member, self.kept)
+
+
+class RaisingLimits(LimitsReader):
+    def __init__(self, message):
+        super().__init__()
+        self.message = message
+
+    def limits(self, member):
+        self.read.append(member)
+        raise ConnectionError(self.message)
+
+
+def below(version, dependency=NAME, member=THE_MEMBER):
+    return VersionLimit(member=member, dependency=dependency, below=version)
+
+
 class FactFlow(Flow):
     """A flow whose work a reported fact started, with Propose's stage and what the conveyor needs
     to write its version joined."""
@@ -96,6 +136,7 @@ class FactFlow(Flow):
         self.members = MemberReader(reported())
         self.facts = Declared("kind of fact", (KIND,))
         self.texts = ProposalTexts((TEXT,))
+        self.version_limits = LimitsReader()
 
     @property
     def orchestrator(self):
@@ -106,6 +147,7 @@ class FactFlow(Flow):
             members=self.members,
             facts=self.facts,
             texts=self.texts,
+            version_limits=self.version_limits,
         )
 
 
@@ -120,6 +162,23 @@ def reported(**changed):
         "values": VALUES,
     }
     return Reported(**(given | changed))
+
+
+def with_dependency(flow, names=NAMED, values=(NAME, OLD, NEW)):
+    """A kind of fact with three values, reported with `values`, and a text that names `names`."""
+    flow.facts = Declared("kind of fact", (replace(KIND, values=VALUE_NAMES),))
+    flow.members = MemberReader(reported(values=tuple(zip(VALUE_NAMES, values, strict=True))))
+    flow.texts = ProposalTexts(
+        (
+            replace(
+                TEXT,
+                restatement="Update $library.",
+                what_would_change="A pin moves.",
+                what_the_client_sees="$library moves.",
+                dependency=names,
+            ),
+        )
+    )
 
 
 @pytest.fixture

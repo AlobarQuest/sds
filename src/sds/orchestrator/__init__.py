@@ -3,7 +3,8 @@
 Takes in:
 One piece of work's identity, what the record holds about it, and the time. From each stage it takes
 one outcome and what that stage adds to the record. From each station it takes a reply. It takes
-the value of Propose's size limit, checked when it's built. On the
+the value of Propose's size limit, checked when it's built. For work a fact started, it takes a
+reader of the member's version limits. On the
 "cancel my work" path, it takes a person at the client's cancel: the work's name, their login token,
 checked by the login token checker it's given, and when it arrived. On the Warden's close path, it
 takes the Warden's close: the same three, with a token the checker names the Warden for.
@@ -15,7 +16,11 @@ runs, and the work finishes. Work someone asked for waits for the client's accep
 Release, whatever approved it. Work something happened to start is accepted by SDS's check at
 Verify, whatever approved it, and the record names that acceptance as a machine's. Work whose failed
 Verify line says the proposal is out of date ends: Release and Watch and report each get a "nothing
-was needed" line, no further round runs, and there's no alert. When the work can't go on, it gives
+was needed" line, no further round runs, and there's no alert. Work a fact started whose dependency
+update is past the client's version limit ends at Propose: no proposal version is kept, Propose and
+every later stage get a "nothing was needed" line that says the version limit stops it, and there's
+no alert. Limits that can't be read or checked leave the work at Propose, refused, until its time
+limit raises it. When the work can't go on, it gives
 out the reason and whether that's an alert. Sending the alert is another part's job.
 
 At Propose, it reads the model's draft from the stored reply, with Propose's draft reader and the
