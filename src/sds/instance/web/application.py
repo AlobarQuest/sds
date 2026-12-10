@@ -34,6 +34,7 @@ from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
 from sds.instance.web.wardens_paths import wardens_paths
 from sds.intake.keeping import ChecksALogin
 from sds.modules.alert_hub.sender import AlertSender
+from sds.orchestrator.limits import TimeLimits
 
 
 def web_application(
@@ -48,14 +49,15 @@ def web_application(
     record: ReadsAndAdds,
     members: Callable[[], object],
     clock: Callable[[], datetime],
+    limits: TimeLimits,
 ) -> FastAPI:
     """`build` names the build this process runs, or is None when it's unknown. `engine` opens the
     record's database as the running part. `sender` and `setup` send a server error's alert.
 
     The paths take the rest: `checker` checks the client's login token, `wardens_checker` the
     Warden's, `credential` is Change Manager's, `record` is the record the paths read and add to,
-    `members` gives the client's members (a `Portfolio` or `Unread`), and `clock` gives the time,
-    with a zone."""
+    `members` gives the client's members (a `Portfolio` or `Unread`), `clock` gives the time,
+    with a zone, and `limits` are the stages' time limits, which the Warden's path reads."""
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, telemetry=TELEMETRY_OFF)
     application.add_exception_handler(HTTPException, answer_http_error)
     application.add_exception_handler(RequestValidationError, answer_invalid_request)
@@ -67,5 +69,7 @@ def web_application(
     )
     application.include_router(health_routes(build, engine))
     application.include_router(client_paths(checker, credential, record, members, clock))
-    application.include_router(wardens_paths(wardens_checker, credential, record, clock))
+    application.include_router(
+        wardens_paths(wardens_checker, credential, record, clock, limits=limits)
+    )
     return application

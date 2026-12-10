@@ -14,14 +14,16 @@ from tests.orchestrator.retry.conftest import retries_of
 
 
 def test_rule_30_what_isnt_a_retry_is_refused(flow, checker):
-    answer = retry_the_work(flow.record, checker, {"work": flow.work})
+    answer = retry_the_work(flow.record, checker, {"work": flow.work}, limits=flow.limits)
     assert answer.refusal is Refusal.NOT_A_REQUEST
     assert "dict" in answer.reason
 
 
 def test_rule_30_a_close_is_never_taken_as_a_retry(flow, stuck, checker, token):
     stuck()
-    answer = retry_the_work(flow.record, checker, CloseArrival(flow.work, token, flow.now))
+    answer = retry_the_work(
+        flow.record, checker, CloseArrival(flow.work, token, flow.now), limits=flow.limits
+    )
     assert answer.refusal is Refusal.NOT_A_REQUEST
     assert retries_of(flow) == []
 

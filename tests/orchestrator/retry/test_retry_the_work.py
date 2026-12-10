@@ -67,7 +67,7 @@ def test_a_second_retry_then_names_the_earlier_stuck_entry(flow, stuck, retry):
 def test_a_retry_sent_again_is_refused_as_not_stuck_and_adds_nothing(flow, stuck, retry):
     stuck()
     assert retry() == STORED
-    cant_retry(retry(), CantRetry.NOT_STUCK)
+    cant_retry(retry(), CantRetry.NOT_STUCK_OR_WAITING)
     assert len(retries_of(flow)) == 1
 
 
@@ -82,7 +82,7 @@ def test_a_retry_a_new_stuck_entry_and_a_retry_add_one_retry_for_each(flow, stuc
 
 def test_work_at_release_that_isnt_stuck_is_refused_as_not_stuck(flow, retry):
     flow.run_to(Stage.RELEASE)
-    cant_retry(retry(), CantRetry.NOT_STUCK)
+    cant_retry(retry(), CantRetry.NOT_STUCK_OR_WAITING)
     assert retries_of(flow) == []
 
 
@@ -244,7 +244,11 @@ def test_a_retry_of_work_that_isnt_stuck_never_makes_an_entry(flow, retry, monke
     """If who may retry ever lets work that isn't stuck through, the retry raises rather than add an
     entry that names no stuck call."""
     flow.run_to(Stage.RELEASE)
-    monkeypatch.setattr("sds.orchestrator.retry_the_work.refusal_to_retry", lambda place: None)
-    with pytest.raises(ValueError, match="^only stuck work is retried$"):
+    monkeypatch.setattr(
+        "sds.orchestrator.retry_the_work.refusal_to_retry", lambda place, past: None
+    )
+    with pytest.raises(
+        ValueError, match="^only stuck work, or work with a reply where it stands, is retried$"
+    ):
         retry()
     assert retries_of(flow) == []

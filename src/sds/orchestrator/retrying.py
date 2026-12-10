@@ -1,19 +1,26 @@
-"""Who may retry a work, read from where it stands and nothing else (D-127).
+"""Who may retry a work, read from where it stands and whether it's past its limit, and nothing else
+(D-127, D-144, D-145).
 
 The Warden may retry work that SDS raised as stuck: Release raises work as stuck when GitHub refuses
-its merge for its own reason. Work that's closed, cancelled, or finished is refused, and so is work
-that isn't stuck. Closed or cancelled work is refused even when a stuck entry stands there, since
-the record alone takes a retry of it.
+its merge for its own reason. The Warden may also retry work waiting at Release past its time limit
+(`sds.orchestrator.waiting`), unless a call at Release in its round has no reply yet, since the
+conveyor asks that again, or nothing at Release has replied in the round, since the retry names the
+latest reply's call. Work that's closed, cancelled, or finished is refused, and so is work that's
+neither stuck nor waiting. Closed or cancelled work is refused even when a stuck entry stands there,
+since the record alone takes a retry of it.
 
 Retrying stopped work isn't built yet, and it's refused in those words, not refused for good, even
-when the work is stuck too. Every fact this reads is already in `Place`, so there's no couldn't
-check here. The texts a close's refusal says too are the close's (`sds.orchestrator.closing`).
+when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller
+gives, so there's no couldn't check here. The texts a close's refusal says too are the close's
+(`sds.orchestrator.closing`).
 """
 
 from enum import Enum
 
 from sds.orchestrator.closing import CantClose
+from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place
+from sds.orchestrator.waiting import is_waiting
 
 
 class CantRetry(Enum):
@@ -21,11 +28,14 @@ class CantRetry(Enum):
     CANCELLED = CantClose.CANCELLED.value
     STOPPED = "retrying stopped work isn't built yet"
     FINISHED = CantClose.FINISHED.value
-    NOT_STUCK = "the work isn't stuck"
+    NOT_STUCK_OR_WAITING = "the work isn't stuck, or waiting at Release past its time limit"
+    A_CALL_IS_OUT = "a call is still out; the conveyor asks it again"
+    NOTHING_REPLIED = "nothing at Release has replied in this round"
 
 
-def refusal_to_retry(place: Place) -> CantRetry | None:
-    """None: the Warden may retry the work."""
+def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
+    """None: the Warden may retry the work. `past` is whether the work is past its limit at the
+    retry's time."""
     if place.closed is not None:
         return CantRetry.CLOSED
     if place.cancelled is not None:
@@ -34,6 +44,12 @@ def refusal_to_retry(place: Place) -> CantRetry | None:
         return CantRetry.STOPPED
     if place.finished:
         return CantRetry.FINISHED
-    if place.stuck is None:
-        return CantRetry.NOT_STUCK
+    if place.stuck is not None:
+        return None
+    if not is_waiting(place, past):
+        return CantRetry.NOT_STUCK_OR_WAITING
+    if place.unanswered is not None:
+        return CantRetry.A_CALL_IS_OUT
+    if place.replied is None:
+        return CantRetry.NOTHING_REPLIED
     return None

@@ -4,11 +4,14 @@ on a token made for the Warden's system-wide view.
 
 - `POST /closes` takes `work`, the work's name, and gives it to
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
-  instance's time. The Warden closes a request that came to the Warden, or work that Release raised
-  as stuck (D-127).
+  instance's time. The Warden closes a request that came to the Warden, work that Release raised
+  as stuck (D-127), or work waiting at Release past its time limit (D-144, D-145).
 - `POST /retries` takes `work`, the work's name, and gives it to
   `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token and the
-  instance's time. The Warden retries Release on work that Release raised as stuck (D-127).
+  instance's time. The Warden retries Release on work that Release raised as stuck (D-127), or on
+  work waiting at Release past its time limit (D-144, D-145).
+
+Both read Release's time limit from the `TimeLimits` the path is given, at the instance's time.
 
 The model's Warden's act also takes a hold's lift, which has no route: nothing holds work yet, so a
 lift has nothing to act on.
@@ -27,6 +30,7 @@ or the body (rule 23); a line names only the path, the answer, and the refusal.
 
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends
@@ -37,6 +41,7 @@ from sds.instance.web.arriving import OpenedCall, arrived, given, only, ready, r
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
+from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Arrival
 from sds.orchestrator.record import Record
 from sds.orchestrator.retry_the_work import RetryArrival, retry_the_work
@@ -53,8 +58,11 @@ def wardens_paths(
     credential: ChangeManagerCredential,
     record: Record,
     clock: Callable[[], datetime],
+    *,
+    limits: TimeLimits,
 ) -> APIRouter:
-    """`checker` checks the Warden's login token; `clock` gives the time, with a zone."""
+    """`checker` checks the Warden's login token; `clock` gives the time, with a zone; `limits` are
+    the stages' time limits."""
     if type(credential) is not ChangeManagerCredential:
         raise ValueError("the Warden's path is opened only by Change Manager's credential check")
     routes = APIRouter()
@@ -78,10 +86,12 @@ def wardens_paths(
 
     @routes.post(CLOSES)
     def close(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
-        return one_work(call, CLOSES, CLOSE_FIELDS, CloseArrival, close_the_work)
+        act = partial(close_the_work, limits=limits)
+        return one_work(call, CLOSES, CLOSE_FIELDS, CloseArrival, act)
 
     @routes.post(RETRIES)
     def retry(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
-        return one_work(call, RETRIES, RETRY_FIELDS, RetryArrival, retry_the_work)
+        act = partial(retry_the_work, limits=limits)
+        return one_work(call, RETRIES, RETRY_FIELDS, RetryArrival, act)
 
     return routes

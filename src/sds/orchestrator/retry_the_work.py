@@ -1,40 +1,47 @@
-"""The Warden's retry: the Warden retries Release on work that SDS raised as stuck (HQ decisions
-D-127 and D-128).
+"""The Warden's retry: the Warden retries Release on work that SDS raised as stuck, or on work
+waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145).
 
 A retry arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the
-retry's fields (rule 30), then the record is read, then whether the Warden may retry the work
-(`sds.orchestrator.retrying`), and then one entry is added: a `Retried`, at the stage and round
-where the work stands, naming the Warden the token checker names (rule 11) and the call name of the
-stuck entry that stands there, read from the record, never from what arrived. It adds no approval,
-no answer, and no directive (rule 7), and touches nothing outside the record. The steps it shares
-with the client's cancel and the Warden's close are `sds.orchestrator.one_act`'s.
+retry's fields (rule 30), then the record is read, then whether the Warden may retry the work at
+the retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one
+entry is added: a `Retried`, at the stage and round where the work stands, naming the Warden the
+token checker names (rule 11) and a call name read from the record, never from what arrived. For
+stuck work it's the call name of the stuck entry that stands there; for waiting work, that of the
+latest reply at Release in the round. It adds no approval, no answer, and no directive (rule 7),
+and touches nothing outside the record. The steps it shares with the client's cancel and the
+Warden's close are `sds.orchestrator.one_act`'s.
 
 The read and the add are two acts, so between them the Warden can close or stop the work, and
 another retry can come in. The earlier entry in the record wins, so the path reads the record again
-after its add, or after the record refuses it as another retry of the same stuck entry, and answers
-from it: stored when the work isn't closed, cancelled, or stopped and the stuck entry it named no
-longer stands. A retry that came after a close or a stop is kept with no effect, and is refused by
-name.
+after its add, or after the record refuses it as another retry of the same call, and answers from
+it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of the call it named
+stands, and the record holds a retry of that call at Release in the round. A retry that came after
+a close or a stop is kept with no effect, and is refused by name. A retry of waiting work sent again
+with no new reply is the same entry, so the record adds nothing more (rule 21).
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 
 from sds.intake.answers import IntakeAnswer, Refusal, refused
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, Retried
+from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Act, Arrival, take
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import Place, retried_here
 from sds.orchestrator.record import Record
 from sds.orchestrator.retrying import refusal_to_retry
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.waiting import past_its_limit
 
 # The call name a retry is screened with before the record is read. It's never stored: the call
-# name a retry holds is the stuck entry's.
+# name a retry holds is read from the record.
 SCREENED_CALL_NAME = "screened"
 
 
@@ -43,33 +50,39 @@ class RetryArrival(Arrival):
     """A retry as it arrives. Nothing here is checked until the path checks it."""
 
 
-def retry_the_work(record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
+def retry_the_work(
+    record: Record, checker: ChecksALogin, arrived: object, *, limits: TimeLimits
+) -> IntakeAnswer:
     """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
     retry refused because it lost the race to a close or a stop, add an entry."""
-    return take(_RETRY, record, checker, arrived)
+    return take(_retry(limits), record, checker, arrived)
 
 
-def _may_retry(place: Place) -> IntakeAnswer | None:
-    """None: the Warden may retry the work."""
-    why = refusal_to_retry(place)
+def _may_retry(limits: TimeLimits, place: Place, at: datetime) -> IntakeAnswer | None:
+    """None: the Warden may retry the work at `at`."""
+    why = refusal_to_retry(place, past_its_limit(limits, place, at))
     return None if why is None else refused(Refusal.CANT_RETRY, why.value)
 
 
 class _Retry(Act):
-    """A retry's entry names the stuck entry where the work stands, and its `ended_as`, `stuck`, is
-    the field it answers rather than the one that holds it."""
+    """A retry's entry names a call read from where the work stands, and its `ended_as`, `stuck`,
+    is the field it answers for stuck work rather than the one that holds it."""
 
     def made(self, place: Place, who: Actor, at: datetime) -> Retried:
-        # `take` asks `may` first, and it refuses work that isn't stuck.
-        if place.stuck is None:
-            raise ValueError("only stuck work is retried")
+        # `take` asks `may` first, and it refuses work neither stuck nor waiting with a reply.
+        if place.stuck is not None:
+            call_name = place.stuck.call_name
+        elif place.replied is not None:
+            call_name = place.replied.call_name
+        else:
+            raise ValueError("only stuck work, or work with a reply where it stands, is retried")
         return Retried(
             work=place.work,
             stage=place.stage,
             round=place.round,
             by=who,
             at=at,
-            call_name=place.stuck.call_name,
+            call_name=call_name,
         )
 
     def screened(self, work: str, who: Actor, at: datetime) -> Retried:
@@ -77,22 +90,26 @@ class _Retry(Act):
             work=work, stage=Stage.RELEASE, round=1, by=who, at=at, call_name=SCREENED_CALL_NAME
         )
 
-    def unstored(self, place: Place, entry: Entry) -> str | None:
+    def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
         if place.closed is not None or place.cancelled is not None:
             return "the record reads the work as ended"
         if place.stopped is not None:
             return "the record reads the work as stopped"
         if place.stuck is not None and place.stuck.name == entry.name:
             return "the record still reads the work as stuck on the call it retried"
+        retries = retried_here(kept, entry.stage, entry.round)
+        if not any(retry.name == entry.name for retry in retries):
+            return "the record holds no retry of the call it named"
         return None
 
 
-_RETRY = _Retry(
-    name="retry",
-    arrival=RetryArrival,
-    entry=Retried,
-    by=ActorKind.WARDEN,
-    may=_may_retry,
-    ended_as="stuck",
-    cant=Refusal.CANT_RETRY,
-)
+def _retry(limits: TimeLimits) -> _Retry:
+    return _Retry(
+        name="retry",
+        arrival=RetryArrival,
+        entry=Retried,
+        by=ActorKind.WARDEN,
+        may=partial(_may_retry, limits),
+        ended_as="stuck",
+        cant=Refusal.CANT_RETRY,
+    )

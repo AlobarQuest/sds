@@ -46,6 +46,8 @@ THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
 class Place:
     """`made` is Make's outcome in this round. `unanswered` is a call with no reply, and for a
     call that asks the client at Decide, with no answer from the client in its round either.
+    `replied` is the latest reply at the stage and round where the work stands: the Warden's retry
+    of work waiting at Release names its call (D-144, D-145).
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round, and `not_accepted` is
@@ -87,6 +89,7 @@ class Place:
     limit_counts_from: datetime | None = None
     line: StageLine | None = None
     unanswered: Called | None = None
+    replied: Replied | None = None
     came_to_the_warden: CameToTheWarden | None = None
     proposed: Proposed | None = None
     stopped: Stopped | None = None
@@ -133,6 +136,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         limit_counts_from=_limit_counts_from(entries, arrival, closed),
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
+        replied=_last(entries, Replied, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
         stopped=stopped if isinstance(stopped, Stopped) else None,
@@ -302,6 +306,10 @@ def _here[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round
         if isinstance(entry, kind) and (entry.stage, entry.round) == (stage, round):
             return entry
     return None
+
+
+def _last[E: Entry](entries: Sequence[Entry], kind: type[E], stage: Stage, round: int) -> E | None:
+    return _here(tuple(reversed(entries)), kind, stage, round)
 
 
 def _outcome(entries: Sequence[Entry], stage: Stage, round: int) -> Outcome | None:

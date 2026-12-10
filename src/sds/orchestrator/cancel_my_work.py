@@ -18,6 +18,7 @@ No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import ChecksALogin
@@ -40,8 +41,9 @@ def cancel_my_work(record: Record, checker: ChecksALogin, arrived: object) -> In
     return take(_CANCEL, record, checker, arrived)
 
 
-def _may_cancel(place: Place) -> IntakeAnswer | None:
-    """None: the client may cancel the work."""
+def _may_cancel(place: Place, _at: datetime) -> IntakeAnswer | None:
+    """None: the client may cancel the work. The cancel reads no time limit, so its time is
+    unused."""
     why = refusal_to_cancel(place)
     if why is None:
         return None

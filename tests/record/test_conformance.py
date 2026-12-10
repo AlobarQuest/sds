@@ -14,6 +14,7 @@ from sds.orchestrator.entries import (
     Moved,
     StageLine,
     Stopped,
+    Stuck,
 )
 from sds.record.bodies import KINDS
 from sds.record.conformance import check_record
@@ -179,6 +180,18 @@ class KeepsARefusedStuck(InMemoryRecord):
         except RefusedStuckError:
             self.keep(entry)
             raise
+
+
+class TakesARetryOnlyOfAStuckEntry(InMemoryRecord):
+    """The check before a retry could name a reply at Release (D-144, D-145)."""
+
+    def check_retried(self, entry):
+        named = (entry.stage, entry.round, entry.name)
+        if not any(
+            isinstance(kept, Stuck) and (kept.stage, kept.round, kept.name) == named
+            for kept in self.entries(entry.work)
+        ):
+            raise RefusedRetriedError("it names no stuck entry")
 
 
 class SkipsTheRetriedCheck(InMemoryRecord):
@@ -422,3 +435,9 @@ def test_a_work_that_has_entries_cannot_be_checked_with():
     record = InMemoryRecord()
     assert check_record(record, "check").answer is Answer.PASSED
     assert check_record(record, "check").answer is not Answer.PASSED
+
+
+def test_a_record_that_takes_a_retry_only_of_a_stuck_entry_is_failed():
+    result = check_record(TakesARetryOnlyOfAStuckEntry(), "check")
+    assert result.answer is Answer.FAILED, result
+    assert "names a reply at Release isn't taken" in result.reason
