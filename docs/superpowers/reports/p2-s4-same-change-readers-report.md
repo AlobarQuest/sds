@@ -58,7 +58,11 @@ These are choices the model leaves open:
 ## Tests and checks
 
 I wrote the tests first and saw them fail for the expected reason, the old `A_REBUILT_ROUND`
-refusal, before I changed any source.
+refusal, before I changed any source. There's one exception:
+`test_a_rebuilt_round_whose_change_isnt_found_the_same_may_be_accepted`, in the read-route test
+file, was added after the source. It can't be collected against `d08acc0`, because `CASES` names
+the new members. Instead, I mutated `_rebuilt_round` to refuse DIFFERENT and COULDNT_BE_COMPARED,
+as the old code did, and both of its cases failed. Then I restored the source.
 
 **New tests in `tests/orchestrator/same_change/`:**
 
@@ -246,6 +250,7 @@ No other file changed.
 
 ## CI
 
-GitHub Actions run 48468675429 on `803cc30` (PR #131) passed `make check` in 10m32s (the
-`make check` step took 10m05s). It reported `all checks: passed`, 9,607 tests collected and passed,
+GitHub Actions run 48468675429 on `803cc30` (PR #131) passed `make check` in 10m32s for the job.
+The log gives no separate time for the tests check; 10m05s is the whole `make check` step, which
+holds it. The report-only commit after it is checked by the run on the PR's final head. It reported `all checks: passed`, 9,607 tests collected and passed,
 `recorded failures: 0 failed`, and passed areas, words, and secrets.
