@@ -135,6 +135,15 @@ class RepeatsTheReply(InMemoryRecord):
             raise RefusedReplyError(f"{error}: {entry.reply.data}") from None
 
 
+class HidesTheReplyInTheRefusal(InMemoryRecord):
+    def check_reply(self, entry):
+        try:
+            super().check_reply(entry)
+        except RefusedReplyError as error:
+            error.add_note(entry.reply.data)
+            raise
+
+
 class KeepsARefusedReply(InMemoryRecord):
     def check_reply(self, entry):
         try:
@@ -244,6 +253,46 @@ class PutsTheSecretInTheKinds(InMemoryRecord):
             raise SecretInEntryError(str(error), (*error.kinds, "a token " + "x" * 8)) from None
 
 
+class HidesTheSecretInTheRefusal(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            error.add_note(entry.work)
+            raise
+
+
+class SecretInEntryWithContextError(SecretInEntryError):
+    def __init__(self, message: str, kinds: tuple[str, ...], context: dict[str, str]) -> None:
+        super().__init__(message, kinds)
+        self.context = context
+
+
+class HidesTheSecretInADict(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            context = {"work": entry.work}
+            raise SecretInEntryWithContextError(str(error), error.kinds, context) from None
+
+
+class HidesTheSecretInTheKinds(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(str(error), (*error.kinds, entry.work)) from None
+
+
+class HidesTheSecretInTheCause(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(str(error), error.kinds) from ValueError(entry.work)
+
+
 class KeepsAnEntryThatHoldsASecret(InMemoryRecord):
     def screen(self, entry):
         try:
@@ -282,6 +331,7 @@ BROKEN = {
     TakesAReplyToNoCall: "no call",
     TakesAReplyFromAnyone: "wrong actor",
     RepeatsTheReply: "repeats",
+    HidesTheReplyInTheRefusal: "repeats",
     KeepsARefusedReply: "refused reply",
     SkipsTheStuckCheck: "names no reply isn't refused",
     TakesAReplyOfTheNameAnywhere: "names no reply isn't refused",
@@ -296,6 +346,10 @@ BROKEN = {
     SkipsTheScreen: "Stopped isn't refused",
     ScreensOnlyStopped: "Moved isn't refused",
     RepeatsTheSecret: "repeats it",
+    HidesTheSecretInTheRefusal: "repeats it",
+    HidesTheSecretInADict: "repeats it",
+    HidesTheSecretInTheKinds: "repeats it",
+    HidesTheSecretInTheCause: "repeats it",
     DropsTheKinds: "names no kind",
     PutsTheSecretInTheKinds: "names a kind it doesn't know",
     KeepsAnEntryThatHoldsASecret: "kept an entry",

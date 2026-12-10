@@ -4,7 +4,7 @@ It adds entries, and nothing removes them, so it's for a record made to be check
 that two adds at once are one act: that needs the database, and the record's tests do it.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any, Protocol
@@ -203,8 +203,7 @@ def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
     try:
         record.add(entry)
     except SecretInEntryError as error:
-        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
-        problems = ["its refusal of a secret's shape repeats it"] if value in str(error) else []
+        problems = ["its refusal of a secret's shape repeats it"] if holds(error, value) else []
         if not error.kinds:
             problems.append("its refusal of a secret's shape names no kind")
         if not set(error.kinds) <= KNOWN_KINDS:
@@ -229,9 +228,36 @@ def refused(
     try:
         record.add(entry)
     except kind as error:
-        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
-        return [f"its refusal of {what} repeats it"] if WORDS in str(error) else []
+        return [f"its refusal of {what} repeats it"] if holds(error, WORDS) else []
     return [f"{what} isn't refused"]
+
+
+def holds(error: BaseException, text: str) -> bool:
+    """Whether a refusal holds `text` anywhere it keeps data: its arguments, any attribute
+    (`kinds` included), inside any tuple, list, set, or dict it keeps, or in an exception it was
+    raised from. A refusal travels into logs and reasons, so keeping the refused entry, or any
+    part of it, on the refusal is itself a repeat. The probe reads only whether the text is
+    there, never what it means."""
+    return any(text in part for part in _texts_in(error, set()))
+
+
+def _texts_in(value: object, seen: set[int]) -> Iterator[str]:
+    if id(value) in seen:
+        return
+    seen.add(id(value))
+    if isinstance(value, BaseException):
+        for part in (*value.args, *vars(value).values(), value.__cause__, value.__context__):
+            if part is not None:
+                yield from _texts_in(part, seen)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _texts_in(key, seen)
+            yield from _texts_in(item, seen)
+    elif isinstance(value, tuple | list | set | frozenset):
+        for item in value:
+            yield from _texts_in(item, seen)
+    else:
+        yield str(value)
 
 
 def are_same(found: Sequence[Entry | MemberEntry], entries: Sequence[Entry | MemberEntry]) -> bool:
