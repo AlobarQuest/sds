@@ -233,7 +233,7 @@ def refused(
 
 
 def holds(error: BaseException, text: str) -> bool:
-    """Whether a refusal carries `text` anywhere it keeps data: its arguments or any attribute,
+    """Whether a refusal holds `text` anywhere it keeps data: its arguments or any attribute,
     `kinds` included, and inside a tuple or list it keeps. A leak can sit in any of them, so the
     probe reads them all, not only the message, and reads no meaning from any."""
     return any(text in part for part in _texts_in((*error.args, *vars(error).values())))
