@@ -14,16 +14,19 @@ Verify's "nothing was needed" after Make made a candidate; and Decide's approval
 judged once the work waits at Verify in the round, so ended work keeps its name, and before an
 answer the round holds.
 
-In a round rebuilt because the default branch moved, work someone asked for is refused by name. The
-model says the client isn't asked again when the rebuilt change is the same as the one they
-accepted, and accepts again when it differs; whether it's the same isn't built.
+In a round rebuilt because the default branch moved, work someone asked for is judged by Verify's
+line, which says whether the change is the same as the round the client accepted (`rebuilt_change`;
+D-136, D-139). The same change is refused by name: SDS's check accepts it, so the client isn't asked
+again. A different change, or one that couldn't be compared, is judged by the checks after it, so
+the client may answer. A line that doesn't say, or no line, is refused by name: the model's "a
+rebuild that finds nothing left to change ends the work" isn't built.
 """
 
 from enum import Enum
 
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Door
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, REBUILT_CHANGE, Door, RebuiltChange
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
 
@@ -50,9 +53,12 @@ class CantAccept(Enum):
     NOT_WAITING = "the work doesn't wait for the client's acceptance"
     NOT_THIS_ROUND = "the work doesn't stand in that round"
     ANSWERED = "the round already holds the client's answer"
-    A_REBUILT_ROUND = (
-        "the round was rebuilt after the default branch moved, and whether the change is the same "
-        "as the one the client accepted isn't built"
+    ACCEPTED_AS_THE_SAME_CHANGE = (
+        "SDS's check accepted the rebuilt round as the same change as the one the client accepted"
+    )
+    REBUILT_CHANGE_UNSAID = (
+        "the round was rebuilt after the default branch moved, and Verify's line doesn't say "
+        "whether the change is the same as the one the client accepted"
     )
 
 
@@ -78,7 +84,9 @@ def refusal_once_verified(
     if place.stage is not Stage.VERIFY or verified not in VERIFIED:
         return CantAccept.NOT_WAITING
     if place.round in place.rebuilt_rounds:
-        return CantAccept.A_REBUILT_ROUND
+        rebuilt = _rebuilt_round(place)
+        if rebuilt is not None:
+            return rebuilt
     if round is not None and round != place.round:
         return CantAccept.NOT_THIS_ROUND
     case = case_sds_cant_judge(place, verified)
@@ -86,6 +94,28 @@ def refusal_once_verified(
         return CouldntRead(case)
     if place.accepted or place.not_accepted is not None:
         return CantAccept.ANSWERED
+    return None
+
+
+def rebuilt_change(place: Place) -> RebuiltChange | None:
+    """What Verify's line says of a rebuilt round's change, or None when the place has no Verify
+    line, or the line doesn't say it once with a value the contract holds."""
+    line = place.line
+    if line is None or line.stage is not REBUILT_CHANGE.stage:
+        return None
+    if line.outcome not in REBUILT_CHANGE.only_when:
+        return None
+    said = REBUILT_CHANGE.read(line.facts)
+    return said if isinstance(said, RebuiltChange) else None
+
+
+def _rebuilt_round(place: Place) -> CantAccept | None:
+    """None when the client may answer a rebuilt round, so far as the change goes."""
+    said = rebuilt_change(place)
+    if said is None:
+        return CantAccept.REBUILT_CHANGE_UNSAID
+    if said is RebuiltChange.THE_SAME:
+        return CantAccept.ACCEPTED_AS_THE_SAME_CHANGE
     return None
 
 

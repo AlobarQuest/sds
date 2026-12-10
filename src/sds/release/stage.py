@@ -2,8 +2,9 @@
 
 Release runs only on the acceptance the work's door calls for (rule 10). The stage reads the door
 from Intake's line. Work someone asked for needs the client's `Accepted` in this round, after
-Verify's line. Work something happened to start needs SDS's check's `AcceptedByCheck` in this
-round. One kind never stands in for the other, and a door that can't be read is refused by name.
+Verify's line, or, in a rebuilt round, SDS's `AcceptedAsTheSameChange` in this round (D-136). Work
+something happened to start needs SDS's check's `AcceptedByCheck` in this round. One door's
+acceptance never stands in for the other's, and a door that can't be read is refused by name.
 
 It puts live this round's candidate, the one Verify checked (rule 27): Verify's line in this round
 says done, and Make's `Made` is in the record. Release reached with nothing made, a candidate with
@@ -46,7 +47,14 @@ from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.write_answers import Put, PutAnswer, Why
 from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
-from sds.orchestrator.entries import AcceptedByCheck, Outcome, Replied, StageLine
+from sds.orchestrator.entries import (
+    AcceptedAsTheSameChange,
+    AcceptedByCheck,
+    Entry,
+    Outcome,
+    Replied,
+    StageLine,
+)
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
 from sds.orchestrator.place import first_entry, retried_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
@@ -181,13 +189,15 @@ def _check_accepted(given: Given) -> None:
     if place is None or place.door is None:
         raise NotAcceptedError(given.work, DOOR.unread)
     if place.door is Door.SOMEONE_ASKED:
-        if not place.accepted:
+        if not (place.accepted or _in_this_round(given, AcceptedAsTheSameChange)):
             raise NotAcceptedError(given.work, BY_THE_CLIENT_MISSING)
         return
-    if not any(
-        isinstance(entry, AcceptedByCheck) and entry.round == given.round for entry in given.entries
-    ):
+    if not _in_this_round(given, AcceptedByCheck):
         raise NotAcceptedError(given.work, BY_THE_CHECK_MISSING)
+
+
+def _in_this_round(given: Given, kind: type[Entry]) -> bool:
+    return any(isinstance(entry, kind) and entry.round == given.round for entry in given.entries)
 
 
 def _candidate(given: Given) -> Candidate:

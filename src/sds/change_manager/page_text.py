@@ -10,8 +10,9 @@ and a name the map doesn't hold gets fixed text too.
 - `CANT_ACCEPT_TEXT`: why a round can't be accepted now, by the name the read gives, held the same
   way, only for a round already answered and a fact that couldn't be read. `CANT_ACCEPT_NOT_SHOWN`
   holds the rest, for which the page shows nothing: work SDS's check accepts, work not at Release's
-  gate, and a round rebuilt after the default branch moved, whose acceptance isn't built, have no
-  section. A test holds the two to every `CantAccept` name and `CouldntRead`.
+  gate, a rebuilt round SDS's check accepted as the same change, and a rebuilt round whose Verify
+  line doesn't say whether the change is the same have no section. A test holds the two to every
+  `CantAccept` name and `CouldntRead`.
 - `UNREAD_TEXT`: why a work couldn't be read, by its `sds.record.read_the_record.Unreadable`
   member's name, held the same way.
 - `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
@@ -68,7 +69,8 @@ CANT_ACCEPT_NOT_SHOWN: Final = frozenset(
         "FINISHED",
         "NOT_WAITING",
         "NOT_THIS_ROUND",
-        "A_REBUILT_ROUND",
+        "ACCEPTED_AS_THE_SAME_CHANGE",
+        "REBUILT_CHANGE_UNSAID",
     }
 )
 

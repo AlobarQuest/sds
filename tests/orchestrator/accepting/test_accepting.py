@@ -20,7 +20,7 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
 )
-from sds.orchestrator.kind_of_work import Approval, Door
+from sds.orchestrator.kind_of_work import REBUILT_CHANGE, Approval, Door, RebuiltChange
 from sds.orchestrator.next_move import MoveTo, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import LAST, Stage
@@ -107,7 +107,18 @@ def cases(flow):
         (waiting(flow), ROUND + 1, CantAccept.NOT_THIS_ROUND),
         (waiting(flow, accepted=True), ROUND, CantAccept.ANSWERED),
         (waiting(flow, not_accepted=not_accepted(flow)), ROUND, CantAccept.ANSWERED),
+        (
+            waiting(flow, line=said(flow, RebuiltChange.THE_SAME), rebuilt_rounds=(ROUND,)),
+            ROUND,
+            CantAccept.ACCEPTED_AS_THE_SAME_CHANGE,
+        ),
+        (waiting(flow, rebuilt_rounds=(ROUND,)), ROUND, CantAccept.REBUILT_CHANGE_UNSAID),
     ]
+
+
+def said(flow, rebuilt_change):
+    """Verify's done line in round 2, saying the rebuilt change is `rebuilt_change`."""
+    return replace(line(flow), facts=(REBUILT_CHANGE.said(rebuilt_change),))
 
 
 @pytest.mark.parametrize(("here", "round", "why"), cases(FLOW))
