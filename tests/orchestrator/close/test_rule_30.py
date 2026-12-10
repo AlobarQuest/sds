@@ -12,7 +12,7 @@ from sds.orchestrator.entries import Closed
 
 
 def test_rule_30_what_isnt_a_close_is_refused(flow, checker):
-    answer = close_the_work(flow.record, checker, {"work": flow.work})
+    answer = close_the_work(flow.record, checker, {"work": flow.work}, limits=flow.limits)
     assert answer.refusal is Refusal.NOT_A_REQUEST
     assert "dict" in answer.reason
 

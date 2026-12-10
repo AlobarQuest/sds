@@ -18,7 +18,7 @@ The failing routes can also stand behind the server error's answer alone, with n
 
 import importlib.util
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -35,6 +35,8 @@ from sds.instance.web.application import web_application
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_error_answer import ServerErrorAnswer
 from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.stages import Stage
 from tests.orchestrator.conftest import InMemoryRecord
 
 
@@ -173,7 +175,12 @@ def clock():
 
 
 @pytest.fixture
-def path_inputs(checker, wardens_checker, credential, record, members, clock):
+def limits():
+    return TimeLimits({stage: timedelta(hours=1) for stage in Stage})
+
+
+@pytest.fixture
+def path_inputs(checker, wardens_checker, credential, record, members, clock, limits):
     """The client's paths' and the Warden's path's inputs, by the factory's names for them."""
     return {
         "checker": checker,
@@ -182,6 +189,7 @@ def path_inputs(checker, wardens_checker, credential, record, members, clock):
         "record": record,
         "members": members,
         "clock": clock,
+        "limits": limits,
     }
 
 

@@ -11,12 +11,13 @@ The read and the add are two acts, so between them the record can gain an entry 
 person's say, or another of the same act in the same place. The earlier entry in the record wins,
 so the act reads the record again after its add, or after the record refuses it as another in the
 same place, and answers from it: stored only when the record reads the work as this entry leaves it
-(`Act.unstored`).
+(`Act.unstored`). Whether the person may act is asked at the act's checked time, both times, so an
+act that reads a time limit reads it at the same time after its add as before it.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 
@@ -59,8 +60,8 @@ class Act:
     """What one act is. `name` is the act as an answer names it, and `ended_as` the `Place` field
     that holds its entry, which an answer names as well. `by` is the kind of person the token
     checker must name, the one kind the entry can be by. `may` gives None when the person may act
-    on the work where it stands, or the answer that refuses it; `cant` is the refusal for an entry
-    the record won't take.
+    on the work where it stands at the act's time, or the answer that refuses it; `cant` is the
+    refusal for an entry the record won't take.
 
     The methods are a cancel's and a close's, whose entry holds only where the work stands. An act
     whose entry holds more, or that `ended_as` doesn't hold, gives its own: the Warden's retry
@@ -70,7 +71,7 @@ class Act:
     arrival: type[Arrival]
     entry: type[Entry]
     by: ActorKind
-    may: Callable[[Place], IntakeAnswer | None]
+    may: Callable[[Place, datetime], IntakeAnswer | None]
     ended_as: str
     cant: Refusal
 
@@ -89,9 +90,9 @@ class Act:
         the record is read, and never stored: here, at the first stage."""
         return self.entry(work=work, stage=FIRST, round=1, by=who, at=at)
 
-    def unstored(self, place: Place, entry: Entry) -> str | None:
+    def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
         """None when the record, read after the add, reads the work as `entry` leaves it; otherwise
-        what it doesn't read."""
+        what it doesn't read. `kept` is every entry about the work that read gave."""
         if getattr(place, self.ended_as) == entry:
             return None
         return f"the record doesn't read the work as {self.ended_as}"
@@ -104,10 +105,11 @@ def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> In
     if isinstance(checked, IntakeAnswer):
         return checked
     work, at, who = checked
-    place = _place(record, work)
-    if isinstance(place, IntakeAnswer):
-        return place
-    answer = act.may(place)
+    read = _read(record, work)
+    if isinstance(read, IntakeAnswer):
+        return read
+    place, _ = read
+    answer = act.may(place, at)
     if answer is not None:
         return answer
     entry = act.made(place, who, at)
@@ -152,7 +154,8 @@ def _checked(
     return work, at, who
 
 
-def _place(record: Record, work: str) -> Place | IntakeAnswer:
+def _read(record: Record, work: str) -> tuple[Place, Sequence[Entry]] | IntakeAnswer:
+    """Where the work stands, and every entry about it the record gave."""
     try:
         entries = record.entries(work)
         place = where_it_stands(work, entries)
@@ -164,18 +167,19 @@ def _place(record: Record, work: str) -> Place | IntakeAnswer:
         return refused(Refusal.NO_SUCH_WORK)
     if place is None:
         return couldnt_check("the work hasn't entered the flow, so where it stands can't be read")
-    return place
+    return place, entries
 
 
 def _after_adding(act: Act, record: Record, entry: Entry) -> IntakeAnswer:
     """Stored only when the record now reads the work as this entry leaves it."""
-    place = _place(record, entry.work)
-    if isinstance(place, IntakeAnswer):
-        return couldnt_check(f"after the {act.name} was sent to the record, {place.reason}")
-    unstored = act.unstored(place, entry)
+    read = _read(record, entry.work)
+    if isinstance(read, IntakeAnswer):
+        return couldnt_check(f"after the {act.name} was sent to the record, {read.reason}")
+    place, kept = read
+    unstored = act.unstored(place, entry, kept)
     if unstored is None:
         return STORED
-    lost = act.may(place)
+    lost = act.may(place, entry.at)
     if lost is None:
         return couldnt_check(unstored)
     return lost

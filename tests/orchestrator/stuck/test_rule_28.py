@@ -52,7 +52,7 @@ def test_rule_28_a_retry_naming_no_stuck_entry_is_refused_and_nothing_is_added(f
     add_refusal(flow)
     kept = list(flow.record.kept)
     with pytest.raises(RefusedRetriedError):
-        flow.record.add(retried_entry(flow))
+        flow.record.add(retried_entry(flow, "another-call"))
     assert flow.record.kept == kept
 
 

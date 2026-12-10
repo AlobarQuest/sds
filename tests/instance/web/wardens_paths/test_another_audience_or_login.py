@@ -77,7 +77,8 @@ def test_d131_a_the_clients_token_is_refused_on_the_wardens_path_for_its_audienc
     assert answered(close()) == LOGIN_REFUSED
     assert entries_of(record, came.work, Closed) == []
     # The reason stays off the wire (rule 23); the path's own answer names it.
-    answer = close_the_work(record, wardens_checker, CloseArrival(came.work, token, came.now))
+    arrival = CloseArrival(came.work, token, came.now)
+    answer = close_the_work(record, wardens_checker, arrival, limits=came.limits)
     assert (answer.taken, answer.refusal) == (Taken.REFUSED, Refusal.LOGIN_REFUSED)
     why = LoginRefusal.NOT_FOR_THIS_AUDIENCE.value
     assert answer.reason == f"{Refusal.LOGIN_REFUSED.value}: {why}"

@@ -425,13 +425,14 @@ class Stuck(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Retried(Entry):
-    """The Warden retries Release on stuck work (HQ decision D-127), at the stage and round where
-    the work stands. It isn't a failed round, so the round doesn't change and rule 37's count
-    doesn't move.
+    """The Warden retries Release on stuck work (HQ decision D-127), or on work waiting at Release
+    past its time limit (D-144, D-145), at the stage and round where the work stands. It isn't a
+    failed round, so the round doesn't change and rule 37's count doesn't move.
 
-    `call_name` is the call name of the `Stuck` it retries, and its name, so one retry answers one
-    stuck entry, and a repeat of it is a repeat. It holds no text of its own and none of GitHub's
-    words.
+    `call_name` is its name. For stuck work it's the call name of the `Stuck` it retries, so one
+    retry answers one stuck entry. For waiting work it's the call name of the latest `Replied` at
+    Release in the round, so a retry sent again with no new reply is a repeat. It holds no text of
+    its own and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
