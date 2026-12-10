@@ -1,11 +1,8 @@
-"""The JSON a call's text is written in, and a strict read of it, for this module's calls and reads.
+"""A strict read of the JSON a call's text is written in, for this module's calls and reads.
 
 Each read raises `CouldntCheck` with a fixed reason that names what was read, such as "the files
 read" or "the lock file", and never repeats the text.
 """
-
-import json
-from collections.abc import Mapping
 
 from sds.checks.json_object import object_from
 from sds.modules.github.answers import CouldntCheck
@@ -27,8 +24,3 @@ def commit_in(body: dict[str, object], key: str, what: str) -> str:
     if type(value) is not str or COMMIT.fullmatch(value) is None:
         raise CouldntCheck(f"the {key} in {what} isn't a commit")
     return value
-
-
-def text_of(body: Mapping[str, object]) -> str:
-    """The text of `body`, the same for the same body."""
-    return json.dumps(body, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
