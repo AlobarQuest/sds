@@ -2,8 +2,9 @@ Outcome: done
 
 # Report: the GitHub module writes a round's candidate as one commit on a new branch
 
-Worker W-496. Branch `hq/p2-s4-branch-write`, from `origin/main` at `0b435fe` (main hadn't moved
-when I last fetched).
+Worker W-496. Branch `hq/p2-s4-branch-write`, from `origin/main` at `0b435fe`. Before the final
+push I merged `origin/main` at `b635299` (#133, the landlord caller) in `9adda7e`. The merge was
+clean.
 
 ## What I built
 
@@ -68,7 +69,8 @@ when I last fetched).
   `test_rule_30.py`, with `conftest.py`. That's 234 tests. The double is the read half's
   `FakeGitHub`, inherited from `tests/modules/github/conftest.py`, plus `FailsOnRef`, which raises
   only on the reference request.
-- **Collected tests:** 9,652 before, at `0b435fe`. 9,886 after.
+- **Collected tests:** 9,652 before, at `0b435fe`; 9,886 after, on this branch before the merge;
+  10,009 after merging `b635299`, which brought #133's tests.
 - `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_496 make check`, on `f0980ea`: `all
   checks: passed`. lint, format, types, tests (9,885 collected, 9,885 passed), `recorded
   failures: 0 failed`, areas, words, secrets, secret files, and pins.
@@ -83,7 +85,9 @@ when I last fetched).
     That test compares a copy of the tree, made when the run starts, with the files on disk at
     the end. I wrote this report while the run was going.
   - A run of the whole suite alone gave `9886 passed in 762.12s`.
-- **The tests check's time in CI:** see the PR's CI run. Locally the suite takes about 12.7 minutes
+- **CI** (PR #134, run 48566324145, on `890b50d` merged with `b635299`): `all checks: passed`,
+  `tests: passed (10009 tests collected, 10009 passed)`. The `make check` step took 9 minutes 17
+  seconds, and the job took 9 minutes 44 seconds. Locally the suite takes about 12.7 minutes
   on a loaded machine, 162 seconds of it in `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`.
 - **Mutations**, each run against `tests/modules/github/branch`, and each caught:
 
@@ -202,6 +206,7 @@ when I last fetched).
 
 ## Final check
 
-`make check` on `890b50d`, a clean tree: `all checks: passed`, 9,886 tests collected and passed.
-Only this report changed after that run. The CI run's result and the tests check's time are on
-the PR.
+`make check` on `9adda7e`, the merge with `origin/main` at `b635299`, on a clean tree: `all
+checks: passed`, with lint, format, types, areas, words, secrets, secret files, and pins passed,
+`tests: passed (10009 tests collected, 10009 passed)`, and `recorded failures: 0 failed`. Only
+this report changed after that run. CI's run on the final push is on PR #134.
