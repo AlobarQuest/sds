@@ -9,8 +9,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import Read
-from sds.modules.github.default_branch import HOLDS_THE_TOKEN
-from sds.modules.github.reader import HEAD_ASKED
+from sds.modules.github.default_branch import HEAD_ASKED, HOLDS_THE_TOKEN
 
 
 def on_head(github, made, branch="main", ref=None):
@@ -61,6 +60,7 @@ def test_a_default_branch_holding_the_token_is_couldnt_check_and_reads_no_ref(re
     answer = reader.default_branch_head()
     assert answer.answer is Read.COULDNT_CHECK
     assert answer.reason == HOLDS_THE_TOKEN
+    assert made.TOKEN not in repr(answer)
     assert [sent.path for sent in github.sent] == [made.REPO]
 
 

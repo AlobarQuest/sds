@@ -43,6 +43,7 @@ from sds.modules.github import replies
 from sds.modules.github._call_json import json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.default_branch import (
+    HEAD_ASKED,
     HOLDS_THE_TOKEN,
     a_default_branch,
     default_branch_text,
@@ -60,7 +61,6 @@ from sds.modules.github.repository import (
 )
 
 PAGE_SIZE: Final = 100
-HEAD_ASKED: Final = "the default branch's head"
 HEADERS: Final = {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",

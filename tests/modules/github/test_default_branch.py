@@ -5,7 +5,6 @@ import pytest
 
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.default_branch import (
-    HOLDS_THE_TOKEN,
     NOT_A_BRANCH,
     OTHER_REF,
     a_default_branch,
@@ -46,10 +45,6 @@ def test_a_default_branch_that_isnt_a_branchs_name_is_couldnt_check(name):
         a_default_branch(name)
     assert str(refused.value) == NOT_A_BRANCH
     assert name not in str(refused.value)
-
-
-def test_the_reason_for_a_name_holding_the_token_never_names_it():
-    assert HOLDS_THE_TOKEN == "GitHub's default_branch holds the token"
 
 
 def test_a_ref_gives_the_commit_it_names():

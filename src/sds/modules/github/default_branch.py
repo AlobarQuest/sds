@@ -12,6 +12,8 @@ from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import a_branch
 
+# What the default branch's head read is asked, in the reader's answer and in the call's read.
+HEAD_ASKED: Final = "the default branch's head"
 HOLDS_THE_TOKEN: Final = "GitHub's default_branch holds the token"
 NOT_A_BRANCH: Final = "GitHub's default_branch isn't a branch's name"
 OTHER_REF: Final = "GitHub's ref names another ref"

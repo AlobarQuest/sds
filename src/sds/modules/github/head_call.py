@@ -18,7 +18,7 @@ from typing import Final
 
 from sds.modules.github._call_json import commit_in, json_object, text_of
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
-from sds.modules.github.reader import HEAD_ASKED
+from sds.modules.github.default_branch import HEAD_ASKED
 from sds.modules.github.repository import a_commit
 
 WHAT: Final = "the head read"
