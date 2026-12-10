@@ -135,6 +135,15 @@ class RepeatsTheReply(InMemoryRecord):
             raise RefusedReplyError(f"{error}: {entry.reply.data}") from None
 
 
+class HidesTheReplyInTheRefusal(InMemoryRecord):
+    def check_reply(self, entry):
+        try:
+            super().check_reply(entry)
+        except RefusedReplyError as error:
+            error.detail = entry.reply.data
+            raise
+
+
 class KeepsARefusedReply(InMemoryRecord):
     def check_reply(self, entry):
         try:
@@ -244,6 +253,15 @@ class PutsTheSecretInTheKinds(InMemoryRecord):
             raise SecretInEntryError(str(error), (*error.kinds, "a token " + "x" * 8)) from None
 
 
+class HidesTheSecretInTheRefusal(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            error.detail = entry.work
+            raise
+
+
 class KeepsAnEntryThatHoldsASecret(InMemoryRecord):
     def screen(self, entry):
         try:
@@ -282,6 +300,7 @@ BROKEN = {
     TakesAReplyToNoCall: "no call",
     TakesAReplyFromAnyone: "wrong actor",
     RepeatsTheReply: "repeats",
+    HidesTheReplyInTheRefusal: "repeats",
     KeepsARefusedReply: "refused reply",
     SkipsTheStuckCheck: "names no reply isn't refused",
     TakesAReplyOfTheNameAnywhere: "names no reply isn't refused",
@@ -296,6 +315,7 @@ BROKEN = {
     SkipsTheScreen: "Stopped isn't refused",
     ScreensOnlyStopped: "Moved isn't refused",
     RepeatsTheSecret: "repeats it",
+    HidesTheSecretInTheRefusal: "repeats it",
     DropsTheKinds: "names no kind",
     PutsTheSecretInTheKinds: "names a kind it doesn't know",
     KeepsAnEntryThatHoldsASecret: "kept an entry",

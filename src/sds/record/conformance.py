@@ -4,7 +4,7 @@ It adds entries, and nothing removes them, so it's for a record made to be check
 that two adds at once are one act: that needs the database, and the record's tests do it.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any, Protocol
@@ -203,8 +203,7 @@ def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
     try:
         record.add(entry)
     except SecretInEntryError as error:
-        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
-        problems = ["its refusal of a secret's shape repeats it"] if value in str(error) else []
+        problems = ["its refusal of a secret's shape repeats it"] if holds(error, value) else []
         if not error.kinds:
             problems.append("its refusal of a secret's shape names no kind")
         if not set(error.kinds) <= KNOWN_KINDS:
@@ -229,9 +228,23 @@ def refused(
     try:
         record.add(entry)
     except kind as error:
-        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
-        return [f"its refusal of {what} repeats it"] if WORDS in str(error) else []
+        return [f"its refusal of {what} repeats it"] if holds(error, WORDS) else []
     return [f"{what} isn't refused"]
+
+
+def holds(error: BaseException, text: str) -> bool:
+    """Whether a refusal carries `text` anywhere it keeps data: its arguments or any attribute,
+    `kinds` included, and inside a tuple or list it keeps. A leak can sit in any of them, so the
+    probe reads them all, not only the message, and reads no meaning from any."""
+    return any(text in part for part in _texts_in((*error.args, *vars(error).values())))
+
+
+def _texts_in(value: object) -> Iterator[str]:
+    if isinstance(value, tuple | list):
+        for item in value:
+            yield from _texts_in(item)
+    else:
+        yield str(value)
 
 
 def are_same(found: Sequence[Entry | MemberEntry], entries: Sequence[Entry | MemberEntry]) -> bool:
