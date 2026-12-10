@@ -22,3 +22,8 @@ reason = "npm names this key of its lock file so; this is the one place the key 
 file = "src/sds/checks/pins_check.py"
 phrase = "ENTRIES_KEY: Final = \"package\""
 reason = "uv names the key of its lock file's entries so; this is the one place the key is written."
+
+[[exception]]
+file = "src/sds/modules/running_commit/replies.py"
+phrase = "COMMIT_FIELD: Final = \"revision\""
+reason = "The model names the running-commit reply's field so (D-142); this is the one place the name is written."
