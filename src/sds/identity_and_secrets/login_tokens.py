@@ -47,7 +47,6 @@ the nonce given either. A reason is a fixed text, with an error's type at most. 
 """
 
 import hmac
-import json
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Final, NoReturn
@@ -69,6 +68,7 @@ from jwt.exceptions import (
     MissingRequiredClaimError,
 )
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.address_characters import (
     QUERY_OR_FRAGMENT,
     holds_only_address_characters,
@@ -412,11 +412,9 @@ class _SharedChecks:
             raise _CouldntCheck(f"the keys couldn't be fetched: {error}") from None
         if reply.status != 200:
             raise _CouldntCheck(f"the keys address answered {reply.status}")
-        try:
-            published = json.loads(reply.body)
-        except (ValueError, RecursionError):
-            # Not swallowed: a reply that isn't JSON gives couldn't check. Nothing here logs.
-            raise _CouldntCheck("the keys reply isn't JSON") from None
+        published = object_from(reply.body)
+        if published is None:
+            raise _CouldntCheck("the keys reply isn't a JSON object")
         return _keys_from(published)
 
     def _permit(self, method: str, host: str, path: str) -> bool:

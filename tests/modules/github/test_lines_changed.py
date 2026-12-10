@@ -244,7 +244,7 @@ def test_a_list_at_githubs_limit_may_leave_files_out_so_is_couldnt_check(reader,
     [
         (Reply(404, b'{"message": "Not Found"}'), "404"),
         (Reply(502, b"{}"), "502"),
-        (Reply(200, b"<html>"), "isn't JSON"),
+        (Reply(200, b"<html>"), "isn't a JSON object"),
     ],
 )
 def test_a_reply_that_cant_be_read_is_couldnt_check(reader, github, made, reply, said):

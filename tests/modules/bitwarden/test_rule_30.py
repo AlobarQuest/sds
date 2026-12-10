@@ -105,3 +105,12 @@ def test_rule_30_bitwardens_404_for_the_id_is_not_there(made):
     assert answer.answer is Read.NOT_THERE
     assert [call[0] for call in made.sdk.calls] == ["login", "get"]
     assert uuid.UUID(made.sdk.calls[1][1][0])
+
+
+def test_rule_30_a_404_whose_json_names_a_key_twice_isnt_bitwardens_404(made):
+    made.sdk.replies[made.ids["database_password"]] = Exception(
+        "Received error message from server: [404 Not Found] "
+        '{"message": "Resource not found.", "message": "Resource not found."}'
+    )
+    answer = read(made.store(), made.client, "database_password")
+    assert answer.answer is Read.COULDNT_CHECK
