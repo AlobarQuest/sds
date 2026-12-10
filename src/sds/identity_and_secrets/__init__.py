@@ -35,7 +35,9 @@ token's `sub` claim, which the login service gives as a user's stable identifier
 The secret store module calls the landlord, and is the only part that has the instance's landlord
 credential: given the landlord's name for one of the client's repositories and the repository it's
 expected to stand for, it gives out a short-lived GitHub token for that repository, refused with a
-reason, or couldn't check with a reason.
+reason, or couldn't check with a reason. The store module also asks the landlord to deploy one of
+the client's apps at a commit, given the landlord's name for the app and the commit, and gives out
+started, refused, or couldn't check.
 
 The login token check's four settings, which the instance reads: the login service, its published
 keys, the client's Change Manager, and the login. The Warden's login token check reads the same
