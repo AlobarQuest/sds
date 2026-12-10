@@ -19,6 +19,8 @@ For the Bitwarden temporary secrets: the writer's parts; for each create, the wo
 secret's name, and the value as a secret's value; and for each read, write, or delete, the work,
 the main secret's name, and the temporary secret's ID from the work's record, with the value for a
 write.
+For the running-commit read: a member's app's host and path, the outbound guard to send through,
+and a timeout.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -66,4 +68,6 @@ not there, for a delete of an ID the token can't read; or couldn't check with a 
 temporary secrets' part asks Bitwarden only to log in, to list, to read one secret by ID, to make
 one secret, to update one, and to delete one by ID, and makes, updates, and deletes only in SDS's
 own project for the client.
+For each running-commit read, sending one GET to the app's host and path with no credential, the
+commit the app reports it runs, or couldn't check with a reason.
 """
