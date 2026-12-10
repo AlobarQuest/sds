@@ -151,8 +151,10 @@ def _forward(place: Place, outcome: Outcome) -> Next:
 def _after_verify(place: Place, outcome: Outcome) -> Next:
     """What follows Verify's done or "nothing was needed" line: an acceptance, the client's not
     accepting, or the wait for the client's answer. A rebuilt round with nothing left to change ends
-    first, whatever the record holds of an answer or an acceptance."""
+    first, whatever the record holds of an answer or an acceptance, once its door is read."""
     if _nothing_left_to_change(place, outcome):
+        if place.door is None:
+            raise UnstatedCaseError(DOOR.unread)
         because = ALREADY_LIVE.format(round=place.round)
         return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY, because=because)
     the_same = _the_same_change(place)
@@ -173,16 +175,12 @@ def _after_verify(place: Place, outcome: Outcome) -> Next:
 
 def _nothing_left_to_change(place: Place, outcome: Outcome) -> bool:
     """A rebuilt round in which Make's line and Verify's line each say nothing was needed. Verify's
-    "nothing was needed" after Make's done line is refused before this, by `case_sds_cant_judge`.
-    A door that couldn't be read is named, as it is for every other end after Verify."""
-    nothing_left = (
+    "nothing was needed" after Make's done line is refused before this, by `case_sds_cant_judge`."""
+    return (
         place.round in place.rebuilt_rounds
         and outcome is Outcome.NOTHING_NEEDED
         and place.made is Outcome.NOTHING_NEEDED
     )
-    if nothing_left and place.door is None:
-        raise UnstatedCaseError(DOOR.unread)
-    return nothing_left
 
 
 def _reason(why: CantAccept | CouldntRead) -> str:
