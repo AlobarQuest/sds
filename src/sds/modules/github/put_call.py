@@ -20,7 +20,8 @@ other shape, and a candidate or verified commit other than the ones Release expe
 
 from typing import Final
 
-from sds.modules.github._call_json import commit_in, json_object, text_of
+from sds.checks.json_text import compact_text
+from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import a_commit
 from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
@@ -40,7 +41,7 @@ HOLDS_A_COMMIT: Final = frozenset({Put.DONE, Put.ALREADY_THERE})
 def ask(candidate: str, verified: str) -> str:
     """The ask to put `candidate` on the default branch while it's at `verified`. Anything but two
     commits is refused with `ValueError`."""
-    return text_of({"candidate": a_commit(candidate), "verified": a_commit(verified)})
+    return compact_text({"candidate": a_commit(candidate), "verified": a_commit(verified)})
 
 
 def asked(text: str) -> tuple[str, str]:
@@ -71,7 +72,7 @@ def reply(candidate: str, verified: str, answer: PutAnswer) -> str:
         written["why"] = answer.why.value
     if answer.githubs_reason is not None:
         written["githubs_reason"] = answer.githubs_reason
-    return text_of(written)
+    return compact_text(written)
 
 
 def read_reply(text: object, candidate: str, verified: str) -> PutAnswer:

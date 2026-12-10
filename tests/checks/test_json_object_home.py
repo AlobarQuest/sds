@@ -13,6 +13,7 @@ HOME = SRC / "checks" / "json_object.py"
 SITES = (
     "change_manager/caller.py",
     "change_manager/sign_in.py",
+    "identity_and_secrets/deploy_call.py",
     "identity_and_secrets/landlord.py",
     "identity_and_secrets/landlord_deploy.py",
     "identity_and_secrets/landlord_replies.py",

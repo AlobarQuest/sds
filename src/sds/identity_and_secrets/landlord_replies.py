@@ -2,6 +2,9 @@
 landlord's one refusal, and where the landlord credential is placed. Each ask's own contract is in
 its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy`.
 
+- The module: the landlord caller is part of the secret store module (D-130), so a call that asks
+  the landlord is a module call to `MODULE`.
+
 - The name: the landlord's for one of the client's resources, a lowercase DNS label
   (`RESOURCE_NAME`), sent as `RESOURCE`. A name of another shape is refused, `not_a_name`, before
   anything is sent.
@@ -18,6 +21,7 @@ from sds.checks.json_object import object_from
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 
+MODULE: Final = "secret-store"
 RESOURCE: Final = "resource"
 RESOURCE_NAME: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 REFUSED_STATUS: Final = 403

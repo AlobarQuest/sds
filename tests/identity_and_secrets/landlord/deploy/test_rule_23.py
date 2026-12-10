@@ -1,12 +1,20 @@
 """Rule 23, the deploy ask's part: the landlord credential goes only where it's used.
 
 The credential goes only into the Authorization header. It never shows in an answer, a reason, or
-a `repr`, including when the landlord echoes it back.
+a `repr`, including when the landlord echoes it back. The deploy's call never puts a couldn't
+check's reason in its reply, and no reply's text reaches the reason its read gives.
 """
 
 import pytest
 
-from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, STARTED_STATUS, Deploy
+from sds.identity_and_secrets.deploy_call import COULDNT_DEPLOY, read_reply
+from sds.identity_and_secrets.deploy_call import reply as call_reply
+from sds.identity_and_secrets.landlord_deploy import (
+    COMMIT_KEY,
+    STARTED_STATUS,
+    Deploy,
+    DeployAnswer,
+)
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
@@ -20,6 +28,7 @@ from tests.identity_and_secrets.landlord.conftest import (
     RESOURCE_NAME,
     reply,
 )
+from tests.identity_and_secrets.landlord.deploy.conftest import malformed
 
 # Replies that echo the credential back, each in a place a reason could quote.
 ECHOES = [
@@ -81,5 +90,26 @@ def test_rule_23_a_credential_source_that_raises_with_the_value_shows_none_of_it
 def test_rule_23_a_sender_that_raises_with_the_value_shows_none_of_it(deploy, landlord):
     landlord.raises = ConnectionError(f"reset while sending Bearer {CREDENTIAL}")
     answer = deploy()
+    assert answer.answer is Deploy.COULDNT_CHECK
+    _shows_none(repr(answer), answer.reason)
+
+
+def test_rule_23_the_calls_reply_never_holds_a_couldnt_check_reason(deploy, landlord):
+    landlord.answer(reply(500, f"Traceback: Bearer {CREDENTIAL}".encode()))
+    answer = deploy()
+    text = call_reply(RESOURCE_NAME, MERGED, answer)
+    _shows_none(text, read_reply(text, RESOURCE_NAME, MERGED).reason)
+    echoed = DeployAnswer(Deploy.COULDNT_CHECK, reason=f"the landlord said {CREDENTIAL}")
+    text = call_reply(RESOURCE_NAME, MERGED, echoed)
+    _shows_none(text)
+    assert read_reply(text, RESOURCE_NAME, MERGED).reason == COULDNT_DEPLOY
+
+
+ECHOED = malformed(CREDENTIAL)
+
+
+@pytest.mark.parametrize("text", ECHOED.values(), ids=ECHOED.keys())
+def test_rule_23_no_call_replys_text_reaches_the_reason_its_read_gives(text):
+    answer = read_reply(text, RESOURCE_NAME, MERGED)
     assert answer.answer is Deploy.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)

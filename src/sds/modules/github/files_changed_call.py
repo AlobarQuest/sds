@@ -13,7 +13,8 @@ holds no reason, so none of GitHub's words reaches the record through it.
 
 from typing import Final
 
-from sds.modules.github._call_json import commit_in, json_object, text_of
+from sds.checks.json_text import compact_text
+from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.repository import a_commit
 
@@ -30,7 +31,7 @@ WITH_PATHS: Final = REPLY_KEYS | {"paths"}
 def ask(base: str, commit: str) -> str:
     """The ask for the files `commit` changed from `base`. Anything but two commits is refused with
     `ValueError`."""
-    return text_of({"base": a_commit(base), "commit": a_commit(commit)})
+    return compact_text({"base": a_commit(base), "commit": a_commit(commit)})
 
 
 def asked(text: str) -> tuple[str, str]:
@@ -56,11 +57,11 @@ def reply(base: str, commit: str, read: GitHubAnswer[frozenset[str]]) -> str:
     if read.answer is Read.NOT_THERE:
         raise ValueError("the files read never gives not there")
     if read.answer is Read.COULDNT_CHECK:
-        return text_of(compared)
+        return compact_text(compared)
     paths = read.value or frozenset()
     if any(type(path) is not str or not path.strip() for path in paths):
         raise ValueError("a path in the files read is blank or isn't text")
-    return text_of(compared | {"paths": sorted(paths)})
+    return compact_text(compared | {"paths": sorted(paths)})
 
 
 def read_reply(text: object, base: str, commit: str) -> GitHubAnswer[frozenset[str]]:
