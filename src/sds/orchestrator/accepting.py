@@ -18,8 +18,9 @@ In a round rebuilt because the default branch moved, work someone asked for is j
 line, which says whether the change is the same as the round the client accepted (`rebuilt_change`;
 D-136, D-139). The same change is refused by name: SDS's check accepts it, so the client isn't asked
 again. A different change, or one that couldn't be compared, is judged by the checks after it, so
-the client may answer. A line that doesn't say, or no line, is refused by name: the model's "a
-rebuild that finds nothing left to change ends the work" isn't built.
+the client may answer. A line that doesn't say, or no line, is refused by name. A rebuilt round in
+which Make and Verify each needed nothing ends the work (`next_move`); until its ending lines are
+written, Verify's line there doesn't say, so the client's answer is refused by that name.
 """
 
 from enum import Enum

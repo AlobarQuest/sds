@@ -7,8 +7,9 @@ import pytest
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Outcome, StageLine
+from sds.orchestrator.entries import NotAccepted, Outcome, StageLine
 from sds.orchestrator.kind_of_work import (
+    DOOR,
     WHY_PROPOSE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     Approval,
@@ -20,6 +21,7 @@ from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, 
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage, following
+from tests.orchestrator.nothing_left.conftest import already_live as already_live_in
 
 BUDGET = Budget(attempts=2, cost=10)
 GOOD = (Outcome.DONE, Outcome.NOTHING_NEEDED)
@@ -205,3 +207,80 @@ def test_a_failed_propose_is_still_refused_by_name(flow):
     here = replace(place(flow, Stage.PROPOSE), line=line_at(flow, Stage.PROPOSE))
     with pytest.raises(UnstatedCaseError, match="Propose failed"):
         next_move(here, Outcome.FAILED, BUDGET)
+
+
+def rebuilt(flow, door: Door | None = Door.SOMEONE_ASKED, **changes):
+    """Verify in round 2, rebuilt because the default branch moved, where Make needed nothing."""
+    made = Outcome.NOTHING_NEEDED
+    here = replace(place(flow, Stage.VERIFY, round=2, made=made, accepted=False), door=door)
+    return replace(here, **({"rebuilt_rounds": (2,)} | changes))
+
+
+def already_live(round):
+    """The end, as `next_move` gives it, naming `round`."""
+    return MoveTo(
+        Stage.WATCH_AND_REPORT,
+        round,
+        accounts_for=(Stage.RELEASE, Stage.WATCH_AND_REPORT),
+        because=already_live_in(round),
+    )
+
+
+@pytest.mark.parametrize("door", list(Door), ids=lambda one: one.name)
+def test_a_rebuilt_round_with_nothing_left_to_change_ends_the_work(flow, door):
+    assert next_move(rebuilt(flow, door), Outcome.NOTHING_NEEDED, BUDGET) == already_live(2)
+
+
+def test_the_end_names_the_round_it_is_in(flow):
+    here = rebuilt(flow, round=3, rebuilt_rounds=(2, 3))
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == already_live(3)
+
+
+def test_a_rebuilt_round_with_no_make_line_does_not_end_as_before(flow):
+    with pytest.raises(UnstatedCaseError, match="doesn't say whether the change is the same"):
+        next_move(rebuilt(flow, made=None), Outcome.NOTHING_NEEDED, BUDGET)
+    something = rebuilt(flow, Door.SOMETHING_HAPPENED, made=None)
+    assert next_move(something, Outcome.NOTHING_NEEDED, BUDGET) == MoveTo(
+        Stage.RELEASE, 2, accepted_by_check=True
+    )
+
+
+def test_nothing_made_in_a_round_that_is_not_rebuilt_goes_on_as_before(flow):
+    asked = rebuilt(flow, rebuilt_rounds=())
+    assert isinstance(next_move(asked, Outcome.NOTHING_NEEDED, BUDGET), Wait)
+    something = rebuilt(flow, Door.SOMETHING_HAPPENED, rebuilt_rounds=())
+    assert next_move(something, Outcome.NOTHING_NEEDED, BUDGET) == MoveTo(
+        Stage.RELEASE, 2, accepted_by_check=True
+    )
+
+
+def test_the_clients_not_accepting_such_a_round_still_ends_it_as_already_live(flow):
+    answer = NotAccepted(
+        work=flow.work,
+        stage=Stage.RELEASE,
+        round=2,
+        by=flow.client,
+        at=flow.start,
+        reason="a made-up reason",
+    )
+    here = rebuilt(flow, not_accepted=answer)
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == already_live(2)
+
+
+def test_the_clients_acceptance_of_such_a_round_still_ends_it_as_already_live(flow):
+    here = rebuilt(flow, accepted=True)
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == already_live(2)
+
+
+def test_a_rebuilt_round_whose_door_couldnt_be_read_is_refused_by_name(flow):
+    with pytest.raises(UnstatedCaseError, match=DOOR.unread):
+        next_move(rebuilt(flow, door=None), Outcome.NOTHING_NEEDED, BUDGET)
+
+
+def test_verify_done_after_make_needed_nothing_in_a_rebuilt_round_does_not_end(flow):
+    with pytest.raises(UnstatedCaseError, match="doesn't say whether the change is the same"):
+        next_move(rebuilt(flow), Outcome.DONE, BUDGET)
+    something = rebuilt(flow, Door.SOMETHING_HAPPENED)
+    assert next_move(something, Outcome.DONE, BUDGET) == MoveTo(
+        Stage.RELEASE, 2, accepted_by_check=True
+    )
