@@ -28,60 +28,58 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Final, NoReturn, Protocol
+from typing import Final, NoReturn
 
+from sds.identity_and_secrets.landlord_replies import (
+    HEADERS,
+    REFUSED_KEY,
+    REFUSED_STATUS,
+    RESOURCE,
+    RESOURCE_NAME,
+    CredentialAnswer,
+    PlacedCredential,
+    Refusal,
+    is_a_name,
+    is_the_refusal,
+    object_from,
+    read_credential,
+)
 from sds.identity_and_secrets.outbound import HOST, NoAnswer, Outbound, Permit, Refused, seconds
-from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue, scrub
 
+# The names the asks share are at home in `landlord_replies`; they're given here too, so a part
+# that asks for a token imports the token ask's whole contract from one place.
+__all__ = [
+    "EXPIRES_AT",
+    "GITHUB_TOKEN_PATH",
+    "HEADERS",
+    "LONGEST_LIFETIME",
+    "LONGEST_TOKEN",
+    "REFUSED_KEY",
+    "REFUSED_STATUS",
+    "REPOSITORY",
+    "RESOURCE",
+    "RESOURCE_NAME",
+    "TOKEN",
+    "TOKEN_STATUS",
+    "CredentialAnswer",
+    "GitHubToken",
+    "GitHubTokenAnswer",
+    "LandlordCaller",
+    "PlacedCredential",
+    "Refusal",
+    "permit_for",
+]
+
 GITHUB_TOKEN_PATH: Final = "/v1/github-token"
-RESOURCE: Final = "resource"
-RESOURCE_NAME: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 TOKEN_STATUS: Final = 200
 TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
 EXPIRES_AT: Final = "expires_at"
-REFUSED_STATUS: Final = 403
-REFUSED_KEY: Final = "refused"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
 LONGEST_TOKEN: Final = 255
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
 LONGEST_LIFETIME: Final = timedelta(minutes=65)
-HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord-caller/1"}
-
-
-class Refusal(Enum):
-    NOT_ON_THE_LIST = "not_on_the_list"
-    NOT_A_NAME = "not_a_name"
-
-
-@dataclass(frozen=True)
-class CredentialAnswer:
-    """The placed credential's source's answer: the value, not there, or couldn't check. `Read`
-    is the store's; `StoreAnswer` isn't used, since this credential has no secret's name."""
-
-    answer: Read
-    value: SecretValue | None = None
-    reason: str = ""
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.answer, Read) or not isinstance(self.reason, str):
-            raise ValueError("an answer is a `Read`, and its reason is text")
-        expected = SecretValue if self.answer is Read.THE_VALUE else type(None)
-        if type(self.value) is not expected:
-            raise ValueError("only the value holds a secret's value, and it always does")
-        if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
-            raise ValueError("couldn't check gives a reason; the other answers give none")
-
-    def __bool__(self) -> NoReturn:
-        raise TypeError("a read has three answers; compare its `answer` with `is`")
-
-
-class PlacedCredential(Protocol):
-    """Where the instance's landlord credential is placed, beside the Bitwarden token. What it
-    reads is the wiring's. Whatever isn't a `CredentialAnswer`, or raises, couldn't check."""
-
-    def read(self) -> object: ...
 
 
 class GitHubToken(Enum):
@@ -164,28 +162,13 @@ class LandlordCaller:
             raise ValueError("an expected repository is text, as owner/name")
         if not isinstance(now, datetime) or now.utcoffset() is None:
             raise ValueError("the time asked is a datetime with a zone")
-        if not isinstance(resource, str) or RESOURCE_NAME.fullmatch(resource) is None:
+        if not is_a_name(resource):
             return GitHubTokenAnswer(GitHubToken.REFUSED, refusal=Refusal.NOT_A_NAME)
-        credential = self._read_credential()
-        if isinstance(credential, GitHubTokenAnswer):
-            return credential
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return _couldnt(credential)
         answer = self._ask(resource, expected, now, credential)
         return replace(answer, reason=scrub(answer.reason, [credential]))
-
-    def _read_credential(self) -> SecretValue | GitHubTokenAnswer:
-        try:
-            placed = self._credential.read()
-        except Exception as error:
-            # Not swallowed: a source that fails is couldn't check, naming only the error's type,
-            # since its text can hold where the credential is or the value itself.
-            return _couldnt(f"the landlord credential couldn't be read: {type(error).__name__}")
-        if not isinstance(placed, CredentialAnswer):
-            return _couldnt("the landlord credential's source gave what isn't an answer")
-        if placed.answer is Read.NOT_THERE:
-            return _couldnt("the landlord credential isn't there")
-        if placed.answer is Read.COULDNT_CHECK or placed.value is None:
-            return _couldnt("the landlord credential couldn't be read")
-        return placed.value
 
     def _ask(
         self, resource: str, expected: str, now: datetime, credential: SecretValue
@@ -216,7 +199,7 @@ class LandlordCaller:
 
 
 def _token_from(body: bytes, expected: str, now: datetime) -> GitHubTokenAnswer:
-    parsed = _object_from(body)
+    parsed = object_from(body)
     if parsed is None or set(parsed) != {TOKEN, REPOSITORY, EXPIRES_AT}:
         return _couldnt("the landlord's token reply doesn't have exactly the contract's keys")
     text = parsed[TOKEN]
@@ -247,7 +230,7 @@ def _checked(
 
 
 def _refusal_from(body: bytes) -> GitHubTokenAnswer:
-    if _object_from(body) != {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}:
+    if not is_the_refusal(body):
         return _couldnt("the landlord's 403 reply isn't the contract's one refusal")
     return GitHubTokenAnswer(GitHubToken.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
 
@@ -265,27 +248,6 @@ def _zoned_time(text: object) -> datetime | None:
         # Not swallowed: text that isn't a time is couldn't check, which the caller gives.
         return None
     return parsed if parsed.utcoffset() is not None else None
-
-
-def _object_from(body: bytes) -> dict[str, object] | None:
-    try:
-        parsed = json.loads(body, parse_constant=_refuse_constant, object_pairs_hook=_once_each)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON, gives a key twice, or nests too deep to read is
-        # couldn't check, which the caller gives.
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _once_each(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    given = dict(pairs)
-    if len(given) != len(pairs):
-        raise ValueError("a key is given twice")
-    return given
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")
 
 
 def _couldnt(reason: str) -> GitHubTokenAnswer:
