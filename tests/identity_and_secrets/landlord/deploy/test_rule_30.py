@@ -2,11 +2,13 @@
 
 A start is exactly the contract's two keys, each equal to what was asked: a start for another app
 or another commit isn't the start asked for. A refusal is exactly the contract's one key with the
-landlord's one reason. Anything else couldn't check, and no part of it is used.
+landlord's one reason. Anything else couldn't check, and no part of it is used. The same holds for
+the deploy call's reply: it's read whole, about the name and commit asked, before any of it is used.
 """
 
 import pytest
 
+from sds.identity_and_secrets.deploy_call import read_reply
 from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, STARTED_STATUS, Deploy
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
@@ -15,6 +17,9 @@ from sds.identity_and_secrets.landlord_replies import (
     Refusal,
 )
 from tests.identity_and_secrets.landlord.conftest import MERGED, RESOURCE_NAME, reply
+from tests.identity_and_secrets.landlord.deploy.conftest import MARKER, malformed
+
+MALFORMED = malformed(MARKER)
 
 
 def _started(**changes: object) -> dict[str, object]:
@@ -85,3 +90,10 @@ def test_rule_30_a_start_for_another_commit_couldnt_check(deploy, landlord, comm
 )
 def test_rule_30_a_403_that_isnt_the_one_refusal_couldnt_check(deploy, landlord, body):
     _couldnt(deploy, landlord, body, REFUSED_STATUS)
+
+
+@pytest.mark.parametrize("text", MALFORMED.values(), ids=MALFORMED.keys())
+def test_rule_30_a_call_reply_of_another_shape_couldnt_check_and_none_of_it_is_used(text):
+    answer = read_reply(text, RESOURCE_NAME, MERGED)
+    assert answer.answer is Deploy.COULDNT_CHECK
+    assert (answer.resource, answer.commit, answer.refusal) == (None, None, None)
