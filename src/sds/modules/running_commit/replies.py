@@ -21,7 +21,7 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 
 # The one place the field's name is written; every other file imports it.
-REVISION_KEY: Final = "revision"
+COMMIT_FIELD: Final = "revision"
 OK: Final = 200
 
 
@@ -32,9 +32,9 @@ def answer_from(reply: Reply) -> RunningCommitAnswer:
     body = _object_from(reply.body)
     if body is None:
         return _couldnt_check("the app's reply isn't one JSON object with each key named once")
-    if REVISION_KEY not in body:
+    if COMMIT_FIELD not in body:
         return _couldnt_check("the app's reply doesn't hold the field the model names")
-    commit = body[REVISION_KEY]
+    commit = body[COMMIT_FIELD]
     if type(commit) is not str or COMMIT.fullmatch(commit) is None:
         return _couldnt_check("the app's reply doesn't give a commit as 40 lowercase hex")
     return RunningCommitAnswer(Report.REPORTED, commit=commit)

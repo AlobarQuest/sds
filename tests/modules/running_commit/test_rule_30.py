@@ -10,7 +10,7 @@ import pytest
 from sds.identity_and_secrets.https_sender import BodyTooLarge
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.running_commit.answers import Report
-from sds.modules.running_commit.replies import REVISION_KEY
+from sds.modules.running_commit.replies import COMMIT_FIELD
 from tests.modules.running_commit.conftest import COMMIT, reply_with, running
 
 
@@ -65,24 +65,24 @@ def test_rule_30_two_json_values_in_one_body_is_couldnt_check(reader, app):
 
 
 def test_rule_30_a_key_named_twice_is_couldnt_check(reader, app):
-    body = f'{{"{REVISION_KEY}": "{COMMIT}", "{REVISION_KEY}": "{COMMIT}"}}'
+    body = f'{{"{COMMIT_FIELD}": "{COMMIT}", "{COMMIT_FIELD}": "{COMMIT}"}}'
     _couldnt_check(reader, app, Reply(200, body.encode()))
 
 
 def test_rule_30_a_key_named_twice_inside_another_field_is_couldnt_check(reader, app):
-    body = f'{{"{REVISION_KEY}": "{COMMIT}", "checks": {{"db": 1, "db": 2}}}}'
+    body = f'{{"{COMMIT_FIELD}": "{COMMIT}", "checks": {{"db": 1, "db": 2}}}}'
     _couldnt_check(reader, app, Reply(200, body.encode()))
 
 
 @pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
 def test_rule_30_a_constant_json_doesnt_have_is_couldnt_check(reader, app, constant):
-    body = f'{{"{REVISION_KEY}": "{COMMIT}", "uptime": {constant}}}'
+    body = f'{{"{COMMIT_FIELD}": "{COMMIT}", "uptime": {constant}}}'
     _couldnt_check(reader, app, Reply(200, body.encode()))
 
 
 def test_rule_30_a_body_nested_past_what_can_be_read_is_couldnt_check(reader, app):
     deep = "[" * 100_000 + "]" * 100_000
-    body = f'{{"{REVISION_KEY}": "{COMMIT}", "deep": {deep}}}'
+    body = f'{{"{COMMIT_FIELD}": "{COMMIT}", "deep": {deep}}}'
     _couldnt_check(reader, app, Reply(200, body.encode()))
 
 

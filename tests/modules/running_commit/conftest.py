@@ -12,7 +12,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.modules.running_commit.reader import RunningCommitReader
-from sds.modules.running_commit.replies import REVISION_KEY
+from sds.modules.running_commit.replies import COMMIT_FIELD
 
 HOST = "app.example.test"
 PATH = "/api/health"
@@ -66,7 +66,7 @@ def reply_with(body: object, status: int = 200) -> Reply:
 
 def running(commit: object = COMMIT, /, **others: object) -> dict[str, object]:
     """The body an app gives with `commit` in the field the model names, and `others`."""
-    return {REVISION_KEY: commit, **others}
+    return {COMMIT_FIELD: commit, **others}
 
 
 @pytest.fixture
