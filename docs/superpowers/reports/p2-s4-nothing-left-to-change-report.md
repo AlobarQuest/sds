@@ -119,7 +119,9 @@ Locally, on the final tree with this report, against `sds_test_hq_w_495`: `all c
 `recorded failures: 0 failed`. Tests: 9,652 collected, 9,652 passed (9,607 at `b1ded97`, so 45
 added: 36 in `nothing_left/` and 9 in `test_next_move.py`).
 
-In CI: CI_RESULT
+In CI, on PR #132 at `65c6db7`: `all checks: passed`, `recorded failures: 0 failed`, and tests
+9,652 collected, 9,652 passed. The tests check took about 6 minutes 25 seconds (05:32:25 to 05:38:50
+UTC, after `types`); the whole `make check` step took 6 minutes 42 seconds.
 
 ### Reviews
 
