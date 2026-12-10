@@ -3,8 +3,8 @@ Outcome: done
 # Report: the Warden's retry and close reach work waiting at Release (W-504)
 
 Handoff: `sds-hq/state/handoffs/p2-s4-retry-waiting-work.md` (D-144 A, D-145 A). Branch
-`hq/p2-s4-retry-waiting-work`, from `origin/main` `cc9c70c`. `origin/main` had no new commits when
-merged before the final push.
+`hq/p2-s4-retry-waiting-work`, from `origin/main` `cc9c70c`. `origin/main` at `9e3afe8` (#143,
+W-503's) is merged in. PR: https://github.com/AlobarQuest/sds/pull/144.
 
 ## What I built
 
@@ -98,7 +98,7 @@ merged before the final push.
 
 ## New tests
 
-42 tests collected: 10,448 at `cc9c70c`, 10,490 here.
+42 tests added: CI collected 10,587 on `main` at `9e3afe8` (W-503 merged first) and 10,629 here.
 
 - `tests/orchestrator/waiting/test_who_may_act.py`: the pure refusals. Waiting work is accepted.
   Work within its limit, and work past its limit at another stage, are refused. Closed,
@@ -138,11 +138,18 @@ merged before the final push.
     LOGIN`, no password). On this host only `devon` logs in without a password. This is not a
     failure in this change. The PostgreSQL tests are proven by CI.
   - I dropped the database afterwards. No database or role with its prefix remains.
-- `make check`: see Proof.
+- `make check`: see Proof. CI ran it whole.
 
 ## Proof
 
-CI run: see the PR's checks (filled in below after the push).
+- CI run `48669234548` (the PR's branch, with `origin/main` `9e3afe8` merged): success.
+  - Collected line: `tests: passed (10629 tests collected, 10629 passed: …)`.
+  - `recorded failures: 0 failed`, `words: passed (814 files)`, `exception text: passed (805
+    files of Python)`, `all checks: passed`.
+- `main` at `9e3afe8`, run `48666867951`: `tests: passed (10587 tests collected`. The rise is 42,
+  the tests this change adds.
+- Local `make check`: every check passed except tests, which can't run here without
+  `SDS_TEST_DATABASE` (see Tests and checks run). Recorded failures: 0.
 
 ## Reviews
 
