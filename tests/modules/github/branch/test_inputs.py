@@ -48,7 +48,7 @@ def test_a_mode_that_isnt_a_regular_files_is_refused_by_name(mode, named):
         written(mode=mode)
 
 
-@pytest.mark.parametrize("mode", ["100664", "644", "", None, 100644, f"{MARKER}"])
+@pytest.mark.parametrize("mode", ["100664", "644", "", None, 100644, ["100644"], f"{MARKER}"])
 def test_any_other_mode_is_refused_without_repeating_it(mode):
     with pytest.raises(ValueError) as refused:
         written(mode=mode)

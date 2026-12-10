@@ -84,7 +84,7 @@ class Written:
         if isinstance(self.mode, str) and self.mode in OTHER_MODES:
             named = OTHER_MODES[self.mode]
             raise ValueError(f"a change's mode is {named}'s; only a regular file is written")
-        if self.mode not in FILE_MODES:
+        if type(self.mode) is not str or self.mode not in FILE_MODES:
             raise ValueError("a change's mode is 100644 or 100755")
 
 
