@@ -32,7 +32,7 @@ That makes 14 new collected tests: 9 rule 30 cases plus 5 `SITES` cases.
 ## Proof
 
 - CI run **48671666549**, at `a047bd0` on top of `9e3afe8`, concluded success: `tests: passed (10601 tests collected, 10601 passed: …)`. That is 10,587 + 14. `recorded failures: 0 failed`, `words: passed (806 files)`, `exception text: passed (797 files of Python)`, `all checks: passed`.
-- sds #144 then merged, and its last PR run (48671625149) collected 10,629. My branch merged `origin/main` at `3708be9` cleanly; none of my files overlap #144's. The expected count is 10,629 + 14 = **10,643**. The final push's CI run is the one to quote for that number. I pushed this report with that merge and did not wait on that run here.
+- sds #144 then merged, and its last PR run (48671625149) collected 10,629. My branch merged `origin/main` at `3708be9` cleanly; none of my files overlap #144's. **Final CI run 48673486523**, at `2edf3cf` (the merge plus this report), concluded success: `tests: passed (10643 tests collected`. That is 10,629 + 14. `recorded failures: 0 failed`, `words: passed (814 files)`, `exception text: passed (805 files of Python)`, `all checks: passed`.
 - Locally, with my files only: `pytest tests/modules tests/identity_and_secrets tests/checks/test_json_object_home.py tests/change_manager/test_light_settings_and_application.py` gave 2,981 passed, before and after the merge. Ruff check and format passed.
 - Local `make check` (`SDS_TEST_DATABASE=postgresql://devon@localhost:5432/sds_test_hq_w_505`) gave `all checks: failed: tests`. All 15 failures and 1,003 errors are PostgreSQL role logins (`fe_sendauth: no password supplied`) or tests built on them, such as `test_make_check`'s clean-tree run. The handoff says this happens on this host and CI proves those tests, and CI passed them. Every other check passed locally: recorded failures 0, areas, words, secrets, secret files, pins, and exception text. I dropped my test database afterwards.
 
@@ -57,7 +57,6 @@ That makes 14 new collected tests: 9 rule 30 cases plus 5 `SITES` cases.
 
 - The vendor review is incomplete because the Codex seat failed (G-135).
 - On this host, the local `make check` can't pass the record's PostgreSQL tests, so the full proof is CI's.
-- The final CI count, 10,643, comes from the run after this report's commit. I quote the expected number here; HQ should confirm it on the PR.
 - No standard was missing for the concerns this change touches.
 
 ## Rules followed
