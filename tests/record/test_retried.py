@@ -1,5 +1,5 @@
-"""The record keeps the Warden's retry, and refuses one that names no stuck entry in its place (HQ
-decision D-127)."""
+"""The record keeps the Warden's retry, and refuses one that names no stuck entry or reply in its
+place (HQ decision D-127)."""
 
 from dataclasses import replace
 
@@ -66,14 +66,14 @@ def test_it_is_added_after_the_stuck_entry_it_names(either, work):
 
 ELSEWHERE = {
     "nothing": lambda work: (),
-    "a reply with no stuck entry": lambda work: _stuck(work)[:2],
+    "a reply in another round": lambda work: _stuck(work, round=1)[:2],
     "a stuck entry under another call name": lambda work: _stuck(work, "another"),
     "a stuck entry in another round": lambda work: _stuck(work, round=1),
 }
 
 
 @pytest.mark.parametrize("kept", ELSEWHERE)
-def test_one_that_names_no_stuck_entry_in_its_place_is_refused(either, work, kept):
+def test_one_that_names_no_stuck_entry_or_reply_in_its_place_is_refused(either, work, kept):
     before = ELSEWHERE[kept](work)
     for entry in before:
         either.add(entry)

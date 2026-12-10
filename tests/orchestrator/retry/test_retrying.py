@@ -39,20 +39,23 @@ def stop(flow):
 
 
 def test_stuck_work_may_be_retried(flow):
-    assert refusal_to_retry(stuck_at_release(flow)) is None
+    assert refusal_to_retry(stuck_at_release(flow), None) is None
 
 
 def test_closed_work_with_a_stuck_entry_standing_is_refused_as_closed(flow):
     place = stuck_at_release(flow, closed=closed(flow, stage=Stage.RELEASE))
-    assert refusal_to_retry(place) is CantRetry.CLOSED
+    assert refusal_to_retry(place, None) is CantRetry.CLOSED
 
 
 def test_cancelled_work_with_a_stuck_entry_standing_is_refused_as_cancelled(flow):
-    assert refusal_to_retry(stuck_at_release(flow, cancelled=cancel(flow))) is CantRetry.CANCELLED
+    assert (
+        refusal_to_retry(stuck_at_release(flow, cancelled=cancel(flow)), None)
+        is CantRetry.CANCELLED
+    )
 
 
 def test_stopped_stuck_work_is_refused_as_not_built_yet(flow):
-    why = refusal_to_retry(stuck_at_release(flow, stopped=stop(flow)))
+    why = refusal_to_retry(stuck_at_release(flow, stopped=stop(flow)), None)
     assert why is CantRetry.STOPPED
     assert why.value == "retrying stopped work isn't built yet"
 
@@ -69,22 +72,24 @@ def test_finished_work_is_refused_as_finished(flow):
     )
     place = stuck_at_release(flow, stage=LAST, stuck=None, line=line)
     assert place.finished
-    assert refusal_to_retry(place) is CantRetry.FINISHED
+    assert refusal_to_retry(place, None) is CantRetry.FINISHED
 
 
 @pytest.mark.parametrize("stage", list(Stage))
 def test_work_that_isnt_stuck_is_refused_as_not_stuck(flow, stage):
-    assert refusal_to_retry(stuck_at_release(flow, stage=stage, stuck=None)) is CantRetry.NOT_STUCK
+    assert refusal_to_retry(stuck_at_release(flow, stage=stage, stuck=None), None) is (
+        CantRetry.NOT_STUCK_OR_WAITING
+    )
 
 
 def test_a_closed_and_cancelled_place_names_the_close_first(flow):
     place = stuck_at_release(flow, closed=closed(flow, stage=Stage.RELEASE), cancelled=cancel(flow))
-    assert refusal_to_retry(place) is CantRetry.CLOSED
+    assert refusal_to_retry(place, None) is CantRetry.CLOSED
 
 
 def test_a_cancelled_and_stopped_place_names_the_cancel_first(flow):
     place = stuck_at_release(flow, cancelled=cancel(flow), stopped=stop(flow))
-    assert refusal_to_retry(place) is CantRetry.CANCELLED
+    assert refusal_to_retry(place, None) is CantRetry.CANCELLED
 
 
 def test_each_refusal_says_its_own_text():
@@ -93,5 +98,7 @@ def test_each_refusal_says_its_own_text():
         "CANCELLED": "the client cancelled the work",
         "STOPPED": "retrying stopped work isn't built yet",
         "FINISHED": "the work is finished",
-        "NOT_STUCK": "the work isn't stuck",
+        "NOT_STUCK_OR_WAITING": "the work isn't stuck, or waiting at Release past its time limit",
+        "A_CALL_IS_OUT": "a call is still out; the conveyor asks it again",
+        "NOTHING_REPLIED": "nothing at Release has replied in this round",
     }

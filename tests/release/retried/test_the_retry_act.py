@@ -16,7 +16,8 @@ def test_release_asks_again_under_the_retrys_name_after_the_wardens_act(retrying
     flow = retrying.flow
     token = SecretValue(f"made-up-{secrets.token_hex(16)}")
     arrival = RetryArrival(work=flow.work, token=token, at=flow.now)
-    assert retry_the_work(flow.record, KnowsOneToken(token, who=flow.warden), arrival) == STORED
+    checker = KnowsOneToken(token, who=flow.warden)
+    assert retry_the_work(flow.record, checker, arrival, limits=flow.limits) == STORED
     assert flow.step().kind is StepKind.RAN
     assert [call.name for call in retrying.calls()] == [PUT, after_retry(1)]
     assert {call.round for call in retrying.calls()} == {1}

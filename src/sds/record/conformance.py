@@ -163,8 +163,8 @@ def _a_stuck_naming_no_reply_is_refused(record: Record, work: str) -> list[str]:
 
 
 def _a_retry_naming_no_stuck_entry_is_refused(record: Record, work: str) -> list[str]:
-    """A stuck entry of its call name is kept, in another round, so a record that matches on the
-    name alone takes it."""
+    """A reply and a stuck entry of its call name are kept, at Release in another round, so a
+    record that matches on the name alone takes it."""
     call = ModuleCall(name=WORDS, ask="?", module="module-1")
     at_release = {"stage": Stage.RELEASE, "round": 1}
     kept = (
@@ -179,6 +179,27 @@ def _a_retry_naming_no_stuck_entry_is_refused(record: Record, work: str) -> list
     if not are_same(record.entries(work), kept):
         problems.append("it kept a refused retry")
     return problems
+
+
+def _a_retry_naming_a_reply_at_release_is_taken(record: Record, work: str) -> list[str]:
+    """No stuck entry is kept, so a record that takes a retry only of a stuck entry refuses it."""
+    call = ModuleCall(name=WORDS, ask="?", module="module-1")
+    at_release = {"stage": Stage.RELEASE, "round": 1}
+    kept = (
+        replace(called(work, call), **at_release),
+        replace(replied(work, WORDS, Reply(MODULE, "no")), **at_release),
+    )
+    for entry in kept:
+        record.add(entry)
+    retried = Retried(work=work, **at_release, by=WARDEN, at=NOON, call_name=WORDS)
+    try:
+        record.add(retried)
+    except RefusedRetriedError:
+        # Not swallowed: the refusal is this point's problem, named without its text.
+        return ["a retry that names a reply at Release isn't taken"]
+    if not are_same(record.entries(work), (*kept, retried)):
+        return ["a retry that names a reply at Release isn't kept"]
+    return []
 
 
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
@@ -275,5 +296,6 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_reply_its_call_refuses_is_refused,
     _a_stuck_naming_no_reply_is_refused,
     _a_retry_naming_no_stuck_entry_is_refused,
+    _a_retry_naming_a_reply_at_release_is_taken,
     _a_secret_is_refused,
 )

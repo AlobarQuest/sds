@@ -259,6 +259,7 @@ def real_caller(record, token, credential_text):
         record=record,
         members=lambda: PORTFOLIO,
         clock=lambda: max(entry.at for entry in record.kept),
+        limits=Flow().limits,
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
     return Caller(INSTANCE, outbound, SecretValue(credential_text))
@@ -296,6 +297,7 @@ def real_caller_checking_logins(record, credential_text, login_service):
         record=record,
         members=lambda: PORTFOLIO,
         clock=lambda: max(entry.at for entry in record.kept),
+        limits=Flow().limits,
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
     return Caller(INSTANCE, outbound, SecretValue(credential_text))

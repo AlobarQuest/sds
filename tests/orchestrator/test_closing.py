@@ -48,12 +48,12 @@ def place_at(flow, stage=Stage.PROPOSE, **changes):
 @pytest.mark.parametrize("case", CaseForTheWarden)
 def test_a_request_that_came_to_the_warden_may_be_closed(flow, case):
     place = place_at(flow, came_to_the_warden=replace(came(flow), case=case))
-    assert refusal_to_close(place) is None
+    assert refusal_to_close(place, None) is None
 
 
 @pytest.mark.parametrize("stage", list(Stage))
 def test_work_that_didnt_come_to_the_warden_is_refused_by_name(flow, stage):
-    assert refusal_to_close(place_at(flow, stage, came_to_the_warden=None)) is (
+    assert refusal_to_close(place_at(flow, stage, came_to_the_warden=None), None) is (
         CantClose.DIDNT_COME_TO_THE_WARDEN
     )
 
@@ -66,28 +66,28 @@ def place_of(flow):
 
 def test_a_request_at_decide_is_refused_as_not_come_to_the_warden(flow):
     flow.run_to(Stage.DECIDE)
-    assert refusal_to_close(place_of(flow)) is CantClose.DIDNT_COME_TO_THE_WARDEN
+    assert refusal_to_close(place_of(flow), None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
 def test_work_something_happened_to_start_is_refused_as_not_come_to_the_warden(flow):
     place = place_at(flow, Stage.DECIDE, came_to_the_warden=None, door=Door.SOMETHING_HAPPENED)
-    assert refusal_to_close(place) is CantClose.DIDNT_COME_TO_THE_WARDEN
+    assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
 def test_closed_work_is_refused_as_closed(flow):
-    assert refusal_to_close(place_at(flow, closed=closed(flow))) is CantClose.CLOSED
+    assert refusal_to_close(place_at(flow, closed=closed(flow)), None) is CantClose.CLOSED
 
 
 def test_cancelled_work_is_refused_as_cancelled(flow):
     cancel = Cancelled(work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.client, at=flow.now)
-    assert refusal_to_close(place_at(flow, cancelled=cancel)) is CantClose.CANCELLED
+    assert refusal_to_close(place_at(flow, cancelled=cancel), None) is CantClose.CANCELLED
 
 
 def test_stopped_work_is_refused_as_not_built_yet(flow):
     stop = Stopped(
         work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
     )
-    why = refusal_to_close(place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop))
+    why = refusal_to_close(place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop), None)
     assert why is CantClose.STOPPED
     assert why.value == "closing stopped work isn't built yet"
 
@@ -104,13 +104,13 @@ def test_finished_work_is_refused_as_finished(flow):
     )
     place = place_at(flow, LAST, came_to_the_warden=None, line=line)
     assert place.finished
-    assert refusal_to_close(place) is CantClose.FINISHED
+    assert refusal_to_close(place, None) is CantClose.FINISHED
 
 
 def test_a_closed_and_cancelled_place_names_the_close_first(flow):
     cancel = Cancelled(work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.client, at=flow.now)
     place = place_at(flow, closed=closed(flow), cancelled=cancel)
-    assert refusal_to_close(place) is CantClose.CLOSED
+    assert refusal_to_close(place, None) is CantClose.CLOSED
 
 
 def test_the_place_reads_the_close_from_the_record(flow):
@@ -131,7 +131,7 @@ def test_a_close_after_a_stop_has_no_effect(flow):
     flow.record.add(closed(flow))
     place = place_of(flow)
     assert place.closed is None
-    assert refusal_to_close(place) is CantClose.STOPPED
+    assert refusal_to_close(place, None) is CantClose.STOPPED
 
 
 def stuck_at_release(flow, **changes):
@@ -142,16 +142,16 @@ def stuck_at_release(flow, **changes):
 
 @pytest.mark.parametrize("door", Door)
 def test_stuck_work_may_be_closed_whichever_door_it_came_in_by(flow, door):
-    assert refusal_to_close(stuck_at_release(flow, door=door)) is None
+    assert refusal_to_close(stuck_at_release(flow, door=door), None) is None
 
 
 def test_stuck_and_stopped_work_is_refused_as_stopped(flow):
     stop = Stopped(
         work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="stop"
     )
-    assert refusal_to_close(stuck_at_release(flow, stopped=stop)) is CantClose.STOPPED
+    assert refusal_to_close(stuck_at_release(flow, stopped=stop), None) is CantClose.STOPPED
 
 
 def test_stuck_and_closed_work_is_refused_as_closed(flow):
     close = closed(flow, stage=Stage.RELEASE)
-    assert refusal_to_close(stuck_at_release(flow, closed=close)) is CantClose.CLOSED
+    assert refusal_to_close(stuck_at_release(flow, closed=close), None) is CantClose.CLOSED
