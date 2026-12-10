@@ -194,8 +194,33 @@ entries.
 4. The fact goes through the stage contract, which checks it (`test_the_fact.py`).
 5. Tests prove the behavior, and four mutations each fail named tests.
 6. Nothing dead was added.
-7. The docstrings in `kind_of_work.py` and `verify/stage.py` say what the code does.
+7. The docstrings in `kind_of_work.py` and `verify/stage.py` say what the code does. At `7dbbca2` this
+   line was wrong: `kind_of_work.py`'s module docstring had no sentence for the rebuilt-change fact.
+   Fix round 1 (`43eb11b`) added it, and reworded the `ValueError` comment in `verify/stage.py`.
 8. Not applicable: no new standard.
+
+## Fix round 1
+
+Worker W-493, on `43eb11b`, fast-forward on `7dbbca2`. `git log 7dbbca2..origin/hq/same-change-fact`
+printed nothing before the commit.
+
+- `src/sds/orchestrator/kind_of_work.py`: the module docstring gains one sentence, in stage order
+  after Verify's "out of date" sentence and before Release's: Verify's line, when it's done in a
+  rebuilt round of asked-for work, says whether the change is the same as the round the client
+  accepted, different, or couldn't be compared (D-136, D-139).
+- `src/sds/verify/stage.py`: the comment on the `ValueError` handler no longer starts "Not
+  swallowed:"; it says the refused rounds become the couldn't-be-compared fact on Verify's line.
+
+No behavior, test, `word_exceptions.toml`, or `recorded_failures.toml` changed.
+
+Checks:
+
+- `make check` with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_493` on `43eb11b`:
+  lint, format, and types passed (722 Python files); `tests: passed (9559 tests collected, 9559
+  passed)`; `recorded failures: 0 failed`; areas, words, secrets, secret files, and pins passed;
+  `all checks: passed`.
+- CI, run 48460703405 on `43eb11b`: `tests: passed (9559 tests collected, 9559 passed)`,
+  `recorded failures: 0 failed`, `all checks: passed`.
 
 ## Standards followed
 
