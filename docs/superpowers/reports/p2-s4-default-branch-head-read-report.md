@@ -100,8 +100,9 @@ merging `origin/main` (already up to date):
 
 After the review I dropped one test and moved a constant (`3009c57`). The GitHub tests (1,173)
 and pyright on the module and its tests passed, and CI ran the whole check, as `## Proof` shows.
-The final local `make check` runs after this report is committed, and its result is in the next
-section.
+The final local `make check`, run on `7f6863b` with this report committed and `origin/main`
+merged, gave `tests: passed (10448 tests collected, 10448 passed)`, `recorded failures: 0 failed`,
+and `all checks: passed`.
 
 ### Reviews
 
