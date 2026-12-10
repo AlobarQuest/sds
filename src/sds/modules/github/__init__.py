@@ -6,6 +6,10 @@ The module has two writes. `writer.GitHubWriter` puts a candidate commit onto th
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
 its answers.
 `files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
+`head_call` holds the head read's call: its ask, and its reply, which holds the default branch's
+head.
+`default_branch` holds the parse of the default branch's name and of a branch's ref, which the
+writer and the reader share.
 `locked_version_call` holds the locked version read's call: its ask, and its reply for two commits.
 `same_change` holds the comparison of two rounds' line-by-line changes and modes, and its answers.
 `same_change_call` holds the comparison's call: its ask, for two rounds, and its reply.

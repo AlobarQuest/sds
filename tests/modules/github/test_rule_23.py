@@ -29,6 +29,7 @@ def every_read(reader, made):
         reader.workflow_runs(made.COMMIT, page_limit=2),
         reader.required_checks("main"),
         reader.locked_version(made.COMMIT, "left-pad"),
+        reader.default_branch_head(),
     ]
 
 
@@ -53,6 +54,7 @@ def test_rule_23_an_echoed_token_never_reaches_an_answer(reader, github, made):
     echoed = f'{{"message": "bad credentials: {made.TOKEN}"}}'.encode()
     github.on(f"{made.REPO}/pulls/7", Reply(401, echoed))
     github.on(f"{made.REPO}/branches/main/protection/required_status_checks", Reply(200, echoed))
+    github.on(made.REPO, Reply(200, echoed))
     for answer in every_read(reader, made):
         assert answer.answer is Read.COULDNT_CHECK
         assert made.TOKEN not in answer.reason

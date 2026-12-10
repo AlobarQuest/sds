@@ -24,6 +24,7 @@ def test_rule_30_a_failed_reply_is_couldnt_check_for_every_read(reader, github, 
     made.on_check_runs(github, made.COMMIT, Reply(status, b"{}"))
     made.on_workflow_runs(github, made.COMMIT, Reply(status, b"{}"))
     made.on_lock(github, made.COMMIT, Reply(status, b"{}"))
+    github.on(made.REPO, Reply(status, b"{}"))
     answers = [
         reader.check_run(made.COMMIT, "tests", page_limit=2),
         reader.is_ancestor(made.COMMIT, made.OTHER_COMMIT),
@@ -31,6 +32,7 @@ def test_rule_30_a_failed_reply_is_couldnt_check_for_every_read(reader, github, 
         reader.workflow_runs(made.COMMIT, page_limit=2),
         reader.required_checks("main"),
         reader.locked_version(made.COMMIT, "left-pad"),
+        reader.default_branch_head(),
     ]
     for answer in answers:
         assert answer.answer is Read.COULDNT_CHECK

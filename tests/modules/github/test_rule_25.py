@@ -20,6 +20,7 @@ READS = {
     "pull_request",
     "workflow_runs",
     "required_checks",
+    "default_branch_head",
 }
 
 
@@ -46,6 +47,18 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
         assert sent.method == "GET"
         assert sent.body is None
         assert sent.url.startswith(f"https://{API_HOST}{made.REPO}/")
+
+
+def test_rule_25_the_head_read_gets_the_one_repository_and_then_only_under_it(reader, github, made):
+    github.on(made.REPO, made.repository("main"))
+    github.on(f"{made.REPO}/git/ref/heads/main", made.ref(made.COMMIT))
+    reader.default_branch_head()
+    [repository, ref] = github.sent
+    for sent in github.sent:
+        assert sent.method == "GET"
+        assert sent.body is None
+    assert repository.url == f"https://{API_HOST}{made.REPO}"
+    assert ref.url.startswith(f"https://{API_HOST}{made.REPO}/")
 
 
 def test_rule_25_the_locked_version_read_sends_one_get_to_the_one_repository(reader, github, made):

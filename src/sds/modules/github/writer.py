@@ -22,8 +22,20 @@ from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply,
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck, Read
+from sds.modules.github.default_branch import (
+    HOLDS_THE_TOKEN,
+    a_default_branch,
+    default_branch_text,
+    ref_commit,
+)
 from sds.modules.github.reader import HEADERS, GitHubReader
-from sds.modules.github.repository import API_HOST, Repository, a_branch, a_commit
+from sds.modules.github.repository import (
+    API_HOST,
+    Repository,
+    a_branch,
+    a_commit,
+    permit_for_the_repository,
+)
 from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
 
 WRITER_HEADERS: Final = {**HEADERS, "User-Agent": "sds-github-writer/1"}
@@ -109,7 +121,7 @@ class GitHubWriter:
         if reply.status != 200:
             return self._settle(asked, branch, permit, candidate, f"GitHub answered {reply.status}")
         try:
-            landed = self._ref_commit(replies.object_from(reply), branch)
+            landed = ref_commit(replies.object_from(reply), branch)
         except CouldntCheck as wrong:
             # Not swallowed: a reply of the wrong shape leaves the outcome unknown, so `_settle`
             # reads the branch.
@@ -174,28 +186,18 @@ class GitHubWriter:
 
     def _default_branch(self) -> str:
         own = self._repository.path
-        body = self._read(own, _permit_for_the_repository(self._repository))
-        branch = replies.text(body, "default_branch")
+        branch = default_branch_text(self._read(own, permit_for_the_repository(self._repository)))
         if self._scrubbed(branch) != branch:
-            raise CouldntCheck("GitHub's default_branch holds the token")
-        try:
-            return a_branch(branch)
-        except ValueError:
-            # Not swallowed: a name of the wrong shape is couldn't check, with this reason.
-            raise CouldntCheck("GitHub's default_branch isn't a branch's name") from None
+            raise CouldntCheck(HOLDS_THE_TOKEN)
+        return a_default_branch(branch)
 
     def _tip(self, branch: str, permit: Permit) -> str:
         body = self._read(f"{self._repository.path}/git/ref/heads/{branch}", permit)
-        return self._ref_commit(body, branch)
+        return ref_commit(body, branch)
 
-    @staticmethod
-    def _ref_commit(body: dict[str, object], branch: str) -> str:
-        """The commit a ref of the branch `branch` names, from GitHub's reply about it."""
-        if replies.text(body, "ref") != f"refs/heads/{branch}":
-            raise CouldntCheck("GitHub's ref names another ref")
-        target = replies.field(body, "object")
-        replies.one_of(target, "type", frozenset({"commit"}))
-        return replies.commit(target, "sha")
+    # `branch_writer` reads its branch's ref through this name; the parse's one home is
+    # `default_branch.ref_commit`.
+    _ref_commit = staticmethod(ref_commit)
 
     def _holds(self, tip: str, candidate: str) -> bool:
         return tip == candidate or self._is_ancestor(candidate, tip)
@@ -229,15 +231,6 @@ class GitHubWriter:
 
     def _scrubbed(self, text: str) -> str:
         return scrub(text, [self._token])
-
-
-def _permit_for_the_repository(repository: Repository) -> Permit:
-    """Allows exactly the read of `repository` itself, which names its default branch."""
-
-    def permit(method: str, host: str, path: str) -> bool:
-        return host == API_HOST and (method, path) == ("GET", repository.path)
-
-    return permit
 
 
 def _githubs_reason(reply: Reply) -> str | None:
