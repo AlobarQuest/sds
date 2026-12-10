@@ -623,10 +623,12 @@ def _draft_to_read(place: Place, entries: Sequence[Entry]) -> Replied | None:
 
 
 def kinds_named(refused: SecretInEntryError) -> str:
-    """The kinds of shape that the refusal holds. A kind names no entry's text.
+    """The kinds of shape that the refusal holds, of the kinds in `KINDS_OF_SHAPE` only.
 
-    A refusal that holds no kind raises again, so no reason is given without its kinds.
+    A record's refusal can hold any text, so a kind that isn't one of those never reaches a reason.
+    A refusal that holds no known kind raises again, so no reason is given without its kinds.
     """
-    if not refused.kinds:
+    kinds = [kind for kind in KINDS_OF_SHAPE if kind in refused.kinds]
+    if not kinds:
         raise refused
-    return ", ".join(refused.kinds)
+    return ", ".join(kinds)

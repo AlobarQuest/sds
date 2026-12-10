@@ -171,3 +171,34 @@ def test_a_refusals_field_names_the_kinds_in_the_reason(flow):
     flow.run_to(Stage.MAKE)
     flow.step()
     assert KIND in flow.step().reason
+
+
+class RefusingWithKinds(InMemoryRecord):
+    def __init__(self, kinds):
+        super().__init__()
+        self.kinds = kinds
+
+    def screen(self, entry):
+        if isinstance(entry, Replied):
+            raise SecretInEntryError("Replied holds a secret's shape", self.kinds)
+        super().screen(entry)
+
+
+def test_only_the_known_kinds_of_a_refusal_reach_the_reason(flow):
+    flow.record = RefusingWithKinds((VALUE, KIND))
+    flow.stages[Stage.MAKE].calls_then_done(ModelCall(name="write", ask="?"))
+    flow.run_to(Stage.MAKE)
+    flow.step()
+    step = flow.step()
+    assert step.reason == f"the reply to write holds a secret's shape: {KIND}"
+    assert VALUE not in step.reason
+
+
+def test_a_refusal_whose_kinds_are_all_unknown_raises_and_stops_nothing(flow):
+    flow.record = RefusingWithKinds((VALUE,))
+    flow.stages[Stage.MAKE].calls_then_done(ModelCall(name="write", ask="?"))
+    flow.run_to(Stage.MAKE)
+    flow.step()
+    with pytest.raises(SecretInEntryError):
+        flow.step()
+    assert flow.of(Stopped) == []

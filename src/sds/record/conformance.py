@@ -11,6 +11,7 @@ from typing import Any, Protocol
 
 from sds.checks.result import Result
 from sds.checks.run_check import Found, run_check
+from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -37,6 +38,9 @@ from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
 from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, WARDEN, called, every_kind, replied
 from sds.record.secret_samples import SECRET_SAMPLES
+
+# The kinds a refusal for a secret's shape may name.
+KNOWN_KINDS = frozenset(kind for kind, _ in SECRET_SHAPES)
 
 # What a refused reply says. It's looked for in the refusal.
 WORDS = "words of a refused reply"
@@ -200,7 +204,12 @@ def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
         record.add(entry)
     except SecretInEntryError as error:
         # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
-        return ["its refusal of a secret's shape repeats it"] if value in str(error) else []
+        problems = ["its refusal of a secret's shape repeats it"] if value in str(error) else []
+        if not error.kinds:
+            problems.append("its refusal of a secret's shape names no kind")
+        if not set(error.kinds) <= KNOWN_KINDS:
+            problems.append("its refusal of a secret's shape names a kind it doesn't know")
+        return problems
     return [f"a secret's shape in a {type(entry).__name__} isn't refused"]
 
 
