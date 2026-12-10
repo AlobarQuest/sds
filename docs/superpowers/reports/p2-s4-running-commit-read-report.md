@@ -108,7 +108,24 @@ reason. Every use and test imports `COMMIT_FIELD`. After the rename, the words c
 
 ## Proof
 
-<!-- filled in after the final run -->
+- **Local:** `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_498 make check` on `573b1e7`
+  passed with `all checks: passed`, with the following lines:
+  - `lint`, `format`, and `types`: each `passed (757 Python files)`.
+  - `tests: passed (9863 tests collected, 9863 passed)`, of which 88 are in
+    `tests/modules/running_commit/`.
+  - `recorded failures: 0 failed`.
+  - `areas: passed (758 files of code)`.
+  - `words: passed (766 files)`.
+  - `secrets: passed (920 files, and 1756 versions of files and 166 commits)`.
+- **CI:** run `48570417918` on PR #135, at `573b1e7`, passed with `all checks: passed`, with the
+  following lines from its log:
+  - `tests: passed (9863 tests collected, 9863 passed)`.
+  - `recorded failures: 0 failed`.
+  - `areas: passed (758 files of code)`.
+  - `words: passed (766 files)`.
+  - `secrets: passed (920 files, and 1756 versions of files and 167 commits)`.
+
+  CI counts one more commit than the local run, because it checks out the PR's merge commit.
 
 ## Files changed
 
