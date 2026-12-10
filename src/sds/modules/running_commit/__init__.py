@@ -1,0 +1,5 @@
+"""The running-commit module: one read of the commit a member's app reports it runs.
+
+`reader.RunningCommitReader` sends one GET to the app and gives the commit it reports, or couldn't
+check with a reason.
+"""
