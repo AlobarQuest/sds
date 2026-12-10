@@ -140,7 +140,7 @@ class HidesTheReplyInTheRefusal(InMemoryRecord):
         try:
             super().check_reply(entry)
         except RefusedReplyError as error:
-            error.detail = entry.reply.data
+            error.add_note(entry.reply.data)
             raise
 
 
@@ -258,8 +258,14 @@ class HidesTheSecretInTheRefusal(InMemoryRecord):
         try:
             super().screen(entry)
         except SecretInEntryError as error:
-            error.detail = entry.work
+            error.add_note(entry.work)
             raise
+
+
+class SecretInEntryWithContextError(SecretInEntryError):
+    def __init__(self, message: str, kinds: tuple[str, ...], context: dict[str, str]) -> None:
+        super().__init__(message, kinds)
+        self.context = context
 
 
 class HidesTheSecretInADict(InMemoryRecord):
@@ -267,8 +273,8 @@ class HidesTheSecretInADict(InMemoryRecord):
         try:
             super().screen(entry)
         except SecretInEntryError as error:
-            error.context = {"work": entry.work}
-            raise
+            context = {"work": entry.work}
+            raise SecretInEntryWithContextError(str(error), error.kinds, context) from None
 
 
 class HidesTheSecretInTheKinds(InMemoryRecord):
