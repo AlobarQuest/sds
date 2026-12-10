@@ -69,7 +69,20 @@ all checks: passed
 The first local run failed on lint (a line over 100 characters), types (Pyright refused the tests'
 positional calls that prove a `TypeError`), and words ("carries" in the module docstring). I
 reworded and rewrapped, and the tests now make those calls through a small `by_position` helper
-typed `Callable[..., object]`, with no suppression comment. The CI result is on the PR.
+typed `Callable[..., object]`, with no suppression comment.
+
+CI on PR #136 (run 48573296451, commit `ed6785c`), conclusion `success`:
+
+```
+tests: passed (9811 tests collected, 9811 passed ...)
+recorded failures: 0 failed
+areas: passed (749 files of code)
+words: passed (757 files)
+secrets: passed (910 files, and 1741 versions of files and 164 commits)
+all checks: passed
+```
+
+This commit adds only these CI lines to the report; CI runs again on it.
 
 ## Files changed
 
