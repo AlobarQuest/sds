@@ -253,7 +253,7 @@ def _with_the_rebuilt_change(given: Given, candidate: Candidate, judged: Returne
         return rebuilt
     if rebuilt is None:
         return judged
-    return replace(judged, facts=(REBUILT_CHANGE.said(rebuilt),))
+    return replace(judged, facts=(*judged.facts, REBUILT_CHANGE.said(rebuilt)))
 
 
 def _rebuilt_change(given: Given, rebuilt: Candidate) -> Returned | RebuiltChange | None:
@@ -298,7 +298,8 @@ def _rounds(given: Given, rebuilt: Candidate) -> Rounds | None:
     try:
         return Rounds(*accepted_compared, *rebuilt_compared)
     except ValueError:
-        # Not swallowed: two rounds the comparison refuses can't be compared, so the line says so.
+        # Not swallowed: two rounds the comparison refuses (one base and commit, or a commit that
+        # isn't one) can't be compared, so the line says so.
         return None
 
 

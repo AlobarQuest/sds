@@ -29,11 +29,6 @@ from tests.orchestrator.verify.rebuilt.conftest import (
 
 ROUND_2 = Rounds(BASE, COMMIT, ROUND_2_BASE, ROUND_2_COMMIT)
 COULDNT = compared_reply(ROUND_2, Compared.COULDNT_CHECK)
-SAID = {
-    Compared.THE_SAME: RebuiltChange.THE_SAME,
-    Compared.DIFFERENT: RebuiltChange.DIFFERENT,
-    Compared.COULDNT_CHECK: RebuiltChange.COULDNT_BE_COMPARED,
-}
 COULDNT_BE_COMPARED = (REBUILT_CHANGE.said(RebuiltChange.COULDNT_BE_COMPARED),)
 
 
@@ -61,8 +56,16 @@ def test_the_same_change_call_comes_first_naming_both_rounds(rebuilding):
     assert rebuilding.line_in(2) is None
 
 
-@pytest.mark.parametrize("compared", list(Compared), ids=lambda compared: compared.name)
-def test_the_done_line_says_the_modules_answer(rebuilding, compared):
+@pytest.mark.parametrize(
+    ("compared", "said"),
+    [
+        (Compared.THE_SAME, "the same as the accepted round's"),
+        (Compared.DIFFERENT, "different from the accepted round's"),
+        (Compared.COULDNT_CHECK, "couldn't be compared"),
+    ],
+    ids=["the same", "different", "couldn't check"],
+)
+def test_the_done_line_says_the_modules_answer(rebuilding, compared, said):
     rebuilding.compared = compared
     if compared is Compared.COULDNT_CHECK:
         rebuilding.same_by_try = {number: COULDNT for number in range(1, TRIES + 1)}
@@ -70,7 +73,7 @@ def test_the_done_line_says_the_modules_answer(rebuilding, compared):
     rebuilding.through_the_comparison()
     line = its_line(rebuilding)
     assert line.outcome is Outcome.DONE
-    assert line.facts == (REBUILT_CHANGE.said(SAID[compared]),)
+    assert line.facts == (("rebuilt change", said),)
 
 
 def test_the_line_holds_no_commit_and_no_reply(rebuilding):
