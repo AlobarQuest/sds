@@ -25,6 +25,12 @@ the code here. Pending work is in `PROJECT.md`.
   file in a folder, such as a migration's two Alembic variables. Never edit
   `src/sds/checks/word_list.json` by hand; `README.md` gives the command that writes it.
 - A test can't hold a listed word either. Use a made-up list, or look the word up in the list.
+- The exception text check fails on code that reads meaning out of an exception's text, by
+  comparing it, matching its start or end, or running a pattern over it. Give the exception a typed
+  field and match on that, as `SecretInEntryError.kinds` does. A line that can't is excused only by a
+  `# text-branch: <reason>; expires <date>; approved by Devon <date>` comment on it or alone above
+  it, expiring at most 90 days after Devon approved it; an expired one fails `make check`.
+  `tests/checks/test_exception_text_check.py` holds the rule.
 - A rule's test is named
   `tests/<area>/<any sub-directories>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, where the
   area is the first directory under `tests/`, and there may be no sub-directories. One that
