@@ -27,8 +27,8 @@ version, the dependency, or an error's text.
 
 When `next_move` moves a rebuilt round of work someone asked for to Release as the same change, a
 step adds SDS's acceptance of the round, by the instance, naming the round whose client acceptance
-the change matched (`place.accepted_round`, the round Verify compared with; D-136). With no such
-round, the step is refused by name and adds nothing.
+the change matched (`sds.orchestrator.place.accepted_round`, the round Verify compared with;
+D-136). With no such round, the step is refused by name and adds nothing.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
