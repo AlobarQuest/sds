@@ -1,7 +1,10 @@
-"""The GitHub module: a reader and a writer for one repository, over the outbound guard.
+"""The GitHub module: a reader and two writers for one repository, over the outbound guard.
 
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs.
-`writer.GitHubWriter` holds the one write: a candidate commit put onto the default branch.
+The module has two writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
+`branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
+commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
+its answers.
 `files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
 `locked_version_call` holds the locked version read's call: its ask, and its reply for two commits.
 `same_change` holds the comparison of two rounds' line-by-line changes and modes, and its answers.
