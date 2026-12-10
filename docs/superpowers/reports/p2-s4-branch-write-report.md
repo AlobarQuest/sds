@@ -72,13 +72,17 @@ when I last fetched).
 - `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_496 make check`, on `f0980ea`: `all
   checks: passed`. lint, format, types, tests (9,885 collected, 9,885 passed), `recorded
   failures: 0 failed`, areas, words, secrets, secret files, and pins.
-- After the review fixes (`a5016bb`):
-  - `pytest -q` on the whole suite, against the same database: `9886 passed in 762.12s`.
-  - The final `make check` result is in the following line, filled in after it finished.
-  - My first `make check` after the fixes failed in tests. It ran at the same time as a
-    `make check` the code-review subagent started against the same test database, and I couldn't
-    capture which test failed. The next run alone passed every test.
-- **Final `make check`:** see "Final check" at the end of this report.
+- After the review fixes (`a5016bb`) and the report's commit (`890b50d`):
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_496 make check`, on a clean tree:
+  `all checks: passed`. Every check passed, `tests: passed (9886 tests collected, 9886 passed)`,
+  and `recorded failures: 0 failed`.
+- Two earlier `make check` runs failed in tests, each because of my own process, not the change:
+  - The first ran at the same time as a `make check` that the code-review subagent started
+    against the same test database.
+  - The second failed one test, `tests/checks/test_make_check.py::test_a_copy_leaves_out_only_the_proofs`.
+    That test compares a copy of the tree, made when the run starts, with the files on disk at
+    the end. I wrote this report while the run was going.
+  - A run of the whole suite alone gave `9886 passed in 762.12s`.
 - **The tests check's time in CI:** see the PR's CI run. Locally the suite takes about 12.7 minutes
   on a loaded machine, 162 seconds of it in `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`.
 - **Mutations**, each run against `tests/modules/github/branch`, and each caught:
@@ -131,9 +135,9 @@ when I last fetched).
    commit" for a tree or a blob too. The shape check is right; only the wording is off.
 5. **`BranchAnswer` repeats `PutAnswer`'s checks** with its own enums, as choice 2 asks. A later
    piece could share the checks, if a third write appears.
-6. **The test-database collision** is described in "Tests and checks run". A reviewer subagent's
-   `make check` shares the worker's database, so a later worker could tell the reviewer not to
-   run it.
+6. **A `make check` is easy to spoil.** It fails if another run shares the test database, or if
+   a file is written in the tree while it runs. A reviewer subagent's `make check` does the first,
+   so a later worker could tell the reviewer not to run it.
 
 ## Rules followed
 
@@ -197,3 +201,7 @@ when I last fetched).
   with mutations run.
 
 ## Final check
+
+`make check` on `890b50d`, a clean tree: `all checks: passed`, 9,886 tests collected and passed.
+Only this report changed after that run. The CI run's result and the tests check's time are on
+the PR.
