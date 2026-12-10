@@ -77,8 +77,12 @@ I wrote the tests first and ran them to see them fail (`ModuleNotFoundError` for
   - Change Manager's own file is gone.
 - In `tests/change_manager/test_light_settings_and_application.py`, only the entry's name changed,
   in the loaded list and in the import. Change Manager still loads light.
-- `make check`, run locally with `SDS_TEST_DATABASE` naming `sds_test_hq_w_501`, after merging
-  `origin/main`: see `## Proof` for the CI run.
+- `make check`, run locally on `6e91802` (after merging `origin/main` and committing this report),
+  with `SDS_TEST_DATABASE` naming `sds_test_hq_w_501`: `all checks: passed`,
+  `tests: passed (10317 tests collected, 10317 passed)`, and `recorded failures: 0 failed`.
+  An earlier run failed one test, `test_a_copy_leaves_out_only_the_proofs`, only because I
+  wrote this report while that run was going and the file wasn't yet committed. The run on the
+  committed tree passed.
 - Pyright, run as the check runs it (`--pythonpath .venv/bin/python`): 0 errors.
 
 ## Reviews
@@ -218,4 +222,23 @@ handoff fences off changed.
 
 ## Proof
 
-Filled from the CI run on the PR.
+From CI run `48623540171` on PR #141, at `6e91802` (the `make check` job, conclusion `success`).
+These lines are quoted from the job log:
+
+```
+lint: passed (783 Python files)
+format: passed (783 Python files)
+types: passed (783 Python files)
+tests: passed (10317 tests collected, 10317 passed: ...)
+recorded failures: 0 failed
+areas: passed (784 files of code)
+words: passed (792 files)
+secrets: passed (951 files, and 1828 versions of files and 175 commits)
+secret files: passed (3 patterns of secret files)
+pins: passed (53 locked dependencies and direct requirements)
+exception text: passed (783 files of Python)
+all checks: passed
+```
+
+The run collected 10,317 tests, up from 10,235 at `260dcac`. The increase includes later merges
+and this piece's new cases. The commit that adds this section changes only this report.
