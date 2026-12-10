@@ -25,6 +25,12 @@ joined, can't be read, are another member's, or can't be checked are refused wit
 so a later step asks again, and Propose's time limit raises the work (rule 21). No reason names a
 version, the dependency, or an error's text.
 
+At Release, once this round's write landed (`sds.release.stage.merged_in_this_round`), a step
+reads the member's footprint Release part and passes it to the stage, which says what Release gives
+out (D-134). Nothing reads it before the merge. A reader that isn't joined, that raises, or that
+gives another member's part, or no part, is refused with nothing stored, so a later step asks again,
+and Release's time limit raises the work (rule 21). No reason names an error's text.
+
 When `next_move` moves a rebuilt round of work someone asked for to Release as the same change, a
 step adds SDS's acceptance of the round, by the instance, naming the round whose client acceptance
 the change matched (`sds.orchestrator.place.accepted_round`, the round Verify compared with;
@@ -36,8 +42,8 @@ the text. Without the stop, the next step would ask the station again, and the w
 stop (rule 21).
 """
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import Enum
 
@@ -46,6 +52,12 @@ from sds.checks.run_check import run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.footprint import (
+    Deploys,
+    DoesntDeploy,
+    ReadsReleaseParts,
+    ReleasePart,
+)
 from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
@@ -74,10 +86,12 @@ from sds.orchestrator.place import (
     Place,
     accepted_round,
     asks_the_client_at_decide,
+    first_entry,
     where_it_stands,
 )
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_contract import (
+    Given,
     Returned,
     StageContract,
     contract_problems,
@@ -95,12 +109,15 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
+from sds.release.stage import merged_in_this_round
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
 NO_ACCEPTED_ROUND = (
     "Verify's line says the rebuilt change is the same, and no earlier round holds the client's "
     "acceptance"
 )
+NO_RELEASE_PARTS = "Release after the merge needs the member's footprint Release part"
+ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
 
 
 class StepKind(Enum):
@@ -153,6 +170,8 @@ class Orchestrator:
     fact started: the member's record, which it only reads, and the declared kinds of fact and
     proposal texts. With any of them not joined, that step is refused. `version_limits` reads the
     member's version limits; it's needed only for a version that updates a dependency.
+    `release_parts` reads the member's footprint Release part; it's needed only at Release, once
+    this round's write landed.
     """
 
     instance: Actor
@@ -167,6 +186,7 @@ class Orchestrator:
     facts: Declared[KindOfFact] | None = None
     texts: ProposalTexts | None = None
     version_limits: ReadsVersionLimits | None = None
+    release_parts: ReadsReleaseParts | None = None
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -356,10 +376,14 @@ class Orchestrator:
         if stage is None:
             return Step(StepKind.REFUSED, f"{place.stage.value} isn't joined")
         given = given_to_a_stage(place, entries)
-        try:
-            returned = stage.run(given)
-        except Exception as error:
-            raise StageRaisedError(f"{place.work}: {place.stage.value} raised") from error
+        if place.stage is Stage.RELEASE and _as_the_stage(
+            place, lambda: merged_in_this_round(given)
+        ):
+            part = self._release_part(given)
+            if isinstance(part, Step):
+                return part
+            given = replace(given, release_part=part)
+        returned = _as_the_stage(place, lambda: stage.run(given))
         problems = contract_problems(given, returned)
         if problems:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
@@ -559,6 +583,35 @@ class Orchestrator:
         # The result's reason can hold an error's text, so it isn't repeated.
         return Step(StepKind.REFUSED, "the version limits couldn't be checked")
 
+    def _release_part(self, given: Given) -> ReleasePart | Step:
+        """The work's member's footprint Release part, or the refused step when it couldn't be read
+        or is another member's (D-134). The reasons are fixed, or name only an error's type, so
+        none repeats what the footprint holds. The stage's own path already found the member."""
+        reader = self.release_parts
+        if reader is None:
+            return Step(StepKind.REFUSED, NO_RELEASE_PARTS)
+        first = first_entry(given.work, given.entries)
+        assert first is not None
+        expected = MemberName(client=first.client, name=first.member)
+        try:
+            member, part = reader.release_part(expected)
+        except Exception as error:
+            # Not swallowed: refused, so a later step asks again and Release's time limit raises
+            # the work (rule 21), naming the error's type. Not its text, which can repeat the
+            # footprint.
+            return Step(
+                StepKind.REFUSED,
+                f"the footprint Release part couldn't be read: {type(error).__name__}",
+            )
+        if (
+            not isinstance(member, Member)
+            or not isinstance(part, (Deploys, DoesntDeploy))
+            or MemberName.of(member) != expected
+            or MemberName.of(part.member) != expected
+        ):
+            return Step(StepKind.REFUSED, ANOTHER_MEMBERS_PART)
+        return part
+
     def _ends_at_propose(self, place: Place, now: datetime) -> Step:
         """Propose's "nothing was needed" line, which says the client's version limit stops the
         work. What follows is `next_move`'s (D-137)."""
@@ -585,6 +638,14 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _as_the_stage[T](place: Place, act: Callable[[], T]) -> T:
+    """What the stage's own code gives; a raise in it is the stage's raise."""
+    try:
+        return act()
+    except Exception as error:
+        raise StageRaisedError(f"{place.work}: {place.stage.value} raised") from error
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:

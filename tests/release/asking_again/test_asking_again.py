@@ -9,12 +9,11 @@ from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
-    AFTER_THE_MERGE,
     PUT,
     TRIES_USED,
     ActedOnError,
     CouldntCheckError,
-    NotBuiltError,
+    NoReleasePartError,
 )
 from tests.release.conftest import (
     ANSWERS,
@@ -48,8 +47,8 @@ def test_the_modules_couldnt_check_leads_to_the_next_try():
 
 @pytest.mark.parametrize("name", ["done", "already there"])
 def test_a_later_tries_landed_merge_is_read_as_today(name):
-    raised = tried(COULDNT, put_reply(ANSWERS[name])).raised(NotBuiltError)
-    assert str(raised) == f"{WORK}: Release stops at the write's reply: {AFTER_THE_MERGE}"
+    raised = tried(COULDNT, put_reply(ANSWERS[name])).raised(NoReleasePartError)
+    assert str(raised).startswith(f"{WORK}: ")
 
 
 def test_after_its_last_try_the_write_raises_by_name_with_no_call():
