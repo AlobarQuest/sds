@@ -298,8 +298,8 @@ def _rounds(given: Given, rebuilt: Candidate) -> Rounds | None:
     try:
         return Rounds(*accepted_compared, *rebuilt_compared)
     except ValueError:
-        # Not swallowed: two rounds the comparison refuses (one base and commit, or a commit that
-        # isn't one) can't be compared, so the line says so.
+        # Two rounds the comparison refuses (one base and commit, or a commit that isn't one)
+        # become the couldn't-be-compared fact on Verify's line.
         return None
 
 
