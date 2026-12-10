@@ -199,6 +199,7 @@ def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
     try:
         record.add(entry)
     except SecretInEntryError as error:
+        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
         return ["its refusal of a secret's shape repeats it"] if value in str(error) else []
     return [f"a secret's shape in a {type(entry).__name__} isn't refused"]
 
@@ -219,6 +220,7 @@ def refused(
     try:
         record.add(entry)
     except kind as error:
+        # text-branch: probe of the message; expires 2027-03-10; approved by Devon 2026-12-10
         return [f"its refusal of {what} repeats it"] if WORDS in str(error) else []
     return [f"{what} isn't refused"]
 

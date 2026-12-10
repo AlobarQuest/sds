@@ -21,4 +21,5 @@ def test_rule_23_a_statement_item_shaped_like_a_secret_is_refused(either, work, 
     with pytest.raises(SecretInEntryError) as refused:
         either.add(made)
     assert str(refused.value) == f"Made at Make, round 1 holds a secret's shape: {shape}"
+    assert refused.value.kinds == (shape,)
     assert either.entries(work) == ()

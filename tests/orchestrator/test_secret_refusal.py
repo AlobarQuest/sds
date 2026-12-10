@@ -107,7 +107,7 @@ class RefusingEveryStop(InMemoryRecord):
 
     def screen(self, entry):
         if isinstance(entry, Stopped):
-            raise SecretInEntryError(f"Stopped holds a secret's shape: {KIND}")
+            raise SecretInEntryError(f"Stopped holds a secret's shape: {KIND}", (KIND,))
         super().screen(entry)
 
 
@@ -139,3 +139,35 @@ def test_a_refusal_that_names_no_kind_raises_and_stops_nothing(flow):
     with pytest.raises(SecretInEntryError):
         flow.step()
     assert flow.of(Stopped) == []
+
+
+class RefusingWithKindsOnlyInTheMessage(InMemoryRecord):
+    def screen(self, entry):
+        if isinstance(entry, Replied):
+            raise SecretInEntryError(f"Replied holds a secret's shape: {KIND}")
+        super().screen(entry)
+
+
+def test_the_kinds_are_read_from_the_refusals_field_and_not_its_message(flow):
+    flow.record = RefusingWithKindsOnlyInTheMessage()
+    flow.stages[Stage.MAKE].calls_then_done(ModelCall(name="write", ask="?"))
+    flow.run_to(Stage.MAKE)
+    flow.step()
+    with pytest.raises(SecretInEntryError):
+        flow.step()
+    assert flow.of(Stopped) == []
+
+
+class RefusingWithKindsAndAMessageThatNamesNone(InMemoryRecord):
+    def screen(self, entry):
+        if isinstance(entry, Replied):
+            raise SecretInEntryError("Replied holds something", (KIND,))
+        super().screen(entry)
+
+
+def test_a_refusals_field_names_the_kinds_in_the_reason(flow):
+    flow.record = RefusingWithKindsAndAMessageThatNamesNone()
+    flow.stages[Stage.MAKE].calls_then_done(ModelCall(name="write", ask="?"))
+    flow.run_to(Stage.MAKE)
+    flow.step()
+    assert KIND in flow.step().reason

@@ -29,9 +29,9 @@ def screen(entry: Entry | MemberEntry) -> None:
             # Its message names what the entry is about, which holds the shape.
             raise CantBeKeptError(f"{what} can't be kept") from None
         raise
-    kinds = dict.fromkeys(kind for text in texts_in(row) for kind in kinds_in(text))
+    kinds = tuple(dict.fromkeys(kind for text in texts_in(row) for kind in kinds_in(text)))
     if kinds:
-        raise SecretInEntryError(f"{what} holds a secret's shape: {', '.join(kinds)}")
+        raise SecretInEntryError(f"{what} holds a secret's shape: {', '.join(kinds)}", kinds)
 
 
 def texts_in(value: object) -> Iterator[str]:

@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, and pins, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, pins, and exception text, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers

@@ -623,11 +623,10 @@ def _draft_to_read(place: Place, entries: Sequence[Entry]) -> Replied | None:
 
 
 def kinds_named(refused: SecretInEntryError) -> str:
-    """The kinds of shape that the refusal's message names. The message names no entry's text.
+    """The kinds of shape that the refusal holds. A kind names no entry's text.
 
-    A refusal that names no kind raises again, so no reason is given without its kinds.
+    A refusal that holds no kind raises again, so no reason is given without its kinds.
     """
-    kinds = [kind for kind in KINDS_OF_SHAPE if kind in str(refused)]
-    if not kinds:
+    if not refused.kinds:
         raise refused
-    return ", ".join(kinds)
+    return ", ".join(refused.kinds)

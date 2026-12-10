@@ -54,6 +54,7 @@ def is_not_found(error: Exception) -> bool:
     if type(error) is not Exception or len(error.args) != 1 or not isinstance(error.args[0], str):
         return False
     text = error.args[0]
+    # text-branch: third-party error, no field; expires 2027-03-10; approved by Devon 2026-12-10
     if not text.startswith(NOT_FOUND):
         return False
     try:
