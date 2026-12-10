@@ -233,16 +233,29 @@ def refused(
 
 
 def holds(error: BaseException, text: str) -> bool:
-    """Whether a refusal holds `text` anywhere it keeps data: its arguments or any attribute,
-    `kinds` included, and inside a tuple or list it keeps. A leak can sit in any of them, so the
-    probe reads them all, not only the message, and reads no meaning from any."""
-    return any(text in part for part in _texts_in((*error.args, *vars(error).values())))
+    """Whether a refusal holds `text` anywhere it keeps data: its arguments, any attribute
+    (`kinds` included), inside any tuple, list, set, or dict it keeps, or in an exception it was
+    raised from. A refusal travels into logs and reasons, so keeping the refused entry, or any
+    part of it, on the refusal is itself a repeat. The probe reads only whether the text is
+    there, never what it means."""
+    return any(text in part for part in _texts_in(error, set()))
 
 
-def _texts_in(value: object) -> Iterator[str]:
-    if isinstance(value, tuple | list):
+def _texts_in(value: object, seen: set[int]) -> Iterator[str]:
+    if id(value) in seen:
+        return
+    seen.add(id(value))
+    if isinstance(value, BaseException):
+        for part in (*value.args, *vars(value).values(), value.__cause__, value.__context__):
+            if part is not None:
+                yield from _texts_in(part, seen)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _texts_in(key, seen)
+            yield from _texts_in(item, seen)
+    elif isinstance(value, tuple | list | set | frozenset):
         for item in value:
-            yield from _texts_in(item)
+            yield from _texts_in(item, seen)
     else:
         yield str(value)
 

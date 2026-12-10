@@ -262,6 +262,31 @@ class HidesTheSecretInTheRefusal(InMemoryRecord):
             raise
 
 
+class HidesTheSecretInADict(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            error.context = {"work": entry.work}
+            raise
+
+
+class HidesTheSecretInTheKinds(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(str(error), (*error.kinds, entry.work)) from None
+
+
+class HidesTheSecretInTheCause(InMemoryRecord):
+    def screen(self, entry):
+        try:
+            super().screen(entry)
+        except SecretInEntryError as error:
+            raise SecretInEntryError(str(error), error.kinds) from ValueError(entry.work)
+
+
 class KeepsAnEntryThatHoldsASecret(InMemoryRecord):
     def screen(self, entry):
         try:
@@ -316,6 +341,9 @@ BROKEN = {
     ScreensOnlyStopped: "Moved isn't refused",
     RepeatsTheSecret: "repeats it",
     HidesTheSecretInTheRefusal: "repeats it",
+    HidesTheSecretInADict: "repeats it",
+    HidesTheSecretInTheKinds: "repeats it",
+    HidesTheSecretInTheCause: "repeats it",
     DropsTheKinds: "names no kind",
     PutsTheSecretInTheKinds: "names a kind it doesn't know",
     KeepsAnEntryThatHoldsASecret: "kept an entry",
