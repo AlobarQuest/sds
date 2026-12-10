@@ -27,20 +27,27 @@ up to `this_round.TRIES` tries (rule 21). That's safe because the module answers
 a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
 reply a person gave, one that can't be read, and every other answer are never asked again.
 
-No answer here gives Release a done line. GitHub's refusal because the default branch moved gives
-a failed line, with the fact that says so, and no call: the work goes round again at Make. GitHub's
-own refusal gives the work out as stuck (D-127), naming the call whose reply holds the refusal, so
-the work stops at Release and comes to the Warden. After the Warden's retry, the call's name is
-`PUT` followed by the retry's number, so the reply to the refused call isn't read again, and each
-retry has `this_round.TRIES` tries of its own. What Release does after each other answer isn't
-built, so each raises an error by name. Each error names the work and its case, and nothing Release
-gives back holds the reply's text, its reason, or GitHub's words (rule 23).
+After done or already there, this round's write landed (`merged_in_this_round`), and what Release
+gives out is the member's footprint Release part's, which the conveyor reads then and passes in
+(D-134). For an app that doesn't deploy, Release's done line names the candidate's commit, the one
+Verify checked (rule 27), never the commit the reply names, which can be a later one. For an app
+that deploys, the deploy and its check of the running commit aren't built, so it raises an error by
+name. With no part passed in, it raises an error by name: the stage never reads one.
+
+GitHub's refusal because the default branch moved gives a failed line, with the fact that says so,
+and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
+(D-127), naming the call whose reply holds the refusal, so the work stops at Release and comes to
+the Warden. After the Warden's retry, the call's name is `PUT` followed by the retry's number, so
+the reply to the refused call isn't read again, and each retry has `this_round.TRIES` tries of its
+own. Each error names the work and its case, and nothing Release gives back holds the reply's text,
+its reason, or GitHub's words (rule 23).
 """
 
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
 from sds.make.candidate import Candidate
+from sds.members_and_directives.footprint import DoesntDeploy
 from sds.modules.github import put_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE
@@ -59,7 +66,7 @@ from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyRel
 from sds.orchestrator.place import first_entry, retried_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.this_round import TRIES, Tries
 
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED
@@ -77,7 +84,8 @@ NO_COMMIT: Final = "the candidate has no commit"
 A_STATEMENT: Final = "the candidate has a statement, and its acts aren't built"
 NO_MEMBER: Final = "the work names no member"
 
-AFTER_THE_MERGE: Final = "what Release gives out after the merge isn't built"
+THE_DEPLOY: Final = "Release's deploy and its check of the running commit aren't built"
+DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
 MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
@@ -136,6 +144,14 @@ class BrokenGuaranteeError(Exception):
         )
 
 
+class NoReleasePartError(Exception):
+    """This round's write landed, and the stage was given no footprint Release part to say what
+    Release gives out: the conveyor reads it, and the stage never does."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(f"{work}: Release was given no footprint Release part after the merge")
+
+
 class NotBuiltError(Exception):
     """What Release does after this answer to the write isn't built."""
 
@@ -148,18 +164,52 @@ class ReleaseStage:
     stage: ClassVar[Stage] = Stage.RELEASE
 
     def run(self, given: Given) -> Returned:
-        _check_accepted(given)
-        commit, base = _releasable(given, _candidate(given))
-        member = _member(given)
-        name = _call_name(given)
-        tried = this_round.tries(given, name)
-        if tried.replied is None:
-            return _put(name, commit, base, member)
-        answer = _read(given, tried.replied, member, commit, base)
-        again = tried.asked_again(answer.answer is Put.COULDNT_CHECK)
+        write = _the_write(given)
+        if write.read is None:
+            return _put(write.name, write)
+        replied, answer = write.read
+        again = write.tried.asked_again(answer.answer is Put.COULDNT_CHECK)
         if again is not None:
-            return _put(again, commit, base, member)
-        return _after_the_write(given, tried.replied, answer)
+            return _put(again, write)
+        return _after_the_write(given, write.commit, replied, answer)
+
+
+def merged_in_this_round(given: Given) -> bool:
+    """Whether this round's write landed: the latest try's reply is by the module itself, and reads
+    as done or already there. While no try has a reply, it's false from the record alone, before
+    any acceptance or candidate is read. With a reply in, it's read on `run`'s own path, and raises
+    what `run` raises for the same given."""
+    if this_round.tries(given, _call_name(given)).replied is None:
+        return False
+    read = _the_write(given).read
+    return read is not None and read[1].answer in put_call.HOLDS_A_COMMIT
+
+
+@dataclass(frozen=True)
+class _Write:
+    """This round's write: its call's name, what it puts and on whose branch, its tries, and the
+    latest try's reply with its answer, or None while no try has a reply."""
+
+    name: str
+    commit: str
+    base: str
+    member: str
+    tried: Tries
+    read: tuple[Replied, PutAnswer] | None
+
+
+def _the_write(given: Given) -> _Write:
+    """Release's one path to this round's write: the acceptance, the candidate Verify checked, the
+    work's member, and the latest try's reply, read. Each refusal raises by name."""
+    _check_accepted(given)
+    commit, base = _releasable(given, _candidate(given))
+    member = _member(given)
+    name = _call_name(given)
+    tried = this_round.tries(given, name)
+    if tried.replied is None:
+        return _Write(name, commit, base, member, tried, None)
+    answer = _read(given, tried.replied, member, commit, base)
+    return _Write(name, commit, base, member, tried, (tried.replied, answer))
 
 
 def _call_name(given: Given) -> str:
@@ -169,12 +219,12 @@ def _call_name(given: Given) -> str:
     return PUT if retries == 0 else f"{PUT}, after the Warden's retry {retries}"
 
 
-def _put(name: str, commit: str, base: str, member: str) -> Returned:
+def _put(name: str, write: _Write) -> Returned:
     call = ModuleCall(
         name=name,
-        ask=put_call.ask(commit, base),
+        ask=put_call.ask(write.commit, write.base),
         module=MODULE,
-        may_act_on=(member,),
+        may_act_on=(write.member,),
         may_delete=(),
     )
     return Returned(
@@ -250,10 +300,12 @@ def _read(given: Given, replied: Replied, member: str, commit: str, base: str) -
     return answer
 
 
-def _after_the_write(given: Given, replied: Replied, answer: PutAnswer) -> Returned:
+def _after_the_write(given: Given, commit: str, replied: Replied, answer: PutAnswer) -> Returned:
     """A moved default branch gives a failed line with the fact that says so. GitHub's own refusal
     gives the work out as stuck, on the reply's own call name: after an asked-again try, that's the
-    later try's. Every other answer raises by name."""
+    later try's. A candidate refused as off its base, and the last try's couldn't check, raise by
+    name. The answers left, done and already there, are a merge that landed, and give what the
+    footprint's Release part calls for."""
     if answer.why is Why.CANDIDATE:
         raise BrokenGuaranteeError(given.work)
     if answer.why is Why.BRANCH_MOVED:
@@ -263,4 +315,15 @@ def _after_the_write(given: Given, replied: Replied, answer: PutAnswer) -> Retur
         return Returned(Outcome.STUCK, STUCK_LINE, stuck_on=replied.call_name)
     if answer.answer is Put.COULDNT_CHECK:
         raise CouldntCheckError(given.work, TRIES_USED)
-    raise NotBuiltError(given.work, AFTER_THE_MERGE)
+    return _after_the_merge(given, commit)
+
+
+def _after_the_merge(given: Given, commit: str) -> Returned:
+    """`commit` is the candidate's, the one Verify checked (rule 27). The reply's commit can be a
+    later one on the default branch, so it's never the one named."""
+    part = given.release_part
+    if part is None:
+        raise NoReleasePartError(given.work)
+    if isinstance(part, DoesntDeploy):
+        return Returned(Outcome.DONE, f"the candidate's commit {commit} {DOESNT_DEPLOY}")
+    raise NotBuiltError(given.work, THE_DEPLOY)

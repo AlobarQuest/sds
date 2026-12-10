@@ -1,22 +1,22 @@
-"""The write's reply, each answer: no answer here gives Release a done line. A moved default
-branch gives a failed line saying so, and GitHub's own refusal gives the work out as stuck. What
-Release does after the other answers isn't built, so each raises an error by name, and none repeats
-the reply. Couldn't check raises after its last try."""
+"""The write's reply, each answer. A moved default branch gives a failed line saying so, and
+GitHub's own refusal gives the work out as stuck. A merge that landed gives what the footprint's
+Release part calls for, and with no part given, an error by name. The other answers raise an error
+by name, and none repeats the reply. Couldn't check raises after its last try."""
 
 import pytest
 
 from sds.modules.github.write_answers import Why
+from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import (
-    AFTER_THE_MERGE,
     MOVED_LINE,
     PUT,
     TRIES_USED,
     BrokenGuaranteeError,
     CouldntCheckError,
-    NotBuiltError,
+    NoReleasePartError,
 )
 from tests.release.conftest import ANSWERS, WORK, AtRelease, put_reply
 
@@ -25,16 +25,10 @@ def answered(name):
     return AtRelease().reply(put_reply(ANSWERS[name]))
 
 
-def not_built(name, case):
-    raised = answered(name).raised(NotBuiltError)
-    assert str(raised) == f"{WORK}: Release stops at the write's reply: {case}"
-
-
 @pytest.mark.parametrize("name", ["done", "already there"])
-def test_until_the_deploy_piece_a_merge_that_landed_is_refused_as_not_built(name):
-    """What Release gives out after the merge is the deploy piece's (D-126), which changes this
-    test."""
-    not_built(name, AFTER_THE_MERGE)
+def test_a_merge_that_landed_with_no_release_part_given_raises_by_name(name):
+    raised = answered(name).raised(NoReleasePartError)
+    assert str(raised).startswith(f"{WORK}: ")
 
 
 def test_a_moved_default_branch_gives_a_failed_line_with_the_fact_alone():
@@ -63,9 +57,9 @@ def test_a_candidate_not_built_on_its_base_is_a_broken_guarantee():
     assert str(raised).startswith(f"{WORK}: ")
 
 
-def test_release_on_the_conveyor_calls_once_and_raises_on_the_reply(releasing):
-    releasing.to_the_reply()
+def test_release_on_the_conveyor_calls_once_and_is_refused_on_the_reply_with_no_reader(releasing):
+    flow = releasing.to_the_reply()
     [called] = releasing.calls()
     [replied] = releasing.replies()
     assert (called.round, replied.round) == (1, 1)
-    releasing.raised(NotBuiltError)
+    assert flow.step().kind is StepKind.REFUSED

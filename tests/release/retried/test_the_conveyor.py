@@ -4,11 +4,11 @@ the same round, and reads that call's reply as it reads the first's."""
 import pytest
 
 from sds.modules.github.write_answers import Why
-from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.conveyor import NO_RELEASE_PARTS, StepKind
 from sds.orchestrator.entries import Moved, Outcome, StageLine, Stuck
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import try_name
-from sds.release.stage import AFTER_THE_MERGE, MOVED_LINE, PUT, NotBuiltError
+from sds.release.stage import MOVED_LINE, PUT
 from tests.release.conftest import ANSWERS
 from tests.release.retried.conftest import after_retry
 
@@ -71,10 +71,10 @@ def test_a_moved_branch_after_the_retry_gives_the_failed_line(retrying):
 
 
 @pytest.mark.parametrize("answer", ["done", "already there"])
-def test_a_merge_that_landed_after_the_retry_isnt_built(retrying, answer):
+def test_a_merge_that_landed_after_the_retry_is_refused_with_no_reader(retrying, answer):
     retrying.answers[after_retry(1)] = ANSWERS[answer]
     flow = retrying.retry()
     flow.step()
     flow.step()
-    raised = retrying.raised(NotBuiltError)
-    assert AFTER_THE_MERGE in str(raised)
+    step = flow.step()
+    assert (step.kind, step.reason) == (StepKind.REFUSED, NO_RELEASE_PARTS)

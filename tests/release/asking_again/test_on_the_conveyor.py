@@ -1,10 +1,11 @@
 """The write asked again on the conveyor: each try asks what the first asked, and a second try's
-already there, after a merge that landed, is read as today."""
+already there, after a merge that landed, is read as today: with no footprint reader joined, the
+step is refused."""
 
-from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.conveyor import NO_RELEASE_PARTS, StepKind
 from sds.orchestrator.this_round import TRIES, try_name
-from sds.release.stage import AFTER_THE_MERGE, PUT, NotBuiltError
-from tests.release.conftest import ANSWERS, WORK
+from sds.release.stage import PUT
+from tests.release.conftest import ANSWERS
 
 
 def test_a_second_tries_ask_is_the_firsts(releasing):
@@ -26,8 +27,8 @@ def test_a_second_tries_already_there_is_read_as_today(releasing):
     flow = releasing.to_the_reply()
     assert flow.step().kind is StepKind.RAN
     assert flow.step().kind is StepKind.REPLIED
-    raised = releasing.raised(NotBuiltError)
-    assert str(raised) == f"{WORK}: Release stops at the write's reply: {AFTER_THE_MERGE}"
+    step = flow.step()
+    assert (step.kind, step.reason) == (StepKind.REFUSED, NO_RELEASE_PARTS)
     assert [replied.reply.acted_on for replied in releasing.replies()] == [(), ("member-1",)]
 
 

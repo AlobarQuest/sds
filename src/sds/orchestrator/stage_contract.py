@@ -2,12 +2,18 @@
 
 A stage works out one outcome from what the record holds. It never names the next stage, moves work,
 or calls a station: it has nothing to do those with.
+
+`given_to_a_stage` builds a stage's given from the record alone. The one read a given can hold is
+the member's footprint Release part: the conveyor reads it only at Release, once this round's write
+landed, and passes it in, so the stage itself reads nothing and the same given still gives back the
+same.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from sds.members_and_directives.footprint import ReleasePart
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
@@ -26,12 +32,18 @@ STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
 
 @dataclass(frozen=True)
 class Given:
-    """`entries` are what the record holds, without what any model said."""
+    """`entries` are what the record holds, without what any model said.
+
+    `release_part` is the member's footprint Release part. It's None at every stage but Release,
+    and at Release until this round's write landed: only then does the conveyor read it and pass it
+    in.
+    """
 
     work: str
     stage: Stage
     round: int
     entries: tuple[Entry, ...]
+    release_part: ReleasePart | None = None
 
     def replies(self) -> tuple[Replied, ...]:
         """The replies to this stage's own calls."""
