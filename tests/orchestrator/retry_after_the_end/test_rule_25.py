@@ -5,6 +5,7 @@ module is asked."""
 import pytest
 
 from sds.modules.github.branch_writer import round_branch
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Called, Replied
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.retry_after_the_end.conftest import Stopping, closed_on_round_2
@@ -24,9 +25,11 @@ def each_delete_is_named_before_it_is_asked(stopping):
             for entry in kept[:number]
             if isinstance(entry, Called) and entry.key.name == replied.call_name
         ]
-        assert len(called.call.may_delete) == 1
-        assert called.call.may_act_on == called.call.may_delete
-        assert set(replied.reply.deleted) <= set(called.call.may_delete)
+        call = called.call
+        assert isinstance(call, ModuleCall)
+        assert len(call.may_delete) == 1
+        assert call.may_act_on == call.may_delete
+        assert set(replied.reply.deleted) <= set(call.may_delete)
 
 
 @pytest.mark.parametrize("how", ["closed", "cancelled"])

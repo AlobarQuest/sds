@@ -77,10 +77,12 @@ def waits(flow):
 def _ended_by(kind, by):
     def setup(flow):
         waits(flow)
-        more = {"reason": "a stop"} if kind is Stopped else {}
-        flow.record.add(
-            kind(work=flow.work, stage=Stage.VERIFY, round=1, by=by(flow), at=flow.now, **more)
-        )
+        at_verify = {"work": flow.work, "stage": Stage.VERIFY, "round": 1}
+        if kind is Stopped:
+            entry = Stopped(**at_verify, by=by(flow), at=flow.now, reason="a stop")
+        else:
+            entry = kind(**at_verify, by=by(flow), at=flow.now)
+        flow.record.add(entry)
 
     return setup
 

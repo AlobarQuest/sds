@@ -43,6 +43,7 @@ class Stopping:
             branch, _ = branch_delete_call.asked(placed.call.ask)
             self.asked.append(branch)
             reply = deletes(placed)
+            assert reply is not None
             if branch == self.refused and self.refusals > 0:
                 self.refusals -= 1
                 return replace(reply, deleted=(NOT_ITS_BRANCH,))
