@@ -11,6 +11,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Accepted, NotAccepted, Outcome
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.stage import NOTHING_LINE
 from tests.change_manager.acceptance.conftest import Forms
 from tests.change_manager.conftest import CHANGE_MANAGER_BASE
 from tests.identity_and_secrets.conftest import LOGIN
@@ -72,11 +73,12 @@ def test_rule_10_a_signed_in_person_doesnt_accept_with_a_reason_and_the_work_end
     [entry] = [entry for entry in record.entries(work) if type(entry) is NotAccepted]
     assert (entry.stage, entry.round, entry.reason) == (Stage.RELEASE, round, REASON)
     assert entry.by == Actor(ActorKind.PERSON_AT_THE_CLIENT, LOGIN)
+    flow.join_watch_and_report()
     assert flow.run().kind is StepKind.FINISHED
     assert (Stage.RELEASE, round) not in flow.visits()
     assert later_lines(flow) == [
         (Stage.RELEASE, round, Outcome.NOTHING_NEEDED, ENDED),
-        (Stage.WATCH_AND_REPORT, round, Outcome.NOTHING_NEEDED, ENDED),
+        (Stage.WATCH_AND_REPORT, round, Outcome.NOTHING_NEEDED, NOTHING_LINE),
     ]
 
 

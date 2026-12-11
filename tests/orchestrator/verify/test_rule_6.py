@@ -42,11 +42,13 @@ def test_rule_6_a_candidate_beside_makes_nothing_needed_line_raises_by_name(veri
 
 
 def test_rule_6_a_base_that_moved_leaves_every_stage_with_a_line(updating):
-    """D-124: the work ends at Verify, and each later stage says nothing was needed."""
+    """D-124: the work ends at Verify, Release says nothing was needed, and Watch and report runs
+    and gives its line."""
     updating.at_base = "1.2.4"
     updating.to_the_checks()
     updating.flow.run()
     lines = {stage: outcome for stage, _, outcome in updating.flow.lines()}
     assert list(lines) == list(Stage)
     assert lines[Stage.VERIFY] is Outcome.FAILED
-    assert (lines[Stage.RELEASE], lines[Stage.WATCH_AND_REPORT]) == (Outcome.NOTHING_NEEDED,) * 2
+    assert lines[Stage.RELEASE] is Outcome.NOTHING_NEEDED
+    assert lines[Stage.WATCH_AND_REPORT] is Outcome.DONE

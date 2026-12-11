@@ -19,7 +19,6 @@ from tests.orchestrator.same_change.conftest import chain_to_its_line, rebuilt_t
 from tests.orchestrator.verify.conftest import BASE, COMMIT
 
 ASKS_THE_CLIENT = [Compared.DIFFERENT, Compared.COULDNT_CHECK]
-LATER = (Stage.RELEASE, Stage.WATCH_AND_REPORT)
 
 
 def answer(flow, round, given):
@@ -79,7 +78,7 @@ def test_the_clients_not_accepting_it_ends_the_work(rebuilding, compared):
     assert [entry.round for entry in flow.of(NotAccepted)] == [2]
     assert [(stage, round, outcome) for stage, round, outcome in flow.lines() if round == 2][
         -2:
-    ] == [(stage, 2, Outcome.NOTHING_NEEDED) for stage in LATER]
+    ] == [(Stage.RELEASE, 2, Outcome.NOTHING_NEEDED), (Stage.WATCH_AND_REPORT, 2, Outcome.DONE)]
     assert flow.of(AcceptedAsTheSameChange) == []
 
 

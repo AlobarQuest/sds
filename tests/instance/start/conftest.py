@@ -20,6 +20,7 @@ from sds.modules.bitwarden.settings import (
     SDS_PROJECT,
 )
 from sds.propose.size_limit import SIZE_LIMIT
+from sds.watch_and_report.wait import WAIT
 
 
 @pytest.fixture
@@ -28,6 +29,7 @@ def values():
     at run time."""
     return {
         SIZE_LIMIT.name: "40",
+        WAIT.name: "600",
         LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',
         PUBLISHED_KEYS.name: '"https://id.example.test/application/o/sds/jwks/"',
         CHANGE_MANAGER.name: '"made-up-change-manager"',

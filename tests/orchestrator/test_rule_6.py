@@ -11,6 +11,7 @@ from sds.orchestrator.next_move import MoveTo, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.stage import NOTHING_LINE
 
 
 def test_rule_6_work_that_needs_something_has_a_line_from_every_stage(flow):
@@ -65,7 +66,7 @@ def test_rule_6_the_line_for_a_round_that_failed_at_make_says_why(flow):
     assert all("Make failed" in line.line for line in at_verify)
 
 
-AFTER_DECIDE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
+AFTER_DECIDE = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE)
 
 
 def decide_needs_nothing(flow, door):
@@ -73,6 +74,7 @@ def decide_needs_nothing(flow, door):
         Outcome.DONE, "Intake was done", facts=(DOOR.said(door),)
     )
     flow.stages[Stage.DECIDE].always(Outcome.NOTHING_NEEDED)
+    flow.join_watch_and_report()
 
 
 def test_rule_6_decide_needing_nothing_moves_to_the_last_stage_with_the_others_accounted_for(
@@ -105,9 +107,11 @@ def test_rule_6_after_decide_needs_nothing_each_later_stage_has_its_line(flow, d
         (Stage.INTAKE, 1, Outcome.DONE),
         (Stage.PROPOSE, 1, Outcome.DONE),
         *[(stage, 1, Outcome.NOTHING_NEEDED) for stage in (Stage.DECIDE, *AFTER_DECIDE)],
+        (Stage.WATCH_AND_REPORT, 1, Outcome.NOTHING_NEEDED),
     ]
     later = [line for line in flow.of(StageLine) if line.stage in AFTER_DECIDE]
     assert all("Decide" in line.line and "failed" not in line.line for line in later)
+    assert flow.of(StageLine)[-1].line == NOTHING_LINE
 
 
 @pytest.mark.parametrize("door", Door)
@@ -132,7 +136,7 @@ def test_rule_6_a_retry_after_some_later_lines_were_added_adds_each_once(flow, k
     decide_needs_nothing(flow, Door.SOMEONE_ASKED)
     flow.run()
     whole = list(flow.record.kept)
-    del flow.record.kept[len(whole) - 1 - len(AFTER_DECIDE) + kept_lines :]
+    del flow.record.kept[len(whole) - 2 - len(AFTER_DECIDE) + kept_lines :]
     flow.now = flow.now.replace(hour=1)
     assert flow.run().kind is StepKind.FINISHED
     assert flow.record.kept == whole

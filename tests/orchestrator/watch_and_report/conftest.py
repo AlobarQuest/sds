@@ -1,0 +1,154 @@
+"""Watch and report on the conveyor: the flow with Watch and report's own stage joined, a footprint
+reader, and the GitHub and running-commit modules' stations.
+
+The scripted stages up to Release stand in for theirs. `Watching` adds a round's `Made` by hand as
+the work reaches Make, since the scripted Make keeps none. For an app Release deployed, the scripted
+Release calls the running-commit module once, then gives its done line, as Release's own path does
+(`sds.release.deploy`). The GitHub station answers each branch delete with `deletes`' answer for
+its branch, deleted by default. The running-commit station answers Release's read with the merged
+commit, and each of Watch and report's reads with the next commit in `reads`, couldn't check for
+None, and no reply once `reads` is empty.
+"""
+
+from collections.abc import Callable
+from datetime import timedelta
+
+from sds.modules.github import branch_delete_call
+from sds.modules.github.branch_delete_answers import BranchDelete
+from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.running_commit import call as running_commit
+from sds.orchestrator.calls import ModuleCall
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Called, Made, Moved, Outcome, StageLine
+from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
+from sds.orchestrator.stage_contract import Returned
+from sds.orchestrator.stages import Stage
+from tests.orchestrator.conftest import GOING_ON, ScriptedStation
+from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
+from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_deploy, gives
+from tests.release.conftest import first_entry
+from tests.watch_and_report.conftest import HOST, PATH, candidate, delete_reply, read_reply
+
+COMMIT = "2" * 40
+EARLIER_COMMIT = "4" * 40
+OTHER = "6" * 40
+WAIT = 600
+# Release's own running-commit read, as the scripted Release asks it.
+RELEASES_READ = ModuleCall(
+    name="the commit the member's app reports it runs",
+    ask=running_commit.ask(HOST, PATH),
+    module=running_commit.MODULE,
+)
+OUT_OF_DATE = WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE)
+
+
+class Watching:
+    """Work someone asked for, on the conveyor, with Watch and report's own stage joined.
+    `commits` is the commit each round's `Made` holds; a round it doesn't name makes nothing."""
+
+    def __init__(self, deployed=False, commits=None, wait=0):
+        flow = ReadingFlow()
+        self.flow = flow
+        flow.join_watch_and_report()
+        flow.wait = wait
+        flow.record.add(first_entry(Door.SOMEONE_ASKED))
+        self.reader = Reader(gives(THE_MEMBER, deploys() if deployed else doesnt_deploy()))
+        flow.release_parts = self.reader
+        self.commits = {1: COMMIT} if commits is None else commits
+        self.deletes = {}
+        self.reads = []
+        self.at_verify: Callable[[], None] = flow.accept
+        self.github = ScriptedStation(flow.module_actor)
+        self.github.script = self._delete
+        self.running = ScriptedStation(flow.module_actor)
+        self.running.script = self._read
+        flow.modules[GITHUB] = self.github
+        flow.modules[running_commit.MODULE] = self.running
+        if deployed:
+            flow.stages[Stage.RELEASE].calls_then_done(RELEASES_READ)
+
+    def run(self):
+        """Step, accepting what waits at Verify, and adding a round's `Made` as the work reaches
+        Make, until the work stops moving. Gives back the last step."""
+        flow = self.flow
+        for _ in range(200):
+            self._made_here()
+            step = flow.step()
+            if step.kind is StepKind.WAITING and flow.visits()[-1][0] is Stage.VERIFY:
+                self.at_verify()
+            elif step.kind not in GOING_ON:
+                return step
+        raise AssertionError("the work never stopped moving")
+
+    def run_to_watch_and_report(self):
+        """Step until the work stands at Watch and report, before its stage runs."""
+        flow = self.flow
+        for _ in range(200):
+            if flow.visits() and flow.visits()[-1][0] is Stage.WATCH_AND_REPORT:
+                return flow
+            self._made_here()
+            if flow.step().kind is StepKind.WAITING:
+                flow.accept()
+        raise AssertionError("the work never reached Watch and report")
+
+    def lines(self):
+        return [line for line in self.flow.of(StageLine) if line.stage is Stage.WATCH_AND_REPORT]
+
+    def calls(self):
+        return [entry for entry in self.flow.of(Called) if entry.stage is Stage.WATCH_AND_REPORT]
+
+    def reads_asked(self):
+        return [
+            entry
+            for entry in self.calls()
+            if isinstance(entry.call, ModuleCall) and entry.call.module == running_commit.MODULE
+        ]
+
+    def arrival(self):
+        [arrived] = [
+            entry for entry in self.flow.of(Moved) if entry.stage is Stage.WATCH_AND_REPORT
+        ]
+        return arrived.at
+
+    def _made_here(self):
+        flow = self.flow
+        if not flow.visits() or flow.visits()[-1][0] is not Stage.MAKE:
+            return
+        round = flow.visits()[-1][1]
+        commit = self.commits.get(round)
+        if commit is None or any(made.round == round for made in flow.of(Made)):
+            return
+        flow.record.add(
+            Made(
+                work=flow.work,
+                stage=Stage.MAKE,
+                round=round,
+                by=flow.module_actor,
+                at=flow.now,
+                candidate=candidate(commit=commit),
+            )
+        )
+
+    def _delete(self, placed):
+        branch, commit = branch_delete_call.asked(placed.call.ask)
+        answer, head = self.deletes.get(branch, (BranchDelete.DELETED, None))
+        return delete_reply(branch, commit, answer, head)
+
+    def _read(self, placed):
+        if placed.stage is Stage.RELEASE:
+            return read_reply(COMMIT)
+        if not self.reads:
+            return None
+        return read_reply(self.reads.pop(0))
+
+
+def ends_out_of_date(flow):
+    """Verify fails, saying the proposal is out of date (D-124)."""
+    flow.stages[Stage.VERIFY].script = lambda given: Returned(
+        Outcome.FAILED, "the proposal is out of date", facts=(OUT_OF_DATE,)
+    )
+
+
+def later(flow, seconds):
+    """`seconds` after now."""
+    return flow.now + timedelta(seconds=seconds)

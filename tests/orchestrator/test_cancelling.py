@@ -195,6 +195,7 @@ def test_work_that_needed_nothing_has_reached_release_and_is_finished(flow):
     """Its later stages each have a "nothing was needed" line, and it moved to the last stage."""
     flow.stages[Stage.DECIDE].always(Outcome.NOTHING_NEEDED)
     flow.run_to(Stage.WATCH_AND_REPORT)
+    assert flow.step().kind is StepKind.RAN
     place = place_of(flow)
     assert place.release_started is True
     assert refusal_to_cancel(place) is CantCancel.FINISHED

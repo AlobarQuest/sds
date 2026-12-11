@@ -6,6 +6,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Answer, Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.stage import NOTHING_LINE
 
 
 def test_rule_6_the_done_line_at_decide_names_the_client(flow, deciding):
@@ -40,12 +41,15 @@ def test_rule_6_refused_work_has_a_nothing_was_needed_line_at_decide_and_every_l
     later stage's."""
     deciding.to_decide()
     deciding.answer(Answer.REFUSE)
+    flow.join_watch_and_report()
     assert flow.run().kind is StepKind.FINISHED
     lines = {entry.stage: entry for entry in flow.of(StageLine)}
     assert list(lines) == list(Stage)
     assert lines[Stage.DECIDE].outcome is Outcome.NOTHING_NEEDED
     assert lines[Stage.DECIDE].line.startswith("the client refused proposal version 1 (")
-    later = list(Stage)[list(Stage).index(Stage.DECIDE) + 1 :]
+    later = list(Stage)[list(Stage).index(Stage.DECIDE) + 1 : -1]
     assert [(lines[stage].outcome, lines[stage].line) for stage in later] == [
         (Outcome.NOTHING_NEEDED, "nothing was needed, because Decide needed nothing")
     ] * len(later)
+    watched = lines[Stage.WATCH_AND_REPORT]
+    assert (watched.outcome, watched.line) == (Outcome.NOTHING_NEEDED, NOTHING_LINE)

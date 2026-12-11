@@ -7,7 +7,6 @@ import pytest
 
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
-from sds.orchestrator.stages import Stage
 from sds.release.stage import ReleaseStage
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.release.conftest import ANSWERS, MEMBER, OTHER_MEMBER, AtRelease, Releasing, put_reply
@@ -47,12 +46,11 @@ def gives(member, part):
 
 
 class AfterTheMerge(Releasing):
-    """`Releasing`, with a footprint reader joined, and Watch and report left out, since it isn't
-    built."""
+    """`Releasing`, with a footprint reader joined, and Watch and report's own stage."""
 
     def __init__(self, part=None):
         super().__init__(ReadingFlow())
-        del self.flow.stages[Stage.WATCH_AND_REPORT]
+        self.flow.join_watch_and_report()
         self.reader = Reader(gives(THE_MEMBER, part or doesnt_deploy()))
         self.flow.release_parts = self.reader
 

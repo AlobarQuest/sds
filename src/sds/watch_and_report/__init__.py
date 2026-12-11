@@ -14,5 +14,7 @@ running-commit module for the commit the app runs, for an app Release deployed (
 commit gives a new numbered read, so the work stays at Watch and report. `calls` asks each call
 until this round holds its reply, asks the module's own couldn't check again up to
 `this_round.TRIES` tries, and raises an error by name for a reply it can't use and after the last
-try. The stage never gives back stuck. It isn't joined to the conveyor yet.
+try. The stage never gives back stuck. Every ending reaches it: the conveyor moves the work here
+and runs it, passes the footprint Release part for an app Release deployed, and holds the read back
+until the set time (`wait`) has passed since the work's arrival here.
 """

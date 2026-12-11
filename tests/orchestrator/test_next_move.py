@@ -148,7 +148,7 @@ def line_at(flow, stage, outcome=Outcome.FAILED, facts=()):
 
 
 OUT_OF_DATE = (WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE),)
-ENDS = MoveTo(Stage.WATCH_AND_REPORT, 1, accounts_for=(Stage.RELEASE, Stage.WATCH_AND_REPORT))
+ENDS = MoveTo(Stage.WATCH_AND_REPORT, 1, accounts_for=(Stage.RELEASE,))
 
 
 @pytest.mark.parametrize("budget", [BUDGET, Budget(attempts=1, cost=0)], ids=["left", "used up"])
@@ -190,7 +190,6 @@ def test_propose_needing_nothing_for_the_version_limit_ends_the_work(flow):
             Stage.MAKE,
             Stage.VERIFY,
             Stage.RELEASE,
-            Stage.WATCH_AND_REPORT,
         ),
         because="the client's version limit stops it",
     )
@@ -221,7 +220,7 @@ def already_live(round):
     return MoveTo(
         Stage.WATCH_AND_REPORT,
         round,
-        accounts_for=(Stage.RELEASE, Stage.WATCH_AND_REPORT),
+        accounts_for=(Stage.RELEASE,),
         because=already_live_in(round),
     )
 

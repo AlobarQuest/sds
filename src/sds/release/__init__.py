@@ -21,4 +21,7 @@ refused as off its base raises an error by name.
 
 `add_an_acceptance` is the path that takes the client's acceptance, or their not accepting, of a
 round of work they asked for, and adds it to the record at Release (D-132).
+
+`deployed.deployed_in_round` is the one home of whether Release deployed a round's merged commit:
+its running-commit read came before its done line. The conveyor and Watch and report read it.
 """

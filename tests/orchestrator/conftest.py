@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -5,7 +6,7 @@ import pytest
 
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
-from sds.orchestrator.calls import Reply
+from sds.orchestrator.calls import Asked, Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
 from sds.orchestrator.entries import (
     Accepted,
@@ -29,6 +30,7 @@ from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import check_kind
 from sds.record.secret_screen import screen
 from sds.record.stuck_check import refusal_of_stuck
+from sds.watch_and_report.stage import WatchAndReportStage
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 # Work someone asked for, that the client approved, unless a test says otherwise. Each default is
@@ -135,7 +137,9 @@ class ScriptedStation:
     def __init__(self, by):
         self.placed = []
         self.by = by
-        self.script = lambda placed: Reply(by=self.by, data="a reply")
+        self.script: Callable[[Asked], Reply | None] = lambda placed: Reply(
+            by=self.by, data="a reply"
+        )
 
     def call(self, placed):
         self.placed.append(placed)
@@ -145,7 +149,7 @@ class ScriptedStation:
 class ScriptedStop:
     def __init__(self):
         self.asked = []
-        self.script = lambda stage: Switch.CLEAR
+        self.script: Callable[[Stage], Switch] = lambda stage: Switch.CLEAR
 
     def ask(self, stage):
         self.asked.append(stage)
@@ -166,6 +170,7 @@ class Flow:
     def __init__(self):
         self.record = InMemoryRecord()
         self.stages = {stage: ScriptedStage(stage) for stage in Stage}
+        self.watch_and_report: WatchAndReportStage | None = None
         self.stop = ScriptedStop()
         self.person = ScriptedStation(self.client)
         self.model = ScriptedStation(self.model_actor)
@@ -174,23 +179,33 @@ class Flow:
         self.budget = Budget(attempts=3, cost=100)
         self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
         self.size_limit = 3
+        self.wait = 0
         self.now = START
 
     @property
     def orchestrator(self):
+        joined = {}
+        if self.watch_and_report is not None:
+            joined[Stage.WATCH_AND_REPORT] = self.watch_and_report
         return Orchestrator(
             instance=self.instance,
             record=self.record,
-            stages=self.stages,
+            stages={**self.stages, **joined},
             stations=Stations(person=self.person, model=self.model, modules=self.modules),
             stop=self.stop,
             budget=self.budget,
             limits=self.limits,
             size_limit=self.size_limit,
+            wait=self.wait,
         )
 
     def step(self):
         return self.orchestrator.step(self.work, self.now)
+
+    def join_watch_and_report(self):
+        """Join Watch and report's own stage in place of the scripted one, so the line an ending
+        gets at Watch and report is the stage's own."""
+        self.watch_and_report = WatchAndReportStage()
 
     def run(self):
         for _ in range(200):

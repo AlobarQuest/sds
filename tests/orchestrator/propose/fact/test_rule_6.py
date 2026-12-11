@@ -10,6 +10,7 @@ from sds.orchestrator.entries import Outcome, Proposed, StageLine, Stopped
 from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
 from sds.orchestrator.next_move import AFTER_PROPOSE
 from sds.orchestrator.stages import ORDER, Stage
+from sds.watch_and_report.stage import NOTHING_LINE
 from tests.orchestrator.propose.fact.conftest import (
     NAME,
     NEW,
@@ -43,15 +44,18 @@ def test_rule_6_propose_says_nothing_was_needed_and_why(fact_flow):
 
 
 def test_rule_6_every_later_stage_gets_one_line_and_the_work_finishes(fact_flow):
+    fact_flow.join_watch_and_report()
     past_the_limit(fact_flow)
     steps = [fact_flow.step() for _ in range(5)]
     assert steps[-1].kind is StepKind.FINISHED
     assert not any(step.alert for step in steps)
-    assert AFTER_PROPOSE == ORDER[ORDER.index(Stage.PROPOSE) + 1 :]
+    assert AFTER_PROPOSE == ORDER[ORDER.index(Stage.PROPOSE) + 1 : -1]
     for stage in AFTER_PROPOSE:
         [line] = lines_at(fact_flow, stage)
         assert line.outcome is Outcome.NOTHING_NEEDED
         assert line.line == f"nothing was needed, because {STOPS_IT.value}"
+    [line] = lines_at(fact_flow, Stage.WATCH_AND_REPORT)
+    assert (line.outcome, line.line) == (Outcome.NOTHING_NEEDED, NOTHING_LINE)
     assert fact_flow.of(Proposed) == []
     assert fact_flow.of(Stopped) == []
     assert fact_flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
