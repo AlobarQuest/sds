@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from sds.checks.result import Answer
-from sds.orchestrator.entries import Moved
+from sds.orchestrator.entries import Moved, Stopped
 from sds.record.engine import open_engine
 from sds.record.errors import BadAddressError, NotAddedError
 from sds.record.migration_check import check_migrations
@@ -67,7 +67,7 @@ def test_what_the_database_says_about_a_row_is_not_repeated(new_database, work):
     database = new_database().in_service()
     with database.engine("owner").begin() as connection:
         connection.execute(text("ALTER TABLE record.entries ADD CHECK (kind <> 'Stopped')"))
-    (*_, stopped) = every_kind(work)
+    (stopped,) = [entry for entry in every_kind(work) if type(entry) is Stopped]
     with pytest.raises(NotAddedError, match="23514, entries_kind_check") as refused:
         database.record().add(replace(stopped, reason=MARKER))
     assert MARKER not in shown(refused.value)

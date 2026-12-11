@@ -103,6 +103,9 @@ New elsewhere:
   test now asserts that putting a secret's shape there is refused when the entry is built (a
   `ValueError`), instead of building it. Every other text is handled as before.
 
+- `tests/record/test_engine.py::test_what_the_database_says_about_a_row_is_not_repeated` took the
+  last sample as the stop. The samples' last entry is now the Watch and report retry, so the test
+  picks the stop by its kind.
 - `tests/orchestrator/accepting/test_ended_work_never_reaches_next_move.py` and
   `tests/release/acceptance/conftest.py`: each helper spread
   `**{"reason": ...}` into the entry it builds. Pyright then reads that dict's `str` as a possible value
