@@ -12,7 +12,9 @@ permissions:
 jobs:
   check:
     name: make check
-    runs-on: ubuntu-24.04
+    # The repository variable CI_RUNNER picks the runner: `hq-ci` is the self-hosted runner on the
+    # Warden's isolated `ci` VM (G-136). Unset, the job runs on GitHub's runner.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     # The tests make their own databases and roles here. It's reached from this job alone, and it
     # lets every sign-in through without a password.

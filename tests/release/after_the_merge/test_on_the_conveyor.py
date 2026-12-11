@@ -1,7 +1,7 @@
 """After the merge on the conveyor: the step reads the member's footprint Release part, and only
 once this round's write landed. An app that doesn't deploy gives Release's done line, then Watch and
 report, which isn't joined. A reader that isn't joined, that raises, or that gives another member's
-part is a refused step. An app that deploys isn't built."""
+part is a refused step. An app that deploys asks for the default branch's head first."""
 
 import pytest
 
@@ -14,7 +14,8 @@ from sds.orchestrator.conveyor import (
 from sds.orchestrator.entries import Outcome, StageLine
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
-from sds.release.stage import DOESNT_DEPLOY, THE_DEPLOY, NotBuiltError, NotByTheModuleError
+from sds.release.deploy import HEAD
+from sds.release.stage import DOESNT_DEPLOY, NotByTheModuleError
 from tests.orchestrator.release_part.conftest import Reader, never_asked
 from tests.release.after_the_merge.conftest import (
     ANOTHER_CLIENTS_MEMBER,
@@ -160,11 +161,12 @@ def test_a_refused_write_makes_no_read():
     assert line.outcome is Outcome.FAILED
 
 
-def test_an_app_that_deploys_raises_as_not_built():
+def test_an_app_that_deploys_asks_for_the_default_branchs_head():
     releasing = AfterTheMerge(deploys())
-    releasing.to_the_reply()
-    raised = releasing.raised(NotBuiltError)
-    assert str(raised).endswith(THE_DEPLOY)
+    flow = releasing.to_the_reply()
+    assert flow.step().kind is StepKind.RAN
+    assert releasing.calls()[-1].call.name == HEAD
+    assert release_lines(flow) == []
     assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
 
 

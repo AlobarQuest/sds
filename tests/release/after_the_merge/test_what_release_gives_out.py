@@ -1,19 +1,20 @@
 """What Release's stage gives out once this round's write landed: the footprint Release part passed
 in says. An app that doesn't deploy gives a done line naming the candidate's commit; an app that
-deploys isn't built; no part passed in raises by name. The part changes no earlier case."""
+deploys asks for the head first; no part passed in raises by name. The part changes no earlier
+case."""
 
 import pytest
 
+from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import try_name
+from sds.release.deploy import HEAD
 from sds.release.stage import (
     DOESNT_DEPLOY,
     PUT,
-    THE_DEPLOY,
     NoReleasePartError,
-    NotBuiltError,
     NotByTheModuleError,
     ReleaseStage,
 )
@@ -43,10 +44,12 @@ def test_the_done_line_never_names_the_later_commit_the_reply_names():
 
 
 @pytest.mark.parametrize("name", LANDED)
-def test_an_app_that_deploys_isnt_built(name):
-    with pytest.raises(NotBuiltError) as raised:
-        run_with(landed(name), deploys())
-    assert str(raised.value) == f"{WORK}: Release stops at the write's reply: {THE_DEPLOY}"
+def test_an_app_that_deploys_asks_for_the_head_about_the_candidates_commit(name):
+    returned = run_with(landed(name), deploys())
+    assert returned.outcome is Outcome.CALL
+    assert returned.call is not None
+    assert returned.call.name == HEAD
+    assert head_call.asked(returned.call.ask) == COMMIT
 
 
 @pytest.mark.parametrize("name", LANDED)
