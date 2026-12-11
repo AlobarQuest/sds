@@ -8,7 +8,7 @@ import pytest
 
 from sds.identity_and_secrets.values import Fingerprint
 from sds.propose.dependency import Dependency
-from sds.propose.proposal_version import PARTS, encoding_of, fingerprint
+from sds.propose.proposal_version import PARTS, ProposalVersion, encoding_of, fingerprint
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.samples import VERSION
 
@@ -149,3 +149,24 @@ def test_each_of_a_dependency_s_values_changes_the_fingerprint(changed):
 
 def test_a_dependency_and_none_differ():
     assert fingerprint(replace(VERSION, dependency=DEPENDENCY)) != fingerprint(VERSION)
+
+
+def test_a_fixed_version_s_fingerprint_never_moves():
+    """Pinned before the encoding moved onto `compact_text`: the record names such fingerprints."""
+    version = ProposalVersion(
+        restatement="Add a café page",
+        what_would_change="a page ☕",
+        may_touch=WhatItMayTouch(
+            ((ItemKind.FILE_PATH, "app/café.py"), (ItemKind.SETTING, "PAGE_SIZE"))
+        ),
+        client="client-é",
+        member="member-1",
+        what_the_client_sees="a café page",
+        breaks_asked_for=("the old page",),
+        follow_ups=("a second page",),
+        kind="kind-made-up",
+        dependency=DEPENDENCY,
+    )
+    assert fingerprint(version) == Fingerprint(
+        "a819b804c0a7e6f75d99279d8a0e7ffb26ec60dfb4bce8240332ab1d73bd76c8"
+    )

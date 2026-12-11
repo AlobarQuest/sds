@@ -11,14 +11,14 @@ hashes is JSON of one object with the keys `commit`, `base`, and `statement`, in
 missing commit and base are each null; the statement is a list of `[kind, item]`, each kind by its
 value, sorted by kind and then by item, since the order Make finds them in isn't part of what
 Release does; no space between tokens; characters other than ASCII written as they are; and the
-result as UTF-8.
+result as UTF-8, as `compact_text` writes it.
 
 No refusal here repeats what it refused (rules 23 and 30).
 """
 
-import json
 from dataclasses import dataclass, replace
 
+from sds.checks.json_text import compact_text
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
 from sds.modules.github.repository import COMMIT
 from sds.propose.what_it_may_touch import ItemKind, check_text
@@ -58,8 +58,7 @@ class Candidate:
 
     def encoding(self) -> str:
         in_order = replace(self, statement=tuple(sorted(self.statement, key=_by_kind_then_item)))
-        content = in_order.content()
-        return json.dumps(content, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        return compact_text(in_order.content())
 
     def fingerprint(self) -> Fingerprint:
         return fingerprint_of(self.encoding())
