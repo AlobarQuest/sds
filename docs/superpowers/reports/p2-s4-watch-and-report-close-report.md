@@ -113,7 +113,8 @@ part now holds back only the running-commit read:
 - First CI run, 48813836892: `tests: failed (11246 tests collected, 11244 passed: ...)`. It failed
   `test_with_the_login_checker.py::test_a_cancel_is_stored_in_the_postgresql_record`, which still expected CANCELLED
   at Make, and the clean-tree test that re-runs it. Fixed in the next commit.
-- Final CI run: see the latest `Check` run on PR #160 for this branch's head.
+- CI run **48814953601** on `1a98b1d`: success. `tests: passed (11246 tests collected, 11246 passed: ...)` and
+  `all checks: passed`. This commit changes only this report.
 
 ## Existing tests changed, and why
 
