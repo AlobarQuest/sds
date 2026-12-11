@@ -75,8 +75,12 @@ CI run `48689984084` ran on `6e59c45`, the code commit, and its conclusion was `
 The pushes after that one add only this report. The first of them, run `48691136806`, ended as
 `failure` three seconds after it started. The job ran no steps, so no step was the failure, and
 `gh run rerun` refused to rerun it. That is a runner fault, not the code: the diff from `6e59c45` is
-this file alone. The report's next push starts a new run on PR #150. If that run doesn't pass, PR #150
-shows it, so check its latest run before merging.
+this file alone. The next push, run `48691259905`, failed the same way: no steps, after 2 seconds. W-509's branch
+(`hq/p2-s4-release-deploy-join`, run `48691266029`) failed the same way in the same minute, so the
+fault is repo-wide in Actions (likely minutes or runners), not this branch. The token can't read the
+check run's annotations (HTTP 403), so I can't name the cause. I stopped retrying. The proof of the
+code is run `48689984084` above. Before merging, HQ should get one green run on PR #150's head once
+Actions runs jobs again.
 
 ## Files changed
 
@@ -105,6 +109,9 @@ shows it, so check its latest run before merging.
   `json.dumps`.
 
 ## Concerns
+
+- **CI runs on this repo end with no steps** since about 01:33 UTC on 2026-12-11 (see Proof).
+  PR #150's head commit, which adds only the report, has no green run yet.
 
 - **Local Postgres can't run the record tests.** `tests/record/conftest.py` creates owner and running
   roles and connects as them over TCP with no password. This server's `pg_hba` trusts only `devon` on
