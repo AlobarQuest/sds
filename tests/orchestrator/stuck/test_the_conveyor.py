@@ -50,7 +50,8 @@ def test_a_close_after_it_takes_effect(flow, stuck):
     stuck()
     flow.record.add(closed(flow))
     assert place_of(flow).closed == closed(flow)
-    assert flow.step().kind is StepKind.CLOSED
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1][0] is Stage.WATCH_AND_REPORT
 
 
 def test_where_it_stands_names_the_last_stuck_entry_where_the_work_stands(flow, stuck):

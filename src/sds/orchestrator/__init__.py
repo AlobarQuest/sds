@@ -35,13 +35,17 @@ Propose's time limit, until the Warden closes it. Sending it on isn't built.
 
 A cancel is an entry that names the person at the client who made it, at the stage where the work
 stands. The client may cancel work they asked for, or work they or a directive approved, until
-Release starts; never work a house rule approved. Cancelled work goes no further, and it isn't
-waiting, so it's never past its limit. The path gives one of three answers: stored, refused with its
-refusal by name, or couldn't check with a reason.
+Release starts; never work a house rule approved. Work cancelled before Make goes no further, and
+it isn't waiting, so it's never past its limit. Work cancelled at Make or later goes on to Watch and
+report, which deletes its round branches (D-148), and only there is it held to a limit. The path
+gives one of three answers: stored, refused with its refusal by name, or couldn't check with a
+reason.
 
 A close is an entry that names the Warden who made it, at the stage where the work stands, and it's
 the only entry the close adds (rule 7). The Warden may close a request that came to them, or work
-that SDS raised as stuck, until it's cancelled or closed; closing stopped work isn't built. The
-first of a cancel and a close in the record wins. Closed work goes no further, and it's never past
-its limit. The close path gives the same three answers as the cancel path.
+that SDS raised as stuck, or work SDS stopped at Make or later, until it's cancelled or closed;
+closing work stopped before Make isn't built. A close lifts the stops before it (D-150). The first
+of a cancel and a close in the record wins. Work closed before Make goes no further, and it's never
+past its limit; work closed at Make or later goes on to Watch and report as cancelled work does.
+The close path gives the same three answers as the cancel path.
 """

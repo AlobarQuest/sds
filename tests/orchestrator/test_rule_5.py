@@ -135,10 +135,20 @@ def test_rule_5_no_cancel_once_release_has_started(flow, stage):
         Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start)
 
 
-@pytest.mark.parametrize("stage", [Stage.PROPOSE, Stage.DECIDE, Stage.MAKE, Stage.VERIFY])
-def test_rule_5_a_cancel_never_moves_the_work_backward(flow, stage):
+@pytest.mark.parametrize(
+    ("stage", "kind", "then"),
+    [
+        (Stage.PROPOSE, StepKind.CANCELLED, []),
+        (Stage.DECIDE, StepKind.CANCELLED, []),
+        (Stage.MAKE, StepKind.FINISHED, [(Stage.WATCH_AND_REPORT, 1)]),
+        (Stage.VERIFY, StepKind.FINISHED, [(Stage.WATCH_AND_REPORT, 1)]),
+    ],
+)
+def test_rule_5_a_cancel_never_moves_the_work_backward(flow, stage, kind, then):
+    """Before Make, the work stays where it stood. At Make or later, it moves on to Watch and report
+    alone (D-148)."""
     flow.run_to(stage)
     visits = flow.visits()
     flow.record.add(Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start))
-    assert flow.run_accepted().kind is StepKind.CANCELLED
-    assert flow.visits() == visits
+    assert flow.run_accepted().kind is kind
+    assert flow.visits() == visits + then

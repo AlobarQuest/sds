@@ -106,7 +106,7 @@ def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
     [
         ("closed", CantRetry.CLOSED, CantClose.CLOSED),
         ("cancelled", CantRetry.CANCELLED, CantClose.CANCELLED),
-        ("stopped", CantRetry.STOPPED, CantClose.STOPPED),
+        ("stopped", CantRetry.STOPPED, None),
     ],
 )
 def test_an_ended_or_stopped_place_keeps_its_refusal_ahead_of_waiting(

@@ -5,7 +5,7 @@ no done line in the round (HQ decisions D-143, D-145, D-147)."""
 import pytest
 
 from sds.modules.github.write_answers import Why
-from sds.orchestrator.entries import Moved
+from sds.orchestrator.entries import Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, try_name
@@ -91,3 +91,18 @@ def test_a_merge_in_a_later_try_after_couldnt_check_counts():
     at_release = AtRelease().reply(put_reply(ANSWERS["couldn't check"]))
     at_release.reply(put_reply(ANSWERS["done"]), name=try_name(PUT, 2))
     assert read(closed(at_release.entries())) is True
+
+
+def test_a_merge_then_a_close_at_release_moved_on_to_watch_and_report_is_still_merged():
+    """The close moves the work to Watch and report, which deletes its branch and finishes (D-148).
+    The record still says merged but not deployed."""
+    entries = closed(AtRelease().reply(put_reply(ANSWERS["done"])).entries())
+    at = {"work": WORK, "round": 1, "by": INSTANCE, "at": START}
+    moved_on = (
+        *entries,
+        Moved(stage=Stage.WATCH_AND_REPORT, **at),
+        StageLine(
+            stage=Stage.WATCH_AND_REPORT, **at, outcome=Outcome.DONE, line="the branch was deleted"
+        ),
+    )
+    assert read(moved_on) is True

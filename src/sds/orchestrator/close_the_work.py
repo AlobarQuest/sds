@@ -1,5 +1,6 @@
-"""The Warden's close: the Warden closes work that came to them, that SDS raised as stuck, or that
-is waiting at Release past its time limit (HQ decisions D-109, D-127, D-128, D-144, and D-145).
+"""The Warden's close: the Warden closes work that came to them, that SDS raised as stuck, that is
+waiting at Release past its time limit, or that SDS stopped at Make or later (HQ decisions D-109,
+D-127, D-128, D-144, D-145, and D-150).
 
 A close arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the
@@ -10,10 +11,11 @@ token checker names (rule 11). It adds no approval, no answer, and no directive 
 touches nothing outside the record. The steps it shares with the client's cancel are
 `sds.orchestrator.one_act`'s.
 
-The read and the add are two acts, so between them the client can cancel the work, and another
-close can come in. The earlier entry in the record wins, so the path reads the record again after
-its add, or after the record refuses it as another close in the same place, and answers from it. A
-close that came after a cancel is kept with no effect, and is refused by name.
+The read and the add are two acts, so between them the client can cancel the work, the conveyor
+can stop it, and another close can come in. Of a cancel and a close, the earlier entry in the
+record wins, so the path reads the record again after its add, or after the record refuses it as
+another close in the same place, and answers from it. A close that came after a cancel is kept
+with no effect, and is refused by name. A close counts after a stop, and lifts it (D-150).
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """

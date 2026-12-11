@@ -2,10 +2,15 @@
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
 stage, or one call to a station. Running a step again is safe at every point. Work the client
-cancelled, work the Warden closed, stopped work, and finished work are answered without an act. So
-is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at Propose,
-with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it stays at
-Release, and Release doesn't run, until the Warden acts (D-127).
+cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
+act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
+Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
+stays at Release, and Release doesn't run, until the Warden acts (D-127).
+
+Work cancelled or closed at Make or later goes on, once the Warden's stop is clear: its later stages
+each get a "nothing was needed" line, it moves to Watch and report, and that stage runs and deletes
+its round branches (D-148, `next_move.after_the_end`). A stop after the cancel or the close still
+stops it.
 
 At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
 proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
@@ -39,6 +44,8 @@ D-136). With no such round, the step is refused by name and adds nothing.
 At Watch and report, for work Release deployed (`sds.release.deployed.deployed_in_round`), a step
 reads the footprint Release part as at Release and passes it to the stage, for the address of its
 running-commit read; the same refusals apply, and Watch and report's time limit raises the work.
+It's read only once every round branch's delete has its answer, so a part that can't be read holds
+back the read alone, never a delete: the deletes need no footprint.
 The read waits the set time from the work's arrival at Watch and report (D-149): until then, a step
 that the stage answers with its read places no call and adds nothing, and the work waits, under its
 limit, with no alert. The round branches' deletes don't wait. The stage stays a function of what
@@ -89,7 +96,17 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
 from sds.orchestrator.limits import PastLimit, TimeLimits
-from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
+from sds.orchestrator.next_move import (
+    THE_CLIENT_CANCELLED,
+    THE_WARDEN_CLOSED,
+    Finish,
+    MoveTo,
+    Stop,
+    UnstatedCaseError,
+    Wait,
+    after_the_end,
+    next_move,
+)
 from sds.orchestrator.place import (
     Place,
     accepted_round,
@@ -105,7 +122,7 @@ from sds.orchestrator.stage_contract import (
     contract_problems,
     given_to_a_stage,
 )
-from sds.orchestrator.stages import FIRST, Stage
+from sds.orchestrator.stages import FIRST, LAST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
@@ -119,6 +136,7 @@ from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.release.deployed import deployed_in_round
 from sds.release.stage import merged_in_this_round
+from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.read_again import is_a_read
 from sds.watch_and_report.wait import check_wait
 
@@ -145,8 +163,8 @@ class StepKind(Enum):
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
-    CANCELLED = "the client cancelled the work"
-    CLOSED = "the Warden closed the work"
+    CANCELLED = THE_CLIENT_CANCELLED
+    CLOSED = THE_WARDEN_CLOSED
     FINISHED = "the work is finished"
 
 
@@ -233,10 +251,8 @@ class Orchestrator:
         check_time(now)
         entries = self.record.entries(work)
         place = where_it_stands(work, entries)
-        if place is not None and place.cancelled is not None:
-            return Step(StepKind.CANCELLED)
-        if place is not None and place.closed is not None:
-            return Step(StepKind.CLOSED)
+        if place is not None and place.ends_at_once:
+            return Step(StepKind.CANCELLED if place.cancelled is not None else StepKind.CLOSED)
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
         if place is not None and place.finished:
@@ -246,6 +262,8 @@ class Orchestrator:
             return Step(StepKind.HELD, stop.reason)
         if place is None:
             return self._move(work, FIRST, 1, now)
+        if place.ended is not None and place.stage is not LAST:
+            return self._after_the_end(place, entries, now)
         waits = _waits_for_the_warden(place)
         if waits is not None:
             return waits
@@ -283,7 +301,7 @@ class Orchestrator:
             return Step(StepKind.WAITING, then.reason)
         if isinstance(then, MoveTo) and then.accepted_as_the_same_change:
             return self._accept_as_the_same_change(place, then, entries, now)
-        self._account_for(then, place, line, now)
+        self._account_for(then, _because(then, place, line), place, now)
         if isinstance(then, Stop):
             return self._stop(place, then.reason, now)
         if then.accepted_by_check:
@@ -314,21 +332,26 @@ class Orchestrator:
         )
         return self._move(place.work, then.stage, then.round, now)
 
-    def _account_for(
-        self, then: MoveTo | Stop, place: Place, line: StageLine, now: datetime
-    ) -> None:
+    def _after_the_end(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
+        """Work closed or cancelled at Make or later, before Watch and report: the later stages'
+        lines, then the move (D-148). A retry after some of the lines skips them, since they're
+        lines in the round."""
+        lined = {
+            entry.stage
+            for entry in entries
+            if isinstance(entry, StageLine) and entry.round == place.round
+        }
+        then = after_the_end(place, lined)
+        assert then.because is not None
+        self._account_for(then, then.because, place, now)
+        return self._move(place.work, then.stage, then.round, now)
+
+    def _account_for(self, then: MoveTo | Stop, because: str, place: Place, now: datetime) -> None:
         """These lines hold only fixed text, a round's number, and the work's id. The record refuses
         one for a secret's shape only when the id holds it, and then the refusal raises, as
         `_stop`'s does.
 
-        A move's `because` is what the lines say, when it has one. Otherwise they say what the
-        stage's outcome was.
-
         The lines come before the move, so a retry after some of them adds only repeats."""
-        because = then.because if isinstance(then, MoveTo) else None
-        if because is None:
-            cause = "failed" if line.outcome is Outcome.FAILED else "needed nothing"
-            because = f"{place.stage.value} {cause}"
         why = f"nothing was needed, because {because}"
         for stage in then.accounts_for:
             returned = Returned(Outcome.NOTHING_NEEDED, why)
@@ -418,11 +441,13 @@ class Orchestrator:
     @staticmethod
     def _needs_the_release_part(place: Place, given: Given) -> bool:
         """At Release, once this round's write landed; at Watch and report, once Release deployed
-        in this round."""
+        in this round and every round branch's delete has its answer."""
         if place.stage is Stage.RELEASE:
             return _as_the_stage(place, lambda: merged_in_this_round(given))
         if place.stage is Stage.WATCH_AND_REPORT:
-            return deployed_in_round(given.entries, given.work, given.round)
+            return deployed_in_round(given.entries, given.work, given.round) and _as_the_stage(
+                place, lambda: deletes_answered(given)
+            )
         return False
 
     def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
@@ -675,6 +700,14 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _because(then: MoveTo | Stop, place: Place, line: StageLine) -> str:
+    """A move's `because`, when it has one. Otherwise, what the stage's outcome was."""
+    if isinstance(then, MoveTo) and then.because is not None:
+        return then.because
+    cause = "failed" if line.outcome is Outcome.FAILED else "needed nothing"
+    return f"{place.stage.value} {cause}"
 
 
 def _as_the_stage[T](place: Place, act: Callable[[], T]) -> T:

@@ -146,7 +146,8 @@ def test_a_retry_that_loses_the_race_to_a_close_is_refused_and_kept_with_no_effe
     entries = flow.record.entries(flow.work)
     assert entries.index(kept) > entries.index(first)
     assert place_of(flow).closed == first
-    assert flow.step().kind is StepKind.CLOSED
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1][0] is Stage.WATCH_AND_REPORT
 
 
 def test_a_retry_that_loses_the_race_to_a_stop_is_refused_and_kept_with_no_effect(

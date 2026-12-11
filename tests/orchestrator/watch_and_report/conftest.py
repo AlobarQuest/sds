@@ -82,14 +82,19 @@ class Watching:
 
     def run_to_watch_and_report(self):
         """Step until the work stands at Watch and report, before its stage runs."""
+        return self.run_to(Stage.WATCH_AND_REPORT)
+
+    def run_to(self, stage):
+        """Step until the work stands at `stage`, before its stage runs, adding a round's `Made` as
+        the work reaches Make. Gives back the flow."""
         flow = self.flow
         for _ in range(200):
-            if flow.visits() and flow.visits()[-1][0] is Stage.WATCH_AND_REPORT:
-                return flow
             self._made_here()
+            if flow.visits() and flow.visits()[-1][0] is stage:
+                return flow
             if flow.step().kind is StepKind.WAITING:
                 flow.accept()
-        raise AssertionError("the work never reached Watch and report")
+        raise AssertionError(f"the work never reached {stage.value}")
 
     def lines(self):
         return [line for line in self.flow.of(StageLine) if line.stage is Stage.WATCH_AND_REPORT]
