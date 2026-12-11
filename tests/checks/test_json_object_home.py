@@ -25,6 +25,7 @@ SITES = (
     "modules/github/writer.py",
     "identity_and_secrets/login_tokens.py",
     "modules/bitwarden/replies.py",
+    "instance/web/arriving.py",
 )
 GUARDS = ("object_pairs_hook", "parse_constant")
 

@@ -87,6 +87,7 @@ BODIES = {
     "another field": lambda work: json.dumps({"work": work, "reason": "made-up"}).encode(),
     "no work": lambda work: b"{}",
     "a number": lambda work: b'{"work": 7}',
+    "a constant": lambda work: b'{"work": NaN}',
 }
 
 
