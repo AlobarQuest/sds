@@ -46,7 +46,7 @@ def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
     retry's time."""
     if stop_to_lift(place) is not None:
         return None
-    if place.closed is not None or place.closed_again is not None:
+    if place.closed_by_the_warden:
         return CantRetry.CLOSED
     if place.cancelled is not None:
         return CantRetry.CANCELLED

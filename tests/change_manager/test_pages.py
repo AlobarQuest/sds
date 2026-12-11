@@ -27,13 +27,17 @@ from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.decide.answering import CantAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.web import wire
+from sds.instance.web.record_reply import reply_of
 from sds.intake.answers import Refusal, Taken
 from sds.intake.something_happened import FACTS_WORK
 from sds.orchestrator.accepting import CantAccept
 from sds.orchestrator.cancelling import CouldntRead
+from sds.orchestrator.place import where_it_stands
 from sds.propose.proposal_version import PARTS, encoding_of
-from sds.record.read_the_record import Unreadable
+from sds.record.member_entries import MemberName
+from sds.record.read_the_record import ShownWork, Unreadable
 from tests.change_manager.conftest import WORK
+from tests.orchestrator.second_close.conftest import Ending
 
 LIFETIME = 600
 MARKED = "made-up <b>\"marked\" & 'quoted'</b>"
@@ -271,6 +275,28 @@ def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order
     assert "made-up-first" in text
     assert text.index("made-up-first") < text.index("made-up-second")
     assert '"made"' in text
+
+
+def test_a_work_cancelled_stopped_and_closed_again_shows_closed(
+    change_manager, instance, read_body, session
+):
+    """D-153: the place the instance's reply gives for the record, shown as it is."""
+    ending = Ending("cancelled")
+    ending.stop()
+    ending.close()
+    entries = tuple(ending.flow.record.kept)
+    shown = ShownWork(
+        work=WORK,
+        member=MemberName(client="client-1", name="member-1"),
+        entries=(),
+        place=where_it_stands(ending.flow.work, entries),
+        versions=(),
+    )
+    [replied] = reply_of((shown,))[wire.WORKS]
+    read_body[wire.WORKS][0][wire.PLACE] = replied[wire.PLACE]
+    instance.replies(200, read_body)
+    text = Page(got(change_manager, work_path(), session).text).text
+    assert "stopped false cancelled true closed true" in text
 
 
 def test_a_name_not_in_the_read_is_a_404_page(change_manager, instance, read_body, session):

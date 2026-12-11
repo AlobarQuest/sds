@@ -45,7 +45,7 @@ def refusal_to_close(place: Place, past: PastLimit | None) -> CantClose | None:
     close's time."""
     if stop_on_ended_work(place) is not None:
         return None
-    if place.closed is not None or place.closed_again is not None:
+    if place.closed_by_the_warden:
         return CantClose.CLOSED
     if place.cancelled is not None:
         return CantClose.CANCELLED

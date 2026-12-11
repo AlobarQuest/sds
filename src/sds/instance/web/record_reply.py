@@ -92,7 +92,7 @@ def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object]
         FINISHED: place.finished,
         STOPPED: place.stopped is not None,
         CANCELLED: place.cancelled is not None,
-        CLOSED: place.closed is not None,
+        CLOSED: place.closed_by_the_warden,
         MERGED_BUT_NOT_DEPLOYED: merged_but_not_deployed(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),

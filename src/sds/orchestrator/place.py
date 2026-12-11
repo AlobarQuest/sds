@@ -74,7 +74,8 @@ class Place:
     entries before it, stood, at the close's own stage and round. A second close that names
     another stop has no effect. It ends the work where it
     stands, so no stop shows after it, and a retry after it lifts nothing and restarts nothing.
-    `closed` stays the first close, and `cancelled` the cancel, for their readers.
+    `closed` stays the first close, and `cancelled` the cancel, for their readers;
+    `closed_by_the_warden` says whether either close is set.
 
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
@@ -129,6 +130,11 @@ class Place:
     def ended(self) -> Cancelled | Closed | None:
         """The cancel or the close that counts, if either does."""
         return self.cancelled if self.cancelled is not None else self.closed
+
+    @property
+    def closed_by_the_warden(self) -> bool:
+        """Whether the Warden closed the work, by a first close or a second close (D-153)."""
+        return self.closed is not None or self.closed_again is not None
 
     @property
     def ends_at_once(self) -> bool:
