@@ -287,12 +287,17 @@ class GitHubBranchDeleter:
 
 def _read_update(reply: Reply) -> tuple[_Outcome, str]:
     """The outcome a 200 reply to `updateRefs` gives: deleted, or refused, by whether it holds
-    errors. Every error of GitHub's type `NOT_FOUND` says the branch isn't there."""
+    errors. Every error of GitHub's type `NOT_FOUND` says the branch isn't there. A reply that
+    gives both an update and errors leaves the outcome unknown."""
     body = replies.object_from(reply)
+    data = body.get("data")
+    done = isinstance(data, dict) and isinstance(data.get("updateRefs"), dict)
     if "errors" not in body:
-        if not isinstance(replies.field(replies.field(body, "data"), "updateRefs"), dict):
+        if not done:
             raise CouldntCheck("GitHub's updateRefs isn't an object")
         return _Outcome.DELETED, ""
+    if done:
+        raise CouldntCheck("GitHub's reply gives both an update and errors")
     errors = replies.items(body, "errors")
     if not errors:
         raise CouldntCheck("GitHub's errors are an empty list")

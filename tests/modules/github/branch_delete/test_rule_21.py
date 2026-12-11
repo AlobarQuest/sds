@@ -17,6 +17,9 @@ UNKNOWN = {
     "no data": Reply(200, b"{}"),
     "an empty update": Reply(200, b'{"data": {"updateRefs": null}}'),
     "an undocumented status": Reply(204, b""),
+    "an update and errors": Reply(
+        200, b'{"data": {"updateRefs": {"clientMutationId": null}}, "errors": [{"type": "X"}]}'
+    ),
 }
 
 
