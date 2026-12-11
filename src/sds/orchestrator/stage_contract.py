@@ -4,9 +4,8 @@ A stage works out one outcome from what the record holds. It never names the nex
 or calls a station: it has nothing to do those with.
 
 `given_to_a_stage` builds a stage's given from the record alone. The one read a given can hold is
-the member's footprint Release part: the conveyor reads it only at Release, once this round's write
-landed, and passes it in, so the stage itself reads nothing and the same given still gives back the
-same.
+the member's footprint Release part: the conveyor reads it and passes it in, so the stage itself
+reads nothing and the same given still gives back the same.
 """
 
 from collections.abc import Sequence
@@ -14,14 +13,24 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from sds.members_and_directives.footprint import ReleasePart
+from sds.modules.github.branch_writer import round_branch
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
-from sds.orchestrator.entries import ENDS_A_STAGE, Called, Entry, Outcome, Replied, StageLine
+from sds.orchestrator.entries import (
+    ENDS_A_STAGE,
+    Called,
+    Entry,
+    Made,
+    Outcome,
+    Replied,
+    StageLine,
+)
 from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place, first_entry
 from sds.orchestrator.stages import Stage
 
-# Where what a piece of work may act on is named. Nothing after the decision adds to it.
+# Where what a piece of work may act on is named, beside its member. Nothing after the decision adds
+# to it: the round branches Watch and report may delete are named by the work's `Made` entries.
 NAMES_THE_WORK = (Stage.INTAKE, Stage.PROPOSE)
 
 NOT_RELEASE = "only Release gives work out as stuck"
@@ -31,12 +40,23 @@ STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
 
 
 @dataclass(frozen=True)
+class RoundBranch:
+    """A round branch this work's record names (D-141): `branch`, which `round_branch` names for
+    the work and `round`, and `commit`, the candidate's commit in that round's `Made`, which is
+    the commit SDS wrote on it."""
+
+    round: int
+    branch: str
+    commit: str
+
+
+@dataclass(frozen=True)
 class Given:
     """`entries` are what the record holds, without what any model said.
 
-    `release_part` is the member's footprint Release part. It's None at every stage but Release,
-    and at Release until this round's write landed: only then does the conveyor read it and pass it
-    in.
+    `release_part` is the member's footprint Release part, or None. The conveyor reads it and
+    passes it in only at Release, once this round's write landed. Watch and report reads it, when
+    it's given, for the address of its running-commit read; every other stage never reads it.
     """
 
     work: str
@@ -55,7 +75,8 @@ class Given:
 
     def named(self) -> frozenset[str]:
         """What this work names, and so what a module may act on: the member its first entry
-        names, and the names on Intake's and Propose's lines.
+        names, and the names on Intake's and Propose's lines. At Watch and report, it's also the
+        round branches this work's record names, which that stage deletes (D-148).
 
         Only the work's own first entry gives a member, and only its member's name is read, never
         its text (rule 23). A work with no first entry of its own, more than one, or one whose
@@ -69,7 +90,26 @@ class Given:
             if isinstance(entry, StageLine) and entry.stage in NAMES_THE_WORK
             for name in entry.names
         )
-        return frozenset((*member, *lines))
+        branches = (
+            tuple(each.branch for each in self.round_branches())
+            if self.stage is Stage.WATCH_AND_REPORT
+            else ()
+        )
+        return frozenset((*member, *lines, *branches))
+
+    def round_branches(self) -> tuple[RoundBranch, ...]:
+        """The round branches this work's record names, in round order: one for each of the
+        work's own `Made` entries whose candidate holds a commit. A candidate with no commit wrote
+        no branch."""
+        mine = (entry for entry in self.entries if isinstance(entry, Made))
+        made = sorted(
+            (entry for entry in mine if entry.work == self.work), key=lambda entry: entry.round
+        )
+        return tuple(
+            RoundBranch(entry.round, round_branch(self.work, entry.round), entry.candidate.commit)
+            for entry in made
+            if entry.candidate.commit is not None
+        )
 
 
 @dataclass(frozen=True)

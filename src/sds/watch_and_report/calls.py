@@ -1,0 +1,121 @@
+"""What Watch and report's calls share: one call asked until this round holds its reply, and the
+errors a reply to one of them raises.
+
+A call is given back while its latest try has no reply. A reply is read only when the module itself
+gave it (rule 16), and strictly (rule 30). It must have acted on and deleted exactly what its
+answer did (rule 25). The module's own couldn't check is asked again with the same ask, up to
+`this_round.TRIES` tries (rule 21), and after the last try, `CouldntCheckError` is raised with the
+call's own reason. Each error names the work and whose reply it is, never the reply's text (rule
+23).
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from sds.orchestrator import this_round
+from sds.orchestrator.calls import ModuleCall
+from sds.orchestrator.entries import Outcome
+from sds.orchestrator.stage_contract import Given, Returned
+
+
+@dataclass(frozen=True)
+class Ask:
+    """One call: its name, whose reply it is for an error, its module, its ask, what it may act on
+    and delete, its line, and its reason when every try couldn't check."""
+
+    name: str
+    what: str
+    module: str
+    ask: str
+    may_act_on: tuple[str, ...]
+    may_delete: tuple[str, ...]
+    line: str
+    tries_used: str
+
+    def called(self, name: str) -> Returned:
+        call = ModuleCall(
+            name=name,
+            ask=self.ask,
+            module=self.module,
+            may_act_on=self.may_act_on,
+            may_delete=self.may_delete,
+        )
+        return Returned(Outcome.CALL, self.line, call=call)
+
+
+@dataclass(frozen=True)
+class ReadReply[T]:
+    """A reply, read: its answer, whether it's the module's own couldn't check, and what the answer
+    acted on and deleted."""
+
+    answer: T
+    couldnt_check: bool
+    acted_on: tuple[str, ...] = ()
+    deleted: tuple[str, ...] = ()
+
+
+def asked[T](given: Given, ask: Ask, read: Callable[[object], ReadReply[T]]) -> Returned | T:
+    """The call to give back while its latest try has no reply, or is the module's own couldn't
+    check with a try left; otherwise the latest reply's answer."""
+    tried = this_round.tries(given, ask.name)
+    replied = tried.replied
+    if replied is None:
+        return ask.called(ask.name)
+    if not this_round.by_the_module(replied):
+        raise NotByTheModuleError(given.work, ask.what)
+    answer = read(replied.reply.data)
+    if (replied.reply.acted_on, replied.reply.deleted) != (answer.acted_on, answer.deleted):
+        raise ActedOnError(given.work, ask.what)
+    if not answer.couldnt_check:
+        return answer.answer
+    again = tried.asked_again(its_own_couldnt_check=True)
+    if again is not None:
+        return ask.called(again)
+    raise CouldntCheckError(given.work, ask.tries_used, ask.what)
+
+
+class NotByTheModuleError(Exception):
+    """A person, or anyone but the module itself, replied to Watch and report's call (rule 16)."""
+
+    def __init__(self, work: str, of: str) -> None:
+        super().__init__(
+            f"{work}: {of}'s reply isn't by its module itself, and SDS doesn't take a person's "
+            "word for what it says"
+        )
+
+
+class CouldntCheckError(Exception):
+    """A reply to Watch and report's call can't be read, or is about something it didn't ask, or
+    the module couldn't check the call in any of its tries."""
+
+    def __init__(self, work: str, case: str, of: str) -> None:
+        super().__init__(f"{work}: Watch and report couldn't check {of}'s reply, because {case}")
+
+
+class ActedOnError(Exception):
+    """A reply to Watch and report's call acted on or deleted something other than what its answer
+    did (rule 25)."""
+
+    def __init__(self, work: str, of: str) -> None:
+        super().__init__(
+            f"{work}: {of}'s reply acted on or deleted something other than what its answer did"
+        )
+
+
+class NoReleasePartError(Exception):
+    """Release deployed the work's app, and Watch and report was given no footprint Release part
+    that keeps the address of the running-commit read: the conveyor reads it, and the stage never
+    does."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(
+            f"{work}: Watch and report was given no footprint Release part for an app that deploys"
+        )
+
+
+class NothingMergedError(Exception):
+    """Release's done line after a deploy is in this round, and the record holds no commit this
+    round made, so there's no merged commit to read for."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(f"{work}: Release deployed, and this round made no commit")

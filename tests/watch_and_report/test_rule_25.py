@@ -1,0 +1,90 @@
+"""Rule 25: a module acts only on what its piece of work names, and a step that deletes says what it
+will delete before it does. Watch and report asks to delete only the round branches this work's
+`Made` entries name, each call naming its branch and SDS's commit."""
+
+from sds.make.candidate import Candidate
+from sds.modules.github import branch_delete_call
+from sds.modules.github.branch_delete_answers import BranchDelete
+from sds.modules.github.branch_deleter import asked_to_delete
+from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.orchestrator.entries import Made, Outcome
+from sds.orchestrator.stages import Stage
+from sds.propose.what_it_may_touch import ItemKind
+from sds.watch_and_report.calls import ActedOnError
+from tests.orchestrator.conftest import START
+from tests.watch_and_report.conftest import (
+    COMMIT,
+    EARLIER_BASE,
+    EARLIER_COMMIT,
+    HEAD,
+    MODULE_ACTOR,
+    OTHER,
+    OTHER_WORK,
+    AtWatch,
+    branch,
+    called,
+    candidate,
+    delete_reply,
+    station,
+)
+
+
+def test_rule_25_each_delete_names_the_branch_and_the_commit_before_it_is_asked():
+    call = called(AtWatch().run())
+
+    assert call.name == asked_to_delete(branch(1), COMMIT)
+    assert call.ask == branch_delete_call.ask(branch(1), COMMIT)
+    assert call.module == GITHUB
+    assert call.may_act_on == (branch(1),)
+    assert call.may_delete == (branch(1),)
+
+
+def test_rule_25_a_work_with_rounds_1_and_2_asks_both_in_round_order():
+    at = AtWatch(made=[candidate(EARLIER_COMMIT, EARLIER_BASE), candidate()])
+
+    calls, returned = at.answer(station())
+
+    assert [call.ask for call in calls] == [
+        branch_delete_call.ask(branch(1), EARLIER_COMMIT),
+        branch_delete_call.ask(branch(2), COMMIT),
+    ]
+    assert returned.outcome is Outcome.DONE
+
+
+def test_rule_25_no_branch_outside_this_works_made_entries_is_ever_asked():
+    """Another work's `Made`, a round where Make made nothing, and a candidate with no commit name
+    no branch of this work."""
+    from_another_work = Made(
+        work=OTHER_WORK,
+        stage=Stage.MAKE,
+        round=1,
+        by=MODULE_ACTOR,
+        at=START,
+        candidate=candidate(OTHER, HEAD),
+    )
+    no_commit = Candidate(statement=((ItemKind.SETTING, "PAGE_SIZE"),))
+    at = AtWatch(made=[None, no_commit, candidate()], extra=[from_another_work])
+
+    calls, returned = at.answer(station())
+
+    assert [call.may_delete for call in calls] == [(branch(3),)]
+    assert returned.outcome is Outcome.DONE
+
+
+def test_rule_25_a_deleted_reply_that_deleted_nothing_is_refused():
+    at = AtWatch()
+    name = asked_to_delete(branch(1), COMMIT)
+    at.reply(name, delete_reply(branch(1), COMMIT, BranchDelete.DELETED, deleted=()))
+
+    at.raised(ActedOnError)
+
+
+def test_rule_25_a_left_reply_that_deleted_the_branch_is_refused():
+    at = AtWatch()
+    name = asked_to_delete(branch(1), COMMIT)
+    reply = delete_reply(
+        branch(1), COMMIT, BranchDelete.LEFT, head=HEAD, acted_on=(branch(1),), deleted=(branch(1),)
+    )
+    at.reply(name, reply)
+
+    at.raised(ActedOnError)
