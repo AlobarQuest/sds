@@ -55,8 +55,9 @@ class Given:
     """`entries` are what the record holds, without what any model said.
 
     `release_part` is the member's footprint Release part, or None. The conveyor reads it and
-    passes it in only at Release, once this round's write landed. Watch and report reads it, when
-    it's given, for the address of its running-commit read; every other stage never reads it.
+    passes it in only at Release, once this round's write landed, and at Watch and report, once
+    Release deployed in the round. Watch and report reads it, when it's given, for the address of
+    its running-commit read; every other stage never reads it.
     """
 
     work: str
@@ -100,7 +101,8 @@ class Given:
     def round_branches(self) -> tuple[RoundBranch, ...]:
         """The round branches this work's record names, in round order: one for each of the
         work's own `Made` entries whose candidate holds a commit. A candidate with no commit wrote
-        no branch."""
+        no branch. There's no cap of their own on how many: the record holds one `Made` a round, so
+        rule 37's budget of rounds bounds them."""
         mine = (entry for entry in self.entries if isinstance(entry, Made))
         made = sorted(
             (entry for entry in mine if entry.work == self.work), key=lambda entry: entry.round

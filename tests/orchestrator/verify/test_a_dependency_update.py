@@ -225,20 +225,21 @@ def test_a_version_with_no_dependency_that_fails_says_no_reason(verifying):
 
 def test_a_base_that_moved_ends_the_work_in_round_1(updating):
     """D-124: a base that doesn't hold the approved old version means the proposal is out of date.
-    The work ends with no further round: Release and Watch and report each say nothing was needed,
-    nothing is accepted, nothing stops, and no step raises an alert. Verify's line says why."""
+    The work ends with no further round: Release says nothing was needed, Watch and report runs and
+    gives its line, nothing is accepted, nothing stops, and no step raises an alert. Verify's line
+    says why."""
     flow = updating.flow
     updating.at_base = "1.2.4"
     updating.to_the_checks()
     assert updating.outcome() is Outcome.FAILED
     steps = [flow.step() for _ in range(3)]
-    assert [step.kind for step in steps] == [StepKind.MOVED, StepKind.FINISHED, StepKind.FINISHED]
+    assert [step.kind for step in steps] == [StepKind.MOVED, StepKind.RAN, StepKind.FINISHED]
     assert not [step for step in steps if step.alert]
     assert why_it_ends(updating) is WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE
     later = [line for line in flow.lines() if line[0] in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
     assert later == [
         (Stage.RELEASE, 1, Outcome.NOTHING_NEEDED),
-        (Stage.WATCH_AND_REPORT, 1, Outcome.NOTHING_NEEDED),
+        (Stage.WATCH_AND_REPORT, 1, Outcome.DONE),
     ]
     assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
     assert (Stage.MAKE, 2) not in flow.visits()

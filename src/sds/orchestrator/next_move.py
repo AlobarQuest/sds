@@ -1,7 +1,12 @@
 """What happens next, from where the work stands and the outcome alone.
 
-When Decide says nothing was needed, the work changes nothing (rule 6). No later stage runs: each
-gets a "nothing was needed" line, and the work finishes, with no acceptance (D-97).
+When Decide says nothing was needed, the work changes nothing (rule 6). No later stage runs before
+Watch and report: each gets a "nothing was needed" line, and the work moves to Watch and report,
+with no acceptance (D-97).
+
+Every ending moves the work to Watch and report, which runs and gives its own line: the round
+branches the work's record names, deleted or left, or that nothing was needed (D-148). Only the
+stages between where the work ended and Watch and report get a "nothing was needed" line here.
 
 Work someone asked for waits at Verify for the client's acceptance, whatever approved it (rule 10).
 It waits only when `sds.orchestrator.accepting` says the client may answer; any other case there is
@@ -18,13 +23,13 @@ the client, as any round does (D-139). Verify's line saying the same in a round 
 or for work something happened to start, is a case the model doesn't state.
 
 When Verify's failed line says the proposal is out of date, the work ends with no further round and
-no alert: Release and Watch and report each get a "nothing was needed" line (D-124).
+no alert: Release gets a "nothing was needed" line, and Watch and report runs (D-124).
 
 When a rebuilt round's Make line and Verify line each say nothing was needed, a rebuild found
 nothing left to change, and the work ends, for either door, with no further round, no alert, and no
-acceptance: Release and Watch and report each get a "nothing was needed" line that says the change
-was already live and names the round. It's judged before any answer or acceptance the round holds.
-A rebuilt round with no Make line goes on as any rebuilt round does.
+acceptance: Release gets a "nothing was needed" line that says the change was already live and
+names the round, and Watch and report runs. It's judged before any answer or acceptance the round
+holds. A rebuilt round with no Make line goes on as any rebuilt round does.
 
 When Release's failed line says the default branch moved after Verify, the work goes round again:
 to Make in the next round, with no stage accounted for. The budget isn't asked for that round, since
@@ -32,15 +37,16 @@ a rebuild that needs no model doesn't count against rule 37's budget; a model ca
 refused over budget. Any other failed Release is a case the model doesn't state.
 
 When the client doesn't accept the result of a round of work they asked for, the work ends as a
-refusal ends it, with no further round and no alert: Release and Watch and report each get a
-"nothing was needed" line that says the client didn't accept that round (D-132). Work something
+refusal ends it, with no further round and no alert: Release gets a "nothing was needed" line that
+says the client didn't accept that round, and Watch and report runs (D-132). Work something
 happened to start never reads it, since SDS's check is its acceptance.
 
 When Propose's "nothing was needed" line says the client's version limit stops the dependency
-update, the work ends with no further round and no alert: every later stage, Decide included, gets
-a "nothing was needed" line that says so (D-137). The work changes nothing, so Decide's line is
-the one rule 6 allows. Propose's "nothing was needed" without that fact moves on as before, and a
-failed Propose is a case the model doesn't state.
+update, the work ends with no further round and no alert: every later stage before Watch and
+report, Decide included, gets a "nothing was needed" line that says so, and Watch and report runs
+(D-137). The work changes nothing, so Decide's line is the one rule 6 allows. Propose's "nothing was
+needed" without that fact moves on as before, and a failed Propose is a case the model doesn't
+state.
 
 A case the model doesn't state is refused by name, and so is a door that couldn't be read. Three
 records SDS can't judge are refused with the message `sds.orchestrator.accepting` gives them as
@@ -72,10 +78,12 @@ from sds.orchestrator.kind_of_work import (
 from sds.orchestrator.place import Place, branch_moved
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
-AFTER_PROPOSE = ORDER[ORDER.index(Stage.PROPOSE) + 1 :]
-AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 :]
-AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 :]
-# What Release's and Watch and report's lines say when a rebuilt round had nothing left to change.
+# The stages after each one that can end the work and before Watch and report. Each gets a "nothing
+# was needed" line when the work ends there; Watch and report runs, and gives its own line (D-148).
+AFTER_PROPOSE = ORDER[ORDER.index(Stage.PROPOSE) + 1 : ORDER.index(LAST)]
+AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 : ORDER.index(LAST)]
+AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 : ORDER.index(LAST)]
+# What Release's line says when a rebuilt round had nothing left to change.
 ALREADY_LIVE = "nothing was left to change in rebuilt round {round}, so the change was already live"
 
 
@@ -86,7 +94,7 @@ class UnstatedCaseError(Exception):
 @dataclass(frozen=True)
 class MoveTo:
     """`accounts_for` are stages that don't run in this round. Each gets a "nothing was needed"
-    line before the move, and that includes `stage` when it's one of them.
+    line before the move. `stage` is never one of them: the stage moved to runs.
 
     `accepted_by_check` is work something happened to start, going to Release: SDS's check at Verify
     is its acceptance. `accepted_as_the_same_change` is a rebuilt round of work someone asked for,

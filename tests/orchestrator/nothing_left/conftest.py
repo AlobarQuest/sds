@@ -40,8 +40,10 @@ def through_the_door(flow, door):
 def nothing_left_in(flow, door, last=2):
     """Release fails saying the default branch moved in each round before `last`; in `last`, Make
     and Verify each say nothing was needed. A rebuilt round before it has the same change, which
-    SDS accepts: by the same-change check for work someone asked for, by its check otherwise."""
+    SDS accepts: by the same-change check for work someone asked for, by its check otherwise.
+    Watch and report's own stage is joined, so the line the work gets there is the stage's."""
     through_the_door(flow, door)
+    flow.join_watch_and_report()
 
     def make(given):
         if given.round == last:

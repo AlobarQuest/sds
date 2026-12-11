@@ -14,6 +14,7 @@ from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import LAST, Stage
 from tests.orchestrator.not_accepted.conftest import (
     ENDED,
+    WATCHED,
     later_lines,
     not_accepted,
     something_happened,
@@ -154,7 +155,7 @@ def test_rule_10_a_not_accepted_first_stands_and_the_work_ends(flow):
     assert StepKind.REFUSED not in [step.kind for step in steps]
     assert steps[-1].kind is StepKind.FINISHED
     assert (Stage.RELEASE, 1) not in flow.visits()
-    assert [line for *_, line in later_lines(flow)] == [ENDED, ENDED]
+    assert [line for *_, line in later_lines(flow)] == [ENDED, WATCHED[-1]]
 
 
 def test_rule_10_an_answer_before_verify_s_line_does_not_stop_a_later_one_counting(flow):

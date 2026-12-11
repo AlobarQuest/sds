@@ -1,17 +1,20 @@
 """After the merge on the conveyor: the step reads the member's footprint Release part, and only
 once this round's write landed. An app that doesn't deploy gives Release's done line, then Watch and
-report, which isn't joined. A reader that isn't joined, that raises, or that gives another member's
-part is a refused step. An app that deploys asks for the default branch's head first."""
+report runs and asks to delete the round branch. A reader that isn't joined, that raises, or that
+gives another member's part is a refused step. An app that deploys asks for the default branch's
+head first."""
 
 import pytest
 
+from sds.modules.github.branch_deleter import asked_to_delete
+from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.orchestrator.conveyor import (
     ANOTHER_MEMBERS_PART,
     NO_RELEASE_PARTS,
     StepKind,
 )
-from sds.orchestrator.entries import Outcome, StageLine
+from sds.orchestrator.entries import Called, Outcome, StageLine
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
 from sds.release.deploy import HEAD
@@ -34,7 +37,7 @@ def release_lines(flow):
 
 
 @pytest.mark.parametrize("name", ["done", "already there"])
-def test_an_app_that_doesnt_deploy_gives_the_done_line_then_watch_and_report_isnt_joined(name):
+def test_an_app_that_doesnt_deploy_gives_the_done_line_then_watch_and_report_runs(name):
     releasing = AfterTheMerge()
     releasing.answer = ANSWERS[name]
     flow = releasing.to_the_reply()
@@ -46,8 +49,10 @@ def test_an_app_that_doesnt_deploy_gives_the_done_line_then_watch_and_report_isn
     assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
     assert flow.step().kind is StepKind.MOVED
     assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
-    step = flow.step()
-    assert (step.kind, step.reason) == (StepKind.REFUSED, "Watch and report isn't joined")
+    assert flow.step().kind is StepKind.RAN
+    [called] = [entry for entry in flow.of(Called) if entry.stage is Stage.WATCH_AND_REPORT]
+    assert called.call.name == asked_to_delete(round_branch(flow.work, 1), COMMIT)
+    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
 
 
 def test_with_no_reader_joined_the_step_is_refused_and_adds_nothing():

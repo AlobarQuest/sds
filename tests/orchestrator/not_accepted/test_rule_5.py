@@ -28,5 +28,5 @@ def test_rule_5_the_lines_come_before_the_move(flow):
     flow.run()
     not_accepted(flow)
     flow.step()
-    kinds = [type(entry).__name__ for entry in flow.record.kept[-3:]]
-    assert kinds == ["StageLine", "StageLine", Moved.__name__]
+    kinds = [type(entry).__name__ for entry in flow.record.kept[-2:]]
+    assert kinds == ["StageLine", Moved.__name__]

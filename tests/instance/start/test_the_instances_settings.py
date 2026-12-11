@@ -11,20 +11,22 @@ from sds.instance.kinds import Setting
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
 from sds.propose.size_limit import SIZE_LIMIT
+from sds.watch_and_report.wait import WAIT
 
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_twelve(read):
+def test_good_settings_read_and_name_all_thirteen(read):
     settings = read()
-    expected = tuple(s.name for s in (SIZE_LIMIT, *EVERY_LOGIN_SETTING, *BITWARDEN_SETTINGS))
+    expected = tuple(s.name for s in (SIZE_LIMIT, WAIT, *EVERY_LOGIN_SETTING, *BITWARDEN_SETTINGS))
     assert settings.names == expected
-    assert len(settings.names) == 12
+    assert len(settings.names) == 13
     assert settings.value_of(SIZE_LIMIT) == 40
+    assert settings.value_of(WAIT) == 600
 
 
 def test_the_tuple_holds_each_home_once_and_no_name_twice():
-    assert THE_INSTANCES_SETTINGS == (SIZE_LIMIT, *EVERY_LOGIN_SETTING, *BITWARDEN_SETTINGS)
+    assert THE_INSTANCES_SETTINGS == (SIZE_LIMIT, WAIT, *EVERY_LOGIN_SETTING, *BITWARDEN_SETTINGS)
     counts = Counter(setting.name for setting in THE_INSTANCES_SETTINGS)
     assert [name for name, n in counts.items() if n > 1] == []
 

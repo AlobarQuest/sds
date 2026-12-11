@@ -15,6 +15,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.stages import Stage
 from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_acceptance
+from sds.watch_and_report.stage import NOTHING_LINE
 from tests.decide.conftest import KnowsOneToken
 from tests.orchestrator.nothing_left.conftest import DOORS, ended, later_lines, nothing_left_in
 from tests.orchestrator.same_change.conftest import STEPS_TO_THE_LINE, verify_line_in
@@ -61,7 +62,7 @@ def test_an_answer_before_the_end_is_written_is_refused_and_the_work_still_ends(
     refused(answer(flow, given), BEFORE[door])
     assert len(flow.record.kept) == kept
     assert flow.run().kind is StepKind.FINISHED
-    assert [line for *_, line in later_lines(flow, 2)] == [ended(2)] * 2
+    assert [line for *_, line in later_lines(flow, 2)] == [ended(2), NOTHING_LINE]
 
 
 @pytest.mark.parametrize("given", list(Acceptance), ids=lambda one: one.name)

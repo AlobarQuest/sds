@@ -36,6 +36,14 @@ step adds SDS's acceptance of the round, by the instance, naming the round whose
 the change matched (`sds.orchestrator.place.accepted_round`, the round Verify compared with;
 D-136). With no such round, the step is refused by name and adds nothing.
 
+At Watch and report, for work Release deployed (`sds.release.deployed.deployed_in_round`), a step
+reads the footprint Release part as at Release and passes it to the stage, for the address of its
+running-commit read; the same refusals apply, and Watch and report's time limit raises the work.
+The read waits the set time from the work's arrival at Watch and report (D-149): until then, a step
+that the stage answers with its read places no call and adds nothing, and the work waits, under its
+limit, with no alert. The round branches' deletes don't wait. The stage stays a function of what
+it's given: it never reads the time.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -44,7 +52,7 @@ stop (rule 21).
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 
 from sds.checks.result import Answer
@@ -109,14 +117,21 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
+from sds.release.deployed import deployed_in_round
 from sds.release.stage import merged_in_this_round
+from sds.watch_and_report.read_again import is_a_read
+from sds.watch_and_report.wait import check_wait
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
 NO_ACCEPTED_ROUND = (
     "Verify's line says the rebuilt change is the same, and no earlier round holds the client's "
     "acceptance"
 )
-NO_RELEASE_PARTS = "Release after the merge needs the member's footprint Release part"
+NO_RELEASE_PARTS = (
+    "Release after the merge, and Watch and report after a deploy, need the member's footprint "
+    "Release part"
+)
+READ_WAITS = "Watch and report waits the set time before it reads the running commit again"
 ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
 
 
@@ -171,7 +186,10 @@ class Orchestrator:
     proposal texts. With any of them not joined, that step is refused. `version_limits` reads the
     member's version limits; it's needed only for a version that updates a dependency.
     `release_parts` reads the member's footprint Release part; it's needed only at Release, once
-    this round's write landed.
+    this round's write landed, and at Watch and report, for work Release deployed.
+
+    `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
+    below Watch and report's time limit.
     """
 
     instance: Actor
@@ -182,6 +200,7 @@ class Orchestrator:
     budget: Budget
     limits: TimeLimits
     size_limit: int
+    wait: int
     members: MemberRecord | None = None
     facts: Declared[KindOfFact] | None = None
     texts: ProposalTexts | None = None
@@ -198,6 +217,7 @@ class Orchestrator:
         if not isinstance(self.limits, TimeLimits):
             raise ValueError("the orchestrator needs its limits")
         check_size_limit(self.size_limit)
+        check_wait(self.wait, self.limits.of(Stage.WATCH_AND_REPORT))
         for name, stage in self.stages.items():
             if stage.stage is not name:
                 raise ValueError(f"the stage joined as {name.value} says it's another")
@@ -376,9 +396,7 @@ class Orchestrator:
         if stage is None:
             return Step(StepKind.REFUSED, f"{place.stage.value} isn't joined")
         given = given_to_a_stage(place, entries)
-        if place.stage is Stage.RELEASE and _as_the_stage(
-            place, lambda: merged_in_this_round(given)
-        ):
+        if self._needs_the_release_part(place, given):
             part = self._release_part(given)
             if isinstance(part, Step):
                 return part
@@ -387,6 +405,8 @@ class Orchestrator:
         problems = contract_problems(given, returned)
         if problems:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
+        if returned.call is not None and self._read_waits(place, returned.call, now):
+            return Step(StepKind.WAITING, READ_WAITS)
         if returned.call is not None:
             return self._place_call(place, returned.call, now)
         if returned.outcome is Outcome.STUCK:
@@ -394,6 +414,23 @@ class Orchestrator:
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
+
+    @staticmethod
+    def _needs_the_release_part(place: Place, given: Given) -> bool:
+        """At Release, once this round's write landed; at Watch and report, once Release deployed
+        in this round."""
+        if place.stage is Stage.RELEASE:
+            return _as_the_stage(place, lambda: merged_in_this_round(given))
+        if place.stage is Stage.WATCH_AND_REPORT:
+            return deployed_in_round(given.entries, given.work, given.round)
+        return False
+
+    def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
+        """Whether the call is Watch and report's read, before the wait from the work's arrival
+        there is over."""
+        if place.stage is not Stage.WATCH_AND_REPORT or not is_a_read(call):
+            return False
+        return now < place.arrived_at + timedelta(seconds=self.wait)
 
     def _stuck(self, place: Place, returned: Returned, now: datetime) -> Step:
         """The step is the one `_waits_for_the_warden` gives on the next step (rule 21)."""
