@@ -55,10 +55,10 @@ def merged_but_not_deployed(place: Place, entries: Sequence[Entry]) -> bool | No
     closed = place.closed
     if closed is None or closed.stage is not Stage.RELEASE:
         return False
-    return merged_at_release(place, entries, closed.round)
+    return merged_but_not_deployed_at(place, entries, closed.round)
 
 
-def merged_at_release(place: Place, entries: Sequence[Entry], round: int) -> bool | None:
+def merged_but_not_deployed_at(place: Place, entries: Sequence[Entry], round: int) -> bool | None:
     """Whether a reply to Release's write in `round` put the candidate on the default branch, with
     no done line from Release in that round. The Warden's close reads it as its stage's account
     before the close is in the record (`sds.orchestrator.stage_account`). None: couldn't check."""

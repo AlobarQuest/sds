@@ -9,7 +9,7 @@ import pytest
 from sds.intake.answers import STORED
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Closed, Stopped, Stuck
+from sds.orchestrator.entries import Closed, Outcome, StageLine, Stopped, Stuck
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_account import account_of
@@ -59,6 +59,14 @@ def test_rule_6_a_close_at_release_with_no_reply_to_the_write_says_it_wasnt_merg
 def test_rule_6_a_close_at_release_that_couldnt_check_the_merge_never_says_fine():
     entries = AtRelease().reply(put_reply(ANSWERS["couldn't check"])).entries()
     assert account(entries) == COULDNT_CHECK
+
+
+def test_rule_6_a_close_after_releases_done_line_names_the_line_not_a_merge():
+    """Release's line is in the record, and the work hasn't moved on yet."""
+    entries = AtRelease().reply(put_reply(ANSWERS["done"])).entries()
+    at = {"work": WORK, "stage": Stage.RELEASE, "round": 1, "by": INSTANCE, "at": START}
+    done = StageLine(**at, outcome=Outcome.DONE, line="released")
+    assert account((*entries, done)) == "Release had given its line: done"
 
 
 def test_rule_6_the_wardens_close_of_stuck_merged_work_keeps_the_text():

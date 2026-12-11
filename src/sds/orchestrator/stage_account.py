@@ -11,7 +11,8 @@ says what a close there says.
 - Make: the candidate the round's `Made` holds, or that nothing was made yet.
 - Verify: the candidate Verify had, and whether Verify's check had given its line, by its outcome.
 - Release: whether Release's write merged the candidate, read as `sds.release.not_deployed` reads
-  it. A read that couldn't check says so, never that it wasn't merged (build quality 2).
+  it. A read that couldn't check says so, never that it wasn't merged (build quality 2). Release's
+  line, when it's in the record before the work moves on, is named by its outcome in its place.
 - Watch and report: what its latest read of the running commit had found, read strictly, and only
   when the module itself replied (rule 30); or that it had no reply yet; or that Release deployed no
   app to read. Watch and report's own line, naming each round branch, stays its own (D-152).
@@ -30,7 +31,7 @@ from sds.orchestrator.place import Place, round_candidate
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import by_the_module
 from sds.release.deployed import deployed_in_round
-from sds.release.not_deployed import merged_at_release
+from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.watch_and_report.read_again import is_a_read
 
 CANDIDATE: Final = "the candidate {commit}, on the base {base}"
@@ -44,6 +45,7 @@ VERIFY_HAD: Final = "Verify had {candidate}"
 LINE_GIVEN: Final = "Verify's check had given its line: {outcome}"
 NO_LINE: Final = "Verify's check hadn't given its line"
 
+RELEASE_LINE: Final = "Release had given its line: {outcome}"
 MERGED: Final = "Release had merged {candidate}, and hadn't deployed it"
 NOT_MERGED: Final = "Release hadn't merged {candidate}"
 MERGE_COULDNT_CHECK: Final = "Release couldn't check whether it had merged {candidate}"
@@ -87,7 +89,11 @@ def _verifys_line(place: Place) -> str:
 
 
 def _release(place: Place, entries: Sequence[Entry], candidate: str) -> str:
-    merged = merged_at_release(place, entries, place.round)
+    """Release's line, when it's in the record before the work moves on; otherwise whether the
+    write merged the candidate."""
+    if place.line is not None:
+        return RELEASE_LINE.format(outcome=place.line.outcome.value)
+    merged = merged_but_not_deployed_at(place, entries, place.round)
     if merged is None:
         return MERGE_COULDNT_CHECK.format(candidate=candidate)
     return (MERGED if merged else NOT_MERGED).format(candidate=candidate)
