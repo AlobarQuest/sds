@@ -30,11 +30,13 @@ def test_waiting_work_gets_one_retry_naming_the_latest_reply_at_release(flow, wa
     assert entry.call_name == LATER
 
 
-def test_a_retry_sent_again_with_no_new_reply_adds_nothing_more(flow, waiting, retry):
+def test_a_retry_sent_again_within_the_restarted_limit_is_refused_and_adds_nothing(
+    flow, waiting, retry
+):
     waiting()
     assert retry() == STORED
     kept = list(flow.record.kept)
-    assert retry(flow.now + timedelta(minutes=1)) == STORED
+    cant_retry(retry(flow.now + timedelta(minutes=1)), CantRetry.NOT_STUCK_OR_WAITING)
     assert flow.record.kept == kept
     assert [entry.call_name for entry in flow.of(Retried)] == [REPLIED]
 

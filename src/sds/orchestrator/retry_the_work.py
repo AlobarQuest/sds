@@ -18,7 +18,8 @@ after its add, or after the record refuses it as another retry of the same call,
 it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of the call it named
 stands, and the record holds a retry of that call at Release in the round. A retry that came after
 a close or a stop is kept with no effect, and is refused by name. A retry of waiting work sent again
-with no new reply is the same entry, so the record adds nothing more (rule 21).
+within the limit the first one restarted is refused as not stuck or waiting, and the record adds
+nothing (rule 21).
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
