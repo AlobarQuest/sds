@@ -12,10 +12,12 @@ from sds.orchestrator.entries import (
     Called,
     ConflictError,
     Moved,
+    Replied,
     StageLine,
     Stopped,
     Stuck,
 )
+from sds.orchestrator.stages import Stage
 from sds.record.bodies import KINDS
 from sds.record.conformance import check_record
 from sds.record.errors import (
@@ -183,12 +185,13 @@ class KeepsARefusedStuck(InMemoryRecord):
 
 
 class TakesARetryOnlyOfAStuckEntry(InMemoryRecord):
-    """The check before a retry could name a reply at Release (D-144, D-145)."""
+    """The check before a retry could name a reply at Release (D-144, D-145), with a stop at Watch
+    and report (D-153) taken as well, so the samples' retry of a stop comes back."""
 
     def check_retried(self, entry):
         named = (entry.stage, entry.round, entry.name)
         if not any(
-            isinstance(kept, Stuck) and (kept.stage, kept.round, kept.name) == named
+            isinstance(kept, Stuck | Stopped) and (kept.stage, kept.round, kept.name) == named
             for kept in self.entries(entry.work)
         ):
             raise RefusedRetriedError("it names no stuck entry")
@@ -211,6 +214,38 @@ class RepeatsTheRetriedCallName(InMemoryRecord):
             super().check_retried(entry)
         except RefusedRetriedError as error:
             raise RefusedRetriedError(f"{error}: {entry.call_name}") from None
+
+
+class TakesARetryOfAnyKindOfItsName(InMemoryRecord):
+    """Takes a retry that names a kept stuck entry, reply, or stop at its place, whatever its
+    stage."""
+
+    def check_retried(self, entry):
+        named = (entry.stage, entry.round, entry.name)
+        if not any(
+            isinstance(kept, Stuck | Replied | Stopped)
+            and (kept.stage, kept.round, kept.name) == named
+            for kept in self.entries(entry.work)
+        ):
+            raise RefusedRetriedError("it names nothing kept")
+
+
+class TakesARetryOfAStopInAnyRound(InMemoryRecord):
+    def check_retried(self, entry):
+        if not any(
+            isinstance(kept, Stopped) and kept.name == entry.name
+            for kept in self.entries(entry.work)
+        ):
+            super().check_retried(entry)
+
+
+class TakesARetryOnlyAtRelease(InMemoryRecord):
+    """The check before a retry could name a stop at Watch and report (D-153)."""
+
+    def check_retried(self, entry):
+        if entry.stage is not Stage.RELEASE:
+            raise RefusedRetriedError("a retry is only at Release")
+        super().check_retried(entry)
 
 
 class KeepsARefusedRetry(InMemoryRecord):
@@ -354,6 +389,8 @@ BROKEN = {
     TakesAStuckEntryOfTheNameAnywhere: "nor a reply at Release in its place isn't refused",
     RepeatsTheRetriedCallName: "nor a reply at Release in its place repeats it",
     KeepsARefusedRetry: "refused retry",
+    TakesARetryOfAnyKindOfItsName: "names no stop in its place isn't refused",
+    TakesARetryOfAStopInAnyRound: "names no stop in its place isn't refused",
     TakesAnUnknownKind: "unknown kind",
     PassesOverAnUnknownKind: "unknown kind",
     SkipsTheScreen: "Stopped isn't refused",
@@ -441,3 +478,10 @@ def test_a_record_that_takes_a_retry_only_of_a_stuck_entry_is_failed():
     result = check_record(TakesARetryOnlyOfAStuckEntry(), "check")
     assert result.answer is Answer.FAILED, result
     assert "names a reply at Release isn't taken" in result.reason
+
+
+def test_a_record_that_takes_a_retry_only_at_release_isnt_passed():
+    """It refuses the samples' retry of a stop at Watch and report, so the check can't go on."""
+    result = check_record(TakesARetryOnlyAtRelease(), "check")
+    assert result.answer is Answer.COULDNT_CHECK, result
+    assert "RefusedRetriedError" in result.reason

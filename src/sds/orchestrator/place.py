@@ -65,21 +65,24 @@ class Place:
 
     `stopped` is the first stop after the close that counts, or the first stop when no close counts:
     a close lifts every stop before it, and a stop after it still shows. A stop after a cancel still
-    shows too.
+    shows too. A stop after the end shows until the Warden's retry lifts it (D-153): a `Retried`
+    that names the stop, at its stage, round, and name, and comes after it (`lifting_retries`).
+    Then the stage runs again, and a later stop at the place is a new one.
 
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
     stands, that no `Retried` there names (D-127). Once the Warden retries, the work isn't stuck,
-    until a later `Stuck` in the round. A `Retried` after any stop has no effect, and it doesn't
-    keep the Warden's close from counting.
+    until a later `Stuck` in the round. Any other `Retried` after a stop has no effect, and none
+    keeps the Warden's close from counting.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
     counts when a `Stuck` here of its call name, or a `Replied` at Release of it, comes before it
-    in the record, and it comes before any stop and before `closed`. A retry that doesn't count
-    restarts nothing, and SDS's own tries never do.
+    in the record, and it comes before any stop and before `closed`; a retry that lifts a stop
+    here counts too (D-153). A retry that doesn't count restarts nothing, and SDS's own tries
+    never do.
     `where_it_stands` always sets it; None is for a place built some other way.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
@@ -144,19 +147,20 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
     stage, round = arrival.stage, arrival.round
     ended = _ended(entries)
     closed = ended if isinstance(ended, Closed) else None
+    lifts = _lifting_retries(entries, ended)
     answer = clients_answer(entries, round)
     return Place(
         work=work,
         stage=stage,
         round=round,
         arrived_at=arrival.at,
-        limit_counts_from=_limit_counts_from(entries, arrival, closed),
+        limit_counts_from=_limit_counts_from(entries, arrival, closed, lifts),
         line=_line(entries, stage, round),
         unanswered=_unanswered(entries, stage, round),
         replied=_last(entries, Replied, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
-        stopped=_stop_that_shows(entries, closed),
+        stopped=_stop_that_shows(entries, closed, lifts),
         stuck=_stuck(entries, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=closed,
@@ -242,10 +246,47 @@ def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     return None
 
 
-def _stop_that_shows(entries: Sequence[Entry], closed: Closed | None) -> Stopped | None:
-    """The first stop after the close that counts, or the first stop when no close counts."""
+def _stop_that_shows(
+    entries: Sequence[Entry], closed: Closed | None, lifts: Sequence[Retried]
+) -> Stopped | None:
+    """The first stop after the close that counts, or the first stop when no close counts, that no
+    retry lifts."""
     after = 0 if closed is None else _position(entries, closed) + 1
-    return next((entry for entry in entries[after:] if isinstance(entry, Stopped)), None)
+    lifted = {_what_it_names(retry) for retry in lifts}
+    return next(
+        (
+            entry
+            for entry in entries[after:]
+            if isinstance(entry, Stopped) and (entry.stage, entry.round, entry.name) not in lifted
+        ),
+        None,
+    )
+
+
+def lifting_retries(entries: Sequence[Entry]) -> tuple[Retried, ...]:
+    """The Warden's retries that lift a stop (D-153), in the order they were added."""
+    return _lifting_retries(entries, _ended(entries))
+
+
+def _lifting_retries(
+    entries: Sequence[Entry], ended: Cancelled | Closed | None
+) -> tuple[Retried, ...]:
+    """Each `Retried` that names a stop, at its stage, round, and name, that comes after `ended`
+    and before the retry. A stop's name is new at its place, so a retry names one stop."""
+    if ended is None:
+        return ()
+    stops: set[tuple[Stage, int, str]] = set()
+    lifts = []
+    for entry in entries[_position(entries, ended) + 1 :]:
+        if isinstance(entry, Stopped):
+            stops.add((entry.stage, entry.round, entry.name))
+        elif isinstance(entry, Retried) and entry.names_a_stop and _what_it_names(entry) in stops:
+            lifts.append(entry)
+    return tuple(lifts)
+
+
+def _what_it_names(retried: Retried) -> tuple[Stage, int, str]:
+    return retried.stage, retried.round, retried.name
 
 
 def _first_stop(entries: Sequence[Entry]) -> int | None:
@@ -306,17 +347,24 @@ def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
     )
 
 
-def _limit_counts_from(entries: Sequence[Entry], arrival: Moved, closed: Closed | None) -> datetime:
+def _limit_counts_from(
+    entries: Sequence[Entry], arrival: Moved, closed: Closed | None, lifts: Sequence[Retried]
+) -> datetime:
     """The later of the arrival and the last retry here that counts. Positions in the record, not
-    times, say what comes before what: a retry counts before any stop and before the close."""
+    times, say what comes before what: a retry counts before any stop and before the close, or
+    when it lifts a stop, which comes after the end (D-153)."""
     counted = entries[: _first_stop(entries)]
     if closed is not None:
         counted = counted[: _position(entries, closed)]
-    retries = retried_here(counted, arrival.stage, arrival.round)
-    last = next(
-        (retry for retry in reversed(retries) if _answers_what_it_names(counted, retry)), None
-    )
-    return arrival.at if last is None else max(arrival.at, last.at)
+    retries = [
+        *(
+            retry
+            for retry in retried_here(counted, arrival.stage, arrival.round)
+            if _answers_what_it_names(counted, retry)
+        ),
+        *(retry for retry in lifts if (retry.stage, retry.round) == (arrival.stage, arrival.round)),
+    ]
+    return arrival.at if not retries else max(arrival.at, retries[-1].at)
 
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:

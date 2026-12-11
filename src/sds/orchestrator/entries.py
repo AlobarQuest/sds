@@ -4,7 +4,7 @@ An entry is never changed. Its key is what it's about, so a repeated step makes 
 adds nothing.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -381,11 +381,44 @@ def _check_release(acceptance: Entry) -> None:
 
 @dataclass(frozen=True, kw_only=True)
 class Stopped(Entry):
-    """The work goes no further. It's an alert."""
+    """The work goes no further. It's an alert.
+
+    `number` counts the stops at its work, stage, and round, from 1, and its name is `stop_name`'s
+    for it: the first is "", as every stop stored before stops were numbered is (rule 28), and a
+    later one, after the Warden's retry lifted the one before (D-153), is a new entry under the next
+    number.
+    """
 
     by_whom = frozenset({ActorKind.INSTANCE})
 
     reason: str
+    number: int = 1
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a stop's number is a whole number from 1")
+
+    @property
+    def name(self) -> str:
+        return stop_name(self.number)
+
+
+def stop_name(number: int) -> str:
+    """The name of the stop numbered `number` at its place: "" for the first, and its number for a
+    later one."""
+    return "" if number == 1 else str(number)
+
+
+def stop_number(name: object) -> int:
+    """The number of the stop named `name`, which is `stop_name`'s for it. Any other name raises."""
+    if name == "":
+        return 1
+    if type(name) is str and name.isascii() and name.isdecimal():
+        number = int(name)
+        if number > 1 and stop_name(number) == name:
+            return number
+    raise ValueError("a stop's name is empty, or its number from 2")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -428,13 +461,15 @@ class Stuck(Entry):
 @dataclass(frozen=True, kw_only=True)
 class Retried(Entry):
     """The Warden retries Release on stuck work (HQ decision D-127), or on work waiting at Release
-    past its time limit (D-144, D-145), at the stage and round where the work stands. It isn't a
+    past its time limit (D-144, D-145), at the stage and round where the work stands. Or the Warden
+    retries Watch and report on work closed or cancelled that SDS stopped there (D-153). It isn't a
     failed round, so the round doesn't change and rule 37's count doesn't move.
 
-    `call_name` is its name. For stuck work it's the call name of the `Stuck` it retries, so one
-    retry answers one stuck entry. For waiting work it's the call name of the latest `Replied` at
-    Release in the round, so a retry sent again with no new reply is a repeat. It holds no text of
-    its own and none of GitHub's words.
+    `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
+    the call name of the `Stuck` it retries, so one retry answers one stuck entry. For waiting work
+    it's the call name of the latest `Replied` at Release in the round, so a retry sent again with
+    no new reply is a repeat. At Watch and report it's the name of the `Stopped` it lifts, so one
+    retry lifts one stop. It holds no text of its own and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
@@ -443,9 +478,11 @@ class Retried(Entry):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.stage is not Stage.RELEASE:
-            raise ValueError("the Warden retries only at Release")
-        if type(self.call_name) is not str or not self.call_name.strip():
+        if self.stage not in RETRY_NAMES:
+            raise ValueError("the Warden retries only at Release, or at Watch and report")
+        if self.names_a_stop:
+            stop_number(self.call_name)
+        elif type(self.call_name) is not str or not self.call_name.strip():
             raise ValueError(
                 "a retry names the call of the stuck entry or the Release reply it retries"
             )
@@ -453,6 +490,20 @@ class Retried(Entry):
     @property
     def name(self) -> str:
         return self.call_name
+
+    @property
+    def names_a_stop(self) -> bool:
+        """Whether it names a `Stopped`, which it lifts (D-153)."""
+        return Stopped in RETRY_NAMES[self.stage]
+
+
+# What the Warden's retry names at each stage where there is one, at its work, stage, round, and
+# name: at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stop
+# (D-153).
+RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
+    Stage.RELEASE: (Stuck, Replied),
+    Stage.WATCH_AND_REPORT: (Stopped,),
+}
 
 
 # The stages of work that reached Make. Work closed or cancelled at one of them goes on to Watch

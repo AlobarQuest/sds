@@ -1,14 +1,15 @@
 """Whether the record takes the Warden's retry: it names a kept stuck entry, or a kept reply at
-Release, at its work, round, and call name (HQ decisions D-127, D-144, and D-145)."""
+Release, at its work, round, and call name (HQ decisions D-127, D-144, and D-145), or a kept stop at
+Watch and report, at its work, round, and name (D-153)."""
 
 from dataclasses import replace
 
 import pytest
 
 from sds.orchestrator.calls import ModuleCall, Reply
-from sds.orchestrator.entries import Retried, Stuck
+from sds.orchestrator.entries import Retried, Stopped, Stuck
 from sds.orchestrator.stages import Stage
-from sds.record.retried_check import refusal_of_retried
+from sds.record.retried_check import NAMES_NOTHING_TO_RETRY, refusal_of_retried
 from sds.record.samples import INSTANCE, MODULE, NOON, WARDEN, called, replied
 
 WORK = "work-1"
@@ -57,3 +58,47 @@ def test_a_retry_naming_only_a_call_is_refused():
 def test_a_retry_of_another_works_reply_is_refused():
     kept = tuple(replace(entry, work="work-2") for entry in the_call_and_reply())
     assert refusal_of_retried(kept, retried()) is not None
+
+
+def stop(name="", round=1):
+    number = 1 if name == "" else int(name)
+    return Stopped(
+        work=WORK,
+        stage=Stage.WATCH_AND_REPORT,
+        round=round,
+        by=INSTANCE,
+        at=NOON,
+        reason="a stop",
+        number=number,
+    )
+
+
+def retried_at_watch_and_report(name="", round=1):
+    return Retried(
+        work=WORK, stage=Stage.WATCH_AND_REPORT, round=round, by=WARDEN, at=NOON, call_name=name
+    )
+
+
+@pytest.mark.parametrize("name", ["", "2"])
+def test_a_retry_at_watch_and_report_naming_a_kept_stop_is_taken(name):
+    """D-153: the record takes it, whether or not the work ended; the act and `Place` judge that."""
+    assert refusal_of_retried((stop(name),), retried_at_watch_and_report(name)) is None
+
+
+ELSEWHERE = {
+    "nothing": lambda: (),
+    "another number": lambda: (stop(""),),
+    "another round": lambda: (stop("2", round=2),),
+    "a reply of its name": lambda: the_call_and_reply(stage=Stage.WATCH_AND_REPORT, name="2"),
+}
+
+
+@pytest.mark.parametrize("kept", ELSEWHERE.values(), ids=ELSEWHERE.keys())
+def test_a_retry_at_watch_and_report_naming_no_kept_stop_there_is_refused(kept):
+    refusal = refusal_of_retried(kept(), retried_at_watch_and_report("2"))
+    assert refusal == NAMES_NOTHING_TO_RETRY
+
+
+def test_a_stop_at_release_doesnt_take_a_retry_there():
+    at_release = replace(stop(), stage=Stage.RELEASE)
+    assert refusal_of_retried((at_release,), retried(call_name="merge")) is not None

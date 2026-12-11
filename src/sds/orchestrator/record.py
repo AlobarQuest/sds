@@ -23,8 +23,9 @@ class Record(Protocol):
 
         Adding a `Stuck` raises, without repeating it, when the record holds no `Replied` of its
         call name at its work, stage, and round. Adding a `Retried` raises, without repeating it,
-        when the record holds neither a `Stuck` nor a `Replied` of its call name at its work,
-        stage, and round.
+        when the record holds no entry of a kind `entries.RETRY_NAMES` gives for its stage, of its
+        name, at its work, stage, and round: a `Stuck` or a `Replied` at Release, a `Stopped` at
+        Watch and report.
 
         An entry that holds a secret's shape (`sds.checks.secret_shapes`) raises, without repeating
         it, and nothing is added. That's checked before whether it's a repeat, so a repeat of a

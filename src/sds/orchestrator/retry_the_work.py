@@ -1,22 +1,25 @@
 """The Warden's retry: the Warden retries Release on work that SDS raised as stuck, or on work
-waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145).
+waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and Watch and
+report on work closed or cancelled that SDS stopped there (D-153).
 
 A retry arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the
 retry's fields (rule 30), then the record is read, then whether the Warden may retry the work at
 the retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one
 entry is added: a `Retried`, at the stage and round where the work stands, naming the Warden the
-token checker names (rule 11) and a call name read from the record, never from what arrived. For
-stuck work it's the call name of the stuck entry that stands there; for waiting work, that of the
-latest reply at Release in the round. It adds no approval, no answer, and no directive (rule 7),
-and touches nothing outside the record. The steps it shares with the client's cancel and the
-Warden's close are `sds.orchestrator.one_act`'s.
+token checker names (rule 11) and a name read from the record, never from what arrived. For stuck
+work it's the call name of the stuck entry that stands there; for waiting work, that of the latest
+reply at Release in the round; for a stop on ended work, the stop's name. It adds no approval, no
+answer, and no directive (rule 7), and touches nothing outside the record. The steps it shares with
+the client's cancel and the Warden's close are `sds.orchestrator.one_act`'s.
 
 The read and the add are two acts, so between them the Warden can close or stop the work, and
 another retry can come in. The earlier entry in the record wins, so the path reads the record again
 after its add, or after the record refuses it as another retry of the same call, and answers from
 it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of the call it named
-stands, and the record holds a retry of that call at Release in the round. A retry that came after
+stands, and the record holds a retry of that call at Release in the round. A retry of a stop is
+stored, as already done, when the record reads a retry of that stop as lifting it, even when the
+work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry that came after
 a close or a stop is kept with no effect, and is refused by name. A retry of waiting work sent again
 within the limit the first one restarted is refused as not stuck or waiting, and the record adds
 nothing (rule 21).
@@ -35,9 +38,9 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, Retried
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Act, Arrival, take
-from sds.orchestrator.place import Place, retried_here
+from sds.orchestrator.place import Place, lifting_retries, retried_here
 from sds.orchestrator.record import Record
-from sds.orchestrator.retrying import refusal_to_retry
+from sds.orchestrator.retrying import refusal_to_retry, stop_to_lift
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import past_its_limit
 
@@ -66,12 +69,17 @@ def _may_retry(limits: TimeLimits, place: Place, at: datetime) -> IntakeAnswer |
 
 
 class _Retry(Act):
-    """A retry's entry names a call read from where the work stands, and its `ended_as`, `stuck`,
-    is the field it answers for stuck work rather than the one that holds it."""
+    """A retry's entry names a call, or a stop, read from where the work stands, and its `ended_as`,
+    `stuck`, is the field it answers for stuck work rather than the one that holds it."""
 
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Retried:
-        # `take` asks `may` first, and it refuses work neither stuck nor waiting with a reply.
-        if place.stuck is not None:
+        # `take` asks `may` first, and it refuses work neither stuck, nor waiting with a reply, nor
+        # with a stop to lift. A stop is lifted only on ended work, so the text below is for the
+        # other two.
+        stop = stop_to_lift(place)
+        if stop is not None:
+            call_name = stop.name
+        elif place.stuck is not None:
             call_name = place.stuck.call_name
         elif place.replied is not None:
             call_name = place.replied.call_name
@@ -92,6 +100,10 @@ class _Retry(Act):
         )
 
     def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
+        if isinstance(entry, Retried) and entry.names_a_stop:
+            if any(retry.key == entry.key for retry in lifting_retries(kept)):
+                return None
+            return "the record doesn't read the retry as lifting the stop it named"
         if place.closed is not None or place.cancelled is not None:
             return "the record reads the work as ended"
         if place.stopped is not None:
