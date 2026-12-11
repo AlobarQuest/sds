@@ -247,7 +247,7 @@ def _a_first_and_a_second_close_at_one_place_are_kept(record: Record, work: str)
     """D-153: a close at Watch and report, then the Warden's second close there, which has its own
     name, so a record that keys a close without its name takes it as a conflict."""
     second = _closed_again_for(work, 1, "Watch and report had no reply yet")
-    kept = (replace(second, second=False), second)
+    kept = (replace(second, ends_stop=None), second)
     try:
         for entry in kept:
             record.add(entry)
@@ -297,7 +297,7 @@ def _closed_again_for(work: str, round: int, value: str) -> Closed:
         by=WARDEN,
         at=NOON,
         account=value,
-        second=True,
+        ends_stop=1,
     )
 
 

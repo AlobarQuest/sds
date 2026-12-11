@@ -37,7 +37,7 @@ from sds.orchestrator.entries import (
     Stopped,
     Stuck,
     case_named,
-    is_second_close,
+    stop_a_close_ends,
     stop_number,
 )
 from sds.orchestrator.stages import Stage
@@ -122,9 +122,9 @@ def _cancelled(common: Common, name: str, fields: Fields) -> Entry:
 
 
 def _closed(common: Common, name: str, fields: Fields) -> Entry:
-    """Its name says whether it's the second close, so a row stored before the second close, named
-    "", reads as a first close (rule 28)."""
-    return Closed(**common, account=_account(fields), second=is_second_close(name))
+    """Its name says whether it's a second close, and which stop it ends, so a row stored before the
+    second close, named "", reads as a first close (rule 28)."""
+    return Closed(**common, account=_account(fields), ends_stop=stop_a_close_ends(name))
 
 
 def _came_to_the_warden_body(entry: CameToTheWarden) -> dict[str, object]:

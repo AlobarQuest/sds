@@ -69,9 +69,10 @@ class Place:
     that names the stop, at its stage, round, and name, and comes after it (`lifting_retries`).
     Then the stage runs again, and a later stop at the place is a new one.
 
-    `closed_again` is the Warden's second close (D-153): the first `Closed` named the second close
-    that the record holds where the work, read from the entries before it, stood with a stop on
-    ended work (`stop_on_ended_work`), at the close's own stage and round. It ends the work where it
+    `closed_again` is the Warden's second close (D-153): the first second close in the record that
+    names the stop showing on ended work (`stop_on_ended_work`) where the work, read from the
+    entries before it, stood, at the close's own stage and round. A second close that names
+    another stop has no effect. It ends the work where it
     stands, so no stop shows after it, and a retry after it lifts nothing and restarts nothing.
     `closed` stays the first close, and `cancelled` the cancel, for their readers.
 
@@ -297,17 +298,20 @@ def lifting_retries(entries: Sequence[Entry]) -> tuple[Retried, ...]:
 
 
 def _closed_again(entries: Sequence[Entry], ended: Cancelled | Closed | None) -> Closed | None:
-    """The first second close at the place where the work, read from the entries before it, stood
-    with a stop on ended work (D-153)."""
+    """The first second close that names the stop on ended work where the work, read from the
+    entries before it, stood, at that place (D-153)."""
     if ended is None:
         return None
     for number, entry in enumerate(entries):
         if not (isinstance(entry, Closed) and entry.second):
             continue
         before = where_it_stands(ended.work, entries[:number])
-        if before is None or stop_on_ended_work(before) is None:
-            continue
-        if (entry.stage, entry.round) == (before.stage, before.round):
+        stop = None if before is None else stop_on_ended_work(before)
+        if stop is not None and (entry.stage, entry.round, entry.ends_stop) == (
+            stop.stage,
+            stop.round,
+            stop.number,
+        ):
             return entry
     return None
 

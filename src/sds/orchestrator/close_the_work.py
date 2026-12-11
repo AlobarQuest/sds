@@ -19,9 +19,10 @@ can stop it, and another close can come in. Of a cancel and a close, the earlier
 record wins, so the path reads the record again after its add, or after the record refuses it as
 another close in the same place, and answers from it. A close that came after a cancel is kept
 with no effect, and is refused by name. A close after a stop at Make or later counts, and lifts the
-stop (D-150); one after a stop before Make has no effect. A second close counts when the record,
-read before it, holds the stop on ended work it was made for; a second close sent again finds it
-already done.
+stop (D-150); one after a stop before Make has no effect. A second close names the stop it ends,
+and counts only when that stop shows on ended work at its place in the record: one that lost the
+race to a retry that lifted its stop is kept with no effect, and the second close of a later stop is
+a new entry. A second close sent again finds it already done.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -64,10 +65,12 @@ def _may_close(limits: TimeLimits, place: Place, at: datetime) -> IntakeAnswer |
 
 
 class _Close(Act):
-    """A close of a stop on ended work is the second close, which `closed_again` holds."""
+    """A close of a stop on ended work is the second close, which names the stop it ends and which
+    `closed_again` holds."""
 
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Entry:
-        if stop_on_ended_work(place) is None:
+        stop = stop_on_ended_work(place)
+        if stop is None:
             return super().made(place, kept, who, at)
         return Closed(
             work=place.work,
@@ -76,7 +79,7 @@ class _Close(Act):
             by=who,
             at=at,
             account=account_of_the_second_close(place, kept),
-            second=True,
+            ends_stop=stop.number,
         )
 
     def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:

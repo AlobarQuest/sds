@@ -49,7 +49,7 @@ def test_rule_23_the_record_refuses_a_second_close_whose_account_holds_a_secrets
         by=WHO_CLOSED,
         at=flow.now,
         account=f"an account {value}",
-        second=True,
+        ends_stop=1,
     )
     with pytest.raises(SecretInEntryError) as refused:
         flow.record.add(second)

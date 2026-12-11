@@ -229,7 +229,7 @@ def _stopped_after_the_end(work: str) -> tuple[Entry, ...]:
             by=WARDEN,
             at=NOON,
             account='Watch and report left "é", \U0001f600, \\, and a second\nline',
-            second=True,
+            ends_stop=3,
         ),
     )
 

@@ -43,8 +43,8 @@ class Ending(Stopping):
         return self.flow.of(Closed)
 
     def second(self):
-        [second] = [entry for entry in self.closes() if entry.second]
-        return second
+        """The latest second close the record keeps."""
+        return [entry for entry in self.closes() if entry.second][-1]
 
     def stop_by_hand(self):
         """A stop at Watch and report where the work stands, as the conveyor adds one."""

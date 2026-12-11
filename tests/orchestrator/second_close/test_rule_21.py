@@ -120,3 +120,27 @@ def test_rule_21_only_a_retry_before_the_second_close_lifts_a_stop(how):
     assert place.closed_again == ending.second()
     [lifting] = ending.retries()
     assert place.limit_counts_from == lifting.at
+
+
+ENDED_AS = {"closed": CantClose.CLOSED, "cancelled": CantClose.CANCELLED}
+
+
+@pytest.mark.parametrize("how", ENDINGS)
+def test_rule_21_a_second_close_that_lost_the_race_to_a_retry_doesnt_block_the_next(how):
+    """The retry lifts stop 1 first, so the second close of stop 1 is kept with no effect. The
+    rerun stops again, and the second close of stop 2 counts and ends the work."""
+    ending = Ending(how, refusals=2)
+    ending.stop()
+    spy = Spy(ending.flow.record, before_add=lambda: ending.retry())
+    assert ending.close(record=spy) == refused(Refusal.CANT_CLOSE, ENDED_AS[how].value)
+    [lost] = [close for close in ending.closes() if close.second]
+    assert (lost.ends_stop, ending.place().closed_again) == (1, None)
+    assert ending.watching.run().kind is StepKind.STOPPED
+    assert ending.close() == STORED
+    later = ending.place().closed_again
+    assert later is not None
+    assert (later.ends_stop, later.name) == (2, "second 2")
+    assert ending.place().stopped is None
+    step = ending.flow.step()
+    assert (step.kind, step.alert) == (StepKind.CLOSED, False)
+    assert past(ending, far_past_the_limit(ending)) is None

@@ -532,52 +532,74 @@ class Cancelled(Entry):
             raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
-# The name of the Warden's second close: a first close's name is "", as every close stored before
-# the second close is (rule 28).
-SECOND_CLOSE: Final = "second"
-
-
 @dataclass(frozen=True, kw_only=True)
 class Closed(Entry):
     """The Warden closes work that came to them, that SDS raised as stuck, that waits past its time
     limit, or that SDS stopped, at the stage and round where it stands. Or the Warden closes, a
-    second time, work closed or cancelled that SDS stopped at Watch and report (D-153): `second`,
-    which ends the work where it stands.
+    second time, work closed or cancelled that SDS stopped at Watch and report (D-153): the second
+    close, which ends the work where it stands.
 
-    `account` is what was done at that stage (`check_account`); a second close always holds Watch
-    and report's. A first close's name is "", so a work has one first close in one place, and the
-    second close's is `SECOND_CLOSE`, so it never shares a key with a first close made at Watch and
-    report. Who may close what is `sds.orchestrator.closing`'s to say.
+    `ends_stop` is None for a first close, and for a second close the number of the stop it ends
+    at its place. `account` is what was done at that stage (`check_account`); a second close
+    always holds Watch and report's. A first close's name is "", as every close stored before the
+    second close is (rule 28), so a work has one first close in one place. A second close's name is
+    `second_close_name`'s for its stop, as a retry names the stop it lifts, so it never shares a key
+    with a first close at Watch and report, or with a second close of another stop. Who may close
+    what is `sds.orchestrator.closing`'s to say.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
 
     account: str | None = None
-    second: bool = False
+    ends_stop: int | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
         check_account(self, self.account)
-        if type(self.second) is not bool:
-            raise ValueError("whether it's the second close is true or false")
-        if self.second and self.stage is not Stage.WATCH_AND_REPORT:
+        if self.ends_stop is None:
+            return
+        if type(self.ends_stop) is not int or self.ends_stop < 1:
+            raise ValueError("the stop a second close ends is named by its number, from 1")
+        if self.stage is not Stage.WATCH_AND_REPORT:
             raise ValueError("a second close is at Watch and report")
-        if self.second and self.account is None:
+        if self.account is None:
             raise ValueError("a second close holds Watch and report's account")
 
     @property
+    def second(self) -> bool:
+        """Whether it's the Warden's second close (D-153)."""
+        return self.ends_stop is not None
+
+    @property
     def name(self) -> str:
-        return SECOND_CLOSE if self.second else ""
+        return "" if self.ends_stop is None else second_close_name(self.ends_stop)
 
 
-def is_second_close(name: object) -> bool:
-    """Whether a close named `name` is the second close: "" is a first close, and `SECOND_CLOSE`
-    the second. Any other name raises."""
+# What a second close's name starts with: the name of the stop it ends follows it, after a space,
+# when that name isn't "".
+SECOND_CLOSE: Final = "second"
+
+
+def second_close_name(number: int) -> str:
+    """The name of the second close that ends the stop numbered `number` at its place: "second" for
+    the first stop, and "second <n>" for stop n from 2, after `stop_name`'s numbering."""
+    stop = stop_name(number)
+    return SECOND_CLOSE if stop == "" else f"{SECOND_CLOSE} {stop}"
+
+
+def stop_a_close_ends(name: object) -> int | None:
+    """The number of the stop a close named `name` ends: None for a first close, named "", and the
+    stop's number for a second close, named `second_close_name`'s for it. Any other name raises."""
     if name == "":
-        return False
+        return None
     if name == SECOND_CLOSE:
-        return True
-    raise ValueError("a close's name is empty, or the second close's")
+        return 1
+    later = f"{SECOND_CLOSE} "
+    if type(name) is str and name.startswith(later):
+        number = stop_number(name.removeprefix(later))
+        if number > 1:
+            return number
+    raise ValueError("a close's name is empty, or a second close's for the stop it ends")
 
 
 def check_account(entry: Entry, account: object) -> None:
