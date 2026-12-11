@@ -2,8 +2,8 @@ Outcome: done
 
 # Report: Release deploys, then checks the running commit (p2-s4-release-deploy-join)
 
-PR: AlobarQuest/sds#149, branch `hq/p2-s4-release-deploy-join`, from `origin/main` `aa23257`. No
-newer `origin/main` existed at the final push.
+PR: AlobarQuest/sds#149, branch `hq/p2-s4-release-deploy-join`, from `origin/main` `aa23257`. `origin/main` `761d431`
+(sds #148) was merged in before the final push.
 
 ## What I built
 
@@ -143,8 +143,23 @@ CI run **48687052050** (`Check`, on the pull request, for commit `5a98117`) pass
 - `exception text: passed (818 files of Python)`
 - `all checks: passed`
 
-The commit that adds this report runs CI again. The count doesn't change, since the report isn't a
-test.
+**After merging `origin/main` (`761d431`, sds #148):** I merged it before the final push, as the
+handoff asks. CI run **48691266029** on the merged head `d1f124c` failed in 2 seconds, with no
+runner assigned and no steps run.
+- `gh run rerun` answered "cannot be rerun; its workflow file may be broken".
+- From about 01:33 UTC, every pull-request run in the repo failed the same way in 3–4 seconds,
+  including another worker's `hq/p2-s4-json-home-fingerprinted`.
+- The merge touched no workflow file.
+
+So the merged head has no green CI run yet; it needs a CI run once Actions works again (concern 6).
+On the merged tree, locally:
+- `uv run pytest --collect-only` collects **10,859**, which is 10,781 at `761d431` plus the 78
+  added.
+- `make check`: lint, types, areas, words (828 files), secrets, secret files, pins and exception
+  text (819 files) pass, and recorded failures are 0. Its tests step fails only on this host's
+  PostgreSQL (concern 2).
+- `tests/release`, `tests/orchestrator` and #148's new `test_the_body.py` pass, except the
+  PostgreSQL-backed cases.
 
 ## Files changed
 
@@ -192,6 +207,9 @@ No file outside `src/sds/release/` and `tests/release/` changed. No dependency w
    - a statement's acts (D-121)
    - deleting the round's branch
    - the pull-request merge path
+6. **CI on the merged head needs a run.** GitHub Actions was failing every pull-request run at
+   start (see Proof). HQ should re-run the `Check` workflow on PR #149 before merging. The last
+   green run, 48687052050, is the same change before #148 merged.
 
 ## Rules followed
 
