@@ -86,7 +86,16 @@ Outcome: done
 
 ## Proof
 
-(Filled in after CI ran; see the commit that adds it.)
+- Merged `origin/main` at `2d22764` (sds #145; #146 hadn't merged). Its count was 10,643 (#145's
+  final run, 48673486523).
+- **CI run 48679327793**, at `3121367` (the merge plus this report), concluded success:
+  `tests: passed (10766 tests collected, 10766 passed: …)`. That is 10,643 + 123.
+  `recorded failures: 0 failed`, `all checks: passed`. The words and exception text checks passed
+  in the same run, and also locally.
+- 123 added tests: `pytest --co tests/modules/running_commit` collects 211 on this branch and 88 at
+  `origin/main`.
+- Locally, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed` also fails. It runs
+  `make check` inside itself, so it hits the same PostgreSQL login refusal. It passes in CI.
 
 ## Files changed
 
