@@ -50,8 +50,10 @@ code) are unchanged.
   - `test_the_body.py`: 7
   - the close route's "a constant": 2
   - `SITES`: 1
-- sds #146 merged during this work. Its last CI count was 10,648 (run 48679402989), so the run after merging
-  `6a26eeb` should collect 10,658. That run's id and collected line are added below once it finishes.
+- sds #146 merged during this work. Its last CI count was 10,648 (run 48679402989). After merging `6a26eeb`,
+  CI run **48682260442** (head `c21a04d`, which adds this report) passed.
+  `tests: passed (10658 tests collected, 10658 passed`, `recorded failures: 0 failed`, `words: passed (815 files)`,
+  `exception text: passed (806 files of Python)`, `all checks: passed`. 10,658 is #146's 10,648 + 10.
 
 ## Files changed
 
