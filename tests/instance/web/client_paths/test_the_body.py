@@ -1,6 +1,6 @@
 """A call's body is read by the one strict JSON object read (rule 30, build quality 1): a body
-holding a constant JSON doesn't have (`NaN`, `Infinity`), or naming a key twice at any depth, arrives
-with no fields, and the path refuses it after its token check."""
+holding a constant JSON doesn't have (`NaN`, `Infinity`), or naming a key twice at any depth,
+arrives with no fields, and the path refuses it after its token check."""
 
 import pytest
 from fastapi import Depends, FastAPI
