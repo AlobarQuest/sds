@@ -2,4 +2,5 @@
 
 `reader.RunningCommitReader` sends one GET to the app and gives the commit it reports, or couldn't
 check with a reason.
+`call` is the read as a module call: the ask, the reply, and the reply's strict read.
 """
