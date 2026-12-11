@@ -6,9 +6,8 @@ write's reply names, which can be a later one. The stage gives back one call a r
 each call asked until its reply is in this round:
 
 1. The head read, to the GitHub module. A head that's the candidate's commit goes on to the deploy.
-   Any other head gives the work out as stuck, naming the head read's reply, which holds the moved
-   head, and no deploy is asked (D-147). It isn't a failed round: going round again would let a
-   rebuild say live a change that never ran.
+   Any other head raises `NotBuiltError` by name (`HEAD_MOVED`): what Release does then is open
+   (D-147), and going round again would let a rebuild say live a change that never ran.
 2. The deploy ask, to the secret store module, whose landlord caller makes it (rule 18). Started
    goes on to the read. Refused gives the work out as stuck, naming the deploy's reply, which holds
    the landlord's refusal (D-143).
@@ -54,6 +53,7 @@ from sds.orchestrator.this_round import TRIES
 from sds.release.calls import (
     ActedOnError,
     CouldntCheckError,
+    NotBuiltError,
     NotByTheModuleError,
     after_retries,
 )
@@ -66,9 +66,8 @@ READ: Final = "the commit the member's app reports it runs"
 DEPLOY_WHAT: Final = "the deploy"
 READ_WHAT: Final = "the running-commit read"
 
-HEAD_MOVED_LINE: Final = (
-    "the default branch's head isn't the candidate's commit, so the work is stuck at Release "
-    "and no deploy was asked"
+HEAD_MOVED: Final = (
+    "the default branch's head isn't the candidate's commit, and what Release does then isn't built"
 )
 REFUSED_LINE: Final = "the landlord refused the deploy, so the work is stuck at Release"
 RUNNING: Final = "is on the default branch, and the app reports it running"
@@ -119,9 +118,8 @@ def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Re
     head = _asked(given, _head(given, commit), lambda reply: _read_head(given, reply, commit))
     if isinstance(head, Returned):
         return head
-    replied, head_commit = head
-    if head_commit != commit:
-        return Returned(Outcome.STUCK, HEAD_MOVED_LINE, stuck_on=replied.call_name)
+    if head[1] != commit:
+        raise NotBuiltError(given.work, HEAD_MOVED, of=head_call.WHAT)
     deploy = _asked(
         given,
         _deploy(given, part, member, commit),

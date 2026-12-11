@@ -1,0 +1,32 @@
+"""A work the Warden closed at Release, put through the read's reply, for the tests of whether its
+place says it was merged but not deployed."""
+
+from sds.instance.web.record_reply import reply_of
+from sds.orchestrator.place import where_it_stands
+from sds.record.member_entries import MemberName
+from sds.record.read_the_record import ShownWork
+from tests.release.conftest import MEMBER, WORK
+
+# The place of a work the Warden closed at Release in round 1, but for the new field.
+CLOSED_AT_RELEASE = {
+    "stage": "Release",
+    "round": 1,
+    "finished": False,
+    "stopped": False,
+    "cancelled": False,
+    "closed": True,
+    "may_accept": False,
+    "refusal": "CLOSED",
+}
+
+
+def place_in_the_reply(entries):
+    shown = ShownWork(
+        work=WORK,
+        member=MemberName(client="client-1", name=MEMBER),
+        entries=entries,
+        place=where_it_stands(WORK, entries),
+        versions=(),
+    )
+    [work] = reply_of((shown,))["works"]
+    return work["place"]

@@ -1,12 +1,15 @@
 """Release's stage alone, after the merge, for an app that deploys: the head read, then the deploy,
 then reads of the running commit until the app reports the candidate's commit."""
 
+import pytest
+
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome
-from sds.release.deploy import DEPLOY, HEAD, HEAD_MOVED_LINE, READ, REFUSED_LINE, RUNNING
+from sds.release.calls import NotBuiltError
+from sds.release.deploy import DEPLOY, HEAD, HEAD_MOVED, READ, REFUSED_LINE, RUNNING
 from sds.release.stage import PUT, merged_in_this_round
 from tests.release.after_the_merge.conftest import run_with
 from tests.release.after_the_merge.deploys.conftest import (
@@ -22,7 +25,7 @@ from tests.release.after_the_merge.deploys.conftest import (
     running_reply,
     started,
 )
-from tests.release.conftest import ANSWERS, COMMIT, TIP, AtRelease, put_reply
+from tests.release.conftest import ANSWERS, COMMIT, TIP, WORK, AtRelease, put_reply
 
 
 def run(at):
@@ -56,20 +59,13 @@ def test_a_head_at_the_candidates_commit_gives_the_deploy_call():
     assert call.ask == f'{{"resource":"{THE_PART.app}","commit":"{COMMIT}"}}'
 
 
-def test_another_head_gives_the_work_out_as_stuck_on_the_head_reads_reply():
+def test_another_head_isnt_built_by_name():
     at = merged().reply(head_reply(HEADS["another"]), name=HEAD)
-    returned = run(at)
-    assert returned.outcome is Outcome.STUCK
-    assert (returned.line, returned.stuck_on) == (HEAD_MOVED_LINE, HEAD)
-    assert (returned.call, returned.names, returned.facts) == (None, (), ())
-
-
-def test_the_moved_heads_line_says_stuck_and_no_deploy_asked_not_failed():
-    assert HEAD_MOVED_LINE == (
-        "the default branch's head isn't the candidate's commit, so the work is stuck at Release "
-        "and no deploy was asked"
-    )
-    assert "failed" not in HEAD_MOVED_LINE
+    with pytest.raises(NotBuiltError) as raised:
+        run(at)
+    assert type(raised.value) is NotBuiltError
+    assert str(raised.value) == f"{WORK}: Release stops at the head read's reply: {HEAD_MOVED}"
+    assert TIP not in str(raised.value)
 
 
 def test_started_gives_the_running_commit_read():
