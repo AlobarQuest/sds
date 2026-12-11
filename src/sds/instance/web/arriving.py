@@ -12,8 +12,9 @@ Each call is checked in this order (rule 30):
    missing or other one is refused as the login's, and the body isn't read. The path checks the
    token itself, before it reads a field; nothing here checks it.
 3. **The body,** read whole and given to the path as it arrived. A body that isn't one JSON object,
-   or repeats a name, arrives with no fields, and so does one that holds a field the path doesn't
-   take, once the path asks for `only` its own; the path refuses it after its token check.
+   repeats a name, or holds a constant JSON doesn't have (`NaN`, `Infinity`), arrives with no
+   fields, and so does one that holds a field the path doesn't take, once the path asks for `only`
+   its own; the path refuses it after its token check.
 
 `opened` builds the first two steps as one dependency, and `arrived` builds all three. Each answer
 has its own status: stored 200, refused 400, and couldn't check 503 (build quality 2). `reply` says
@@ -24,7 +25,6 @@ A step that logs takes its event's prefix from the path that calls it, so each p
 their own name; no line names a value that arrived.
 """
 
-import json
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -35,6 +35,7 @@ import structlog
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web.wire import (
@@ -62,10 +63,6 @@ class OpenedCall:
 
     token: SecretValue | None
     fields: Mapping[str, Any]
-
-
-class _RepeatedNameError(ValueError):
-    """A JSON object names a field twice."""
 
 
 def opened(
@@ -169,17 +166,7 @@ def _bearer(given: list[str]) -> SecretValue | None:
 
 
 def _fields_of(body: bytes) -> Mapping[str, Any]:
-    """The fields of a body that's one JSON object naming each field once; otherwise none."""
-    try:
-        fields = json.loads(body, object_pairs_hook=_once_each)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON has no fields, and the path refuses it by name.
-        return NO_FIELDS
-    return fields if isinstance(fields, dict) else NO_FIELDS
-
-
-def _once_each(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise _RepeatedNameError("a JSON object names a field twice")
-    return fields
+    """The fields of a body that's one JSON object, naming each name once at every depth and holding
+    no constant JSON doesn't have (`NaN`, `Infinity`); otherwise none, which the path refuses."""
+    fields = object_from(body)
+    return NO_FIELDS if fields is None else fields
