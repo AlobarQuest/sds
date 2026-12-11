@@ -4,9 +4,9 @@ deletes don't.
 
 It has no default: an instance doesn't start without it (rule 20). Zero reads at once. Its
 ceiling is a day, so a value can't hold the read back for longer than that (rule 32). Where it
-meets the time limits, `check_wait` refuses a wait that isn't below Watch and report's own limit:
-work that waits its whole limit before the read would be raised as an alert for a wait SDS chose
-(rule 21).
+meets the time limits, `check_wait` refuses a wait that isn't below Watch and report's own limit,
+since work held back for its whole limit would be past it before its read was asked (rule 21). The
+time a wait below the limit leaves for the read and its tries isn't checked.
 """
 
 from datetime import timedelta
