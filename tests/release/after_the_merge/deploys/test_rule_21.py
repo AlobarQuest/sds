@@ -133,3 +133,43 @@ def test_rule_21_the_wardens_retry_of_a_waiting_read_reads_under_the_suffixed_na
     assert flow.step().kind is StepKind.RAN
     [line] = deploying.release_lines()
     assert line.outcome is Outcome.DONE
+
+
+def moved_then_retried(head_after_the_retry):
+    """On the conveyor, a moved head gives the work out as stuck on the head read; the Warden
+    retries it, and the head read after the retry answers `head_after_the_retry`."""
+    deploying = Deploying()
+    deploying.answers = {HEAD: HEADS["another"], retried(HEAD, 1): head_after_the_retry}
+    flow = deploying.steps_to(HEAD)
+    assert flow.step().kind is StepKind.REPLIED
+    assert flow.step().kind is StepKind.STUCK
+    [stuck] = deploying.stuck()
+    assert stuck.call_name == HEAD
+    deploying.retry(HEAD)
+    deploying.steps_to(retried(HEAD, 1))
+    assert flow.step().kind is StepKind.REPLIED
+    return deploying
+
+
+def test_rule_21_the_wardens_retry_of_a_moved_head_asks_the_write_then_reads_the_head_again():
+    deploying = moved_then_retried(HEADS["the candidate's"])
+    names = deploying.names()
+    assert names[names.index(HEAD) + 1 :] == [retried(PUT, 1), retried(HEAD, 1)]
+    assert deploying.landlord.placed == []
+
+
+def test_rule_21_after_the_retry_a_head_at_the_candidates_commit_goes_on_to_the_deploy():
+    deploying = moved_then_retried(HEADS["the candidate's"])
+    assert deploying.flow.step().kind is StepKind.RAN
+    assert deploying.names()[-1] == retried(DEPLOY, 1)
+    assert deploying.flow.step().kind is StepKind.REPLIED
+    [placed] = deploying.landlord.placed
+    assert placed.call.name == retried(DEPLOY, 1)
+
+
+def test_rule_21_after_the_retry_a_head_still_moved_is_stuck_on_the_suffixed_head_read():
+    deploying = moved_then_retried(HEADS["another"])
+    assert deploying.flow.step().kind is StepKind.STUCK
+    assert [stuck.call_name for stuck in deploying.stuck()] == [HEAD, retried(HEAD, 1)]
+    assert deploying.landlord.placed == []
+    assert deploying.release_lines() == []

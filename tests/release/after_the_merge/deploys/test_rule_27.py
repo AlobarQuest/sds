@@ -2,12 +2,9 @@
 checked, never the later commit the write's reply names, and the done line names it once the app
 reports running it."""
 
-import pytest
-
 from sds.identity_and_secrets import deploy_call
 from sds.modules.github import head_call
 from sds.orchestrator.entries import Outcome
-from sds.release.calls import NotBuiltError
 from sds.release.deploy import DEPLOY, HEAD, READ, RUNNING
 from tests.release.after_the_merge.conftest import run_with
 from tests.release.after_the_merge.deploys.conftest import (
@@ -40,8 +37,9 @@ def test_rule_27_the_head_read_and_the_deploy_ask_about_the_candidates_commit():
 def test_rule_27_a_head_at_the_writes_later_commit_isnt_the_candidates():
     assert HEADS["another"].value == TIP
     at = already_there().reply(head_reply(HEADS["another"]), name=HEAD)
-    with pytest.raises(NotBuiltError):
-        run_with(at, THE_PART)
+    returned = run_with(at, THE_PART)
+    assert returned.outcome is Outcome.STUCK
+    assert (returned.call, returned.stuck_on) == (None, HEAD)
 
 
 def test_rule_27_the_app_reporting_the_writes_later_commit_isnt_done():

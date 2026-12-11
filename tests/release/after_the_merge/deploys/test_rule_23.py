@@ -27,13 +27,14 @@ from tests.release.after_the_merge.deploys.conftest import (
     started,
     tried,
 )
-from tests.release.conftest import MARKER, MODULE_ACTOR, TIP
+from tests.release.conftest import COMMIT, MARKER, MODULE_ACTOR, TIP
 
 GIVEN_BACK = {
     "the head read": merged,
     "the deploy": headed,
     "the running-commit read": started,
     "stuck": lambda: headed().reply(deploy_reply(REFUSED), name=DEPLOY),
+    "stuck on a moved head": lambda: merged().reply(head_reply(HEADS["another"]), name=HEAD),
     "a later read": lambda: started().reply(running_reply(reported(TIP)), name=READ),
     "done": lambda: started().reply(running_reply(), name=READ),
 }
@@ -112,3 +113,11 @@ def test_rule_23_a_later_read_names_no_commit_it_reported():
     assert returned.call is not None
     assert returned.call.name == read_name(2)
     assert TIP not in said(returned)
+
+
+def test_rule_23_the_moved_head_stays_in_the_head_reads_reply():
+    at = merged().reply(head_reply(HEADS["another"]), name=HEAD)
+    returned = run_with(at, THE_PART)
+    assert HEADS["another"].value == TIP
+    assert TIP not in said(returned)
+    assert COMMIT not in said(returned)
