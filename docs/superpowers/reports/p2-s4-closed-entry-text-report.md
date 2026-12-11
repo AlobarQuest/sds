@@ -103,8 +103,13 @@ Worker W-521. Branch `hq/p2-s4-closed-entry-text`, from `origin/main` `42d8002`,
 ## Proof
 
 - Collected line: `11340 tests collected` (11,265 at `42d8002` plus the 75 new tests; `1cb95ed` adds none).
-- CI run id: the CI run on the PR is the proof for the PostgreSQL role tests; HQ reads it from the PR
-  (see the PR link HQ gets from the branch).
+- PR: https://github.com/AlobarQuest/sds/pull/163
+- CI run `48835317371` (the PR's `Check`), on the branch head before this report-only commit: success, with
+  `tests: passed (11340 tests collected, 11340 passed` and `all checks: passed`, so the PostgreSQL role tests pass
+  there.
+- Local `make check`: lint, format, types, areas, exception text, pins, secret files, secrets, and words passed.
+  Tests failed only on the host's role logins (`fe_sendauth`), as described above.
+- The test database `sds_test_hq_w_521` was dropped after the run.
 
 ## Files changed
 
