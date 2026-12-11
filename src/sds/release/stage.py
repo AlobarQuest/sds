@@ -31,16 +31,17 @@ After done or already there, this round's write landed (`merged_in_this_round`),
 gives out is the member's footprint Release part's, which the conveyor reads then and passes in
 (D-134). For an app that doesn't deploy, Release's done line names the candidate's commit, the one
 Verify checked (rule 27), never the commit the reply names, which can be a later one. For an app
-that deploys, the deploy and its check of the running commit aren't built, so it raises an error by
-name. With no part passed in, it raises an error by name: the stage never reads one.
+that deploys, `sds.release.deploy` reads the head, deploys, and reads the commit the app runs, each
+with the candidate's commit, and gives the done line only once the app reports it running. With no
+part passed in, it raises an error by name: the stage never reads one.
 
 GitHub's refusal because the default branch moved gives a failed line, with the fact that says so,
 and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
 (D-127), naming the call whose reply holds the refusal, so the work stops at Release and comes to
-the Warden. After the Warden's retry, the call's name is `PUT` followed by the retry's number, so
-the reply to the refused call isn't read again, and each retry has `this_round.TRIES` tries of its
-own. Each error names the work and its case, and nothing Release gives back holds the reply's text,
-its reason, or GitHub's words (rule 23).
+the Warden. After the Warden's retry, the call's name is `PUT` followed by the retry's number
+(`calls.after_retries`), so the reply to the refused call isn't read again, and each retry has
+`this_round.TRIES` tries of its own. Each error names the work and its case, and nothing Release
+gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 """
 
 from dataclasses import dataclass
@@ -63,10 +64,17 @@ from sds.orchestrator.entries import (
     StageLine,
 )
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
-from sds.orchestrator.place import first_entry, retried_here, where_it_stands
+from sds.orchestrator.place import first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries
+from sds.release import deploy
+from sds.release.calls import (
+    ActedOnError,
+    CouldntCheckError,
+    NotByTheModuleError,
+    after_retries,
+)
 
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED
@@ -84,7 +92,6 @@ NO_COMMIT: Final = "the candidate has no commit"
 A_STATEMENT: Final = "the candidate has a statement, and its acts aren't built"
 NO_MEMBER: Final = "the work names no member"
 
-THE_DEPLOY: Final = "Release's deploy and its check of the running commit aren't built"
 DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
 MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
@@ -105,34 +112,6 @@ class NotReleasableError(Exception):
         super().__init__(f"{work}: Release can't put this round's candidate live: {case}")
 
 
-class NotByTheModuleError(Exception):
-    """A person, or anyone but the module itself, replied to the write (rule 16)."""
-
-    def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the write's reply isn't by the GitHub module itself, and SDS doesn't take "
-            "a person's word that a merge landed"
-        )
-
-
-class CouldntCheckError(Exception):
-    """The write's reply can't be read, or is about another candidate or base, or the module
-    couldn't check the write in any of its tries."""
-
-    def __init__(self, work: str, case: str) -> None:
-        super().__init__(f"{work}: Release couldn't check the write's reply, because {case}")
-
-
-class ActedOnError(Exception):
-    """The write's reply acted on something other than what its answer acts on (rule 25)."""
-
-    def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the write's reply acted on something other than the work's member alone "
-            "for a merge that landed, or nothing for one that didn't"
-        )
-
-
 class BrokenGuaranteeError(Exception):
     """GitHub's write says the candidate isn't built on its base, which Verify's pass proved it is:
     Verify's files read compares the base and the commit, and refuses a commit off its base."""
@@ -150,13 +129,6 @@ class NoReleasePartError(Exception):
 
     def __init__(self, work: str) -> None:
         super().__init__(f"{work}: Release was given no footprint Release part after the merge")
-
-
-class NotBuiltError(Exception):
-    """What Release does after this answer to the write isn't built."""
-
-    def __init__(self, work: str, case: str) -> None:
-        super().__init__(f"{work}: Release stops at the write's reply: {case}")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -215,8 +187,7 @@ def _the_write(given: Given) -> _Write:
 def _call_name(given: Given) -> str:
     """The write's call name in this round: `PUT`, or after the Warden's retries, a name that
     counts them."""
-    retries = len(retried_here(given.entries, Stage.RELEASE, given.round))
-    return PUT if retries == 0 else f"{PUT}, after the Warden's retry {retries}"
+    return after_retries(given, PUT)
 
 
 def _put(name: str, write: _Write) -> Returned:
@@ -326,4 +297,4 @@ def _after_the_merge(given: Given, commit: str) -> Returned:
         raise NoReleasePartError(given.work)
     if isinstance(part, DoesntDeploy):
         return Returned(Outcome.DONE, f"the candidate's commit {commit} {DOESNT_DEPLOY}")
-    raise NotBuiltError(given.work, THE_DEPLOY)
+    return deploy.after_the_merge(given, part, _member(given), commit)
