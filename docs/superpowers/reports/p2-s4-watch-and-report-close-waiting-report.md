@@ -105,7 +105,12 @@ deployed, so it made no read before either.
   (`fe_sendauth`, as the handoff expects).
 - Collected count: 11,265, which is 11,246 plus 19 new: 15 in `close_waiting/`, 3 stage-level, and
   in `waiting/test_who_may_act.py` 2 new minus 1 parametrized case dropped.
-- `make check`: see `## Proof`.
+- `make check` locally: lint, types, areas, words, secrets, secret files, pins, and exception text
+  passed. Tests failed only on the host's PostgreSQL login (`fe_sendauth`): 1,011 errors and 14
+  failures across `tests/record/`, `tests/instance/web/`, `tests/intake/`, `tests/decide/`, and one
+  `tests/orchestrator/cancel/` test that logs in. Also failing:
+  `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, which runs the suite inside
+  itself and hits the same logins. None of these touch the changed code. CI is the proof.
 - `code-standards risk --repo .`: `normal`, so no vendor review is needed.
 - `/code-review` (medium) gave four findings:
   - **Taken.** The ended text was given to all ended work with no branch, including work Release
@@ -220,5 +225,5 @@ deployed, so it made no read before either.
 
 ## Proof
 
-- CI run: (filled in after the push)
-- Collected: `11265 tests collected`
+- CI run: `48824815822` (PR #161): success, `all checks: passed`.
+- Collected: `11265 tests collected, 11265 passed`.
