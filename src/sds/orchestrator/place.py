@@ -60,13 +60,14 @@ class Place:
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
     the client's cancel, when it came before that arrival, before any stop, before the Warden's
     close, and before Decide's line named an approval that isn't the client's or can't be read.
-    `closed` is the Warden's close, when it came before a cancel that counts, whether or not a stop
-    came before it. A cancel added after any of them, or a close added after a cancel that counts,
-    lost the race to it, and has no effect, so at most one of the two is set.
+    `closed` is the Warden's close, when it came before a cancel that counts, and before any stop
+    or after a first stop at Make or later (D-150). A cancel added after any of them, or a close
+    added after a cancel that counts or after a stop before Make, lost the race to it, and has no
+    effect, so at most one of the two is set.
 
     `stopped` is the first stop after the close that counts, or the first stop when no close counts:
-    a close lifts every stop before it, and a stop after it still shows (D-150). A stop after a
-    cancel still shows too.
+    a close lifts every stop before it, and a stop after it still shows. A stop after a cancel still
+    shows too.
 
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
@@ -222,14 +223,17 @@ def _starts_release(entry: Entry) -> bool:
 def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     """The first cancel or close in the record that counts.
 
-    A close counts wherever it comes, after a stop too (D-150). A cancel counts if it came before
-    any stop, and nothing that ends the client's say came before it: the move to Release, or
-    Decide's line naming an approval that isn't the client's, or whose approval can't be read
-    (rule 8). Once one cancel doesn't count, no later one does, since what came before it stays.
+    A close counts if it came before any stop, or if the first stop is at Make or later: the Warden
+    may close work stopped there (D-150). A cancel counts if it came before any stop, and nothing
+    that ends the client's say came before it: the move to Release, or Decide's line naming an
+    approval that isn't the client's, or whose approval can't be read (rule 8). Once one cancel
+    doesn't count, no later one does, since what came before it stays.
     """
-    before_stop = entries[: _first_stop(entries)]
+    stop = _first_stop(entries)
+    before_stop = entries[:stop]
+    closes_after_the_stop = stop is not None and entries[stop].stage in FROM_MAKE
     for number, entry in enumerate(entries):
-        if isinstance(entry, Closed):
+        if isinstance(entry, Closed) and (number < len(before_stop) or closes_after_the_stop):
             return entry
         if (
             isinstance(entry, Cancelled)

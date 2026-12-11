@@ -39,10 +39,12 @@ def refusal_to_close(place: Place, past: PastLimit | None) -> CantClose | None:
         return CantClose.CLOSED
     if place.cancelled is not None:
         return CantClose.CANCELLED
-    if place.stopped is not None:
-        return None if place.stopped.stage in FROM_MAKE else CantClose.STOPPED
+    if place.stopped is not None and place.stopped.stage not in FROM_MAKE:
+        return CantClose.STOPPED
     if place.finished:
         return CantClose.FINISHED
+    if place.stopped is not None:
+        return None
     if place.came_to_the_warden is None and place.stuck is None and not is_waiting(place, past):
         return CantClose.DIDNT_COME_TO_THE_WARDEN
     return None

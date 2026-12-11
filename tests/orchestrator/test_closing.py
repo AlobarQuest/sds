@@ -133,9 +133,7 @@ def test_the_place_reads_the_close_from_the_record(flow):
     assert place.cancelled is None
 
 
-def test_a_close_after_a_stop_counts_and_lifts_the_stop(flow):
-    """D-150: a close that counts lifts every stop before it. Before Make, it ends the work at
-    once."""
+def test_a_close_after_a_stop_has_no_effect(flow):
     came_to_the_warden(flow)
     stop = Stopped(
         work=flow.work, stage=Stage.PROPOSE, round=1, by=flow.instance, at=flow.now, reason="stop"
@@ -143,9 +141,8 @@ def test_a_close_after_a_stop_counts_and_lifts_the_stop(flow):
     flow.record.add(stop)
     flow.record.add(closed(flow))
     place = place_of(flow)
-    assert place.closed == closed(flow)
-    assert place.stopped is None
-    assert refusal_to_close(place, None) is CantClose.CLOSED
+    assert place.closed is None
+    assert refusal_to_close(place, None) is CantClose.STOPPED
 
 
 def stuck_at_release(flow, **changes):
@@ -157,6 +154,23 @@ def stuck_at_release(flow, **changes):
 @pytest.mark.parametrize("door", Door)
 def test_stuck_work_may_be_closed_whichever_door_it_came_in_by(flow, door):
     assert refusal_to_close(stuck_at_release(flow, door=door), None) is None
+
+
+def test_finished_work_stopped_after_make_is_refused_as_finished(flow):
+    line = StageLine(
+        work=flow.work,
+        stage=LAST,
+        round=1,
+        by=flow.instance,
+        at=flow.now,
+        outcome=Outcome.DONE,
+        line="done",
+    )
+    stop = Stopped(
+        work=flow.work, stage=LAST, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+    place = place_at(flow, LAST, came_to_the_warden=None, line=line, stopped=stop)
+    assert refusal_to_close(place, None) is CantClose.FINISHED
 
 
 def test_stuck_and_stopped_work_may_be_closed(flow):

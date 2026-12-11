@@ -44,8 +44,8 @@ reason.
 A close is an entry that names the Warden who made it, at the stage where the work stands, and it's
 the only entry the close adds (rule 7). The Warden may close a request that came to them, or work
 that SDS raised as stuck, or work SDS stopped at Make or later, until it's cancelled or closed;
-closing work stopped before Make isn't built. A close lifts the stops before it (D-150). The first
-of a cancel and a close in the record wins. Work closed before Make goes no further, and it's never
-past its limit; work closed at Make or later goes on to Watch and report as cancelled work does.
-The close path gives the same three answers as the cancel path.
+closing work stopped before Make isn't built. Such a close lifts the stops before it (D-150). The
+first of a cancel and a close in the record wins. Work closed before Make goes no further, and it's
+never past its limit; work closed at Make or later goes on to Watch and report as cancelled work
+does. The close path gives the same three answers as the cancel path.
 """

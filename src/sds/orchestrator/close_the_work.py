@@ -15,7 +15,8 @@ The read and the add are two acts, so between them the client can cancel the wor
 can stop it, and another close can come in. Of a cancel and a close, the earlier entry in the
 record wins, so the path reads the record again after its add, or after the record refuses it as
 another close in the same place, and answers from it. A close that came after a cancel is kept
-with no effect, and is refused by name. A close counts after a stop, and lifts it (D-150).
+with no effect, and is refused by name. A close after a stop at Make or later counts, and lifts the
+stop (D-150); one after a stop before Make has no effect.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """

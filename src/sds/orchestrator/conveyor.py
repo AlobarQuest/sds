@@ -411,8 +411,11 @@ class Orchestrator:
         The contract checks that a stuck work's reply is in the record at its place, so the
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
         and it raises out of the step.
+
+        Work cancelled or closed after Make runs only Watch and report, which asks no model, so the
+        budget isn't asked: a close of work stopped for overspending must reach the deletes (D-150).
         """
-        overspent = self.budget.is_overspent(place)
+        overspent = None if place.ended is not None else self.budget.is_overspent(place)
         if overspent is not None:
             return self._stop(place, overspent, now)
         stage = self.stages.get(place.stage)

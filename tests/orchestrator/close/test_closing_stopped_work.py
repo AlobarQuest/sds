@@ -11,6 +11,7 @@ import pytest
 
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.budget import Budget
+from sds.orchestrator.calls import ModelCall, Reply
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Closed, Outcome, Stopped
@@ -39,6 +40,15 @@ def budget_at_verify():
     return watching
 
 
+def overspent_at_make():
+    """A model at Make spends more than the budget: the work stops at Make."""
+    watching = Watching()
+    flow = watching.flow
+    flow.stages[Stage.MAKE].calls_then_done(ModelCall(name="write", ask="write"))
+    flow.model.script = lambda placed: Reply(flow.model_actor, "code", cost=101)
+    return watching
+
+
 def secret_at_verify():
     """Verify's line holds a secret's shape, so the record refuses it, and the work stops."""
     watching = Watching()
@@ -52,6 +62,7 @@ def secret_at_verify():
 STOPPED = {
     "the budget, at Make": (budget_at_make, Stage.MAKE),
     "the budget, at Verify": (budget_at_verify, Stage.VERIFY),
+    "a model overspent, at Make": (overspent_at_make, Stage.MAKE),
     "a secret's shape, at Verify": (secret_at_verify, Stage.VERIFY),
 }
 
