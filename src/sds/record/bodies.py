@@ -37,6 +37,7 @@ from sds.orchestrator.entries import (
     Stopped,
     Stuck,
     case_named,
+    stop_number,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
@@ -137,7 +138,8 @@ def _stuck(common: Common, name: str, fields: Fields) -> Entry:
 
 
 def _retried(common: Common, name: str, fields: Fields) -> Entry:
-    """Its call name is the row's name, so it has no body."""
+    """Its call name, or at Watch and report the name of the stop it lifts, is the row's name, so
+    it has no body."""
     return Retried(**common, call_name=name)
 
 
@@ -254,7 +256,9 @@ def _stopped_body(entry: Stopped) -> dict[str, object]:
 
 
 def _stopped(common: Common, name: str, fields: Fields) -> Entry:
-    return Stopped(**common, reason=fields.text("reason"))
+    """Its number is the row's name, so a row stored before stops were numbered, named "", reads as
+    the first stop at its place (rule 28)."""
+    return Stopped(**common, number=stop_number(name), reason=fields.text("reason"))
 
 
 def _line_body(entry: StageLine) -> dict[str, object]:

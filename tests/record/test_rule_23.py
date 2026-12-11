@@ -13,7 +13,15 @@ import pytest
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
-from sds.orchestrator.entries import Answer, CaseForTheWarden, Moved, Outcome, StageLine, Stopped
+from sds.orchestrator.entries import (
+    Answer,
+    CaseForTheWarden,
+    Moved,
+    Outcome,
+    Retried,
+    StageLine,
+    Stopped,
+)
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
@@ -123,6 +131,11 @@ def test_rule_23_a_secret_in_any_string_of_any_entry_is_refused(either, work, sh
     kind, value = SECRET_SAMPLES[shape]
     for entry in every_kind(work):
         for text in dict.fromkeys(texts_of(entry)):
+            if isinstance(entry, Retried) and entry.names_a_stop and text == entry.call_name:
+                # A stop's name is empty or a number, so the entry itself refuses any text (D-153).
+                with pytest.raises(ValueError):
+                    holding(entry, text, f"{text} {value}")
+                continue
             held = holding(entry, text, f"{text} {value}")
             where = f"{type(entry).__name__}, after {text!r}"
             refused = refusal_of(either, held)
@@ -230,6 +243,11 @@ def test_rule_23_a_secret_in_any_string_of_an_entry_about_a_member_is_refused(
     kind, value = SECRET_SAMPLES[shape]
     for entry in about_member(member):
         for text in dict.fromkeys(texts_of(entry)):
+            if isinstance(entry, Retried) and entry.names_a_stop and text == entry.call_name:
+                # A stop's name is empty or a number, so the entry itself refuses any text (D-153).
+                with pytest.raises(ValueError):
+                    holding(entry, text, f"{text} {value}")
+                continue
             held = holding(entry, text, f"{text} {value}")
             where = f"{entry.fact}, after {text!r}"
             refused = refusal_of(either_about_members, held)

@@ -10,7 +10,12 @@ stays at Release, and Release doesn't run, until the Warden acts (D-127).
 Work cancelled or closed at Make or later goes on, once the Warden's stop is clear: its later stages
 each get a "nothing was needed" line, it moves to Watch and report, and that stage runs and deletes
 its round branches (D-148, `next_move.after_the_end`). A stop after the cancel or the close still
-stops it.
+stops it, until the Warden's retry at Watch and report lifts it (D-153): then the stage runs again,
+and a kept reply is used as it is, so a branch already deleted isn't asked again.
+
+Each stop is numbered at its place, its work, stage, and round: the step counts the stops the
+record holds there, and the next one gets the next number, so a stop after a retry is a new entry
+and raises its own alert.
 
 At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
 proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
@@ -384,21 +389,22 @@ class Orchestrator:
         return None
 
     def _stop(self, place: Place, reason: str, now: datetime) -> Step:
-        """Add `Stopped` with the reason.
+        """Add `Stopped` with the reason, numbered after the stops the record holds at its place.
 
         If the record refuses the reason for a secret's shape, a fixed reason that names only the
         shapes' kinds takes its place. If the record refuses that too, the work's own id holds a
         shape: the work can't be recorded at all, so the refusal raises. Keeping such work out is
         Intake's job (rule 30).
         """
+        number = 1 + _stops_at(self.record.entries(place.work), place)
         try:
-            self.record.add(self._stopped(place, reason, now))
+            self.record.add(self._stopped(place, number, reason, now))
         except SecretInEntryError as refused:
             reason = f"the reason for stopping holds a secret's shape: {kinds_named(refused)}"
-            self.record.add(self._stopped(place, reason, now))
+            self.record.add(self._stopped(place, number, reason, now))
         return Step(StepKind.STOPPED, reason)
 
-    def _stopped(self, place: Place, reason: str, now: datetime) -> Stopped:
+    def _stopped(self, place: Place, number: int, reason: str, now: datetime) -> Stopped:
         return Stopped(
             work=place.work,
             stage=place.stage,
@@ -406,6 +412,7 @@ class Orchestrator:
             by=self.instance,
             at=now,
             reason=reason,
+            number=number,
         )
 
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
@@ -722,6 +729,14 @@ def _as_the_stage[T](place: Place, act: Callable[[], T]) -> T:
         return act()
     except Exception as error:
         raise StageRaisedError(f"{place.work}: {place.stage.value} raised") from error
+
+
+def _stops_at(entries: Sequence[Entry], place: Place) -> int:
+    """How many stops the record holds at the place's stage and round."""
+    here = (place.stage, place.round)
+    return sum(
+        isinstance(entry, Stopped) and (entry.stage, entry.round) == here for entry in entries
+    )
 
 
 def _ended_read(place: Place, called: Called) -> bool:

@@ -208,6 +208,41 @@ def _a_retry_naming_a_reply_at_release_is_taken(record: Record, work: str) -> li
     return []
 
 
+def _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused(
+    record: Record, work: str
+) -> list[str]:
+    """D-153: a reply of its name is kept at Watch and report in its round, and a stop of its name
+    there in another round, so a record that takes a retry of any kind of its name, or of a stop
+    anywhere, takes it. Whether a retry naming a kept stop is taken is `_each_kind_comes_back`'s."""
+    call = ModuleCall(name="2", ask="?", module="module-1")
+    at_watch = {"stage": Stage.WATCH_AND_REPORT, "round": 1}
+    kept = (
+        replace(called(work, call), **at_watch),
+        replace(replied(work, call.name, Reply(MODULE, "no")), **at_watch),
+        Stopped(
+            work=work,
+            stage=Stage.WATCH_AND_REPORT,
+            round=2,
+            by=INSTANCE,
+            at=NOON,
+            reason="a stop",
+            number=2,
+        ),
+    )
+    for entry in kept:
+        record.add(entry)
+    retried = Retried(work=work, **at_watch, by=WARDEN, at=NOON, call_name=call.name)
+    problems = refused(
+        record,
+        retried,
+        RefusedRetriedError,
+        "a retry at Watch and report that names no stop in its place",
+    )
+    if not are_same(record.entries(work), kept):
+        problems.append("it kept a refused retry")
+    return problems
+
+
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     """A secret's shape of each kind, one in each kind of entry, its work holding it, and one only
     in what a close says was done."""
@@ -225,7 +260,10 @@ def _a_secret_is_refused(record: Record, work: str) -> list[str]:
 
 
 def _stopped_for(work: str, round: int, value: str) -> Stopped:
-    return Stopped(work=work, stage=Stage.MAKE, round=round, by=INSTANCE, at=NOON, reason=value)
+    """Numbered by its round, so the first is a stop's first and the rest are later stops."""
+    return Stopped(
+        work=work, stage=Stage.MAKE, round=round, by=INSTANCE, at=NOON, reason=value, number=round
+    )
 
 
 def _closed_for(work: str, round: int, value: str) -> Closed:
@@ -234,8 +272,13 @@ def _closed_for(work: str, round: int, value: str) -> Closed:
 
 
 def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
+    """The screen comes before every other check, so an entry the record refuses for another reason
+    wasn't screened: a retry, say, whose stop the screen refused before it."""
     try:
         record.add(entry)
+    except (RefusedReplyError, RefusedStuckError, RefusedRetriedError):
+        # Not swallowed: the refusal is this point's problem, named without its text.
+        return [f"a secret's shape in a {type(entry).__name__} isn't refused"]
     except SecretInEntryError as error:
         problems = ["its refusal of a secret's shape repeats it"] if holds(error, value) else []
         if not error.kinds:
@@ -310,5 +353,6 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_stuck_naming_no_reply_is_refused,
     _a_retry_naming_nothing_in_its_place_is_refused,
     _a_retry_naming_a_reply_at_release_is_taken,
+    _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused,
     _a_secret_is_refused,
 )

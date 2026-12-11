@@ -14,7 +14,10 @@ from sds.record.samples import INSTANCE, MODULE, NOON, WARDEN
 from tests.orchestrator.conftest import InMemoryRecord
 
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
-REFUSED = "names neither a kept stuck entry nor a kept reply at Release at its work, stage, round"
+REFUSED = (
+    "names neither a kept stuck entry nor a kept reply at Release, nor a kept stop at Watch and "
+    "report, at its work, stage, round"
+)
 
 
 def _retried(work, call_name="merge", **changes):

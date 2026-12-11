@@ -1,5 +1,5 @@
 """Who may retry a work, read from where it stands and whether it's past its limit, and nothing else
-(D-127, D-144, D-145, D-152).
+(D-127, D-144, D-145, D-152, D-153).
 
 The Warden may retry work that SDS raised as stuck: Release raises work as stuck when GitHub refuses
 its merge for its own reason (D-127), when the landlord refuses the deploy (D-143), or when the
@@ -12,15 +12,18 @@ work waiting at Watch and report is refused as not waiting at Release, though th
 it (D-152). Closed or cancelled work is refused even when a stuck entry stands there, since the
 record alone takes a retry of it.
 
-Retrying stopped work isn't built yet, and it's refused in those words, not refused for good, even
-when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller
-gives, so there's no couldn't check here. The texts a close's refusal says too are the close's
-(`sds.orchestrator.closing`).
+The Warden may retry work that's closed or cancelled, and that SDS stopped at Watch and report
+where it stands (D-153): the retry names the stop and lifts it, and the stage runs again
+(`stop_to_lift`). Retrying any other stopped work isn't built yet, and it's refused in those words,
+not refused for good, even when the work is stuck too. Every fact this reads is in `Place` or the
+`PastLimit` the act's caller gives, so there's no couldn't check here. The texts a close's refusal
+says too are the close's (`sds.orchestrator.closing`).
 """
 
 from enum import Enum
 
 from sds.orchestrator.closing import CantClose
+from sds.orchestrator.entries import RETRY_NAMES, Stopped
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place
 from sds.orchestrator.waiting import is_waiting_at_release
@@ -39,6 +42,8 @@ class CantRetry(Enum):
 def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
     """None: the Warden may retry the work. `past` is whether the work is past its limit at the
     retry's time."""
+    if stop_to_lift(place) is not None:
+        return None
     if place.closed is not None:
         return CantRetry.CLOSED
     if place.cancelled is not None:
@@ -56,3 +61,15 @@ def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
     if place.replied is None:
         return CantRetry.NOTHING_REPLIED
     return None
+
+
+def stop_to_lift(place: Place) -> Stopped | None:
+    """The stop the Warden's retry lifts: the one that shows on work closed or cancelled, at the
+    stage and round where it stands, when that stage's retry names a stop (D-153). A stop shows on
+    ended work only when it came after the end (`Place.stopped`)."""
+    stopped = place.stopped
+    if stopped is None or place.ended is None:
+        return None
+    if Stopped not in RETRY_NAMES.get(place.stage, ()):
+        return None
+    return stopped if (stopped.stage, stopped.round) == (place.stage, place.round) else None
