@@ -54,14 +54,24 @@ The new tests add 7. That is net, after the 3 pre-authorized tests replaced in p
   - `tests: failed (10871 tests collected …)`. The only failure was `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, because the formatting fix wasn't committed yet. That fix is now committed.
   - `recorded failures: 0 failed`.
   - The areas, words, secrets, secret files, pins, exception text, lint, format and types checks all passed.
-  - The final `make check` after this report is committed: see `## Proof`.
-- `code-standards risk --repo .`: `normal`, so no vendor-review is needed.
-- `/code-review` (medium) on the diff found one problem: a blank line left at the end of `calls.py` after the deletion failed `ruff format`. I fixed it. It found nothing else.
+  - The final `make check` after this report is committed: see `## Proof
 
-## Proof
-
-- Collected count: 10,864 at `87d02f5`, plus the 7 new tests, gives 10,871. My local `make check` collected `10871 tests collected`.
-- CI run: see the PR's checks. I add the run id and the collected line in a follow-up commit to this report once CI finishes.
+- `origin/main` moved to `8aa32c7` (sds #151) while I worked, and I merged it before the push.
+  The CI run on `8aa32c7` (main, run 48711610680) says `tests: passed (11048 tests collected`.
+- This PR (#153), CI run **48712987875** on `171590c`, concluded `success` with these lines:
+  - `tests: passed (11055 tests collected, 11055 passed`
+  - `recorded failures: 0 failed`
+  - `words: passed`
+  - `exception text: passed`
+  - `all checks: passed`
+- 11,048 + 7 new tests = 11,055. The 3 pre-authorized tests were replaced in place, not added.
+- The final local `make check`, after the merge and with the report committed, reached only
+  `tests: failed`, from one test outside my files: `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied`.
+  That test connects as the roles it creates, and this host's `pg_hba` refuses them
+  (`fe_sendauth: no password supplied`; see Concerns). The nested clean-tree test failed only
+  because of that same test. Every other check passed, including words, exception text, and
+  recorded failures (0). CI, which has a PostgreSQL that accepts those roles, passed all 11,055
+  tests.
 
 ## Files changed
 
@@ -93,9 +103,10 @@ The new tests add 7. That is net, after the 3 pre-authorized tests replaced in p
   landlord refusal (D-143), and now a moved head (D-147). Those files are outside this piece's
   scope, so I left them. Build quality 7 says HQ should scope a wording fix.
 - On this host the PostgreSQL record tests that connect as the roles they create (with no password)
-  fail on `fe_sendauth`. The host's `pg_hba` trusts only `devon` over TCP. This appeared in my first
-  local run, which was cut short. In the second run the summary listed only the clean-tree failure.
-  CI is the authoritative run for those tests. I wrote no password into any file.
+  fail on `fe_sendauth`, including `tests/instance/web/test_health.py`. The host's `pg_hba` trusts
+  only `devon` over TCP, so a local `make check` can't pass here. The handoff's "no password is
+  needed on this host" holds only for `devon`. CI passed every test. I wrote no password into any
+  file.
 - The record line "merged but not deployed" on close, wiring the stations, and pacing are left out,
   as the handoff says (choice 7).
 
