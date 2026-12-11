@@ -238,5 +238,8 @@ as the retry act does.
 
 ## Proof
 
-- CI run id: see the PR's checks (filled below once green).
-- Collected: `11537 tests collected`.
+- CI run `48885753115` on PR #167, at `dd7652d`: `make check` passed. It logged
+  `tests: passed (11537 tests collected` and `all checks: passed`. The PostgreSQL record tests ran
+  there.
+- The earlier run `48883795375` failed 4 tests: three record tests that unpacked the samples' one
+  `Stopped` (fixed as listed above), and `test_the_clean_tree_is_passed`, which followed from them.
