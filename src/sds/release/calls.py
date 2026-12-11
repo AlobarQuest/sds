@@ -48,10 +48,3 @@ class ActedOnError(Exception):
         super().__init__(
             f"{work}: {of}'s reply acted on something other than what its answer acts on"
         )
-
-
-class NotBuiltError(Exception):
-    """What Release does after this answer isn't built."""
-
-    def __init__(self, work: str, case: str, of: str = WRITE) -> None:
-        super().__init__(f"{work}: Release stops at {of}'s reply: {case}")

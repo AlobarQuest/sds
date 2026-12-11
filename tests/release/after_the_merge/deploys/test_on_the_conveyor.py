@@ -7,8 +7,8 @@ from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
-from sds.release.calls import NotBuiltError
-from sds.release.deploy import DEPLOY, HEAD, HEAD_MOVED, READ, RUNNING
+from sds.orchestrator.stages import Stage
+from sds.release.deploy import DEPLOY, HEAD, READ, RUNNING
 from sds.release.stage import PUT, merged_in_this_round
 from tests.release.after_the_merge.deploys.conftest import (
     HEADS,
@@ -45,14 +45,32 @@ def test_each_station_is_asked_once_for_one_pass():
     assert len(deploying.app.placed) == 1
 
 
-def test_another_head_raises_not_built_and_adds_nothing():
+def test_another_head_gives_the_work_out_as_stuck_on_the_head_reads_reply():
     deploying = Deploying()
     deploying.answers = {HEAD: HEADS["another"]}
     flow = deploying.steps_to(HEAD)
     assert flow.step().kind is StepKind.REPLIED
-    raised = deploying.raised(NotBuiltError)
-    assert str(raised).endswith(HEAD_MOVED)
+    assert flow.step().kind is StepKind.STUCK
+    [stuck] = deploying.stuck()
+    assert stuck.call_name == HEAD
+    [replied] = [reply for reply in deploying.replies() if reply.call_name == HEAD]
+    assert TIP in str(replied.reply.data)
+    assert deploying.release_lines() == []
     assert deploying.landlord.placed == []
+    assert deploying.app.placed == []
+
+
+def test_work_stuck_on_a_moved_head_stays_at_release_with_nothing_live():
+    deploying = Deploying()
+    deploying.answers = {HEAD: HEADS["another"]}
+    flow = deploying.steps_to(HEAD)
+    flow.step()
+    visits = flow.visits()
+    assert flow.step().kind is StepKind.STUCK
+    assert flow.step().kind is StepKind.STUCK
+    assert flow.visits() == visits
+    assert visits[-1][0] is Stage.RELEASE
+    assert deploying.release_lines() == []
 
 
 def test_a_refused_deploy_gives_the_work_out_as_stuck_on_its_reply():
