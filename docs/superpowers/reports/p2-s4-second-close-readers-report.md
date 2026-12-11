@@ -34,7 +34,7 @@ Branch `hq/p2-s4-second-close-readers`, based on `origin/main` at `dd6e086` (sti
   `test_a_work_closed_again.py::test_the_read_route_says_a_work_closed_again_is_closed_and_not_stopped[closed|cancelled]`,
   and the existing read-route tests in the same way. CI is the proof for those.
 - Other local results: second_close, close, retry, change_manager, and the reading tests that don't use PostgreSQL:
-  1043 passed. `make check`: see Proof.
+  1043 passed. For `make check`, see Proof.
 - `code-standards risk`: `normal`, so vendor-review wasn't needed.
 - `/code-review` (medium) found an import-order error (ruff I001) in `test_pages.py`, which I fixed. Its three nits are
   answered under Self-review.
@@ -115,8 +115,14 @@ None blocking. The handoff's Standards cover this change: one reply field, and n
 
 ## Proof
 
-- Local `make check`: see the line below (filled in after the final run).
-- CI run id: on the PR (filled in after the push).
+- PR: AlobarQuest/sds#168. CI run `48891025575` ("Check", `make check`) passed:
+  `tests: passed (11545 tests collected, 11545 passed: ...)`, then `all checks: passed`. The new files ran there:
+  `test_a_work_closed_again.py 4`, `test_closed_by_the_warden.py 3`, `test_pages.py 47`.
+- Local `make check`: lint, format, types, areas, words, secrets, secret files, pins, and exception text all passed.
+  Tests ended at `11545 tests collected, 10505 passed`. Of the 1040 that didn't pass, 1037 fail on the host's
+  `fe_sendauth` (record tests that log in as their own roles). The other 3 follow from it: two `test_health.py`
+  readiness tests get "couldn't check" because they can't read the migrations, and
+  `test_make_check.py::test_the_clean_tree_is_passed` runs the same failing tests. CI passed all 11545.
 
 ## Follow-ups
 
