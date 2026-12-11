@@ -1,11 +1,13 @@
 """The running commit, read again, for an app Release deployed (D-149).
 
 Release deployed the app when `sds.release.deployed.deployed_in_round` says so for this round;
-only then is there a read here. The read waits the set time (`wait`), which the conveyor keeps: it
-doesn't place the read's call before the wait is over (`is_a_read`). The merged commit is the one
-Release's done line names, this round's candidate's commit, read from the record. The read is
-asked at the address the footprint's Release part keeps, which the conveyor passes in; with none
-passed in, or one for an app that doesn't deploy, it raises an error by name.
+only then is there a read here (`reads_again`), and only for work that hasn't ended: the Warden's
+close, or the client's cancel, is the stage's account, so it reads nothing again (D-152). The read
+waits the set time (`wait`), which the conveyor keeps: it doesn't place the read's call before the
+wait is over (`is_a_read`). The merged commit is the one Release's done line names, this round's
+candidate's commit, read from the record. The read is asked at the address the footprint's Release
+part keeps, which the conveyor passes in; with none passed in, or one for an app that doesn't
+deploy, it raises an error by name.
 
 The merged commit gives its part of the done line. Another commit gives a new read under the next
 read's name, with tries of its own, so the work stays at Watch and report. The reply is read only
@@ -39,9 +41,9 @@ TRIES_USED: Final = f"the running-commit module couldn't check the read in any o
 
 
 def read_again(given: Given) -> Returned | str | None:
-    """None for work Release didn't deploy. Otherwise the call to give back until the app reports
-    the merged commit, and then the done line's part that says so."""
-    if not deployed_in_round(given.entries, given.work, given.round):
+    """None for work with no read here. Otherwise the call to give back until the app reports the
+    merged commit, and then the done line's part that says so."""
+    if not reads_again(given):
         return None
     commit = _merged(given)
     part = given.release_part
@@ -55,6 +57,11 @@ def read_again(given: Given) -> Returned | str | None:
         if read == commit:
             return f"the app still reports the merged commit {commit}"
         number += 1
+
+
+def reads_again(given: Given) -> bool:
+    """Whether there's a read here: for work Release deployed in this round, that hasn't ended."""
+    return not given.ended and deployed_in_round(given.entries, given.work, given.round)
 
 
 def is_a_read(call: Call) -> bool:

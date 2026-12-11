@@ -1,5 +1,5 @@
 """Who may retry a work, read from where it stands and whether it's past its limit, and nothing else
-(D-127, D-144, D-145).
+(D-127, D-144, D-145, D-152).
 
 The Warden may retry work that SDS raised as stuck: Release raises work as stuck when GitHub refuses
 its merge for its own reason (D-127), when the landlord refuses the deploy (D-143), or when the
@@ -7,8 +7,10 @@ default branch's head moved past the merge before the deploy (D-147). The Warden
 waiting at Release past its time limit (`sds.orchestrator.waiting`), unless a call at Release in its
 round has no reply yet, since the conveyor asks that again, or nothing at Release has replied in the
 round, since the retry names the latest reply's call. Work that's closed, cancelled, or finished is
-refused, and so is work that's neither stuck nor waiting. Closed or cancelled work is refused even
-when a stuck entry stands there, since the record alone takes a retry of it.
+refused, and so is work that's neither stuck nor waiting at Release. A retry is a Release entry, so
+work waiting at Watch and report is refused as not waiting at Release, though the Warden may close
+it (D-152). Closed or cancelled work is refused even when a stuck entry stands there, since the
+record alone takes a retry of it.
 
 Retrying stopped work isn't built yet, and it's refused in those words, not refused for good, even
 when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller
@@ -21,7 +23,7 @@ from enum import Enum
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place
-from sds.orchestrator.waiting import is_waiting
+from sds.orchestrator.waiting import is_waiting_at_release
 
 
 class CantRetry(Enum):
@@ -47,7 +49,7 @@ def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
         return CantRetry.FINISHED
     if place.stuck is not None:
         return None
-    if not is_waiting(place, past):
+    if not is_waiting_at_release(place, past):
         return CantRetry.NOT_STUCK_OR_WAITING
     if place.unanswered is not None:
         return CantRetry.A_CALL_IS_OUT

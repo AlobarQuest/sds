@@ -41,15 +41,20 @@ step adds SDS's acceptance of the round, by the instance, naming the round whose
 the change matched (`sds.orchestrator.place.accepted_round`, the round Verify compared with;
 D-136). With no such round, the step is refused by name and adds nothing.
 
-At Watch and report, for work Release deployed (`sds.release.deployed.deployed_in_round`), a step
-reads the footprint Release part as at Release and passes it to the stage, for the address of its
-running-commit read; the same refusals apply, and Watch and report's time limit raises the work.
+At Watch and report, for work Release deployed that hasn't ended
+(`sds.watch_and_report.read_again.reads_again`), a step reads the footprint Release part as at
+Release and passes it to the stage, for the address of its running-commit read; the same refusals
+apply, and Watch and report's time limit raises the work.
 It's read only once every round branch's delete has its answer, so a part that can't be read holds
 back the read alone, never a delete: the deletes need no footprint.
 The read waits the set time from the work's arrival at Watch and report (D-149): until then, a step
 that the stage answers with its read places no call and adds nothing, and the work waits, under its
 limit, with no alert. The round branches' deletes don't wait. The stage stays a function of what
 it's given: it never reads the time.
+
+Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
+the stage is given that the work ended (`Given.ended`), and a read still out when it ended isn't
+asked again, so the step runs the stage, which deletes the round branches and adds its line.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -134,10 +139,9 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
-from sds.release.deployed import deployed_in_round
 from sds.release.stage import merged_in_this_round
 from sds.watch_and_report.branches import deletes_answered
-from sds.watch_and_report.read_again import is_a_read
+from sds.watch_and_report.read_again import is_a_read, reads_again
 from sds.watch_and_report.wait import check_wait
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -269,7 +273,7 @@ class Orchestrator:
             return waits
         if place.line is not None:
             return self._go_on(place, place.line, entries, now)
-        if place.unanswered is not None:
+        if place.unanswered is not None and not _ended_read(place, place.unanswered):
             return self._ask(place, place.unanswered, entries, now)
         return self._write_or_run(place, entries, now)
 
@@ -443,14 +447,13 @@ class Orchestrator:
 
     @staticmethod
     def _needs_the_release_part(place: Place, given: Given) -> bool:
-        """At Release, once this round's write landed; at Watch and report, once Release deployed
-        in this round and every round branch's delete has its answer."""
+        """At Release, once this round's write landed; at Watch and report, once there's a read,
+        for work Release deployed in this round that hasn't ended, and every round branch's delete
+        has its answer."""
         if place.stage is Stage.RELEASE:
             return _as_the_stage(place, lambda: merged_in_this_round(given))
         if place.stage is Stage.WATCH_AND_REPORT:
-            return deployed_in_round(given.entries, given.work, given.round) and _as_the_stage(
-                place, lambda: deletes_answered(given)
-            )
+            return reads_again(given) and _as_the_stage(place, lambda: deletes_answered(given))
         return False
 
     def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
@@ -719,6 +722,14 @@ def _as_the_stage[T](place: Place, act: Callable[[], T]) -> T:
         return act()
     except Exception as error:
         raise StageRaisedError(f"{place.work}: {place.stage.value} raised") from error
+
+
+def _ended_read(place: Place, called: Called) -> bool:
+    """Whether the call is Watch and report's read, still out when the work ended. It isn't asked
+    again: the stage reads nothing again for ended work, and runs to its line (D-152)."""
+    return (
+        place.ended is not None and place.stage is Stage.WATCH_AND_REPORT and is_a_read(called.call)
+    )
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:
