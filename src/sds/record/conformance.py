@@ -243,6 +243,22 @@ def _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused(
     return problems
 
 
+def _a_first_and_a_second_close_at_one_place_are_kept(record: Record, work: str) -> list[str]:
+    """D-153: a close at Watch and report, then the Warden's second close there, which has its own
+    name, so a record that keys a close without its name takes it as a conflict."""
+    second = _closed_again_for(work, 1, "Watch and report had no reply yet")
+    kept = (replace(second, second=False), second)
+    try:
+        for entry in kept:
+            record.add(entry)
+    except ConflictError:
+        # Not swallowed: the conflict is this point's problem, named without its text.
+        return ["a second close is taken as a conflict with the first close at its place"]
+    if not are_same(record.entries(work), kept):
+        return ["a first and a second close at one place aren't both kept, in their order"]
+    return []
+
+
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     """A secret's shape of each kind, one in each kind of entry, its work holding it, and one only
     in what a close says was done."""
@@ -253,6 +269,7 @@ def _a_secret_is_refused(record: Record, work: str) -> list[str]:
     _, value = SECRET_SAMPLES[0]
     added += [(entry, value) for entry in every_kind(f"{work} {value}")]
     added += [(_closed_for(work, len(added), value), value)]
+    added += [(_closed_again_for(work, len(added), value), value)]
     problems = [problem for entry, value in added for problem in screened(record, entry, value)]
     if any(record.entries(name) for name in {entry.work for entry, _ in added}):
         problems.append("it kept an entry that holds a secret's shape")
@@ -269,6 +286,19 @@ def _stopped_for(work: str, round: int, value: str) -> Stopped:
 def _closed_for(work: str, round: int, value: str) -> Closed:
     """A secret's shape only in what the close says was done (D-151)."""
     return Closed(work=work, stage=Stage.MAKE, round=round, by=WARDEN, at=NOON, account=value)
+
+
+def _closed_again_for(work: str, round: int, value: str) -> Closed:
+    """A secret's shape only in the account the second close holds (D-153)."""
+    return Closed(
+        work=work,
+        stage=Stage.WATCH_AND_REPORT,
+        round=round,
+        by=WARDEN,
+        at=NOON,
+        account=value,
+        second=True,
+    )
 
 
 def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
@@ -355,5 +385,6 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_retry_naming_nothing_in_its_place_is_refused,
     _a_retry_naming_a_reply_at_release_is_taken,
     _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused,
+    _a_first_and_a_second_close_at_one_place_are_kept,
     _a_secret_is_refused,
 )

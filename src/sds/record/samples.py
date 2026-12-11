@@ -216,12 +216,21 @@ def every_kind(work: str) -> tuple[Entry, ...]:
 
 def _stopped_after_the_end(work: str) -> tuple[Entry, ...]:
     """A stop at Watch and report under its number, as a stop after the Warden's retry lifted the
-    first there is, and the Warden's retry that names it (D-153). A record checks only that the
+    first there is, and the Warden's retry that names it (D-153). Then the next stop there, and the
+    Warden's second close, which holds Watch and report's account. A record checks only that the
     retry names a kept stop; whether the work had ended is `Place`'s to read."""
     at_watch = {"work": work, "stage": Stage.WATCH_AND_REPORT, "round": 3}
     return (
         Stopped(**at_watch, by=INSTANCE, at=ODD, reason="a reply was refused", number=2),
         Retried(**at_watch, by=WARDEN, at=NAMED, call_name="2"),
+        Stopped(**at_watch, by=INSTANCE, at=WEST, reason="a reply was refused", number=3),
+        Closed(
+            **at_watch,
+            by=WARDEN,
+            at=NOON,
+            account='Watch and report left "é", \U0001f600, \\, and a second\nline',
+            second=True,
+        ),
     )
 
 

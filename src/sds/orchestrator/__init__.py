@@ -48,4 +48,10 @@ closing work stopped before Make isn't built. Such a close lifts the stops befor
 first of a cancel and a close in the record wins. Work closed before Make goes no further, and it's
 never past its limit; work closed at Make or later goes on to Watch and report as cancelled work
 does. The close path gives the same three answers as the cancel path.
+
+Work closed or cancelled that SDS then stopped at Watch and report may be retried by the Warden,
+which lifts the stop and runs the stage again, or closed by the Warden a second time (D-153). The
+second close is Watch and report's account, naming each round branch left; it ends the work where it
+stands, with no stage run and no call placed, it's never past its limit, and no retry or close after
+it is taken.
 """

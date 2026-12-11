@@ -12,6 +12,8 @@ each get a "nothing was needed" line, it moves to Watch and report, and that sta
 its round branches (D-148, `next_move.after_the_end`). A stop after the cancel or the close still
 stops it, until the Warden's retry at Watch and report lifts it (D-153): then the stage runs again,
 and a kept reply is used as it is, so a branch already deleted isn't asked again.
+Or the Warden closes it a second time (D-153): the work ends there, as closed, with no stage run
+and no call placed, whatever the Warden's stop says.
 
 Each stop is numbered at its place, its work, stage, and round: the step counts the stops the
 record holds there, and the next one gets the next number, so a stop after a retry is a new entry
@@ -261,7 +263,7 @@ class Orchestrator:
         entries = self.record.entries(work)
         place = where_it_stands(work, entries)
         if place is not None and place.ends_at_once:
-            return Step(StepKind.CANCELLED if place.cancelled is not None else StepKind.CLOSED)
+            return Step(_ended_as(place))
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
         if place is not None and place.finished:
@@ -745,6 +747,14 @@ def _ended_read(place: Place, called: Called) -> bool:
     return (
         place.ended is not None and place.stage is Stage.WATCH_AND_REPORT and is_a_read(called.call)
     )
+
+
+def _ended_as(place: Place) -> StepKind:
+    """Closed for the Warden's close or second close, even after a cancel (D-153); cancelled for
+    the client's cancel."""
+    if place.closed_again is None and place.cancelled is not None:
+        return StepKind.CANCELLED
+    return StepKind.CLOSED
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:

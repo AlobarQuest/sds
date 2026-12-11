@@ -532,22 +532,52 @@ class Cancelled(Entry):
             raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
+# The name of the Warden's second close: a first close's name is "", as every close stored before
+# the second close is (rule 28).
+SECOND_CLOSE: Final = "second"
+
+
 @dataclass(frozen=True, kw_only=True)
 class Closed(Entry):
     """The Warden closes work that came to them, that SDS raised as stuck, that waits past its time
-    limit, or that SDS stopped, at the stage and round where it stands.
+    limit, or that SDS stopped, at the stage and round where it stands. Or the Warden closes, a
+    second time, work closed or cancelled that SDS stopped at Watch and report (D-153): `second`,
+    which ends the work where it stands.
 
-    `account` is what was done at that stage (`check_account`). Its key has no name, so a work has
-    one close in one place. Who may close what is `sds.orchestrator.closing`'s to say.
+    `account` is what was done at that stage (`check_account`); a second close always holds Watch
+    and report's. A first close's name is "", so a work has one first close in one place, and the
+    second close's is `SECOND_CLOSE`, so it never shares a key with a first close made at Watch and
+    report. Who may close what is `sds.orchestrator.closing`'s to say.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
 
     account: str | None = None
+    second: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()
         check_account(self, self.account)
+        if type(self.second) is not bool:
+            raise ValueError("whether it's the second close is true or false")
+        if self.second and self.stage is not Stage.WATCH_AND_REPORT:
+            raise ValueError("a second close is at Watch and report")
+        if self.second and self.account is None:
+            raise ValueError("a second close holds Watch and report's account")
+
+    @property
+    def name(self) -> str:
+        return SECOND_CLOSE if self.second else ""
+
+
+def is_second_close(name: object) -> bool:
+    """Whether a close named `name` is the second close: "" is a first close, and `SECOND_CLOSE`
+    the second. Any other name raises."""
+    if name == "":
+        return False
+    if name == SECOND_CLOSE:
+        return True
+    raise ValueError("a close's name is empty, or the second close's")
 
 
 def check_account(entry: Entry, account: object) -> None:
