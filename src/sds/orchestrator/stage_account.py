@@ -1,0 +1,130 @@
+"""What a cancel or a close says was done at the stage where the work stood (HQ decision D-151).
+
+When work that reached Make is cancelled or closed, its `Cancelled` or `Closed` entry is the account
+of the stage where it stood (rule 6), and that stage gets no second line. The account is built when
+the act is taken, from the record alone and by no model: one of the fixed texts here, filled with
+values the record holds that are checked where they're kept. Those are a candidate's commit and
+base, the outcome of Verify's line, and the commit the app reported to Watch and report's read:
+never an address, a reply's own words, or anything a client typed (rule 23). A cancel at a stage
+says what a close there says.
+
+- Make: the candidate the round's `Made` holds, or that nothing was made yet.
+- Verify: the candidate Verify had, and whether Verify's check had given its line, by its outcome.
+- Release: whether Release's write merged the candidate, read as `sds.release.not_deployed` reads
+  it. A read that couldn't check says so, never that it wasn't merged (build quality 2).
+- Watch and report: what its latest read of the running commit had found, read strictly, and only
+  when the module itself replied (rule 30); or that it had no reply yet; or that Release deployed no
+  app to read. Watch and report's own line, naming each round branch, stays its own (D-152).
+
+Work ended before Make keeps no account: nothing was made, and its close or cancel says enough.
+"""
+
+from collections.abc import Sequence
+from typing import Final
+
+from sds.make.candidate import Candidate
+from sds.modules.running_commit import call as running_commit
+from sds.modules.running_commit.answers import Report
+from sds.orchestrator.entries import FROM_MAKE, Called, Entry, Replied
+from sds.orchestrator.place import Place, round_candidate
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import by_the_module
+from sds.release.deployed import deployed_in_round
+from sds.release.not_deployed import merged_at_release
+from sds.watch_and_report.read_again import is_a_read
+
+CANDIDATE: Final = "the candidate {commit}, on the base {base}"
+NO_COMMIT: Final = "a candidate with no commit"
+NO_CANDIDATE: Final = "no candidate"
+
+MADE: Final = "Make had made {candidate}"
+NOTHING_MADE: Final = "Make had made nothing yet"
+
+VERIFY_HAD: Final = "Verify had {candidate}"
+LINE_GIVEN: Final = "Verify's check had given its line: {outcome}"
+NO_LINE: Final = "Verify's check hadn't given its line"
+
+MERGED: Final = "Release had merged {candidate}, and hadn't deployed it"
+NOT_MERGED: Final = "Release hadn't merged {candidate}"
+MERGE_COULDNT_CHECK: Final = "Release couldn't check whether it had merged {candidate}"
+
+NOTHING_TO_READ: Final = "Release deployed no app, so Watch and report had nothing to read"
+NO_READ_YET: Final = "Watch and report had no reply yet to its read of the running commit"
+READ: Final = "Watch and report read that the app runs the commit {commit}"
+READ_COULDNT_CHECK: Final = "Watch and report couldn't check the running commit"
+
+
+def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
+    """What was done at the stage where the work stands, from `entries`, its record; None before
+    Make."""
+    if place.stage not in FROM_MAKE:
+        return None
+    candidate = round_candidate(entries, place.round)
+    match place.stage:
+        case Stage.MAKE:
+            return NOTHING_MADE if candidate is None else MADE.format(candidate=_named(candidate))
+        case Stage.VERIFY:
+            return f"{VERIFY_HAD.format(candidate=_named(candidate))}; {_verifys_line(place)}"
+        case Stage.RELEASE:
+            return _release(place, entries, _named(candidate))
+        case _:
+            return _watch_and_report(place, entries)
+
+
+def _named(candidate: Candidate | None) -> str:
+    if candidate is None:
+        return NO_CANDIDATE
+    if candidate.commit is None:
+        return NO_COMMIT
+    return CANDIDATE.format(commit=candidate.commit, base=candidate.base)
+
+
+def _verifys_line(place: Place) -> str:
+    """`place.line` is the line of the stage and round where the work stands: here, Verify's."""
+    if place.line is None:
+        return NO_LINE
+    return LINE_GIVEN.format(outcome=place.line.outcome.value)
+
+
+def _release(place: Place, entries: Sequence[Entry], candidate: str) -> str:
+    merged = merged_at_release(place, entries, place.round)
+    if merged is None:
+        return MERGE_COULDNT_CHECK.format(candidate=candidate)
+    return (MERGED if merged else NOT_MERGED).format(candidate=candidate)
+
+
+def _watch_and_report(place: Place, entries: Sequence[Entry]) -> str:
+    if not deployed_in_round(entries, place.work, place.round):
+        return NOTHING_TO_READ
+    here = [entry for entry in entries if (entry.stage, entry.round) == (place.stage, place.round)]
+    asks = {
+        entry.call.name: entry.call.ask
+        for entry in here
+        if isinstance(entry, Called) and is_a_read(entry.call)
+    }
+    replied = next(
+        (
+            entry
+            for entry in reversed(here)
+            if isinstance(entry, Replied) and entry.call_name in asks
+        ),
+        None,
+    )
+    if replied is None:
+        return NO_READ_YET
+    commit = _reported(asks[replied.call_name], replied)
+    return READ_COULDNT_CHECK if commit is None else READ.format(commit=commit)
+
+
+def _reported(ask: str, replied: Replied) -> str | None:
+    """The commit the reply reports, read strictly against the address its own call asked; None:
+    couldn't check. A reply a person gave never counts (rule 16)."""
+    if not by_the_module(replied):
+        return None
+    try:
+        host, path = running_commit.asked(ask)
+    except ValueError:
+        # Not swallowed: an ask the record can't read is couldn't check, stated in the account.
+        return None
+    answer = running_commit.read_reply(replied.reply.data, host, path)
+    return answer.commit if answer.answer is Report.REPORTED else None

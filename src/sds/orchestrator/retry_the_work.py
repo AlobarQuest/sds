@@ -69,7 +69,7 @@ class _Retry(Act):
     """A retry's entry names a call read from where the work stands, and its `ended_as`, `stuck`,
     is the field it answers for stuck work rather than the one that holds it."""
 
-    def made(self, place: Place, who: Actor, at: datetime) -> Retried:
+    def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Retried:
         # `take` asks `may` first, and it refuses work neither stuck nor waiting with a reply.
         if place.stuck is not None:
             call_name = place.stuck.call_name

@@ -455,33 +455,63 @@ class Retried(Entry):
         return self.call_name
 
 
+# The stages of work that reached Make. Work closed or cancelled at one of them goes on to Watch
+# and report (D-148), and its close or cancel says what was done there (D-151); the Warden may
+# close work stopped at one of them (D-150).
+FROM_MAKE: Final = ORDER[ORDER.index(Stage.MAKE) :]
+
+
 @dataclass(frozen=True, kw_only=True)
 class Cancelled(Entry):
     """A person at the client cancels their own work, at the stage and round where it stands.
 
-    A cancel comes before Release starts, so its stage is before Release. It holds no text of its
-    own, and its key has no name, so a work has one cancel in one place.
+    A cancel comes before Release starts, so its stage is before Release. `account` is what was done
+    at that stage (`check_account`). Its key has no name, so a work has one cancel in one place.
     """
 
     by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
     too_late: ClassVar[tuple[Stage, ...]] = ORDER[ORDER.index(Stage.RELEASE) :]
 
+    account: str | None = None
+
     def __post_init__(self) -> None:
         super().__post_init__()
+        check_account(self, self.account)
         if self.stage in self.too_late:
             raise ValueError("a cancel comes before Release starts, so its stage is before Release")
 
 
 @dataclass(frozen=True, kw_only=True)
 class Closed(Entry):
-    """The Warden closes work that came to them, or that SDS raised as stuck, at the stage and round
-    where it stands.
+    """The Warden closes work that came to them, that SDS raised as stuck, that waits past its time
+    limit, or that SDS stopped, at the stage and round where it stands.
 
-    It holds no text of its own, and its key has no name, so a work has one close in one place.
-    Who may close what is `sds.orchestrator.closing`'s to say.
+    `account` is what was done at that stage (`check_account`). Its key has no name, so a work has
+    one close in one place. Who may close what is `sds.orchestrator.closing`'s to say.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
+
+    account: str | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        check_account(self, self.account)
+
+
+def check_account(entry: Entry, account: object) -> None:
+    """A cancel's or a close's `account` is what was done at the stage where the work stood, for
+    work that reached Make: the account of that stage, which gets no second line (rule 6, HQ
+    decision D-151). `sds.orchestrator.stage_account` builds it from the record when the act is
+    taken. It's None before Make, and in a row stored before entries held it (rule 28).
+
+    It's part of what the entry is, so one built from a newer record isn't a repeat."""
+    if account is None:
+        return
+    if type(account) is not str or not account.strip():
+        raise ValueError("what was done at the stage is text that isn't blank, or there's none")
+    if entry.stage not in FROM_MAKE:
+        raise ValueError("work ended before Make keeps no text of what was done")
 
 
 class CaseForTheWarden(Enum):

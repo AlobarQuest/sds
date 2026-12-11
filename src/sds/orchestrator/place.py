@@ -8,6 +8,7 @@ from sds.make.candidate import Candidate
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
+    FROM_MAKE,
     Accepted,
     Answered,
     Called,
@@ -36,13 +37,10 @@ from sds.orchestrator.kind_of_work import (
     Door,
     WhyReleaseFailed,
 )
-from sds.orchestrator.stages import LAST, ORDER, Stage
+from sds.orchestrator.stages import LAST, Stage
 
 # What approved work the client may cancel: the client, or one of their directives (D-109).
 THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
-# The stages of work that reached Make. Work closed or cancelled at one of them goes on to Watch
-# and report, and the Warden may close work stopped at one of them (D-148, D-150).
-FROM_MAKE = ORDER[ORDER.index(Stage.MAKE) :]
 
 
 @dataclass(frozen=True, kw_only=True)

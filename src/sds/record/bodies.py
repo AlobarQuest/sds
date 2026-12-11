@@ -105,12 +105,22 @@ def _accepted_as_the_same_change(common: Common, name: str, fields: Fields) -> E
     return AcceptedAsTheSameChange(**common, matched_round=fields.number("matched_round"))
 
 
+def _ended_body(entry: Cancelled | Closed) -> dict[str, object]:
+    """An entry with no account keeps an empty body, as every row stored before it held one."""
+    return {} if entry.account is None else {"account": entry.account}
+
+
+def _account(fields: Fields) -> str | None:
+    """A row stored before entries held an account has none (rule 28)."""
+    return fields.text("account") if fields.has("account") else None
+
+
 def _cancelled(common: Common, name: str, fields: Fields) -> Entry:
-    return Cancelled(**common)
+    return Cancelled(**common, account=_account(fields))
 
 
 def _closed(common: Common, name: str, fields: Fields) -> Entry:
-    return Closed(**common)
+    return Closed(**common, account=_account(fields))
 
 
 def _came_to_the_warden_body(entry: CameToTheWarden) -> dict[str, object]:
@@ -319,8 +329,8 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     AcceptedByCheck: Kind(_no_body, _accepted_by_check),
     AcceptedAsTheSameChange: Kind(_accepted_as_the_same_change_body, _accepted_as_the_same_change),
     CameToTheWarden: Kind(_came_to_the_warden_body, _came_to_the_warden),
-    Cancelled: Kind(_no_body, _cancelled),
-    Closed: Kind(_no_body, _closed),
+    Cancelled: Kind(_ended_body, _cancelled),
+    Closed: Kind(_ended_body, _closed),
     Stopped: Kind(_stopped_body, _stopped),
     Stuck: Kind(_no_body, _stuck),
     Retried: Kind(_no_body, _retried),
