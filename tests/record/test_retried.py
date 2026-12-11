@@ -1,5 +1,5 @@
-"""The record keeps the Warden's retry, and refuses one that names no stuck entry or reply in its
-place (HQ decision D-127)."""
+"""The record keeps the Warden's retry, and refuses one that names neither a stuck entry nor a
+Release reply in its place (HQ decisions D-127, D-144, D-145)."""
 
 from dataclasses import replace
 

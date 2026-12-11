@@ -29,8 +29,8 @@ def test_its_alert_names_the_work_the_stage_and_the_call(alarm, record, hub, sta
     [sent] = hub.sent
     assert sent["title"] == "Work stuck at Release: work-a"
     assert sent["message"] == (
-        "work-a is stuck at Release: GitHub refused the merge at Release, and its reason is in "
-        "the record, in the reply to the call merge"
+        "work-a is stuck at Release: stuck at Release; why is in the record, in the reply to "
+        "the call merge"
     )
 
 

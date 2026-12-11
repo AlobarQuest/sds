@@ -418,9 +418,9 @@ class Stuck(Entry):
 
     @property
     def said(self) -> str:
-        """The stage and the call, from nothing GitHub said."""
+        """The stage and the call, and nothing any reply said: the reply holds why."""
         return (
-            f"GitHub refused the merge at {self.stage.value}, and its reason is in the record, "
+            f"stuck at {self.stage.value}; why is in the record, "
             f"in the reply to the call {self.call_name}"
         )
 

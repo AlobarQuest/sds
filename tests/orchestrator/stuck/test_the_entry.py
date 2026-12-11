@@ -20,6 +20,5 @@ def test_it_is_refused_without_a_call_name(flow, call_name):
 
 def test_it_says_the_stage_and_the_call_and_not_the_reply(flow):
     assert stuck_entry(flow).said == (
-        "GitHub refused the merge at Release, and its reason is in the record, "
-        "in the reply to the call merge"
+        "stuck at Release; why is in the record, in the reply to the call merge"
     )
