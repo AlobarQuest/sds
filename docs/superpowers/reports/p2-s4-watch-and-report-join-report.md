@@ -309,4 +309,24 @@ Tests: as listed above. Not touched: migrations, `pyproject.toml`, `uv.lock`, `R
 
 ## Proof
 
-(Filled in below after the final `make check` and CI run.)
+- **CI run 48798645750 (pull request #159), `make check`:**
+  `tests: passed (11196 tests collected, 11196 passed` and `all checks: passed`.
+- **The earlier CI run 48797436440 failed** on one PostgreSQL-only test that pinned the old line
+  (`tests/instance/web/client_paths/acceptance/test_rule_10.py`), which this host can't run. It is
+  fixed and listed under "Existing tests changed".
+- **The collected count** went from 11146 at `add43e4` to 11196, which is +50. The new tests add
+  51:
+  - `tests/orchestrator/watch_and_report/`: 33 (`test_rule_6.py` 9, `test_rule_21.py` 6,
+    `test_rule_20.py` 9, `test_rule_32.py` 3, `test_the_release_part.py` 3, `test_rule_35.py` 2,
+    `test_rule_25.py` 1);
+  - `tests/instance/start/wait/test_rule_20.py`: 7;
+  - `tests/release/test_deployed.py`: 10;
+  - `tests/watch_and_report/test_the_deploy_it_reads_for.py`: 1.
+
+  One parameter is gone. `tests/orchestrator/test_rule_6.py::test_rule_6_a_retry_after_some_later_lines_were_added_adds_each_once`
+  is parametrized over `range(len(AFTER_DECIDE) + 1)`, and `AFTER_DECIDE` no longer holds Watch and
+  report, so it runs 4 cases, not 5. The three renamed tests keep the count the same.
+- **Local `make check`:** lint, format, types, words, areas, exception text, pins and both secrets
+  checks pass. The tests fail locally only on PostgreSQL role logins (`fe_sendauth`), as the
+  handoff expects. The two `tests/instance/web/test_health.py` cases that fail here also fail on
+  `origin/main` on this host.
