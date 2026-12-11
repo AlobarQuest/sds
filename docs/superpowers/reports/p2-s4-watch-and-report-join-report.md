@@ -156,6 +156,10 @@ holds a `Made` and no GitHub station is joined.
 - `tests/change_manager/acceptance/test_rule_10.py` (`…_doesnt_accept_with_a_reason_and_the_work_ends`):
   joins the stage and expects its `NOTHING_LINE` at Watch and report, as the `not_accepted` tests
   do.
+- `tests/instance/web/client_paths/acceptance/test_rule_10.py`
+  (`test_rule_10_not_accepting_through_the_route_ends_the_work`): joins the stage and expects its
+  `NOTHING_LINE`. It needs PostgreSQL logins, so it couldn't run on this host; CI run 48797436440
+  found it, and it is fixed in the next commit.
 - `tests/release/after_the_merge/conftest.py` and `after_the_merge/test_on_the_conveyor.py`: the
   conftest joins the stage instead of deleting it. The test that pinned "Watch and report isn't
   joined" is renamed to `…_then_watch_and_report_runs`, and expects the branch delete call and no
