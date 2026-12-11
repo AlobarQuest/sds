@@ -117,7 +117,7 @@ Results:
 
 ## CI
 
-[Filled in after the push; see below.]
+**CI didn't run.** The PR is https://github.com/AlobarQuest/sds/pull/151. Its workflow run (started 2026-12-11T02:21:08Z) ended `failure`, with its one job `make check` given no runner and zero steps. This is the no-runner state of HQ gate G-136. Local collected line instead: `tests: failed (10965 tests collected, 9940 passed: …)`, failing only on the PostgreSQL tests described above. `recorded failures: 0 failed`. HQ reruns CI before merging.
 
 ## Files changed
 
