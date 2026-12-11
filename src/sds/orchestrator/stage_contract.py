@@ -76,8 +76,10 @@ class Given:
 class Returned:
     """`line` is what the record says was done, or that nothing was needed.
 
-    `stuck_on` is the call name of the stage's reply that holds GitHub's refusal, given only with
-    `Outcome.STUCK` (D-127). For stuck work, the conveyor records the stuck entry and not `line`,
+    `stuck_on` is the call name of the stage's reply that holds why the work is stuck, given only
+    with `Outcome.STUCK`: GitHub's refusal of the merge (D-127), the landlord's refusal of the
+    deploy (D-143), or the head read that found the default branch moved past the merge (D-147).
+    For stuck work, the conveyor records the stuck entry and not `line`,
     so the stage's line for the round stays unwritten.
     """
 

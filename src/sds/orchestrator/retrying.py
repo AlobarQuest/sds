@@ -2,12 +2,13 @@
 (D-127, D-144, D-145).
 
 The Warden may retry work that SDS raised as stuck: Release raises work as stuck when GitHub refuses
-its merge for its own reason. The Warden may also retry work waiting at Release past its time limit
-(`sds.orchestrator.waiting`), unless a call at Release in its round has no reply yet, since the
-conveyor asks that again, or nothing at Release has replied in the round, since the retry names the
-latest reply's call. Work that's closed, cancelled, or finished is refused, and so is work that's
-neither stuck nor waiting. Closed or cancelled work is refused even when a stuck entry stands there,
-since the record alone takes a retry of it.
+its merge for its own reason (D-127), when the landlord refuses the deploy (D-143), or when the
+default branch's head moved past the merge before the deploy (D-147). The Warden may also retry work
+waiting at Release past its time limit (`sds.orchestrator.waiting`), unless a call at Release in its
+round has no reply yet, since the conveyor asks that again, or nothing at Release has replied in the
+round, since the retry names the latest reply's call. Work that's closed, cancelled, or finished is
+refused, and so is work that's neither stuck nor waiting. Closed or cancelled work is refused even
+when a stuck entry stands there, since the record alone takes a retry of it.
 
 Retrying stopped work isn't built yet, and it's refused in those words, not refused for good, even
 when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller

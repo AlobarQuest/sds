@@ -3,11 +3,12 @@
 
 The Warden may close work that came to them: a request that came to the Warden at Propose, because
 it's too big, too vague, or not offered. The Warden may also close work that SDS raised as stuck,
-whichever door it came in by: Release raises work as stuck when GitHub refuses its write for its
-own reason (D-127). And the Warden may close work waiting at Release past its time limit
-(`sds.orchestrator.waiting`), whether or not a call there is still out. Work that's closed,
-cancelled, or finished is refused, and so is work that neither came to the Warden, nor is stuck,
-nor is waiting. The first of a cancel and a close in the record wins.
+whichever door it came in by: Release raises work as stuck when GitHub refuses its write for its own
+reason (D-127), when the landlord refuses the deploy (D-143), or when the default branch's head
+moved past the merge before the deploy (D-147). And the Warden may close work waiting at Release
+past its time limit (`sds.orchestrator.waiting`), whether or not a call there is still out. Work
+that's closed, cancelled, or finished is refused, and so is work that neither came to the Warden,
+nor is stuck, nor is waiting. The first of a cancel and a close in the record wins.
 
 Closing stopped work isn't built yet, and it's refused in those words, not refused for good, even
 when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller

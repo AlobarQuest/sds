@@ -30,7 +30,8 @@ class RefusedStuckError(RecordError):
 
 
 class RefusedRetriedError(RecordError):
-    """A retry that names no stuck entry in the record at its work, stage, and round."""
+    """A retry that names neither a kept stuck entry nor a kept reply at Release at its work, stage,
+    round, and call name."""
 
 
 class NotAddedError(RecordError):

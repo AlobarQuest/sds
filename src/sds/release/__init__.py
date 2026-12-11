@@ -14,8 +14,10 @@ moved gives a failed line with the fact that says so, and the work goes round ag
 next round. GitHub's own refusal gives the work out as stuck (D-127), naming the call whose reply
 holds it. After done or already there, the merge landed, and the conveyor passes in the member's
 footprint Release part: for an app that doesn't deploy, Release's done line names the candidate's
-commit. For an app that deploys, the deploy and its check of the running commit aren't built, so
-it raises an error by name, as does a candidate refused as off its base.
+commit. For an app that deploys, `deploy.after_the_merge` reads the head, deploys, and reads the
+commit the app runs. It gives the work out as stuck too, naming the call whose reply holds why,
+when the head moved past the merge (D-147) or the landlord refused the deploy (D-143). A candidate
+refused as off its base raises an error by name.
 
 `add_an_acceptance` is the path that takes the client's acceptance, or their not accepting, of a
 round of work they asked for, and adds it to the record at Release (D-132).

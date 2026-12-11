@@ -7,8 +7,9 @@ from collections.abc import Iterable
 
 from sds.orchestrator.entries import Entry, Replied, Retried, Stuck
 
-NAMES_NO_STUCK = (
-    "it names no stuck entry in the record at its work, stage, and round, and no reply at Release"
+NAMES_NOTHING_TO_RETRY = (
+    "it names neither a kept stuck entry nor a kept reply at Release at its work, stage, round, "
+    "and call name"
 )
 
 
@@ -28,4 +29,4 @@ def refusal_of_retried(kept: Iterable[Entry], retried: Retried) -> str | None:
             == place
         ):
             return None
-    return NAMES_NO_STUCK
+    return NAMES_NOTHING_TO_RETRY
