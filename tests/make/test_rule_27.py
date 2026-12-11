@@ -74,3 +74,20 @@ def test_rule_27_the_same_items_in_another_order_give_the_same_fingerprint():
 
 def test_rule_27_the_fingerprint_is_derived_each_time_and_never_stored():
     assert [field for field in vars(CANDIDATE)] == ["commit", "base", "statement"]
+
+
+def test_rule_27_a_fixed_candidate_s_fingerprint_never_moves():
+    """Pinned before the encoding moved onto `compact_text`: the record names fingerprints like it.
+    The statement is given out of order."""
+    candidate = Candidate(
+        commit=COMMIT,
+        base=BASE,
+        statement=(
+            (ItemKind.SETTING, "PAGE_SIZE"),
+            (ItemKind.DATABASE, "café ☕"),
+            (ItemKind.DATABASE, "app"),
+        ),
+    )
+    assert candidate.fingerprint() == Fingerprint(
+        "b38b731cb8899a11498f123a80c4bbb2e39eba5649e7757db91fcf01192176df"
+    )

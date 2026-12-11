@@ -13,14 +13,15 @@ each time.
 
 The encoding the fingerprint hashes is JSON of one object: its keys in `PARTS` order, each list in
 the order the proposal gives it, no space between tokens, characters other than ASCII written as
-they are, and the result as UTF-8. So the order of a list is part of what's approved.
+they are, and the result as UTF-8, as `compact_text` writes it. So the order of a list is part of
+what's approved.
 """
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
+from sds.checks.json_text import compact_text
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
 from sds.propose.dependency import Dependency
 from sds.propose.what_it_may_touch import WhatItMayTouch, check_text
@@ -98,7 +99,7 @@ def encoding_of(content: Mapping[str, object]) -> str:
     if set(content) != set(PARTS):
         raise ValueError("a proposal version's content doesn't have exactly its parts")
     ordered = {name: content[name] for name in PARTS}
-    return json.dumps(ordered, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return compact_text(ordered)
 
 
 def fingerprint(version: ProposalVersion) -> Fingerprint:
