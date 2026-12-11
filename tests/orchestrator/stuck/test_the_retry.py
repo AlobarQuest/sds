@@ -24,7 +24,10 @@ def test_it_is_refused_at_any_stage_but_release(flow, stage):
 
 @pytest.mark.parametrize("call_name", ["", "  ", None, 1])
 def test_it_is_refused_without_a_call_name(flow, call_name):
-    with pytest.raises(ValueError, match="^a retry names the call of the stuck entry it retries$"):
+    with pytest.raises(
+        ValueError,
+        match="^a retry names the call of the stuck entry or the Release reply it retries$",
+    ):
         retried_entry(flow, call_name)
 
 

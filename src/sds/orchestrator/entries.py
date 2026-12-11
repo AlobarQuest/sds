@@ -390,13 +390,15 @@ class Stopped(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Stuck(Entry):
-    """GitHub refused Release's merge for its own reason, so the work is stuck at Release and comes
-    to the Warden (HQ decision D-127). It isn't a failed round.
+    """The work is stuck at Release and comes to the Warden: GitHub refused Release's merge for its
+    own reason (HQ decision D-127), the landlord refused the deploy (D-143), or the head read found
+    the default branch moved past the merge (D-147). It isn't a failed round.
 
-    `call_name` names the call whose `Replied`, at the same work, stage, and round, holds the
-    refusal; that reply is the one home of GitHub's words, and this entry holds none of them. Its
-    name is `call_name`, so a later refusal under a new call name in the same round is a new entry.
-    The Warden's `Retried` of the same call name answers it, and the work is no longer stuck.
+    `call_name` names the call whose `Replied`, at the same work, stage, and round, holds why: that
+    reply is the one home of what was said, GitHub's or the landlord's words or the moved head, and
+    this entry holds none of it. Its name is `call_name`, so a later refusal under a new call name
+    in the same round is a new entry. The Warden's `Retried` of the same call name answers it, and
+    the work is no longer stuck.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
@@ -444,7 +446,9 @@ class Retried(Entry):
         if self.stage is not Stage.RELEASE:
             raise ValueError("the Warden retries only at Release")
         if type(self.call_name) is not str or not self.call_name.strip():
-            raise ValueError("a retry names the call of the stuck entry it retries")
+            raise ValueError(
+                "a retry names the call of the stuck entry or the Release reply it retries"
+            )
 
     @property
     def name(self) -> str:
