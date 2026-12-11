@@ -35,6 +35,7 @@ from sds.instance.web.wire import (
     MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
+    MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
     PLACE,
@@ -68,6 +69,7 @@ PLACE_FORM: Final[Form] = {
     STOPPED: (bool,),
     CANCELLED: (bool,),
     CLOSED: (bool,),
+    MERGED_BUT_NOT_DEPLOYED: (bool, NoneType),
     MAY_ACCEPT: (bool,),
     REFUSAL: (str, NoneType),
 }
@@ -118,6 +120,7 @@ class Place:
     stopped: bool
     cancelled: bool
     closed: bool
+    merged_but_not_deployed: bool | None
     may_accept: bool
     refusal: str | None
 

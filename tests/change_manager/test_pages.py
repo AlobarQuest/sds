@@ -257,6 +257,7 @@ def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order
         wire.STOPPED: True,
         wire.CANCELLED: False,
         wire.CLOSED: False,
+        wire.MERGED_BUT_NOT_DEPLOYED: False,
         wire.MAY_ACCEPT: False,
         wire.REFUSAL: "STOPPED",
     }

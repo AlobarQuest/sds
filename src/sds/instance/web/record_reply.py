@@ -9,8 +9,9 @@ read route's log line.
 - Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or
   closed, and whether the client may accept or not accept the round it stands in, as
   `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't,
-  `refusal` names the `CantAccept` member, or `CouldntRead`. A work that hasn't entered the flow has
-  a null place. Its entries say the rest.
+  `refusal` names the `CantAccept` member, or `CouldntRead`. It also says whether the record says
+  the work was merged but not deployed, as `sds.release.not_deployed` judges it, with null for
+  couldn't check. A work that hasn't entered the flow has a null place. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
@@ -32,6 +33,7 @@ from sds.instance.web.wire import (
     MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
+    MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
     PLACE,
@@ -51,6 +53,7 @@ from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.read_the_record import ShownVersion, ShownWork, UnreadWork
 from sds.record.rows import row_of
+from sds.release.not_deployed import merged_but_not_deployed
 
 
 def reply_of(works: tuple[ShownWork | UnreadWork, ...]) -> dict[str, Any]:
@@ -68,7 +71,7 @@ def _work(work: ShownWork) -> dict[str, Any]:
         WORK: work.work,
         MEMBER: {CLIENT: work.member.client, NAME: work.member.name},
         ENTRIES: [_entry(entry) for entry in work.entries],
-        PLACE: _place(work.place),
+        PLACE: _place(work.place, work.entries),
         VERSIONS: [_version(version) for version in work.versions],
     }
 
@@ -79,7 +82,7 @@ def _entry(entry: Entry) -> dict[str, object]:
     return row_of(entry) | {"at": entry.at.isoformat()}
 
 
-def _place(place: Place | None) -> dict[str, object] | None:
+def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object] | None:
     if place is None:
         return None
     refusal = refusal_to_accept(place)
@@ -90,6 +93,7 @@ def _place(place: Place | None) -> dict[str, object] | None:
         STOPPED: place.stopped is not None,
         CANCELLED: place.cancelled is not None,
         CLOSED: place.closed is not None,
+        MERGED_BUT_NOT_DEPLOYED: merged_but_not_deployed(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),
     }

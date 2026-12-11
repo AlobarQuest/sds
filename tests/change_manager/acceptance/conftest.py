@@ -20,6 +20,7 @@ AT_THE_GATE = {
     wire.STOPPED: False,
     wire.CANCELLED: False,
     wire.CLOSED: False,
+    wire.MERGED_BUT_NOT_DEPLOYED: False,
     wire.MAY_ACCEPT: True,
     wire.REFUSAL: None,
 }
