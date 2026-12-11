@@ -113,13 +113,13 @@ def test_finished_work_is_refused_by_name(flow):
     assert refusal_to_cancel(place_of(flow)) is CantCancel.FINISHED
 
 
-def test_a_cancel_stops_the_work_where_it_stands(flow):
+def test_a_cancel_at_make_moves_the_work_on_and_make_never_runs(flow):
+    """D-148: the work moves on to Watch and report."""
     flow.run_to(Stage.MAKE)
     cancel(flow)
-    before = list(flow.record.kept)
-    for _ in range(3):
-        assert flow.step().kind is StepKind.CANCELLED
-    assert flow.record.kept == before
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
+    assert flow.run().kind is StepKind.FINISHED
     assert flow.stages[Stage.MAKE].given == []
 
 
@@ -147,7 +147,9 @@ def test_a_move_to_release_after_a_cancel_lost_the_race(flow):
     )
     place = place_of(flow)
     assert place.cancelled is not None
-    assert flow.step().kind is StepKind.CANCELLED
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
+    assert (Stage.RELEASE, 1, Outcome.NOTHING_NEEDED) in flow.lines()
     assert flow.stages[Stage.RELEASE].given == []
 
 
@@ -167,7 +169,7 @@ def test_a_cancel_after_the_move_to_release_lost_the_race(flow):
     assert flow.run_accepted().kind is StepKind.FINISHED
 
 
-def test_a_stop_after_a_cancel_lost_the_race(flow):
+def test_a_stop_after_a_cancel_still_shows(flow):
     flow.run_to(Stage.MAKE)
     cancel(flow)
     flow.record.add(
@@ -175,7 +177,7 @@ def test_a_stop_after_a_cancel_lost_the_race(flow):
             work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="x"
         )
     )
-    assert flow.step().kind is StepKind.CANCELLED
+    assert flow.step().kind is StepKind.STOPPED
 
 
 def test_a_cancel_after_a_stop_lost_the_race(flow):

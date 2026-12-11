@@ -8,24 +8,26 @@ reason (D-127), when the landlord refuses the deploy (D-143), or when the defaul
 moved past the merge before the deploy (D-147). And the Warden may close work waiting at Release
 past its time limit (`sds.orchestrator.waiting`), whether or not a call there is still out. Work
 that's closed, cancelled, or finished is refused, and so is work that neither came to the Warden,
-nor is stuck, nor is waiting. The first of a cancel and a close in the record wins.
+nor is stuck, nor is waiting, nor is stopped. The first of a cancel and a close in the record wins.
 
-Closing stopped work isn't built yet, and it's refused in those words, not refused for good, even
-when the work is stuck too. Every fact this reads is in `Place` or the `PastLimit` the act's caller
-gives, so there's no couldn't check here.
+The Warden may close work SDS stopped at Make or later, wherever it stands, Watch and report
+included (D-150): the close lifts the stop, and the work goes on to Watch and report, which deletes
+its round branches (D-148). Closing work stopped before Make isn't built yet, and it's refused in
+those words, not refused for good, even when the work came to the Warden too. Every fact this reads
+is in `Place` or the `PastLimit` the act's caller gives, so there's no couldn't check here.
 """
 
 from enum import Enum
 
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import FROM_MAKE, Place
 from sds.orchestrator.waiting import is_waiting
 
 
 class CantClose(Enum):
     CLOSED = "the work is already closed"
     CANCELLED = "the client cancelled the work"
-    STOPPED = "closing stopped work isn't built yet"
+    STOPPED = "closing work stopped before Make isn't built yet"
     FINISHED = "the work is finished"
     DIDNT_COME_TO_THE_WARDEN = "it didn't come to the Warden"
 
@@ -37,10 +39,12 @@ def refusal_to_close(place: Place, past: PastLimit | None) -> CantClose | None:
         return CantClose.CLOSED
     if place.cancelled is not None:
         return CantClose.CANCELLED
-    if place.stopped is not None:
+    if place.stopped is not None and place.stopped.stage not in FROM_MAKE:
         return CantClose.STOPPED
     if place.finished:
         return CantClose.FINISHED
+    if place.stopped is not None:
+        return None
     if place.came_to_the_warden is None and place.stuck is None and not is_waiting(place, past):
         return CantClose.DIDNT_COME_TO_THE_WARDEN
     return None

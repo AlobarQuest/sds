@@ -35,6 +35,12 @@ def deleted(given: Given) -> Returned | tuple[str, ...]:
     return tuple(said)
 
 
+def deletes_answered(given: Given) -> bool:
+    """Whether every round branch's delete has its answer, so only the read can be left. The
+    conveyor reads the footprint's Release part only then: a delete needs none (D-148)."""
+    return not isinstance(deleted(given), Returned)
+
+
 def _delete(each: RoundBranch) -> Ask:
     return Ask(
         name=asked_to_delete(each.branch, each.commit),

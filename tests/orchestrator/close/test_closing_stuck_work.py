@@ -6,7 +6,7 @@ The stuck work is `tests/orchestrator/stuck/conftest.py`'s, taken as it is.
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Closed
+from sds.orchestrator.entries import Closed, Moved
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close.conftest import WHO_CLOSED
 from tests.orchestrator.stuck.conftest import stuck
@@ -27,16 +27,21 @@ def test_stuck_work_is_closed_by_the_warden_at_release_in_its_round(flow, stuck,
     assert (entry.stage, entry.round, entry.by) == (Stage.RELEASE, raised.round, WHO_CLOSED)
 
 
-def test_the_conveyor_answers_closed_stuck_work_as_closed_and_adds_nothing(flow, stuck, close):
+def test_the_conveyor_moves_closed_stuck_work_to_watch_and_report_with_no_line_at_release(
+    flow, stuck, close
+):
+    """D-148: Release keeps only its close, and Watch and report runs."""
     stuck()
     lines = flow.lines()
     close()
     before = list(flow.record.kept)
     step = flow.step()
-    assert step.kind is StepKind.CLOSED
+    assert step.kind is StepKind.MOVED
     assert step.alert is False
-    assert flow.record.kept == before
+    assert flow.record.kept[: len(before)] == before
+    assert [type(entry) for entry in flow.record.kept[len(before) :]] == [Moved]
     assert flow.lines() == lines
+    assert flow.run().kind is StepKind.FINISHED
 
 
 def test_closed_stuck_work_is_never_past_its_limit(flow, stuck, close):

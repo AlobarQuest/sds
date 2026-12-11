@@ -83,13 +83,24 @@ def test_cancelled_work_is_refused_as_cancelled(flow):
     assert refusal_to_close(place_at(flow, cancelled=cancel), None) is CantClose.CANCELLED
 
 
-def test_stopped_work_is_refused_as_not_built_yet(flow):
+def test_work_stopped_before_make_is_refused_as_not_built_yet(flow):
+    stop = Stopped(
+        work=flow.work, stage=Stage.DECIDE, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+    why = refusal_to_close(
+        place_at(flow, Stage.DECIDE, came_to_the_warden=None, stopped=stop), None
+    )
+    assert why is CantClose.STOPPED
+    assert why.value == "closing work stopped before Make isn't built yet"
+
+
+def test_work_stopped_at_make_may_be_closed(flow):
+    """D-150: the close takes it on to Watch and report."""
     stop = Stopped(
         work=flow.work, stage=Stage.MAKE, round=1, by=flow.instance, at=flow.now, reason="a stop"
     )
-    why = refusal_to_close(place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop), None)
-    assert why is CantClose.STOPPED
-    assert why.value == "closing stopped work isn't built yet"
+    place = place_at(flow, Stage.MAKE, came_to_the_warden=None, stopped=stop)
+    assert refusal_to_close(place, None) is None
 
 
 def test_finished_work_is_refused_as_finished(flow):
@@ -145,11 +156,29 @@ def test_stuck_work_may_be_closed_whichever_door_it_came_in_by(flow, door):
     assert refusal_to_close(stuck_at_release(flow, door=door), None) is None
 
 
-def test_stuck_and_stopped_work_is_refused_as_stopped(flow):
+def test_finished_work_stopped_after_make_is_refused_as_finished(flow):
+    line = StageLine(
+        work=flow.work,
+        stage=LAST,
+        round=1,
+        by=flow.instance,
+        at=flow.now,
+        outcome=Outcome.DONE,
+        line="done",
+    )
+    stop = Stopped(
+        work=flow.work, stage=LAST, round=1, by=flow.instance, at=flow.now, reason="a stop"
+    )
+    place = place_at(flow, LAST, came_to_the_warden=None, line=line, stopped=stop)
+    assert refusal_to_close(place, None) is CantClose.FINISHED
+
+
+def test_stuck_and_stopped_work_may_be_closed(flow):
+    """D-150: it stopped after Make."""
     stop = Stopped(
         work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now, reason="stop"
     )
-    assert refusal_to_close(stuck_at_release(flow, stopped=stop), None) is CantClose.STOPPED
+    assert refusal_to_close(stuck_at_release(flow, stopped=stop), None) is None
 
 
 def test_stuck_and_closed_work_is_refused_as_closed(flow):

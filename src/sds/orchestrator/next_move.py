@@ -8,6 +8,13 @@ Every ending moves the work to Watch and report, which runs and gives its own li
 branches the work's record names, deleted or left, or that nothing was needed (D-148). Only the
 stages between where the work ended and Watch and report get a "nothing was needed" line here.
 
+Work the Warden closed or the client cancelled at Make or later moves to Watch and report too
+(`after_the_end`), whatever line the stage where it stood holds, and with none. Each stage strictly
+after that one and before Watch and report that holds no line in the round gets a "nothing was
+needed" line, whose reason is the close or the cancel. The stage where it stood keeps only its
+close or its cancel. A close or a cancel before Make ends the work where it stands, and nothing
+moves it.
+
 Work someone asked for waits at Verify for the client's acceptance, whatever approved it (rule 10).
 It waits only when `sds.orchestrator.accepting` says the client may answer; any other case there is
 refused by name.
@@ -55,6 +62,7 @@ Decide, and, at Verify, Verify's "nothing was needed" after Make made a candidat
 approval while the door is read.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from sds.orchestrator.accepting import (
@@ -65,7 +73,7 @@ from sds.orchestrator.accepting import (
 )
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.cancelling import CouldntRead
-from sds.orchestrator.entries import Outcome
+from sds.orchestrator.entries import Cancelled, Outcome
 from sds.orchestrator.kind_of_work import (
     DOOR,
     WHY_PROPOSE_ENDS_THE_WORK,
@@ -85,6 +93,9 @@ AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 : ORDER.index(LAST)]
 AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 : ORDER.index(LAST)]
 # What Release's line says when a rebuilt round had nothing left to change.
 ALREADY_LIVE = "nothing was left to change in rebuilt round {round}, so the change was already live"
+# Why the stages after a close or a cancel at Make or later needed nothing (D-148).
+THE_CLIENT_CANCELLED = "the client cancelled the work"
+THE_WARDEN_CLOSED = "the Warden closed the work"
 
 
 class UnstatedCaseError(Exception):
@@ -137,6 +148,21 @@ def next_move(place: Place, outcome: Outcome, budget: Budget) -> Next:
     if outcome is Outcome.FAILED:
         return _after_a_failure(place, budget)
     raise UnstatedCaseError(f"{place.stage.value} gave back {outcome}, which doesn't end it")
+
+
+def after_the_end(place: Place, lined: Collection[Stage]) -> MoveTo:
+    """Where work closed or cancelled at Make or later moves while it stands before Watch and
+    report. `lined` are the stages that hold a line in this round: a stop at Make for the budget
+    accounted for Verify before it, and that line stays the only one (rule 37)."""
+    ended = place.ended
+    if ended is None or place.ends_at_once or place.stage is LAST:
+        raise ValueError(
+            f"{place.work} isn't closed or cancelled at Make or later, before Watch and report"
+        )
+    later = ORDER[ORDER.index(ended.stage) + 1 : ORDER.index(LAST)]
+    because = THE_CLIENT_CANCELLED if isinstance(ended, Cancelled) else THE_WARDEN_CLOSED
+    accounts_for = tuple(stage for stage in later if stage not in lined)
+    return MoveTo(LAST, place.round, accounts_for=accounts_for, because=because)
 
 
 def _forward(place: Place, outcome: Outcome) -> Next:

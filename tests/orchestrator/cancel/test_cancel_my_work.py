@@ -53,13 +53,22 @@ class Failing:
         raise OSError("the database went away")
 
 
-@pytest.mark.parametrize("stage", [Stage.PROPOSE, Stage.DECIDE, Stage.MAKE])
-def test_a_cancel_is_stored_where_the_work_stands_and_the_work_stops(flow, cancel, stage):
+@pytest.mark.parametrize(
+    ("stage", "kind"),
+    [
+        (Stage.PROPOSE, StepKind.CANCELLED),
+        (Stage.DECIDE, StepKind.CANCELLED),
+        (Stage.MAKE, StepKind.MOVED),
+    ],
+)
+def test_a_cancel_is_stored_where_the_work_stands_and_the_work_ends(flow, cancel, stage, kind):
+    """Before Make, the work stops where it stands. At Make, it moves on to Watch and report
+    (D-148)."""
     flow.run_to(stage)
     assert cancel() == STORED
     [entry] = flow.of(Cancelled)
     assert (entry.stage, entry.round, entry.by) == (stage, 1, WHO_CANCELLED)
-    assert flow.step().kind is StepKind.CANCELLED
+    assert flow.step().kind is kind
 
 
 def test_a_cancel_at_verify_waiting_for_acceptance_is_stored(flow, cancel):
@@ -67,7 +76,7 @@ def test_a_cancel_at_verify_waiting_for_acceptance_is_stored(flow, cancel):
     assert flow.run().kind is StepKind.WAITING
     assert cancel() == STORED
     flow.accept()
-    assert flow.run().kind is StepKind.CANCELLED
+    assert flow.run().kind is StepKind.FINISHED
     assert Stage.RELEASE not in [stage for stage, _ in flow.visits()]
 
 
@@ -219,7 +228,7 @@ def test_a_cancel_that_loses_the_race_to_another_cancel_is_refused_as_already_ca
     assert flow.of(Cancelled) == [other]
 
 
-def test_a_cancel_that_wins_the_race_to_release_stops_the_work(flow, cancel):
+def test_a_cancel_that_wins_the_race_to_release_ends_the_work(flow, cancel):
     """The conveyor moves the work to Release just after the path's add."""
     flow.run_to(Stage.VERIFY)
     flow.step()
@@ -227,7 +236,8 @@ def test_a_cancel_that_wins_the_race_to_release_stops_the_work(flow, cancel):
     moved = Moved(work=flow.work, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now)
     assert cancel(record=Spy(flow.record, then=lambda: flow.record.add(moved))) == STORED
     assert placed(flow).cancelled is not None
-    assert flow.step().kind is StepKind.CANCELLED
+    assert flow.step().kind is StepKind.MOVED
+    assert flow.visits()[-1][0] is Stage.WATCH_AND_REPORT
     assert flow.stages[Stage.RELEASE].given == []
 
 

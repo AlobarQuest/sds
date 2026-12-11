@@ -4,7 +4,8 @@ D-147).
 It's true when the Warden closed the work at Release, a reply to Release's write in the close's
 round put the candidate on the default branch, and Release has no done line in that round. It's
 read from the record each time, never stored: the merge's reply and the `Closed` entry already hold
-both facts (build quality 1).
+both facts (build quality 1). The close moves the work on to Watch and report (D-148), so the write
+is read at the close's stage and round, wherever the work stands now.
 
 The write is read as Release reads it, by `sds.release.stage.merged_in_this_round` and Release's
 stage itself, on the record as it stood before each of the Warden's retries in the round, and as
@@ -16,6 +17,7 @@ one read finds wins over a read that couldn't check, since it landed either way.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from sds.orchestrator import this_round
 from sds.orchestrator.entries import Entry, Outcome, Retried, StageLine
@@ -53,7 +55,10 @@ def merged_but_not_deployed(place: Place, entries: Sequence[Entry]) -> bool | No
     closed = place.closed
     if closed is None or closed.stage is not Stage.RELEASE or _done(entries, closed.round):
         return False
-    reads = [_merged(given_to_a_stage(place, before)) for before in _before_each_retry(entries)]
+    at_the_close = replace(place, stage=closed.stage, round=closed.round)
+    reads = [
+        _merged(given_to_a_stage(at_the_close, before)) for before in _before_each_retry(entries)
+    ]
     if True in reads:
         return True
     return None if None in reads else False

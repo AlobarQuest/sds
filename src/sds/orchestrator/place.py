@@ -36,10 +36,13 @@ from sds.orchestrator.kind_of_work import (
     Door,
     WhyReleaseFailed,
 )
-from sds.orchestrator.stages import LAST, Stage
+from sds.orchestrator.stages import LAST, ORDER, Stage
 
 # What approved work the client may cancel: the client, or one of their directives (D-109).
 THE_CLIENTS = frozenset({Approval.THE_CLIENT, Approval.A_DIRECTIVE})
+# The stages of work that reached Make. Work closed or cancelled at one of them goes on to Watch
+# and report, and the Warden may close work stopped at one of them (D-148, D-150).
+FROM_MAKE = ORDER[ORDER.index(Stage.MAKE) :]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,17 +60,22 @@ class Place:
     `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
     the client's cancel, when it came before that arrival, before any stop, before the Warden's
     close, and before Decide's line named an approval that isn't the client's or can't be read.
-    `closed` is the Warden's close, when it came before any stop and before a cancel that counts. A
-    cancel or a close added after any of them lost the race to it, and has no effect, so at most
-    one of the two is set.
+    `closed` is the Warden's close, when it came before a cancel that counts, and before any stop
+    or after a first stop at Make or later (D-150). A cancel added after any of them, or a close
+    added after a cancel that counts or after a stop before Make, lost the race to it, and has no
+    effect, so at most one of the two is set.
+
+    `stopped` is the first stop after the close that counts, or the first stop when no close counts:
+    a close lifts every stop before it, and a stop after it still shows. A stop after a cancel still
+    shows too.
 
     `came_to_the_warden` is the entry that says the request came to the Warden, and `proposed` is
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
     stands, that no `Retried` there names (D-127). Once the Warden retries, the work isn't stuck,
-    until a later `Stuck` in the round. A `Retried` after any stop has no effect, as a close after
-    one has none. Unlike a stop, it doesn't keep the Warden's close from counting.
+    until a later `Stuck` in the round. A `Retried` after any stop has no effect, and it doesn't
+    keep the Warden's close from counting.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
@@ -109,6 +117,18 @@ class Place:
     rebuilt_rounds: tuple[int, ...] = ()
 
     @property
+    def ended(self) -> Cancelled | Closed | None:
+        """The cancel or the close that counts, if either does."""
+        return self.cancelled if self.cancelled is not None else self.closed
+
+    @property
+    def ends_at_once(self) -> bool:
+        """Whether a cancel or a close ends the work where it stands, with no later line: one
+        before Make. Work closed or cancelled at Make or later goes on to Watch and report
+        (D-148)."""
+        return self.ended is not None and self.ended.stage not in FROM_MAKE
+
+    @property
     def finished(self) -> bool:
         if self.stage is not LAST or self.line is None:
             return False
@@ -124,8 +144,6 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         return None
     arrival = arrivals[-1]
     stage, round = arrival.stage, arrival.round
-    stop = _first_stop(entries)
-    stopped = None if stop is None else entries[stop]
     ended = _ended(entries)
     closed = ended if isinstance(ended, Closed) else None
     answer = clients_answer(entries, round)
@@ -140,7 +158,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         replied=_last(entries, Replied, stage, round),
         came_to_the_warden=_here(entries, CameToTheWarden, stage, round),
         proposed=proposed_here(entries, stage, round),
-        stopped=stopped if isinstance(stopped, Stopped) else None,
+        stopped=_stop_that_shows(entries, closed),
         stuck=_stuck(entries, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=closed,
@@ -203,19 +221,33 @@ def _starts_release(entry: Entry) -> bool:
 
 
 def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
-    """The first cancel or close in the record that counts, if no stop came before it.
+    """The first cancel or close in the record that counts.
 
-    A cancel counts if nothing that ends the client's say came before it: the move to Release, or
-    Decide's line naming an approval that isn't the client's, or whose approval can't be read
-    (rule 8). Once one cancel doesn't count, no later one does, since what came before it stays.
+    A close counts if it came before any stop, or if the first stop is at Make or later: the Warden
+    may close work stopped there (D-150). A cancel counts if it came before any stop, and nothing
+    that ends the client's say came before it: the move to Release, or Decide's line naming an
+    approval that isn't the client's, or whose approval can't be read (rule 8). Once one cancel
+    doesn't count, no later one does, since what came before it stays.
     """
-    before_stop = entries[: _first_stop(entries)]
-    for number, entry in enumerate(before_stop):
-        if isinstance(entry, Closed):
+    stop = _first_stop(entries)
+    before_stop = entries[:stop]
+    closes_after_the_stop = stop is not None and entries[stop].stage in FROM_MAKE
+    for number, entry in enumerate(entries):
+        if isinstance(entry, Closed) and (number < len(before_stop) or closes_after_the_stop):
             return entry
-        if isinstance(entry, Cancelled) and _cancel_counts(before_stop[:number]):
+        if (
+            isinstance(entry, Cancelled)
+            and number < len(before_stop)
+            and _cancel_counts(entries[:number])
+        ):
             return entry
     return None
+
+
+def _stop_that_shows(entries: Sequence[Entry], closed: Closed | None) -> Stopped | None:
+    """The first stop after the close that counts, or the first stop when no close counts."""
+    after = 0 if closed is None else _position(entries, closed) + 1
+    return next((entry for entry in entries[after:] if isinstance(entry, Stopped)), None)
 
 
 def _first_stop(entries: Sequence[Entry]) -> int | None:
@@ -278,9 +310,10 @@ def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
 
 def _limit_counts_from(entries: Sequence[Entry], arrival: Moved, closed: Closed | None) -> datetime:
     """The later of the arrival and the last retry here that counts. Positions in the record, not
-    times, say what comes before what."""
-    end = _first_stop(entries) if closed is None else _position(entries, closed)
-    counted = entries[:end]
+    times, say what comes before what: a retry counts before any stop and before the close."""
+    counted = entries[: _first_stop(entries)]
+    if closed is not None:
+        counted = counted[: _position(entries, closed)]
     retries = retried_here(counted, arrival.stage, arrival.round)
     last = next(
         (retry for retry in reversed(retries) if _answers_what_it_names(counted, retry)), None

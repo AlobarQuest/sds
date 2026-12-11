@@ -35,8 +35,10 @@ class TimeLimits:
         return self._limits[stage]
 
     def past(self, place: Place, now: datetime) -> PastLimit | None:
-        """None while the wait is within the limit, or when the work is finished, cancelled, or
-        closed.
+        """None while the wait is within the limit, or when the work is finished, or cancelled or
+        closed and not at Watch and report. Work cancelled or closed at Make or later moves to
+        Watch and report, where its limit counts as any work's does, so a delete that couldn't check
+        alerts (rule 21).
 
         The limit counts from `place.limit_counts_from`, so a time between the arrival and a later
         retry is within it. Stopped work isn't finished, so it's still past its limit. A time before
@@ -46,7 +48,9 @@ class TimeLimits:
         check_time(now)
         if now < place.arrived_at:
             raise ValueError(f"{now} is before {place.work} arrived at {place.stage.value}")
-        if place.finished or place.cancelled is not None or place.closed is not None:
+        if place.finished or (
+            place.ended is not None and place.stage is not Stage.WATCH_AND_REPORT
+        ):
             return None
         since = place.limit_counts_from
         if since is None:
