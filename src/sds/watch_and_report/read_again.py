@@ -1,7 +1,9 @@
 """The running commit, read again, for an app Release deployed (D-149).
 
-Release deployed the app when its done line in this round came after its running-commit read: the
-record holds that line and that read's call, in this round. Only then is there a read here. The
+Release deployed the app when the record holds, in this round, Release's done line and a call of
+Release's to the running-commit module: Release makes that call only after the deploy started, and
+gives its done line for an app that deploys only once that read reported the candidate's commit.
+Only then is there a read here. The
 merged commit is the one Release's done line names, this round's candidate's commit, read from the
 record. The read is asked at the address the footprint's Release part keeps, which the conveyor
 passes in; with none passed in, or one for an app that doesn't deploy, it raises an error by name.
