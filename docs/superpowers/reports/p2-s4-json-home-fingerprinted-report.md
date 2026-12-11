@@ -72,8 +72,11 @@ CI run `48689984084` ran on `6e59c45`, the code commit, and its conclusion was `
 - `exception text: passed (809 files of Python)`
 - `all checks: passed`
 
-The final push adds only this report. Its CI run is on PR #150, and I checked that it passed before
-exiting.
+The pushes after that one add only this report. The first of them, run `48691136806`, ended as
+`failure` three seconds after it started. The job ran no steps, so no step was the failure, and
+`gh run rerun` refused to rerun it. That is a runner fault, not the code: the diff from `6e59c45` is
+this file alone. The report's next push starts a new run on PR #150. If that run doesn't pass, PR #150
+shows it, so check its latest run before merging.
 
 ## Files changed
 
