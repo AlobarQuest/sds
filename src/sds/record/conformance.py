@@ -16,6 +16,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Called,
+    Closed,
     ConflictError,
     Entry,
     Moved,
@@ -208,13 +209,15 @@ def _a_retry_naming_a_reply_at_release_is_taken(record: Record, work: str) -> li
 
 
 def _a_secret_is_refused(record: Record, work: str) -> list[str]:
-    """A secret's shape of each kind, and one in each kind of entry, its work holding it."""
+    """A secret's shape of each kind, one in each kind of entry, its work holding it, and one only
+    in what a close says was done."""
     added = [
         (_stopped_for(work, round, value), value)
         for round, (_, value) in enumerate(SECRET_SAMPLES, start=1)
     ]
     _, value = SECRET_SAMPLES[0]
     added += [(entry, value) for entry in every_kind(f"{work} {value}")]
+    added += [(_closed_for(work, len(added), value), value)]
     problems = [problem for entry, value in added for problem in screened(record, entry, value)]
     if any(record.entries(name) for name in {entry.work for entry, _ in added}):
         problems.append("it kept an entry that holds a secret's shape")
@@ -223,6 +226,11 @@ def _a_secret_is_refused(record: Record, work: str) -> list[str]:
 
 def _stopped_for(work: str, round: int, value: str) -> Stopped:
     return Stopped(work=work, stage=Stage.MAKE, round=round, by=INSTANCE, at=NOON, reason=value)
+
+
+def _closed_for(work: str, round: int, value: str) -> Closed:
+    """A secret's shape only in what the close says was done (D-151)."""
+    return Closed(work=work, stage=Stage.MAKE, round=round, by=WARDEN, at=NOON, account=value)
 
 
 def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:

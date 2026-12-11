@@ -53,11 +53,20 @@ _CANT_JUDGE = (
 def merged_but_not_deployed(place: Place, entries: Sequence[Entry]) -> bool | None:
     """`entries` are the record of `place`'s work. None: couldn't check."""
     closed = place.closed
-    if closed is None or closed.stage is not Stage.RELEASE or _done(entries, closed.round):
+    if closed is None or closed.stage is not Stage.RELEASE:
         return False
-    at_the_close = replace(place, stage=closed.stage, round=closed.round)
+    return merged_but_not_deployed_at(place, entries, closed.round)
+
+
+def merged_but_not_deployed_at(place: Place, entries: Sequence[Entry], round: int) -> bool | None:
+    """Whether a reply to Release's write in `round` put the candidate on the default branch, with
+    no done line from Release in that round. The Warden's close reads it as its stage's account
+    before the close is in the record (`sds.orchestrator.stage_account`). None: couldn't check."""
+    if _done(entries, round):
+        return False
+    at_release = replace(place, stage=Stage.RELEASE, round=round)
     reads = [
-        _merged(given_to_a_stage(at_the_close, before)) for before in _before_each_retry(entries)
+        _merged(given_to_a_stage(at_release, before)) for before in _before_each_retry(entries)
     ]
     if True in reads:
         return True

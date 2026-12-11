@@ -37,9 +37,10 @@ from sds.intake.keeping import (
     who_asked,
 )
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import ConflictError, Entry
+from sds.orchestrator.entries import Cancelled, Closed, ConflictError, Entry
 from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.record import Record
+from sds.orchestrator.stage_account import account_of
 from sds.orchestrator.stages import FIRST
 from sds.record.table import ENTRIES
 
@@ -63,8 +64,9 @@ class Act:
     on the work where it stands at the act's time, or the answer that refuses it; `cant` is the
     refusal for an entry the record won't take.
 
-    The methods are a cancel's and a close's, whose entry holds only where the work stands. An act
-    whose entry holds more, or that `ended_as` doesn't hold, gives its own: the Warden's retry
+    The methods are a cancel's and a close's, whose entry holds where the work stands and what was
+    done there (`sds.orchestrator.stage_account`). An act whose entry holds something else, or
+    that `ended_as` doesn't hold, gives its own: the Warden's retry
     (`sds.orchestrator.retry_the_work`)."""
 
     name: str
@@ -81,9 +83,19 @@ class Act:
         if self.ended_as not in {place_field.name for place_field in fields(Place)}:
             raise ValueError("an act's entry is held in a field of where the work stands")
 
-    def made(self, place: Place, who: Actor, at: datetime) -> Entry:
-        """The entry the act adds, at the stage and round where the work stands."""
-        return self.entry(work=place.work, stage=place.stage, round=place.round, by=who, at=at)
+    def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Entry:
+        """The entry the act adds, at the stage and round where the work stands, with what was done
+        there, built from `kept`, every entry about the work the read gave (D-151)."""
+        if not issubclass(self.entry, (Cancelled, Closed)):
+            raise TypeError("an act whose entry isn't a cancel or a close gives its own `made`")
+        return self.entry(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=who,
+            at=at,
+            account=account_of(place, kept),
+        )
 
     def screened(self, work: str, who: Actor, at: datetime) -> Entry:
         """The entry with the work's name as it arrived, screened against the key's columns before
@@ -108,11 +120,11 @@ def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> In
     read = _read(record, work)
     if isinstance(read, IntakeAnswer):
         return read
-    place, _ = read
+    place, kept = read
     answer = act.may(place, at)
     if answer is not None:
         return answer
-    entry = act.made(place, who, at)
+    entry = act.made(place, kept, who, at)
     try:
         record.add(entry)
     except ConflictError:
