@@ -110,7 +110,10 @@ part now holds back only the running-commit read:
 
 ## Proof
 
-- CI: see the PR's `check` run. The run id and collected line are added below once it finishes.
+- First CI run, 48813836892: `tests: failed (11246 tests collected, 11244 passed: ...)`. It failed
+  `test_with_the_login_checker.py::test_a_cancel_is_stored_in_the_postgresql_record`, which still expected CANCELLED
+  at Make, and the clean-tree test that re-runs it. Fixed in the next commit.
+- Final CI run: see the latest `Check` run on PR #160 for this branch's head.
 
 ## Existing tests changed, and why
 
@@ -143,6 +146,10 @@ Each changed only to expect the new behavior.
   - `test_a_cancel_at_verify_waiting_for_acceptance_is_stored`: the run now finishes, and Release is still never
     visited.
   - `test_a_cancel_that_wins_the_race_to_release_stops_the_work` → `..._ends_the_work`: MOVED to Watch and report.
+- `tests/orchestrator/cancel/test_with_the_login_checker.py::test_a_cancel_is_stored_in_the_postgresql_record`:
+  after a cancel at Make, the next step is now MOVED, and the record's last entry is the move to Watch and report.
+  It needs PostgreSQL with role logins, so it couldn't run on this host. The first CI run (48813836892) caught it,
+  and it is the only test that run failed apart from the clean-tree test that re-runs it.
 - `tests/orchestrator/not_accepted/test_a_cancel.py::test_a_cancel_before_the_work_ends_counts`: it now finishes, and
   Release's line names the cancel.
 - `tests/orchestrator/stuck/test_the_conveyor.py::test_a_close_after_it_takes_effect`: the step is now MOVED to Watch

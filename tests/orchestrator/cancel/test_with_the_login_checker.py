@@ -13,7 +13,7 @@ from sds.identity_and_secrets.login_tokens import Refusal as LoginRefusal
 from sds.intake.answers import STORED, Refusal
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Cancelled
+from sds.orchestrator.entries import Cancelled, Moved
 from sds.orchestrator.stages import Stage
 from tests.identity_and_secrets.conftest import (
     LOGIN,
@@ -61,4 +61,6 @@ def test_a_cancel_is_stored_in_the_postgresql_record(flow, cancel, arrival, data
     assert type(kept) is Cancelled
     assert (kept.stage, kept.by) == (Stage.MAKE, WHO_LOGGED_IN)
     flow.record = record
-    assert flow.step().kind is StepKind.CANCELLED
+    assert flow.step().kind is StepKind.MOVED
+    [*_, moved] = record.entries(flow.work)
+    assert (type(moved), moved.stage) == (Moved, Stage.WATCH_AND_REPORT)
