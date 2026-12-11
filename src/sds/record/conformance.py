@@ -276,9 +276,10 @@ def screened(record: Adds, entry: Entry | MemberEntry, value: str) -> list[str]:
     wasn't screened: a retry, say, whose stop the screen refused before it."""
     try:
         record.add(entry)
-    except (RefusedReplyError, RefusedStuckError, RefusedRetriedError):
-        # Not swallowed: the refusal is this point's problem, named without its text.
-        return [f"a secret's shape in a {type(entry).__name__} isn't refused"]
+    except (RefusedReplyError, RefusedStuckError, RefusedRetriedError) as other:
+        # Not swallowed: the refusal is this point's problem, named by its type, not its text.
+        kind = type(entry).__name__
+        return [f"a secret's shape in a {kind} isn't refused: it raised {type(other).__name__}"]
     except SecretInEntryError as error:
         problems = ["its refusal of a secret's shape repeats it"] if holds(error, value) else []
         if not error.kinds:
