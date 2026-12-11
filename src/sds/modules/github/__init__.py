@@ -5,6 +5,7 @@ The module has two writes. `writer.GitHubWriter` puts a candidate commit onto th
 `branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
 its answers.
+`branch_deleter` deletes a round's branch only at SDS's commit; `branch_delete_call` is its call.
 `files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
 `head_call` holds the head read's call: its ask, and its reply, which holds the default branch's
 head.
