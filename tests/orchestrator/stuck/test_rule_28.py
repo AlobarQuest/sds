@@ -1,6 +1,7 @@
 """Rule 28, for stuck work: the entry is only ever added. The same entry again adds nothing, another
 under the same call name is refused, and one under a new call name in the same round is added. A
-retry that names no stuck entry is refused, and adds nothing."""
+retry that names neither a stuck entry nor a Release reply in its place is refused, and adds nothing
+(HQ decisions D-127, D-144, D-145)."""
 
 from dataclasses import replace
 from datetime import timedelta

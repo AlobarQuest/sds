@@ -162,7 +162,7 @@ def _a_stuck_naming_no_reply_is_refused(record: Record, work: str) -> list[str]:
     return problems
 
 
-def _a_retry_naming_no_stuck_entry_is_refused(record: Record, work: str) -> list[str]:
+def _a_retry_naming_nothing_in_its_place_is_refused(record: Record, work: str) -> list[str]:
     """A reply and a stuck entry of its call name are kept, at Release in another round, so a
     record that matches on the name alone takes it."""
     call = ModuleCall(name=WORDS, ask="?", module="module-1")
@@ -175,7 +175,12 @@ def _a_retry_naming_no_stuck_entry_is_refused(record: Record, work: str) -> list
     for entry in kept:
         record.add(entry)
     retried = Retried(work=work, stage=Stage.RELEASE, round=2, by=WARDEN, at=NOON, call_name=WORDS)
-    problems = refused(record, retried, RefusedRetriedError, "a retry that names no stuck entry")
+    problems = refused(
+        record,
+        retried,
+        RefusedRetriedError,
+        "a retry that names neither a stuck entry nor a reply at Release in its place",
+    )
     if not are_same(record.entries(work), kept):
         problems.append("it kept a refused retry")
     return problems
@@ -295,7 +300,7 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_reply_to_no_call_is_refused,
     _a_reply_its_call_refuses_is_refused,
     _a_stuck_naming_no_reply_is_refused,
-    _a_retry_naming_no_stuck_entry_is_refused,
+    _a_retry_naming_nothing_in_its_place_is_refused,
     _a_retry_naming_a_reply_at_release_is_taken,
     _a_secret_is_refused,
 )
