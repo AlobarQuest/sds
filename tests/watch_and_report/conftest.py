@@ -90,12 +90,13 @@ class AtWatch:
     """A work's record at Watch and report in the last round. `made` holds each round's candidate,
     or None where Make made nothing. `released` is Release's line in the last round, or None, and
     `deployed` says whether Release's running-commit read is in that round. `part` is the release
-    part given to the stage."""
+    part given to the stage, and `ended` whether the work's close or cancel counts."""
 
     made: list[Candidate | None] = field(default_factory=lambda: [candidate()])
     released: Outcome | None = Outcome.DONE
     deployed: bool = False
     part: Deploys | DoesntDeploy | None = None
+    ended: bool = False
     extra: list[Entry] = field(default_factory=list)
     replies: list[tuple[str, Reply, str | None]] = field(default_factory=list)
 
@@ -139,7 +140,12 @@ class AtWatch:
 
     def given(self):
         return Given(
-            WORK, Stage.WATCH_AND_REPORT, self.round, self.entries(), release_part=self.part
+            WORK,
+            Stage.WATCH_AND_REPORT,
+            self.round,
+            self.entries(),
+            release_part=self.part,
+            ended=self.ended,
         )
 
     def run(self) -> Returned:

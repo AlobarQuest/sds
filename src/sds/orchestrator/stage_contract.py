@@ -56,8 +56,11 @@ class Given:
 
     `release_part` is the member's footprint Release part, or None. The conveyor reads it and
     passes it in only at Release, once this round's write landed, and at Watch and report, once
-    Release deployed in the round. Watch and report reads it, when it's given, for the address of
-    its running-commit read; every other stage never reads it.
+    Release deployed in the round, for work that hasn't ended. Watch and report reads it, when it's
+    given, for the address of its running-commit read; every other stage never reads it.
+
+    `ended` is whether the client's cancel or the Warden's close counts for the work
+    (`Place.ended`). Watch and report reads it: for ended work, it reads nothing again (D-152).
     """
 
     work: str
@@ -65,6 +68,7 @@ class Given:
     round: int
     entries: tuple[Entry, ...]
     release_part: ReleasePart | None = None
+    ended: bool = False
 
     def replies(self) -> tuple[Replied, ...]:
         """The replies to this stage's own calls."""
@@ -144,7 +148,7 @@ class StageContract(Protocol):
 
 def given_to_a_stage(place: Place, entries: Sequence[Entry]) -> Given:
     seen = tuple(_without_a_models_words(entry) for entry in entries)
-    return Given(place.work, place.stage, place.round, seen)
+    return Given(place.work, place.stage, place.round, seen, ended=place.ended is not None)
 
 
 def _without_a_models_words(entry: Entry) -> Entry:

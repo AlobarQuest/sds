@@ -1,9 +1,10 @@
-"""Who may retry or close work waiting at Release, read from where it stands and whether it's past
-its limit (HQ decisions D-144 and D-145).
+"""Who may retry or close work waiting at Release or at Watch and report, read from where it stands
+and whether it's past its limit (HQ decisions D-144, D-145, and D-152).
 
-Work is waiting when it stands at Release past Release's limit, and isn't stuck, finished, closed,
-cancelled, or stopped. The Warden may retry it and may close it. A retry is refused while a call at
-Release has no reply, and when nothing at Release has replied in the round; a close isn't.
+Work is waiting when it stands at Release, or at Watch and report, past that stage's limit, and
+isn't stuck, finished, closed, cancelled, or stopped. The Warden may close it, and may retry it at
+Release only. A retry is refused while a call at Release has no reply, and when nothing at Release
+has replied in the round; a close isn't.
 """
 
 from dataclasses import replace
@@ -94,7 +95,22 @@ def test_work_at_release_within_its_limit_is_refused_both_acts(flow):
     assert refusal_to_close(waiting_place(flow), None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
-@pytest.mark.parametrize("stage", [stage for stage in Stage if stage is not Stage.RELEASE])
+def test_work_waiting_at_watch_and_report_may_be_closed_and_is_refused_a_retry(flow):
+    place = waiting_place(flow, stage=Stage.WATCH_AND_REPORT)
+    past_there = past(flow, Stage.WATCH_AND_REPORT)
+    assert refusal_to_close(place, past_there) is None
+    assert refusal_to_retry(place, past_there) is CantRetry.NOT_STUCK_OR_WAITING
+
+
+def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
+    place = waiting_place(flow, stage=Stage.WATCH_AND_REPORT)
+    assert refusal_to_retry(place, None) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
+
+
+@pytest.mark.parametrize(
+    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+)
 def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
     place = waiting_place(flow, stage=stage)
     assert refusal_to_retry(place, past(flow, stage)) is CantRetry.NOT_STUCK_OR_WAITING

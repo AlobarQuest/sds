@@ -1,6 +1,6 @@
 """The Warden's close: the Warden closes work that came to them, that SDS raised as stuck, that is
-waiting at Release past its time limit, or that SDS stopped at Make or later (HQ decisions D-109,
-D-127, D-128, D-144, D-145, and D-150).
+waiting at Release or at Watch and report past its time limit, or that SDS stopped at Make or later
+(HQ decisions D-109, D-127, D-128, D-144, D-145, D-150, and D-152).
 
 A close arrives with the work's name, the Warden's signed login token, and when it arrived. The
 token is checked first, and only a token the checker names the Warden for is taken; then the
