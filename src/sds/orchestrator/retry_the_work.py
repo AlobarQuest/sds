@@ -20,7 +20,8 @@ it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of 
 stands, and the record holds a retry of that call at Release in the round. A retry of a stop is
 stored, as already done, when the record reads a retry of that stop as lifting it, even when the
 work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry that came after
-a close or a stop is kept with no effect, and is refused by name. A retry of waiting work sent again
+a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is refused by
+name. A retry of waiting work sent again
 within the limit the first one restarted is refused as not stuck or waiting, and the record adds
 nothing (rule 21).
 

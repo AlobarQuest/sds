@@ -6,6 +6,9 @@ to delete it at that commit, and the call's name says what it will delete before
 It may act on and delete that branch alone. Deleted acted on and deleted the branch; left, already
 gone, and couldn't check acted on nothing. Each branch's part of the done line names it and what
 happened to it: deleted, left with the head GitHub reports, or already gone (D-148).
+
+`branches_left` reads, without asking anything or raising, which branches SDS left, for the
+Warden's second close (D-153).
 """
 
 from typing import Final
@@ -16,7 +19,7 @@ from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator.stage_contract import Given, Returned, RoundBranch
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.this_round import TRIES, by_the_module, tries
 from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
 
 TRIES_USED: Final = (
@@ -41,6 +44,29 @@ def deletes_answered(given: Given) -> bool:
     return not isinstance(deleted(given), Returned)
 
 
+def branches_left(given: Given) -> tuple[RoundBranch, ...]:
+    """Each round branch SDS left, in round order: every one with no kept reply to its latest
+    delete try that's the module's own, can be read, and says the branch was deleted or was already
+    gone. A delete left for another head, one that couldn't check, one never asked or with no reply,
+    a person's reply, and a reply that can't be read are each left: SDS didn't delete the branch,
+    and it may still be there."""
+    return tuple(each for each in given.round_branches() if not _gone(given, each))
+
+
+def _gone(given: Given, each: RoundBranch) -> bool:
+    replied = tries(given, asked_to_delete(each.branch, each.commit)).replied
+    if replied is None or not by_the_module(replied):
+        return False
+    try:
+        read = _read_answer(replied.reply.data, each)
+    except CouldntCheck:
+        # Not swallowed: a reply that can't be read is read as left, by this function's rule.
+        return False
+    if (replied.reply.acted_on, replied.reply.deleted) != (read.acted_on, read.deleted):
+        return False
+    return read.answer.answer in (BranchDelete.DELETED, BranchDelete.ALREADY_GONE)
+
+
 def _delete(each: RoundBranch) -> Ask:
     return Ask(
         name=asked_to_delete(each.branch, each.commit),
@@ -56,10 +82,16 @@ def _delete(each: RoundBranch) -> Ask:
 
 def _read(given: Given, data: object, each: RoundBranch) -> ReadReply[DeleteAnswer]:
     try:
-        answer = branch_delete_call.read_reply(data, each.branch, each.commit)
+        return _read_answer(data, each)
     except CouldntCheck as unread:
         # Not swallowed: raised again by name, with the read's fixed reason.
         raise CouldntCheckError(given.work, str(unread), branch_delete_call.WHAT) from None
+
+
+def _read_answer(data: object, each: RoundBranch) -> ReadReply[DeleteAnswer]:
+    """The reply read strictly (rule 30), and what its answer acted on and deleted. A reply that
+    can't be read raises `CouldntCheck`."""
+    answer = branch_delete_call.read_reply(data, each.branch, each.commit)
     gone = (each.branch,) if answer.answer is BranchDelete.DELETED else ()
     return ReadReply(answer, answer.answer is BranchDelete.COULDNT_CHECK, gone, gone)
 

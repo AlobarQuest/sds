@@ -14,9 +14,11 @@ record alone takes a retry of it.
 
 The Warden may retry work that's closed or cancelled, and that SDS stopped at Watch and report
 where it stands (D-153): the retry names the stop and lifts it, and the stage runs again
-(`stop_to_lift`). Retrying any other stopped work isn't built yet, and it's refused in those words,
-not refused for good, even when the work is stuck too. Every fact this reads is in `Place` or the
-`PastLimit` the act's caller gives, so there's no couldn't check here. The texts a close's refusal
+(`stop_to_lift`). Once the Warden has closed the work a second time, a retry is refused as closed,
+even when the first end was a cancel. Retrying any other stopped work isn't built yet, and it's
+refused in those words, not refused for good, even when the work is stuck too. Every fact this reads
+is in `Place` or the `PastLimit` the act's caller gives, so there's no couldn't check here. The
+texts a close's refusal
 says too are the close's (`sds.orchestrator.closing`).
 """
 
@@ -25,7 +27,7 @@ from enum import Enum
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.entries import RETRY_NAMES, Stopped
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import Place
+from sds.orchestrator.place import Place, stop_on_ended_work
 from sds.orchestrator.waiting import is_waiting_at_release
 
 
@@ -44,7 +46,7 @@ def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
     retry's time."""
     if stop_to_lift(place) is not None:
         return None
-    if place.closed is not None:
+    if place.closed is not None or place.closed_again is not None:
         return CantRetry.CLOSED
     if place.cancelled is not None:
         return CantRetry.CANCELLED
@@ -64,12 +66,8 @@ def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:
 
 
 def stop_to_lift(place: Place) -> Stopped | None:
-    """The stop the Warden's retry lifts: the one that shows on work closed or cancelled, at the
-    stage and round where it stands, when that stage's retry names a stop (D-153). A stop shows on
-    ended work only when it came after the end (`Place.stopped`)."""
-    stopped = place.stopped
-    if stopped is None or place.ended is None:
-        return None
+    """The stop the Warden's retry lifts, where that stage's retry names a stop: the stop on ended
+    work (`stop_on_ended_work`, D-153)."""
     if Stopped not in RETRY_NAMES.get(place.stage, ()):
         return None
-    return stopped if (stopped.stage, stopped.round) == (place.stage, place.round) else None
+    return stop_on_ended_work(place)

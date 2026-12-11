@@ -17,6 +17,10 @@ says what a close there says.
   when the module itself replied (rule 30); or that it had no reply yet; or that Release deployed no
   app to read. Watch and report's own line, naming each round branch, stays its own (D-152).
 
+The Warden's second close of work stopped at Watch and report is that stage's account (D-153): it
+names each round branch SDS left (`sds.watch_and_report.branches.branches_left`), by the name SDS
+gave it, or says that none was left.
+
 Work ended before Make keeps no account: nothing was made, and its close or cancel says enough.
 """
 
@@ -28,10 +32,12 @@ from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
 from sds.orchestrator.entries import FROM_MAKE, Called, Entry, Replied
 from sds.orchestrator.place import Place, round_candidate
+from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import by_the_module
 from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
+from sds.watch_and_report.branches import branches_left
 from sds.watch_and_report.read_again import is_a_read
 
 CANDIDATE: Final = "the candidate {commit}, on the base {base}"
@@ -55,6 +61,9 @@ NO_READ_YET: Final = "Watch and report had no reply yet to its read of the runni
 READ: Final = "Watch and report read that the app runs the commit {commit}"
 READ_COULDNT_CHECK: Final = "Watch and report couldn't check the running commit"
 
+BRANCH_LEFT: Final = "Watch and report left the round branch {branch}"
+NO_BRANCH_LEFT: Final = "Watch and report left no round branch"
+
 
 def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
     """What was done at the stage where the work stands, from `entries`, its record; None before
@@ -71,6 +80,14 @@ def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
             return _release(place, entries, _named(candidate))
         case _:
             return _watch_and_report(place, entries)
+
+
+def account_of_the_second_close(place: Place, entries: Sequence[Entry]) -> str:
+    """Watch and report's account for the Warden's second close, from `entries`, its record: each
+    round branch left, or that none was (D-153)."""
+    given = Given(work=place.work, stage=place.stage, round=place.round, entries=tuple(entries))
+    left = [BRANCH_LEFT.format(branch=each.branch) for each in branches_left(given)]
+    return "; ".join(left) if left else NO_BRANCH_LEFT
 
 
 def _named(candidate: Candidate | None) -> str:

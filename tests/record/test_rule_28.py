@@ -80,7 +80,7 @@ def test_rule_28_a_record_offers_nothing_but_reading_and_adding(record, member_r
 
 def test_rule_28_a_conflict_changes_nothing(record, work):
     entries = add_all(record, work)
-    (stopped,) = [entry for entry in entries if type(entry) is Stopped]
+    stopped = next(entry for entry in entries if type(entry) is Stopped)
     with pytest.raises(ConflictError):
         record.add(replace(stopped, reason="a correction"))
     assert record.entries(work) == entries
@@ -88,7 +88,7 @@ def test_rule_28_a_conflict_changes_nothing(record, work):
 
 def test_rule_28_a_correction_is_a_new_entry(record, work):
     entries = add_all(record, work)
-    (stopped,) = [entry for entry in entries if type(entry) is Stopped]
+    stopped = next(entry for entry in entries if type(entry) is Stopped)
     correction = replace(stopped, round=stopped.round + 1, reason="a correction")
     record.add(correction)
     assert record.entries(work) == (*entries, correction)

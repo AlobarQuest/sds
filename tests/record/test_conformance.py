@@ -10,6 +10,7 @@ from sds.checks.result import Answer
 from sds.orchestrator.entries import (
     Accepted,
     Called,
+    Closed,
     ConflictError,
     Moved,
     Replied,
@@ -107,6 +108,18 @@ class KeepsAConflictAndRaises(InMemoryRecord):
         except ConflictError:
             self.keep(entry)
             raise
+
+
+class KeysACloseWithoutItsName(InMemoryRecord):
+    def is_repeat(self, entry):
+        if type(entry) is Closed:
+            place = (entry.work, entry.stage, entry.round)
+            for kept in self.kept:
+                if type(kept) is Closed and (kept.work, kept.stage, kept.round) == place:
+                    if kept == entry:
+                        return True
+                    raise ConflictError("another close is at its place")
+        return super().is_repeat(entry)
 
 
 class SkipsTheReplyCheck(InMemoryRecord):
@@ -363,6 +376,7 @@ class Forgets(InMemoryRecord):
 
 BROKEN = {
     LosesTheZone: "comes back",
+    KeysACloseWithoutItsName: "a second close is taken as a conflict",
     LosesTheTime: "comes back",
     NamesAnotherActor: "comes back",
     GivesTheNewestFirst: "comes back",
