@@ -48,7 +48,7 @@ def test_rule_28_its_key_is_the_work_where_it_stands_and_the_call_name(flow, stu
     )
 
 
-def test_rule_28_a_retry_naming_no_stuck_entry_is_refused_and_nothing_is_added(flow):
+def test_rule_28_a_retry_naming_neither_a_stuck_entry_nor_a_release_reply_is_refused(flow):
     flow.run_to(Stage.RELEASE)
     add_refusal(flow)
     kept = list(flow.record.kept)
