@@ -103,6 +103,11 @@ New elsewhere:
   test now asserts that putting a secret's shape there is refused when the entry is built (a
   `ValueError`), instead of building it. Every other text is handled as before.
 
+- `tests/orchestrator/accepting/test_ended_work_never_reaches_next_move.py`: the helper spread
+  `**{"reason": ...}` into the entry it builds. Pyright then reads that dict's `str` as a possible value
+  for `Stopped`'s new `int` field `number`. The helper now builds `Stopped` and the other two kinds
+  explicitly. The behavior is unchanged.
+
 ### Checks run
 
 - `ruff check` / `ruff format`: clean.
