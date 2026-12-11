@@ -132,8 +132,14 @@ test, which the fix passes.
 
 - `tests/record/test_conformance.py`: one broken record added, `KeysACloseWithoutItsName`, with
   its `BROKEN` entry. Nothing existing was changed.
+- `tests/record/test_engine.py::test_what_the_database_says_about_a_row_is_not_repeated` and
+  `tests/record/test_rule_28.py::test_rule_28_a_conflict_changes_nothing` and
+  `::test_rule_28_a_correction_is_a_new_entry`: each unpacked the samples' one `Stopped`. The
+  samples now hold two, since HQ asked for a stop before the second close, so each takes the first
+  `Stopped` with `next(...)`. That's a samples-count change, and CI found it (these are PostgreSQL
+  tests, which can't run on this host).
 - No existing test pinned "closed or cancelled work stopped at Watch and report can't be closed",
-  so no existing assertion changed.
+  so no other existing assertion changed.
 
 ## Files changed
 
