@@ -70,9 +70,10 @@ class Place:
     one has none. Unlike a stop, it doesn't keep the Warden's close from counting.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
-    `arrived_at` and the `at` of the Warden's last retry here that counts (D-135). A retry counts
-    when a `Stuck` here of its call name comes before it in the record, and it comes before any stop
-    and before `closed`. A retry that doesn't count restarts nothing, and SDS's own tries never do.
+    `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
+    counts when a `Stuck` here of its call name, or a `Replied` at Release of it, comes before it
+    in the record, and it comes before any stop and before `closed`. A retry that doesn't count
+    restarts nothing, and SDS's own tries never do.
     `where_it_stands` always sets it; None is for a place built some other way.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
@@ -281,14 +282,17 @@ def _limit_counts_from(entries: Sequence[Entry], arrival: Moved, closed: Closed 
     end = _first_stop(entries) if closed is None else _position(entries, closed)
     counted = entries[:end]
     retries = retried_here(counted, arrival.stage, arrival.round)
-    last = next((retry for retry in reversed(retries) if _answers_a_stuck(counted, retry)), None)
+    last = next(
+        (retry for retry in reversed(retries) if _answers_what_it_names(counted, retry)), None
+    )
     return arrival.at if last is None else max(arrival.at, last.at)
 
 
-def _answers_a_stuck(entries: Sequence[Entry], retried: Retried) -> bool:
-    """Whether a `Stuck` of the retry's call name, at its stage and round, comes before it."""
+def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
+    """Whether a `Stuck` (D-135), or a `Replied` at Release (D-146), of the retry's call name, at
+    its stage and round, comes before it."""
     return any(
-        isinstance(entry, Stuck)
+        (isinstance(entry, Stuck) or (isinstance(entry, Replied) and entry.stage is Stage.RELEASE))
         and (entry.stage, entry.round, entry.call_name)
         == (retried.stage, retried.round, retried.call_name)
         for entry in entries[: _position(entries, retried)]
