@@ -190,7 +190,7 @@ class Alarm:
                 raise StepNotInRecordError("the step says stuck, and the record doesn't")
             stage = place.stuck.stage.value
             title = f"Work stuck at {stage}: {work}"
-            message = f"{work} is stuck at {stage}: {place.stuck.said}"
+            message = f"{work} is {place.stuck.said}"
         elif condition is Condition.WAITING_FOR_THE_CLIENT:
             waits = place.unanswered
             if waits is None or not asks_the_client_at_decide(waits):
