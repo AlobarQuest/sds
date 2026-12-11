@@ -133,7 +133,7 @@ New elsewhere:
     their place, so a name never repeats there.
   - Declined: "`retries[-1]` may not be latest". Ordinary retries are at Release and lifting ones at
     Watch and report, so they never mix at one arrival.
-- `make check`: see Proof.
+- `make check`: see Proof. Pyright caught three typing gaps on the way, now fixed.
 
 ## Rules followed
 
@@ -187,7 +187,18 @@ New elsewhere:
 
 ## Proof
 
-Filled in below after the final `make check` and CI.
+- **CI run `48854895604`** (PR #164, head `1b40a7d`): success. `tests: passed (11434 tests
+  collected, 11434 passed)`, `all checks: passed`. That is 11,342 on `origin/main` in this
+  environment, plus 92 new tests.
+- Earlier CI run `48851058993` (head `9b718d5`) failed on 2 tests:
+  - `tests/record/test_engine.py` took the last sample as the stop, and the last sample is now the
+    retry.
+  - `test_make_check` failed as a knock-on of that same failure in its nested run.
+  - Both are fixed in `1b40a7d`. Run `48848536455` was cancelled when a newer commit replaced it.
+- **Local `make check`**:
+  - lint, format, types, areas, words, secrets, secret files, pins and exception text all pass.
+  - tests fail only on this host's `pg_hba` refusing role logins (`fe_sendauth`).
+- After this report's own commit, CI runs once more on a docs-only change.
 
 ## Concerns and follow-ups
 
@@ -198,5 +209,7 @@ Filled in below after the final `make check` and CI.
   (`_stopped_for` round 1).
 - The second close (D-153's other half) isn't built. Today a close of closed work stopped at Watch and
   report is still refused as CLOSED.
-- Leftover throwaway files: `/tmp/w522-full.txt` and `/tmp/w522-main/` (an archive copy of
-  `origin/main` used to compare collected test ids). My `rm` was denied by the sandbox.
+- Leftover throwaway files: `/tmp/w522-full.txt`, `/tmp/w522-make.txt`, `/tmp/w522-ids-*.txt` and
+  `/tmp/w522-main/` (an archive copy of `origin/main` used to compare collected test ids). My
+  `rm -rf` was denied by the sandbox; they are safe to delete.
+- The test database `sds_test_hq_w_522` is dropped (see below).
