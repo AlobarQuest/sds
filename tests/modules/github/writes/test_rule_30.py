@@ -121,3 +121,22 @@ def test_rule_30_githubs_short_plain_reason_is_given(writer, github, write):
     assert answer.answer is Put.REFUSED
     assert "Protected branch update failed" in answer.reason
     assert answer.githubs_reason == "Protected branch update failed"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"message": "Protected branch update failed",'
+        b' "message": "Protected branch update failed"}',
+        b'{"message": "Protected branch update failed", "documentation_url": NaN}',
+    ],
+)
+def test_rule_30_a_refusal_body_that_isnt_one_json_object_gives_no_githubs_reason(
+    writer, github, write, body
+):
+    write.ready(github)
+    write.on_write(github, Reply(422, body))
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    assert answer.answer is Put.REFUSED
+    assert answer.reason == "GitHub answered 422"
+    assert answer.githubs_reason is None

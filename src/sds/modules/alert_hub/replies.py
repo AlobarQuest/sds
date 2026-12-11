@@ -16,9 +16,9 @@ shape. alert-hub's own text reaches a reason only scrubbed of the token and thro
 both before it's cut short, and only a little of it.
 """
 
-import json
 from typing import Final
 
+from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import redacted
 from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.uuids import UUID_HEX
@@ -51,7 +51,7 @@ def answer_from(reply: Reply, status: str, severity: str, token: SecretValue) ->
         return _couldnt_send(COULDNT_SEND_STATUSES[reply.status])
     if reply.status not in {ACCEPTED, INVALID, TOO_LARGE}:
         return _couldnt_send(f"alert-hub answered {reply.status}")
-    body = _object_from(reply.body)
+    body = object_from(reply.body)
     if body is None:
         return _couldnt_send(f"alert-hub's {reply.status} reply isn't a JSON object")
     if reply.status == INVALID:
@@ -98,20 +98,6 @@ def _invalid(body: dict[str, object], token: SecretValue) -> SendAnswer:
         redacted(scrub(detail, [token]))[:LONGEST_DETAIL] for detail in details[:DETAILS_GIVEN]
     )
     return _refused(f"alert-hub refused the alert as invalid: {given}")
-
-
-def _object_from(body: bytes) -> dict[str, object] | None:
-    try:
-        parsed = json.loads(body, parse_constant=_refuse_constant)
-    except (ValueError, RecursionError):
-        # Not swallowed: a body that isn't JSON, or nests too deep to read, is couldn't send,
-        # which the caller gives.
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _refuse_constant(constant: str) -> object:
-    raise ValueError(f"{constant} isn't a JSON number")
 
 
 def _refused(reason: str) -> SendAnswer:

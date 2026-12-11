@@ -18,6 +18,7 @@ The token goes only into the Authorization header, and is scrubbed from every re
 import json
 from typing import Final
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
@@ -235,12 +236,8 @@ class GitHubWriter:
 
 def _githubs_reason(reply: Reply) -> str | None:
     """GitHub's `message`, if it's short plain text; else None."""
-    try:
-        body = json.loads(reply.body)
-    except (ValueError, RecursionError):
-        # Not swallowed: GitHub's reason is extra detail; the status is given without it.
-        return None
-    message = body.get("message") if isinstance(body, dict) else None
+    body = object_from(reply.body)
+    message = body.get("message") if body is not None else None
     if isinstance(message, str) and GITHUBS_REASON.fullmatch(message):
         return message
     return None

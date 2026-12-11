@@ -217,3 +217,21 @@ def test_rule_30_a_good_reply_gives_the_expiry_as_a_whole_number(sign_in_checker
     answer = sign_in_checker.check(login_service.token(claims), nonce=NONCE)
     assert answer.answer is SignedIn.SIGNED_IN
     assert type(answer.expires_at) is int and answer.expires_at == claims["exp"]
+
+
+def test_rule_30_a_keys_reply_naming_a_key_twice_gives_couldnt_check(
+    checker, login_service, keys_sender
+):
+    listed = json.dumps(login_service.published()["keys"])
+    keys_sender.reply = Reply(200, f'{{"keys": {listed}, "keys": {listed}}}'.encode())
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert answer.reason == "the keys reply isn't a JSON object"
+
+
+def test_rule_30_a_keys_reply_holding_nan_gives_couldnt_check(checker, login_service, keys_sender):
+    listed = json.dumps(login_service.published()["keys"])
+    keys_sender.reply = Reply(200, f'{{"keys": {listed}, "max_age": NaN}}'.encode())
+    answer = checker.check(login_service.token())
+    assert answer.answer is Checked.COULDNT_CHECK
+    assert answer.reason == "the keys reply isn't a JSON object"

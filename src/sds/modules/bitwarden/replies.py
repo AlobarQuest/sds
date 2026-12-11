@@ -25,7 +25,6 @@ hold, and also for one the token can't read (bitwarden/server, `SecretsControlle
 from anything else, such as a wrong address, couldn't check.
 """
 
-import json
 from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
@@ -43,6 +42,7 @@ from bitwarden_sdk import (
     SecretsDeleteResponse,
 )
 
+from sds.checks.json_object import object_from
 from sds.identity_and_secrets.values import SecretValue
 
 NOT_FOUND: Final = "Received error message from server: [404 Not Found] "
@@ -57,11 +57,8 @@ def is_not_found(error: Exception) -> bool:
     # text-branch: third-party error, no field; expires 2027-03-10; approved by Devon 2026-12-10
     if not text.startswith(NOT_FOUND):
         return False
-    try:
-        body = json.loads(text.removeprefix(NOT_FOUND))
-    except ValueError:
-        return False
-    return isinstance(body, dict) and body.get("message") == NOT_FOUND_MESSAGE
+    body = object_from(text.removeprefix(NOT_FOUND))
+    return body is not None and body.get("message") == NOT_FOUND_MESSAGE
 
 
 def login_worked(reply: object) -> bool:
