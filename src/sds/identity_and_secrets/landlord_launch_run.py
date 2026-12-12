@@ -40,7 +40,7 @@ files out is stated in `landlord_launch_read`.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, TypeGuard
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_launch import (
@@ -207,7 +207,7 @@ def utf8_size(text: str) -> int | None:
         return None
 
 
-def is_an_exit_code(exit_code: object) -> bool:
+def is_an_exit_code(exit_code: object) -> TypeGuard[int | None]:
     """Whether `exit_code` is the contract's: a whole number from 0 to 255, or None, timed out."""
     return exit_code is None or (type(exit_code) is int and 0 <= exit_code <= MOST_EXIT_CODE)
 
@@ -301,7 +301,7 @@ def finished_from(
 ) -> RunAnswer | None:
     """The finished answer these four values give, or None when any isn't the contract's."""
     given = named(Network, network)
-    if not (exit_code is None or isinstance(exit_code, int)) or not is_an_exit_code(exit_code):
+    if not is_an_exit_code(exit_code):
         return None
     if not isinstance(output, str) or not is_an_output(output):
         return None

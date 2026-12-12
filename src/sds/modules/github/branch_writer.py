@@ -1,6 +1,7 @@
 """The GitHub branch writer: one write, a round's candidate made one commit on a new branch.
 
-The round's branch is named by `round_branch`, from the work and the round. The write reads the
+`round_write.write_round_from_launch` calls `write_round`, with the files a launch read out. The
+round's branch is named by `round_branch`, from the work and the round. The write reads the
 base commit, for its tree; creates one blob for each file added or changed; creates a tree on the
 base's tree, with each removed file an entry whose `sha` is null; creates one commit of that tree,
 with the base as its one parent; and creates the branch's reference at that commit. GitHub's docs
@@ -223,7 +224,7 @@ class GitHubBranchWriter:
         blob = replies.commit(
             self._create("blobs", {"content": content, "encoding": "base64"}, permit), "sha"
         )
-        if blob != _blob_id(change.content):
+        if blob != blob_id(change.content):
             raise CouldntCheck("GitHub's blob names other content than it was given")
         return {"path": change.path, "mode": change.mode, "type": "blob", "sha": blob}
 
@@ -356,7 +357,7 @@ class GitHubBranchWriter:
         return scrub(text, [self._token])
 
 
-def _blob_id(content: bytes) -> str:
+def blob_id(content: bytes) -> str:
     """Git's SHA-1 for a blob of `content`: what GitHub's reply must name for it."""
     header = f"blob {len(content)}\0".encode()
     return hashlib.sha1(header + content, usedforsecurity=False).hexdigest()
