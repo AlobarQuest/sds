@@ -255,3 +255,57 @@ Report: `docs/superpowers/reports/p2-s4-release-health-before-report.md`.
 - **Roads `linting-formatting`, `ci-gate`, and `testing-strategy`:** ruff and pyright are clean,
   `make check` is the gate, and the new tests are behavior tests through the stage, the record, and
   the conveyor.
+
+## Fix round 1
+
+Branch `hq/p2-s4-release-health-before-fix-1`, fast-forwarded to #170's head `626bde3`. `origin/main`
+(`5b4e8f3`) hadn't moved when I merged it.
+
+**The cause.** HQ's reading holds. `_needs_the_release_part` now needs the part on every Release
+step of work whose first entry names its member. Two fixtures run `tests/orchestrator/conftest.py`'s
+plain `Flow`, which joins no Release part reader, on work whose first entry (`tests/decide/conftest.py`
+`requested`) names `member-1`. So the conveyor refused the work at the first Release step with
+`NO_RELEASE_PARTS`, before the client's acceptance was asked or round 2's Verify line was read.
+- `tests/decide/conftest.py` `flow` is used by `test_finished_work_is_refused`. Run in memory, the
+  flow stopped `REFUSED` at Release in round 1 with `NO_RELEASE_PARTS`, not `FINISHED`.
+- `tests/instance/web/client_paths/conftest.py` `make_flow` is used by the read route's
+  `test_whether_it_may_be_accepted.py`. On the plain `Flow`, each case's setup from
+  `tests/release/acceptance/conftest.py` `CASES` and `scripted_rebuild` failed, run in memory without
+  the PostgreSQL record. `REBUILT_CHANGE_UNSAID` was refused for the wrong reason
+  (`NO_RELEASE_PARTS` at Release in round 1, not the model's refusal at Verify in round 2). On the
+  reading flow, all five setups reach the state each test expects.
+- `test_the_clean_tree_is_passed` failed only because the nested run failed.
+
+`tests/release/acceptance/` itself passed: its flow adds no first entry, so the conveyor needed no
+part there. `tests/record/reading/conftest.py` `make_flow` was left as it is: no failing test reaches
+Release through it.
+
+**The fix.** Each of the two fixtures now builds its flow with `tests/release/conftest.py`
+`reading_flow()`. That flow has a footprint reader that gives `member-1`'s part, an app that doesn't
+deploy, as the other Release fixtures already do. Nothing under `src/` changed, no assertion
+changed, and neither `word_exceptions.toml` nor `recorded_failures.toml` changed.
+
+**Files changed:** `tests/decide/conftest.py` (the `flow` fixture and the module docstring), and
+`tests/instance/web/client_paths/conftest.py` (`make_flow` and its docstring). The second file holds
+a `flow` fixture too; it was left alone because it runs only to Decide.
+
+**Commits:** `290dafc` (the fixtures), and the report commit after it.
+
+**Checks:**
+- `test_finished_work_is_refused` passes locally against PostgreSQL. The six read-route tests log in
+  as their own roles, so locally they fail with `fe_sendauth`; I checked their setups in memory, as
+  above, and CI is the proof for them.
+- `make check` with `SDS_TEST_DATABASE=postgresql://devon@localhost:5432/sds_test_hq_w_528`:
+  - lint, format, types, areas, words, secrets, secret files, pins, and exception text all pass, and
+    `recorded failures: 0 failed`.
+  - `tests`: 11,836 collected, 10,796 passed. Of the 1,040 that fail, 1,037 fail with `fe_sendauth`.
+    Two more are in `tests/instance/web/test_health.py`: they read the database as the `running`
+    role, so the app answers couldn't check where the test expects not ready. The last is
+    `test_the_clean_tree_is_passed`, which fails because the nested run fails. All are the host's
+    `pg_hba`, the same set the original report lists.
+- CI on the PR's head: see the fix round's own report,
+  `docs/superpowers/reports/p2-s4-release-health-before-fix-1-report.md`.
+- `code-standards risk --repo .`: **normal**.
+
+Rules followed, Build qualities, and Standards followed are unchanged: this round touched only how two
+fixtures join the conveyor.
