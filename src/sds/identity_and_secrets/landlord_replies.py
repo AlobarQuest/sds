@@ -1,8 +1,8 @@
 """What every one of the landlord's asks shares: the name an ask is for, its headers, the
 landlord's one refusal, how an expiry is read, and where the landlord credential is placed. Each
 ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
-`landlord_deploy`, the set's in `landlord_set`, and the launch's start and remove in
-`landlord_launch`.
+`landlord_deploy`, the set's in `landlord_set`, the launch's start and remove in
+`landlord_launch`, and its run and close in `landlord_launch_run`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as

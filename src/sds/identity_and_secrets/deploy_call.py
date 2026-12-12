@@ -33,6 +33,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
     refusal_named,
 )
+from sds.identity_and_secrets.named import named
 
 ASK_KEYS: Final = frozenset({RESOURCE, COMMIT_KEY})
 REPLY_KEYS: Final = ASK_KEYS | {ANSWER}
@@ -89,7 +90,7 @@ def read_reply(text: object, resource: str, commit: str) -> DeployAnswer:
     body = object_from(text) if type(text) is str else None
     if body is None:
         return couldnt_deploy(NOT_AN_OBJECT)
-    deploy = next((each for each in Deploy if each.value == body.get(ANSWER)), None)
+    deploy = named(Deploy, body.get(ANSWER))
     if deploy is None:
         return couldnt_deploy(NOT_AN_ANSWER)
     if set(body) != (WITH_REFUSAL if deploy is Deploy.REFUSED else REPLY_KEYS):

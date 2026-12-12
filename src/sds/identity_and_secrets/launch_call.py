@@ -17,7 +17,6 @@ couldn't check, in fixed words that never repeat the reply (rule 23). A couldn't
 """
 
 from datetime import datetime
-from enum import Enum
 from typing import Final
 
 from sds.checks.json_object import object_from
@@ -54,6 +53,7 @@ from sds.identity_and_secrets.landlord_replies import (
     refusal_named,
     zoned_time,
 )
+from sds.identity_and_secrets.named import named
 
 START_REPLY_KEYS: Final = frozenset({*NAME_KEYS, ANSWER})
 REMOVE_REPLY_KEYS: Final = frozenset({LAUNCH_KEY, ANSWER})
@@ -136,7 +136,7 @@ def read_start_reply(text: object, asked: StartAsk, now: datetime) -> StartAnswe
     body = object_from(text) if type(text) is str else None
     if body is None:
         return couldnt_start(NOT_AN_OBJECT)
-    answer = _named(Start, body.get(ANSWER))
+    answer = named(Start, body.get(ANSWER))
     if answer is None:
         return couldnt_start(NOT_AN_ANSWER)
     given = {Start.STARTED: {LAUNCH_KEY, EXPIRES_AT}, Start.REFUSED: {REFUSED_KEY}}
@@ -192,7 +192,7 @@ def read_remove_reply(text: object, launch: str) -> RemoveAnswer:
     body = object_from(text) if type(text) is str else None
     if body is None:
         return couldnt_remove(NOT_AN_OBJECT)
-    answer = _named(Remove, body.get(ANSWER))
+    answer = named(Remove, body.get(ANSWER))
     if answer is None:
         return couldnt_remove(NOT_AN_ANSWER)
     if set(body) != (REMOVE_REPLY_KEYS | ({REFUSED_KEY} if answer is Remove.REFUSED else set())):
@@ -207,10 +207,6 @@ def read_remove_reply(text: object, launch: str) -> RemoveAnswer:
             return couldnt_remove(NOT_A_REFUSAL)
         return RemoveAnswer(Remove.REFUSED, refusal=refusal)
     return couldnt_remove(COULDNT_REMOVE)
-
-
-def _named[E: Enum](kinds: type[E], value: object) -> E | None:
-    return next((each for each in kinds if each.value == value), None)
 
 
 def _check_reading(asked: object, now: object) -> None:
