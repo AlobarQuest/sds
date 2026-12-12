@@ -81,9 +81,11 @@ hasn't moved since, so the merge before the push found nothing new.
   - `tests/record/test_migrations.py`
   - `tests/record/test_rule_29.py`
   - `tests/instance/web/test_health.py`
-  - `tests/checks/test_make_check.py`, which needs a clean tree and passes once everything is committed
+  - `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. It runs `make check` inside itself, and that
+    inner run's tests answer hits the same login errors. It fails the same way at the base `45a3201`.
 
-  None of these is in an area this change touches.
+  None of these is in an area this change touches. The final run collected 12,206 tests, and 11,166 passed; every
+  test that didn't pass is one of the above.
 - **`code-standards risk`**: `normal`, so `vendor-review` wasn't needed.
 - **`/code-review` (high)**: four nits.
   - Fixed: `is_a_read`'s and `_read_waits`'s docstrings now name the revert's read.
