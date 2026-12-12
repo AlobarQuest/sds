@@ -128,9 +128,9 @@ def test_a_lift_of_held_work_the_warden_closed_naming_another_round_is_refused(
 
 
 class CancelledBefore(Spy):
-    """The record, read with the client's cancel at Verify in round 1, before the move to Release.
-    The client's cancel of held work is refused, since Release started, so the cancel is added by
-    hand to each read, where a cancel counts."""
+    """The record, read with the client's cancel at Verify in round 1, before the move to Release:
+    held work cancelled before Release, added by hand to each read, where a cancel counts. The
+    cancel from the hold, through the client's path, is `tests/orchestrator/cancel_held/`'s."""
 
     def __init__(self, record, cancel):
         super().__init__(record)

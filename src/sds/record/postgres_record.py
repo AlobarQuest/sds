@@ -6,9 +6,11 @@ from typing import Any
 from sqlalchemy import Connection, Engine, Function, Table, func, insert, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from sds.orchestrator.entries import Entry, Replied, Retried, Stuck, is_repeat
+from sds.orchestrator.entries import Cancelled, Entry, Replied, Retried, Stuck, is_repeat
+from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.errors import (
     NotAddedError,
+    RefusedCancelledError,
     RefusedReplyError,
     RefusedRetriedError,
     RefusedStuckError,
@@ -44,6 +46,8 @@ class PostgresRecord:
                 _check_stuck(kept, entry)
             if isinstance(entry, Retried):
                 _check_retried(kept, entry)
+            if isinstance(entry, Cancelled):
+                _check_cancelled(kept, entry)
             return True
 
         _add(self._engine, WORK_ROWS, ENTRIES, entry, lambda: lock_on(entry.work), check)
@@ -153,6 +157,12 @@ def _check_retried(kept: tuple[Entry, ...], entry: Retried) -> None:
     refusal = refusal_of_retried(kept, entry)
     if refusal is not None:
         raise RefusedRetriedError(f"{WORK_ROWS.about(entry)}, is refused: {refusal}")
+
+
+def _check_cancelled(kept: tuple[Entry, ...], entry: Cancelled) -> None:
+    refusal = refusal_of_cancelled(kept, entry)
+    if refusal is not None:
+        raise RefusedCancelledError(f"{WORK_ROWS.about(entry)}, is refused: {refusal}")
 
 
 def _why(error: Exception) -> str:

@@ -34,6 +34,11 @@ class RefusedRetriedError(RecordError):
     entry or a reply of its call name; at Watch and report, a stop (D-153)."""
 
 
+class RefusedCancelledError(RecordError):
+    """A client's cancel at Watch and report of work that isn't held there in its round, or whose
+    hold the Warden lifted (D-156)."""
+
+
 class NotAddedError(RecordError):
     """The database refused the entry, or gave no answer. Adding it again is safe either way."""
 

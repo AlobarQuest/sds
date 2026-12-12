@@ -10,6 +10,7 @@ from sds.orchestrator.calls import Asked, Reply
 from sds.orchestrator.conveyor import Orchestrator, StepKind
 from sds.orchestrator.entries import (
     Accepted,
+    Cancelled,
     Moved,
     Outcome,
     Replied,
@@ -24,7 +25,13 @@ from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
-from sds.record.errors import RefusedReplyError, RefusedRetriedError, RefusedStuckError
+from sds.record.cancelled_check import refusal_of_cancelled
+from sds.record.errors import (
+    RefusedCancelledError,
+    RefusedReplyError,
+    RefusedRetriedError,
+    RefusedStuckError,
+)
 from sds.record.reply_check import refusal_of
 from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import check_kind
@@ -65,6 +72,8 @@ class InMemoryRecord:
             self.check_stuck(entry)
         if isinstance(entry, Retried):
             self.check_retried(entry)
+        if isinstance(entry, Cancelled):
+            self.check_cancelled(entry)
         self.keep(entry)
 
     def check_kind(self, entry):
@@ -90,6 +99,11 @@ class InMemoryRecord:
         refusal = refusal_of_retried(self.entries(entry.work), entry)
         if refusal is not None:
             raise RefusedRetriedError(refusal)
+
+    def check_cancelled(self, entry):
+        refusal = refusal_of_cancelled(self.entries(entry.work), entry)
+        if refusal is not None:
+            raise RefusedCancelledError(refusal)
 
     def keep(self, entry):
         self.kept.append(entry)

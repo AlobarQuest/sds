@@ -16,9 +16,12 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
     Called,
+    Cancelled,
     Closed,
     ConflictError,
     Entry,
+    Held,
+    Lifted,
     Moved,
     Replied,
     Retried,
@@ -29,6 +32,7 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.record.errors import (
+    RefusedCancelledError,
     RefusedReplyError,
     RefusedRetriedError,
     RefusedStuckError,
@@ -37,7 +41,17 @@ from sds.record.errors import (
 )
 from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
-from sds.record.samples import CLIENT, INSTANCE, MODULE, NOON, WARDEN, called, every_kind, replied
+from sds.record.samples import (
+    CLIENT,
+    INSTANCE,
+    MODULE,
+    NOON,
+    REVERT,
+    WARDEN,
+    called,
+    every_kind,
+    replied,
+)
 from sds.record.secret_samples import SECRET_SAMPLES
 
 # The kinds a refusal for a secret's shape may name.
@@ -243,6 +257,57 @@ def _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused(
     return problems
 
 
+def _a_cancel_at_watch_and_report_of_work_not_held_is_refused(
+    record: Record, work: str
+) -> list[str]:
+    """D-156: a hold is kept in its round, with the Warden's lift there, and another hold in another
+    round, so a record that takes a cancel of work held in any round, or held but lifted, takes it.
+    Its account holds `WORDS`, which the refusal mustn't repeat."""
+    kept = (_held(work, 1), _lifted(work, 1), _held(work, 2))
+    for entry in kept:
+        record.add(entry)
+    cancelled = replace(_cancelled_from_the_hold(work, 1), account=WORDS)
+    problems = refused(
+        record, cancelled, RefusedCancelledError, "a cancel at Watch and report of work not held"
+    )
+    if not are_same(record.entries(work), kept):
+        problems.append("it kept a refused cancel")
+    return problems
+
+
+def _a_cancel_from_the_hold_is_taken(record: Record, work: str) -> list[str]:
+    """D-156: held work, not lifted, so a record that takes no cancel at Watch and report refuses
+    it."""
+    kept = (_held(work, 1),)
+    cancelled = _cancelled_from_the_hold(work, 1)
+    for entry in kept:
+        record.add(entry)
+    try:
+        record.add(cancelled)
+    except RefusedCancelledError:
+        # Not swallowed: the refusal is this point's problem, named without its text.
+        return ["a cancel from the hold isn't taken"]
+    if not are_same(record.entries(work), (*kept, cancelled)):
+        return ["a cancel from the hold isn't kept"]
+    return []
+
+
+def _held(work: str, round: int) -> Held:
+    return Held(work=work, **_at_watch(round), by=INSTANCE, at=NOON, commit=REVERT)
+
+
+def _lifted(work: str, round: int) -> Lifted:
+    return Lifted(work=work, **_at_watch(round), by=WARDEN, at=NOON)
+
+
+def _cancelled_from_the_hold(work: str, round: int) -> Cancelled:
+    return Cancelled(work=work, **_at_watch(round), by=CLIENT, at=NOON)
+
+
+def _at_watch(round: int) -> dict[str, Any]:
+    return {"stage": Stage.WATCH_AND_REPORT, "round": round}
+
+
 def _a_first_and_a_second_close_at_one_place_are_kept(record: Record, work: str) -> list[str]:
     """D-153: a close at Watch and report, then the Warden's second close there, which has its own
     name, so a record that keys a close without its name takes it as a conflict."""
@@ -386,5 +451,7 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_retry_naming_a_reply_at_release_is_taken,
     _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused,
     _a_first_and_a_second_close_at_one_place_are_kept,
+    _a_cancel_at_watch_and_report_of_work_not_held_is_refused,
+    _a_cancel_from_the_hold_is_taken,
     _a_secret_is_refused,
 )

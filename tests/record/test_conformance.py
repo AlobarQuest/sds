@@ -12,6 +12,8 @@ from sds.orchestrator.entries import (
     Called,
     Closed,
     ConflictError,
+    Held,
+    Lifted,
     Moved,
     Replied,
     StageLine,
@@ -20,8 +22,10 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.stages import Stage
 from sds.record.bodies import KINDS
+from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.conformance import check_record
 from sds.record.errors import (
+    RefusedCancelledError,
     RefusedReplyError,
     RefusedRetriedError,
     RefusedStuckError,
@@ -270,6 +274,43 @@ class KeepsARefusedRetry(InMemoryRecord):
             raise
 
 
+class SkipsTheCancelledCheck(InMemoryRecord):
+    def check_cancelled(self, entry):
+        pass
+
+
+class TakesACancelOfWorkHeldInAnyRound(InMemoryRecord):
+    def check_cancelled(self, entry):
+        if not any(isinstance(kept, Held) for kept in self.entries(entry.work)):
+            super().check_cancelled(entry)
+
+
+class TakesACancelAfterTheLift(InMemoryRecord):
+    def check_cancelled(self, entry):
+        kept = self.entries(entry.work)
+        unlifted = [each for each in kept if not isinstance(each, Lifted)]
+        refusal = refusal_of_cancelled(unlifted, entry)
+        if refusal is not None:
+            raise RefusedCancelledError(refusal)
+
+
+class RefusesEveryCancelAtWatchAndReport(InMemoryRecord):
+    """The check before the client could cancel from the hold (D-156)."""
+
+    def check_cancelled(self, entry):
+        if entry.stage is Stage.WATCH_AND_REPORT:
+            raise RefusedCancelledError("a cancel is before Release")
+
+
+class KeepsARefusedCancel(InMemoryRecord):
+    def check_cancelled(self, entry):
+        try:
+            super().check_cancelled(entry)
+        except RefusedCancelledError:
+            self.keep(entry)
+            raise
+
+
 class TakesAnUnknownKind(InMemoryRecord):
     def check_kind(self, entry):
         pass
@@ -405,6 +446,11 @@ BROKEN = {
     KeepsARefusedRetry: "refused retry",
     TakesARetryOfAnyKindOfItsName: "names no stop in its place isn't refused",
     TakesARetryOfAStopInAnyRound: "names no stop in its place isn't refused",
+    SkipsTheCancelledCheck: "not held isn't refused",
+    TakesACancelOfWorkHeldInAnyRound: "not held isn't refused",
+    TakesACancelAfterTheLift: "not held isn't refused",
+    RefusesEveryCancelAtWatchAndReport: "from the hold isn't taken",
+    KeepsARefusedCancel: "refused cancel",
     TakesAnUnknownKind: "unknown kind",
     PassesOverAnUnknownKind: "unknown kind",
     SkipsTheScreen: "Stopped isn't refused",
