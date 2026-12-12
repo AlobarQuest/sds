@@ -2,14 +2,14 @@
 
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
 step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
-work came to the Warden, that it's stuck (D-127), that its change is rolled back and held (rule
-36), or that it waits for the client's approval at Decide (rule 2). Each condition it finds is
-sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come
-from the caller, from the work and the condition, so a pass run again sends the same alerts, and
-alert-hub counts each as a repeat. Held work's key also takes the whole periods of the caller's
-period, the setting `RAISE_HELD_AGAIN_AFTER`, since its round's `Held`: within one period a pass
-sends the same alert, and after each period it's a new one, so held work is raised to the Warden
-again and never waits silently (rule 21).
+work came to the Warden, that it's stuck (D-127), that its change is held, rolled back or with
+nothing rolled back (rule 36, D-154 addition 3), or that it waits for the client's approval at
+Decide (rule 2). Each condition it finds is sent once, as a firing alert, through the caller's
+`AlertSender`. The key and the severity come from the caller, from the work and the condition, so a
+pass run again sends the same alerts, and alert-hub counts each as a repeat. Held work's key also
+takes the whole periods of the caller's period, the setting `RAISE_HELD_AGAIN_AFTER`, since its
+round's `Held`: within one period a pass sends the same alert, and after each period it's a new one,
+so held work is raised to the Warden again and never waits silently (rule 21).
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
@@ -186,8 +186,9 @@ class Alarm:
         client are said from the record, which the record screened, and a step the record doesn't
         hold raises. A refusal isn't in the record, so it's said from the step. A wait for the
         client names the work and the stage only, never the call's ask. Stuck work names the call
-        whose reply holds GitHub's reason, never the reply's words. Held work names the revert
-        commit, and nothing from any reply, and counts the periods since its `Held`."""
+        whose reply holds GitHub's reason, never the reply's words. Held work says its `Held`
+        entry's words: the revert commit, or that nothing was rolled back, and nothing from any
+        reply or setting; and it counts the periods since its `Held`."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")

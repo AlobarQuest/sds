@@ -144,11 +144,14 @@ def _stuck(common: Common, name: str, fields: Fields) -> Entry:
 
 
 def _held_body(entry: Held) -> dict[str, object]:
-    return {"commit": entry.commit}
+    """A hold with nothing rolled back names no commit, so its body is empty."""
+    return {} if entry.commit is None else {"commit": entry.commit}
 
 
 def _held(common: Common, name: str, fields: Fields) -> Entry:
-    return Held(**common, commit=fields.text("commit"))
+    """A body with no commit is a hold with nothing rolled back; every row stored before it holds
+    one (rule 28)."""
+    return Held(**common, commit=fields.text("commit") if fields.has("commit") else None)
 
 
 def _lifted(common: Common, name: str, fields: Fields) -> Entry:

@@ -37,6 +37,7 @@ from sds.orchestrator.entries import Called, Made, Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.propose.what_it_may_touch import ItemKind
 from tests.orchestrator.conftest import GOING_ON, ScriptedStation
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_deploy, gives
@@ -93,7 +94,7 @@ class Watching:
         self.reader = Reader(gives(THE_MEMBER, deploys() if deployed else doesnt_deploy()))
         flow.release_parts = self.reader
         self.commits = {1: COMMIT} if commits is None else commits
-        self.statement = ()
+        self.statement: tuple[tuple[ItemKind, str], ...] = ()
         self.deletes = {}
         self.reads = []
         self.healths = []

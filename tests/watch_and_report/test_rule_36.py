@@ -2,20 +2,33 @@
 revert's head read, deploy, or running-commit read after it, asks Release or Make again: whatever
 each answers, the stage gives back only its next call, the hold, or stuck. On the conveyor, once
 the app reports the revert commit, the work is held: it gets no move and no line, and later steps
-ask nothing, with one revert and one deploy asked."""
+ask nothing, with one revert and one deploy asked.
+
+House rule 3 and D-154 addition 3: a candidate whose statement names a setting changed more than
+files, which a revert doesn't undo. When its health read after the release fails, and the app
+wasn't failing before the merge, or SDS can't say, the stage gives back the hold at once, on the
+failed health read, with no revert commit and no rollback asked. An app already failing before the
+merge isn't held (D-154 addition 1)."""
 
 import pytest
 
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.make.candidate import Candidate
 from sds.modules.github.revert_answers import Why
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Held, Moved, Outcome
+from sds.orchestrator.stage_contract import Hold
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import try_name
+from sds.propose.what_it_may_touch import ItemKind
+from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.revert import REVERT
 from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD
 from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
+    BASE,
+    COULDNT,
     DEPLOY_REFUSED,
     DEPLOYS,
     FAILED,
@@ -23,6 +36,8 @@ from tests.watch_and_report.conftest import (
     PASSED,
     REVERT_COMMIT,
     AtWatch,
+    health_due,
+    health_reply,
     held,
     refused,
     station,
@@ -120,3 +135,43 @@ def test_rule_36_once_the_revert_is_live_the_work_is_held_and_later_steps_ask_no
     assert watching.lines() == []
     assert len(watching.reverts_asked()) == 1
     assert len(watching.asked_of(SECRET_STORE)) == 1
+
+
+A_STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"),)
+
+
+def _with_a_statement(before):
+    at = health_due(before)
+    at.made = [Candidate(commit=COMMIT, base=BASE, statement=A_STATEMENT)]
+    return at
+
+
+@pytest.mark.parametrize("before", [PASSED, COULDNT], ids=["not failing before", "unknown before"])
+def test_rule_36_a_statement_whose_health_read_fails_is_held_with_nothing_rolled_back(before):
+    returned = _with_a_statement(before).reply(HEALTH, health_reply(FAILED)).run()
+
+    assert returned.outcome is Outcome.HELD
+    assert returned.held == Hold(HEALTH, None)
+    assert (returned.call, returned.names, returned.facts, returned.stuck_on) == (
+        None,
+        (),
+        (),
+        None,
+    )
+
+
+def test_rule_36_the_hold_names_the_try_of_the_health_read_that_failed():
+    at = _with_a_statement(PASSED).reply(HEALTH, health_reply(COULDNT))
+    second = try_name(HEALTH, 2)
+
+    returned = at.reply(second, health_reply(FAILED)).run()
+
+    assert returned.held == Hold(second, None)
+
+
+def test_rule_36_a_statement_for_an_app_already_failing_before_the_merge_isnt_held():
+    at = _with_a_statement(FAILED).reply(HEALTH, health_reply(FAILED))
+
+    raised = at.raised(HealthFailedError)
+
+    assert raised.failing_before is True

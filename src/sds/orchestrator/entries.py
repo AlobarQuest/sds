@@ -25,7 +25,7 @@ class Outcome(Enum):
     FAILED = "failed"
     CALL = "a station is called"
     STUCK = "the work is stuck"
-    HELD = "the change is rolled back and held"
+    HELD = "the change is held"
 
 
 ENDS_A_STAGE = frozenset({Outcome.DONE, Outcome.NOTHING_NEEDED, Outcome.FAILED})
@@ -482,29 +482,46 @@ class Stuck(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Held(Entry):
-    """The change is rolled back and held at Watch and report (rule 36, D-154, D-156): the app
-    failed its health check after the release, SDS wrote the revert and deployed it, and the app
-    reports the revert commit, `commit`. The work waits held, with no line, until the Warden lifts
-    the hold, and it's raised to the Warden as an alert (rule 21).
+    """The change is held at Watch and report (rule 36, D-154, D-156): the app failed its health
+    check after the release. The work waits held, with no line, and it's raised to the Warden as an
+    alert (rule 21).
+
+    `commit` is the revert commit when the change was rolled back: SDS wrote the revert and deployed
+    it, and the app reports it. The work waits until the Warden lifts the hold. It's None when
+    nothing was rolled back, since the release changed a setting, which a revert doesn't undo
+    (D-154 addition 3): the app still runs the failed release, and there's nothing to retry, so the
+    work waits until it's closed or cancelled, and the hold until the Warden lifts it (D-156
+    change 4).
 
     It's the instance's act under house rule 3 (rule 11). Its key has no name, so a work holds one
-    in each round. It holds the revert commit's id and nothing from any reply.
+    in each round. It holds the revert commit's id, or none, and nothing from any reply.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
 
-    commit: str
+    commit: str | None
 
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.stage is not Stage.WATCH_AND_REPORT:
             raise ValueError("work is held only at Watch and report")
-        if type(self.commit) is not str or COMMIT.fullmatch(self.commit) is None:
-            raise ValueError("a hold names the revert commit, 40 lowercase hex characters")
+        if self.commit is not None and (
+            type(self.commit) is not str or COMMIT.fullmatch(self.commit) is None
+        ):
+            raise ValueError("a hold names the revert commit, 40 lowercase hex, or none")
 
     @property
     def said(self) -> str:
-        """That the change was rolled back, the commit the app runs, and that the work is held."""
+        """That the change was rolled back, the commit the app runs, and that the work is held; or,
+        with nothing rolled back, that the app still runs the failed release, and what ends the
+        hold. Never the setting, nor its value (rule 23)."""
+        if self.commit is None:
+            return (
+                f"held at {self.stage.value}: the app failed its health check after the release, "
+                "and nothing was rolled back, since a revert doesn't undo the setting the release "
+                "changed: the app still runs the failed release, and the setting's change stays. "
+                "Nothing is retried: the Warden lifts the hold once the work is closed or cancelled"
+            )
         return (
             f"held at {self.stage.value}: the change was rolled back, the app runs the revert "
             f"commit {self.commit}, and the work is held until the Warden lifts the hold"
@@ -557,9 +574,10 @@ class Retried(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Lifted(Entry):
-    """The Warden lifts the hold on work whose change SDS rolled back and held at Watch and report
-    (rule 36, HQ decisions D-128 and D-156), at the stage and round of its `Held` entry. The next
-    step sends the work round again at Make, in the next round, under rule 37's budget.
+    """The Warden lifts the hold on work SDS held at Watch and report (rule 36, HQ decisions D-128
+    and D-156), at the stage and round of its `Held` entry. For a change rolled back, the next step
+    sends the work round again at Make, in the next round, under rule 37's budget; work held with
+    nothing rolled back is lifted only once it's closed or cancelled, and then it ends there.
 
     It's the Warden's alone (rule 11), and it adds no approval, answer, or directive (rule 7). It
     holds no text of its own. Its key has no name, so a held round holds one lift.

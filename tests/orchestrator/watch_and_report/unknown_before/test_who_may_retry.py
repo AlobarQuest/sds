@@ -2,10 +2,9 @@
 a failed health read after the release when SDS can't say whether the app was failing before the
 merge, and the candidate holds no statement, past Watch and report's limit. Every other case is
 refused in fixed words and adds nothing, though the record itself would take a retry naming any
-reply there (`tests/record/test_retried_check.py`): the Warden's act is what narrows it.
-
-The close of a candidate with a statement whose app SDS couldn't say was failing before keeps the
-account of the running commit: its hold is a later piece (D-154 addition 3)."""
+reply there (`tests/record/test_retried_check.py`): the Warden's act is what narrows it. A candidate
+with a statement whose app wasn't failing before, or SDS couldn't say, is held with nothing rolled
+back, and its retry is refused there (`nothing_rolled_back/`, beside this directory)."""
 
 from dataclasses import replace
 
@@ -13,16 +12,15 @@ import pytest
 
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Closed, Replied, Retried
+from sds.orchestrator.entries import Replied, Retried
 from sds.orchestrator.retrying import CantRetry
-from sds.orchestrator.stage_account import READ as ACCOUNT_READ
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import waits_for_the_wardens_retry
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from tests.orchestrator.close_waiting.conftest import WAITING_ON, waiting_on
 from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
-from tests.orchestrator.watch_and_report.stuck.conftest import close, wardens_retry
+from tests.orchestrator.watch_and_report.stuck.conftest import wardens_retry
 from tests.orchestrator.watch_and_report.unknown_before.conftest import (
     A_STATEMENT,
     SECOND,
@@ -63,8 +61,6 @@ def the_record_takes(watching, name):
 CASES = {
     "already failing before": lambda: failing(FAILED),
     "already failing, with a statement": lambda: failing(FAILED, A_STATEMENT),
-    "unknown before, with a statement": lambda: failing(COULDNT, A_STATEMENT),
-    "passing before, with a statement": lambda: failing(PASSED, A_STATEMENT),
 }
 
 
@@ -103,14 +99,6 @@ def test_the_unknown_case_is_taken():
     watching = failing()
     watching.flow.now = past(watching)
     assert wardens_retry(watching) == STORED
-
-
-def test_the_close_of_unknown_before_work_with_a_statement_keeps_the_running_commits_account():
-    watching = failing(COULDNT, A_STATEMENT)
-    watching.flow.now = past(watching)
-    assert close(watching) == STORED
-    [closed] = watching.flow.of(Closed)
-    assert closed.account == ACCOUNT_READ.format(commit=COMMIT)
 
 
 def test_work_whose_latest_reply_isnt_the_health_reads_waits_for_no_retry():

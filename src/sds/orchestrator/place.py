@@ -92,11 +92,11 @@ class Place:
     the Warden retries, the work isn't stuck, until a later `Stuck` in the round. Any other
     `Retried` after a stop has no effect, and none keeps the Warden's close from counting.
 
-    `held` is the entry that says the change is rolled back and held, at the stage and round where
-    the work stands: at Watch and report, in this round (rule 36, D-154). `lifted` is the Warden's
-    lift of the hold, at the same stage and round (D-156). The `Held` entry stays, and `held` with
-    it; the work goes round again at Make once the conveyor reads the lift, and then neither is set,
-    since both are of the round before.
+    `held` is the entry that says the change is held, rolled back or with nothing rolled back, at
+    the stage and round where the work stands: at Watch and report, in this round (rule 36, D-154).
+    `lifted` is the Warden's lift of the hold, at the same stage and round (D-156). The `Held` entry
+    stays, and `held` with it; the work goes round again at Make once the conveyor reads the lift,
+    and then neither is set, since both are of the round before.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry

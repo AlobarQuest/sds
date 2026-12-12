@@ -20,8 +20,9 @@ on a token made for the Warden's system-wide view.
   hold (D-157 A), or on work closed or cancelled that SDS stopped there (D-153).
 - `POST /lifts` takes `work`, the work's name, and `round`, the round of the hold it lifts, and
   gives them to `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token
-  and the instance's time. The Warden lifts the hold on work whose change Watch and report rolled
-  back and held (rule 36, D-156), and the work goes round again at Make.
+  and the instance's time. The Warden lifts the hold on work Watch and report held (rule 36,
+  D-156): work whose change was rolled back goes round again at Make, and work held with nothing
+  rolled back is lifted only once it's closed or cancelled, and ends there (D-156 change 4).
 
 The close and the retry read the time limit of the stage where the work stands from the
 `TimeLimits` the path is given, at the instance's time; the lift reads no time limit.

@@ -1,6 +1,8 @@
 """Rule 21, the alarm's part, for held work: it's raised on every pass, and past Watch and report's
 limit too. Within one period of the setting, a pass sends the same alert; once each period passes,
-counted from the round's `Held`, it's a new alert. The alarm adds nothing to the record."""
+counted from the round's `Held`, it's a new alert. The alarm adds nothing to the record. A hold with
+nothing rolled back (D-154 addition 3) is raised and raised again the same way, with its own text:
+that the app still runs the failed release."""
 
 from datetime import timedelta
 
@@ -109,3 +111,19 @@ def test_rule_21_only_the_held_alert_is_raised_again(alarm, record, hub, start):
         "sds:work:work-a:past_limit",
         "sds:work:work-a:held:r2",
     ]
+
+
+def test_rule_21_a_hold_with_nothing_rolled_back_is_raised_and_raised_again(
+    alarm, record, hub, start
+):
+    held(record, "work-a", commit=None)
+    keys = [held_keys(alarm, hub, start + EVERY * n) for n in (0, 1)]
+    first, again = held_alerts(hub)
+    assert keys == ["sds:work:work-a:held", "sds:work:work-a:held:r1"]
+    assert first["title"] == again["title"] == "Work held at Watch and report: work-a"
+    assert first["message"] == again["message"]
+    assert first["message"].startswith(
+        "work-a is held at Watch and report: the app failed its health check after the release, "
+        "and nothing was rolled back"
+    )
+    assert "still runs the failed release" in first["message"]

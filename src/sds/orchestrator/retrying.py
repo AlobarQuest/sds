@@ -17,9 +17,10 @@ whether the app was failing before the merge, and the candidate holds no stateme
 then asks for the rollback and the hold, and doesn't read the health address again. Work that's
 closed, cancelled, or finished is refused, and so is work that's neither stuck nor waiting at
 Release nor waiting for that retry. So is work waiting at Watch and report for any other reason,
-an app that was already failing, a candidate with a statement, another commit, or a read that
-couldn't check, though the Warden may close it (D-152); and so is work the Warden has retried
-there already. Each is refused as not stuck or waiting, in the one refusal's words, since the model
+an app that was already failing, another commit, or a read that couldn't check, though the Warden
+may close it (D-152); so is work the Warden has retried there already; and so is held work,
+whose way on is the lift, and which, held with nothing rolled back, has nothing to retry (D-156
+change 4). Each is refused as not stuck or waiting, in the one refusal's words, since the model
 gives none of them a retry. Closed or cancelled work is refused even when a stuck entry stands
 there, since the record alone takes a retry of it.
 

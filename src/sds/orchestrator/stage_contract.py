@@ -12,10 +12,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.repository import COMMIT
+from sds.modules.health import call as health
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
@@ -31,7 +33,7 @@ from sds.orchestrator.entries import (
     names_a_stop_at,
 )
 from sds.orchestrator.kind_of_work import kind_fact_problems
-from sds.orchestrator.place import Place, first_entry
+from sds.orchestrator.place import Place, first_entry, round_candidate
 from sds.orchestrator.stages import Stage
 
 # Where what a piece of work may act on is named, beside its member. Nothing after the decision adds
@@ -50,6 +52,12 @@ HELD_ON_NO_READ = (
 HELD_ON_NOT_HELD = "it named a read it's held on with an outcome that isn't held"
 HELD_WITH_MORE = "it gave back held with a call, names, facts, or a reply it's stuck on"
 HELD_NO_COMMIT = "it gave back held without the revert commit as 40 lowercase hex characters"
+HELD_ON_NO_FAILED_HEALTH_READ = (
+    "it gave back held with nothing rolled back without naming a failed health read in this round"
+)
+HELD_NO_STATEMENT = (
+    "it gave back held with nothing rolled back for a round whose candidate holds no statement"
+)
 
 
 @dataclass(frozen=True)
@@ -135,11 +143,13 @@ class Given:
 
 @dataclass(frozen=True)
 class Hold:
-    """What rolled-back work is held on (D-154): `read`, the call name of the revert's
-    running-commit read whose reply reports `commit`, the revert commit the app runs."""
+    """What work is held on. Rolled back (D-154): `read`, the call name of the revert's
+    running-commit read whose reply reports `commit`, the revert commit the app runs. Nothing rolled
+    back (D-154 addition 3): `commit` is None, and `read` is the call name of the try of the health
+    read after the release that failed."""
 
     read: str
-    commit: str
+    commit: str | None
 
 
 @dataclass(frozen=True)
@@ -155,8 +165,10 @@ class Returned:
     so the stage's line for the round stays unwritten.
 
     `held` is the hold, given only with `Outcome.HELD`, by Watch and report once the app reports the
-    revert commit (rule 36). For held work, the conveyor records the `Held` entry and not `line`,
-    so the stage's line for the round stays unwritten (rule 9).
+    revert commit (rule 36), or, for a candidate whose statement changed a setting, which a revert
+    doesn't undo, once the health read after the release fails (D-154 addition 3). For held work,
+    the conveyor records the `Held` entry and not `line`, so the stage's line for the round stays
+    unwritten (rule 9).
     """
 
     outcome: Outcome
@@ -236,20 +248,64 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
 
 
 def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
-    """Only Watch and report gives work out as held, adding nothing but the hold: the revert commit,
-    and the read it's held on, a reply in this round to a running-commit read placed after the
-    revert's deploy, the stage's only call to the secret store module."""
+    """Only Watch and report gives work out as held, adding nothing but the hold. A hold with a
+    commit names the revert commit, and the read it's held on, a reply in this round to a
+    running-commit read placed after the revert's deploy, the stage's only call to the secret store
+    module. A hold with nothing rolled back names a failed health read in this round, for a round
+    whose candidate holds a statement; whether the app was already failing before the merge, when
+    it's alerted and never held (D-154 addition 1), is the stage's to read
+    (`sds.watch_and_report.health_after.FailedHealth`)."""
     problems = []
     if given.stage is not Stage.WATCH_AND_REPORT:
         problems.append(NOT_WATCH_AND_REPORT)
     if _adds_more(returned) or returned.stuck_on is not None:
         problems.append(HELD_WITH_MORE)
     held = returned.held
+    if type(held) is Hold and held.commit is None:
+        if not _is_a_failed_health_read(given, held.read):
+            problems.append(HELD_ON_NO_FAILED_HEALTH_READ)
+        if not _holds_a_statement(given):
+            problems.append(HELD_NO_STATEMENT)
+        return tuple(problems)
     if type(held) is not Hold or not _is_the_reverts_read(given, held.read):
         problems.append(HELD_ON_NO_READ)
     if type(held) is not Hold or type(held.commit) is not str or not COMMIT.fullmatch(held.commit):
         problems.append(HELD_NO_COMMIT)
     return tuple(problems)
+
+
+def _is_a_failed_health_read(given: Given, name: object) -> bool:
+    """Whether `name` is a call to the health module here whose reply in this round reads failed
+    against the address its own call asked (rule 30). Whose reply it is the stage's read checks
+    before it gives a hold (rule 16)."""
+    call = next(
+        (
+            entry.call
+            for entry in given.entries
+            if _is_here(given, entry) and isinstance(entry, Called) and entry.name == name
+        ),
+        None,
+    )
+    if not isinstance(call, ModuleCall) or call.module != health.MODULE:
+        return False
+    replied = next(
+        (reply for reply in given.replies() if (reply.round, reply.name) == (given.round, name)),
+        None,
+    )
+    if replied is None:
+        return False
+    try:
+        host, path = health.asked(call.ask)
+    except ValueError:
+        # Not swallowed: an ask the record can't read names no failed health read.
+        return False
+    return health.read_reply(replied.reply.data, host, path).answer is Answer.FAILED
+
+
+def _holds_a_statement(given: Given) -> bool:
+    """Whether this round's candidate holds a statement."""
+    candidate = round_candidate(given.entries, given.round)
+    return candidate is not None and bool(candidate.statement)
 
 
 def _is_the_reverts_read(given: Given, name: object) -> bool:

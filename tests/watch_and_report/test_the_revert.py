@@ -2,8 +2,8 @@
 merge, and a candidate with no statement, asks the GitHub module's revert writer to roll the
 merged commit back. Done and already there go on to the revert's head read, about the revert
 commit; refused, for any reason, gives the work out as stuck on its reply; couldn't check is asked
-again, then raised. Failing before, couldn't check before, a candidate with a statement, and ended
-work ask no rollback."""
+again, then raised. Failing before, couldn't check before, a candidate with a statement, which is
+held with nothing rolled back, and ended work ask no rollback."""
 
 import pytest
 
@@ -149,15 +149,15 @@ def test_failing_or_couldnt_check_before_raises_and_asks_no_rollback(before, fai
     assert raised.failing_before is failing_before
 
 
-def test_a_candidate_with_a_statement_raises_and_asks_no_rollback():
+def test_a_candidate_with_a_statement_is_held_and_asks_no_rollback():
     made: list[Candidate | None] = [Candidate(commit=COMMIT, base=BASE, statement=A_STATEMENT)]
     at = AtWatch(made=made, deployed=True, part=DEPLOYS, before=PASSED)
     at.reply(DELETE, delete_reply(branch(1), COMMIT, BranchDelete.DELETED))
     at.reply(READ, read_reply(COMMIT)).reply(HEALTH, health_reply(FAILED))
 
-    raised = at.raised(HealthFailedError)
+    returned = at.run()
 
-    assert raised.failing_before is False
+    assert (returned.outcome, returned.call) == (Outcome.HELD, None)
 
 
 def test_ended_work_asks_no_rollback():
