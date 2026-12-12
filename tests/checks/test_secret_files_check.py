@@ -10,7 +10,11 @@ import sds.checks.secret_files_check
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 from sds.checks.secret_files import SECRET_FILES
-from sds.checks.secret_files_check import IGNORE_FILE, check_secret_files_ignored
+from sds.checks.secret_files_check import (
+    IGNORE_FILE,
+    LONGEST_LINE_BYTES,
+    check_secret_files_ignored,
+)
 
 ALL = "".join(f"{pattern}\n" for pattern in SECRET_FILES)
 
@@ -343,6 +347,21 @@ def test_an_unreadable_gitignore_is_couldnt_check_and_named(tree, monkeypatch):
     assert checked.reason == "sub/.gitignore can't be read: Permission denied"
 
 
+def test_a_gitignore_that_isnt_a_regular_file_is_couldnt_check_and_not_read(tree):
+    # A FIFO or a device would hold the read without end; /dev/null shows the same guard and ends.
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").symlink_to("/dev/null")
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == "sub/.gitignore can't be read: it isn't a regular file"
+
+
+def test_a_gitignore_that_isnt_a_regular_file_inside_an_ignored_folder_is_passed(tree):
+    (tree / "build").mkdir()
+    (tree / "build" / ".gitignore").symlink_to("/dev/null")
+    assert result(tree, f"{ALL}/build/\n").answer is Answer.PASSED
+
+
 def test_a_long_negation_is_read(tree):
     checked = result(tree, f"{ALL}!{'a' * 5000}.env\n")
     assert checked.answer is Answer.FAILED
@@ -485,9 +504,96 @@ def long_line(head, part, count, tail):
     return f"{head}{part * count}{tail}"
 
 
+def over_the_bound(ignore_file, number):
+    bound = f"longer than {LONGEST_LINE_BYTES} bytes"
+    return f"{ignore_file} line {number} is {bound}, so git wasn't asked"
+
+
+def at_the_bound(head, part, count, tail):
+    """The shape's line cut to the longest the check hands to git."""
+    return long_line(head, part, count, tail)[: LONGEST_LINE_BYTES - len(tail)] + tail
+
+
+def git_calls(monkeypatch):
+    """The arguments of each git the check runs, which still run."""
+    calls = []
+    run = subprocess.run
+
+    def recorded(arguments, **options):
+        calls.append(arguments)
+        return run(arguments, **options)
+
+    monkeypatch.setattr(sds.checks.git.subprocess, "run", recorded)
+    return calls
+
+
 @pytest.mark.parametrize("shape", LONG_LINES)
-def test_a_long_line_is_passed(tree, shape):
-    assert result(tree, f"{ALL}{long_line(*shape)}\n").answer is Answer.PASSED
+def test_a_line_as_long_as_the_bound_is_passed(tree, shape):
+    line = at_the_bound(*shape)
+    assert len(line.encode()) == LONGEST_LINE_BYTES
+    assert result(tree, f"{ALL}{line}\n").answer is Answer.PASSED
+
+
+def test_a_line_of_multibyte_characters_as_long_as_the_bound_is_passed(tree):
+    line = "é" * (LONGEST_LINE_BYTES // 2)
+    assert len(line.encode()) == LONGEST_LINE_BYTES
+    assert result(tree, f"{ALL}{line}\n").answer is Answer.PASSED
+
+
+@pytest.mark.parametrize("shape", LONG_LINES)
+def test_a_line_longer_than_the_bound_is_couldnt_check_and_named(tree, shape):
+    line = long_line(*shape)
+    assert len(line.encode()) > LONGEST_LINE_BYTES
+    checked = result(tree, f"{ALL}{line}\n")
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == over_the_bound(".gitignore", 4)
+
+
+def test_one_byte_over_the_bound_is_couldnt_check_and_doesnt_quote_the_line(tree):
+    checked = result(tree, f"{ALL}{'a' * LONGEST_LINE_BYTES}b\n")
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == over_the_bound(".gitignore", 4)
+
+
+def test_a_line_under_the_bound_in_characters_but_over_it_in_bytes_is_couldnt_check(tree):
+    line = "é" * (LONGEST_LINE_BYTES // 2 + 1)
+    assert len(line) < LONGEST_LINE_BYTES < len(line.encode())
+    checked = result(tree, f"{ALL}{line}\n")
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == over_the_bound(".gitignore", 4)
+
+
+def test_over_the_bound_git_reads_no_rule(tree, monkeypatch):
+    calls = git_calls(monkeypatch)
+    checked = result(tree, f"{ALL}{'a' * (LONGEST_LINE_BYTES + 1)}\n")
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert [call for call in calls if "ls-files" in call or "check-ignore" in call] == [
+        ["git", "ls-files", "--cached", "--others", "-z", "--", f":(glob)**/{IGNORE_FILE}"]
+    ]
+
+
+def test_under_the_bound_git_is_asked_as_before(tree, monkeypatch):
+    calls = git_calls(monkeypatch)
+    assert result(tree).answer is Answer.PASSED
+    assert sum("--exclude-standard" in call for call in calls) == 2
+    assert sum("check-ignore" in call for call in calls) == 1
+
+
+def test_a_long_line_in_a_second_gitignore_is_couldnt_check(tree):
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").write_text(f"*.env\n\n{'a' * (LONGEST_LINE_BYTES + 1)}\n")
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == over_the_bound("sub/.gitignore", 3)
+
+
+def test_a_long_line_in_a_gitignore_inside_an_ignored_folder_is_couldnt_check(tree):
+    # git wouldn't read this file, but the bound is applied before git says which files it reads.
+    (tree / "build").mkdir()
+    (tree / "build" / ".gitignore").write_text(f"{'a' * (LONGEST_LINE_BYTES + 1)}\n")
+    checked = result(tree, f"{ALL}/build/\n")
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == over_the_bound("build/.gitignore", 1)
 
 
 def seconds(read, line, calls):
