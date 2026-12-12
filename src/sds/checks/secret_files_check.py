@@ -17,6 +17,7 @@ and line, not the line's text, and couldn't check.
 """
 
 import os
+import stat
 from pathlib import Path
 
 from sds.checks.git import confirm_the_repository, git
@@ -110,8 +111,14 @@ def _listed(root: Path, *which: str) -> set[str]:
 
 
 def _read(path: Path) -> bytes | str:
-    """The file's bytes, or why they can't be read."""
+    """The file's bytes, or why they can't be read.
+
+    Read only if it's a regular file: a FIFO or a device it links to would hold the read without
+    end, outside git's time limit.
+    """
     try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return "it isn't a regular file"
         return path.read_bytes()
     except OSError as error:
         return error.strerror or str(error)

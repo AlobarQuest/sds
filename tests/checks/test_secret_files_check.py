@@ -347,6 +347,21 @@ def test_an_unreadable_gitignore_is_couldnt_check_and_named(tree, monkeypatch):
     assert checked.reason == "sub/.gitignore can't be read: Permission denied"
 
 
+def test_a_gitignore_that_isnt_a_regular_file_is_couldnt_check_and_not_read(tree):
+    # A FIFO or a device would hold the read without end; /dev/null shows the same guard and ends.
+    (tree / "sub").mkdir()
+    (tree / "sub" / ".gitignore").symlink_to("/dev/null")
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == "sub/.gitignore can't be read: it isn't a regular file"
+
+
+def test_a_gitignore_that_isnt_a_regular_file_inside_an_ignored_folder_is_passed(tree):
+    (tree / "build").mkdir()
+    (tree / "build" / ".gitignore").symlink_to("/dev/null")
+    assert result(tree, f"{ALL}/build/\n").answer is Answer.PASSED
+
+
 def test_a_long_negation_is_read(tree):
     checked = result(tree, f"{ALL}!{'a' * 5000}.env\n")
     assert checked.answer is Answer.FAILED
