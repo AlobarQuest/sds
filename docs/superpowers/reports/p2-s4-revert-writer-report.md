@@ -103,8 +103,12 @@ was merged before the final push and was already up to date.
   rule 29, and every test that uses the `database` or `new_database` fixtures, including
   `tests/record/test_the_conveyor_on_the_record.py`), in the orchestrator's and others' record-backed tests,
   and in 4 tests in `tests/instance/web/test_health.py`. CI is the proof for those. None of them touches a
-  file I changed. `test_the_clean_tree_is_passed` failed in the first run only because the work wasn't yet
-  committed. The final run follows the commit of this report.
+  file I changed. The final run, after this report was committed with a clean tree, reported 12,012
+  collected and 10,972 passed. Its only listed failure is `tests/checks/test_make_check.py::
+  test_the_clean_tree_is_passed`, which runs a nested `make check` on a copy of the tree. That copy's tests
+  fail on the same `fe_sendauth` record and health tests, so this failure is the host too. Every other check
+  passed: lint, format, types, recorded failures, areas, words, secrets, secret files, pins, and exception
+  text.
 - `code-standards risk --repo .`: **normal**, so no vendor review was needed.
 - `/code-review` (high) on `origin/main...HEAD` found no correctness bugs and five nits. I fixed three:
   - A move GitHub answers with only `NOT_FOUND` now says "GitHub said the default branch isn't there".
