@@ -64,7 +64,9 @@ def test_rule_6_the_wardens_close_of_stuck_work_is_watch_and_reports_account(way
     assert watching.run().kind is StepKind.FINISHED
     [line] = watching.lines()
     assert line.outcome is Outcome.DONE
-    assert where_it_stands(flow.work, flow.record.kept).finished
+    place = where_it_stands(flow.work, flow.record.kept)
+    assert place is not None
+    assert place.finished
 
 
 @pytest.mark.parametrize("way", WAYS)
@@ -75,7 +77,7 @@ def test_rule_6_the_close_names_a_round_branch_watch_and_report_left(way):
 
     [closed] = watching.flow.of(Closed)
     assert closed.account == f"{rollback_said(way)}; {left(watching.flow)}"
-    assert HEAD not in closed.account
+    assert HEAD not in (closed.account or "")
 
 
 @pytest.mark.parametrize(

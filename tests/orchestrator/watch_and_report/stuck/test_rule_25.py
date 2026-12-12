@@ -8,6 +8,7 @@ import pytest
 from sds.intake.answers import STORED
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import round_branch
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Replied
 from sds.watch_and_report.revert import REVERT
@@ -26,12 +27,18 @@ def test_rule_25_the_close_deletes_only_the_round_branch_the_record_names_named_
     assert watching.run().kind is StepKind.FINISHED
     branch = round_branch(flow.work, 1)
 
-    deletes = [entry for entry in watching.calls() if entry.call.may_delete]
-
-    assert [(entry.call.name, entry.call.may_delete) for entry in deletes] == [
-        (asked_to_delete(branch, COMMIT), (branch,))
+    deletes = [
+        entry
+        for entry in watching.calls()
+        if isinstance(entry.call, ModuleCall) and entry.call.may_delete
     ]
+
     [delete] = deletes
+    assert isinstance(delete.call, ModuleCall)
+    assert (delete.call.name, delete.call.may_delete) == (
+        asked_to_delete(branch, COMMIT),
+        (branch,),
+    )
     [reply] = [entry for entry in flow.of(Replied) if entry.call_name == delete.call.name]
     assert flow.record.kept.index(delete) < flow.record.kept.index(reply)
     assert reply.reply.deleted == (branch,)
