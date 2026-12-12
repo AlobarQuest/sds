@@ -8,8 +8,12 @@ differs from W-541's draft, the difference comes from W-543's checks, and each o
 
 W-543 verified the work (PR #186). W-546 moved it, unchanged, onto `origin/main` at `7534b35` by
 cherry-picking W-543's four commits; they applied without conflict. W-546's `make check` on
-`7534b35` collected 12731 tests (the 21 above 12710 are sds #185's); its result is under
-"Tests and checks".
+`7534b35` collected 12731 tests (the 21 above 12710 are sds #185's). Lint, format, types, areas,
+words, secrets, secret files, pins, and exception text passed; tests gave 11619 passed, 15 failed,
+1097 errors, so `all checks: failed: tests`. Every failure and error is the same host class
+described under "Tests and checks": `fe_sendauth` role logins (the 10 `tests/record/` failures and
+all 1097 errors), the four `test_health.py` tests, and `test_the_clean_tree_is_passed`. No fixture
+setup error appeared. CI is the proof.
 
 ## What I built
 
