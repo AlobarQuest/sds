@@ -12,6 +12,13 @@ no commit, a candidate with a statement, whose acts aren't built (D-121), and a 
 member are each refused by name, with no call. Putting the files alone live would be a partial
 Release.
 
+Every step is given the member's footprint Release part, which the conveyor reads and passes in;
+with none, the stage raises an error by name, since it never reads one. Before the write is first
+asked at its naming in this round, for an app that deploys, `sds.release.health_before` asks the
+health module whether the app answers its health check (D-154). Passed and failed both go on to
+the write; a failed read isn't a failed round and adds no line or fact. An app that doesn't deploy
+has no read.
+
 For a member whose default branch doesn't require a pull request, Release moves the branch forward
 to the candidate's commit. Until this round's reply is in the record, the stage gives back one call
 to the GitHub module: put the candidate's commit on the default branch while it's at the candidate's
@@ -28,12 +35,11 @@ a merge that landed. After the last try's couldn't check, it raises `CouldntChec
 reply a person gave, one that can't be read, and every other answer are never asked again.
 
 After done or already there, this round's write landed (`merged_in_this_round`), and what Release
-gives out is the member's footprint Release part's, which the conveyor reads then and passes in
-(D-134). For an app that doesn't deploy, Release's done line names the candidate's commit, the one
-Verify checked (rule 27), never the commit the reply names, which can be a later one. For an app
-that deploys, `sds.release.deploy` reads the head, deploys, and reads the commit the app runs, each
-with the candidate's commit, and gives the done line only once the app reports it running. With no
-part passed in, it raises an error by name: the stage never reads one.
+gives out is the footprint Release part's (D-134). For an app that doesn't deploy, Release's done
+line names the candidate's commit, the one Verify checked (rule 27), never the commit the reply
+names, which can be a later one. For an app that deploys, `sds.release.deploy` reads the head,
+deploys, and reads the commit the app runs, each with the candidate's commit, and gives the done
+line only once the app reports it running.
 
 GitHub's refusal because the default branch moved gives a failed line, with the fact that says so,
 and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
@@ -48,7 +54,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Final
 
 from sds.make.candidate import Candidate
-from sds.members_and_directives.footprint import DoesntDeploy
+from sds.members_and_directives.footprint import DoesntDeploy, ReleasePart
 from sds.modules.github import put_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE
@@ -68,7 +74,7 @@ from sds.orchestrator.place import first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries
-from sds.release import deploy
+from sds.release import deploy, health_before
 from sds.release.calls import (
     ActedOnError,
     CouldntCheckError,
@@ -124,11 +130,12 @@ class BrokenGuaranteeError(Exception):
 
 
 class NoReleasePartError(Exception):
-    """This round's write landed, and the stage was given no footprint Release part to say what
-    Release gives out: the conveyor reads it, and the stage never does."""
+    """The stage was given no footprint Release part to say whether the app is read before the
+    write, or what Release gives out after the merge: the conveyor reads it, and the stage never
+    does."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: Release was given no footprint Release part after the merge")
+        super().__init__(f"{work}: Release was given no footprint Release part")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -138,7 +145,8 @@ class ReleaseStage:
     def run(self, given: Given) -> Returned:
         write = _the_write(given)
         if write.read is None:
-            return _put(write.name, write)
+            before = health_before.before_the_write(given, _the_part(given))
+            return _put(write.name, write) if before is None else before
         replied, answer = write.read
         again = write.tried.asked_again(answer.answer is Put.COULDNT_CHECK)
         if again is not None:
@@ -289,12 +297,17 @@ def _after_the_write(given: Given, commit: str, replied: Replied, answer: PutAns
     return _after_the_merge(given, commit)
 
 
-def _after_the_merge(given: Given, commit: str) -> Returned:
-    """`commit` is the candidate's, the one Verify checked (rule 27). The reply's commit can be a
-    later one on the default branch, so it's never the one named."""
+def _the_part(given: Given) -> ReleasePart:
     part = given.release_part
     if part is None:
         raise NoReleasePartError(given.work)
+    return part
+
+
+def _after_the_merge(given: Given, commit: str) -> Returned:
+    """`commit` is the candidate's, the one Verify checked (rule 27). The reply's commit can be a
+    later one on the default branch, so it's never the one named."""
+    part = _the_part(given)
     if isinstance(part, DoesntDeploy):
         return Returned(Outcome.DONE, f"the candidate's commit {commit} {DOESNT_DEPLOY}")
     return deploy.after_the_merge(given, part, _member(given), commit)

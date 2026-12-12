@@ -1,14 +1,16 @@
-"""An app that deploys, on the conveyor: one call a step, the head read, the deploy, then reads of
-the running commit, each to its own module's station. No call name repeats in the round, and the
-write stays merged throughout."""
+"""An app that deploys, on the conveyor: one call a step, the health read, the write, the head read,
+the deploy, then reads of the running commit, each to its own module's station. No call name
+repeats in the round, and the write stays merged throughout."""
 
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.health import call as health
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
 from sds.release.deploy import DEPLOY, HEAD, READ, RUNNING
+from sds.release.health_before import HEALTH
 from sds.release.stage import PUT, merged_in_this_round
 from tests.release.after_the_merge.deploys.conftest import (
     HEADS,
@@ -26,6 +28,7 @@ def test_each_call_goes_to_its_own_module_one_a_step_then_the_done_line():
     kinds = [flow.step().kind for _ in range(7)]
     assert kinds == [StepKind.REPLIED, *[StepKind.RAN, StepKind.REPLIED] * 3]
     assert [(called.call.name, called.call.module) for called in deploying.calls()] == [
+        (HEALTH, health.MODULE),
         (PUT, GITHUB),
         (HEAD, GITHUB),
         (DEPLOY, SECRET_STORE),
@@ -106,5 +109,6 @@ def test_no_name_repeats_and_the_write_stays_merged_throughout():
         assert merged_in_this_round(deploying.given()) is True
         assert flow.step().kind in (StepKind.RAN, StepKind.REPLIED)
     names = deploying.names()
-    assert len(names) == len(set(names)) == 3 + 8
+    # The health read, the write, the head read, the deploy, and eight running-commit reads.
+    assert len(names) == len(set(names)) == 4 + 8
     assert merged_in_this_round(deploying.given()) is True

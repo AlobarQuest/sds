@@ -21,6 +21,8 @@ the main secret's name, and the temporary secret's ID from the work's record, wi
 write.
 For the running-commit read: a member's app's host and path, the outbound guard to send through,
 and a timeout.
+For the health read: a member's app's health host and path, the outbound guard to send through,
+and a timeout.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -70,4 +72,6 @@ one secret, to update one, and to delete one by ID, and makes, updates, and dele
 own project for the client.
 For each running-commit read, sending one GET to the app's host and path with no credential, the
 commit the app reports it runs, or couldn't check with a reason.
+For each health read, sending one GET to the app's health host and path with no credential, passed
+for a 200, failed for any other status, or couldn't check with a reason.
 """

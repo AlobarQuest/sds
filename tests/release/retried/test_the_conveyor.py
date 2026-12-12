@@ -76,5 +76,6 @@ def test_a_merge_that_landed_after_the_retry_is_refused_with_no_reader(retrying,
     flow = retrying.retry()
     flow.step()
     flow.step()
+    flow.release_parts = None
     step = flow.step()
     assert (step.kind, step.reason) == (StepKind.REFUSED, NO_RELEASE_PARTS)

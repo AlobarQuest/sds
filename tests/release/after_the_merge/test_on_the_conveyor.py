@@ -1,8 +1,8 @@
-"""After the merge on the conveyor: the step reads the member's footprint Release part, and only
-once this round's write landed. An app that doesn't deploy gives Release's done line, then Watch and
-report runs and asks to delete the round branch. A reader that isn't joined, that raises, or that
-gives another member's part is a refused step. An app that deploys asks for the default branch's
-head first."""
+"""After the merge on the conveyor: the step reads the member's footprint Release part, as every
+step that runs Release's stage does, and a step that waits on a reply reads nothing. An app that
+doesn't deploy gives Release's done line, then Watch and report runs and asks to delete the round
+branch. A reader that isn't joined, that raises, or that gives another member's part is a refused
+step. An app that deploys asks for the default branch's head first."""
 
 import pytest
 
@@ -46,13 +46,14 @@ def test_an_app_that_doesnt_deploy_gives_the_done_line_then_watch_and_report_run
     assert (line.round, line.outcome) == (1, Outcome.DONE)
     assert line.line == f"the candidate's commit {COMMIT} {DOESNT_DEPLOY}"
     assert (line.names, line.facts) == ((), ())
-    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
+    # Read before the write, and after it.
+    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)] * 2
     assert flow.step().kind is StepKind.MOVED
     assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
     assert flow.step().kind is StepKind.RAN
     [called] = [entry for entry in flow.of(Called) if entry.stage is Stage.WATCH_AND_REPORT]
     assert called.call.name == asked_to_delete(round_branch(flow.work, 1), COMMIT)
-    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
+    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)] * 2
 
 
 def test_with_no_reader_joined_the_step_is_refused_and_adds_nothing():
@@ -141,29 +142,30 @@ def test_a_reply_not_in_yet_makes_no_read():
     releasing = AfterTheMerge()
     releasing.answer_by_try = {1: None}
     flow = releasing.to_release()
-    flow.release_parts = Reader(never_asked)
     assert flow.step().kind is StepKind.RAN
+    flow.release_parts = Reader(never_asked)
     assert flow.step().kind is StepKind.WAITING
     assert flow.step().kind is StepKind.WAITING
 
 
-def test_a_couldnt_check_asked_again_makes_no_read():
+def test_a_couldnt_check_asked_again_reads_the_part_then_waits_with_no_read():
     releasing = AfterTheMerge()
     releasing.answer_by_try = {1: ANSWERS["couldn't check"], 2: None}
     flow = releasing.to_the_reply()
-    flow.release_parts = Reader(never_asked)
     assert flow.step().kind is StepKind.RAN
+    assert len(releasing.reader.asked) == 2
+    flow.release_parts = Reader(never_asked)
     assert flow.step().kind is StepKind.WAITING
 
 
-def test_a_refused_write_makes_no_read():
+def test_a_refused_write_reads_the_part_and_gives_the_failed_line():
     releasing = AfterTheMerge()
     releasing.answer = ANSWERS["refused: BRANCH_MOVED"]
     flow = releasing.to_the_reply()
-    flow.release_parts = Reader(never_asked)
     assert flow.step().kind is StepKind.RAN
     [line] = release_lines(flow)
     assert line.outcome is Outcome.FAILED
+    assert len(releasing.reader.asked) == 2
 
 
 def test_an_app_that_deploys_asks_for_the_default_branchs_head():
@@ -172,14 +174,13 @@ def test_an_app_that_deploys_asks_for_the_default_branchs_head():
     assert flow.step().kind is StepKind.RAN
     assert releasing.calls()[-1].call.name == HEAD
     assert release_lines(flow) == []
-    assert releasing.reader.asked == [MemberName.of(THE_MEMBER)]
+    assert set(releasing.reader.asked) == {MemberName.of(THE_MEMBER)}
 
 
-def test_a_persons_reply_raises_from_the_merged_check_as_the_stages_raise_with_no_read():
+def test_a_persons_reply_raises_as_the_stages_raise():
     releasing = AfterTheMerge()
     flow = releasing.flow
     del flow.modules[MODULE]
     flow.person.script = lambda placed: put_reply(ANSWERS["done"], by=flow.client)
     releasing.to_the_reply()
-    flow.release_parts = Reader(never_asked)
     releasing.raised(NotByTheModuleError)
