@@ -249,5 +249,9 @@ newer commits at the final merge check.
 
 ## make check
 
-`make check` was run after the report was committed, on a clean tree. Its result is in the PR
-description, and CI runs it again.
+`make check` was run after the report was committed, on a clean tree. It answered `all checks:
+failed: tests`. These checks passed: lint, format, types (982 Python files), areas, words, secrets,
+secret files, pins, exception text, and recorded failures (0 failed). The tests: 12448 collected,
+11363 passed. The rest are the tests that log in to PostgreSQL as their own roles and fail on this
+host with `fe_sendauth` (`pg_hba` trusts only `devon` over TCP), the same set the base fails here.
+CI is the proof for those.
