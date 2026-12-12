@@ -64,14 +64,16 @@ Branch `hq/p2-s4-watch-health-after`, based on `origin/main` at `e8429bd` (still
     run role, which this host's `pg_hba` refuses. They are in `tests/record/` (including `test_engine.py`,
     `test_migrations.py`, `test_rule_29.py`, and `reading/`), `tests/instance/web/` (including `test_health.py`
     and `client_paths/`), and `tests/decide/`.
-  - The 15th failure was `test_make_check.py::test_the_clean_tree_is_passed`, because the tree was dirty while
-    the run started. It's re-run in the final `make check` after this report is committed.
+  - The 15th failure is `test_make_check.py::test_the_clean_tree_is_passed`. It runs a nested `make check` on a
+    whole copy, and that copy's database tests hit the same `fe_sendauth` refusal; its diff is only
+    `{'tests': 'failed'}`. With the report committed and the tree clean, it still fails for that reason alone.
 - **The handoff's database-backed fixture tests** (`tests/decide/`, `tests/record/reading/`,
   `tests/instance/web/client_paths/`): I ran them locally, and all 351 error at setup with `fe_sendauth` on the
   role login. This host can't prove them, so CI is the proof for those. My change touches none of their code.
-- `make check`: ruff, format, types, areas, words, secrets, pins, exception text, and recorded failures pass.
-  The first run caught the word "carry" in docstrings and a test name; I reworded all of them. The final
-  result is in the PR's CI.
+- Final `make check` (report committed, clean tree): lint, format, types, areas, words, secrets, secret
+  files, pins, exception text, and recorded failures (0 failed) pass. `tests` fails with 12,103 collected and
+  11,063 passed; every failure and error is the database role login described above. The first run caught
+  the word "carry" in docstrings and a test name, and I reworded all of them. CI is the proof for `tests`.
 - `code-standards risk`: `normal`, so no vendor review was run.
 - `/code-review` (medium) gave two nits and nothing important.
   1. A failed health reply is re-read on every step, so a transient 503 keeps the work at Watch and report
