@@ -10,7 +10,8 @@ merged commit, or the merged commit's first parent isn't the commit before the m
 act on the work's member alone and delete nothing (rule 25).
 
 Done and already there go on with the revert commit the reply names, read from the record on every
-step (rule 21), to its deploy and its check (`revert_deploy`). Refused raises `RevertRefusedError`:
+step (rule 21), to its deploy and its check (`revert_deploy`), and, once the app reports it, to
+the hold (rule 36). Refused raises `RevertRefusedError`:
 nothing was written, and stuck work at Watch and report isn't built yet. The reply is read only when
 the module itself gave it, and strictly (rule 30); the module's own couldn't check is asked again up
 to `this_round.TRIES` tries, then raised by name. Nothing here asks Release or Make again (rule 36).
@@ -45,7 +46,8 @@ def rolls_back(given: Given, failing_before: bool | None) -> bool:
 
 def reverted(given: Given, part: Deploys) -> Returned:
     """The rollback's call, given back until it has its answer; then, for a revert written, the
-    revert's deploy and its check. Every answer that ends it raises by name."""
+    revert's deploy and its check, which end in the hold. Every other answer that ends it raises by
+    name."""
     member = _member(given)
     rollback = _rollback(given)
     ask = _revert(rollback, member)

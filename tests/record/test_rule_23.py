@@ -16,6 +16,7 @@ from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
 from sds.orchestrator.entries import (
     Answer,
     CaseForTheWarden,
+    Held,
     Moved,
     Outcome,
     Retried,
@@ -131,8 +132,7 @@ def test_rule_23_a_secret_in_any_string_of_any_entry_is_refused(either, work, sh
     kind, value = SECRET_SAMPLES[shape]
     for entry in every_kind(work):
         for text in dict.fromkeys(texts_of(entry)):
-            if isinstance(entry, Retried) and entry.names_a_stop and text == entry.call_name:
-                # A stop's name is empty or a number, so the entry itself refuses any text (D-153).
+            if _checked_when_made(entry, text):
                 with pytest.raises(ValueError):
                     holding(entry, text, f"{text} {value}")
                 continue
@@ -145,6 +145,14 @@ def test_rule_23_a_secret_in_any_string_of_any_entry_is_refused(either, work, sh
             assert kind in refused, f"{where}: its refusal doesn't name the shape"
             kept = any(either.entries(name) for name in (work, held.work))
             assert not kept, f"{where}: something was added"
+
+
+def _checked_when_made(entry, text):
+    """Whether the entry itself refuses any other text in place of `text`: a stop's name is empty
+    or a number (D-153), and a hold's revert commit is 40 lowercase hex (D-154)."""
+    if isinstance(entry, Retried) and entry.names_a_stop:
+        return text == entry.call_name
+    return isinstance(entry, Held) and text == entry.commit
 
 
 def test_rule_23_an_entry_with_no_secret_is_added(either, work):
@@ -243,8 +251,7 @@ def test_rule_23_a_secret_in_any_string_of_an_entry_about_a_member_is_refused(
     kind, value = SECRET_SAMPLES[shape]
     for entry in about_member(member):
         for text in dict.fromkeys(texts_of(entry)):
-            if isinstance(entry, Retried) and entry.names_a_stop and text == entry.call_name:
-                # A stop's name is empty or a number, so the entry itself refuses any text (D-153).
+            if _checked_when_made(entry, text):
                 with pytest.raises(ValueError):
                     holding(entry, text, f"{text} {value}")
                 continue

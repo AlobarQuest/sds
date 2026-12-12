@@ -5,7 +5,9 @@ stage, or one call to a station. Running a step again is safe at every point. Wo
 cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
 act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
 Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
-stays at Release, and Release doesn't run, until the Warden acts (D-127).
+stays at Release, and Release doesn't run, until the Warden acts (D-127). So is held work, once the
+Warden's stop is clear: its change was rolled back, and it stays at Watch and report, with no line,
+no stage run, and no call asked, until the Warden lifts the hold, which isn't built yet (rule 36).
 
 Work cancelled or closed at Make or later goes on, once the Warden's stop is clear: its later stages
 each get a "nothing was needed" line, it moves to Watch and report, and that stage runs and deletes
@@ -67,7 +69,9 @@ branches and adds its line. The rollback after a failed health read is a write, 
 still out when the work ended is asked like any other call, and it never waits the set time. So
 are the revert's head read and its deploy, which go to the GitHub and secret store modules. The
 running-commit read after the revert's deploy is a read like the merged commit's: by then the set
-time has passed, so it doesn't wait, and one still out when the work ended isn't asked again.
+time has passed, so it doesn't wait, and one still out when the work ended isn't asked again. Once
+it reports the revert commit, the stage gives back held, and the step adds the `Held` entry, by the
+instance, naming the revert commit (D-154, D-156).
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -103,6 +107,7 @@ from sds.orchestrator.entries import (
     CameToTheWarden,
     Entry,
     Happened,
+    Held,
     Moved,
     Outcome,
     Proposed,
@@ -176,6 +181,7 @@ class StepKind(Enum):
     WAITING = "the work waits"
     CAME_TO_THE_WARDEN = "the work came to the Warden"
     STUCK = "the work is stuck"
+    CHANGE_HELD = "the change is rolled back and held"
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
@@ -199,7 +205,13 @@ class Step:
 
     @property
     def alert(self) -> bool:
-        alerts = (StepKind.REFUSED, StepKind.STOPPED, StepKind.CAME_TO_THE_WARDEN, StepKind.STUCK)
+        alerts = (
+            StepKind.REFUSED,
+            StepKind.STOPPED,
+            StepKind.CAME_TO_THE_WARDEN,
+            StepKind.STUCK,
+            StepKind.CHANGE_HELD,
+        )
         return self.kind in alerts or self.waits_for_the_client
 
 
@@ -423,8 +435,9 @@ class Orchestrator:
         )
 
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
-        """Run the stage, and keep what it gave back: a call, a line, or, for stuck work, the stuck
-        entry, by the instance, naming the reply the stage is stuck on (D-127).
+        """Run the stage, and keep what it gave back: a call, a line, for stuck work the stuck
+        entry, by the instance, naming the reply the stage is stuck on (D-127), or for held work
+        the held entry, by the instance, naming the revert commit (D-154).
 
         The contract checks that a stuck work's reply is in the record at its place, so the
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
@@ -455,6 +468,8 @@ class Orchestrator:
             return self._place_call(place, returned.call, now)
         if returned.outcome is Outcome.STUCK:
             return self._stuck(place, returned, now)
+        if returned.outcome is Outcome.HELD:
+            return self._held(place, returned, now)
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
@@ -492,6 +507,21 @@ class Orchestrator:
         )
         stops = self._keep(place, stuck, f"the stuck entry at {place.stage.value}", now)
         return stops or Step(StepKind.STUCK, stuck.said)
+
+    def _held(self, place: Place, returned: Returned, now: datetime) -> Step:
+        """The `Held` entry, naming the revert commit the hold gives. The step is the one
+        `_waits_for_the_warden` gives on the next step (rule 21)."""
+        assert returned.held is not None
+        held = Held(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            commit=returned.held.commit,
+        )
+        stops = self._keep(place, held, f"the held entry at {place.stage.value}", now)
+        return stops or Step(StepKind.CHANGE_HELD, held.said)
 
     def _place_call(self, place: Place, call: Call, now: datetime) -> Step:
         """Put the call in the record. The next step asks the station.
@@ -766,12 +796,14 @@ def _ended_as(place: Place) -> StepKind:
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:
-    """Work that came to the Warden at Propose, or that's stuck at Release, waits until the Warden
-    acts."""
+    """Work that came to the Warden at Propose, that's stuck at Release, or that's held at Watch and
+    report, waits until the Warden acts."""
     if place.came_to_the_warden is not None:
         return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
     if place.stuck is not None:
         return Step(StepKind.STUCK, place.stuck.said)
+    if place.held is not None:
+        return Step(StepKind.CHANGE_HELD, place.held.said)
     return None
 
 

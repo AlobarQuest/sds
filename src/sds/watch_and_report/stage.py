@@ -7,8 +7,10 @@ running-commit read (`read_again`), and, once that read confirms the merged comm
 the rollback (`revert`), and with the revert written, its head read, its deploy, and its
 running-commit read (`revert_deploy`). Its done line comes only when all are done, naming each
 branch and what happened to it, and, for an app Release deployed, that the app still reports the
-merged commit and that it answers its health check. A failed health read raises by name, at the
-rollback's end or with none asked, so there's no done line (rule 9). Ended work has no read (D-152),
+merged commit and that it answers its health check. A failed health read never gives a done line
+(rule 9): once the app reports the revert commit, the stage gives back held, with the hold, which
+the conveyor records (rule 36); every other ending, at the rollback or with none asked, raises by
+name. Ended work has no read (D-152),
 so its line names the branches alone. Work that names no round branch and has no read gets "nothing
 was needed", with its reason (rule 6): for ended work whose app Release deployed, that it ended, so
 the app isn't read again. The module's couldn't check after the tries, and a reply that can't be

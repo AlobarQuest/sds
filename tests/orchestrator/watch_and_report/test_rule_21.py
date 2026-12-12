@@ -2,7 +2,8 @@
 set time from the work's arrival there. Before then, a step places no read, adds nothing, and isn't
 an alert, and the work is under its limit. After it, the read is asked. The merged commit gives the
 done line. Another commit, or couldn't check after the tries, leaves the work waiting at Watch and
-report, past its time limit as an alert. Each step can be run again without harm."""
+report, past its time limit as an alert. Each step can be run again without harm, held work's
+too."""
 
 from datetime import timedelta
 
@@ -16,6 +17,7 @@ from sds.orchestrator.this_round import TRIES
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTHY
 from tests.orchestrator.watch_and_report.conftest import COMMIT, OTHER, WAIT, Watching
+from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
 
 
 def to_the_read(reads=(), wait=WAIT):
@@ -117,3 +119,20 @@ def test_rule_21_couldnt_check_after_the_tries_raises_by_name_and_past_its_limit
     )
     assert past is not None
     assert past.stage is Stage.WATCH_AND_REPORT
+
+
+def test_rule_21_a_step_run_twice_on_held_work_gives_the_same_held_step_and_asks_nothing():
+    watching = Watching(deployed=True).merges_after_a_health_read()
+    watching.reads, watching.healths = [COMMIT, REVERT_COMMIT], [PASSED, FAILED]
+    flow = watching.run_to_watch_and_report()
+    assert watching.run().kind is StepKind.CHANGE_HELD
+    kept = list(flow.record.kept)
+    stations = (watching.github, watching.running, watching.healthy, watching.landlord)
+    placed = [len(each.placed) for each in stations]
+
+    first, again = flow.step(), flow.step()
+
+    assert first == again
+    assert (first.kind, first.alert) == (StepKind.CHANGE_HELD, True)
+    assert flow.record.kept == kept
+    assert [len(each.placed) for each in stations] == placed

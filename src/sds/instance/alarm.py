@@ -2,10 +2,11 @@
 
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
 step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
-work came to the Warden, that it's stuck (D-127), or that it waits for the client's approval at
-Decide (rule 2). Each condition it finds is sent once, as a firing alert, through the caller's
-`AlertSender`. The key and the severity come from the caller, from the work and the condition alone,
-so a pass run again sends the same alerts, and alert-hub counts each as a repeat.
+work came to the Warden, that it's stuck (D-127), that its change is rolled back and held (rule
+36), or that it waits for the client's approval at Decide (rule 2). Each condition it finds is
+sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come
+from the caller, from the work and the condition alone, so a pass run again sends the same alerts,
+and alert-hub counts each as a repeat.
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
@@ -23,7 +24,7 @@ from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
 from sds.orchestrator.entries import check_time
 from sds.orchestrator.limits import PastLimit
-from sds.orchestrator.place import asks_the_client_at_decide, where_it_stands
+from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 
 
 class Condition(Enum):
@@ -32,6 +33,7 @@ class Condition(Enum):
     STOPPED = "stopped"
     CAME_TO_THE_WARDEN = "came to the Warden"
     STUCK = "stuck"
+    HELD = "held"
     WAITING_FOR_THE_CLIENT = "waiting for the client's approval"
 
 
@@ -40,6 +42,7 @@ STEP_CONDITIONS: Final = {
     StepKind.STOPPED: Condition.STOPPED,
     StepKind.CAME_TO_THE_WARDEN: Condition.CAME_TO_THE_WARDEN,
     StepKind.STUCK: Condition.STUCK,
+    StepKind.CHANGE_HELD: Condition.HELD,
 }
 
 
@@ -83,8 +86,8 @@ class WorkAnswer:
 
 
 class StepNotInRecordError(Exception):
-    """The caller's step says the work stopped, came to the Warden, is stuck, or waits for the
-    client, and the record doesn't."""
+    """The caller's step says the work stopped, came to the Warden, is stuck, is held, or waits for
+    the client, and the record doesn't."""
 
 
 class AlertSetup(Protocol):
@@ -162,11 +165,12 @@ class Alarm:
         return tuple(found)
 
     def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
-        """A stop, work that came to the Warden, stuck work, and work that waits for the client are
-        said from the record, which the record screened, and a step the record doesn't hold raises.
-        A refusal isn't in the record, so it's said from the step. A wait for the client names the
-        work and the stage only, never the call's ask. Stuck work names the call whose reply holds
-        GitHub's reason, never the reply's words."""
+        """A stop, work that came to the Warden, stuck work, held work, and work that waits for the
+        client are said from the record, which the record screened, and a step the record doesn't
+        hold raises. A refusal isn't in the record, so it's said from the step. A wait for the
+        client names the work and the stage only, never the call's ask. Stuck work names the call
+        whose reply holds GitHub's reason, never the reply's words. Held work names the revert
+        commit, and nothing from any reply."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
@@ -186,11 +190,9 @@ class Alarm:
             title = f"Work came to the Warden at {stage}: {work}"
             message = f"{work} came to the Warden at {stage}: {came.said}"
         elif condition is Condition.STUCK:
-            if place.stuck is None:
-                raise StepNotInRecordError("the step says stuck, and the record doesn't")
-            stage = place.stuck.stage.value
-            title = f"Work stuck at {stage}: {work}"
-            message = f"{work} is {place.stuck.said}"
+            title, message = _stuck(work, place)
+        elif condition is Condition.HELD:
+            title, message = _held(work, place)
         elif condition is Condition.WAITING_FOR_THE_CLIENT:
             waits = place.unanswered
             if waits is None or not asks_the_client_at_decide(waits):
@@ -249,6 +251,22 @@ def condition_of(step: Step) -> Condition | None:
     if condition is None:
         raise ValueError(f"a step that's an alert of a kind the alarm doesn't know: {step.kind}")
     return condition
+
+
+def _stuck(work: str, place: Place) -> tuple[str, str]:
+    """The title and message for stuck work, from its `Stuck` entry."""
+    if place.stuck is None:
+        raise StepNotInRecordError("the step says stuck, and the record doesn't")
+    stage = place.stuck.stage.value
+    return f"Work stuck at {stage}: {work}", f"{work} is {place.stuck.said}"
+
+
+def _held(work: str, place: Place) -> tuple[str, str]:
+    """The title and message for held work, from its `Held` entry."""
+    if place.held is None:
+        raise StepNotInRecordError("the step says held, and the record doesn't")
+    stage = place.held.stage.value
+    return f"Work held at {stage}: {work}", f"{work} is {place.held.said}"
 
 
 def _past_limit(past: PastLimit) -> Raised:
