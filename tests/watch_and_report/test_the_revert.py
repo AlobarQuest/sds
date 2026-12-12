@@ -150,7 +150,7 @@ def test_failing_or_couldnt_check_before_raises_and_asks_no_rollback(before, fai
 
 
 def test_a_candidate_with_a_statement_raises_and_asks_no_rollback():
-    made = [Candidate(commit=COMMIT, base=BASE, statement=A_STATEMENT)]
+    made: list[Candidate | None] = [Candidate(commit=COMMIT, base=BASE, statement=A_STATEMENT)]
     at = AtWatch(made=made, deployed=True, part=DEPLOYS, before=PASSED)
     at.reply(DELETE, delete_reply(branch(1), COMMIT, BranchDelete.DELETED))
     at.reply(READ, read_reply(COMMIT)).reply(HEALTH, health_reply(FAILED))
