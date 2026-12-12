@@ -48,7 +48,12 @@ MODULE_ACTOR = Actor(ActorKind.MODULE, "module-1")
 THE_MEMBER = Member(MEMBER, Client("client-1", "made-up identification"))
 
 DEPLOYS = Deploys(
-    member=THE_MEMBER, app="app-a-web", running_commit_host=HOST, running_commit_path=PATH
+    member=THE_MEMBER,
+    app="app-a-web",
+    running_commit_host=HOST,
+    running_commit_path=PATH,
+    health_host=HOST,
+    health_path="/health",
 )
 DOESNT_DEPLOY = DoesntDeploy(THE_MEMBER)
 

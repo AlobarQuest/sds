@@ -11,8 +11,11 @@ from sds.identity_and_secrets.outbound import (
     HeaderSecret,
     NoAnswer,
     Outbound,
+    Redirected,
     Refused,
     Reply,
+    address,
+    get_permit_for,
     without_dot_segments,
 )
 from sds.identity_and_secrets.values import SecretValue
@@ -209,10 +212,70 @@ def test_a_redirect_is_refused_and_not_tried_again(waits, status):
     assert len(sender.sent) == 1
 
 
+@pytest.mark.parametrize("status", [301, 302, 303, 304, 307, 308])
+def test_a_redirect_raises_redirected_holding_its_status_and_is_still_no_answer(waits, status):
+    with pytest.raises(Redirected) as redirected:
+        send(Outbound(Sender(Reply(status, b"made-up body")), sleep=waits.append))
+    assert isinstance(redirected.value, NoAnswer)
+    assert redirected.value.status == status
+    assert str(redirected.value) == f"the reply was a redirect ({status}), which is never followed"
+
+
 @pytest.mark.parametrize("reply", [None, (200, b"{}"), Reply(99, b""), Reply(600, b"")])
 def test_a_reply_of_the_wrong_shape_is_no_answer(waits, reply):
-    with pytest.raises(NoAnswer):
+    with pytest.raises(NoAnswer) as failed:
         send(Outbound(Sender(reply), sleep=waits.append))
+    assert type(failed.value) is NoAnswer
+
+
+def test_an_address_of_the_guards_shapes_is_given_back():
+    assert address(HOST, "/items/1") == (HOST, "/items/1")
+
+
+@pytest.mark.parametrize(
+    ("host", "path"),
+    [
+        ("", "/items"),
+        (f"{HOST}:8443", "/items"),
+        (HOST.upper(), "/items"),
+        ("localhost", "/items"),
+        (None, "/items"),
+        (HOST, ""),
+        (HOST, "items"),
+        (HOST, "/items?x=1"),
+        (HOST, None),
+    ],
+)
+def test_an_address_of_another_shape_is_refused_without_repeating_it(host, path):
+    with pytest.raises(ValueError) as refused:
+        address(host, path)
+    assert "items" not in str(refused.value)
+    assert "8443" not in str(refused.value)
+
+
+def test_text_of_a_str_subclass_isnt_an_address():
+    class Text(str):
+        pass
+
+    with pytest.raises(ValueError):
+        address(Text(HOST), "/items")
+    with pytest.raises(ValueError):
+        address(HOST, Text("/items"))
+
+
+@pytest.mark.parametrize(
+    ("method", "host", "path", "allowed"),
+    [
+        ("GET", HOST, "/items", True),
+        ("POST", HOST, "/items", False),
+        ("HEAD", HOST, "/items", False),
+        ("GET", HOST, "/items/", False),
+        ("GET", HOST, "/other", False),
+        ("GET", "other.example.test", "/items", False),
+    ],
+)
+def test_a_get_permit_allows_a_get_on_its_host_and_path_alone(method, host, path, allowed):
+    assert get_permit_for(HOST, "/items")(method, host, path) is allowed
 
 
 def test_a_sender_error_gives_only_its_type(waits, held):

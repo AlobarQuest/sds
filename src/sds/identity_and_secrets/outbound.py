@@ -6,8 +6,8 @@ and the path it's asked about is the one that is sent: dot segments resolved fir
 a server could resolve to something else refused. A credential goes only into the Authorization
 header, and a second secret only into the header its caller names; a body that holds either value
 is refused before anything is sent. A redirect is never followed, since following it would send
-the headers somewhere else. An error names only the exception's type, never its text, which can
-hold what was sent.
+the headers somewhere else: it raises `Redirected`, a `NoAnswer` that holds its status. An error
+names only the exception's type, never its text, which can hold what was sent.
 
 A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
 `OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
@@ -80,6 +80,34 @@ class NoAnswer(Exception):
     """The request was sent and gave no reply that can be used."""
 
 
+class Redirected(NoAnswer):
+    """The reply was a redirect, which is never followed. `status` is its status, so a caller that
+    counts any reply but 200 as an answer can match on this type and read the status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"the reply was a redirect ({status}), which is never followed")
+        self.status = status
+
+
+def address(host: object, path: object) -> tuple[str, str]:
+    """`host` and `path`, if each fits the guard's shape. Anything else is refused with
+    `ValueError`, which doesn't repeat either."""
+    if type(host) is not str or HOST.fullmatch(host) is None:
+        raise ValueError("a host is a lowercase DNS name, with no port")
+    if type(path) is not str or PATH.fullmatch(path) is None:
+        raise ValueError("a path starts with / and holds only a URL path's characters")
+    return host, path
+
+
+def get_permit_for(host: str, path: str) -> Permit:
+    """A permit for a GET on `host` and `path` alone."""
+
+    def permit(method: str, asked_host: str, asked_path: str) -> bool:
+        return method == "GET" and asked_host == host and asked_path == path
+
+    return permit
+
+
 def without_dot_segments(path: str) -> str:
     """`path` with its `.` and `..` segments resolved, as RFC 3986 section 5.2.4 does."""
     segments = path.split("/")[1:]
@@ -127,8 +155,8 @@ class Outbound:
         the reply. `header_secret` alone has a default, none, so no caller without one changes.
 
         Raises `Refused` before anything is sent, `ValueError` for headers, a second secret, a
-        body, or a timeout of the wrong shape, and `NoAnswer` for a redirect, no answer, or a
-        reply that isn't one.
+        body, or a timeout of the wrong shape, and `NoAnswer` for a redirect (as `Redirected`, which
+        holds its status), no answer, or a reply that isn't one.
         """
         held = [credential] if credential is not None else []
         if header_secret is not None:
@@ -168,7 +196,7 @@ def _checked(reply: object) -> Reply:
     if reply.status not in STATUSES:
         raise NoAnswer(f"the reply's status {reply.status} isn't an HTTP status")
     if reply.status in REDIRECTS:
-        raise NoAnswer(f"the reply was a redirect ({reply.status}), which is never followed")
+        raise Redirected(reply.status)
     return reply
 
 

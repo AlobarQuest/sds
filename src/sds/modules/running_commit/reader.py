@@ -19,12 +19,11 @@ again under rule 21's tries is its caller's.
 from typing import Final
 
 from sds.identity_and_secrets.outbound import (
-    HOST,
-    PATH,
     NoAnswer,
     Outbound,
-    Permit,
     Refused,
+    address,
+    get_permit_for,
     seconds,
 )
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
@@ -33,24 +32,12 @@ from sds.modules.running_commit.replies import answer_from
 HEADERS: Final = {"Accept": "application/json", "User-Agent": "sds-running-commit-reader/1"}
 
 
-def permit_for(host: str, path: str) -> Permit:
-    def permit(method: str, asked_host: str, asked_path: str) -> bool:
-        return method == "GET" and asked_host == host and asked_path == path
-
-    return permit
-
-
 class RunningCommitReader:
     def __init__(self, host: str, path: str, outbound: Outbound, *, timeout: float) -> None:
-        if not isinstance(host, str) or HOST.fullmatch(host) is None:
-            raise ValueError("a host is a lowercase DNS name, with no port")
-        if not isinstance(path, str) or PATH.fullmatch(path) is None:
-            raise ValueError("a path starts with / and holds only a URL path's characters")
-        self._host = host
-        self._path = path
+        self._host, self._path = address(host, path)
         self._outbound = outbound
         self._timeout = seconds(timeout)
-        self._permit = permit_for(host, path)
+        self._permit = get_permit_for(self._host, self._path)
 
     def __repr__(self) -> str:
         return f"RunningCommitReader({self._host}{self._path})"

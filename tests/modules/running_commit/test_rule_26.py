@@ -7,8 +7,8 @@ each refused with nothing sent.
 
 import pytest
 
-from sds.identity_and_secrets.outbound import Refused
-from sds.modules.running_commit.reader import HEADERS, permit_for
+from sds.identity_and_secrets.outbound import Refused, get_permit_for
+from sds.modules.running_commit.reader import HEADERS
 from tests.modules.running_commit.conftest import HOST, PATH, TIMEOUT
 
 
@@ -34,7 +34,7 @@ def test_rule_26_the_permit_refuses_all_but_a_get_on_its_host_and_path(
             path,
             query=(),
             headers=HEADERS,
-            permit=permit_for(HOST, PATH),
+            permit=get_permit_for(HOST, PATH),
             credential=None,
             body=None,
             timeout=TIMEOUT,
@@ -43,4 +43,4 @@ def test_rule_26_the_permit_refuses_all_but_a_get_on_its_host_and_path(
 
 
 def test_rule_26_the_permit_allows_a_get_on_its_host_and_path():
-    assert permit_for(HOST, PATH)("GET", HOST, PATH) is True
+    assert get_permit_for(HOST, PATH)("GET", HOST, PATH) is True

@@ -23,6 +23,8 @@ def deploys(member=THE_MEMBER):
         app="app-a-web",
         running_commit_host="app-a.example.com",
         running_commit_path="/version",
+        health_host="app-a.example.com",
+        health_path="/health",
     )
 
 

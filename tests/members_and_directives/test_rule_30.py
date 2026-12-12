@@ -14,7 +14,14 @@ MARKED = "marked-zq"
 
 
 def deploys(member, app="app-a-web", host="app-a.example.com", path="/version"):
-    return Deploys(member=member, app=app, running_commit_host=host, running_commit_path=path)
+    return Deploys(
+        member=member,
+        app=app,
+        running_commit_host=host,
+        running_commit_path=path,
+        health_host="app-a.example.com",
+        health_path="/health",
+    )
 
 
 def assert_repeats_nothing(refusal: pytest.ExceptionInfo[ValueError], wrong: object) -> None:
