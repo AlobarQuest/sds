@@ -14,7 +14,6 @@ import pytest
 
 from sds.identity_and_secrets.landlord_launch import (
     ENDED_STATUS,
-    EXPIRY_ALLOWANCE,
     REMOVE_STATUS,
     START_STATUS,
     Remove,
@@ -26,12 +25,12 @@ from tests.identity_and_secrets.landlord.conftest import NOW, reply
 from tests.identity_and_secrets.landlord.launch.conftest import (
     ASKED,
     EXPIRY,
+    LATEST,
     LAUNCH,
     MARKER,
     NUMBER,
     OTHER_LAUNCH,
     ROUND,
-    TIME_LIMIT_S,
     WORK,
     malformed_remove,
     malformed_start,
@@ -39,7 +38,6 @@ from tests.identity_and_secrets.landlord.launch.conftest import (
 )
 
 NAMES = {"work": WORK, "round": ROUND, "number": NUMBER}
-LATEST = NOW + timedelta(seconds=TIME_LIMIT_S) + EXPIRY_ALLOWANCE
 NOT_JSON_OBJECTS = [b"", b"not json", b"[]", b'"text"', b"null", b"{", b"[" * 100_000]
 
 
@@ -192,7 +190,7 @@ MALFORMED_REMOVE = malformed_remove(MARKER)
 
 @pytest.mark.parametrize("text", MALFORMED_START.values(), ids=MALFORMED_START.keys())
 def test_rule_30_a_start_call_reply_of_another_shape_couldnt_check_and_none_of_it_is_used(text):
-    answer = read_start_reply(text, ASKED)
+    answer = read_start_reply(text, ASKED, NOW)
     assert answer.answer is Start.COULDNT_CHECK
     assert (answer.launch, answer.expires_at, answer.refusal) == (None, None, None)
 

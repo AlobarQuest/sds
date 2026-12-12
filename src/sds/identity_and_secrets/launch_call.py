@@ -16,6 +16,7 @@ couldn't check, in fixed words that never repeat the reply (rule 23). A couldn't
 `COULDNT_START` or `COULDNT_REMOVE`, so the caller has one path for every couldn't check.
 """
 
+from datetime import datetime
 from enum import Enum
 from typing import Final
 
@@ -41,6 +42,7 @@ from sds.identity_and_secrets.landlord_launch import (
     StartAsk,
     couldnt_remove,
     couldnt_start,
+    expiry_fault,
     is_the_launch,
     remove_body,
 )
@@ -63,6 +65,7 @@ NOT_AN_ANSWER: Final = "the launch's reply doesn't hold the ask's answer"
 NOT_ITS_KEYS: Final = "the launch's reply's keys aren't the ask's for its answer"
 NOT_ASKED: Final = "the launch's reply is about a launch that wasn't asked"
 NOT_A_LAUNCH: Final = "the launch's reply's name or expiry isn't of the contract's shape"
+NOT_IN_TIME: Final = "the launch's reply's expiry has passed or outlives the time limit asked"
 NOT_A_REFUSAL: Final = "the launch's reply's refusal isn't one the landlord gives"
 REASONS: Final = frozenset(
     {
@@ -73,6 +76,7 @@ REASONS: Final = frozenset(
         NOT_ITS_KEYS,
         NOT_ASKED,
         NOT_A_LAUNCH,
+        NOT_IN_TIME,
         NOT_A_REFUSAL,
     }
 )
@@ -123,11 +127,12 @@ def start_reply(asked: StartAsk, answer: StartAnswer) -> str:
     return compact_text(written)
 
 
-def read_start_reply(text: object, asked: StartAsk) -> StartAnswer:
+def read_start_reply(text: object, asked: StartAsk, now: datetime) -> StartAnswer:
     """The start's answer in a reply's text, which is expected to be about the launch `asked`
-    names. Anything but a `StartAsk` is the caller's mistake, refused with `ValueError`."""
-    if type(asked) is not StartAsk:
-        raise ValueError("a start's reply is read about a `StartAsk`")
+    names, read at `now`: a launch that has expired by then, or that outlives the time limit
+    asked, isn't started. Anything but a `StartAsk` or a zoned time is the caller's mistake,
+    refused with `ValueError`."""
+    _check_reading(asked, now)
     body = object_from(text) if type(text) is str else None
     if body is None:
         return couldnt_start(NOT_AN_OBJECT)
@@ -140,7 +145,7 @@ def read_start_reply(text: object, asked: StartAsk) -> StartAnswer:
     if not is_the_launch(body, asked):
         return couldnt_start(NOT_ASKED)
     if answer is Start.STARTED:
-        return _started(body[LAUNCH_KEY], body[EXPIRES_AT])
+        return _started(body[LAUNCH_KEY], body[EXPIRES_AT], asked, now)
     if answer is Start.ENDED:
         return StartAnswer(Start.ENDED)
     if answer is Start.REFUSED:
@@ -208,10 +213,19 @@ def _named[E: Enum](kinds: type[E], value: object) -> E | None:
     return next((each for each in kinds if each.value == value), None)
 
 
-def _started(launch: object, expires_at: object) -> StartAnswer:
+def _check_reading(asked: object, now: object) -> None:
+    if type(asked) is not StartAsk:
+        raise ValueError("a start's reply is read about a `StartAsk`")
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError("the time a reply is read is a datetime with a zone")
+
+
+def _started(launch: object, expires_at: object, asked: StartAsk, now: datetime) -> StartAnswer:
     expiry = zoned_time(expires_at)
     if not isinstance(launch, str) or not is_a_name(launch) or expiry is None:
         return couldnt_start(NOT_A_LAUNCH)
+    if expiry_fault(expiry, now, asked) is not None:
+        return couldnt_start(NOT_IN_TIME)
     return StartAnswer(Start.STARTED, launch=launch, expires_at=expiry)
 
 

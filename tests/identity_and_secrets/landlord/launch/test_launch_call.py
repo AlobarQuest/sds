@@ -4,6 +4,7 @@ couldn't check in fixed words for each reply of another shape."""
 import json
 import secrets
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -26,7 +27,7 @@ from sds.identity_and_secrets.launch_call import (
     start_asked,
     start_reply,
 )
-from tests.identity_and_secrets.landlord.conftest import RESOURCE_NAME
+from tests.identity_and_secrets.landlord.conftest import NOW, RESOURCE_NAME
 from tests.identity_and_secrets.landlord.launch.conftest import (
     ASKED,
     EXPIRY,
@@ -41,6 +42,7 @@ from tests.identity_and_secrets.landlord.launch.conftest import (
 )
 
 MALFORMED_START = malformed_start(MARKER)
+SECOND = timedelta(seconds=1)
 MALFORMED_REMOVE = malformed_remove(MARKER)
 NOT_NAMES = ["", RESOURCE_NAME.upper(), f"{RESOURCE_NAME} ", "-app", None, 7]
 
@@ -107,7 +109,7 @@ def test_a_start_ask_of_another_shape_is_refused_without_repeating_it(text):
 
 @pytest.mark.parametrize("answer", START_ANSWERS.values(), ids=START_ANSWERS.keys())
 def test_each_start_answer_comes_back_as_it_was(answer):
-    read = read_start_reply(start_reply(ASKED, answer), ASKED)
+    read = read_start_reply(start_reply(ASKED, answer), ASKED, NOW)
     assert (read.answer, read.launch, read.expires_at, read.refusal) == (
         answer.answer,
         answer.launch,
@@ -128,7 +130,7 @@ def test_a_start_reply_holds_the_launch_asked_the_answer_and_what_its_kind_gives
 
 
 def test_couldnt_check_comes_back_with_the_fixed_reason_for_each_ask():
-    start = read_start_reply(start_reply(ASKED, START_ANSWERS["couldn't check"]), ASKED)
+    start = read_start_reply(start_reply(ASKED, START_ANSWERS["couldn't check"]), ASKED, NOW)
     assert start == StartAnswer(Start.COULDNT_CHECK, reason=COULDNT_START)
     remove = read_remove_reply(remove_reply(LAUNCH, REMOVE_ANSWERS["couldn't check"]), LAUNCH)
     assert remove == RemoveAnswer(Remove.COULDNT_CHECK, reason=COULDNT_REMOVE)
@@ -155,12 +157,12 @@ def test_a_start_reply_and_its_read_are_about_a_start_ask(asked):
     with pytest.raises(ValueError):
         start_reply(asked, START_ANSWERS["ended"])
     with pytest.raises(ValueError):
-        read_start_reply(start_reply(ASKED, START_ANSWERS["ended"]), asked)
+        read_start_reply(start_reply(ASKED, START_ANSWERS["ended"]), asked, NOW)
 
 
 @pytest.mark.parametrize("text", MALFORMED_START.values(), ids=MALFORMED_START.keys())
 def test_a_start_reply_of_another_shape_couldnt_check_in_fixed_words(text):
-    read = read_start_reply(text, ASKED)
+    read = read_start_reply(text, ASKED, NOW)
     assert read.answer is Start.COULDNT_CHECK
     assert read.reason in REASONS
     assert MARKER not in read.reason
@@ -169,9 +171,20 @@ def test_a_start_reply_of_another_shape_couldnt_check_in_fixed_words(text):
 @pytest.mark.parametrize("answer", START_ANSWERS.values(), ids=START_ANSWERS.keys())
 @pytest.mark.parametrize("changed", [{"work": "work-other"}, {"round": 3}, {"number": 2}])
 def test_a_start_reply_about_another_work_round_or_number_couldnt_check(answer, changed):
-    read = read_start_reply(start_reply(replace(ASKED, **changed), answer), ASKED)
+    read = read_start_reply(start_reply(replace(ASKED, **changed), answer), ASKED, NOW)
     assert read.answer is Start.COULDNT_CHECK
     assert read.reason in REASONS
+
+
+def test_a_start_reply_read_later_but_before_its_expiry_is_started():
+    read = read_start_reply(start_reply(ASKED, START_ANSWERS["started"]), ASKED, EXPIRY - SECOND)
+    assert (read.answer, read.launch, read.expires_at) == (Start.STARTED, LAUNCH, EXPIRY)
+
+
+@pytest.mark.parametrize("now", [None, NOW.replace(tzinfo=None), NOW.isoformat()])
+def test_a_start_reply_is_read_at_a_zoned_time(now):
+    with pytest.raises(ValueError):
+        read_start_reply(start_reply(ASKED, START_ANSWERS["ended"]), ASKED, now)
 
 
 def test_the_remove_ask_comes_back_as_the_launch_it_names():

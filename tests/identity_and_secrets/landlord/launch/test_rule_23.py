@@ -32,7 +32,7 @@ from sds.identity_and_secrets.launch_call import (
 )
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
-from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, reply
+from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, NOW, reply
 from tests.identity_and_secrets.landlord.launch.conftest import (
     ASKED,
     LAUNCH,
@@ -145,7 +145,7 @@ def test_rule_23_the_calls_replies_never_hold_a_couldnt_check_reason():
     said = f"the landlord said {CREDENTIAL}"
     text = start_reply(ASKED, StartAnswer(Start.COULDNT_CHECK, reason=said))
     _shows_none(text)
-    assert read_start_reply(text, ASKED).reason == COULDNT_START
+    assert read_start_reply(text, ASKED, NOW).reason == COULDNT_START
     text = remove_reply(LAUNCH, RemoveAnswer(Remove.COULDNT_CHECK, reason=said))
     _shows_none(text)
     assert read_remove_reply(text, LAUNCH).reason == COULDNT_REMOVE
@@ -157,7 +157,7 @@ REMOVE_ECHOED = malformed_remove(CREDENTIAL)
 
 @pytest.mark.parametrize("text", START_ECHOED.values(), ids=START_ECHOED.keys())
 def test_rule_23_no_start_reply_text_reaches_the_reason_its_read_gives(text):
-    answer = read_start_reply(text, ASKED)
+    answer = read_start_reply(text, ASKED, NOW)
     assert answer.answer is Start.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
 

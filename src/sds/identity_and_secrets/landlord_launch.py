@@ -219,6 +219,16 @@ def is_the_launch(given: Mapping[str, object], asked: StartAsk) -> bool:
     )
 
 
+def expiry_fault(expiry: datetime, now: datetime, asked: StartAsk) -> str | None:
+    """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, or None:
+    it has expired, or it outlives the time limit asked plus the allowance."""
+    if expiry <= now:
+        return "the launch expires at or before the time asked"
+    if expiry - now > timedelta(seconds=asked.time_limit_s) + EXPIRY_ALLOWANCE:
+        return "the launch outlives the time limit asked, plus the allowance"
+    return None
+
+
 def start_permit_for(host: str) -> Permit:
     def permit(method: str, asked_host: str, path: str) -> bool:
         return method == "POST" and asked_host == host and path == START_PATH
@@ -289,10 +299,9 @@ def _started(parsed: dict[str, object] | None, asked: StartAsk, now: datetime) -
     expiry = zoned_time(parsed[EXPIRES_AT])
     if expiry is None:
         return couldnt_start("the landlord's expiry isn't an ISO 8601 time with a zone")
-    if expiry <= now:
-        return couldnt_start("the launch expires at or before the time asked")
-    if expiry - now > timedelta(seconds=asked.time_limit_s) + EXPIRY_ALLOWANCE:
-        return couldnt_start("the launch outlives the time limit asked, plus the allowance")
+    fault = expiry_fault(expiry, now, asked)
+    if fault is not None:
+        return couldnt_start(fault)
     return StartAnswer(Start.STARTED, launch=launch, expires_at=expiry)
 
 

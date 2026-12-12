@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 
 from sds.identity_and_secrets.landlord_launch import (
+    EXPIRY_ALLOWANCE,
     Remove,
     RemoveAnswer,
     Start,
@@ -25,6 +26,8 @@ CPU_MILLICORES = 2_000
 MEMORY_MIB = 4_096
 TIME_LIMIT_S = 1_800
 EXPIRY = NOW + timedelta(seconds=TIME_LIMIT_S)
+# The latest expiry the contract allows for a start asked at `NOW`.
+LATEST = EXPIRY + EXPIRY_ALLOWANCE
 # The stand-in landlord names the first launch it starts this.
 LAUNCH = "launch-1"
 OTHER_LAUNCH = "launch-9"
@@ -145,6 +148,12 @@ def malformed_start(echo: str) -> dict[str, object]:
         ),
         "started with an expiry without a zone": _start_reply(
             done, **(good | {"expires_at": EXPIRY.replace(tzinfo=None).isoformat()})
+        ),
+        "started, expired by the time it's read": _start_reply(
+            done, **(good | {"expires_at": NOW.isoformat()})
+        ),
+        "started past the limit plus the allowance": _start_reply(
+            done, **(good | {"expires_at": (LATEST + timedelta(seconds=1)).isoformat()})
         ),
         "ended with a launch": _start_reply(Start.ENDED.value, launch=LAUNCH),
         "started with a refusal": _start_reply(done, **good, refused="not_on_the_list"),
