@@ -48,3 +48,10 @@ def test_a_retry_at_watch_and_report_with_a_blank_name_is_refused(flow, name):
         match="^a retry names the call of the stuck entry or the Release reply it retries$",
     ):
         retried_entry(flow, name)
+
+
+def test_a_name_of_any_length_of_digits_is_read_without_raising(flow):
+    name = "9" * 5000
+    assert retried_entry(flow, name).names_a_stop
+    with pytest.raises(ValueError, match="never has a stop's name"):
+        stuck_entry(flow, name)

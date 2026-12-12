@@ -28,6 +28,7 @@ from sds.orchestrator.entries import (
     Outcome,
     Replied,
     StageLine,
+    names_a_stop_at,
 )
 from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place, first_entry
@@ -41,6 +42,7 @@ NOT_A_STUCK_STAGE = "only Release and Watch and report give work out as stuck"
 STUCK_ON_NO_REPLY = "it gave back stuck without naming a reply to its call in this round"
 STUCK_ON_NOT_STUCK = "it named a reply it's stuck on with an outcome that isn't stuck"
 STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
+STUCK_ON_A_STOPS_NAME = "it gave back stuck on a call whose name is a stop's name at its stage"
 NOT_WATCH_AND_REPORT = "only Watch and report gives work out as held"
 HELD_ON_NO_READ = (
     "it gave back held without naming a reply to the revert's running-commit read in this round"
@@ -216,7 +218,8 @@ def _line_problems(returned: Returned) -> tuple[str, ...]:
 
 def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     """Only Release and Watch and report give work out as stuck (`STUCK_AT`), adding nothing but the
-    reply it's stuck on: one to its own call in this round. `kind_fact_problems` has nothing to
+    reply it's stuck on: one to its own call in this round, whose name isn't a stop's name there
+    (`names_a_stop_at`), since the stuck entry would be refused. `kind_fact_problems` has nothing to
     check, since stuck says no facts."""
     problems = []
     if given.stage not in STUCK_AT:
@@ -227,6 +230,8 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
         (reply.round, reply.name) == (given.round, returned.stuck_on) for reply in given.replies()
     ):
         problems.append(STUCK_ON_NO_REPLY)
+    if names_a_stop_at(given.stage, returned.stuck_on):
+        problems.append(STUCK_ON_A_STOPS_NAME)
     return tuple(problems)
 
 

@@ -420,12 +420,19 @@ def stop_number(name: object) -> int:
 
 
 def is_stop_name(name: object) -> bool:
-    """Whether `name` is `stop_name`'s for some stop."""
+    """Whether `name` is `stop_name`'s for some stop: empty, or a number from 2 written with no
+    leading zero. It reads the digits without converting them, so no length of name raises."""
     if type(name) is not str:
         return False
-    if name == "":
-        return True
-    return name.isascii() and name.isdecimal() and int(name) > 1 and stop_name(int(name)) == name
+    return name == "" or (
+        name.isascii() and name.isdecimal() and not name.startswith("0") and name != "1"
+    )
+
+
+def names_a_stop_at(stage: Stage, name: object) -> bool:
+    """Whether `name`, at `stage`, is a stop's name where the Warden's retry names a stop (D-153).
+    There, a retry of that name lifts a stop, and no stuck entry has it (D-158)."""
+    return Stopped in RETRY_NAMES.get(stage, ()) and is_stop_name(name)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -454,7 +461,7 @@ class Stuck(Entry):
             raise ValueError("work is stuck only at Release, or at Watch and report")
         if type(self.call_name) is not str or not self.call_name.strip():
             raise ValueError("a stuck entry names the call whose reply refused")
-        if Stopped in RETRY_NAMES[self.stage] and is_stop_name(self.call_name):
+        if names_a_stop_at(self.stage, self.call_name):
             raise ValueError("a stuck entry at Watch and report never has a stop's name")
 
     @property
@@ -540,7 +547,7 @@ class Retried(Entry):
     def names_a_stop(self) -> bool:
         """Whether it names a `Stopped`, which it lifts (D-153): at a stage where a retry names a
         stop, when its name is a stop's name."""
-        return Stopped in RETRY_NAMES[self.stage] and is_stop_name(self.call_name)
+        return names_a_stop_at(self.stage, self.call_name)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -563,7 +570,7 @@ class Lifted(Entry):
 
 # What the Warden's retry names at each stage where there is one, at its work, stage, round, and
 # name: at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck
-# entry (D-158) or a stop (D-153), which `Retried.names_a_stop` tells apart by the name.
+# entry (D-158) or a stop (D-153), which `names_a_stop_at` tells apart by the name.
 RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
     Stage.RELEASE: (Stuck, Replied),
     Stage.WATCH_AND_REPORT: (Stuck, Stopped),
