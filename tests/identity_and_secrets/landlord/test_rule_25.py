@@ -36,6 +36,7 @@ def test_rule_25_the_permit_given_the_guard_allows_the_one_path(ask, landlord_ou
         ("POST", f"sub.{HOST}", GITHUB_TOKEN_PATH),
         ("POST", HOST, f"{GITHUB_TOKEN_PATH}/"),
         ("POST", HOST, "/v1/deploy"),
+        ("POST", HOST, "/v1/set-variable"),
         ("POST", HOST, "/v1/github-token-for-all"),
         ("POST", HOST, "/"),
     ],
