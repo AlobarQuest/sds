@@ -98,7 +98,12 @@ How they fail matters, because the handoff asked for failures on an assertion:
   - The contract could pass a stop-named `stuck_on` that the conveyor can't build: fixed, see Concerns.
   - `is_stop_name` called `int` on unbounded text: fixed.
   - Two stale docstrings outside my allowed files: reported under Concerns.
-- `make check`: run after this report is committed; the result is in the PR.
+- `make check`, run after this report was committed on the merged tree, with `SDS_TEST_DATABASE` set: `all checks:
+  failed: tests`. Every other step passed: lint, format, types, recorded failures (0), areas, words, secrets, secret
+  files, pins, and exception text. In tests, 12887 were collected and 11761 passed. The failures are the 14 host
+  failures and the `fe_sendauth` setup errors listed above. `test_make_check.py::test_the_clean_tree_is_passed` also
+  fails here, because it runs `make check` again on a copy, which hits the same refusal; the tree was clean. CI, which
+  has the roles, is the proof that `make check` ends `all checks: passed`.
 
 ## Existing tests changed (each pinned the old behavior)
 
