@@ -1,6 +1,6 @@
 """Rule 7, the Warden's lift: the lift adds one `Lifted` and no approval, answer, or directive. The
 round after it has no acceptance until it gets its own: the client's acceptance of the held round
-doesn't carry over to work they asked for (D-156), and SDS's check's acceptance of the held round
+doesn't count for the new round of work they asked for (D-156), and SDS's check's acceptance of the held round
 doesn't count for work something happened to start."""
 
 import pytest

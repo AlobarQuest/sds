@@ -56,7 +56,7 @@ newer commits at the final merge check.
    - For the other door, an `AcceptedByCheck` from the held round doesn't let Release run in round
      2 (`BY_THE_CHECK_MISSING`).
 
-   Nothing carried an earlier acceptance over.
+   No earlier round's acceptance counts for the new round.
 8. **Documents.** I updated the docstrings of these:
    - `watch_and_report/__init__.py`;
    - `conveyor.py` (the module and `_waits_for_the_warden`);
