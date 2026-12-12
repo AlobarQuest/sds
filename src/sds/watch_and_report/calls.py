@@ -1,5 +1,6 @@
 """What Watch and report's calls share: one call asked until this round holds its reply, and the
-errors a reply to one of them raises.
+errors a reply to one of them raises. `answered` also gives the name of the reply it read, which
+stuck work names.
 
 A call is given back while its latest try has no reply. A reply is read only when the module itself
 gave it (rule 16), and strictly (rule 30). It must have acted on and deleted exactly what its
@@ -54,9 +55,26 @@ class ReadReply[T]:
     deleted: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Answered[T]:
+    """A call's answer, and the name of the reply it was read from: the latest try's."""
+
+    answer: T
+    name: str
+
+
 def asked[T](given: Given, ask: Ask, read: Callable[[object], ReadReply[T]]) -> Returned | T:
     """The call to give back while its latest try has no reply, or is the module's own couldn't
     check with a try left; otherwise the latest reply's answer."""
+    found = answered(given, ask, read)
+    return found if isinstance(found, Returned) else found.answer
+
+
+def answered[T](
+    given: Given, ask: Ask, read: Callable[[object], ReadReply[T]]
+) -> Returned | Answered[T]:
+    """As `asked`, with the name of the reply the answer was read from, for a stage that names it,
+    as stuck work does."""
     tried = this_round.tries(given, ask.name)
     replied = tried.replied
     if replied is None:
@@ -67,7 +85,7 @@ def asked[T](given: Given, ask: Ask, read: Callable[[object], ReadReply[T]]) -> 
     if (replied.reply.acted_on, replied.reply.deleted) != (answer.acted_on, answer.deleted):
         raise ActedOnError(given.work, ask.what)
     if not answer.couldnt_check:
-        return answer.answer
+        return Answered(answer.answer, replied.call_name)
     again = tried.asked_again(its_own_couldnt_check=True)
     if again is not None:
         return ask.called(again)

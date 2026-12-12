@@ -45,7 +45,7 @@ GitHub's refusal because the default branch moved gives a failed line, with the 
 and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
 (D-127), naming the call whose reply holds the refusal, so the work stops at Release and comes to
 the Warden. After the Warden's retry, the call's name is `PUT` followed by the retry's number
-(`calls.after_retries`), so the reply to the refused call isn't read again, and each retry has
+(`this_round.after_retries`), so the reply to the refused call isn't read again, and each retry has
 `this_round.TRIES` tries of its own. Each error names the work and its case, and nothing Release
 gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 """
@@ -73,14 +73,9 @@ from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyRel
 from sds.orchestrator.place import first_entry, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import TRIES, Tries
+from sds.orchestrator.this_round import TRIES, Tries, after_retries
 from sds.release import deploy, health_before
-from sds.release.calls import (
-    ActedOnError,
-    CouldntCheckError,
-    NotByTheModuleError,
-    after_retries,
-)
+from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED

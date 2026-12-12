@@ -2,16 +2,19 @@
 
 The revert commit is the one the rollback's reply names, done or already there, read from the
 record on every step (rule 21). The stage gives back one call a run, in this order, each asked
-until this round holds its reply:
+until this round holds its reply, under the names `Names` holds (`revert`'s, after the Warden's
+retries):
 
 1. The head read, to the GitHub module. A head that's the revert commit goes on to the deploy. Any
-   other head raises `RevertHeadMovedError`, and no deploy is asked: as at Release, a deploy is
-   asked only while the default branch's head is that commit, so an older work never puts its
-   commit back over a newer one (D-140).
+   other head gives the work out as stuck on the head read's reply, and no deploy is asked: as at
+   Release, a deploy is asked only while the default branch's head is that commit, so an older work
+   never puts its commit back over a newer one (D-140, D-147).
 2. The deploy ask, to the secret store module, whose landlord caller makes it (rule 18), for the
    app the footprint's Release part names, at the revert commit. It may act on the work's member
-   alone and delete nothing (rule 25). Started goes on to the read. Refused raises
-   `RevertDeployRefusedError`: the revert is on the default branch, and wasn't deployed.
+   alone and delete nothing (rule 25). Started goes on to the read. Refused gives the work out as
+   stuck on the deploy's reply, with a line that says the app is still running the failed release
+   and none of the landlord's words (D-162): the revert is on the default branch, and wasn't
+   deployed, so nothing is held.
 3. The running-commit read, at the address the footprint's Release part keeps, under a name of its
    own. The revert commit gives back `Outcome.HELD`, with the hold: the revert commit and the name
    of the read's try that reported it. The conveyor records the `Held` entry, and the work waits
@@ -24,23 +27,23 @@ until this round holds its reply:
 Each reply is read only when the module itself gave it (rule 16), and strictly (rule 30). The
 module's own couldn't check is asked again up to `this_round.TRIES` tries, then raised by name
 with the call's own reason. No ending here gives a done line (rule 9), and nothing asks Release or
-Make again (rule 36). Stuck work at Watch and report isn't built yet.
+Make again (rule 36). After the Warden's retry of stuck work, the head read and the deploy are
+asked again under new names, and the read after them too (D-158).
 """
 
-from typing import Final
+from typing import Final, NamedTuple
 
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.members_and_directives.footprint import Deploys
 from sds.modules.github import head_call
 from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Given, Hold, Returned
-from sds.orchestrator.this_round import TRIES, tries
-from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
+from sds.orchestrator.this_round import TRIES
+from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, answered
 from sds.watch_and_report.read_again import numbered, reported, running_commit_read
 
 # Each call's name is what it asks.
@@ -49,6 +52,15 @@ REVERT_DEPLOY: Final = "the deploy of the member's app at the revert commit"
 REVERT_READ: Final = "the commit the member's app reports it runs, after the revert's deploy"
 
 HELD_LINE: Final = "the app reports the revert commit, so the change is held"
+MOVED_LINE: Final = (
+    "the revert commit is written, and the default branch's head isn't it, so the revert wasn't "
+    "deployed, and the app is still running the failed release: the work is stuck at Watch and "
+    "report"
+)
+REFUSED_LINE: Final = (
+    "the landlord refused the revert's deploy, so the app is still running the failed release: "
+    "the work is stuck at Watch and report"
+)
 
 DEPLOY_WHAT: Final = "the revert's deploy"
 READ_WHAT: Final = "the running-commit read after the revert's deploy"
@@ -62,45 +74,51 @@ DEPLOY_TRIES_USED: Final = (
 )
 
 
-def revert_deployed(given: Given, part: Deploys, member: str, commit: str) -> Returned:
-    """The call to give back until the app reports the revert commit `commit`, and then the hold.
-    Every other answer that ends it raises by name."""
-    head = asked(given, _head(commit), lambda data: _read_head(given, data, commit))
+class Names(NamedTuple):
+    """The names of the revert's head read, its deploy, and its first running-commit read, in this
+    round."""
+
+    head: str
+    deploy: str
+    read: str
+
+
+def revert_deployed(
+    given: Given, part: Deploys, member: str, commit: str, names: Names
+) -> Returned:
+    """The call to give back until the app reports the revert commit `commit`, and then the hold. A
+    head that isn't `commit`, and a refused deploy, give the work out as stuck on that reply."""
+    head = answered(given, _head(names.head, commit), lambda data: _read_head(given, data, commit))
     if isinstance(head, Returned):
         return head
-    if head != commit:
-        raise RevertHeadMovedError(given.work, given.round, commit, head)
-    deploy = asked(
+    if head.answer != commit:
+        return Returned(Outcome.STUCK, MOVED_LINE, stuck_on=head.name)
+    deploy = answered(
         given,
-        _deploy(part, member, commit),
+        _deploy(names.deploy, part, member, commit),
         lambda data: _read_deploy(given, data, part, member, commit),
     )
     if isinstance(deploy, Returned):
         return deploy
-    if deploy.answer is Deploy.REFUSED:
-        assert deploy.refusal is not None
-        raise RevertDeployRefusedError(given.work, given.round, commit, deploy.refusal)
+    if deploy.answer.answer is Deploy.REFUSED:
+        return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=deploy.name)
     number = 1
     while True:
-        ask = _read(part, number)
-        read = asked(given, ask, lambda data: reported(given, data, part, READ_WHAT))
+        read = answered(
+            given,
+            _read(part, names.read, number),
+            lambda data: reported(given, data, part, READ_WHAT),
+        )
         if isinstance(read, Returned):
             return read
-        if read == commit:
-            return _held(given, ask.name, commit)
+        if read.answer == commit:
+            return Returned(Outcome.HELD, HELD_LINE, held=Hold(read.name, commit))
         number += 1
 
 
-def _held(given: Given, name: str, commit: str) -> Returned:
-    """The hold on the read named `name`, by its try whose reply reported the revert commit."""
-    replied = tries(given, name).replied
-    assert replied is not None
-    return Returned(Outcome.HELD, HELD_LINE, held=Hold(replied.name, commit))
-
-
-def _head(commit: str) -> Ask:
+def _head(name: str, commit: str) -> Ask:
     return Ask(
-        name=REVERT_HEAD,
+        name=name,
         what=head_call.WHAT,
         module=GITHUB,
         ask=head_call.ask(commit),
@@ -111,9 +129,9 @@ def _head(commit: str) -> Ask:
     )
 
 
-def _deploy(part: Deploys, member: str, commit: str) -> Ask:
+def _deploy(name: str, part: Deploys, member: str, commit: str) -> Ask:
     return Ask(
-        name=REVERT_DEPLOY,
+        name=name,
         what=DEPLOY_WHAT,
         module=SECRET_STORE,
         ask=deploy_call.ask(part.app, commit),
@@ -124,10 +142,10 @@ def _deploy(part: Deploys, member: str, commit: str) -> Ask:
     )
 
 
-def _read(part: Deploys, number: int) -> Ask:
+def _read(part: Deploys, name: str, number: int) -> Ask:
     return running_commit_read(
         part,
-        numbered(REVERT_READ, number),
+        numbered(name, number),
         READ_WHAT,
         "the running-commit module is asked for the commit the member's app runs after the "
         "revert's deploy",
@@ -153,36 +171,3 @@ def _read_deploy(
         raise CouldntCheckError(given.work, answer.reason, DEPLOY_WHAT)
     started = answer.answer is Deploy.STARTED
     return ReadReply(answer, couldnt_check, (member,) if started else ())
-
-
-class RevertHeadMovedError(Exception):
-    """The revert commit is written, and the default branch's head isn't it, so no deploy was
-    asked. `head` is the head the GitHub module read."""
-
-    def __init__(self, work: str, round: int, commit: str, head: str | None) -> None:
-        self.work = work
-        self.round = round
-        self.commit = commit
-        self.head = head
-        super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and the "
-            f"default branch's head is {head}, not the revert commit {commit}, so nothing was "
-            "deployed; stuck work at Watch and report isn't built yet"
-        )
-
-
-class RevertDeployRefusedError(Exception):
-    """The landlord refused the revert's deploy. `refusal` is the landlord's reason, as the reply
-    holds it."""
-
-    def __init__(self, work: str, round: int, commit: str, refusal: Refusal) -> None:
-        self.work = work
-        self.round = round
-        self.commit = commit
-        self.refusal = refusal
-        super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and the "
-            f"revert commit {commit} is on the default branch, but the landlord refused its "
-            f"deploy ({refusal.value}), so it wasn't deployed; stuck work at Watch and report "
-            "isn't built yet"
-        )

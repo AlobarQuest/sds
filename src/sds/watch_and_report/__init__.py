@@ -9,7 +9,9 @@ head, or already gone, and, for an app Release deployed, that the app still repo
 commit, naming it, and that the app answers its health check. Work the Warden closed, or the client
 cancelled, has no read: its line names the branches alone (D-152). Work with no round branch and no
 read gets "nothing was needed". For an app whose change was rolled back and whose app reports the
-revert commit, the hold, in place of a line (rule 36).
+revert commit, the hold, in place of a line (rule 36). For one whose rollback was refused, whose
+default branch's head moved off the revert commit, or whose revert's deploy the landlord refused,
+stuck, on the reply that holds why, in place of a line (D-154 addition 2, D-158, D-162).
 
 `stage.WatchAndReportStage` gives back one call a run: `branches` asks the GitHub module to delete
 each round branch while its head is SDS's commit (D-141, D-148), and `read_again` asks the
@@ -18,11 +20,13 @@ ended (D-149, D-152). Another commit gives a new numbered read, so the work stay
 report. Once the app reports the merged commit, `health_after` asks the health module whether the
 app answers its health check (D-154). A failed check for an app that wasn't failing before the merge
 (`sds.release.failing_before`), whose candidate holds no statement, asks the GitHub module's revert
-writer to roll the merged commit back (`revert`); a refusal raises `RevertRefusedError`. With the
+writer to roll the merged commit back (`revert`); a refusal gives the work out as stuck. With the
 revert written, `revert_deploy` reads the default branch's head, asks the landlord, through the
 secret store module, to deploy the revert commit, and reads the commit the app runs: a moved head
-raises `RevertHeadMovedError` and a refused deploy `RevertDeployRefusedError`, since stuck work
-here isn't built yet. The app reporting the revert commit gives back held, with the hold: the
+and a refused deploy give the work out as stuck too, and the app is still running the failed
+release. After the Warden's retry of stuck work, the call it names and every call after it are
+asked again under new names (D-158); the health read keeps its name, so the failed check stands.
+The app reporting the revert commit gives back held, with the hold: the
 revert commit and the read that reported it. The conveyor records it as a `Held` entry, and the
 work waits held at Watch and report, raised as an alert, until the Warden lifts the hold (rule 36);
 then the conveyor sends it round again at Make, in the next round (D-156), and this stage doesn't
@@ -31,7 +35,7 @@ Any other failed check raises `HealthFailedError`, holding whether the app was f
 merge. Each error leaves the work waiting at Watch and report, alerted past its limit. `calls` asks
 each call until this round holds its reply, asks the module's own couldn't check again up to
 `this_round.TRIES` tries, and raises an error by name for a reply it can't use and after the last
-try. The stage never gives back stuck. Every ending reaches it: the conveyor moves the work here and
+try. Every ending reaches it: the conveyor moves the work here and
 runs it, passes the footprint Release part for an app Release deployed, and holds the running-commit
 read back until the set time (`wait`) has passed since the work's arrival here.
 """

@@ -4,7 +4,8 @@ Before the write is first asked at its naming in this round, Release asks the he
 the app answers its health check, at the address the footprint keeps. It asks once a naming: once
 the write has a reply at this naming, the read isn't asked again, so a write asked again after its
 own couldn't check doesn't repeat it. After the Warden's retry, the names take the retry's suffix
-(`calls.after_retries`), so the read is asked again before that write: the app may have changed.
+(`this_round.after_retries`), so the read is asked again before that write: the app may have
+changed.
 
 Passed and failed both go on to the write. A failed read isn't a failed round, and adds no line or
 fact: its reply in the record is what later reads (`failing_before.failing_before_the_merge`). The
@@ -21,9 +22,9 @@ from sds.checks.result import Answer
 from sds.members_and_directives.footprint import Deploys, ReleasePart
 from sds.modules.health import call as health
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.this_round import TRIES, after_retries
 from sds.release.asking import Ask, ReadReply, asked
-from sds.release.calls import CouldntCheckError, after_retries
+from sds.release.calls import CouldntCheckError
 
 # The call's name is what it asks.
 HEALTH: Final = "the health of the member's app before the merge"

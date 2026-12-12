@@ -1,8 +1,9 @@
 """D-154: a health read after the release that fails, for an app that wasn't failing before the
 merge, and a candidate with no statement, asks the GitHub module's revert writer to roll the
 merged commit back. Done and already there go on to the revert's head read, about the revert
-commit; refused raises by name with why; couldn't check is asked again, then raised. Failing
-before, couldn't check before, a candidate with a statement, and ended work ask no rollback."""
+commit; refused, for any reason, gives the work out as stuck on its reply; couldn't check is asked
+again, then raised. Failing before, couldn't check before, a candidate with a statement, and ended
+work ask no rollback."""
 
 import pytest
 
@@ -20,7 +21,7 @@ from sds.propose.what_it_may_touch import ItemKind
 from sds.watch_and_report.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.read_again import READ
-from sds.watch_and_report.revert import REVERT, TRIES_USED, RevertRefusedError
+from sds.watch_and_report.revert import REFUSED_LINE, REVERT, TRIES_USED
 from sds.watch_and_report.revert_deploy import REVERT_HEAD
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
@@ -74,20 +75,25 @@ def test_done_and_already_there_go_on_to_the_head_read_of_the_revert_commit(answ
 
 
 @pytest.mark.parametrize("why", list(Why))
-def test_refused_raises_with_why_and_writes_nothing(why):
+def test_refused_gives_the_work_out_as_stuck_on_its_reply_and_writes_nothing(why):
     githubs_reason = "Protected branch" if why is Why.GITHUB else None
     reply = revert_reply(refused(why, githubs_reason))
 
-    raised = revert_due().reply(REVERT, reply).raised(RevertRefusedError)
+    returned = revert_due().reply(REVERT, reply).run()
 
-    assert (raised.work, raised.round, raised.why) == (WORK, 1, why)
-    assert raised.githubs_reason == githubs_reason
-    assert (reply.acted_on, reply.deleted) == ((), ())
-    assert str(raised) == (
-        f"{WORK}: the app failed its health check after the release in round 1, and the rollback "
-        f"was refused, so nothing was written, because {why.value}; stuck work at Watch and "
-        "report isn't built yet"
+    assert (returned.outcome, returned.line, returned.stuck_on) == (
+        Outcome.STUCK,
+        REFUSED_LINE,
+        REVERT,
     )
+    assert (reply.acted_on, reply.deleted) == ((), ())
+
+
+def test_refused_after_an_asked_again_try_is_stuck_on_the_later_try():
+    at = revert_due().reply(REVERT, revert_reply(NOT_REVERTED))
+    at.reply(try_name(REVERT, 2), revert_reply(refused(Why.BRANCH_MOVED)))
+
+    assert at.run().stuck_on == try_name(REVERT, 2)
 
 
 def test_couldnt_check_is_asked_again_with_the_next_tries_name():

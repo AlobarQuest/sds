@@ -3,7 +3,7 @@ gives the same call; after the reply, it asks nothing new. The module's own coul
 again up to `this_round.TRIES` tries, and then couldn't check is raised, never a done line (build
 quality 2). The rollback's call, and the revert's head read, deploy, and read after it, are each the
 same on every step before its reply, and after each reply, a step asks nothing again: it gives the
-next call, the same hold, or raises the same error."""
+next call, the same hold, the same stuck, or raises the same error."""
 
 import pytest
 
@@ -15,14 +15,8 @@ from sds.orchestrator.this_round import TRIES, try_name
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.read_again import READ
-from sds.watch_and_report.revert import REVERT, RevertRefusedError
-from sds.watch_and_report.revert_deploy import (
-    REVERT_DEPLOY,
-    REVERT_HEAD,
-    REVERT_READ,
-    RevertDeployRefusedError,
-    RevertHeadMovedError,
-)
+from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD, REVERT_READ
 from tests.watch_and_report.conftest import (
     COMMIT,
     COULDNT,
@@ -139,13 +133,13 @@ def test_rule_21_a_step_run_again_before_the_rollbacks_reply_gives_the_same_call
     assert called(first).name == REVERT
 
 
-def test_rule_21_after_the_rollbacks_refusal_a_step_run_again_asks_nothing_and_raises_the_same():
+def test_rule_21_after_the_rollbacks_refusal_a_step_run_again_asks_nothing_and_is_the_same():
     at = revert_due().reply(REVERT, revert_reply(refused(Why.BRANCH_MOVED)))
 
-    first, again = at.raised(RevertRefusedError), at.raised(RevertRefusedError)
+    first, again = at.run(), at.run()
 
-    assert str(first) == str(again)
-    assert first.__dict__ == again.__dict__
+    assert first == again
+    assert first.outcome is Outcome.STUCK
 
 
 def _head_due():
@@ -187,23 +181,20 @@ def test_rule_21_after_each_reverts_reply_a_step_run_again_gives_only_the_next_c
 
 
 @pytest.mark.parametrize(
-    ("at", "kind"),
+    "at",
     [
-        (lambda: _head_due().reply(REVERT_HEAD, head_reply(HEAD_MOVED)), RevertHeadMovedError),
-        (
-            lambda: deploy_due().reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED)),
-            RevertDeployRefusedError,
-        ),
+        lambda: _head_due().reply(REVERT_HEAD, head_reply(HEAD_MOVED)),
+        lambda: deploy_due().reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED)),
     ],
     ids=["head moved", "deploy refused"],
 )
-def test_rule_21_after_the_reverts_last_reply_a_step_run_again_raises_the_same(at, kind):
+def test_rule_21_after_the_reverts_last_reply_a_step_run_again_is_the_same_stuck(at):
     work = at()
 
-    first, again = work.raised(kind), work.raised(kind)
+    first, again = work.run(), work.run()
 
-    assert str(first) == str(again)
-    assert first.__dict__ == again.__dict__
+    assert first == again
+    assert first.outcome is Outcome.STUCK
 
 
 def test_rule_21_once_the_revert_is_live_a_step_run_again_gives_the_same_hold():
