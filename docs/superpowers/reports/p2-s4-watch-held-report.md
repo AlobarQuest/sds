@@ -93,6 +93,7 @@ Branch `hq/p2-s4-watch-held`, base `origin/main` at `71a74ca` (sds #175). Worker
   changed"). 49 of the new IDs are parametrized cases that pytest generates from the new `Outcome.HELD`, in
   `tests/orchestrator/test_rule_5.py` and `tests/orchestrator/came_to_the_warden/test_rule_5.py`. Those tests
   parametrize over every `Outcome`, as they do for `STUCK`, and they pass. No test is skipped or marked.
+- **CI.** On PR #176, the workflow's `make check` passed in 7m55s, PostgreSQL role tests included.
 - `code-standards risk --repo .`: `normal`, so no vendor review was needed.
 - `/code-review` (medium) gave three nits. None changed the code; all three are under Concerns.
 
