@@ -268,3 +268,5 @@ own roles stop with `fe_sendauth` (above). The one failure outside setup,
 the tree, and fails because that inner run's `tests` gives couldn't check for the same reason. So
 `all checks: passed` can't be reached on this host. W-542's draft said its final run passed; W-544
 couldn't reproduce that and has corrected it here. CI on the PR is the proof for `tests`.
+
+CI: `make check` on PR #185 (run 48981620865) passed in 8m06s, including the PostgreSQL tests named above.
