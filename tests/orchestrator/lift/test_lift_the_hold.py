@@ -1,9 +1,9 @@
 """The Warden's lift as it arrives (HQ decisions D-128 and D-156): it's written at the stage and
 round of the work's `Held` entry, by the Warden the login checker names, and it's refused, by name
 and adding nothing, for work that isn't held, for work held but not rolled back, for a hold already
-lifted, for a lift that names another round's hold, and for held work that was closed or cancelled,
-whose lift isn't built yet. A round that isn't a whole number from 1 is refused as not a whole
-request, after the token is checked."""
+lifted, and for a lift that names another round's hold. Held work the Warden closed or the client
+cancelled is lifted as other held work is, and its lift is refused only as other lifts are. A round
+that isn't a whole number from 1 is refused as not a whole request, after the token is checked."""
 
 import secrets
 from dataclasses import replace
@@ -15,8 +15,9 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
-from sds.orchestrator.entries import Cancelled, Held, Lifted
+from sds.orchestrator.entries import Cancelled, Closed, Held, Lifted, Moved
 from sds.orchestrator.lift_the_hold import CantLift, LiftArrival, lift_the_hold, refusal_to_lift
+from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close.conftest import WHO_CLOSED, KnowsOneToken, Spy
 from tests.orchestrator.lift.conftest import lifts_of, place_of
@@ -24,6 +25,10 @@ from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
 from tests.watch_and_report.conftest import FAILED
 
 SECOND = timedelta(seconds=1)
+
+
+def place_of_record(record, flow):
+    return where_it_stands(flow.work, record.entries(flow.work))
 
 
 def refused_as(answer, why):
@@ -86,28 +91,83 @@ def test_a_hold_already_lifted_is_refused(flow, lift):
     assert flow.record.kept == kept
 
 
-def test_held_work_the_warden_closed_is_refused_as_not_built_yet(held, flow, lift, checker, token):
+def closed(held, flow, checker, token):
+    """Close the held work past Watch and report's limit, and give back that time."""
     past = held.arrival() + flow.limits.of(Stage.WATCH_AND_REPORT) + SECOND
-    closed = close_the_work(
-        flow.record, checker, CloseArrival(flow.work, token, past), limits=flow.limits
-    )
-    assert closed == STORED
+    arrived = CloseArrival(flow.work, token, past)
+    assert close_the_work(flow.record, checker, arrived, limits=flow.limits) == STORED
+    return past
+
+
+def test_held_work_the_warden_closed_is_lifted_and_no_longer_held(held, flow, lift, checker, token):
+    flow.now = closed(held, flow, checker, token)
+    assert lift() == STORED
+    [hold] = flow.of(Held)
+    [lifted] = lifts_of(flow)
+    assert (lifted.stage, lifted.round, lifted.by) == (hold.stage, hold.round, WHO_CLOSED)
+    assert flow.step().kind is not StepKind.CHANGE_HELD
+
+
+def test_a_second_lift_of_held_work_the_warden_closed_is_refused(held, flow, lift, checker, token):
+    flow.now = closed(held, flow, checker, token)
+    lift()
     kept = list(flow.record.kept)
-    assert refused_as(lift(at=past), CantLift.ENDED)
+    assert refused_as(lift(), CantLift.LIFTED)
     assert flow.record.kept == kept
-    assert flow.step().kind is StepKind.CHANGE_HELD
 
 
-def test_held_work_the_client_cancelled_is_refused_as_not_built_yet(flow):
-    """The client's cancel comes before Release, so held work that counts one is read by hand."""
-    place = place_of(flow)
-    cancel = Cancelled(work=flow.work, stage=Stage.VERIFY, round=1, by=flow.client, at=flow.now)
-    assert refusal_to_lift(replace(place, cancelled=cancel), 1) is CantLift.ENDED
-
-
-def test_a_lift_that_lost_the_race_to_a_close_is_kept_with_no_effect_and_refused(
+def test_a_lift_of_held_work_the_warden_closed_naming_another_round_is_refused(
     held, flow, lift, checker, token
 ):
+    flow.now = closed(held, flow, checker, token)
+    kept = list(flow.record.kept)
+    assert refused_as(lift(round=2), CantLift.ANOTHER_ROUND)
+    assert flow.record.kept == kept
+
+
+class CancelledBefore(Spy):
+    """The record, read with the client's cancel at Verify in round 1, before the move to Release.
+    The client's cancel of held work is refused, since Release started, so the cancel is added by
+    hand to each read, where a cancel counts."""
+
+    def __init__(self, record, cancel):
+        super().__init__(record)
+        self.cancel = cancel
+
+    def entries(self, work):
+        entries = list(super().entries(work))
+        release = next(
+            number
+            for number, entry in enumerate(entries)
+            if isinstance(entry, Moved) and entry.stage is Stage.RELEASE
+        )
+        entries.insert(release, self.cancel)
+        return entries
+
+
+def test_held_work_the_client_cancelled_is_lifted(flow, lift):
+    cancel = Cancelled(work=flow.work, stage=Stage.VERIFY, round=1, by=flow.client, at=flow.now)
+    record = CancelledBefore(flow.record, cancel)
+    assert place_of_record(record, flow).cancelled == cancel
+    assert lift(record=record) == STORED
+    assert len(lifts_of(flow)) == 1
+    assert refused_as(lift(record=record), CantLift.LIFTED)
+    assert len(lifts_of(flow)) == 1
+
+
+def test_held_work_the_client_cancelled_is_refused_only_for_another_round_or_a_second_lift(flow):
+    place = place_of(flow)
+    cancel = Cancelled(work=flow.work, stage=Stage.VERIFY, round=1, by=flow.client, at=flow.now)
+    cancelled = replace(place, cancelled=cancel)
+    assert refusal_to_lift(cancelled, 1) is None
+    assert refusal_to_lift(cancelled, 2) is CantLift.ANOTHER_ROUND
+    lifted = Lifted(
+        work=flow.work, stage=Stage.WATCH_AND_REPORT, round=1, by=WHO_CLOSED, at=flow.now
+    )
+    assert refusal_to_lift(replace(cancelled, lifted=lifted), 1) is CantLift.LIFTED
+
+
+def test_a_lift_that_came_after_a_close_is_stored(held, flow, lift, checker, token):
     past = held.arrival() + flow.limits.of(Stage.WATCH_AND_REPORT) + SECOND
 
     def close_first():
@@ -116,9 +176,11 @@ def test_a_lift_that_lost_the_race_to_a_close_is_kept_with_no_effect_and_refused
         )
 
     answer = lift(record=Spy(flow.record, before_add=close_first), at=past)
-    assert refused_as(answer, CantLift.ENDED)
+    assert answer == STORED
+    assert len(flow.of(Closed)) == 1
     assert len(lifts_of(flow)) == 1
-    assert flow.step().kind is StepKind.CHANGE_HELD
+    flow.now = past
+    assert flow.step().kind is not StepKind.CHANGE_HELD
 
 
 def test_a_lift_is_only_at_watch_and_report(flow):
