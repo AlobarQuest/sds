@@ -293,8 +293,10 @@ On the committed tree, the final run printed:
     record, instance health, migrations, Decide, change manager, and `held_updates` PostgreSQL tests,
     which log in as the record's own roles. I checked a sample of each kind and found the same
     error.
-  - The other failure was `test_the_clean_tree_is_passed`, because that run had uncommitted changes.
-    The final run is on the committed tree.
+  - The other is `test_the_clean_tree_is_passed`. It failed on the committed tree too, with
+    `git status` empty. It copies the tree and runs `make check` in the copy. That nested run printed
+    12724 collected, and its tests step met the same `fe_sendauth` errors, so the inner check ends
+    failed. That's the host, not the tree.
 - So locally the run ends `all checks: failed: tests`, as the handoff expected for this host. CI on
   the PR is the proof; its result is in the PR.
 
