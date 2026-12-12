@@ -101,6 +101,7 @@ They are replaced by the first, fourth and sixth tests in the table above.
   - In the outer run, the rest of the 12477 tests either passed or are database tests that this
     host can't log in to. Without `SDS_TEST_DATABASE`, those tests raise in setup.
   - So `all checks: passed` can't be reached on this host. CI, which has the database, is the proof.
+  - **CI**: the `Check` workflow ran `make check` on PR #180 (run 48951286413) and passed.
   - Before the last fix, `types` caught a `Place | None` read in my act test. I fixed it, and
     `types` now passes.
 - **`code-standards risk`**: `normal`, so no `vendor-review`.
@@ -116,7 +117,7 @@ They are replaced by the first, fourth and sixth tests in the table above.
     and PostgreSQL tests, and `tests/record/test_engine.py`, `test_migrations.py` and
     `test_rule_29.py`.
   - CI is the proof for those.
-- I dropped the test database and deleted `/tmp/w536` when I finished.
+- I dropped the test database and deleted `/tmp/w536`.
 
 ## Files changed
 
