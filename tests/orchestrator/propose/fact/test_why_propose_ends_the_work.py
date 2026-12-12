@@ -24,7 +24,8 @@ def problems(stage, outcome, *facts):
 def test_the_facts_name_and_value_are_the_models_words():
     assert SAID == ("why Propose ends the work", "the client's version limit stops it")
     assert [member.value for member in WhyProposeEndsTheWork] == [
-        "the client's version limit stops it"
+        "the client's version limit stops it",
+        "the update is held",
     ]
     assert WHY_PROPOSE_ENDS_THE_WORK in KIND_FACTS
 

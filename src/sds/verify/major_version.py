@@ -1,12 +1,14 @@
 """Verify's comparisons of a dependency's old and new version: by major number (D-122), and
-whether the new one is later (D-123).
+whether the new one is later (D-123). Whether two versions have the same precedence, for a hold
+(D-159), is read by the same parse.
 
 A version text comes from a member's files, from outside SDS (rule 30), so only SemVer 2.0.0's full
 form is read: anything else is couldn't check. The two major-number comparisons read pre-release
-and build parts but don't compare them; whether one version is later compares the pre-release part
-too. A version limit is a release version, the three numbers alone, which `is_a_release_version`
-reads; `release_numbers` gives any full version's three numbers, to compare with a limit's. No
-reason here repeats a version text or any part of one: it names the old or the new.
+and build parts but don't compare them; whether one version is later, or two have the same
+precedence, compares the pre-release part too. A version limit is a release version, the three
+numbers alone, which `is_a_release_version` reads; `release_numbers` gives any full version's three
+numbers, to compare with a limit's. No reason here repeats a version text or any part of one: it
+names the old or the new, or the first or the second.
 """
 
 import re
@@ -52,6 +54,13 @@ def is_later(old: str, new: str) -> bool:
     parts are ignored, so two versions that differ only there are equal."""
     _both_text(old, new)
     return _precedence(new, "new") > _precedence(old, "old")
+
+
+def same_precedence(a: str, b: str) -> bool:
+    """Whether `a` and `b` have equal precedence, by SemVer 2.0.0's section 11: equal release
+    numbers and equal pre-release parts, with build parts ignored (D-159). A text that isn't a full
+    version is couldn't check."""
+    return _precedence(a, "first") == _precedence(b, "second")
 
 
 type _Number = tuple[int, str]

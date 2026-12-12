@@ -1,6 +1,6 @@
 """Work a reported fact starts, at Propose: its `Happened` and `Reported` as Intake stores them, the
-member's record and the member's version limits as readers, and made-up declared kinds of fact and
-proposal texts."""
+member's record and the member's version limits as readers, the member's held updates read from the
+flow's own record, and made-up declared kinds of fact and proposal texts."""
 
 from dataclasses import replace
 
@@ -11,6 +11,7 @@ from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.people import Client, Member
 from sds.members_and_directives.version_limits import VersionLimit
 from sds.orchestrator.entries import Happened, Outcome
+from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
@@ -19,6 +20,7 @@ from sds.propose.stage import ProposeStage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.member_entries import MemberName, Reported
 from tests.orchestrator.conftest import Flow
+from tests.orchestrator.held_updates.conftest import InMemoryWorkList
 
 CLIENT = "client-1"
 MEMBER = "member-1"
@@ -114,10 +116,12 @@ def below(version, dependency=NAME, member=THE_MEMBER):
 
 class FactFlow(Flow):
     """A flow whose work a reported fact started, with Propose's stage and what the conveyor needs
-    to write its version joined."""
+    to write its version joined. Its record lists every work, so the held updates are read from it:
+    in memory, unless a test gives a record of its own."""
 
-    def __init__(self):
+    def __init__(self, record=None):
         super().__init__()
+        self.record = InMemoryWorkList() if record is None else record
         self.stages[Stage.INTAKE].script = lambda given: Returned(
             Outcome.DONE, "a fact started the work", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)
         )
@@ -137,6 +141,7 @@ class FactFlow(Flow):
         self.facts = Declared("kind of fact", (KIND,))
         self.texts = ProposalTexts((TEXT,))
         self.version_limits = LimitsReader()
+        self.held_updates = HeldUpdatesOnTheRecord(self.record)
 
     @property
     def orchestrator(self):
@@ -148,6 +153,7 @@ class FactFlow(Flow):
             facts=self.facts,
             texts=self.texts,
             version_limits=self.version_limits,
+            held_updates=self.held_updates,
         )
 
 

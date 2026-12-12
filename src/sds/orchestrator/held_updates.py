@@ -15,19 +15,23 @@ member's held work whose versions name more than one update, or held work with n
 names its member. No error repeats a dependency's name or version, which came from outside SDS
 (rule 30): it names the work and the round.
 
-Nothing calls it yet: the check at Propose joins it through `ReadsHeldUpdates` (H3c). Whether a
-later update is "the same new version" as a held one isn't matched here; that waits on D-159.
+`holds` says whether a member's held updates hold one dependency update: the same dependency by
+its exact name, and the same new version by SemVer precedence, build metadata ignored (D-159). A
+held version of that name that can't be read raises, so couldn't check is never "not held". The
+check at Propose reads the holds through `ReadsHeldUpdates` and ends the work when `holds` says so.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
 from sds.orchestrator.entries import Entry, Held, Lifted, Proposed
 from sds.orchestrator.place import first_entry
+from sds.propose.dependency import Dependency
 from sds.record.member_entries import MemberName
 from sds.record.work_list import WorkList
+from sds.verify.major_version import same_precedence
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -77,6 +81,15 @@ def held_updates_of(work: str, entries: Sequence[Entry]) -> tuple[HeldUpdate, ..
     [(dependency, new)] = updates
     return tuple(
         HeldUpdate(work=work, round=round, dependency=dependency, new=new) for round in rounds
+    )
+
+
+def holds(updates: Iterable[HeldUpdate], dependency: Dependency) -> bool:
+    """Whether one of `updates` holds `dependency`'s update. Raises `CouldntCheckError` when the
+    new version of a held update for the same dependency can't be read."""
+    return any(
+        update.dependency == dependency.name and same_precedence(update.new, dependency.new)
+        for update in updates
     )
 
 

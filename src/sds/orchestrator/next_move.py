@@ -49,11 +49,11 @@ says the client didn't accept that round, and Watch and report runs (D-132). Wor
 happened to start never reads it, since SDS's check is its acceptance.
 
 When Propose's "nothing was needed" line says the client's version limit stops the dependency
-update, the work ends with no further round and no alert: every later stage before Watch and
-report, Decide included, gets a "nothing was needed" line that says so, and Watch and report runs
-(D-137). The work changes nothing, so Decide's line is the one rule 6 allows. Propose's "nothing was
-needed" without that fact moves on as before, and a failed Propose is a case the model doesn't
-state.
+update (D-137), or that the update is held (D-156), the work ends with no further round and no
+alert: every later stage before Watch and report, Decide included, gets a "nothing was needed" line
+that says why, and Watch and report runs. The work changes nothing, so Decide's line is the one
+rule 6 allows. Propose's "nothing was needed" without that fact moves on as before, and a failed
+Propose is a case the model doesn't state.
 
 A case the model doesn't state is refused by name, and so is a door that couldn't be read. Three
 records SDS can't judge are refused with the message `sds.orchestrator.accepting` gives them as
@@ -170,9 +170,9 @@ def _forward(place: Place, outcome: Outcome) -> Next:
     if case is not None:
         raise UnstatedCaseError(case)
     stage = place.stage
-    if _the_version_limit_stops_it(place, outcome):
-        because = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT.value
-        return MoveTo(LAST, place.round, accounts_for=AFTER_PROPOSE, because=because)
+    why = _why_propose_ends_it(place, outcome)
+    if why is not None:
+        return MoveTo(LAST, place.round, accounts_for=AFTER_PROPOSE, because=why.value)
     if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
         return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:
@@ -262,14 +262,15 @@ def _after_a_failure(place: Place, budget: Budget) -> Next:
     raise UnstatedCaseError(f"{place.stage.value} failed")
 
 
-def _the_version_limit_stops_it(place: Place, outcome: Outcome) -> bool:
-    """Propose needed nothing, and its line says the client's version limit stops the work."""
+def _why_propose_ends_it(place: Place, outcome: Outcome) -> WhyProposeEndsTheWork | None:
+    """Why the work ends, when Propose needed nothing and its line says why: the client's version
+    limit stops it, or the update is held. None otherwise."""
     if place.stage is not Stage.PROPOSE or outcome is not Outcome.NOTHING_NEEDED:
-        return False
+        return None
     if place.line is None:
-        return False
-    stops_it = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT
-    return WHY_PROPOSE_ENDS_THE_WORK.read(place.line.facts) is stops_it
+        return None
+    why = WHY_PROPOSE_ENDS_THE_WORK.read(place.line.facts)
+    return why if isinstance(why, WhyProposeEndsTheWork) else None
 
 
 def _out_of_date(place: Place) -> bool:
