@@ -15,8 +15,8 @@ from tests.orchestrator.conftest import InMemoryRecord
 
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
-    "names neither a kept stuck entry nor a kept reply at Release, nor a kept stop at Watch and "
-    "report, at its work, stage, round"
+    "names neither a kept stuck entry nor a kept reply at Release, nor a kept stuck entry or stop "
+    "at Watch and report, at its work, stage, round"
 )
 
 
@@ -53,11 +53,19 @@ def test_its_row_holds_the_call_name_as_its_name_and_no_body(work):
     assert (row["name"], row["body"]) == ("merge", {})
 
 
-@pytest.mark.parametrize("stage", [stage for stage in Stage if stage is not Stage.RELEASE])
+@pytest.mark.parametrize(
+    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+)
 def test_a_row_at_another_stage_cant_be_read(work, stage):
     row = row_of(_retried(work)) | {"stage": stage.value, "number": 1}
     with pytest.raises(UnreadableEntryError):
         entry_of(row)
+
+
+def test_a_row_at_watch_and_report_is_read(work):
+    """Work is stuck at Watch and report too, and the Warden retries it there (D-158)."""
+    entry = _retried(work, stage=Stage.WATCH_AND_REPORT)
+    assert is_same_entry(entry_of(row_of(entry) | {"number": 1}), entry)
 
 
 def test_it_is_added_after_the_stuck_entry_it_names(either, work):

@@ -214,6 +214,45 @@ class TakesARetryOnlyOfAStuckEntry(InMemoryRecord):
             raise RefusedRetriedError("it names no stuck entry")
 
 
+class TakesAStuckOfAReplyAtAnyStage(InMemoryRecord):
+    def check_stuck(self, entry):
+        if not any(
+            isinstance(kept, Replied) and (kept.round, kept.name) == (entry.round, entry.name)
+            for kept in self.entries(entry.work)
+        ):
+            super().check_stuck(entry)
+
+
+class TakesAStuckOfAReplyInAnyRound(InMemoryRecord):
+    def check_stuck(self, entry):
+        if not any(
+            isinstance(kept, Replied) and (kept.stage, kept.name) == (entry.stage, entry.name)
+            for kept in self.entries(entry.work)
+        ):
+            super().check_stuck(entry)
+
+
+class TakesAStuckOnlyAtRelease(InMemoryRecord):
+    """The check before work could be stuck at Watch and report (D-158)."""
+
+    def check_stuck(self, entry):
+        if entry.stage is not Stage.RELEASE:
+            raise RefusedStuckError("work is stuck only at Release")
+        super().check_stuck(entry)
+
+
+class ReadsEveryNumberAtWatchAndReportAsAStop(InMemoryRecord):
+    def check_retried(self, entry):
+        if entry.stage is Stage.WATCH_AND_REPORT and entry.name.isdecimal():
+            if not any(
+                isinstance(kept, Stopped) and (kept.round, kept.name) == (entry.round, entry.name)
+                for kept in self.entries(entry.work)
+            ):
+                raise RefusedRetriedError("it names no stop")
+            return
+        super().check_retried(entry)
+
+
 class SkipsTheRetriedCheck(InMemoryRecord):
     def check_retried(self, entry):
         pass
@@ -440,6 +479,9 @@ BROKEN = {
     TakesAReplyOfTheNameAnywhere: "names no reply isn't refused",
     RepeatsTheCallName: "names no reply repeats it",
     KeepsARefusedStuck: "refused stuck entry",
+    TakesAStuckOfAReplyAtAnyStage: "at Watch and report that names no reply in its place isn't",
+    TakesAStuckOfAReplyInAnyRound: "at Watch and report that names no reply in its place isn't",
+    ReadsEveryNumberAtWatchAndReportAsAStop: "names a stuck entry at Watch and report isn't taken",
     SkipsTheRetriedCheck: "nor a reply at Release in its place isn't refused",
     TakesAStuckEntryOfTheNameAnywhere: "nor a reply at Release in its place isn't refused",
     RepeatsTheRetriedCallName: "nor a reply at Release in its place repeats it",
@@ -545,3 +587,10 @@ def test_a_record_that_takes_a_retry_only_at_release_isnt_passed():
     result = check_record(TakesARetryOnlyAtRelease(), "check")
     assert result.answer is Answer.COULDNT_CHECK, result
     assert "RefusedRetriedError" in result.reason
+
+
+def test_a_record_that_takes_a_stuck_entry_only_at_release_isnt_passed():
+    """It refuses the samples' stuck entry at Watch and report, so the check can't go on."""
+    result = check_record(TakesAStuckOnlyAtRelease(), "check")
+    assert result.answer is Answer.COULDNT_CHECK, result
+    assert "RefusedStuckError" in result.reason
