@@ -832,8 +832,8 @@ def _waits_for_the_warden(place: Place) -> Step | None:
         return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
     if place.stuck is not None:
         return Step(StepKind.STUCK, place.stuck.said)
-    if place.held is not None and place.lifted is None:
-        return Step(StepKind.CHANGE_HELD, place.held.said)
+    if (held := place.held_unlifted) is not None:
+        return Step(StepKind.CHANGE_HELD, held.said)
     return None
 
 
