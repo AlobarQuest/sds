@@ -8,10 +8,15 @@ Propose, with no line, until the Warden acts. So is stuck work, once the Warden'
 stays at Release, and Release doesn't run, until the Warden acts (D-127). So is held work, once the
 Warden's stop is clear: its change was rolled back, and it stays at Watch and report, with no line,
 no stage run, and no call asked, until the Warden lifts the hold (rule 36,
-`sds.orchestrator.lift_the_hold`). Held work the Warden closed or the client cancelled stays held
-even once lifted, since what that lift does isn't built yet (D-156).
+`sds.orchestrator.lift_the_hold`), whether or not the Warden closed it or the client cancelled it
+(D-156).
 
-Once the Warden lifts the hold, and the Warden's stop is clear, the work goes round again at Make,
+Once the Warden lifts the hold of held work the Warden closed or the client cancelled, and the
+Warden's stop is clear, it isn't tried again: it takes the path of other ended work at Watch and
+report (D-152, below), so the stage runs with the work ended and the work ends.
+
+Once the Warden lifts the hold of other held work, and the Warden's stop is clear, the work goes
+round again at Make,
 on the default branch with the revert, as a failed round does (D-156): the step asks rule 37's
 budget whether another round may start, as `next_move` does after a failed round, and moves the work
 to Make in the next round, by the instance. When the budget refuses the round, the work is stopped,
@@ -353,9 +358,11 @@ class Orchestrator:
     def _for_the_warden(self, place: Place, now: datetime) -> Step | None:
         """The wait of work that waits for the Warden (`_waits_for_the_warden`). Held work whose
         hold the Warden lifted goes round again at Make, in the next round, unless rule 37's budget
-        refuses the round, which stops it (D-156). None for any other work."""
+        refuses the round, which stops it (D-156). None for any other work, and for lifted held work
+        that was closed or cancelled, which goes on as other ended work at Watch and report does
+        (D-152)."""
         waits = _waits_for_the_warden(place)
-        if waits is not None or place.held is None or place.lifted is None:
+        if waits is not None or place.held is None or place.ended is not None:
             return waits
         refused = self.budget.refuses_a_round(place)
         if refused is not None:
@@ -819,13 +826,13 @@ def _ended_as(place: Place) -> StepKind:
 
 def _waits_for_the_warden(place: Place) -> Step | None:
     """Work that came to the Warden at Propose, that's stuck at Release, or that's held at Watch and
-    report, waits until the Warden acts. Held work waits until the Warden lifts the hold, and held
-    work that was closed or cancelled waits even once lifted (D-156)."""
+    report, waits until the Warden acts. Held work waits until the Warden lifts the hold, whether
+    or not it was closed or cancelled (D-156)."""
     if place.came_to_the_warden is not None:
         return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
     if place.stuck is not None:
         return Step(StepKind.STUCK, place.stuck.said)
-    if place.held is not None and (place.lifted is None or place.ended is not None):
+    if place.held is not None and place.lifted is None:
         return Step(StepKind.CHANGE_HELD, place.held.said)
     return None
 

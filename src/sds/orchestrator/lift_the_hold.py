@@ -9,8 +9,8 @@ which is a whole number from 1 or the lift isn't a whole request, then whether t
 the hold (`refusal_to_lift`), and then one entry is added: a `Lifted`, at the stage and round of
 the work's `Held` entry, naming the Warden the token checker names (rule 11). It adds no approval,
 no answer, and no directive (rule 7), and touches nothing outside the record. The conveyor's next
-step sends the work round again at Make. The steps it shares with the client's cancel and the
-Warden's close and retry are `sds.orchestrator.one_act`'s.
+step sends the work round again at Make, unless the work was closed or cancelled. The steps it
+shares with the client's cancel and the Warden's close and retry are `sds.orchestrator.one_act`'s.
 
 The Warden may lift only a hold that stands where the work stands, in the round the lift names, and
 that no lift there names. Work with no `Held` entry where it stands is refused as not held: work
@@ -18,14 +18,14 @@ that never reached Watch and report, and work held there with nothing rolled bac
 `Held` entry (D-156). A lift that names another round's hold is refused, and so is a hold already
 lifted, and the record adds nothing. So a lift sent again after a lost reply does no harm, even once
 the work has gone round again and a later round is held (rule 21). Held work the Warden closed or
-the client cancelled stays held until the Warden lifts the hold (D-156), and what that lift does
-isn't built yet, so it's refused in those words.
+the client cancelled stays held until the Warden lifts the hold (D-156), and is lifted as other held
+work is. Its lift ends the hold and never sends the work round again: the conveyor's next step runs
+Watch and report as ended work (D-152).
 
 The read and the add are two acts, so between them the Warden can close the work, another lift can
 come in, and the conveyor can move the work on. The path reads the record again after its add, or
 after the record refuses it as another lift of the same hold, and answers from it: stored when the
-record holds a lift of the hold and the work isn't closed or cancelled. A lift that came after a
-close is kept with no effect, and is refused by name.
+record holds a lift of the hold, whether or not the work was closed in between.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -48,7 +48,6 @@ from sds.orchestrator.stages import Stage
 
 class CantLift(Enum):
     NOT_HELD = "the work isn't held: SDS rolled back no change where it stands"
-    ENDED = "lifting the hold on work closed or cancelled isn't built yet"
     ANOTHER_ROUND = "the lift names another round's hold"
     LIFTED = "the hold is already lifted"
 
@@ -62,8 +61,8 @@ class LiftArrival(Arrival):
 
 
 def lift_the_hold(record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
-    """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
-    lift refused because it lost the race to a close, add an entry."""
+    """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored adds
+    an entry."""
     # Another act's arrival names no round, and `take` refuses it before it asks `may`.
     named = arrived.round if type(arrived) is LiftArrival else None
     return take(_lift(named), record, checker, arrived)
@@ -73,8 +72,6 @@ def refusal_to_lift(place: Place, round: int) -> CantLift | None:
     """None: the Warden may lift the hold where the work stands, in `round`."""
     if place.held is None:
         return CantLift.NOT_HELD
-    if place.ended is not None:
-        return CantLift.ENDED
     if place.held.round != round:
         return CantLift.ANOTHER_ROUND
     if place.lifted is not None:
@@ -106,8 +103,6 @@ class _Lift(Act):
         return Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=1, by=who, at=at)
 
     def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
-        if place.ended is not None:
-            return "the record reads the work as ended"
         if not any(isinstance(lift, Lifted) and lift.key == entry.key for lift in kept):
             return "the record holds no lift of the hold"
         return None
