@@ -127,7 +127,18 @@ parameters, so they add nothing to the count.
   `tests/record/` and `tests/orchestrator/` (for example `made/`, `closed_entry_text/`,
   `held_updates/`). CI is the proof for those.
 - `ruff check` and `ruff format --check`: clean.
-- `make check`: run after this report was committed; the result is in the PR.
+- `make check`, run with `SDS_TEST_DATABASE` set, after this report was committed. These passed:
+  `lint`, `format`, `types`, `recorded failures`, `areas`, `words`, `secrets`, `secret files`,
+  `pins`, and `exception text`. `tests` failed locally: 13260 collected, 12134 passed.
+  - Every test that didn't pass needs the PostgreSQL logins this host refuses
+    (`fe_sendauth: no password supplied`).
+  - One of them is `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. Its inner
+    `make check` runs the whole suite and fails on one such test,
+    `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied`. I ran that
+    test on its own and it gives the same `fe_sendauth` error.
+  - CI is the proof for these tests.
+  - An earlier local run failed `words`, on "carry", and `types`, on a `str | None` argument in
+    `stuck/test_rule_9.py`. I fixed both in the commit before the final run.
 - `code-standards risk`: `normal`, so no vendor review is needed.
 - `/code-review`: no correctness finding. It raised four nits:
   - Two docstrings. I fixed both: `revert.py` now says which reads keep their names, and I
