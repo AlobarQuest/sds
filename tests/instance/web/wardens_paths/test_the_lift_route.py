@@ -2,18 +2,24 @@
 work's name, the Warden's login token, and the instance's time, and answers with the client's paths'
 statuses (HQ decisions D-128 and D-156). The body names the held round, so a lift of one round's
 hold never lifts another's (rule 21), and a round that isn't a whole number from 1 is refused
-(rule 30).
+(rule 30). Held work the Warden closed is lifted as other held work is.
 """
 
 import logging
+import secrets
+from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
-from sds.orchestrator.entries import Lifted
+from sds.identity_and_secrets.values import SecretValue
+from sds.intake.answers import STORED
+from sds.orchestrator.close_the_work import CloseArrival, close_the_work
+from sds.orchestrator.entries import Closed, Lifted
 from sds.orchestrator.stages import Stage
 from tests.instance.web.client_paths.conftest import CantCheck
 from tests.instance.web.wardens_paths.conftest import LIFTS
-from tests.orchestrator.close.conftest import WHO_CLOSED
+from tests.orchestrator.close.conftest import WHO_CLOSED, KnowsOneToken
 
 CANT_LIFT = (400, {"taken": "refused", "refusal": "CANT_LIFT"})
 
@@ -93,3 +99,19 @@ def test_a_lift_with_no_round_is_refused(lift, flow, held_work, record):
 def test_a_lift_of_another_rounds_hold_is_refused_as_cant_lift(lift, flow, held_work, record):
     assert answered(lift({"work": flow.work, "round": 2})) == CANT_LIFT
     assert lifts_of(record, flow.work) == []
+
+
+def test_held_work_the_warden_closed_is_lifted(lift, flow, held_work, record):
+    """The close is made in memory, past Watch and report's limit, and copied to the record."""
+    held = held_work.flow
+    closer = SecretValue(f"made-up-{secrets.token_hex(16)}")
+    past = held_work.arrival() + held.limits.of(Stage.WATCH_AND_REPORT) + timedelta(seconds=1)
+    closing = CloseArrival(held.work, closer, past)
+    assert close_the_work(held.record, KnowsOneToken(closer), closing, limits=held.limits) == STORED
+    [closed] = held.of(Closed)
+    record.add(replace(closed, work=flow.work))
+
+    assert answered(lift()) == (200, {"taken": "stored"})
+    [entry] = lifts_of(record, flow.work)
+    assert (entry.stage, entry.round, entry.by) == (Stage.WATCH_AND_REPORT, 1, WHO_CLOSED)
+    assert answered(lift()) == CANT_LIFT
