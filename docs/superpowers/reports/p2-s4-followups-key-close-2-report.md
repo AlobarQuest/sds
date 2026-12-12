@@ -6,6 +6,11 @@ W-541 wrote the draft (commit `7b80847`) and was killed before it pushed. W-543 
 cherry-picked it, checked it against the handoff, finished it, and verified it. Where this report
 differs from W-541's draft, the difference comes from W-543's checks, and each one is named below.
 
+W-543 verified the work (PR #186). W-546 moved it, unchanged, onto `origin/main` at `7534b35` by
+cherry-picking W-543's four commits; they applied without conflict. W-546's `make check` on
+`7534b35` collected 12731 tests (the 21 above 12710 are sds #185's); its result is under
+"Tests and checks".
+
 ## What I built
 
 1. **A raised-again segment is matched whole.** `LIKE_RAISED_AGAIN` in
