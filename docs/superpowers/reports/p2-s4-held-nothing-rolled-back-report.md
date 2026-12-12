@@ -119,7 +119,14 @@ Runs:
   - "the type test is dead": it isn't, because it guards `fullmatch` against a value that isn't a
     string.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
-- Final `make check`: its result is under Self-review.
+- Final `make check`, with the report committed and `SDS_TEST_DATABASE` set, ended with
+  `all checks: failed: tests`. These passed: lint, format, and types (1151 files), recorded
+  failures (0), areas, words, secrets, secret files, pins, and exception text. The tests answer
+  failed on exactly one test, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. That
+  test runs a whole `make check` in a copy of the tree. The copy's tests hit the same
+  `fe_sendauth: no password supplied` (for example `tests/instance/web/test_health.py`, "couldn't
+  check" where "not ready" was expected), so the failure comes from the host and the change doesn't
+  cause it. CI is the proof.
 
 ## Files changed
 
@@ -141,9 +148,8 @@ nothing_rolled_back/`, and `watch_and_report/conftest.py`'s `Watching.statement`
   no change.
 - A lifted commit-less hold that isn't ended would send the work to Make through
   `_for_the_warden`. The lift refusal is what prevents that, and a test shows the work stays held.
-- Final `make check`: run after this report was committed. It answers failed only on the
-  PostgreSQL role-login tests, which can't log in on this host (`fe_sendauth`), as the handoff
-  expects. CI is the proof for those.
+- Final `make check`: see "Tests and checks run". Its only failure is the clean-tree test, which
+  fails on this host's PostgreSQL role logins, as the handoff expects.
 
 ## Concerns
 
