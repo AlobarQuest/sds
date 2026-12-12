@@ -3,9 +3,9 @@
 The client approves the value with the rest of the version, so the fingerprint covers it (rules 27
 and 31). Both the name and the value come from outside SDS (rule 30): each is non-blank text that
 UTF-8 can encode, and the name is one the landlord can set, by its one rule
-(`landlord_set.is_a_variable_name`), so Release can set every value approved here. A secret is never set this way (rule 23): that's the secret store module's work,
-and the record's screen refuses a value with a secret's shape. No refusal repeats the name or the
-value.
+(`landlord_set.is_a_variable_name`), so Release can set every value approved here. A secret is
+never set this way (rule 23): that's the secret store module's work, and the record's screen
+refuses a value with a secret's shape. No refusal repeats the name or the value.
 """
 
 from dataclasses import dataclass
