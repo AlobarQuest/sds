@@ -1,6 +1,7 @@
-"""The Warden's close: the Warden closes work that came to them, that SDS raised as stuck, that is
-waiting at Release or at Watch and report past its time limit, or that SDS stopped at Make or later
-(HQ decisions D-109, D-127, D-128, D-144, D-145, D-150, and D-152); closes held work too, inside
+"""The Warden's close: the Warden closes work that came to them, that SDS raised as stuck at Release
+or at Watch and report (D-158, D-162), that is waiting at Release or at Watch and report past its
+time limit, or that SDS stopped at Make or later (HQ decisions D-109, D-127, D-128, D-144, D-145,
+D-150, and D-152); closes held work too, inside
 Watch and report's limit or past it: work whose change SDS rolled back and holds at Watch and
 report, whose hold the Warden hasn't lifted (D-156); and closes a second time work closed or
 cancelled that SDS stopped at Watch and report (D-153).

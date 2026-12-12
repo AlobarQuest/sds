@@ -1,6 +1,5 @@
 """Work that's stuck at Watch and report: the revert after a failed health check was refused, or
-the default branch's head was no longer the merged commit (D-154 addition 2, D-158), and the
-Warden's retry of it.
+it was written and not deployed (D-154 addition 2, D-158, D-162), and the Warden's retry of it.
 
 The revert's call and its reply are added here by hand, so these tests don't need Watch and
 report's stage. The reply's words are made up, and no test finds them in what the record says.

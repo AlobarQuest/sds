@@ -5,7 +5,11 @@ stage, or one call to a station. Running a step again is safe at every point. Wo
 cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
 act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
 Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
-stays at Release, and Release doesn't run, until the Warden acts (D-127). So is held work, once the
+stays at Release, and Release doesn't run, until the Warden acts (D-127); or it stays at Watch and
+report, and that stage doesn't run, when the rollback after a failed health check was refused
+(D-158), the default branch's head moved off the revert before its deploy, or the landlord refused
+the revert's deploy (D-162), until the Warden's retry or close. Closed, it takes the path of other
+ended work at Watch and report (D-152, below), and the work ends. So is held work, once the
 Warden's stop is clear: its change was rolled back, and it stays at Watch and report, with no line,
 no stage run, and no call asked, until the Warden lifts the hold (rule 36,
 `sds.orchestrator.lift_the_hold`), whether or not the Warden closed it or the client cancelled it
@@ -92,7 +96,9 @@ are the revert's head read and its deploy, which go to the GitHub and secret sto
 running-commit read after the revert's deploy is a read like the merged commit's: by then the set
 time has passed, so it doesn't wait, and one still out when the work ended isn't asked again. Once
 it reports the revert commit, the stage gives back held, and the step adds the `Held` entry, by the
-instance, naming the revert commit (D-154, D-156).
+instance, naming the revert commit (D-154, D-156). Work stuck at Watch and report has none of the
+rollback's calls out, and the stage asks none for ended work, since it reads nothing again: the
+Warden's close of it asks no rollback, head read, deploy, or read of the revert.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -886,12 +892,15 @@ def _ended_as(place: Place) -> StepKind:
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:
-    """Work that came to the Warden at Propose, that's stuck at Release, or that's held at Watch and
-    report, waits until the Warden acts. Held work waits until the Warden lifts the hold, whether
-    or not it was closed or cancelled (D-156)."""
+    """Work that came to the Warden at Propose, that's stuck at Release or at Watch and report, or
+    that's held at Watch and report, waits until the Warden acts. Stuck work at Watch and report,
+    on a refused rollback, a moved head, or a refused deploy of the revert (D-158, D-162), waits
+    until the Warden's retry or close: closed, it's ended work, and goes on as other ended work at
+    Watch and report does (D-152). Stuck work at Release that's closed never reaches here. Held work
+    waits until the Warden lifts the hold, whether or not it was closed or cancelled (D-156)."""
     if place.came_to_the_warden is not None:
         return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
-    if place.stuck is not None:
+    if place.stuck is not None and place.ended is None:
         return Step(StepKind.STUCK, place.stuck.said)
     if (held := place.held_unlifted) is not None:
         return Step(StepKind.CHANGE_HELD, held.said)

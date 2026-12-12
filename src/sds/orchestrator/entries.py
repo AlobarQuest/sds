@@ -440,8 +440,10 @@ class Stuck(Entry):
     """The work is stuck and comes to the Warden. At Release: GitHub refused Release's merge for its
     own reason (HQ decision D-127), the landlord refused the deploy (D-143), or the head read found
     the default branch moved past the merge (D-147). At Watch and report, after a failed health
-    check: the revert was refused, or the default branch's head was no longer the merged commit, so
-    no revert was written (D-154 addition 2, D-158). It isn't a failed round.
+    check: the rollback was refused, so no revert was written (D-154 addition 2, D-158); or the
+    revert was written, and the default branch's head read before its deploy wasn't the revert
+    commit, or the landlord refused the revert's deploy, so it wasn't deployed (D-162). Either way
+    the app is still running the failed release. It isn't a failed round.
 
     `call_name` names the call whose `Replied`, at the same work, stage, and round, holds why: that
     reply is the one home of what was said, GitHub's or the landlord's words or the moved head, and

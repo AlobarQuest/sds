@@ -5,19 +5,22 @@ on a token made for the Warden's system-wide view.
 - `POST /closes` takes `work`, the work's name, and gives it to
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
   instance's time. The Warden closes a request that came to the Warden, work that Release raised
-  as stuck (D-127), or work waiting at Release past its time limit (D-144, D-145).
+  as stuck (D-127), work that Watch and report raised as stuck after a failed health check, when
+  the rollback was refused, the head moved before the revert's deploy, or the landlord refused that
+  deploy (D-158, D-162), or work waiting at Release past its time limit (D-144, D-145).
 - `POST /retries` takes `work`, the work's name, and `round`, the round where the work stands, and
   gives them to `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token
   and the instance's time. The Warden retries Release on work that Release raised as stuck
   (D-127), or on work waiting at Release past its time limit (D-144, D-145), and Watch and report
-  on work closed or cancelled that SDS stopped there (D-153).
+  on work it raised as stuck in any of those three ways (D-158, D-162), or on work closed or
+  cancelled that SDS stopped there (D-153).
 - `POST /lifts` takes `work`, the work's name, and `round`, the round of the hold it lifts, and
   gives them to `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token
   and the instance's time. The Warden lifts the hold on work whose change Watch and report rolled
   back and held (rule 36, D-156), and the work goes round again at Make.
 
-The close and the retry read Release's time limit from the `TimeLimits` the path is given, at the
-instance's time; the lift reads no time limit.
+The close and the retry read the time limit of the stage where the work stands from the
+`TimeLimits` the path is given, at the instance's time; the lift reads no time limit.
 Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
