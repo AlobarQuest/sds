@@ -20,7 +20,7 @@ from typing import Final
 from sds.checks.json_object import object_from
 from sds.checks.json_text import compact_text
 from sds.checks.word_list import COMMIT
-from sds.identity_and_secrets.outbound import HOST, PATH
+from sds.identity_and_secrets.outbound import address
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 
 MODULE: Final = "running-commit"
@@ -97,10 +97,7 @@ def read_reply(text: object, host: str, path: str) -> RunningCommitAnswer:
 
 
 def _asking(host: str, path: str) -> dict[str, str]:
-    if type(host) is not str or HOST.fullmatch(host) is None:
-        raise ValueError("a host is a lowercase DNS name, with no port")
-    if type(path) is not str or PATH.fullmatch(path) is None:
-        raise ValueError("a path starts with / and holds only a URL path's characters")
+    host, path = address(host, path)
     return {HOST_KEY: host, PATH_KEY: path}
 
 

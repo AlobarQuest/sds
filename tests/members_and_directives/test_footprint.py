@@ -8,8 +8,22 @@ import pytest
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 
 
-def deploys(member, app="app-a-web", host="app-a.example.com", path="/version"):
-    return Deploys(member=member, app=app, running_commit_host=host, running_commit_path=path)
+def deploys(
+    member,
+    app="app-a-web",
+    host="app-a.example.com",
+    path="/version",
+    health_host="app-a.example.com",
+    health_path="/health",
+):
+    return Deploys(
+        member=member,
+        app=app,
+        running_commit_host=host,
+        running_commit_path=path,
+        health_host=health_host,
+        health_path=health_path,
+    )
 
 
 def by_position(kind: Callable[..., object], *parts: object) -> object:
@@ -55,3 +69,54 @@ def test_neither_part_can_be_changed(member):
         setattr(deploys(member), "app", "app-b-web")
     with pytest.raises(FrozenInstanceError):
         setattr(DoesntDeploy(member), "member", member)
+
+
+# Distinctive, so a test can show a refusal repeats no value.
+MARKED = "marked-hq"
+
+
+def test_an_app_that_deploys_keeps_its_health_address(member):
+    part = deploys(member, health_host="status.app-a.example.com", health_path="/api/health")
+    assert (part.health_host, part.health_path) == ("status.app-a.example.com", "/api/health")
+
+
+def test_a_part_that_deploys_cant_be_built_without_its_health_address(member):
+    given = {
+        "member": member,
+        "app": "app-a-web",
+        "running_commit_host": "app-a.example.com",
+        "running_commit_path": "/version",
+    }
+    with pytest.raises(TypeError):
+        Deploys(**given)
+    with pytest.raises(TypeError):
+        Deploys(**given, health_host="app-a.example.com")
+    with pytest.raises(TypeError):
+        Deploys(**given, health_path="/health")
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "localhost",
+        f"{MARKED}.example.com:8443",
+        "App-A.example.com",
+        f"{MARKED} a.com",
+        "",
+        None,
+        7,
+    ],
+)
+def test_a_health_host_that_isnt_a_host_is_refused_naming_the_fact(member, wrong):
+    with pytest.raises(ValueError, match="a footprint's health host isn't a host") as refused:
+        deploys(member, health_host=wrong, health_path=f"/{MARKED}")
+    assert MARKED not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "wrong", [f"{MARKED}", f"/a {MARKED}", f"/{MARKED}?full=1", "/100%", "", None, 7]
+)
+def test_a_health_path_that_isnt_a_path_is_refused_naming_the_fact(member, wrong):
+    with pytest.raises(ValueError, match="a footprint's health path isn't a path") as refused:
+        deploys(member, health_host=f"{MARKED}.example.com", health_path=wrong)
+    assert MARKED not in str(refused.value)
