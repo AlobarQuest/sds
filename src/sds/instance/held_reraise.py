@@ -29,13 +29,12 @@ RAISE_HELD_AGAIN_AFTER: Final = WholeNumber(
 def check_period(period: object) -> timedelta:
     """The period, or a raise naming the setting for a value the setting doesn't allow."""
     try:
-        allowed = RAISE_HELD_AGAIN_AFTER.allows(RAISE_HELD_AGAIN_AFTER.typed(period))
+        seconds = RAISE_HELD_AGAIN_AFTER.typed(period)
     except WrongTypeError:
-        allowed = False
-    if not allowed:
+        seconds = None
+    if seconds is None or not RAISE_HELD_AGAIN_AFTER.allows(seconds):
         raise ValueError(f"{RAISE_HELD_AGAIN_AFTER.name}: the value given isn't one it allows")
-    assert isinstance(period, int)
-    return timedelta(seconds=period)
+    return timedelta(seconds=seconds)
 
 
 def periods_held(held_at: datetime, now: datetime, every: timedelta) -> int:
