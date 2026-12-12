@@ -9,16 +9,16 @@ writer, never a model, writes it, and refuses with no write when the default bra
 merged commit, or the merged commit's first parent isn't the commit before the merge. The call may
 act on the work's member alone and delete nothing (rule 25).
 
-Done and already there raise `RevertWrittenError`, naming the revert commit: its deploy and its
-check aren't built yet, so the work waits at Watch and report and is alerted past its limit (rule
-21). Refused raises `RevertRefusedError`: nothing was written, and stuck work at Watch and report
-isn't built yet. The reply is read only when the module itself gave it, and strictly (rule 30); the
-module's own couldn't check is asked again up to `this_round.TRIES` tries, then raised by name.
-Nothing here asks Release or Make again (rule 36).
+Done and already there go on with the revert commit the reply names, read from the record on every
+step (rule 21), to its deploy and its check (`revert_deploy`). Refused raises `RevertRefusedError`:
+nothing was written, and stuck work at Watch and report isn't built yet. The reply is read only when
+the module itself gave it, and strictly (rule 30); the module's own couldn't check is asked again up
+to `this_round.TRIES` tries, then raised by name. Nothing here asks Release or Make again (rule 36).
 """
 
 from typing import Final
 
+from sds.members_and_directives.footprint import Deploys
 from sds.modules.github import revert_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -29,6 +29,7 @@ from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES
 from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
 from sds.watch_and_report.read_again import merged_candidate
+from sds.watch_and_report.revert_deploy import revert_deployed
 
 # The call's name is what it asks.
 REVERT: Final = "the merged commit rolled back on the default branch after the failed health check"
@@ -42,8 +43,9 @@ def rolls_back(given: Given, failing_before: bool | None) -> bool:
     return failing_before is False and not merged_candidate(given).statement
 
 
-def reverted(given: Given) -> Returned:
-    """The rollback's call, given back until it has its answer. Every answer raises by name."""
+def reverted(given: Given, part: Deploys) -> Returned:
+    """The rollback's call, given back until it has its answer; then, for a revert written, the
+    revert's deploy and its check. Every answer that ends it raises by name."""
     member = _member(given)
     rollback = _rollback(given)
     ask = _revert(rollback, member)
@@ -53,7 +55,7 @@ def reverted(given: Given) -> Returned:
     if answer.why is not None:
         raise RevertRefusedError(given.work, given.round, answer.why, answer.githubs_reason)
     assert answer.commit is not None
-    raise RevertWrittenError(given.work, given.round, answer.commit)
+    return revert_deployed(given, part, member, answer.commit)
 
 
 def _rollback(given: Given) -> Rollback:
@@ -90,21 +92,6 @@ def _read(given: Given, data: object, rollback: Rollback, member: str) -> ReadRe
         raise CouldntCheckError(given.work, str(unread), revert_call.WHAT) from None
     acted_on = (member,) if answer.answer in WROTE else ()
     return ReadReply(answer, answer.answer is Revert.COULDNT_CHECK, acted_on)
-
-
-class RevertWrittenError(Exception):
-    """The app failed its health check after the release, and the GitHub module wrote the revert
-    commit, or a run before had. Its deploy and its check aren't built yet, so the work waits."""
-
-    def __init__(self, work: str, round: int, commit: str) -> None:
-        self.work = work
-        self.round = round
-        self.commit = commit
-        super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and SDS "
-            f"wrote the revert commit {commit} on the default branch; the revert's deploy and its "
-            "check aren't built yet"
-        )
 
 
 class RevertRefusedError(Exception):

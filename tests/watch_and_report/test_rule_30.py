@@ -1,9 +1,11 @@
 """Rule 30: everything that arrives from outside SDS is checked before it's used. A reply that
 doesn't match what was asked, can't be read, or isn't by the module itself is refused, as Release's
-are: a delete's, a running-commit read's, a health read's, and a rollback's alike."""
+are: a delete's, a running-commit read's, a health read's, a rollback's, and the revert's head
+read's, deploy's, and running-commit read's alike."""
 
 import pytest
 
+from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.modules.github import revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
@@ -15,6 +17,7 @@ from sds.watch_and_report.calls import CouldntCheckError, NotByTheModuleError
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD, REVERT_READ
 from tests.watch_and_report.conftest import (
     BASE,
     COMMIT,
@@ -24,15 +27,21 @@ from tests.watch_and_report.conftest import (
     OTHER,
     OTHER_WORK,
     PASSED,
+    REVERT_COMMIT,
     WORK,
     WRITTEN,
     AtWatch,
     branch,
     delete_reply,
+    deploy_due,
+    deploy_reply,
+    head_reply,
     health_due,
     health_reply,
     read_reply,
     revert_due,
+    revert_read_due,
+    revert_reply,
 )
 
 DELETE = asked_to_delete(branch(1), COMMIT)
@@ -115,3 +124,49 @@ def _rollback_reply(work=WORK, merged=COMMIT, before=BASE, answer=WRITTEN):
 )
 def test_rule_30_a_rollback_reply_that_isnt_the_writers_shape_is_refused(reply):
     revert_due().reply(REVERT, reply).raised(CouldntCheckError)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        head_reply(asked=OTHER),
+        Reply(by=MODULE_ACTOR, data='{"answer":"the_answer"}'),
+        Reply(by=MODULE_ACTOR, data="not a reply"),
+    ],
+    ids=["another commit", "not its keys", "not a reply"],
+)
+def test_rule_30_a_head_reply_that_isnt_the_reads_shape_is_refused(reply):
+    revert_due().reply(REVERT, revert_reply()).reply(REVERT_HEAD, reply).raised(CouldntCheckError)
+
+
+def _started_reply(app=DEPLOYS.app, commit=REVERT_COMMIT):
+    """The deploy's started, about `app` and `commit`."""
+    answer = DeployAnswer(Deploy.STARTED, resource=app, commit=commit)
+    return deploy_reply(answer, app=app, commit=commit)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _started_reply(app="app-b-web"),
+        _started_reply(commit=OTHER),
+        Reply(by=MODULE_ACTOR, data='{"answer":"started"}'),
+        Reply(by=MODULE_ACTOR, data="not a reply"),
+    ],
+    ids=["another app", "another commit", "not its keys", "not a reply"],
+)
+def test_rule_30_a_deploy_reply_that_isnt_the_deploys_shape_is_refused(reply):
+    deploy_due().reply(REVERT_DEPLOY, reply).raised(CouldntCheckError)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        read_reply(REVERT_COMMIT, host="app-b.example.com"),
+        read_reply(REVERT_COMMIT, path="/other"),
+        Reply(by=MODULE_ACTOR, data="not a reply"),
+    ],
+    ids=["another host", "another path", "not a reply"],
+)
+def test_rule_30_a_revert_read_reply_that_doesnt_match_the_ask_is_refused(reply):
+    revert_read_due().reply(REVERT_READ, reply).raised(CouldntCheckError)

@@ -52,7 +52,7 @@ def read_again(given: Given) -> Returned | str | None:
     part = deploys(given)
     number = 1
     while True:
-        read = asked(given, _read(part, number), lambda data: _reported(given, data, part))
+        read = asked(given, _read(part, number), lambda data: reported(given, data, part, WHAT))
         if isinstance(read, Returned):
             return read
         if read == commit:
@@ -75,7 +75,8 @@ def deploys(given: Given) -> Deploys:
 
 
 def is_a_read(call: Call) -> bool:
-    """Whether the call is this stage's read: its only call to the running-commit module."""
+    """Whether the call is one of this stage's reads of the running commit, of the merged commit
+    or of the revert (`revert_deploy`): its only calls to the running-commit module."""
     return isinstance(call, ModuleCall) and call.module == running_commit.MODULE
 
 
@@ -99,23 +100,41 @@ def merged_candidate(given: Given) -> Candidate:
 
 
 def _read(part: Deploys, number: int) -> Ask:
-    """Read `number`: the first keeps the read's name, and each later one counts."""
+    return running_commit_read(
+        part,
+        numbered(READ, number),
+        WHAT,
+        "the running-commit module is asked again for the commit the member's app runs",
+    )
+
+
+def numbered(name: str, number: int) -> str:
+    """Read `number` of the read named `name`: the first keeps the read's name, and each later one
+    counts."""
+    return name if number == 1 else f"{name}, read {number}"
+
+
+def running_commit_read(part: Deploys, name: str, what: str, line: str) -> Ask:
+    """A read of the commit the app runs, at the address the footprint's Release part keeps: it
+    acts on nothing and deletes nothing."""
     return Ask(
-        name=READ if number == 1 else f"{READ}, read {number}",
-        what=WHAT,
+        name=name,
+        what=what,
         module=running_commit.MODULE,
         ask=running_commit.ask(part.running_commit_host, part.running_commit_path),
         may_act_on=(),
         may_delete=(),
-        line="the running-commit module is asked again for the commit the member's app runs",
+        line=line,
         tries_used=TRIES_USED,
     )
 
 
-def _reported(given: Given, data: object, part: Deploys) -> ReadReply[str | None]:
+def reported(given: Given, data: object, part: Deploys, what: str) -> ReadReply[str | None]:
+    """The commit a running-commit read's reply reports, read strictly against the footprint's
+    address; None for the module's own couldn't check. A reply that can't be read raises."""
     answer = running_commit.read_reply(data, part.running_commit_host, part.running_commit_path)
     couldnt_check = answer.answer is Report.COULDNT_CHECK
     if couldnt_check and answer.reason != running_commit.COULDNT_READ:
         # The reply itself can't be read: its reason is the call module's, in fixed words.
-        raise CouldntCheckError(given.work, answer.reason, WHAT)
+        raise CouldntCheckError(given.work, answer.reason, what)
     return ReadReply(answer.commit, couldnt_check)
