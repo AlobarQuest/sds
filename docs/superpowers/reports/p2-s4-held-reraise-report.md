@@ -239,4 +239,12 @@ Checks run:
 
 ## Final make check
 
-(filled in below)
+Run on the committed tree, with this report committed and `origin/main` merged. These checks
+passed: lint, format, types, recorded failures (0 failed), areas, words, secrets, secret files,
+pins, and exception text. `all checks: failed: tests` (exit 2), and the tests answer failed on one
+test only, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. That test runs
+`make check` again in a clean copy of the tree, and its inner `tests` answer is `couldn't check`
+because of this host's PostgreSQL role logins (`fe_sendauth`; one example is the setup error in
+`tests/decide/test_decide_on_the_record.py::test_an_approval_on_postgresql_...`). Earlier reports
+record the same host limit. It has no cause in this change. CI is the proof for it and for the
+role-login record tests listed under Tests and checks.
