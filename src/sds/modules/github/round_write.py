@@ -65,7 +65,10 @@ class RoundWrite(Enum):
 
 HOLDS_FILES: Final = frozenset({RoundWrite.WRITTEN, RoundWrite.ALREADY_THERE})
 _PASSED_ON: Final = {ReadOut.RUNNING: RoundWrite.RUNNING, ReadOut.GONE: RoundWrite.GONE}
-_HELD: Final = {BranchWrite.DONE: RoundWrite.WRITTEN, BranchWrite.ALREADY_THERE: RoundWrite.ALREADY_THERE}
+_HELD: Final = {
+    BranchWrite.DONE: RoundWrite.WRITTEN,
+    BranchWrite.ALREADY_THERE: RoundWrite.ALREADY_THERE,
+}
 
 type ReadOutFiles = Callable[[str], ReadAnswer]
 

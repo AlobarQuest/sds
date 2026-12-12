@@ -166,5 +166,6 @@ def test_reply_refuses_what_isnt_this_rounds_answer(asked_of, answer):
 
 
 def test_a_refusals_value_names_one_case_of_one_kind():
-    """`why` names the landlord's refusal or the writer's case by value alone, so no value is both."""
+    """`why` names the landlord's refusal or the writer's case by its value alone, so no value is
+    both."""
     assert {each.value for each in Refusal}.isdisjoint(each.value for each in Why)

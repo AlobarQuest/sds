@@ -198,7 +198,7 @@ def test_an_answer_reads_as_neither_true_nor_false():
         {"answer": "gone"},
     ],
 )
-def test_an_answer_carries_only_its_own_fields(fields):
+def test_an_answer_holds_only_its_own_fields(fields):
     with pytest.raises(ValueError):
         RoundWriteAnswer(**fields)
 
