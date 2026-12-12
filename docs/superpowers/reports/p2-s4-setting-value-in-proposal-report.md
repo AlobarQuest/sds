@@ -4,7 +4,7 @@ Outcome: done
 
 Branch `hq/p2-s4-setting-value-in-proposal`, PR #189. It was built on `e987bf5`, and `origin/main` at
 `eee50f3` (#190, the other worker's R2 piece) was merged in before the final push. The merge was
-clean, with no conflicts in any file.
+clean, with no conflicts in any file. `origin/main` then moved to `bb7142b` (#191, piece P2), and I merged that too, also cleanly.
 
 ## What I built
 
