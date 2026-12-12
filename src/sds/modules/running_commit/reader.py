@@ -37,7 +37,7 @@ class RunningCommitReader:
         self._host, self._path = address(host, path)
         self._outbound = outbound
         self._timeout = seconds(timeout)
-        self._permit = get_permit_for(host, path)
+        self._permit = get_permit_for(self._host, self._path)
 
     def __repr__(self) -> str:
         return f"RunningCommitReader({self._host}{self._path})"
