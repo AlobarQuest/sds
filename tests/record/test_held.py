@@ -100,6 +100,6 @@ def test_with_nothing_rolled_back_it_says_the_app_still_runs_the_failed_release(
     assert _held(work, None).said == (
         "held at Watch and report: the app failed its health check after the release, and nothing "
         "was rolled back, since a revert doesn't undo the setting the release changed: the app "
-        "still runs the failed release, and the setting's change stays. The work is held until "
-        "it's closed or cancelled, and the hold until the Warden lifts it"
+        "still runs the failed release, and the setting's change stays. Nothing is retried: the "
+        "Warden lifts the hold once the work is closed or cancelled"
     )

@@ -559,8 +559,8 @@ class Orchestrator:
 
     def _held(self, place: Place, returned: Returned, now: datetime) -> Step:
         """The `Held` entry, naming the revert commit the hold gives, or none when nothing was
-        rolled back (D-154 addition 3). The step is the one
-        `_waits_for_the_warden` gives on the next step (rule 21)."""
+        rolled back (D-154 addition 3). The step is the one `_waits_for_the_warden` gives on the
+        next step (rule 21)."""
         assert returned.held is not None
         held = Held(
             work=place.work,

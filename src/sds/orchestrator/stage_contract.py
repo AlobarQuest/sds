@@ -252,7 +252,9 @@ def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     commit names the revert commit, and the read it's held on, a reply in this round to a
     running-commit read placed after the revert's deploy, the stage's only call to the secret store
     module. A hold with nothing rolled back names a failed health read in this round, for a round
-    whose candidate holds a statement."""
+    whose candidate holds a statement; whether the app was already failing before the merge, when
+    it's alerted and never held (D-154 addition 1), is the stage's to read
+    (`sds.watch_and_report.health_after.FailedHealth`)."""
     problems = []
     if given.stage is not Stage.WATCH_AND_REPORT:
         problems.append(NOT_WATCH_AND_REPORT)

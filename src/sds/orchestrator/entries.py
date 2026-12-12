@@ -520,8 +520,7 @@ class Held(Entry):
                 f"held at {self.stage.value}: the app failed its health check after the release, "
                 "and nothing was rolled back, since a revert doesn't undo the setting the release "
                 "changed: the app still runs the failed release, and the setting's change stays. "
-                "The work is held until it's closed or cancelled, and the hold until the Warden "
-                "lifts it"
+                "Nothing is retried: the Warden lifts the hold once the work is closed or cancelled"
             )
         return (
             f"held at {self.stage.value}: the change was rolled back, the app runs the revert "
