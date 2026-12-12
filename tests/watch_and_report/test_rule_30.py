@@ -1,29 +1,38 @@
 """Rule 30: everything that arrives from outside SDS is checked before it's used. A reply that
 doesn't match what was asked, can't be read, or isn't by the module itself is refused, as Release's
-are: a delete's, a running-commit read's, and a health read's alike."""
+are: a delete's, a running-commit read's, a health read's, and a rollback's alike."""
 
 import pytest
 
+from sds.modules.github import revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
+from sds.modules.github.revert_writer import Rollback
 from sds.modules.health import call as health
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
 from sds.watch_and_report.calls import CouldntCheckError, NotByTheModuleError
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
+from sds.watch_and_report.revert import REVERT
 from tests.watch_and_report.conftest import (
+    BASE,
     COMMIT,
     DEPLOYS,
+    MEMBER,
     MODULE_ACTOR,
     OTHER,
+    OTHER_WORK,
     PASSED,
+    WORK,
+    WRITTEN,
     AtWatch,
     branch,
     delete_reply,
     health_due,
     health_reply,
     read_reply,
+    revert_due,
 )
 
 DELETE = asked_to_delete(branch(1), COMMIT)
@@ -85,3 +94,24 @@ def test_rule_30_a_health_reply_a_person_gave_in_the_modules_place_is_refused():
     reply = health_reply(PASSED, by=WARDEN)
 
     health_due().reply(HEALTH, reply, stood_in_for=health.MODULE).raised(NotByTheModuleError)
+
+
+def _rollback_reply(work=WORK, merged=COMMIT, before=BASE, answer=WRITTEN):
+    """A rollback's reply, done by default, about `work`, `merged`, and `before`."""
+    data = revert_call.reply(Rollback(work, merged, before), answer)
+    return Reply(by=MODULE_ACTOR, data=data, acted_on=(MEMBER,))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _rollback_reply(work=OTHER_WORK),
+        _rollback_reply(merged=OTHER),
+        _rollback_reply(before=OTHER),
+        Reply(by=MODULE_ACTOR, data='{"answer":"done"}'),
+        Reply(by=MODULE_ACTOR, data="not a reply"),
+    ],
+    ids=["another work", "another merged commit", "another before", "not its keys", "not a reply"],
+)
+def test_rule_30_a_rollback_reply_that_isnt_the_writers_shape_is_refused(reply):
+    revert_due().reply(REVERT, reply).raised(CouldntCheckError)

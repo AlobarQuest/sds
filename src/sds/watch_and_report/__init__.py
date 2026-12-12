@@ -15,12 +15,15 @@ each round branch while its head is SDS's commit (D-141, D-148), and `read_again
 running-commit module for the commit the app runs, for an app Release deployed, unless the work
 ended (D-149, D-152). Another commit gives a new numbered read, so the work stays at Watch and
 report. Once the app reports the merged commit, `health_after` asks the health module whether the
-app answers its health check (D-154). A failed check raises `HealthFailedError`, holding whether
-the app was failing before the merge (`sds.release.failing_before`); nothing is rolled back yet, so
-the work waits at Watch and report and is alerted past its limit. `calls` asks each call until this
-round holds its reply, asks the module's own couldn't check again up to `this_round.TRIES` tries,
-and raises an error by name for a reply it can't use and after the last try. The stage never gives
-back stuck. Every ending reaches it: the conveyor moves the work here and runs it, passes the
-footprint Release part for an app Release deployed, and holds the running-commit read back until the
-set time (`wait`) has passed since the work's arrival here.
+app answers its health check (D-154). A failed check for an app that wasn't failing before the merge
+(`sds.release.failing_before`), whose candidate holds no statement, asks the GitHub module's revert
+writer to roll the merged commit back (`revert`); the revert written raises `RevertWrittenError`,
+and a refusal `RevertRefusedError`, since the revert's deploy and check, and stuck work here, aren't
+built yet. Any other failed check raises `HealthFailedError`, holding whether the app was failing
+before the merge. Each leaves the work waiting at Watch and report, alerted past its limit. `calls`
+asks each call until this round holds its reply, asks the module's own couldn't check again up to
+`this_round.TRIES` tries, and raises an error by name for a reply it can't use and after the last
+try. The stage never gives back stuck. Every ending reaches it: the conveyor moves the work here and
+runs it, passes the footprint Release part for an app Release deployed, and holds the running-commit
+read back until the set time (`wait`) has passed since the work's arrival here.
 """

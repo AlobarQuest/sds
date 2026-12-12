@@ -63,7 +63,8 @@ stage stays a function of what it's given: it never reads the time.
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
-branches and adds its line.
+branches and adds its line. The rollback after a failed health read is a write, not a read: one
+still out when the work ended is asked like any other call, and it never waits the set time.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never

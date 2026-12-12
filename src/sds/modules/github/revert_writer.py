@@ -8,7 +8,8 @@ the tree of the commit before the merge, read, never built, with the merged comm
 and moves the default branch to it with one `updateRefs`, `beforeOid` the merged commit and `force`
 false, so GitHub moves it only while its head is still the merged commit. A head that's already a
 commit of that tree, with the merged commit its one parent, is already there. Any other head is
-refused, the branch moved: the stage makes that work stuck. No pull request is opened: a branch that
+refused, the branch moved. Watch and report asks it after a failed health read, and raises its
+refusals by name: stuck work there isn't built yet. No pull request is opened: a branch that
 requires one refuses the move, for GitHub's own reason, as it would refuse any merge.
 
 The move is sent once in a run, never again (rule 21). When GitHub refuses it, or its outcome isn't

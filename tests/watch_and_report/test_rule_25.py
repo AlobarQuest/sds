@@ -1,30 +1,39 @@
 """Rule 25: a module acts only on what its piece of work names, and a step that deletes says what it
 will delete before it does. Watch and report asks to delete only the round branches this work's
 `Made` entries name, each call naming its branch and SDS's commit. The health read names only the
-health address, and acts on and deletes nothing."""
+health address, and acts on and deletes nothing. The rollback names the work and its two commits,
+and acts on the work's member alone, deleting nothing."""
+
+import pytest
 
 from sds.make.candidate import Candidate
-from sds.modules.github import branch_delete_call
+from sds.modules.github import branch_delete_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.revert_writer import Rollback
 from sds.modules.health import call as health
 from sds.orchestrator.entries import Made, Outcome
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.watch_and_report.calls import ActedOnError
 from sds.watch_and_report.health_after import HEALTH
+from sds.watch_and_report.revert import REVERT
 from tests.orchestrator.conftest import START
 from tests.watch_and_report.conftest import (
+    BASE,
     COMMIT,
     DEPLOYS,
     EARLIER_BASE,
     EARLIER_COMMIT,
     HEAD,
+    MEMBER,
     MODULE_ACTOR,
     OTHER,
     OTHER_WORK,
     PASSED,
+    WORK,
+    WRITTEN,
     AtWatch,
     branch,
     called,
@@ -32,6 +41,8 @@ from tests.watch_and_report.conftest import (
     delete_reply,
     health_due,
     health_reply,
+    revert_due,
+    revert_reply,
     station,
 )
 
@@ -109,3 +120,20 @@ def test_rule_25_a_health_reply_that_acted_on_anything_is_refused():
     at = health_due().reply(HEALTH, health_reply(PASSED, acted_on=(branch(1),)))
 
     at.raised(ActedOnError)
+
+
+def test_rule_25_the_rollback_acts_only_on_the_member_and_deletes_nothing():
+    call = called(revert_due().run())
+
+    assert call.module == GITHUB
+    assert revert_call.asked(call.ask) == Rollback(WORK, COMMIT, BASE)
+    assert (call.may_act_on, call.may_delete) == ((MEMBER,), ())
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [revert_reply(WRITTEN, acted_on=(branch(1),)), revert_reply(WRITTEN, deleted=(MEMBER,))],
+    ids=["acted on a branch", "deleted the member"],
+)
+def test_rule_25_a_rollback_reply_that_acted_on_or_deleted_anything_else_is_refused(reply):
+    revert_due().reply(REVERT, reply).raised(ActedOnError)

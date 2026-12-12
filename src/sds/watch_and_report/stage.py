@@ -3,14 +3,15 @@ running commit read again and then the app's health read.
 
 The stage gives back one call a run: first each round branch's delete (`branches`), then the
 running-commit read (`read_again`), and, once that read confirms the merged commit, the health read
-(`health_after`). Its done line comes only when all are done, naming each branch and what happened
-to it, and, for an app Release deployed, that the app still reports the merged commit and that it
-answers its health check. A failed health read raises `HealthFailedError`, so there's no done line
-(rule 9). Ended work has no read (D-152), so its line names the branches alone. Work that names no
-round branch and has no read gets "nothing was needed", with its reason (rule 6): for ended work
-whose app Release deployed, that it ended, so the app isn't read again. The module's couldn't check
-after the tries, and a reply that can't be read, raise by name, so the work stays at Watch and
-report; the stage never gives back stuck.
+(`health_after`), and after a failed health read for an app that wasn't failing before the merge,
+the rollback (`revert`). Its done line comes only when all are done, naming each branch and what
+happened to it, and, for an app Release deployed, that the app still reports the merged commit and
+that it answers its health check. A failed health read raises by name, after the rollback's answer
+or with none asked, so there's no done line (rule 9). Ended work has no read (D-152), so its line
+names the branches alone. Work that names no round branch and has no read gets "nothing was needed",
+with its reason (rule 6): for ended work whose app Release deployed, that it ended, so the app isn't
+read again. The module's couldn't check after the tries, and a reply that can't be read, raise by
+name, so the work stays at Watch and report; the stage never gives back stuck.
 """
 
 from dataclasses import dataclass
