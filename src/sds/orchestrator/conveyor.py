@@ -16,13 +16,12 @@ Warden's stop is clear, it isn't tried again: it takes the path of other ended w
 report (D-152, below), so the stage runs with the work ended and the work ends.
 
 Once the Warden lifts the hold of other held work, and the Warden's stop is clear, the work goes
-round again at Make,
-on the default branch with the revert, as a failed round does (D-156): the step asks rule 37's
-budget whether another round may start, as `next_move` does after a failed round, and moves the work
-to Make in the next round, by the instance. When the budget refuses the round, the work is stopped,
-as an alert, at the held round. The `Held` entry stays in the record (rule 28). The new round has no
-acceptance until it gets its own: the client's acceptance and SDS's check's are each read for their
-own round.
+round again at Make, on the default branch with the revert, as a failed round does (D-156): the step
+asks rule 37's budget whether another round may start, as `next_move` does after a failed round, and
+moves the work to Make in the next round, by the instance. When the budget refuses the round, the
+work is stopped, as an alert, at the held round. The `Held` entry stays in the record (rule 28). The
+new round has no acceptance until it gets its own: the client's acceptance and SDS's check's are
+each read for their own round.
 
 Work cancelled or closed at Make or later goes on, once the Warden's stop is clear: its later stages
 each get a "nothing was needed" line, it moves to Watch and report, and that stage runs and deletes

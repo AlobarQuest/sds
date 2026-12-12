@@ -50,7 +50,7 @@ def test_a_checker_that_couldnt_check_is_503_and_adds_nothing(
     application_with, headers, flow, stuck_work, record
 ):
     response = application_with(wardens_checker=CantCheck()).post(
-        RETRIES, json={"work": flow.work}, headers=headers()
+        RETRIES, json={"work": flow.work, "round": 1}, headers=headers()
     )
     assert answered(response) == (503, {"taken": "couldn't check"})
     assert retries_of(record, flow.work) == []

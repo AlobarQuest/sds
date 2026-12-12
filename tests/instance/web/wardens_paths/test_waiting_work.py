@@ -31,10 +31,11 @@ def waiting_work(flow, record):
 
 @pytest.fixture
 def posted(application_with, headers, flow):
-    """Post to a path of an application given the factory's limits."""
+    """Post to a path of an application given the factory's limits: a retry names round 1."""
     limits = TimeLimits({stage: FACTORYS_LIMIT for stage in Stage})
     client = application_with(limits=limits)
-    return lambda path: client.post(path, json={"work": flow.work}, headers=headers())
+    bodies = {CLOSES: {"work": flow.work}, RETRIES: {"work": flow.work, "round": 1}}
+    return lambda path: client.post(path, json=bodies[path], headers=headers())
 
 
 def entries_of(record, work, kind):

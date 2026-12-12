@@ -59,8 +59,10 @@ class Stopping:
         assert self.place().stage is Stage.WATCH_AND_REPORT
         return step
 
-    def retry(self, at=None, checker=None, record=None):
-        arrived = RetryArrival(work=self.flow.work, token=self.token, at=at or self.flow.now)
+    def retry(self, at=None, checker=None, record=None, round=1):
+        arrived = RetryArrival(
+            work=self.flow.work, token=self.token, at=at or self.flow.now, round=round
+        )
         return retry_the_work(
             record or self.flow.record,
             checker or self.checker,

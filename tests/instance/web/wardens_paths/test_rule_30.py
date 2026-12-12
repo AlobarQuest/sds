@@ -11,7 +11,7 @@ import secrets
 import pytest
 
 from sds.intake.keeping import REQUEST_TEXT_BYTES
-from sds.orchestrator.entries import Lifted
+from sds.orchestrator.entries import Lifted, Retried
 
 # Far over anything the path keeps.
 OVERSIZED = b"{" + b" " * (8 * REQUEST_TEXT_BYTES)
@@ -107,3 +107,19 @@ def test_rule_30_a_lift_with_another_field_is_refused_and_adds_nothing(
         {"taken": "refused", "refusal": "NOT_A_REQUEST"},
     )
     assert [entry for entry in record.entries(flow.work) if type(entry) is Lifted] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"round": None}, {"round": "1"}, {"round": 0}, {"round": -1}, {"round": 1.5}],
+    ids=["missing", "null", "text", "zero", "negative", "not whole"],
+)
+def test_rule_30_a_retry_whose_round_isnt_a_whole_number_from_1_is_refused_and_adds_nothing(
+    retry, flow, stuck_work, record, body
+):
+    response = retry({"work": flow.work, **body})
+    assert (response.status_code, response.json()) == (
+        400,
+        {"taken": "refused", "refusal": "NOT_A_REQUEST"},
+    )
+    assert [entry for entry in record.entries(flow.work) if type(entry) is Retried] == []

@@ -47,7 +47,7 @@ def test_rule_25_the_rerun_deletes_only_the_branch_its_kept_call_names(how):
 def test_rule_25_with_two_round_branches_each_is_named_before_its_delete():
     stopping = closed_on_round_2()
     stopping.stop()
-    stopping.retry()
+    stopping.retry(round=2)
     stopping.watching.run()
     each_delete_is_named_before_it_is_asked(stopping)
     deleted = [

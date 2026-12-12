@@ -88,3 +88,12 @@ def test_work_at_release_within_its_limit_isnt_closed(flow, waiting, close):
     waiting(late=False)
     assert close().refusal is Refusal.CANT_CLOSE
     assert flow.of(Closed) == []
+
+
+def test_a_retry_of_waiting_work_naming_another_round_is_refused_and_adds_nothing(
+    flow, waiting, retry
+):
+    waiting()
+    kept = list(flow.record.kept)
+    cant_retry(retry(round=2), CantRetry.ANOTHER_ROUND)
+    assert flow.record.kept == kept

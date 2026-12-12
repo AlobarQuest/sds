@@ -6,11 +6,11 @@ on a token made for the Warden's system-wide view.
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
   instance's time. The Warden closes a request that came to the Warden, work that Release raised
   as stuck (D-127), or work waiting at Release past its time limit (D-144, D-145).
-- `POST /retries` takes `work`, the work's name, and gives it to
-  `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token and the
-  instance's time. The Warden retries Release on work that Release raised as stuck (D-127), or on
-  work waiting at Release past its time limit (D-144, D-145).
-
+- `POST /retries` takes `work`, the work's name, and `round`, the round where the work stands, and
+  gives them to `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token
+  and the instance's time. The Warden retries Release on work that Release raised as stuck
+  (D-127), or on work waiting at Release past its time limit (D-144, D-145), and Watch and report
+  on work closed or cancelled that SDS stopped there (D-153).
 - `POST /lifts` takes `work`, the work's name, and `round`, the round of the hold it lifts, and
   gives them to `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token
   and the instance's time. The Warden lifts the hold on work whose change Watch and report rolled
@@ -53,7 +53,7 @@ from sds.orchestrator.retry_the_work import RetryArrival, retry_the_work
 CLOSES: Final = "/closes"
 CLOSE_FIELDS: Final = frozenset({"work"})
 RETRIES: Final = "/retries"
-RETRY_FIELDS: Final = frozenset({"work"})
+RETRY_FIELDS: Final = frozenset({"work", "round"})
 LIFTS: Final = "/lifts"
 LIFT_FIELDS: Final = frozenset({"work", "round"})
 PREFIX: Final = "Warden's path"

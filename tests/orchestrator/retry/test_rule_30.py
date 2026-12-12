@@ -59,6 +59,22 @@ def test_rule_30_a_wrong_field_is_refused_by_name(
     assert retries_of(flow) == []
 
 
+@pytest.mark.parametrize("round", [None, 0, -1, "1", 1.0, True])
+def test_rule_30_a_round_that_isnt_a_whole_number_from_1_is_refused_and_adds_nothing(
+    flow, stuck, retry, arrival, round
+):
+    stuck()
+    answer = retry(arrival(round=round))
+    assert answer.reason == f"{Refusal.NOT_A_REQUEST.value}: its round is wrong or blank"
+    assert retries_of(flow) == []
+
+
+def test_rule_30_the_token_is_checked_before_the_round(flow, stuck, retry, arrival):
+    stuck()
+    answer = retry(arrival(token="a token", round=0))
+    assert answer.reason == f"{Refusal.NOT_A_REQUEST.value}: its login token isn't a secret's value"
+
+
 def test_rule_30_a_name_is_used_as_it_arrived_and_never_trimmed(flow, stuck, retry, arrival):
     stuck()
     answer = retry(arrival(work=f" {flow.work}"))
