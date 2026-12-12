@@ -1,9 +1,38 @@
 Outcome: done
 
-# Report: p2-s4-followups-retry-round (worker W-542)
+# Report: p2-s4-followups-retry-round-2 (draft by W-542, verified and finished by W-544)
 
-Branch `hq/p2-s4-followups-retry-round`, from `origin/main` at `0e3245c` (main hadn't moved at the
-final fetch).
+W-542 wrote the change and the draft of this report, and was stopped by the host's out-of-memory
+killer before it pushed. W-544 cherry-picked its two commits (`799606e`, `cb89c3f`), checked the
+change against every item of the handoff, reran the tests, corrected this report, and opened the PR.
+Branch `hq/p2-s4-followups-retry-round-2`, from `origin/main` at `0e3245c` (main hadn't moved at
+W-544's final fetch, so the merge of `origin/main` brought nothing).
+
+## W-544's verification
+
+- Every changed file is on the handoff's change list; nothing under `close_the_work.py`,
+  `closing.py`, `alert_hub`, `src/sds/record/`, or a migration is touched.
+- Items 1 to 3 are built as written. One correction to the draft's self-review: the round is
+  checked in `_may_retry`, which `take` calls after it has checked the token and fields and read the
+  record, exactly where the lift checks its round. So the round is checked before anything else the
+  retry *decides on*, not before the record is read. The round isn't used before it's checked (rule
+  30), and the module docstring of `retry_the_work.py` states that order correctly.
+- `Place.lifted` is read only at the stage and round where the work stands, and the record takes a
+  `Lifted` only where `refusal_to_lift` found a `Held` (`_Lift.screened`'s entry is only screened
+  against the key's columns, never added). So `place.lifted is not None` is the negation of
+  `held_unlifted` for held work, and no `Place` property was needed.
+- PostgreSQL run by W-544 with `SDS_TEST_DATABASE=postgresql://devon@localhost:5432/sds_test_hq_w_544`
+  (created, then dropped): `tests/orchestrator tests/instance tests/release tests/decide tests/record
+  tests/watch_and_report` gave 4867 passed, 14 failed, 1080 errors. Every error and every failure but
+  `tests/instance/web/test_health.py`'s four is `fe_sendauth: no password supplied` (the host's
+  `pg_hba`); the four health failures read couldn't check for the same reason, and W-542 found them
+  failing the same way at the base. No fixture-shadowing setup error appeared.
+- `code-standards risk --repo .`: `normal`, so no `vendor-review`.
+- W-544's `/code-review` (medium, the branch): no correctness bug; three nits, none changed:
+  `checked_round` lives in `lift_the_hold.py` (the stop points allow only docstring changes to
+  `one_act.py`, and that file is where the handoff puts the refusal's one home); the round is bound
+  into `may` by a closure (the handoff says to thread it as the lift does); and a `Lifted` without a
+  `Held` would be refused `HOLD_LIFTED` (it can't be stored, as above).
 
 ## What I built
 
@@ -131,7 +160,7 @@ final fetch).
 
 ## Self-review
 
-- The round is checked before the place is read for the retry, and `_after_adding` asks `may` again
+- The round is checked first among the retry's own checks, and `_after_adding` asks `may` again
   with the same round. So a retry that loses a race to a move into a later round is refused by name
   (`ANOTHER_ROUND`), not reported as stored.
 - No exception is caught. No answer repeats the round, the work's name, or the token: the round's
