@@ -227,7 +227,7 @@ Report: `docs/superpowers/reports/p2-s4-release-health-before-report.md`.
    "Was failing before the merge" lives in `release/failing_before.py`.
 2. **"Couldn't check" is never "fine":** the read's couldn't check never goes on to the write. The
    reader gives `None`, never `False`, for every case it can't judge.
-3. **One part does one job:** `health_before.py` (64 lines) and `failing_before.py` (100 lines) each
+3. **One part does one job:** `health_before.py` (63 lines) and `failing_before.py` (96 lines) each
    do one thing, and `stage.py` gains three lines in `run`.
 4. **Parts talk through a stated contract:** `Given.release_part` is documented as given on every
    Release step, and `contract_problems` still checks every call.
