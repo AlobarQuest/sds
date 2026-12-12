@@ -24,6 +24,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    Lifted,
     Made,
     Moved,
     NotAccepted,
@@ -214,6 +215,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
         *_stuck(work),
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
+        Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=WARDEN, at=NAMED),
         *_stopped_after_the_end(work),
     )
 

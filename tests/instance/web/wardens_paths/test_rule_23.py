@@ -131,3 +131,50 @@ def test_rule_23_a_server_errors_alert_holds_no_secret_or_work_name(
     written = everything_written(response, hub, capsys, caplog)
     for value in held:
         assert value not in written
+
+
+@pytest.fixture
+def lift_cases(lift, headers, application_with, token, credential_text, flow, held_work):
+    """Each case of `POST /lifts` sends the held work's name, the token, and the credential."""
+    sent = headers()
+
+    def lifted_twice():
+        lift()
+        return lift()
+
+    return {
+        "a lift stored": lift,
+        "a lift refused": lifted_twice,
+        "the token as the work": lambda: lift({"work": token.reveal()}),
+        "the work with another field": lambda: lift({"work": flow.work, "other": token.reveal()}),
+        "a wrong credential": lambda: lift(sent_headers=headers(credential=token.reveal())),
+        "couldn't check the token": lambda: application_with(wardens_checker=CantCheck()).post(
+            "/lifts", json={"work": flow.work}, headers=sent
+        ),
+    }
+
+
+LIFT_CASES = [
+    "a lift stored",
+    "a lift refused",
+    "the token as the work",
+    "the work with another field",
+    "a wrong credential",
+    "couldn't check the token",
+]
+
+
+@pytest.mark.parametrize("case", LIFT_CASES)
+def test_rule_23_no_lift_puts_a_secret_or_the_work_name_in_a_reply_log_line_or_alert(
+    lift_cases, hub, capsys, caplog, credential_text, token, flow, record, case
+):
+    caplog.set_level(logging.DEBUG)
+    capsys.readouterr()
+    response = lift_cases[case]()
+    written = everything_written(response, hub, capsys, caplog)
+    for value in (credential_text, token.reveal(), flow.work):
+        assert value not in written
+    assert "Traceback" not in written
+    kept = repr(list(record.entries(flow.work)))
+    assert credential_text not in kept
+    assert token.reveal() not in kept

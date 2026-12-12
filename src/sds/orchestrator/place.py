@@ -18,6 +18,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    Lifted,
     Made,
     Moved,
     NotAccepted,
@@ -87,7 +88,10 @@ class Place:
     keeps the Warden's close from counting.
 
     `held` is the entry that says the change is rolled back and held, at the stage and round where
-    the work stands: at Watch and report, in this round (rule 36, D-154). Nothing lifts it yet.
+    the work stands: at Watch and report, in this round (rule 36, D-154). `lifted` is the Warden's
+    lift of the hold, at the same stage and round (D-156). The `Held` entry stays, and `held` with
+    it; the work goes round again at Make once the conveyor reads the lift, and then neither is set,
+    since both are of the round before.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
@@ -117,6 +121,7 @@ class Place:
     stopped: Stopped | None = None
     stuck: Stuck | None = None
     held: Held | None = None
+    lifted: Lifted | None = None
     cancelled: Cancelled | None = None
     closed: Closed | None = None
     closed_again: Closed | None = None
@@ -185,6 +190,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         stopped=None if again is not None else _stop_that_shows(entries, closed, lifts),
         stuck=_stuck(entries, stage, round),
         held=_here(entries, Held, stage, round),
+        lifted=_here(entries, Lifted, stage, round),
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=closed,
         closed_again=again,

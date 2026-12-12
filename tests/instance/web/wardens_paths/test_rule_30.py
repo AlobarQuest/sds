@@ -11,6 +11,7 @@ import secrets
 import pytest
 
 from sds.intake.keeping import REQUEST_TEXT_BYTES
+from sds.orchestrator.entries import Lifted
 
 # Far over anything the path keeps.
 OVERSIZED = b"{" + b" " * (8 * REQUEST_TEXT_BYTES)
@@ -77,3 +78,32 @@ def test_rule_30_the_token_is_checked_once_and_before_the_body(close, wardens_ch
     response = close(content=b"not json")
     assert response.json()["refusal"] == "NOT_A_REQUEST"
     assert wardens_checker.asked == [token]
+
+
+@pytest.mark.parametrize("content", BODIES.values(), ids=BODIES.keys())
+def test_rule_30_the_lift_route_checks_the_credential_before_the_token_or_the_body(
+    lift, headers, watched, wardens_checker, bad_credential, content
+):
+    response = lift(content=content, sent_headers=headers(credential=bad_credential))
+    assert response.status_code == 403
+    assert watched.reads == 0
+    assert wardens_checker.asked == []
+
+
+def test_rule_30_the_lift_routes_token_is_checked_once_and_before_the_body(
+    lift, wardens_checker, token
+):
+    response = lift(content=b"not json")
+    assert response.json()["refusal"] == "NOT_A_REQUEST"
+    assert wardens_checker.asked == [token]
+
+
+def test_rule_30_a_lift_with_another_field_is_refused_and_adds_nothing(
+    lift, flow, held_work, record
+):
+    response = lift({"work": flow.work, "commit": "made-up"})
+    assert (response.status_code, response.json()) == (
+        400,
+        {"taken": "refused", "refusal": "NOT_A_REQUEST"},
+    )
+    assert [entry for entry in record.entries(flow.work) if type(entry) is Lifted] == []
