@@ -2,7 +2,9 @@
 answer as it arrives. The work came in because someone asked, or, in `happened` and `asked`, because
 something happened.
 
-The flow is `tests/orchestrator/conftest.py`'s, taken as it is. `test_with_the_login_checker.py`
+The flow is `tests/release/conftest.py`'s reading flow: `tests/orchestrator/conftest.py`'s, with a
+footprint reader that gives the member's Release part, an app that doesn't deploy, so work run on
+past Decide reaches the end. `test_with_the_login_checker.py`
 takes the real checker and the record's PostgreSQL setup in place of this checker and token.
 """
 
@@ -24,7 +26,7 @@ from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.samples import VERSION
-from tests.orchestrator.conftest import Flow
+from tests.release.conftest import reading_flow
 
 WHO_ANSWERED = Actor(ActorKind.PERSON_AT_THE_CLIENT, "a-login-the-area-makes-up")
 
@@ -110,7 +112,7 @@ def asked(happened):
 
 @pytest.fixture
 def flow():
-    return Flow()
+    return reading_flow()
 
 
 @pytest.fixture

@@ -26,6 +26,7 @@ from tests.decide.conftest import KnowsOneToken, to_decide
 from tests.instance.web.conftest import BUILD
 from tests.orchestrator.conftest import Flow
 from tests.record.reading.conftest import PORTFOLIO, AlsoOnPostgres
+from tests.release.conftest import reading_flow
 
 CREDENTIAL_HEADER = "X-Change-Manager-Credential"
 MEMBER = "member-1"
@@ -244,10 +245,11 @@ def readable(fresh):
 
 @pytest.fixture
 def make_flow(readable):
-    """A flow for the work named, on the read route's record."""
+    """A flow for the work named, on the read route's record, with a footprint reader that gives the
+    member's Release part, an app that doesn't deploy."""
 
     def make(work):
-        flow = Flow()
+        flow = reading_flow()
         flow.work = work
         flow.record = AlsoOnPostgres(readable)
         return flow
