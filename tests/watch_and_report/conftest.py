@@ -8,6 +8,7 @@ a reply to each call it gives back, as a station would, until it gives back a li
 are answered.
 """
 
+import json
 from dataclasses import dataclass, field
 
 import pytest
@@ -16,11 +17,13 @@ from sds.checks.result import Answer
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import branch_delete_call, put_call
+from sds.modules.github import branch_delete_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.revert_answers import Revert, RevertAnswer
+from sds.modules.github.revert_writer import Rollback
 from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.health import call as health
 from sds.modules.health.answers import HealthAnswer
@@ -31,6 +34,7 @@ from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Called, Entry, Made, Outcome, Replied, Requested, StageLine
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.orchestrator.conftest import START
@@ -44,6 +48,8 @@ EARLIER_BASE = "3" * 40
 EARLIER_COMMIT = "4" * 40
 HEAD = "5" * 40
 OTHER = "6" * 40
+REVERT_COMMIT = "7" * 40
+TREE = "8" * 40
 HOST = "app-a.example.com"
 PATH = "/version"
 # Distinctive, so a test can show it never reaches a line or an error.
@@ -104,6 +110,30 @@ def read_reply(commit, host=HOST, path=PATH, by=MODULE_ACTOR):
 def health_reply(answer=PASSED, host=HOST, path=DEPLOYS.health_path, by=MODULE_ACTOR, acted_on=()):
     """The health module's reply: `answer` for the read at `host` and `path`."""
     return Reply(by=by, data=health.reply(host, path, answer), acted_on=acted_on)
+
+
+WRITTEN = RevertAnswer(revert_call.ASKED, Revert.DONE, REVERT_COMMIT, tree=TREE)
+ALREADY_REVERTED = RevertAnswer(revert_call.ASKED, Revert.ALREADY_THERE, REVERT_COMMIT)
+NOT_REVERTED = RevertAnswer(revert_call.ASKED, Revert.COULDNT_CHECK, reason="made-up")
+
+
+def refused(why, githubs_reason=None):
+    """The rollback's refusal for `why`."""
+    return RevertAnswer(
+        revert_call.ASKED, Revert.REFUSED, why=why, reason=why.value, githubs_reason=githubs_reason
+    )
+
+
+def revert_reply(answer=WRITTEN, by=MODULE_ACTOR, acted_on=None, deleted=()):
+    """The GitHub module's reply to the rollback of `COMMIT` to `BASE`: done and already there
+    acted on the member, unless `acted_on` says otherwise; every other answer, nothing."""
+    wrote = answer.answer in (Revert.DONE, Revert.ALREADY_THERE)
+    return Reply(
+        by=by,
+        data=revert_call.reply(Rollback(WORK, COMMIT, BASE), answer),
+        acted_on=((MEMBER,) if wrote else ()) if acted_on is None else acted_on,
+        deleted=deleted,
+    )
 
 
 @dataclass
@@ -236,15 +266,25 @@ def health_due(before=None):
     return at.reply(READ, read_reply(COMMIT))
 
 
-def station(deletes=None, reads=None, healths=None):
+def revert_due():
+    """Work whose health read after the release failed, and that passed its health read before the
+    merge, so the rollback is next."""
+    return health_due(PASSED).reply(HEALTH, health_reply(FAILED))
+
+
+def station(deletes=None, reads=None, healths=None, reverts=None):
     """A station that answers each branch delete with `deletes`' answer for its branch, deleted by
-    default, as `(answer, head)`; each running-commit read with the next commit in `reads`; and
-    each health read with the next answer in `healths`, passed once it's empty."""
+    default, as `(answer, head)`; each running-commit read with the next commit in `reads`; each
+    health read with the next answer in `healths`, passed once it's empty; and each rollback, told
+    apart from a delete by its ask, with the next answer in `reverts`, done once it's empty."""
     deletes = deletes or {}
     reads = list(reads or [])
     healths = list(healths or [])
+    reverts = list(reverts or [])
 
     def answering(call):
+        if call.module == GITHUB and set(json.loads(call.ask)) == revert_call.ASK_KEYS:
+            return revert_reply(reverts.pop(0) if reverts else WRITTEN)
         if call.module == GITHUB:
             asked_branch, asked_commit = branch_delete_call.asked(call.ask)
             answer, head = deletes.get(asked_branch, (BranchDelete.DELETED, None))

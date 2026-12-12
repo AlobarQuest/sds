@@ -1,20 +1,27 @@
 """Rule 21: work never waits silently, and a retry is always safe. A step run again before a reply
 gives the same call; after the reply, it asks nothing new. The module's own couldn't check is asked
 again up to `this_round.TRIES` tries, and then couldn't check is raised, never a done line (build
-quality 2)."""
+quality 2). The rollback's call is the same on every step before its reply, and after it, a step
+asks nothing again and raises the same error."""
+
+import pytest
 
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
+from sds.modules.github.revert_answers import Why
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.read_again import READ
+from sds.watch_and_report.revert import REVERT, RevertRefusedError, RevertWrittenError
 from tests.watch_and_report.conftest import (
     COMMIT,
     COULDNT,
     DEPLOYS,
     FAILED,
+    NOT_REVERTED,
+    WRITTEN,
     AtWatch,
     branch,
     called,
@@ -22,6 +29,9 @@ from tests.watch_and_report.conftest import (
     health_due,
     health_reply,
     read_reply,
+    refused,
+    revert_due,
+    revert_reply,
 )
 
 
@@ -100,4 +110,41 @@ def test_rule_21_the_health_read_is_asked_again_up_to_the_tries_then_couldnt_che
         at.reply(call.name, health_reply(COULDNT))
 
     assert asked == [try_name(HEALTH, number) for number in range(1, TRIES + 1)]
+    at.raised(CouldntCheckError)
+
+
+def test_rule_21_a_step_run_again_before_the_rollbacks_reply_gives_the_same_call():
+    at = revert_due()
+
+    first, again = at.run(), at.run()
+
+    assert first == again
+    assert called(first).name == REVERT
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind"),
+    [(WRITTEN, RevertWrittenError), (refused(Why.BRANCH_MOVED), RevertRefusedError)],
+    ids=["done", "refused"],
+)
+def test_rule_21_after_the_rollbacks_reply_a_step_run_again_asks_nothing_and_raises_the_same(
+    answer, kind
+):
+    at = revert_due().reply(REVERT, revert_reply(answer))
+
+    first, again = at.raised(kind), at.raised(kind)
+
+    assert str(first) == str(again)
+    assert first.__dict__ == again.__dict__
+
+
+def test_rule_21_the_rollback_is_asked_again_up_to_the_tries_then_couldnt_check_is_raised():
+    at = revert_due()
+    asked = []
+    for _ in range(TRIES):
+        call = called(at.run())
+        asked.append(call.name)
+        at.reply(call.name, revert_reply(NOT_REVERTED))
+
+    assert asked == [try_name(REVERT, number) for number in range(1, TRIES + 1)]
     at.raised(CouldntCheckError)

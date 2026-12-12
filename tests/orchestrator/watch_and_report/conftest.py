@@ -9,17 +9,23 @@ its branch, deleted by default. The running-commit station answers Release's rea
 commit, and each of Watch and report's reads with the next commit in `reads`, couldn't check for
 None, and no reply once `reads` is empty. The health station answers each of Watch and report's
 health reads with the next answer in `healths`, no reply for None, and passed once it's empty.
+With `merges_after_a_health_read`, the scripted Release first asks the health read before the merge,
+which takes its answer from `healths` too, and the write, which the GitHub station answers done; the
+GitHub station answers each rollback, told apart from a delete by its ask, with the next answer in
+`reverts`, no reply for None, and done once it's empty.
 """
 
+import json
 from collections.abc import Callable
 from datetime import timedelta
 
-from sds.modules.github import branch_delete_call
+from sds.modules.github import branch_delete_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.health import call as health
 from sds.modules.running_commit import call as running_commit
-from sds.orchestrator.calls import ModuleCall
+from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Called, Made, Moved, Outcome, StageLine
 from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, Door, WhyTheWorkEnds
@@ -28,15 +34,18 @@ from sds.orchestrator.stages import Stage
 from tests.orchestrator.conftest import GOING_ON, ScriptedStation
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_deploy, gives
-from tests.release.conftest import first_entry
+from tests.release.conftest import MEMBER, first_entry
 from tests.watch_and_report.conftest import (
+    BASE,
     HOST,
     PASSED,
     PATH,
+    WRITTEN,
     candidate,
     delete_reply,
     health_reply,
     read_reply,
+    revert_reply,
 )
 
 COMMIT = "2" * 40
@@ -48,6 +57,15 @@ RELEASES_READ = ModuleCall(
     name="the commit the member's app reports it runs",
     ask=running_commit.ask(HOST, PATH),
     module=running_commit.MODULE,
+)
+# Release's health read before the merge, and its write, as the scripted Release asks them.
+HEALTH_BEFORE = ModuleCall(
+    name="the health read before the merge",
+    ask=health.ask(HOST, "/health"),
+    module=health.MODULE,
+)
+WRITE = ModuleCall(
+    name="the write", ask=put_call.ask(COMMIT, BASE), module=GITHUB, may_act_on=(MEMBER,)
 )
 OUT_OF_DATE = WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE)
 
@@ -68,6 +86,7 @@ class Watching:
         self.deletes = {}
         self.reads = []
         self.healths = []
+        self.reverts = []
         self.at_verify: Callable[[], None] = flow.accept
         self.github = ScriptedStation(flow.module_actor)
         self.github.script = self._delete
@@ -80,6 +99,24 @@ class Watching:
         flow.modules[health.MODULE] = self.healthy
         if deployed:
             flow.stages[Stage.RELEASE].calls_then_done(RELEASES_READ)
+
+    def merges_after_a_health_read(self):
+        """The scripted Release asks the health read before the merge, the write, and its
+        running-commit read, in turn, each once it has the one before's reply, then is done."""
+        calls = (HEALTH_BEFORE, WRITE, RELEASES_READ)
+
+        def script(given):
+            replied = {entry.key.name for entry in given.replies()}
+            call = next((each for each in calls if each.name not in replied), None)
+            if call is None:
+                return Returned(Outcome.DONE, "done after the calls")
+            return Returned(Outcome.CALL, "a station is called", call=call)
+
+        self.flow.stages[Stage.RELEASE].script = script
+        return self
+
+    def reverts_asked(self):
+        return [entry for entry in self.calls() if _is_a_rollback(entry.call)]
 
     def run(self):
         """Step, accepting what waits at Verify, and adding a round's `Made` as the work reaches
@@ -156,6 +193,12 @@ class Watching:
         )
 
     def _delete(self, placed):
+        if _is_a_rollback(placed.call):
+            return self._revert()
+        if placed.call.name == WRITE.name:
+            done = PutAnswer("made-up", Put.DONE, COMMIT)
+            data = put_call.reply(COMMIT, BASE, done)
+            return Reply(by=self.flow.module_actor, data=data, acted_on=(MEMBER,))
         branch, commit = branch_delete_call.asked(placed.call.ask)
         answer, head = self.deletes.get(branch, (BranchDelete.DELETED, None))
         return delete_reply(branch, commit, answer, head)
@@ -167,11 +210,25 @@ class Watching:
             return None
         return read_reply(self.reads.pop(0))
 
+    def _revert(self):
+        if not self.reverts:
+            return revert_reply(WRITTEN, by=self.flow.module_actor)
+        answer = self.reverts.pop(0)
+        return None if answer is None else revert_reply(answer, by=self.flow.module_actor)
+
     def _health(self, placed):
         if not self.healths:
             return health_reply(PASSED)
         answer = self.healths.pop(0)
         return None if answer is None else health_reply(answer)
+
+
+def _is_a_rollback(call):
+    return (
+        isinstance(call, ModuleCall)
+        and call.module == GITHUB
+        and set(json.loads(call.ask)) == revert_call.ASK_KEYS
+    )
 
 
 def ends_out_of_date(flow):

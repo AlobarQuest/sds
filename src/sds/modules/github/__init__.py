@@ -7,7 +7,8 @@ commit on the round's new branch, named by `branch_writer.round_branch`. `branch
 its answers.
 `revert_writer.GitHubRevertWriter` rolls a merge back: one commit on the default branch whose files
 are those of the commit before the merge, the branch moved to it only while its head is the merged
-commit. `revert_answers` holds its answers; `revert_call` is its call.
+commit. `revert_answers` holds its answers; `revert_call` is its call, which Watch and report
+asks after a failed health read for an app that wasn't failing before the merge.
 `branch_deleter` deletes a round's branch only at SDS's commit; `branch_delete_call` is its call.
 `update_refs` holds GitHub's GraphQL `updateRefs` and the repository's read it needs, which the
 branch deleter and the revert writer share. `replies` holds the checks on what GitHub returns.

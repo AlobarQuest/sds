@@ -1,7 +1,8 @@
 """D-154: once the running-commit read confirms the merged commit, Watch and report asks the health
 module whether the app answers its health check. Passed adds its part to the done line; failed
-raises by name, holding whether the app was failing before the merge; couldn't check is asked
-again, then raised; work with no running-commit read has no health read."""
+raises by name, holding whether the app was failing before the merge, unless it wasn't failing then,
+when it asks the rollback (`test_the_revert`); couldn't check is asked again, then raised; work with
+no running-commit read has no health read."""
 
 import pytest
 
@@ -65,8 +66,8 @@ def test_passed_gives_the_done_line_with_the_health_part():
 
 @pytest.mark.parametrize(
     ("before", "failing_before"),
-    [(FAILED, True), (PASSED, False), (COULDNT, None)],
-    ids=["failing before", "passing before", "couldn't check before"],
+    [(FAILED, True), (COULDNT, None)],
+    ids=["failing before", "couldn't check before"],
 )
 def test_failed_raises_holding_whether_it_was_failing_before_the_merge(before, failing_before):
     raised = health_due(before).reply(HEALTH, health_reply(FAILED)).raised(HealthFailedError)

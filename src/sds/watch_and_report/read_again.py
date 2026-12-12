@@ -19,10 +19,12 @@ outside the read's own ask (rule 23).
 
 from typing import Final
 
+from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Deploys
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
 from sds.orchestrator.calls import Call, ModuleCall
+from sds.orchestrator.entries import Made
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES
 from sds.release.deployed import deployed_in_round
@@ -46,7 +48,7 @@ def read_again(given: Given) -> Returned | str | None:
     merged commit, and then the done line's part that says so."""
     if not reads_again(given):
         return None
-    commit = _merged(given)
+    commit = merged_candidate(given).commit
     part = deploys(given)
     number = 1
     while True:
@@ -77,13 +79,23 @@ def is_a_read(call: Call) -> bool:
     return isinstance(call, ModuleCall) and call.module == running_commit.MODULE
 
 
-def _merged(given: Given) -> str:
-    commit = next(
-        (each.commit for each in given.round_branches() if each.round == given.round), None
+def merged_candidate(given: Given) -> Candidate:
+    """This round's candidate, from this work's own `Made`: its commit is the merged commit, and
+    its base the commit before the merge. With no candidate that holds a commit, an error by
+    name."""
+    made = next(
+        (
+            entry.candidate
+            for entry in given.entries
+            if isinstance(entry, Made)
+            and (entry.work, entry.round) == (given.work, given.round)
+            and entry.candidate.commit is not None
+        ),
+        None,
     )
-    if commit is None:
+    if made is None:
         raise NothingMergedError(given.work)
-    return commit
+    return made
 
 
 def _read(part: Deploys, number: int) -> Ask:
