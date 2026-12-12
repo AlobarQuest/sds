@@ -11,8 +11,9 @@ The probes can't find every negation, such as `!production.env`, so each of the 
 files is read too. A negation is a finding when some name could match both its last path part and
 a pattern. The finding names the pattern, the file, and the line, not the line's text.
 
-Those files are read before git is asked. When a line is longer than `LONGEST_LINE`, git isn't
-asked at all: the check names the file and line, not the line's text, and couldn't check.
+Every `.gitignore` in the tree, ignored or not, is read before git is asked anything that reads its
+rules. When a line is longer than `LONGEST_LINE_BYTES`, git isn't asked: the check names the file
+and line, not the line's text, and couldn't check.
 """
 
 import os
@@ -38,8 +39,8 @@ BRACKET = "a bracket"
 # A character no rule names, which only a rule's `*` and `?` match.
 UNNAMED = "an unnamed character"
 # The longest `.gitignore` line handed to git. git's matching grows with the square of a line of
-# many `**/`: 1.1 s at 20,003 characters, 26.5 s at 100,004, and a crash past about 200,000.
-LONGEST_LINE = 10_000
+# many `**/`: 1.1 s at 20,003 bytes, 26.5 s at 100,004, and a crash past about 200,000.
+LONGEST_LINE_BYTES = 10_000
 # A record of `check-ignore --verbose -z` is the source, its line, the pattern, and the path.
 FIELDS = 4
 
@@ -49,29 +50,44 @@ def check_secret_files_ignored(root: Path) -> Found:
     probes = {pattern: _probes(pattern) for pattern in SECRET_FILES}
     try:
         confirm_the_repository(root)
-        texts, unread = _read(root, _ignore_files(root))
-        too_long = [entry for name, text in texts.items() for entry in _too_long(name, text)]
-        # git isn't handed a line past the bound, so no pattern's coverage is read.
-        problems = [] if too_long else _coverage(root, probes)
+        read = {name: _read(root / name) for name in _every_ignore_file(root)}
+        too_long = [
+            entry
+            for name, data in read.items()
+            if isinstance(data, bytes)
+            for entry in _too_long(name, data)
+        ]
+        if too_long:
+            return Found(len(probes), THINGS, (), tuple(too_long))
+        ignore_files = _ignore_files(root)
+        rules = _rules(root, [path for paths in probes.values() for path in paths])
     except CouldntCheckError as error:
         raise CouldntCheckError(f"no pattern of secret files was examined: {error}") from error
-    for name, text in texts.items():
-        problems.extend(_negations(name, text))
-    return Found(len(probes), THINGS, tuple(problems), tuple(unread + too_long))
-
-
-def _coverage(root: Path, probes: dict[str, tuple[str, ...]]) -> list[str]:
-    """A finding for each pattern whose probes the tree's rules don't all cover."""
-    rules = _rules(root, [path for paths in probes.values() for path in paths])
     problems = []
     for pattern, paths in probes.items():
         problems.extend(_uncovered(pattern, {path: rules[path] for path in paths}))
-    return problems
+    unread = []
+    for ignore_file in ignore_files:
+        # The first listing holds every file git reads, unless one appeared between the listings.
+        data = read.get(ignore_file, "it appeared after the bound was checked")
+        if isinstance(data, str):
+            unread.append(f"{ignore_file} can't be read: {data}")
+            continue
+        problems.extend(_negations(ignore_file, data.decode("utf-8", "surrogateescape")))
+    return Found(len(probes), THINGS, tuple(problems), tuple(unread))
 
 
 def _probes(pattern: str) -> tuple[str, ...]:
     name = pattern.replace("*", PROBE_NAME)
     return name, *(f"{folder}/{name}" for folder in PROBE_FOLDERS)
+
+
+def _every_ignore_file(root: Path) -> list[str]:
+    """Every `.gitignore` in the index or the tree, in an ignored folder or not.
+
+    Listed without the excludes, so git reads no rule to list them.
+    """
+    return sorted(_listed(root, "--cached", "--others"))
 
 
 def _ignore_files(root: Path) -> list[str]:
@@ -81,34 +97,33 @@ def _ignore_files(root: Path) -> list[str]:
     With `--directory` it names an ignored folder rather than what's inside, and the name filter
     drops that.
     """
-    paths = []
-    for which in (("--cached", "--others"), ("--others", "--ignored", "--directory")):
-        arguments = ("ls-files", *which, "--exclude-standard", "-z")
-        output = git(root, *arguments, "--", f":(glob)**/{IGNORE_FILE}").stdout
-        paths.extend(os.fsdecode(path) for path in output.split(b"\0")[:-1])
+    listed = _listed(root, "--cached", "--others", "--exclude-standard")
+    listed |= _listed(root, "--others", "--ignored", "--directory", "--exclude-standard")
+    return sorted(listed)
+
+
+def _listed(root: Path, *which: str) -> set[str]:
     # A file with unmerged changes is listed once for each version.
-    return sorted({path for path in paths if Path(path).name == IGNORE_FILE})
+    output = git(root, "ls-files", *which, "-z", "--", f":(glob)**/{IGNORE_FILE}").stdout
+    paths = (os.fsdecode(path) for path in output.split(b"\0")[:-1])
+    return {path for path in paths if Path(path).name == IGNORE_FILE}
 
 
-def _read(root: Path, ignore_files: list[str]) -> tuple[dict[str, str], list[str]]:
-    """Each ignore file's text, and an entry for each that can't be read."""
-    texts, unread = {}, []
-    for ignore_file in ignore_files:
-        try:
-            text = (root / ignore_file).read_bytes()
-        except OSError as error:
-            unread.append(f"{ignore_file} can't be read: {error.strerror}")
-            continue
-        texts[ignore_file] = text.decode("utf-8", "surrogateescape")
-    return texts, unread
+def _read(path: Path) -> bytes | str:
+    """The file's bytes, or why they can't be read."""
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        return error.strerror or str(error)
 
 
-def _too_long(ignore_file: str, text: str) -> list[str]:
-    """An entry for each line longer than `LONGEST_LINE`, named by number, never by its text."""
+def _too_long(ignore_file: str, data: bytes) -> list[str]:
+    """An entry for each line longer than `LONGEST_LINE_BYTES`, named by number, not its text."""
+    reason = f"is longer than {LONGEST_LINE_BYTES} bytes, so git wasn't asked"
     return [
-        f"{ignore_file} line {number} is longer than {LONGEST_LINE} characters, so git wasn't asked"
-        for number, line in enumerate(text.split("\n"), start=1)
-        if len(line) > LONGEST_LINE
+        f"{ignore_file} line {number} {reason}"
+        for number, line in enumerate(data.split(b"\n"), start=1)
+        if len(line) > LONGEST_LINE_BYTES
     ]
 
 
