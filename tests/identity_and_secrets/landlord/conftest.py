@@ -1,9 +1,9 @@
 """A stand-in landlord, a placed credential, and made-up values. Nothing here is real.
 
 The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
-`sds.identity_and_secrets.landlord_deploy`, and `sds.identity_and_secrets.landlord_set`: it imports
-each ask's path, the request's keys, the reply's keys, and the refusal, and holds no second copy of
-them. It stands
+`sds.identity_and_secrets.landlord_deploy`, `sds.identity_and_secrets.landlord_set`, and
+`sds.identity_and_secrets.landlord_launch`: it imports each ask's path, the request's keys, the
+reply's keys, and the refusal, and holds no second copy of them. It stands
 where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
 """
@@ -29,6 +29,17 @@ from sds.identity_and_secrets.landlord import (
     Refusal,
 )
 from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, DEPLOY_PATH, STARTED_STATUS
+from sds.identity_and_secrets.landlord_launch import (
+    ENDED_STATUS,
+    LAUNCH_KEY,
+    REMOVE_PATH,
+    REMOVE_STATUS,
+    REPOSITORY_KEY,
+    START_PATH,
+    START_STATUS,
+    TIME_LIMIT_KEY,
+    launch_names,
+)
 from sds.identity_and_secrets.landlord_set import NAME_KEY, SET_PATH, SET_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
@@ -85,15 +96,19 @@ def token_body(
 @dataclass
 class StandInLandlord:
     """Answers a POST to each contract's path from the credential it knows and one client's list:
-    a new token for each token ask, started for each deploy ask, and set for each set ask. A reply
-    in `replies` is given in place of its own, in turn, and an exception in `raises` is raised in
-    place of any reply."""
+    a new token for each token ask, started for each deploy ask, set for each set ask, the same
+    launch for each start of the same work, round, and number until it's removed and ended after,
+    and removed, then already gone, for each remove of a launch it started. A reply in `replies` is
+    given in place of its own, in turn, and an exception in `raises` is raised in place of any
+    reply."""
 
     credential: str = CREDENTIAL
     repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
     replies: list[Reply] = field(default_factory=list)
     raises: Exception | None = None
     sent: list[Sent] = field(default_factory=list)
+    launches: dict[tuple[object, ...], str] = field(default_factory=dict)
+    removed: set[str] = field(default_factory=set)
 
     def answer(self, *replies: Reply) -> None:
         self.replies = list(replies)
@@ -108,11 +123,16 @@ class StandInLandlord:
 
     def _own(self, method, url, headers, body) -> Reply:
         path = urlsplit(url).path
-        if method != "POST" or path not in (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH):
+        paths = (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH, START_PATH, REMOVE_PATH)
+        if method != "POST" or path not in paths:
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
             return reply(401, {"error": "unknown credential"})
         asked = json.loads(body)
+        if path == START_PATH:
+            return self._start(asked)
+        if path == REMOVE_PATH:
+            return self._remove(asked[LAUNCH_KEY])
         name = asked[RESOURCE]
         if name not in self.repositories:
             return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
@@ -122,6 +142,23 @@ class StandInLandlord:
             return reply(SET_STATUS, {RESOURCE: name, NAME_KEY: asked[NAME_KEY]})
         token = f"{GITHUB_TOKEN}-{len(self.sent)}"
         return reply(TOKEN_STATUS, token_body(token, self.repositories[name]))
+
+    def _start(self, asked: dict) -> Reply:
+        if asked[REPOSITORY_KEY] not in self.repositories:
+            return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
+        names = launch_names(asked)
+        launch = self.launches.setdefault(tuple(names.values()), f"launch-{len(self.launches) + 1}")
+        if launch in self.removed:
+            return reply(ENDED_STATUS, names)
+        expiry = NOW + timedelta(seconds=asked[TIME_LIMIT_KEY])
+        return reply(START_STATUS, {LAUNCH_KEY: launch, **names, EXPIRES_AT: expiry.isoformat()})
+
+    def _remove(self, launch: str) -> Reply:
+        if launch not in self.launches.values():
+            return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
+        status = ENDED_STATUS if launch in self.removed else REMOVE_STATUS
+        self.removed.add(launch)
+        return reply(status, {LAUNCH_KEY: launch})
 
 
 @dataclass

@@ -55,11 +55,13 @@ def test_rule_26_the_scan_finds_an_import_or_a_reach_through_a_module(tmp_path):
 
 def test_rule_26_the_caller_offers_only_the_ask(caller):
     public = [name for name in dir(caller) if not name.startswith("_")]
-    assert public == ["deploy", "github_token", "set_variable"]
+    assert public == ["deploy", "github_token", "remove_launch", "set_variable", "start_launch"]
     assert [name for name in dir(LandlordCaller) if not name.startswith("_")] == [
         "deploy",
         "github_token",
+        "remove_launch",
         "set_variable",
+        "start_launch",
     ]
 
 

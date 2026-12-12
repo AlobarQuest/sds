@@ -1,7 +1,8 @@
 """What every one of the landlord's asks shares: the name an ask is for, its headers, the
-landlord's one refusal, and where the landlord credential is placed. Each ask's own contract is in
-its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy`, the set's in
-`landlord_set`.
+landlord's one refusal, how an expiry is read, and where the landlord credential is placed. Each
+ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
+`landlord_deploy`, the set's in `landlord_set`, and the launch's start and remove in
+`landlord_launch`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as
@@ -12,10 +13,12 @@ its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy
   anything is sent.
 - `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
+- An expiry: ISO 8601 with a zone, sent as `EXPIRES_AT` (`zoned_time` reads it).
 """
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Final, NoReturn, Protocol
 
@@ -29,6 +32,7 @@ RESOURCE_NAME: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 REFUSED_STATUS: Final = 403
 REFUSED_KEY: Final = "refused"
 ANSWER: Final = "answer"
+EXPIRES_AT: Final = "expires_at"
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord-caller/1"}
 
 
@@ -95,3 +99,15 @@ def is_the_refusal(body: bytes) -> bool:
 def refusal_named(value: object) -> Refusal | None:
     """The refusal whose value is `value`, or None when no refusal has it."""
     return next((each for each in Refusal if each.value == value), None)
+
+
+def zoned_time(text: object) -> datetime | None:
+    """The ISO 8601 time with a zone that `text` is, or None when it isn't one."""
+    if not isinstance(text, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        # Not swallowed: text that isn't a time is couldn't check, which the caller gives.
+        return None
+    return parsed if parsed.utcoffset() is not None else None
