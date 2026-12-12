@@ -1,5 +1,6 @@
 """One person's act on work, at the place where it stands: the client's cancel, the Warden's close,
-and the Warden's retry share it (HQ decisions D-109, D-127, and D-128).
+the Warden's retry, and the Warden's lift of a hold share it (HQ decisions D-109, D-127, D-128, and
+D-156).
 
 An act arrives with the work's name, a signed login token, and when it arrived. The token is
 checked first, and only a token the checker names the entry's one kind of person for is taken; then

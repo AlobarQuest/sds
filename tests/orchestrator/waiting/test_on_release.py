@@ -21,7 +21,7 @@ from tests.release.retried.conftest import after_retry
 
 def retry(flow):
     token = SecretValue(f"made-up-{secrets.token_hex(16)}")
-    arrival = RetryArrival(work=flow.work, token=token, at=flow.now)
+    arrival = RetryArrival(work=flow.work, token=token, at=flow.now, round=1)
     return retry_the_work(
         flow.record, KnowsOneToken(token, who=flow.warden), arrival, limits=flow.limits
     )

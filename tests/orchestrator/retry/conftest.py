@@ -21,7 +21,7 @@ __all__ = ["checker", "stuck", "token"]
 @pytest.fixture
 def arrival(flow, token):
     """A retry of the flow's work, with a token the checker accepts, and any field changed."""
-    arrived = RetryArrival(work=flow.work, token=token, at=flow.now)
+    arrived = RetryArrival(work=flow.work, token=token, at=flow.now, round=1)
     return lambda **changes: replace(arrived, **changes)
 
 

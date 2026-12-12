@@ -2,12 +2,15 @@
 
 The client may cancel their own work until Release starts: work they asked for, or work they or a
 directive approved at Decide. For held work, Release starts again only when the retry's Release
-starts, so the client may cancel it from the hold at Watch and report, and after the Warden's lift
-until the retry's Release starts (D-156, `Place.release_started`). Work a house rule approved isn't
-theirs to cancel (rule 8). Work that came in because something happened, with no approval at Decide,
-isn't theirs to cancel either: they refuse it at Decide (HQ decision D-114). Nor is work the Warden
-closed: the first of a cancel and a close in the record wins. A fact that this needs and that can't
-be read is couldn't check, never a refusal and never a pass.
+starts, so the client may cancel it from the hold at Watch and report, and once the conveyor has
+moved it to Make after the Warden's lift, until the retry's Release starts (D-156,
+`Place.release_started`). Between the lift and that move, while the work still stands at Watch and
+report, the client's say there is over, and the cancel is refused as the hold lifted, whatever
+approved the work. Work a house rule approved isn't theirs to cancel (rule 8). Work that came in
+because something happened, with no approval at Decide, isn't theirs to cancel either: they refuse
+it at Decide (HQ decision D-114). Nor is work the Warden closed: the first of a cancel and a close
+in the record wins. A fact that this needs and that can't be read is couldn't check, never a refusal
+and never a pass.
 """
 
 from dataclasses import dataclass
@@ -23,6 +26,7 @@ class CantCancel(Enum):
     CANCELLED = "the work is already cancelled"
     CLOSED = "the Warden closed the work"
     RELEASE_STARTED = "the work's Release has started"
+    HOLD_LIFTED = "the Warden lifted the hold, and the work hasn't gone round again at Make yet"
     A_HOUSE_RULE = "a house rule approved the work, so it isn't the client's to cancel"
     NOT_APPROVED_AT_DECIDE = (
         "work that came in because something happened, with no approval at Decide, isn't the "
@@ -66,4 +70,6 @@ def _refusal_once_ended(place: Place) -> CantCancel | None:
         return CantCancel.FINISHED
     if place.release_started:
         return CantCancel.RELEASE_STARTED
+    if place.lifted is not None:
+        return CantCancel.HOLD_LIFTED
     return None

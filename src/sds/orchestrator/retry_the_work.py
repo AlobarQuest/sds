@@ -2,9 +2,11 @@
 waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and Watch and
 report on work closed or cancelled that SDS stopped there (D-153).
 
-A retry arrives with the work's name, the Warden's signed login token, and when it arrived. The
-token is checked first, and only a token the checker names the Warden for is taken; then the
-retry's fields (rule 30), then the record is read, then whether the Warden may retry the work at
+A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
+stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
+a token the checker names the Warden for is taken; then the retry's fields (rule 30), then the
+record is read, then the round, which is a whole number from 1 or the retry isn't a whole request,
+and which must be the round where the work stands, then whether the Warden may retry the work at
 the retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one
 entry is added: a `Retried`, at the stage and round where the work stands, naming the Warden the
 token checker names (rule 11) and a name read from the record, never from what arrived. For stuck
@@ -23,7 +25,10 @@ work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry
 a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is refused by
 name. A retry of waiting work sent again
 within the limit the first one restarted is refused as not stuck or waiting, and the record adds
-nothing (rule 21).
+nothing (rule 21). A retry sent again once the work has gone round again names the round it was
+sent for, so it's refused as naming another round, and never retries the later round's call or stop
+(rule 21). Every retry names its round, at Release and at Watch and report, so there's one rule for
+the field.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
@@ -37,11 +42,12 @@ from sds.intake.answers import IntakeAnswer, Refusal, refused
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, Retried
+from sds.orchestrator.lift_the_hold import checked_round
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Act, Arrival, take
 from sds.orchestrator.place import Place, lifting_retries, retried_here
 from sds.orchestrator.record import Record
-from sds.orchestrator.retrying import refusal_to_retry, stop_to_lift
+from sds.orchestrator.retrying import CantRetry, refusal_to_retry, stop_to_lift
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.waiting import past_its_limit
 
@@ -52,7 +58,10 @@ SCREENED_CALL_NAME = "screened"
 
 @dataclass(frozen=True)
 class RetryArrival(Arrival):
-    """A retry as it arrives. Nothing here is checked until the path checks it."""
+    """A retry as it arrives: `round` is the round where the Warden retries the work. Nothing here
+    is checked until the path checks it."""
+
+    round: object
 
 
 def retry_the_work(
@@ -60,11 +69,20 @@ def retry_the_work(
 ) -> IntakeAnswer:
     """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
     retry refused because it lost the race to a close or a stop, add an entry."""
-    return take(_retry(limits), record, checker, arrived)
+    # Another act's arrival names no round, and `take` refuses it before it asks `may`.
+    named = arrived.round if type(arrived) is RetryArrival else None
+    return take(_retry(limits, named), record, checker, arrived)
 
 
-def _may_retry(limits: TimeLimits, place: Place, at: datetime) -> IntakeAnswer | None:
-    """None: the Warden may retry the work at `at`."""
+def _may_retry(
+    limits: TimeLimits, named: object, place: Place, at: datetime
+) -> IntakeAnswer | None:
+    """None: the Warden may retry the work at `at`, in the round `named`, as it arrived."""
+    round = checked_round(named)
+    if isinstance(round, IntakeAnswer):
+        return round
+    if round != place.round:
+        return refused(Refusal.CANT_RETRY, CantRetry.ANOTHER_ROUND.value)
     why = refusal_to_retry(place, past_its_limit(limits, place, at))
     return None if why is None else refused(Refusal.CANT_RETRY, why.value)
 
@@ -117,13 +135,14 @@ class _Retry(Act):
         return None
 
 
-def _retry(limits: TimeLimits) -> _Retry:
+def _retry(limits: TimeLimits, named: object) -> _Retry:
+    """The retry in the round `named`, as it arrived."""
     return _Retry(
         name="retry",
         arrival=RetryArrival,
         entry=Retried,
         by=ActorKind.WARDEN,
-        may=partial(_may_retry, limits),
+        may=partial(_may_retry, limits, named),
         ended_as="stuck",
         cant=Refusal.CANT_RETRY,
     )

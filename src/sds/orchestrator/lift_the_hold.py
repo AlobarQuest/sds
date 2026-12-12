@@ -79,11 +79,20 @@ def refusal_to_lift(place: Place, round: int) -> CantLift | None:
     return None
 
 
-def _may_lift(named: object, place: Place, at: datetime) -> IntakeAnswer | None:
-    """`at` isn't read: a lift has no time limit. `Act.may` is given it for the acts that do."""
+def checked_round(named: object) -> int | IntakeAnswer:
+    """The round a Warden's act names, as it arrived, when it's a whole number from 1; otherwise
+    the answer that refuses it. The lift and the retry each name one (rule 30)."""
     if type(named) is not int or named < 1:
         return refused(Refusal.NOT_A_REQUEST, "its round is wrong or blank")
-    why = refusal_to_lift(place, named)
+    return named
+
+
+def _may_lift(named: object, place: Place, at: datetime) -> IntakeAnswer | None:
+    """`at` isn't read: a lift has no time limit. `Act.may` is given it for the acts that do."""
+    round = checked_round(named)
+    if isinstance(round, IntakeAnswer):
+        return round
+    why = refusal_to_lift(place, round)
     return None if why is None else refused(Refusal.CANT_LIFT, why.value)
 
 

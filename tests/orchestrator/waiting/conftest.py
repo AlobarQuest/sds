@@ -50,9 +50,13 @@ def waiting(flow):
 
 @pytest.fixture
 def retry(flow, checker, token):
-    """Send the Warden's retry of the flow's work, at the flow's time or the time given."""
-    return lambda at=None: retry_the_work(
-        flow.record, checker, RetryArrival(flow.work, token, at or flow.now), limits=flow.limits
+    """Send the Warden's retry of the flow's work in round 1, or the round given, at the flow's time
+    or the time given."""
+    return lambda at=None, round=1: retry_the_work(
+        flow.record,
+        checker,
+        RetryArrival(flow.work, token, at or flow.now, round),
+        limits=flow.limits,
     )
 
 
