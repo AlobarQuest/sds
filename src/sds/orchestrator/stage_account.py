@@ -4,18 +4,25 @@ When work that reached Make is cancelled or closed, its `Cancelled` or `Closed` 
 of the stage where it stood (rule 6), and that stage gets no second line. The account is built when
 the act is taken, from the record alone and by no model: one of the fixed texts here, filled with
 values the record holds that are checked where they're kept. Those are a candidate's commit and
-base, the outcome of Verify's line, and the commit the app reported to Watch and report's read:
-never an address, a reply's own words, or anything a client typed (rule 23). A cancel at a stage
-says what a close there says.
+base, the outcome of Verify's line, the commit the app reported to Watch and report's read, the
+revert commit the rollback's reply names, and the round branches' names: never an address, a
+reply's own words, or anything a client typed (rule 23). A cancel at a stage says what a close there
+says.
 
 - Make: the candidate the round's `Made` holds, or that nothing was made yet.
 - Verify: the candidate Verify had, and whether Verify's check had given its line, by its outcome.
 - Release: whether Release's write merged the candidate, read as `sds.release.not_deployed` reads
   it. A read that couldn't check says so, never that it wasn't merged (build quality 2). Release's
   line, when it's in the record before the work moves on, is named by its outcome in its place.
-- Watch and report: what its latest read of the running commit had found, read strictly, and only
-  when the module itself replied (rule 30); or that it had no reply yet; or that Release deployed no
-  app to read. Watch and report's own line, naming each round branch, stays its own (D-152).
+- Watch and report: for work stuck after a failed health check, where the rollback stood, told by
+  the step of the rollback's chain the stuck call names (`revert_written`): stuck on the rollback,
+  the revert wasn't written (D-158); stuck on the head read before the revert's deploy, or on that
+  deploy, the revert was written, named by its commit, and wasn't deployed (D-162). Either way the
+  app is still running the failed release, and each round branch is named, deleted or left
+  (`branches_left`). A stuck call it can't place raises by name. For other work, what its latest
+  read of the running commit had found, read strictly, and only when the module itself replied
+  (rule 30); or that it had no reply yet; or that Release deployed no app to read. Watch and
+  report's own line, naming each round branch, stays its own (D-152).
 
 The Warden's second close of work stopped at Watch and report is that stage's account (D-153): it
 names each round branch SDS left (`sds.watch_and_report.branches.branches_left`), by the name SDS
@@ -39,6 +46,7 @@ from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.watch_and_report.branches import branches_left
 from sds.watch_and_report.read_again import is_a_read
+from sds.watch_and_report.revert import revert_written
 
 CANDIDATE: Final = "the candidate {commit}, on the base {base}"
 NO_COMMIT: Final = "a candidate with no commit"
@@ -63,6 +71,11 @@ READ_COULDNT_CHECK: Final = "Watch and report couldn't check the running commit"
 
 BRANCH_LEFT: Final = "Watch and report left the round branch {branch}"
 NO_BRANCH_LEFT: Final = "Watch and report left no round branch"
+BRANCH_GONE: Final = "Watch and report deleted the round branch {branch}, or found it gone"
+
+STILL_RUNNING: Final = "the app is still running the failed release"
+NOT_WRITTEN: Final = f"the revert wasn't written; {STILL_RUNNING}"
+NOT_DEPLOYED: Final = f"the revert {{commit}} was written but not deployed; {STILL_RUNNING}"
 
 
 def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
@@ -85,9 +98,27 @@ def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
 def account_of_the_second_close(place: Place, entries: Sequence[Entry]) -> str:
     """Watch and report's account for the Warden's second close, from `entries`, its record: each
     round branch left, or that none was (D-153)."""
-    given = Given(work=place.work, stage=place.stage, round=place.round, entries=tuple(entries))
+    given = _given(place, entries)
     left = [BRANCH_LEFT.format(branch=each.branch) for each in branches_left(given)]
     return "; ".join(left) if left else NO_BRANCH_LEFT
+
+
+def _stuck(place: Place, stuck_on: str, entries: Sequence[Entry]) -> str:
+    """Where the rollback stood when the work was given out as stuck on the call `stuck_on` (D-158,
+    D-162), and each round branch, deleted or left."""
+    given = _given(place, entries)
+    commit = revert_written(given, stuck_on)
+    rollback = NOT_WRITTEN if commit is None else NOT_DEPLOYED.format(commit=commit)
+    left = branches_left(given)
+    branches = [
+        (BRANCH_LEFT if each in left else BRANCH_GONE).format(branch=each.branch)
+        for each in given.round_branches()
+    ]
+    return "; ".join((rollback, *(branches or [NO_BRANCH_LEFT])))
+
+
+def _given(place: Place, entries: Sequence[Entry]) -> Given:
+    return Given(work=place.work, stage=place.stage, round=place.round, entries=tuple(entries))
 
 
 def _named(candidate: Candidate | None) -> str:
@@ -117,6 +148,8 @@ def _release(place: Place, entries: Sequence[Entry], candidate: str) -> str:
 
 
 def _watch_and_report(place: Place, entries: Sequence[Entry]) -> str:
+    if place.stuck is not None:
+        return _stuck(place, place.stuck.call_name, entries)
     if not deployed_in_round(entries, place.work, place.round):
         return NOTHING_TO_READ
     here = [entry for entry in entries if (entry.stage, entry.round) == (place.stage, place.round)]

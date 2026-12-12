@@ -24,6 +24,10 @@ head is the merged commit. A retry of a moved head or a refused deploy keeps the
 reply (D-162), and reads the head again before the deploy is asked again; the revert's
 running-commit read after it is asked again too. The running-commit read of the merged commit and
 the health read keep their names, so the failed health check stands.
+
+`revert_written` tells, for the Warden's close of stuck work, where the rollback stood, by the step
+of `CHAIN` the stuck call names under its name in the round: the one home of that reading
+(`sds.orchestrator.stage_account`).
 """
 
 from typing import Final
@@ -37,8 +41,8 @@ from sds.modules.github.revert_writer import Rollback
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.place import first_entry
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES, chain_after_retries
-from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, answered
+from sds.orchestrator.this_round import TRIES, chain_after_retries, try_name
+from sds.watch_and_report.calls import Answered, Ask, CouldntCheckError, ReadReply, answered
 from sds.watch_and_report.read_again import merged_candidate
 from sds.watch_and_report.revert_deploy import (
     REVERT_DEPLOY,
@@ -60,6 +64,8 @@ REFUSED_LINE: Final = (
 # The rollback's chain of calls, a step to each retry: the head read guards the deploy (D-140), so a
 # retry of the deploy reads the head again.
 CHAIN: Final = ((REVERT,), (REVERT_HEAD, REVERT_DEPLOY), (REVERT_READ,))
+# The steps of `CHAIN` work can be stuck on: the rollback's write, and the revert's deploy.
+WRITE_STEP, DEPLOY_STEP = 0, 1
 
 
 def rolls_back(given: Given, failing_before: bool | None) -> bool:
@@ -73,16 +79,47 @@ def reverted(given: Given, part: Deploys) -> Returned:
     revert's deploy and its check, which end in the hold. A refusal gives the work out as stuck on
     its reply."""
     member = _member(given)
-    rollback = _rollback(given)
     revert, *after = chain_after_retries(given, CHAIN)
-    ask = _revert(revert, rollback, member)
-    found = answered(given, ask, lambda data: _read(given, data, rollback, member))
+    found = _written(given, revert, member)
     if isinstance(found, Returned):
         return found
     if found.answer.why is not None:
         return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=found.name)
     assert found.answer.commit is not None
     return revert_deployed(given, part, member, found.answer.commit, Names(*after))
+
+
+def revert_written(given: Given, stuck_on: str) -> str | None:
+    """Where the rollback stood when the work was given out as stuck on the call named `stuck_on`,
+    told by the step of `CHAIN` that names it, by any try's name, under its name in this round:
+    None, stuck on the rollback, so the revert wasn't written; otherwise the revert commit its kept
+    reply names, stuck on the head read before the revert's deploy or on the deploy, so the revert
+    was written and wasn't deployed. A name neither step holds, or a written step whose rollback
+    reply names no revert, raises `UnplacedStuckError`."""
+    names = chain_after_retries(given, CHAIN)
+    steps = [at for at, step in enumerate(CHAIN) for _ in step]
+    step = next(
+        (
+            at
+            for at, name in zip(steps, names, strict=True)
+            if stuck_on in (try_name(name, number) for number in range(1, TRIES + 1))
+        ),
+        None,
+    )
+    if step == WRITE_STEP:
+        return None
+    if step == DEPLOY_STEP:
+        found = _written(given, names[WRITE_STEP], _member(given))
+        if not isinstance(found, Returned) and found.answer.commit is not None:
+            return found.answer.commit
+    raise UnplacedStuckError(given.work)
+
+
+def _written(given: Given, revert: str, member: str) -> Returned | Answered[RevertAnswer]:
+    """The rollback's call named `revert`, given back until it has its answer; then its answer."""
+    rollback = _rollback(given)
+    ask = _revert(revert, rollback, member)
+    return answered(given, ask, lambda data: _read(given, data, rollback, member))
 
 
 def _rollback(given: Given) -> Rollback:
@@ -126,3 +163,14 @@ class NoMemberError(Exception):
 
     def __init__(self, work: str) -> None:
         super().__init__(f"{work}: the rollback has no member to act on: the work names none")
+
+
+class UnplacedStuckError(Exception):
+    """Work stuck at Watch and report names a call that isn't the rollback, the head read before the
+    revert's deploy, or the revert's deploy, or names one of the last two and the record holds no
+    revert the rollback wrote."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(
+            f"{work}: the call the work is stuck on has no place in the rollback's chain"
+        )

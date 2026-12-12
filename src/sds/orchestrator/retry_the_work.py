@@ -1,6 +1,8 @@
-"""The Warden's retry: the Warden retries Release on work that SDS raised as stuck, or on work
+"""The Warden's retry: the Warden retries Release on work that SDS raised as stuck there, or on work
 waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and Watch and
-report on work closed or cancelled that SDS stopped there (D-153).
+report on work SDS raised as stuck there after a failed health check, because the rollback was
+refused (D-158), the default branch's head moved off the revert before its deploy, or the landlord
+refused the revert's deploy (D-162), or on work closed or cancelled that SDS stopped there (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
@@ -19,16 +21,15 @@ The read and the add are two acts, so between them the Warden can close or stop 
 another retry can come in. The earlier entry in the record wins, so the path reads the record again
 after its add, or after the record refuses it as another retry of the same call, and answers from
 it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of the call it named
-stands, and the record holds a retry of that call at Release in the round. A retry of a stop is
-stored, as already done, when the record reads a retry of that stop as lifting it, even when the
-work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry that came after
-a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is refused by
-name. A retry of waiting work sent again
-within the limit the first one restarted is refused as not stuck or waiting, and the record adds
-nothing (rule 21). A retry sent again once the work has gone round again names the round it was
-sent for, so it's refused as naming another round, and never retries the later round's call or stop
-(rule 21). Every retry names its round, at Release and at Watch and report, so there's one rule for
-the field.
+stands, and the record holds a retry of that call at the stage and round where the work stands. A
+retry of a stop is stored, as already done, when the record reads a retry of that stop as lifting
+it, even when the work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry
+that came after a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is
+refused by name. A retry of waiting work sent again within the limit the first one restarted is
+refused as not stuck or waiting, and the record adds nothing (rule 21). A retry sent again once the
+work has gone round again names the round it was sent for, so it's refused as naming another round,
+and never retries the later round's call or stop (rule 21). Every retry names its round, at Release
+and at Watch and report, so there's one rule for the field.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """

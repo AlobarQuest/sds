@@ -163,7 +163,8 @@ def test_stuck_work_past_its_limit_is_retried_as_stuck(flow):
 
 def test_the_new_refusals_say_their_own_text():
     assert CantRetry.NOT_STUCK_OR_WAITING.value == (
-        "the work isn't stuck, or waiting at Release past its time limit"
+        "the work isn't stuck at Release or at Watch and report, or waiting at Release past its "
+        "time limit"
     )
     assert CantRetry.A_CALL_IS_OUT.value == "a call is still out; the conveyor asks it again"
     assert CantRetry.NOTHING_REPLIED.value == "nothing at Release has replied in this round"
