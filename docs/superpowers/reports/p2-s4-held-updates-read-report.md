@@ -71,7 +71,10 @@ The tests are in `tests/orchestrator/held_updates/`: a `conftest.py`, five rule-
 - **`make check`** (final run on the committed tree, with `SDS_TEST_DATABASE` set): lint, format, types, words,
   areas, secrets, secret files, pins, exception text and recorded failures all passed. `tests` failed. The only
   failures are the host's `fe_sendauth` errors, on this branch's PostgreSQL tests and the existing record tests that
-  log in as their own roles. So locally the run ended `all checks: failed: tests`. CI is the proof.
+  log in as their own roles. `tests/checks/test_make_check.py::test_the_clean_tree_is_passed` also fails, as a consequence: it runs `make
+check`, whose tests step meets the same errors. So locally the run ended `all checks: failed: tests`. A full pytest
+run gave 1105 failures and errors. I checked samples outside this change (`test_migrations`, `test_health`); they show
+the same `fe_sendauth` error. The 19 in `held_updates` are the PostgreSQL cases listed above. CI is the proof.
 - **Collected count:** 12462 at `f263010`. After the merge of `origin/main`, the base is 12477 (sds #180 added 15).
   With this change it's 12544: +67, all of them new tests here. No test is skipped or marked.
 - **`code-standards risk`:** `normal`, so `vendor-review` wasn't needed.
