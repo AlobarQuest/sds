@@ -41,6 +41,7 @@ from sds.instance.web.wire import (
     PLACE,
     REFUSAL,
     ROUND,
+    SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
     UNREAD,
@@ -70,6 +71,7 @@ PLACE_FORM: Final[Form] = {
     CANCELLED: (bool,),
     CLOSED: (bool,),
     MERGED_BUT_NOT_DEPLOYED: (bool, NoneType),
+    SETTING_CHANGED_BUT_NOT_DEPLOYED: (bool, NoneType),
     MAY_ACCEPT: (bool,),
     REFUSAL: (str, NoneType),
 }
@@ -121,6 +123,7 @@ class Place:
     cancelled: bool
     closed: bool
     merged_but_not_deployed: bool | None
+    setting_changed_but_not_deployed: bool | None
     may_accept: bool
     refusal: str | None
 

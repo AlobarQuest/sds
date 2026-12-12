@@ -10,8 +10,10 @@ read route's log line.
   closed, and whether the client may accept or not accept the round it stands in, as
   `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't,
   `refusal` names the `CantAccept` member, or `CouldntRead`. It also says whether the record says
-  the work was merged but not deployed, as `sds.release.not_deployed` judges it, with null for
-  couldn't check. A work that hasn't entered the flow has a null place. Its entries say the rest.
+  the work was merged but not deployed, as `sds.release.not_deployed` judges it, and whether a
+  setting was changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160),
+  each with null for couldn't check. Neither names a setting or its value. A work that hasn't
+  entered the flow has a null place. Its entries say the rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
@@ -39,6 +41,7 @@ from sds.instance.web.wire import (
     PLACE,
     REFUSAL,
     ROUND,
+    SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
     UNREAD,
@@ -54,6 +57,7 @@ from sds.orchestrator.place import Place
 from sds.record.read_the_record import ShownVersion, ShownWork, UnreadWork
 from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
+from sds.release.settings_not_deployed import settings_set_but_not_deployed
 
 
 def reply_of(works: tuple[ShownWork | UnreadWork, ...]) -> dict[str, Any]:
@@ -94,9 +98,15 @@ def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object]
         CANCELLED: place.cancelled is not None,
         CLOSED: place.closed_by_the_warden,
         MERGED_BUT_NOT_DEPLOYED: merged_but_not_deployed(place, entries),
+        SETTING_CHANGED_BUT_NOT_DEPLOYED: _setting_changed(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),
     }
+
+
+def _setting_changed(place: Place, entries: tuple[Entry, ...]) -> bool | None:
+    settings = settings_set_but_not_deployed(place, entries)
+    return None if settings is None else len(settings) > 0
 
 
 def _version(version: ShownVersion) -> dict[str, object]:

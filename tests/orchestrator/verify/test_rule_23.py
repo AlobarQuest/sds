@@ -21,7 +21,7 @@ from tests.orchestrator.verify.conftest import (
     locked_answer,
 )
 
-MARK = f"zz-verify-marker-{secrets.token_hex(6)}"
+MARK = f"zzverifymarker{secrets.token_hex(6)}"
 ON_PATH = f"app/{MARK}-on.py"
 OFF_PATH = f"app/{MARK}-off.py"
 ON_ITEM = f"{MARK}_ON"

@@ -14,6 +14,9 @@ it stands. Each retry gives the write a new name, so this reads a merge answered
 None is couldn't check, never false (build quality 2): a reply Release can't read, one a person
 gave, the module's own couldn't check, and a record Release can't judge each give it. A merge any
 one read finds wins over a read that couldn't check, since it landed either way.
+
+Which settings Release set and didn't deploy is read beside it, in
+`sds.release.settings_not_deployed` (D-160), by every reader of this one.
 """
 
 from collections.abc import Sequence
@@ -57,7 +60,7 @@ def merged_but_not_deployed_at(place: Place, entries: Sequence[Entry], round: in
     """Whether a reply to Release's write in `round` put the candidate on the default branch, with
     no done line from Release in that round. The Warden's close reads it as its stage's account
     before the close is in the record (`sds.orchestrator.stage_account`). None: couldn't check."""
-    if _done(entries, round):
+    if done_in_round(entries, round):
         return False
     at_release = replace(place, stage=Stage.RELEASE, round=round)
     reads = [
@@ -68,7 +71,7 @@ def merged_but_not_deployed_at(place: Place, entries: Sequence[Entry], round: in
     return None if None in reads else False
 
 
-def _done(entries: Sequence[Entry], round: int) -> bool:
+def done_in_round(entries: Sequence[Entry], round: int) -> bool:
     return any(
         isinstance(entry, StageLine)
         and (entry.stage, entry.round, entry.outcome) == (Stage.RELEASE, round, Outcome.DONE)

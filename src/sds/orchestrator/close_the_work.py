@@ -61,8 +61,11 @@ def close_the_work(
     return take(_close(limits), record, checker, arrived)
 
 
-def _may_close(limits: TimeLimits, place: Place, at: datetime) -> IntakeAnswer | None:
-    """None: the Warden may close the work at `at`."""
+def _may_close(
+    limits: TimeLimits, place: Place, _kept: Sequence[Entry], at: datetime
+) -> IntakeAnswer | None:
+    """None: the Warden may close the work at `at`. It reads where the work stands alone, so its
+    entries are unused."""
     why = refusal_to_close(place, past_its_limit(limits, place, at))
     return None if why is None else refused(Refusal.CANT_CLOSE, why.value)
 

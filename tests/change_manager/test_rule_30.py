@@ -121,6 +121,7 @@ def test_rule_30_a_key_of_the_wrong_type_couldnt_check(
             wire.CANCELLED: False,
             wire.CLOSED: False,
             wire.MERGED_BUT_NOT_DEPLOYED: False,
+            wire.SETTING_CHANGED_BUT_NOT_DEPLOYED: False,
             wire.MAY_ACCEPT: False,
             wire.REFUSAL: None,
         },

@@ -1,6 +1,6 @@
 """D-152 on the conveyor: the Warden may close work waiting at Watch and report past its time limit,
-and not work there within it. The Warden's retry stays Release's: a retry of work waiting at Watch
-and report is refused by name."""
+and not work there within it. A retry of work waiting at Watch and report on the running commit is
+refused by name: the Warden's retry there is for a failed health read alone (D-157 A)."""
 
 import pytest
 

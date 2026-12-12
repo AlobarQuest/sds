@@ -12,7 +12,7 @@ from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.this_round import MakesLineError
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release.stage import (
-    A_STATEMENT,
+    A_DATABASE,
     NO_COMMIT,
     NO_MEMBER,
     NOTHING_MADE,
@@ -35,6 +35,7 @@ from tests.release.conftest import (
 )
 
 STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"),)
+A_DATABASE_STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"), (ItemKind.DATABASE, "app-db"))
 
 
 def refused(at_release, case):
@@ -68,8 +69,8 @@ def test_a_candidate_with_no_commit_is_refused_by_name():
     refused(AtRelease(made=Candidate(statement=STATEMENT)), NO_COMMIT)
 
 
-def test_a_candidate_with_a_statement_is_refused_by_name():
-    refused(AtRelease(made=candidate(statement=STATEMENT)), A_STATEMENT)
+def test_a_candidate_whose_statement_names_a_database_is_refused_by_name():
+    refused(AtRelease(made=candidate(statement=A_DATABASE_STATEMENT)), A_DATABASE)
 
 
 @pytest.mark.parametrize("door", list(Door))

@@ -23,6 +23,7 @@ PLACE = {
     wire.CANCELLED: False,
     wire.CLOSED: False,
     wire.MERGED_BUT_NOT_DEPLOYED: False,
+    wire.SETTING_CHANGED_BUT_NOT_DEPLOYED: False,
     wire.MAY_ACCEPT: False,
     wire.REFUSAL: "NOT_WAITING",
 }
@@ -52,6 +53,7 @@ def test_a_work_is_given_whole(read):
         cancelled=False,
         closed=False,
         merged_but_not_deployed=False,
+        setting_changed_but_not_deployed=False,
         may_accept=False,
         refusal="NOT_WAITING",
     )

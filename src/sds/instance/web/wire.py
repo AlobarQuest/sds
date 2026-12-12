@@ -16,7 +16,8 @@ instance's web framework, the record, Decide, or the orchestrator.
   `sds.instance.web.record_reply` states it: a version says whether the client may answer it
   (`MAY_ANSWER`), and a work's place whether the client may accept its round (`MAY_ACCEPT`), each
   beside a `REFUSAL`. A work's place also says whether its record says it was merged but not
-  deployed (`MERGED_BUT_NOT_DEPLOYED`), with null for couldn't check.
+  deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was changed but not deployed
+  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check.
 """
 
 from types import MappingProxyType
@@ -82,3 +83,4 @@ STOPPED: Final = "stopped"
 CANCELLED: Final = "cancelled"
 CLOSED: Final = "closed"
 MERGED_BUT_NOT_DEPLOYED: Final = "merged_but_not_deployed"
+SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"

@@ -32,10 +32,14 @@ work waits held at Watch and report, raised as an alert, until the Warden lifts 
 then the conveyor sends it round again at Make, in the next round (D-156), and this stage doesn't
 run for the held round again.
 Any other failed check raises `HealthFailedError`, holding whether the app was failing before the
-merge. Each error leaves the work waiting at Watch and report, alerted past its limit. `calls` asks
-each call until this round holds its reply, asks the module's own couldn't check again up to
-`this_round.TRIES` tries, and raises an error by name for a reply it can't use and after the last
-try. Every ending reaches it: the conveyor moves the work here and
-runs it, passes the footprint Release part for an app Release deployed, and holds the running-commit
-read back until the set time (`wait`) has passed since the work's arrival here.
+merge. Each error leaves the work waiting at Watch and report, alerted past its limit. When SDS
+can't say whether the app was failing before the merge, and the candidate holds no statement, the
+Warden may retry the work there, naming the health read's reply (D-157 A); the stage then asks for
+the rollback, as above, and doesn't read the health address again, so the failed check stands.
+The Warden's close of it, or of an app that was already failing, says the release stays live.
+`calls` asks each call until this round holds its reply, asks the module's own couldn't check
+again up to `this_round.TRIES` tries, and raises an error by name for a reply it can't use and
+after the last try. Every ending reaches it: the conveyor moves the work here and runs it, passes
+the footprint Release part for an app Release deployed, and holds the running-commit read back
+until the set time (`wait`) has passed since the work's arrival here.
 """

@@ -1,12 +1,15 @@
-"""The rollback after a failed health read, for an app that wasn't failing before the merge (D-154).
+"""The rollback after a failed health read, for an app that wasn't failing before the merge (D-154),
+or one SDS can't say was, after the Warden's retry (D-157 A).
 
-When the health read after the set time fails (`health_after`), the app passed its health read
-before Release's merge (`sds.release.failing_before`), and this round's candidate holds no
-statement, the stage asks the GitHub module's revert writer to roll the default branch back: one
-revert commit on the merged commit whose files are those of the commit before the merge. Both
-commits are this round's candidate's, its commit and its base (`read_again.merged_candidate`). The
-writer, never a model, writes it, and refuses with no write when the default branch moved off the
-merged commit, or the merged commit's first parent isn't the commit before the merge. The call may
+When the health read after the set time fails (`health_after`), and this round's candidate holds no
+statement, the stage asks for the rollback when the app passed its health read before Release's
+merge (`sds.release.failing_before`), or when that couldn't be checked and the Warden has retried
+the health read; `health_after.FailedHealth.rolls_back` is the one home of that. The stage asks the
+GitHub module's revert writer to roll the default branch back: one revert commit on the merged
+commit whose files are those of the commit before the merge. Both commits are this round's
+candidate's, its commit and its base (`read_again.merged_candidate`). The writer, never a model,
+writes it, and refuses with no write when the default branch moved off the merged commit, or the
+merged commit's first parent isn't the commit before the merge. The call may
 act on the work's member alone and delete nothing (rule 25).
 
 Done and already there go on with the revert commit the reply names, read from the record on every
@@ -23,7 +26,9 @@ replies (D-158). A retry of a refused rollback asks it again, and the writer wri
 head is the merged commit. A retry of a moved head or a refused deploy keeps the written revert's
 reply (D-162), and reads the head again before the deploy is asked again; the revert's
 running-commit read after it is asked again too. The running-commit read of the merged commit and
-the health read keep their names, so the failed health check stands.
+the health read keep their names, so the failed health check stands. The Warden's retry of a
+failed health read SDS can't say was failing before the merge names the health read's reply, which
+no step of `CHAIN` holds, so it renames nothing, and the rollback's calls keep their first names.
 
 `revert_written` tells, for the Warden's close of stuck work, where the rollback stood, by the step
 of `CHAIN` the stuck call names under its name in the round: the one home of that reading
@@ -66,12 +71,6 @@ REFUSED_LINE: Final = (
 CHAIN: Final = ((REVERT,), (REVERT_HEAD, REVERT_DEPLOY), (REVERT_READ,))
 # The steps of `CHAIN` work can be stuck on: the rollback's write, and the revert's deploy.
 WRITE_STEP, DEPLOY_STEP = 0, 1
-
-
-def rolls_back(given: Given, failing_before: bool | None) -> bool:
-    """Whether a failed health read asks for the rollback: the app wasn't failing before the merge,
-    and this round's candidate holds no statement."""
-    return failing_before is False and not merged_candidate(given).statement
 
 
 def reverted(given: Given, part: Deploys) -> Returned:

@@ -24,6 +24,7 @@ from datetime import timedelta
 
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.make.candidate import Candidate
 from sds.modules.github import branch_delete_call, head_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -48,7 +49,6 @@ from tests.watch_and_report.conftest import (
     PATH,
     STARTED,
     WRITTEN,
-    candidate,
     delete_reply,
     deploy_reply,
     head_reply,
@@ -81,7 +81,8 @@ OUT_OF_DATE = WHY_THE_WORK_ENDS.said(WhyTheWorkEnds.THE_PROPOSAL_IS_OUT_OF_DATE)
 
 class Watching:
     """Work someone asked for, on the conveyor, with Watch and report's own stage joined.
-    `commits` is the commit each round's `Made` holds; a round it doesn't name makes nothing."""
+    `commits` is the commit each round's `Made` holds; a round it doesn't name makes nothing.
+    `statement` is the statement each `Made` holds, none by default."""
 
     def __init__(self, deployed=False, commits=None, wait=0):
         flow = ReadingFlow()
@@ -92,6 +93,7 @@ class Watching:
         self.reader = Reader(gives(THE_MEMBER, deploys() if deployed else doesnt_deploy()))
         flow.release_parts = self.reader
         self.commits = {1: COMMIT} if commits is None else commits
+        self.statement = ()
         self.deletes = {}
         self.reads = []
         self.healths = []
@@ -209,7 +211,7 @@ class Watching:
                 round=round,
                 by=flow.module_actor,
                 at=flow.now,
-                candidate=candidate(commit=commit),
+                candidate=Candidate(commit=commit, base=BASE, statement=self.statement),
             )
         )
 

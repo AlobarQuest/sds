@@ -51,7 +51,8 @@ class Place:
     """`made` is Make's outcome in this round. `unanswered` is a call with no reply, and for a
     call that asks the client at Decide, with no answer from the client in its round either.
     `replied` is the latest reply at the stage and round where the work stands: the Warden's retry
-    of work waiting at Release names its call (D-144, D-145).
+    of work waiting at Release names its call (D-144, D-145), and so does the retry of work waiting
+    at Watch and report on a failed health read, which is that read's reply (D-157 A).
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round, and `not_accepted` is
@@ -99,10 +100,11 @@ class Place:
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
     `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
-    counts when a `Stuck` here of its call name, or a `Replied` at Release of it, comes before it
-    in the record, and it comes before any stop and before `closed`; a retry that lifts a stop
-    here counts too, when it comes before `closed_again` (D-153). A retry that doesn't count
-    restarts nothing, and SDS's own tries never do.
+    counts when a `Stuck` or a `Replied` here of its call name comes before it in the record (a
+    reply at Watch and report is the failed health read's, D-157 A), and it comes before any stop
+    and before `closed`; a retry that lifts a stop here counts too, when it comes before
+    `closed_again` (D-153). A retry that doesn't count restarts nothing, and SDS's own tries never
+    do.
     `where_it_stands` always sets it; None is for a place built some other way.
 
     `model_calls` and `cost` are what models have used at Make, over the whole work.
@@ -463,10 +465,11 @@ def _limit_counts_from(
 
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
-    """Whether a `Stuck`, at Release or at Watch and report (D-135, D-158), or a `Replied` at
-    Release (D-146), of the retry's call name, at its stage and round, comes before it."""
+    """Whether a `Stuck`, at Release or at Watch and report (D-135, D-158), or a `Replied` there
+    (D-146; at Watch and report, the failed health read's, D-157 A), of the retry's call name, at
+    its stage and round, comes before it."""
     return any(
-        (isinstance(entry, Stuck) or (isinstance(entry, Replied) and entry.stage is Stage.RELEASE))
+        isinstance(entry, (Stuck, Replied))
         and (entry.stage, entry.round, entry.call_name)
         == (retried.stage, retried.round, retried.call_name)
         for entry in entries[: _position(entries, retried)]

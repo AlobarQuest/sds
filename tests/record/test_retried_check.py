@@ -1,13 +1,15 @@
 """Whether the record takes the Warden's retry: it names a kept stuck entry, or a kept reply at
-Release, at its work, round, and call name (HQ decisions D-127, D-144, and D-145), or a kept stop at
-Watch and report, at its work, round, and name (D-153)."""
+Release or at Watch and report, at its work, round, and call name (HQ decisions D-127, D-144, D-145,
+and D-157 A), or a kept stop at Watch and report, at its work, round, and name (D-153). A stop's
+name names a stop alone, and the names that name a stop are the same as before replies at Watch
+and report were taken."""
 
 from dataclasses import replace
 
 import pytest
 
 from sds.orchestrator.calls import ModuleCall, Reply
-from sds.orchestrator.entries import Retried, Stopped, Stuck
+from sds.orchestrator.entries import Retried, Stopped, Stuck, names_a_stop_at
 from sds.orchestrator.stages import Stage
 from sds.record.retried_check import NAMES_NOTHING_TO_RETRY, refusal_of_retried
 from sds.record.samples import INSTANCE, MODULE, NOON, WARDEN, called, replied
@@ -102,3 +104,32 @@ def test_a_retry_at_watch_and_report_naming_no_kept_stop_there_is_refused(kept):
 def test_a_stop_at_release_doesnt_take_a_retry_there():
     at_release = replace(stop(), stage=Stage.RELEASE)
     assert refusal_of_retried((at_release,), retried(call_name="merge")) is not None
+
+
+@pytest.mark.parametrize("name", ["the health read", "the health read, try 2", "a read"])
+def test_a_retry_at_watch_and_report_naming_a_kept_reply_there_is_taken(name):
+    """D-157 A: the record takes it; the Warden's act takes it only for a failed health read."""
+    kept = the_call_and_reply(stage=Stage.WATCH_AND_REPORT, name=name)
+    assert refusal_of_retried(kept, retried_at_watch_and_report(name)) is None
+
+
+def test_a_retry_at_watch_and_report_naming_a_reply_in_another_round_is_refused():
+    kept = the_call_and_reply(stage=Stage.WATCH_AND_REPORT, round=1, name="a read")
+    refusal = refusal_of_retried(kept, retried_at_watch_and_report("a read", round=2))
+    assert refusal == NAMES_NOTHING_TO_RETRY
+
+
+@pytest.mark.parametrize(
+    ("stage", "name", "names_a_stop"),
+    [
+        (Stage.WATCH_AND_REPORT, "", True),
+        (Stage.WATCH_AND_REPORT, "2", True),
+        (Stage.WATCH_AND_REPORT, "the health read", False),
+        (Stage.RELEASE, "", False),
+        (Stage.RELEASE, "2", False),
+    ],
+)
+def test_which_names_name_a_stop_is_unchanged_by_replies_at_watch_and_report(
+    stage, name, names_a_stop
+):
+    assert names_a_stop_at(stage, name) is names_a_stop
