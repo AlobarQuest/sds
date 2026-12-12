@@ -123,14 +123,18 @@ def health_failed(given: Given) -> FailedHealth | None:
     return _failed(given)
 
 
+def names_the_health_read(name: str) -> bool:
+    """Whether `name` is the name of a try of this stage's health read."""
+    return name in {try_name(HEALTH, number) for number in range(1, TRIES + 1)}
+
+
 def _failed(given: Given) -> FailedHealth:
     """What a failed health read in this round calls for."""
-    names = {try_name(HEALTH, number) for number in range(1, TRIES + 1)}
     retries = retried_here(given.entries, Stage.WATCH_AND_REPORT, given.round)
     return FailedHealth(
         failing_before=failing_before_the_merge(given.entries, given.work, given.round),
         statement=bool(merged_candidate(given).statement),
-        retried=any(retry.call_name in names for retry in retries),
+        retried=any(names_the_health_read(retry.call_name) for retry in retries),
     )
 
 

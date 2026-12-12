@@ -7,6 +7,8 @@ reply there (`tests/record/test_retried_check.py`): the Warden's act is what nar
 The close of a candidate with a statement whose app SDS couldn't say was failing before keeps the
 account of the running commit: its hold is a later piece (D-154 addition 3)."""
 
+from dataclasses import replace
+
 import pytest
 
 from sds.intake.answers import STORED, Refusal, Taken
@@ -15,6 +17,7 @@ from sds.orchestrator.entries import Closed, Replied, Retried
 from sds.orchestrator.retrying import CantRetry
 from sds.orchestrator.stage_account import READ as ACCOUNT_READ
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.waiting import waits_for_the_wardens_retry
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from tests.orchestrator.close_waiting.conftest import WAITING_ON, waiting_on
@@ -25,6 +28,7 @@ from tests.orchestrator.watch_and_report.unknown_before.conftest import (
     SECOND,
     failing,
     past,
+    place_of,
 )
 from tests.watch_and_report.conftest import COULDNT, FAILED, PASSED
 
@@ -107,3 +111,18 @@ def test_the_close_of_unknown_before_work_with_a_statement_keeps_the_running_com
     assert close(watching) == STORED
     [closed] = watching.flow.of(Closed)
     assert closed.account == ACCOUNT_READ.format(commit=COMMIT)
+
+
+def test_work_whose_latest_reply_isnt_the_health_reads_waits_for_no_retry():
+    """The retry names the latest reply where the work stands, so it's taken only when that reply is
+    the failed health read's."""
+    watching = failing()
+    flow = watching.flow
+    place = place_of(watching)
+    kept = flow.record.entries(flow.work)
+    assert place.replied is not None
+    another = replace(place, replied=replace(place.replied, call_name=READ))
+
+    alerted = flow.orchestrator.past_limit(flow.work, past(watching))
+    assert waits_for_the_wardens_retry(place, kept, alerted)
+    assert not waits_for_the_wardens_retry(another, kept, alerted)

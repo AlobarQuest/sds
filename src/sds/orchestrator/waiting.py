@@ -20,7 +20,7 @@ from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
-from sds.watch_and_report.health_after import health_failed
+from sds.watch_and_report.health_after import health_failed, names_the_health_read
 
 WAITS_AT = (Stage.RELEASE, Stage.WATCH_AND_REPORT)
 
@@ -62,8 +62,11 @@ def waits_for_the_wardens_retry(
     """Waiting at Watch and report on this round's failed health read after the release, when SDS
     can't say whether the app was failing before the merge, the candidate holds no statement, and
     the Warden hasn't retried it yet (D-157 A), read from `kept`, the work's record: the Warden may
-    retry it, and the retry asks for the rollback and the hold."""
+    retry it, and the retry asks for the rollback and the hold. The latest reply where the work
+    stands must be that read's, since the retry names it."""
     if not is_waiting_at_watch_and_report(place, past):
+        return False
+    if place.replied is None or not names_the_health_read(place.replied.call_name):
         return False
     given = Given(work=place.work, stage=place.stage, round=place.round, entries=tuple(kept))
     failed = health_failed(given)
