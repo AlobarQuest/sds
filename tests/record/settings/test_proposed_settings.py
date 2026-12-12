@@ -16,6 +16,6 @@ def test_a_version_with_settings_comes_back_equal(either, work):
 
 def test_the_settings_body_on_postgresql_gives_the_same_fingerprint(database, record, work):
     record.add(proposed_of(work))
-    [(body,)] = database.rows(work, "body")
+    [(_, body)] = database.rows(work, "name, body")
     assert body["settings"] == WITH_SETTINGS.content()["settings"]
     assert fingerprint_of(encoding_of(body)) == fingerprint(WITH_SETTINGS)
