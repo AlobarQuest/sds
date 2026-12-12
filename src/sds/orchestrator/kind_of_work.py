@@ -1,13 +1,13 @@
 """The facts the conveyor reads from stage lines: the one home of their names and values.
 
 Intake's line says which door the work came in by. Propose's "nothing was needed" line, when the
-dependency update is past the client's version limit, says so, and the work ends (D-137). Decide's
-line, when it's done, says what approved the work: rule 31's kind of approval. Verify's line, when
-it failed because the proposal is out of date, says so, and the work ends (D-124). Verify's line,
-when it's done in a rebuilt round of asked-for work, says whether the change is the same as the
-round the client accepted, different, or couldn't be compared (D-136, D-139). Release's line, when
-it failed because the default branch moved after Verify, says so, and the work goes round again: a
-branch move doesn't end the work.
+dependency update is past the client's version limit (D-137) or is held (D-156), says which, and
+the work ends. Decide's line, when it's done, says what approved the work: rule 31's kind of
+approval. Verify's line, when it failed because the proposal is out of date, says so, and the work
+ends (D-124). Verify's line, when it's done in a rebuilt round of asked-for work, says whether the
+change is the same as the round the client accepted, different, or couldn't be compared (D-136,
+D-139). Release's line, when it failed because the default branch moved after Verify, says so, and
+the work goes round again: a branch move doesn't end the work.
 """
 
 from collections.abc import Sequence
@@ -31,6 +31,7 @@ class Approval(Enum):
 
 class WhyProposeEndsTheWork(Enum):
     THE_CLIENTS_VERSION_LIMIT = "the client's version limit stops it"
+    THE_UPDATE_IS_HELD = "the update is held"
 
 
 class WhyTheWorkEnds(Enum):
