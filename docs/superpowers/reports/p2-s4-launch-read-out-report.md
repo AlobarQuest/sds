@@ -337,4 +337,13 @@ merged it before the final push, so the merge changed nothing.
   - `secrets: passed (1344 files, and 2770 versions of files and 227 commits)`
   - secret files, pins and exception text: passed
   - lint, format and types: passed
-- **CI on the PR is the proof** for the tests line. See the PR's checks.
+- **CI on PR #197 passed** (run 49025802077, job `make check`, on the PR's merge with `main`):
+  - `tests: passed (14950 tests collected, 14950 passed)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (1144 files of code)`
+  - `words: passed (1153 files)`
+  - `secrets: passed (1369 files, and 2821 versions of files and 230 commits)`
+  - `all checks: passed`
+
+  The counts are higher than the local run's because CI checks the PR merged with the current
+  `main`.
