@@ -1,11 +1,16 @@
-"""The GitHub module: a reader and two writers for one repository, over the outbound guard.
+"""The GitHub module: a reader and three writers for one repository, over the outbound guard.
 
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs.
-The module has two writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
+The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
 `branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
 its answers.
+`revert_writer.GitHubRevertWriter` rolls a merge back: one commit on the default branch whose files
+are those of the commit before the merge, the branch moved to it only while its head is the merged
+commit. `revert_answers` holds its answers; `revert_call` is its call.
 `branch_deleter` deletes a round's branch only at SDS's commit; `branch_delete_call` is its call.
+`update_refs` holds GitHub's GraphQL `updateRefs` and the repository's read it needs, which the
+branch deleter and the revert writer share. `replies` holds the checks on what GitHub returns.
 `files_changed_call` holds the files read's call: the module's name, its ask, and its reply.
 `head_call` holds the head read's call: its ask, and its reply, which holds the default branch's
 head.

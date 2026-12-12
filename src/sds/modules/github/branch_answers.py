@@ -12,7 +12,7 @@ from enum import Enum
 from typing import NoReturn
 
 from sds.modules.github.repository import COMMIT
-from sds.modules.github.write_answers import GITHUBS_REASON
+from sds.modules.github.write_answers import check_githubs_reason
 
 
 class BranchWrite(Enum):
@@ -63,13 +63,7 @@ class BranchAnswer:
         if holds is bool(self.reason.strip()):
             raise ValueError("refused and couldn't check give a reason; the others give none")
         if self.githubs_reason is not None:
-            self._check_githubs_reason(self.githubs_reason)
-
-    def _check_githubs_reason(self, githubs_reason: object) -> None:
-        if self.why is not Why.GITHUB:
-            raise ValueError("only a refusal for GitHub's own reason holds GitHub's reason")
-        if not isinstance(githubs_reason, str) or GITHUBS_REASON.fullmatch(githubs_reason) is None:
-            raise ValueError("GitHub's reason is 1 to 200 printable ASCII characters")
+            check_githubs_reason(self.githubs_reason, githubs_own=self.why is Why.GITHUB)
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a branch write has four answers; compare its `answer` with `is`")

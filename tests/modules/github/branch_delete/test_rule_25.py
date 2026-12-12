@@ -14,14 +14,13 @@ import pytest
 from sds.checks.json_text import compact_text
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import (
-    FoundRepository,
     GitHubBranchDeleter,
     asked_to_delete,
-    id_read,
     permit_for_delete,
     update_refs,
 )
 from sds.modules.github.repository import API_HOST
+from sds.modules.github.update_refs import FoundRepository, id_read
 
 
 @pytest.fixture

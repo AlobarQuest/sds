@@ -4,9 +4,12 @@ Each read raises `CouldntCheck` with a fixed reason that names what was read, su
 read" or "the lock file", and never repeats the text.
 """
 
+from enum import Enum
+
 from sds.checks.json_object import object_from
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import COMMIT
+from sds.modules.github.write_answers import GITHUBS_REASON
 
 
 def json_object(text: object, what: str) -> dict[str, object]:
@@ -24,3 +27,24 @@ def commit_in(body: dict[str, object], key: str, what: str) -> str:
     if type(value) is not str or COMMIT.fullmatch(value) is None:
         raise CouldntCheck(f"the {key} in {what} isn't a commit")
     return value
+
+
+def case_in[E: Enum](said: object, cases: type[E], what: str) -> E:
+    """The refusal's case of `cases` whose value `said` is."""
+    case = next((each for each in cases if each.value == said), None)
+    if type(said) is not str or case is None:
+        raise CouldntCheck(f"the reply's case isn't one {what} gives when it's refused")
+    return case
+
+
+def githubs_reason_in(body: dict[str, object], *, githubs_own: bool) -> str | None:
+    """GitHub's reason in a refusal's reply, which only a refusal for GitHub's own reason,
+    `githubs_own`, may hold."""
+    if "githubs_reason" not in body:
+        return None
+    if not githubs_own:
+        raise CouldntCheck("the reply holds GitHub's reason for a case that isn't GitHub's")
+    said = body["githubs_reason"]
+    if type(said) is not str or GITHUBS_REASON.fullmatch(said) is None:
+        raise CouldntCheck("the reply's GitHub's reason isn't short, plain, one-line text")
+    return said
