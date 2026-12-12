@@ -101,7 +101,7 @@ def test_rule_30_the_lift_routes_token_is_checked_once_and_before_the_body(
 def test_rule_30_a_lift_with_another_field_is_refused_and_adds_nothing(
     lift, flow, held_work, record
 ):
-    response = lift({"work": flow.work, "commit": "made-up"})
+    response = lift({"work": flow.work, "round": 1, "commit": "made-up"})
     assert (response.status_code, response.json()) == (
         400,
         {"taken": "refused", "refusal": "NOT_A_REQUEST"},

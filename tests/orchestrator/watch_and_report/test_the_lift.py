@@ -26,7 +26,7 @@ def test_a_failed_health_read_goes_through_the_hold_and_the_lift_to_make_in_the_
     assert hold.commit == REVERT_COMMIT
 
     token = SecretValue(f"made-up-{secrets.token_hex(16)}")
-    arrived = LiftArrival(work=flow.work, token=token, at=flow.now)
+    arrived = LiftArrival(work=flow.work, token=token, at=flow.now, round=1)
     assert lift_the_hold(flow.record, KnowsOneToken(token), arrived) == STORED
     [lifted] = flow.of(Lifted)
     assert (lifted.stage, lifted.round) == (Stage.WATCH_AND_REPORT, 1)

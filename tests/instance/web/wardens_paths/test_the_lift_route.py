@@ -1,9 +1,13 @@
 """The Warden's lift on the instance's web application: `POST /lifts` gives `lift_the_hold` the
 work's name, the Warden's login token, and the instance's time, and answers with the client's paths'
-statuses (HQ decisions D-128 and D-156).
+statuses (HQ decisions D-128 and D-156). The body names the held round, so a lift of one round's
+hold never lifts another's (rule 21), and a round that isn't a whole number from 1 is refused
+(rule 30).
 """
 
 import logging
+
+import pytest
 
 from sds.orchestrator.entries import Lifted
 from sds.orchestrator.stages import Stage
@@ -43,7 +47,7 @@ def test_a_checker_that_couldnt_check_is_503_and_adds_nothing(
     application_with, headers, flow, held_work, record
 ):
     response = application_with(wardens_checker=CantCheck()).post(
-        LIFTS, json={"work": flow.work}, headers=headers()
+        LIFTS, json={"work": flow.work, "round": 1}, headers=headers()
     )
     assert answered(response) == (503, {"taken": "couldn't check"})
     assert lifts_of(record, flow.work) == []
@@ -62,7 +66,7 @@ def test_no_reply_or_log_line_repeats_the_work_or_the_token(
     lift, flow, held_work, token, capsys, caplog
 ):
     caplog.set_level(logging.DEBUG)
-    responses = [lift(), lift(), lift({"work": flow.work, "other": token.reveal()})]
+    responses = [lift(), lift(), lift({"work": flow.work, "round": 1, "other": token.reveal()})]
     written = " ".join(response.text for response in responses)
     out, err = capsys.readouterr()
     written += out + err + caplog.text
@@ -70,3 +74,22 @@ def test_no_reply_or_log_line_repeats_the_work_or_the_token(
     assert LIFTS in written
     assert flow.work not in written
     assert token.reveal() not in written
+
+
+NOT_A_REQUEST = (400, {"taken": "refused", "refusal": "NOT_A_REQUEST"})
+
+
+@pytest.mark.parametrize("round", [0, -1, "1", 1.5, True, None, [1]])
+def test_a_round_that_isnt_a_whole_number_from_1_is_refused(lift, flow, held_work, record, round):
+    assert answered(lift({"work": flow.work, "round": round})) == NOT_A_REQUEST
+    assert lifts_of(record, flow.work) == []
+
+
+def test_a_lift_with_no_round_is_refused(lift, flow, held_work, record):
+    assert answered(lift({"work": flow.work})) == NOT_A_REQUEST
+    assert lifts_of(record, flow.work) == []
+
+
+def test_a_lift_of_another_rounds_hold_is_refused_as_cant_lift(lift, flow, held_work, record):
+    assert answered(lift({"work": flow.work, "round": 2})) == CANT_LIFT
+    assert lifts_of(record, flow.work) == []

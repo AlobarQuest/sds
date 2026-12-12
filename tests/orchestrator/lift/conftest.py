@@ -38,12 +38,15 @@ def flow(held):
 
 @pytest.fixture
 def lift(flow, checker, token):
-    """Send a lift of the flow's work to its record, with any of the record, the checker, the
-    work's name, or the time changed."""
+    """Send a lift of the flow's work's hold in round 1 to its record, with any of the record,
+    the checker, the work's name, the time, or the round changed."""
 
-    def sent(record=None, by=None, work=None, at=None):
+    def sent(record=None, by=None, work=None, at=None, round=1):
         arrived = LiftArrival(
-            work=flow.work if work is None else work, token=token, at=at or flow.now
+            work=flow.work if work is None else work,
+            token=token,
+            at=at or flow.now,
+            round=round,
         )
         return lift_the_hold(record or flow.record, by or checker, arrived)
 

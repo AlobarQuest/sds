@@ -36,7 +36,7 @@ def test_rule_11_the_lift_route_takes_no_login_that_names_the_client(
     the_client = Actor(ActorKind.PERSON_AT_THE_CLIENT, "made-up-client")
     names_the_client = Says(TokenAnswer(Checked.WHO_IT_IS, actor=the_client))
     response = application_with(wardens_checker=names_the_client).post(
-        LIFTS, json={"work": flow.work}, headers=headers()
+        LIFTS, json={"work": flow.work, "round": 1}, headers=headers()
     )
     assert response.status_code == 503
     assert [entry for entry in record.entries(flow.work) if type(entry) is Lifted] == []

@@ -1,13 +1,17 @@
 """The Warden's lift as it arrives (HQ decisions D-128 and D-156): it's written at the stage and
 round of the work's `Held` entry, by the Warden the login checker names, and it's refused, by name
 and adding nothing, for work that isn't held, for work held but not rolled back, for a hold already
-lifted, and for held work that was closed or cancelled, whose lift isn't built yet."""
+lifted, for a lift that names another round's hold, and for held work that was closed or cancelled,
+whose lift isn't built yet. A round that isn't a whole number from 1 is refused as not a whole
+request, after the token is checked."""
 
+import secrets
 from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import STORED, Refusal, Taken
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
@@ -46,7 +50,9 @@ def test_work_that_isnt_held_is_refused(token):
     flow = watching.run_to(Stage.VERIFY)
     kept = list(flow.record.kept)
     answer = lift_the_hold(
-        flow.record, KnowsOneToken(token), LiftArrival(work=flow.work, token=token, at=flow.now)
+        flow.record,
+        KnowsOneToken(token),
+        LiftArrival(work=flow.work, token=token, at=flow.now, round=1),
     )
     assert refused_as(answer, CantLift.NOT_HELD)
     assert flow.record.kept == kept
@@ -65,7 +71,9 @@ def test_work_held_but_not_rolled_back_is_refused(token):
         flow.step()
     kept = list(flow.record.kept)
     answer = lift_the_hold(
-        flow.record, KnowsOneToken(token), LiftArrival(work=flow.work, token=token, at=flow.now)
+        flow.record,
+        KnowsOneToken(token),
+        LiftArrival(work=flow.work, token=token, at=flow.now, round=1),
     )
     assert refused_as(answer, CantLift.NOT_HELD)
     assert flow.record.kept == kept
@@ -94,7 +102,7 @@ def test_held_work_the_client_cancelled_is_refused_as_not_built_yet(flow):
     """The client's cancel comes before Release, so held work that counts one is read by hand."""
     place = place_of(flow)
     cancel = Cancelled(work=flow.work, stage=Stage.VERIFY, round=1, by=flow.client, at=flow.now)
-    assert refusal_to_lift(replace(place, cancelled=cancel)) is CantLift.ENDED
+    assert refusal_to_lift(replace(place, cancelled=cancel), 1) is CantLift.ENDED
 
 
 def test_a_lift_that_lost_the_race_to_a_close_is_kept_with_no_effect_and_refused(
@@ -127,3 +135,24 @@ def test_another_act_arriving_is_refused(flow, checker, token):
     )
     assert answer.refusal is Refusal.NOT_A_REQUEST
     assert lifts_of(flow) == []
+
+
+def test_a_lift_that_names_another_round_is_refused(flow, lift):
+    kept = list(flow.record.kept)
+    assert refused_as(lift(round=2), CantLift.ANOTHER_ROUND)
+    assert flow.record.kept == kept
+
+
+@pytest.mark.parametrize("round", [None, 0, -1, "1", 1.0, True])
+def test_a_round_that_isnt_a_whole_number_from_1_is_refused_and_adds_nothing(flow, lift, round):
+    kept = list(flow.record.kept)
+    answer = lift(round=round)
+    assert answer.refusal is Refusal.NOT_A_REQUEST
+    assert answer.reason == f"{Refusal.NOT_A_REQUEST.value}: its round is wrong or blank"
+    assert flow.record.kept == kept
+
+
+def test_the_token_is_checked_before_the_round(flow, token):
+    other = KnowsOneToken(SecretValue(f"made-up-{secrets.token_hex(16)}"))
+    arrived = LiftArrival(work=flow.work, token=token, at=flow.now, round=0)
+    assert lift_the_hold(flow.record, other, arrived).refusal is Refusal.LOGIN_REFUSED

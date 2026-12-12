@@ -11,10 +11,10 @@ on a token made for the Warden's system-wide view.
   instance's time. The Warden retries Release on work that Release raised as stuck (D-127), or on
   work waiting at Release past its time limit (D-144, D-145).
 
-- `POST /lifts` takes `work`, the work's name, and gives it to
-  `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token and the
-  instance's time. The Warden lifts the hold on work whose change Watch and report rolled back and
-  held (rule 36, D-156), and the work goes round again at Make.
+- `POST /lifts` takes `work`, the work's name, and `round`, the round of the hold it lifts, and
+  gives them to `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token
+  and the instance's time. The Warden lifts the hold on work whose change Watch and report rolled
+  back and held (rule 36, D-156), and the work goes round again at Make.
 
 The close and the retry read Release's time limit from the `TimeLimits` the path is given, at the
 instance's time; the lift reads no time limit.
@@ -55,7 +55,7 @@ CLOSE_FIELDS: Final = frozenset({"work"})
 RETRIES: Final = "/retries"
 RETRY_FIELDS: Final = frozenset({"work"})
 LIFTS: Final = "/lifts"
-LIFT_FIELDS: Final = frozenset({"work"})
+LIFT_FIELDS: Final = frozenset({"work", "round"})
 PREFIX: Final = "Warden's path"
 
 
@@ -81,13 +81,15 @@ def wardens_paths(
         arrival: type[Arrival],
         act: Callable[[Record, ChecksALogin, object], IntakeAnswer],
     ) -> JSONResponse:
-        """The Warden's act on one work, named by the body's `work`."""
+        """The Warden's act on one work, named by the body's `work`. Each field the path takes is
+        given to the arrival under its own name, as it arrived, or None when it didn't."""
         taken = ready(call, clock)
         if isinstance(taken, IntakeAnswer):
             return reply(PREFIX, path, taken)
         token, at = taken
         fields = only(call.fields, taken_fields)
-        sent = arrival(work=given(fields, "work"), token=token, at=at)
+        named = {name: given(fields, name) for name in taken_fields}
+        sent = arrival(**named, token=token, at=at)
         return reply(PREFIX, path, act(record, checker, sent))
 
     @routes.post(CLOSES)

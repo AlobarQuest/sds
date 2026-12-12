@@ -145,11 +145,14 @@ def lift_cases(lift, headers, application_with, token, credential_text, flow, he
     return {
         "a lift stored": lift,
         "a lift refused": lifted_twice,
-        "the token as the work": lambda: lift({"work": token.reveal()}),
-        "the work with another field": lambda: lift({"work": flow.work, "other": token.reveal()}),
+        "the token as the work": lambda: lift({"work": token.reveal(), "round": 1}),
+        "the token as the round": lambda: lift({"work": flow.work, "round": token.reveal()}),
+        "the work with another field": lambda: lift(
+            {"work": flow.work, "round": 1, "other": token.reveal()}
+        ),
         "a wrong credential": lambda: lift(sent_headers=headers(credential=token.reveal())),
         "couldn't check the token": lambda: application_with(wardens_checker=CantCheck()).post(
-            "/lifts", json={"work": flow.work}, headers=sent
+            "/lifts", json={"work": flow.work, "round": 1}, headers=sent
         ),
     }
 
@@ -158,6 +161,7 @@ LIFT_CASES = [
     "a lift stored",
     "a lift refused",
     "the token as the work",
+    "the token as the round",
     "the work with another field",
     "a wrong credential",
     "couldn't check the token",
