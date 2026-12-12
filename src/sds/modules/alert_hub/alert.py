@@ -14,10 +14,14 @@ isn't safe (rule 21).
 A key holds no time or counter, so the same condition always has the same key, except for one
 stated segment. A held change is raised to the Warden again after a set time (rule 21), so its key
 may end in one raised-again segment, `:r<n>`, where n is a whole number from 1 with no leading
-zero; `raised_again` writes it. A first raise has no segment. A malformed segment, one that isn't
-last, or two of them, are refused by name. A shape can't tell a counter from a name's own number,
-so the check refuses, in the key without its raised-again segment, what a time or a counter usually
-looks like: a run of four digits or more (a year, a date, an epoch, a large count) and a clock time.
+zero; `raised_again` writes it. A first raise has no segment. A key's segments are split by `:`,
+and a segment is matched whole: one that is `r` followed by digits or by nothing reads as a
+raised-again segment, wherever it stands. Only the one well-formed segment at the key's end is
+taken; any other, such as a bare `:r`, `:r0`, `:r01`, one that isn't last, or a second one, is
+refused by name. A segment that only starts with `r` and a digit, such as `:r2d2`, is part of a
+name. A shape can't tell a counter from a name's own number, so the check refuses, in the key
+without its raised-again segment, what a time or a counter usually looks like: a run of four digits
+or more (a year, a date, an epoch, a large count) and a clock time.
 
 No reason here repeats a field's text: a reason names the field and what's wrong with it.
 """
@@ -33,8 +37,8 @@ from sds.identity_and_secrets.values import SecretValue
 KEY: Final = re.compile(r"[A-Za-z0-9._:/-]{1,200}")
 TIME_OR_COUNTER: Final = re.compile(r"[0-9]{4,}|[0-9]:[0-9]")
 RAISED_AGAIN: Final = re.compile(r":r[1-9][0-9]*\Z")
-# A segment that starts as a raised-again segment does, anywhere in a key.
-LIKE_RAISED_AGAIN: Final = re.compile(r":r[0-9]")
+# A whole segment that reads as a raised-again segment, well formed or not, anywhere in a key.
+LIKE_RAISED_AGAIN: Final = re.compile(r"(?:\A|:)r[0-9]*(?=:|\Z)")
 SEVERITIES: Final = frozenset({"critical", "warning", "info"})
 STATUSES: Final = frozenset({"firing", "resolved"})
 LONGEST_TITLE: Final = 200
