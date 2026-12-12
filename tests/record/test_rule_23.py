@@ -19,7 +19,6 @@ from sds.orchestrator.entries import (
     Held,
     Moved,
     Outcome,
-    Retried,
     StageLine,
     Stopped,
 )
@@ -148,10 +147,9 @@ def test_rule_23_a_secret_in_any_string_of_any_entry_is_refused(either, work, sh
 
 
 def _checked_when_made(entry, text):
-    """Whether the entry itself refuses any other text in place of `text`: a stop's name is empty
-    or a number (D-153), and a hold's revert commit is 40 lowercase hex (D-154)."""
-    if isinstance(entry, Retried) and entry.names_a_stop:
-        return text == entry.call_name
+    """Whether the entry itself refuses any other text in place of `text`: a hold's revert commit
+    is 40 lowercase hex (D-154). A retry's name at Watch and report isn't: one that isn't a stop's
+    name names a stuck entry there (D-158), so the record's screen refuses the secret."""
     return isinstance(entry, Held) and text == entry.commit
 
 

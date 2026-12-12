@@ -87,9 +87,9 @@ class Place:
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
-    stands, that no `Retried` there names (D-127). Once the Warden retries, the work isn't stuck,
-    until a later `Stuck` in the round. Any other `Retried` after a stop has no effect, and none
-    keeps the Warden's close from counting.
+    stands, that no `Retried` there names: at Release (D-127) or at Watch and report (D-158). Once
+    the Warden retries, the work isn't stuck, until a later `Stuck` in the round. Any other
+    `Retried` after a stop has no effect, and none keeps the Warden's close from counting.
 
     `held` is the entry that says the change is rolled back and held, at the stage and round where
     the work stands: at Watch and report, in this round (rule 36, D-154). `lifted` is the Warden's
@@ -420,7 +420,8 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
 
 
 def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
-    """The last `Stuck` here whose call name no `Retried` here, before any stop, names."""
+    """The last `Stuck` here, at Release or at Watch and report, whose call name no `Retried` here,
+    before any stop, names."""
     retried = {
         entry.call_name for entry in retried_here(entries[: _first_stop(entries)], stage, round)
     }
@@ -445,8 +446,8 @@ def _limit_counts_from(
     counted = entries[: _first_stop(entries)]
     if closed is not None:
         counted = counted[: _position(entries, closed)]
-    # Ordinary retries are at Release, and lifting ones at Watch and report, so the two never mix
-    # at one arrival: the last of either is the last retry here.
+    # At Watch and report a retry of a stuck entry (D-158) and one that lifts a stop (D-153) can
+    # both be here, so the last of them is found by its position in the record.
     retries = [
         *(
             retry
@@ -455,12 +456,15 @@ def _limit_counts_from(
         ),
         *(retry for retry in lifts if (retry.stage, retry.round) == (arrival.stage, arrival.round)),
     ]
-    return arrival.at if not retries else max(arrival.at, retries[-1].at)
+    if not retries:
+        return arrival.at
+    last = max(retries, key=lambda retry: _position(entries, retry))
+    return max(arrival.at, last.at)
 
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
-    """Whether a `Stuck` (D-135), or a `Replied` at Release (D-146), of the retry's call name, at
-    its stage and round, comes before it."""
+    """Whether a `Stuck`, at Release or at Watch and report (D-135, D-158), or a `Replied` at
+    Release (D-146), of the retry's call name, at its stage and round, comes before it."""
     return any(
         (isinstance(entry, Stuck) or (isinstance(entry, Replied) and entry.stage is Stage.RELEASE))
         and (entry.stage, entry.round, entry.call_name)
