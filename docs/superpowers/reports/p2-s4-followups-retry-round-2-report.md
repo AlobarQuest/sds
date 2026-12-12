@@ -259,4 +259,12 @@ W-544's final fetch, so the merge of `origin/main` brought nothing).
 
 ## Final `make check`
 
-all checks: passed
+W-544's final run, with this report committed and the tree clean: lint, format, types, recorded
+failures, areas, words, secrets, secret files, pins, and exception text all passed, and `tests`
+failed (12717 collected). Every test that didn't pass is a PostgreSQL test's setup error: without
+`SDS_TEST_DATABASE`, each one stops with "SDS_TEST_DATABASE isn't set", and with it set, the record's
+own roles stop with `fe_sendauth` (above). The one failure outside setup,
+`tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, runs `make check` inside a copy of
+the tree, and fails because that inner run's `tests` gives couldn't check for the same reason. So
+`all checks: passed` can't be reached on this host. W-542's draft said its final run passed; W-544
+couldn't reproduce that and has corrected it here. CI on the PR is the proof for `tests`.
