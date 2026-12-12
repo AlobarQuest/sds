@@ -28,6 +28,6 @@ round of work they asked for, and adds it to the record at Release (D-132).
 `deployed.deployed_in_round` is the one home of whether Release deployed a round's merged commit:
 its running-commit read came before its done line. The conveyor and Watch and report read it.
 `failing_before.failing_before_the_merge` is the one home of whether the app was failing its health
-check before the merge, read from the record; Watch and report's health read, a later piece, reads
-it. `asking` is how each of Release's calls is asked and its reply read.
+check before the merge, read from the record; Watch and report's health read after the set time
+reads it when that read fails. `asking` is how each of Release's calls is asked and its reply read.
 """

@@ -7,7 +7,8 @@ Release calls the running-commit module once, then gives its done line, as Relea
 (`sds.release.deploy`). The GitHub station answers each branch delete with `deletes`' answer for
 its branch, deleted by default. The running-commit station answers Release's read with the merged
 commit, and each of Watch and report's reads with the next commit in `reads`, couldn't check for
-None, and no reply once `reads` is empty.
+None, and no reply once `reads` is empty. The health station answers each of Watch and report's
+health reads with the next answer in `healths`, no reply for None, and passed once it's empty.
 """
 
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from datetime import timedelta
 from sds.modules.github import branch_delete_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.health import call as health
 from sds.modules.running_commit import call as running_commit
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
@@ -27,7 +29,15 @@ from tests.orchestrator.conftest import GOING_ON, ScriptedStation
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_deploy, gives
 from tests.release.conftest import first_entry
-from tests.watch_and_report.conftest import HOST, PATH, candidate, delete_reply, read_reply
+from tests.watch_and_report.conftest import (
+    HOST,
+    PASSED,
+    PATH,
+    candidate,
+    delete_reply,
+    health_reply,
+    read_reply,
+)
 
 COMMIT = "2" * 40
 EARLIER_COMMIT = "4" * 40
@@ -57,6 +67,7 @@ class Watching:
         self.commits = {1: COMMIT} if commits is None else commits
         self.deletes = {}
         self.reads = []
+        self.healths = []
         self.at_verify: Callable[[], None] = flow.accept
         self.github = ScriptedStation(flow.module_actor)
         self.github.script = self._delete
@@ -64,6 +75,9 @@ class Watching:
         self.running.script = self._read
         flow.modules[GITHUB] = self.github
         flow.modules[running_commit.MODULE] = self.running
+        self.healthy = ScriptedStation(flow.module_actor)
+        self.healthy.script = self._health
+        flow.modules[health.MODULE] = self.healthy
         if deployed:
             flow.stages[Stage.RELEASE].calls_then_done(RELEASES_READ)
 
@@ -109,6 +123,13 @@ class Watching:
             if isinstance(entry.call, ModuleCall) and entry.call.module == running_commit.MODULE
         ]
 
+    def healths_asked(self):
+        return [
+            entry
+            for entry in self.calls()
+            if isinstance(entry.call, ModuleCall) and entry.call.module == health.MODULE
+        ]
+
     def arrival(self):
         [arrived] = [
             entry for entry in self.flow.of(Moved) if entry.stage is Stage.WATCH_AND_REPORT
@@ -145,6 +166,12 @@ class Watching:
         if not self.reads:
             return None
         return read_reply(self.reads.pop(0))
+
+    def _health(self, placed):
+        if not self.healths:
+            return health_reply(PASSED)
+        answer = self.healths.pop(0)
+        return None if answer is None else health_reply(answer)
 
 
 def ends_out_of_date(flow):

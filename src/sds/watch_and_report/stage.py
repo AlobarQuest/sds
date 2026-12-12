@@ -1,14 +1,16 @@
 """Watch and report's stage: the round branches deleted, and, for an app Release deployed, the
-running commit read again.
+running commit read again and then the app's health read.
 
-The stage gives back one call a run: first each round branch's delete (`branches`), then the read
-(`read_again`). Its done line comes only when both are done, naming each branch and what happened
-to it, and, for an app Release deployed, that the app still reports the merged commit. Ended work
-has no read (D-152), so its line names the branches alone. Work that names no round branch and has
-no read gets "nothing was needed", with its reason (rule 6): for ended work whose app Release
-deployed, that it ended, so the app isn't read again. The module's couldn't check after the tries,
-and a reply that can't be read, raise by name, so the work stays at Watch and report; the stage
-never gives back stuck.
+The stage gives back one call a run: first each round branch's delete (`branches`), then the
+running-commit read (`read_again`), and, once that read confirms the merged commit, the health read
+(`health_after`). Its done line comes only when all are done, naming each branch and what happened
+to it, and, for an app Release deployed, that the app still reports the merged commit and that it
+answers its health check. A failed health read raises `HealthFailedError`, so there's no done line
+(rule 9). Ended work has no read (D-152), so its line names the branches alone. Work that names no
+round branch and has no read gets "nothing was needed", with its reason (rule 6): for ended work
+whose app Release deployed, that it ended, so the app isn't read again. The module's couldn't check
+after the tries, and a reply that can't be read, raise by name, so the work stays at Watch and
+report; the stage never gives back stuck.
 """
 
 from dataclasses import dataclass
@@ -19,7 +21,8 @@ from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.release.deployed import deployed_in_round
 from sds.watch_and_report.branches import deleted
-from sds.watch_and_report.read_again import read_again
+from sds.watch_and_report.health_after import health_after
+from sds.watch_and_report.read_again import deploys, read_again
 
 NOTHING_LINE: Final = (
     "the work names no round branch to delete, and Release deployed no app to read again"
@@ -41,7 +44,13 @@ class WatchAndReportStage:
         read = read_again(given)
         if isinstance(read, Returned):
             return read
-        said = branches if read is None else (*branches, read)
+        if read is None:
+            said = branches
+        else:
+            health = health_after(given, deploys(given))
+            if isinstance(health, Returned):
+                return health
+            said = (*branches, read, health)
         if not said:
             return Returned(Outcome.NOTHING_NEEDED, _nothing_needed(given))
         return Returned(Outcome.DONE, "; ".join(said))

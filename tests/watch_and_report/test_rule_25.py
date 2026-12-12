@@ -1,30 +1,37 @@
 """Rule 25: a module acts only on what its piece of work names, and a step that deletes says what it
 will delete before it does. Watch and report asks to delete only the round branches this work's
-`Made` entries name, each call naming its branch and SDS's commit."""
+`Made` entries name, each call naming its branch and SDS's commit. The health read names only the
+health address, and acts on and deletes nothing."""
 
 from sds.make.candidate import Candidate
 from sds.modules.github import branch_delete_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.health import call as health
 from sds.orchestrator.entries import Made, Outcome
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.watch_and_report.calls import ActedOnError
+from sds.watch_and_report.health_after import HEALTH
 from tests.orchestrator.conftest import START
 from tests.watch_and_report.conftest import (
     COMMIT,
+    DEPLOYS,
     EARLIER_BASE,
     EARLIER_COMMIT,
     HEAD,
     MODULE_ACTOR,
     OTHER,
     OTHER_WORK,
+    PASSED,
     AtWatch,
     branch,
     called,
     candidate,
     delete_reply,
+    health_due,
+    health_reply,
     station,
 )
 
@@ -86,5 +93,19 @@ def test_rule_25_a_left_reply_that_deleted_the_branch_is_refused():
         branch(1), COMMIT, BranchDelete.LEFT, head=HEAD, acted_on=(branch(1),), deleted=(branch(1),)
     )
     at.reply(name, reply)
+
+    at.raised(ActedOnError)
+
+
+def test_rule_25_the_health_read_names_only_the_health_address_and_acts_on_nothing():
+    call = called(health_due().run())
+
+    assert call.module == health.MODULE
+    assert health.asked(call.ask) == (DEPLOYS.health_host, DEPLOYS.health_path)
+    assert (call.may_act_on, call.may_delete) == ((), ())
+
+
+def test_rule_25_a_health_reply_that_acted_on_anything_is_refused():
+    at = health_due().reply(HEALTH, health_reply(PASSED, acted_on=(branch(1),)))
 
     at.raised(ActedOnError)

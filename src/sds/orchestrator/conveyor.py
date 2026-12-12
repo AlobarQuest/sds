@@ -50,18 +50,20 @@ D-136). With no such round, the step is refused by name and adds nothing.
 
 At Watch and report, for work Release deployed that hasn't ended
 (`sds.watch_and_report.read_again.reads_again`), a step reads the footprint Release part as at
-Release and passes it to the stage, for the address of its running-commit read; the same refusals
-apply, and Watch and report's time limit raises the work.
+Release and passes it to the stage, for the addresses of its running-commit read and its health
+read (D-154); the same refusals apply, and Watch and report's time limit raises the work.
 It's read only once every round branch's delete has its answer, so a part that can't be read holds
-back the read alone, never a delete: the deletes need no footprint.
-The read waits the set time from the work's arrival at Watch and report (D-149): until then, a step
-that the stage answers with its read places no call and adds nothing, and the work waits, under its
-limit, with no alert. The round branches' deletes don't wait. The stage stays a function of what
-it's given: it never reads the time.
+back the reads alone, never a delete: the deletes need no footprint.
+The running-commit read waits the set time from the work's arrival at Watch and report (D-149):
+until then, a step that the stage answers with that read places no call and adds nothing, and the
+work waits, under its limit, with no alert. The round branches' deletes don't wait, and the health
+read, which the stage asks only after the running-commit read passes, has no wait of its own. The
+stage stays a function of what it's given: it never reads the time.
 
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
-the stage is given that the work ended (`Given.ended`), and a read still out when it ended isn't
-asked again, so the step runs the stage, which deletes the round branches and adds its line.
+the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
+still out when it ended isn't asked again, so the step runs the stage, which deletes the round
+branches and adds its line.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -147,6 +149,7 @@ from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.watch_and_report.branches import deletes_answered
+from sds.watch_and_report.health_after import is_the_health_read
 from sds.watch_and_report.read_again import is_a_read, reads_again
 from sds.watch_and_report.wait import check_wait
 
@@ -456,7 +459,8 @@ class Orchestrator:
     def _needs_the_release_part(place: Place, given: Given) -> bool:
         """At Release, on every step of work whose first entry names its member: without one, the
         stage refuses the work by name. At Watch and report, once there's a read, for work Release
-        deployed in this round that hasn't ended, and every round branch's delete has its answer."""
+        deployed in this round that hasn't ended, and every round branch's delete has its answer.
+        Both its running-commit read and its health read take their address from it."""
         if place.stage is Stage.RELEASE:
             return first_entry(given.work, given.entries) is not None
         if place.stage is Stage.WATCH_AND_REPORT:
@@ -464,8 +468,9 @@ class Orchestrator:
         return False
 
     def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
-        """Whether the call is Watch and report's read, before the wait from the work's arrival
-        there is over."""
+        """Whether the call is Watch and report's running-commit read, before the wait from the
+        work's arrival there is over. The health read comes only after that read, so it doesn't
+        wait."""
         if place.stage is not Stage.WATCH_AND_REPORT or not is_a_read(call):
             return False
         return now < place.arrived_at + timedelta(seconds=self.wait)
@@ -740,11 +745,12 @@ def _stops_at(entries: Sequence[Entry], place: Place) -> int:
 
 
 def _ended_read(place: Place, called: Called) -> bool:
-    """Whether the call is Watch and report's read, still out when the work ended. It isn't asked
-    again: the stage reads nothing again for ended work, and runs to its line (D-152)."""
-    return (
-        place.ended is not None and place.stage is Stage.WATCH_AND_REPORT and is_a_read(called.call)
-    )
+    """Whether the call is Watch and report's running-commit read or health read, still out when
+    the work ended. It isn't asked again: the stage reads nothing again for ended work, and runs to
+    its line (D-152)."""
+    if place.ended is None or place.stage is not Stage.WATCH_AND_REPORT:
+        return False
+    return is_a_read(called.call) or is_the_health_read(called.call)
 
 
 def _ended_as(place: Place) -> StepKind:

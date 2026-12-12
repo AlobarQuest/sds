@@ -14,6 +14,7 @@ from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
 from sds.watch_and_report.calls import CouldntCheckError
+from sds.watch_and_report.health_after import HEALTHY
 from tests.orchestrator.watch_and_report.conftest import COMMIT, OTHER, WAIT, Watching
 
 
@@ -61,9 +62,12 @@ def test_rule_21_once_the_wait_is_over_the_read_is_asked_and_the_merged_commit_i
     assert len(watching.reads_asked()) == 1
     assert flow.step().kind is StepKind.REPLIED
     assert flow.step().kind is StepKind.RAN
+    assert len(watching.healths_asked()) == 1
+    assert flow.step().kind is StepKind.REPLIED
+    assert flow.step().kind is StepKind.RAN
     [line] = watching.lines()
     assert line.outcome is Outcome.DONE
-    assert line.line.endswith(f"the app still reports the merged commit {COMMIT}")
+    assert line.line.endswith(f"the app still reports the merged commit {COMMIT}; {HEALTHY}")
     assert flow.step().kind is StepKind.FINISHED
     assert flow.orchestrator.past_limit(flow.work, flow.now + limit(watching) * 2) is None
 

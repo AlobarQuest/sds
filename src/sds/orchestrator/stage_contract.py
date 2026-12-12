@@ -58,8 +58,8 @@ class Given:
     passes it in only at Release, on every step, and at Watch and report, once Release deployed in
     the round, for work that hasn't ended. Release reads it before the merge, for whether the app's
     health is read before the write, and after it, for what Release gives out. Watch and report
-    reads it, when it's given, for the address of its running-commit read; every other stage never
-    reads it.
+    reads it, when it's given, for the addresses of its running-commit read and its health read;
+    every other stage never reads it.
 
     `ended` is whether the client's cancel or the Warden's close counts for the work
     (`Place.ended`). Watch and report reads it: for ended work, it reads nothing again (D-152).

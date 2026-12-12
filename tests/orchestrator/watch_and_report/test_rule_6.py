@@ -12,6 +12,7 @@ from sds.orchestrator.entries import Outcome, StageLine
 from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.health_after import HEALTHY
 from sds.watch_and_report.stage import NOTHING_LINE
 from tests.orchestrator.not_accepted.conftest import not_accepted
 from tests.orchestrator.nothing_left.conftest import nothing_left_in
@@ -83,7 +84,7 @@ def test_rule_6_an_app_release_deployed_says_it_still_reports_the_merged_commit(
     watching.run()
     [line] = watching.lines()
     assert line.line == (
-        f"{deleted(watching.flow, 1)}; the app still reports the merged commit {COMMIT}"
+        f"{deleted(watching.flow, 1)}; the app still reports the merged commit {COMMIT}; {HEALTHY}"
     )
 
 

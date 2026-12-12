@@ -1,10 +1,10 @@
 """The health reader: one GET to the address where a member's app answers its health check
 (D-154; rules 19, 23, 25, 26).
 
-Release asks it before the merge, through the health call (`call`), so an app that was already
-failing isn't rolled back; no station joins the reader to an instance yet. Watch and report reads
-it after the set time in a later piece, and so comes what a failed check does there (the rollback,
-the hold, and the alert to the Warden).
+Release asks it before the merge, and Watch and report after the set time, each through the health
+call (`call`), so an app that was already failing can be told from one the change broke; no
+station joins the reader to an instance yet. The rollback and the hold after a failed check come in
+later pieces.
 
 The reader sends a GET to the host and path its caller gives, with a permit for that method, host,
 and path alone, through the outbound guard. The app holds no SDS secret, so the reader holds none

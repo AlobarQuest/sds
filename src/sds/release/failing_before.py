@@ -12,8 +12,9 @@ True is failed, by the module itself; False is passed. None is couldn't check, n
 quality 2): no write merged, no health read came before it, its reply isn't in, a person gave it
 (rule 16), its ask or reply can't be read, or the module couldn't check.
 
-Nothing calls it yet outside its tests: Watch and report's health read after the set time does, in
-a later piece, to tell a failure that was already there from one the change brought.
+Watch and report's health read after the set time (`sds.watch_and_report.health_after`) reads it
+when that read fails, and keeps its answer in the error it raises, to tell a failure that was
+already there from one the change brought.
 """
 
 from collections.abc import Sequence

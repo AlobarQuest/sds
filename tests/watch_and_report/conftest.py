@@ -2,22 +2,28 @@
 
 `AtWatch` builds the record by hand: the work's first entry, a `Made` for each round whose
 candidate it's given, Release's line in the last round, and, for an app Release deployed, Release's
-running-commit read in that round. `answer` runs the stage and adds a reply to each call it gives
-back, as a station would, until it gives back a line or `steps` calls are answered.
+running-commit read in that round. Given `before`, Release's health read before the merge, with
+that answer, and the write that merged come before Release's line. `answer` runs the stage and adds
+a reply to each call it gives back, as a station would, until it gives back a line or `steps` calls
+are answered.
 """
 
 from dataclasses import dataclass, field
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import branch_delete_call
+from sds.modules.github import branch_delete_call, put_call
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.write_answers import Put, PutAnswer
+from sds.modules.health import call as health
+from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
@@ -25,6 +31,7 @@ from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Called, Entry, Made, Outcome, Replied, Requested, StageLine
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.orchestrator.conftest import START
 
@@ -56,6 +63,10 @@ DEPLOYS = Deploys(
     health_path="/health",
 )
 DOESNT_DEPLOY = DoesntDeploy(THE_MEMBER)
+
+PASSED = HealthAnswer(Answer.PASSED)
+FAILED = HealthAnswer(Answer.FAILED, reason=health.FAILED_READ)
+COULDNT = HealthAnswer(Answer.COULDNT_CHECK, reason=health.COULDNT_READ)
 
 
 def candidate(commit=COMMIT, base=BASE):
@@ -90,6 +101,11 @@ def read_reply(commit, host=HOST, path=PATH, by=MODULE_ACTOR):
     return Reply(by=by, data=running_commit.reply(host, path, answer))
 
 
+def health_reply(answer=PASSED, host=HOST, path=DEPLOYS.health_path, by=MODULE_ACTOR, acted_on=()):
+    """The health module's reply: `answer` for the read at `host` and `path`."""
+    return Reply(by=by, data=health.reply(host, path, answer), acted_on=acted_on)
+
+
 @dataclass
 class AtWatch:
     """A work's record at Watch and report in the last round. `made` holds each round's candidate,
@@ -102,6 +118,7 @@ class AtWatch:
     deployed: bool = False
     part: Deploys | DoesntDeploy | None = None
     ended: bool = False
+    before: HealthAnswer | None = None
     extra: list[Entry] = field(default_factory=list)
     replies: list[tuple[str, Reply, str | None]] = field(default_factory=list)
 
@@ -128,6 +145,8 @@ class AtWatch:
         if self.deployed:
             read = ModuleCall(name="the read", ask="made-up", module=running_commit.MODULE)
             kept.append(Called(**self._at(Stage.RELEASE, self.round), call=read))
+        if self.before is not None:
+            kept += self._merged_after_a_health_read(self.before)
         if self.released is not None:
             line = StageLine(**self._at(Stage.RELEASE, self.round), outcome=self.released, line="-")
             kept.append(line)
@@ -176,22 +195,62 @@ class AtWatch:
             self.reply(returned.call.name, station(returned.call))
         return calls, self.run()
 
+    def _merged_after_a_health_read(self, answer):
+        """Release's health read before the merge, replied `answer`, then the write, replied
+        done, in the last round."""
+        at = self._at(Stage.RELEASE, self.round)
+        replied_at = {**at, "by": MODULE_ACTOR}
+        read = ModuleCall(
+            name="the read before", ask=health.ask(HOST, DEPLOYS.health_path), module=health.MODULE
+        )
+        write = ModuleCall(
+            name="the write", ask=put_call.ask(COMMIT, BASE), module=GITHUB, may_act_on=(MEMBER,)
+        )
+        done = PutAnswer("made-up", Put.DONE, COMMIT)
+        return [
+            Called(**at, call=read),
+            Replied(**replied_at, call_name=read.name, reply=health_reply(answer)),
+            Called(**at, call=write),
+            Replied(
+                **replied_at,
+                call_name=write.name,
+                reply=Reply(
+                    by=MODULE_ACTOR, data=put_call.reply(COMMIT, BASE, done), acted_on=(MEMBER,)
+                ),
+            ),
+        ]
+
     @staticmethod
     def _at(stage, round, by=INSTANCE):
         return {"work": WORK, "stage": stage, "round": round, "by": by, "at": START}
 
 
-def station(deletes=None, reads=None):
+def health_due(before=None):
+    """Work Release deployed, with `before` as its health read before the merge, whose delete is
+    answered and whose running-commit read confirmed the merged commit, so the health read is
+    next."""
+    at = AtWatch(deployed=True, part=DEPLOYS, before=before)
+    at.reply(
+        asked_to_delete(branch(1), COMMIT), delete_reply(branch(1), COMMIT, BranchDelete.DELETED)
+    )
+    return at.reply(READ, read_reply(COMMIT))
+
+
+def station(deletes=None, reads=None, healths=None):
     """A station that answers each branch delete with `deletes`' answer for its branch, deleted by
-    default, as `(answer, head)`; and each running-commit read with the next commit in `reads`."""
+    default, as `(answer, head)`; each running-commit read with the next commit in `reads`; and
+    each health read with the next answer in `healths`, passed once it's empty."""
     deletes = deletes or {}
     reads = list(reads or [])
+    healths = list(healths or [])
 
     def answering(call):
         if call.module == GITHUB:
             asked_branch, asked_commit = branch_delete_call.asked(call.ask)
             answer, head = deletes.get(asked_branch, (BranchDelete.DELETED, None))
             return delete_reply(asked_branch, asked_commit, answer, head)
+        if call.module == health.MODULE:
+            return health_reply(healths.pop(0) if healths else PASSED)
         assert call.module == running_commit.MODULE
         return read_reply(reads.pop(0))
 
