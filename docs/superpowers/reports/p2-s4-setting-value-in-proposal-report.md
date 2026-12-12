@@ -2,8 +2,9 @@ Outcome: done
 
 # Report: a setting's value in the proposal version (D-160 A; piece P1)
 
-Branch `hq/p2-s4-setting-value-in-proposal`, on `origin/main` at `e987bf5` (`origin/main` hadn't moved
-when I last fetched, so there was nothing to merge).
+Branch `hq/p2-s4-setting-value-in-proposal`, PR #189. It was built on `e987bf5`, and `origin/main` at
+`eee50f3` (#190, the other worker's R2 piece) was merged in before the final push. The merge was
+clean, with no conflicts in any file.
 
 ## What I built
 
@@ -107,7 +108,20 @@ new tests gave 74 failed and 9 errored (`SDS_TEST_DATABASE` was unset for that r
   - `test_a_dependency_is_encoded_last_…`, renamed `…_encoded_before_the_settings_…`;
   - four `test_arguments_of_the_wrong_type_are_refused[…]` IDs, renumbered by the one case I added.
 - **`ruff check` and `ruff format`**: clean.
-- **`make check`**: run after committing this report (see the PR's CI as well).
+- **`make check` locally**: lint, format, types, areas, words, secrets, secret files, pins, exception
+  text, and recorded failures all pass. `tests` fails only on the database fixtures:
+  `SDS_TEST_DATABASE` is unset there, and with it set this host gives `fe_sendauth`. The nested
+  clean-tree test inherits the same failure and reports `tests: couldn't check`.
+- **CI (`make check`, the proof for the database tests)**: the first run failed 2 of 12888 tests:
+  - my `test_the_settings_body_on_postgresql_gives_the_same_fingerprint` selected only `body`, and
+    `database.rows` orders by the first column, which PostgreSQL can't do for `json`;
+  - `test_make_check`'s clean-tree test, which failed because of the first.
+
+  I fixed the test to select `name, body`, as the existing record tests do. CI on `7b1b43d` then
+  gave **`all checks: passed`** (12964 collected, 12964 passed). After merging `origin/main`, the
+  local run without the database gave 11829 passed and 1 failed (the clean-tree test, for the
+  database reason above). All other errors were database setup. CI on the merged head is the last
+  check; see PR #189.
 - **`code-standards risk --repo .`**: `normal`, so no vendor review was needed.
 - **`/code-review` (medium) on the branch**: two findings.
   1. My scratch log had been committed in a WIP commit. I removed it, and the branch is squashed to
