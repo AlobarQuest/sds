@@ -245,4 +245,13 @@ and 36 passed.
 
 ## Final `make check`
 
-(Filled in after the run below.)
+I ran `make check` after committing this report and merging `origin/main`, which had no new commits, with
+`SDS_TEST_DATABASE` pointing at my own test database. It ended with `all checks: failed: tests`.
+
+- Lint, format, types, areas, words, secrets, secret files, pins, and exception text all passed. The recorded
+  failures list reports `0 failed`.
+- I kept only the tail of the output. The last errors in it are `fe_sendauth: no password supplied`, from the record
+  tests that log in as their own roles.
+- In the full run of `tests/orchestrator`, `tests/record`, `tests/watch_and_report` and `tests/instance` above,
+  every failure and error was that host error, apart from the four in `test_retried.py` that I then fixed.
+- On this host `make check` can't pass, so CI is the proof for the tests step.
