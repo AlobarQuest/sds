@@ -13,7 +13,9 @@ once. What every ask shares, the name and the one refusal, is in `landlord_repli
 - `403`: the landlord's one refusal, as for every ask.
 - Anything else couldn't check, and the landlord's text never reaches a reason. Asking again with
   the same name, variable, and value is safe and answers set again (rule 21); there's no
-  "unchanged" answer.
+  "unchanged" answer. The landlord keeps the last set, so a retry is safe only while no set of
+  another value for the same variable has come between: a caller never asks again for an older
+  value after asking for a newer one.
 
 A secret is never set this way (rule 23): that stays the secret store module's work. The value is no
 secret, but no answer, reason, or `repr` holds it, since an answer gives only what was set, by name.
