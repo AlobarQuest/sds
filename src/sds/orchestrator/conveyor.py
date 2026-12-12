@@ -53,6 +53,13 @@ joined, can't be read, are another member's, or can't be checked are refused wit
 so a later step asks again, and Propose's time limit raises the work (rule 21). No reason names a
 version, the dependency, or an error's text.
 
+When no limit stops it, the update is checked against the member's standing holds (rule 36, D-156):
+a hold on earlier work of the member's, for the same dependency by its exact name and the same new
+version by SemVer precedence (D-159), holds it, even when that work was closed or cancelled. Held,
+Propose keeps no version, and its line says nothing was needed, because the update is held; the
+work then ends with no alert. Holds that aren't joined, can't be read, name work that isn't the
+member's, or hold a version that can't be read are refused with nothing stored, as the limits are.
+
 At Release, every step reads the member's footprint Release part and passes it to the stage: before
 the merge, it says whether the app's health is read before the write (D-154), and after it, what
 Release gives out (D-134). A reader that isn't joined, that raises, or that
@@ -99,7 +106,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 
 from sds.checks.result import Answer
-from sds.checks.run_check import run_check
+from sds.checks.run_check import CouldntCheckError, run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
@@ -131,6 +138,7 @@ from sds.orchestrator.entries import (
     Stuck,
     check_time,
 )
+from sds.orchestrator.held_updates import HeldUpdate, ReadsHeldUpdates, holds
 from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.next_move import (
@@ -162,10 +170,10 @@ from sds.orchestrator.stage_contract import (
 from sds.orchestrator.stages import FIRST, LAST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.propose.dependency import Dependency
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
 from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
 from sds.propose.proposal_texts import ProposalTexts
-from sds.propose.proposal_version import ProposalVersion
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
@@ -186,6 +194,8 @@ NO_RELEASE_PARTS = (
 )
 READ_WAITS = "Watch and report waits the set time before it reads the running commit again"
 ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
+NO_HELD_UPDATES = "checking the holds needs the member's held updates"
+NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
 
 
 class StepKind(Enum):
@@ -244,7 +254,8 @@ class Orchestrator:
     `members`, `facts`, and `texts` are what the step needs to write the proposal version of work a
     fact started: the member's record, which it only reads, and the declared kinds of fact and
     proposal texts. With any of them not joined, that step is refused. `version_limits` reads the
-    member's version limits; it's needed only for a version that updates a dependency.
+    member's version limits, and `held_updates` the member's standing held updates; each is needed
+    only for a version that updates a dependency.
     `release_parts` reads the member's footprint Release part; it's needed only at Release, on
     every step, and at Watch and report, for work Release deployed.
 
@@ -265,6 +276,7 @@ class Orchestrator:
     facts: Declared[KindOfFact] | None = None
     texts: ProposalTexts | None = None
     version_limits: ReadsVersionLimits | None = None
+    held_updates: ReadsHeldUpdates | None = None
     release_parts: ReadsReleaseParts | None = None
 
     def __post_init__(self) -> None:
@@ -675,11 +687,11 @@ class Orchestrator:
             reason = f"the proposal version from the fact isn't written: {version.value}"
             return self._stop(place, reason, now)
         if version.dependency is not None:
-            past_a_limit = self._past_a_version_limit(happened, version)
-            if isinstance(past_a_limit, Step):
-                return past_a_limit
-            if past_a_limit:
-                return self._ends_at_propose(place, now)
+            why = self._why_propose_ends_it(happened, version.dependency)
+            if isinstance(why, Step):
+                return why
+            if why is not None:
+                return self._ends_at_propose(place, why, now)
         proposed = Proposed(
             work=place.work,
             stage=place.stage,
@@ -692,11 +704,28 @@ class Orchestrator:
         stops = self._keep(place, proposed, "the proposal version", now)
         return stops or Step(StepKind.RAN)
 
-    def _past_a_version_limit(self, happened: Happened, version: ProposalVersion) -> bool | Step:
-        """Whether the version's dependency update is past one of the member's version limits, or
-        the refused step when that couldn't be checked (D-138). The reasons are fixed, or name only
-        an error's type, so none repeats a version, the dependency, or what the store said."""
-        assert version.dependency is not None
+    def _why_propose_ends_it(
+        self, happened: Happened, dependency: Dependency
+    ) -> WhyProposeEndsTheWork | Step | None:
+        """Why Propose ends work that updates `dependency`, the refused step when that couldn't be
+        checked, or None when the work goes on. The version limit is checked first, and the holds
+        only when it doesn't stop the work, so the line names one reason."""
+        checks = (
+            (self._past_a_version_limit, WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT),
+            (self._the_update_is_held, WhyProposeEndsTheWork.THE_UPDATE_IS_HELD),
+        )
+        for check, why in checks:
+            answer = check(happened, dependency)
+            if isinstance(answer, Step):
+                return answer
+            if answer:
+                return why
+        return None
+
+    def _past_a_version_limit(self, happened: Happened, dependency: Dependency) -> bool | Step:
+        """Whether the dependency update is past one of the member's version limits, or the refused
+        step when that couldn't be checked (D-138). The reasons are fixed, or name only an error's
+        type, so none repeats a version, the dependency, or what the store said."""
         reader = self.version_limits
         if reader is None:
             return Step(
@@ -714,7 +743,6 @@ class Orchestrator:
             )
         if not isinstance(member, Member) or MemberName.of(member) != expected:
             return Step(StepKind.REFUSED, "the version limits read are for another member")
-        dependency = version.dependency
         result = run_check(
             "version limits", lambda: check_version_limits(dependency, member, limits)
         )
@@ -724,6 +752,42 @@ class Orchestrator:
             return True
         # The result's reason can hold an error's text, so it isn't repeated.
         return Step(StepKind.REFUSED, "the version limits couldn't be checked")
+
+    def _the_update_is_held(self, happened: Happened, dependency: Dependency) -> bool | Step:
+        """Whether a standing hold on the member's work holds the dependency update (rule 36,
+        D-156, D-159), or the refused step when that couldn't be checked, so couldn't check is
+        never a lift. Each held update's work must be the member's, by its first entry in this
+        record. The reasons are fixed, or name only an error's type, so none repeats a version or
+        the dependency."""
+        reader = self.held_updates
+        if reader is None:
+            return Step(StepKind.REFUSED, NO_HELD_UPDATES)
+        expected = member_of(happened)
+        try:
+            updates = tuple(reader.held_updates(expected))
+            theirs = all(isinstance(update, HeldUpdate) for update in updates) and all(
+                self._the_members(work, expected) for work in {update.work for update in updates}
+            )
+        except Exception as error:
+            # Not swallowed: refused, so a later step asks again and Propose's time limit raises
+            # the work (rule 21), naming the error's type. Not its text, which can repeat a hold's
+            # work, round, or version.
+            return Step(
+                StepKind.REFUSED, f"the held updates couldn't be read: {type(error).__name__}"
+            )
+        if not theirs:
+            return Step(StepKind.REFUSED, NOT_THE_MEMBERS_HOLDS)
+        try:
+            return holds(updates, dependency)
+        except CouldntCheckError:
+            # Not swallowed: refused, as above. Its text names which version couldn't be read, and
+            # the fixed reason says as much.
+            return Step(StepKind.REFUSED, "the held updates couldn't be checked")
+
+    def _the_members(self, work: str, member: MemberName) -> bool:
+        """Whether the work's first entry, in this record, names `member`."""
+        first = first_entry(work, self.record.entries(work))
+        return first is not None and MemberName(client=first.client, name=first.member) == member
 
     def _release_part(self, given: Given) -> ReleasePart | Step:
         """The work's member's footprint Release part, or the refused step when it couldn't be read
@@ -754,14 +818,12 @@ class Orchestrator:
             return Step(StepKind.REFUSED, ANOTHER_MEMBERS_PART)
         return part
 
-    def _ends_at_propose(self, place: Place, now: datetime) -> Step:
-        """Propose's "nothing was needed" line, which says the client's version limit stops the
-        work. What follows is `next_move`'s (D-137)."""
-        stops_it = WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT
+    def _ends_at_propose(self, place: Place, why: WhyProposeEndsTheWork, now: datetime) -> Step:
+        """Propose's "nothing was needed" line, which says why the work ends there: the client's
+        version limit stops it (D-137), or the update is held (D-156). What follows is
+        `next_move`'s."""
         returned = Returned(
-            Outcome.NOTHING_NEEDED,
-            stops_it.value,
-            facts=(WHY_PROPOSE_ENDS_THE_WORK.said(stops_it),),
+            Outcome.NOTHING_NEEDED, why.value, facts=(WHY_PROPOSE_ENDS_THE_WORK.said(why),)
         )
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, "the line from Propose", now)

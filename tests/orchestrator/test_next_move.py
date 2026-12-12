@@ -195,6 +195,18 @@ def test_propose_needing_nothing_for_the_version_limit_ends_the_work(flow):
     )
 
 
+def test_propose_needing_nothing_for_a_held_update_ends_the_work(flow):
+    held = (WHY_PROPOSE_ENDS_THE_WORK.said(WhyProposeEndsTheWork.THE_UPDATE_IS_HELD),)
+    line = line_at(flow, Stage.PROPOSE, Outcome.NOTHING_NEEDED, facts=held)
+    here = replace(place(flow, Stage.PROPOSE), line=line)
+    assert next_move(here, Outcome.NOTHING_NEEDED, BUDGET) == MoveTo(
+        Stage.WATCH_AND_REPORT,
+        1,
+        accounts_for=(Stage.DECIDE, Stage.MAKE, Stage.VERIFY, Stage.RELEASE),
+        because="the update is held",
+    )
+
+
 @pytest.mark.parametrize("facts", [(), VERSION_LIMIT * 2], ids=["no fact", "said twice"])
 def test_propose_needing_nothing_without_the_fact_moves_as_before(flow, facts):
     line = line_at(flow, Stage.PROPOSE, Outcome.NOTHING_NEEDED, facts=facts)
