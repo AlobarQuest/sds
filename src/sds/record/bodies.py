@@ -26,6 +26,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    Lifted,
     Made,
     Moved,
     NotAccepted,
@@ -147,6 +148,10 @@ def _held_body(entry: Held) -> dict[str, object]:
 
 def _held(common: Common, name: str, fields: Fields) -> Entry:
     return Held(**common, commit=fields.text("commit"))
+
+
+def _lifted(common: Common, name: str, fields: Fields) -> Entry:
+    return Lifted(**common)
 
 
 def _retried(common: Common, name: str, fields: Fields) -> Entry:
@@ -350,6 +355,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Stopped: Kind(_stopped_body, _stopped),
     Stuck: Kind(_no_body, _stuck),
     Held: Kind(_held_body, _held),
+    Lifted: Kind(_no_body, _lifted),
     Retried: Kind(_no_body, _retried),
 }
 

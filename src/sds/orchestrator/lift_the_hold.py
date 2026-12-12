@@ -1,0 +1,126 @@
+"""The Warden's lift of a hold: the Warden lifts the hold on work whose change SDS rolled back and
+held at Watch and report, after finding out why the change broke (rule 36, HQ decisions D-128 and
+D-156).
+
+A lift arrives with the work's name, the round of the hold it lifts, the Warden's signed login
+token, and when it arrived. The token is checked first, and only a token the checker names the
+Warden for is taken; then the lift's fields (rule 30), then the record is read, then the round,
+which is a whole number from 1 or the lift isn't a whole request, then whether the Warden may lift
+the hold (`refusal_to_lift`), and then one entry is added: a `Lifted`, at the stage and round of
+the work's `Held` entry, naming the Warden the token checker names (rule 11). It adds no approval,
+no answer, and no directive (rule 7), and touches nothing outside the record. The conveyor's next
+step sends the work round again at Make. The steps it shares with the client's cancel and the
+Warden's close and retry are `sds.orchestrator.one_act`'s.
+
+The Warden may lift only a hold that stands where the work stands, in the round the lift names, and
+that no lift there names. Work with no `Held` entry where it stands is refused as not held: work
+that never reached Watch and report, and work held there with nothing rolled back, which has no
+`Held` entry (D-156). A lift that names another round's hold is refused, and so is a hold already
+lifted, and the record adds nothing. So a lift sent again after a lost reply does no harm, even once
+the work has gone round again and a later round is held (rule 21). Held work the Warden closed or
+the client cancelled stays held until the Warden lifts the hold (D-156), and what that lift does
+isn't built yet, so it's refused in those words.
+
+The read and the add are two acts, so between them the Warden can close the work, another lift can
+come in, and the conveyor can move the work on. The path reads the record again after its add, or
+after the record refuses it as another lift of the same hold, and answers from it: stored when the
+record holds a lift of the hold and the work isn't closed or cancelled. A lift that came after a
+close is kept with no effect, and is refused by name.
+
+No answer repeats the token or the work's name as it arrived (rule 23).
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+from functools import partial
+
+from sds.intake.answers import IntakeAnswer, Refusal, refused
+from sds.intake.keeping import ChecksALogin
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.entries import Entry, Lifted
+from sds.orchestrator.one_act import Act, Arrival, take
+from sds.orchestrator.place import Place
+from sds.orchestrator.record import Record
+from sds.orchestrator.stages import Stage
+
+
+class CantLift(Enum):
+    NOT_HELD = "the work isn't held: SDS rolled back no change where it stands"
+    ENDED = "lifting the hold on work closed or cancelled isn't built yet"
+    ANOTHER_ROUND = "the lift names another round's hold"
+    LIFTED = "the hold is already lifted"
+
+
+@dataclass(frozen=True)
+class LiftArrival(Arrival):
+    """A lift as it arrives: `round` is the round of the hold it lifts. Nothing here is checked
+    until the path checks it."""
+
+    round: object
+
+
+def lift_the_hold(record: Record, checker: ChecksALogin, arrived: object) -> IntakeAnswer:
+    """Stored, refused with its refusal by name, or couldn't check with a reason. Only stored, and a
+    lift refused because it lost the race to a close, add an entry."""
+    # Another act's arrival names no round, and `take` refuses it before it asks `may`.
+    named = arrived.round if type(arrived) is LiftArrival else None
+    return take(_lift(named), record, checker, arrived)
+
+
+def refusal_to_lift(place: Place, round: int) -> CantLift | None:
+    """None: the Warden may lift the hold where the work stands, in `round`."""
+    if place.held is None:
+        return CantLift.NOT_HELD
+    if place.ended is not None:
+        return CantLift.ENDED
+    if place.held.round != round:
+        return CantLift.ANOTHER_ROUND
+    if place.lifted is not None:
+        return CantLift.LIFTED
+    return None
+
+
+def _may_lift(named: object, place: Place, at: datetime) -> IntakeAnswer | None:
+    """`at` isn't read: a lift has no time limit. `Act.may` is given it for the acts that do."""
+    if type(named) is not int or named < 1:
+        return refused(Refusal.NOT_A_REQUEST, "its round is wrong or blank")
+    why = refusal_to_lift(place, named)
+    return None if why is None else refused(Refusal.CANT_LIFT, why.value)
+
+
+class _Lift(Act):
+    """A lift's entry is at its `Held` entry's stage and round, and the record holds it once the
+    work has moved on, so whether it's stored is read from the record's lifts, not from `lifted`."""
+
+    def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Lifted:
+        # `take` asks `may` first, and it refuses work with no `Held` where it stands.
+        if place.held is None:
+            raise ValueError("only held work's hold is lifted")
+        return Lifted(
+            work=place.work, stage=place.held.stage, round=place.held.round, by=who, at=at
+        )
+
+    def screened(self, work: str, who: Actor, at: datetime) -> Lifted:
+        return Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=1, by=who, at=at)
+
+    def unstored(self, place: Place, entry: Entry, kept: Sequence[Entry]) -> str | None:
+        if place.ended is not None:
+            return "the record reads the work as ended"
+        if not any(isinstance(lift, Lifted) and lift.key == entry.key for lift in kept):
+            return "the record holds no lift of the hold"
+        return None
+
+
+def _lift(named: object) -> _Lift:
+    """The lift of the hold in the round `named`, as it arrived."""
+    return _Lift(
+        name="lift",
+        arrival=LiftArrival,
+        entry=Lifted,
+        by=ActorKind.WARDEN,
+        may=partial(_may_lift, named),
+        ended_as="lifted",
+        cant=Refusal.CANT_LIFT,
+    )

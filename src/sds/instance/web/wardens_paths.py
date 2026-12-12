@@ -11,17 +11,20 @@ on a token made for the Warden's system-wide view.
   instance's time. The Warden retries Release on work that Release raised as stuck (D-127), or on
   work waiting at Release past its time limit (D-144, D-145).
 
-Both read Release's time limit from the `TimeLimits` the path is given, at the instance's time.
+- `POST /lifts` takes `work`, the work's name, and `round`, the round of the hold it lifts, and
+  gives them to `sds.orchestrator.lift_the_hold.lift_the_hold` as a `LiftArrival`, with the token
+  and the instance's time. The Warden lifts the hold on work whose change Watch and report rolled
+  back and held (rule 36, D-156), and the work goes round again at Make.
 
-The model's Warden's act also takes a hold's lift, which has no route yet: Watch and report holds
-work whose change it rolled back (rule 36), and the hold stays until the lift is built.
+The close and the retry read Release's time limit from the `TimeLimits` the path is given, at the
+instance's time; the lift reads no time limit.
 Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the
-bearer token, then the body. `close_the_work` checks the token with the Warden's login checker
-before it reads a field, and so does `retry_the_work`; the client's login checker never sees this
-path. The close and the retry name the Warden the checker names (rule 11), and add no approval,
-answer, or directive (rule 7).
+bearer token, then the body. `close_the_work`, `retry_the_work`, and `lift_the_hold` each check the
+token with the Warden's login checker before they read a field; the client's login checker never
+sees this path. The close, the retry, and the lift name the Warden the checker names (rule 11), and
+add no approval, answer, or directive (rule 7).
 
 The answers are the client's paths' statuses: stored 200, refused 400 naming the `Refusal` member,
 and couldn't check 503 (build quality 2). No reply or log line repeats the work's name, the token,
@@ -41,6 +44,7 @@ from sds.instance.web.arriving import OpenedCall, arrived, given, only, ready, r
 from sds.intake.answers import IntakeAnswer
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
+from sds.orchestrator.lift_the_hold import LiftArrival, lift_the_hold
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.one_act import Arrival
 from sds.orchestrator.record import Record
@@ -50,6 +54,8 @@ CLOSES: Final = "/closes"
 CLOSE_FIELDS: Final = frozenset({"work"})
 RETRIES: Final = "/retries"
 RETRY_FIELDS: Final = frozenset({"work"})
+LIFTS: Final = "/lifts"
+LIFT_FIELDS: Final = frozenset({"work", "round"})
 PREFIX: Final = "Warden's path"
 
 
@@ -75,13 +81,15 @@ def wardens_paths(
         arrival: type[Arrival],
         act: Callable[[Record, ChecksALogin, object], IntakeAnswer],
     ) -> JSONResponse:
-        """The Warden's act on one work, named by the body's `work`."""
+        """The Warden's act on one work, named by the body's `work`. Each field the path takes is
+        given to the arrival under its own name, as it arrived, or None when it didn't."""
         taken = ready(call, clock)
         if isinstance(taken, IntakeAnswer):
             return reply(PREFIX, path, taken)
         token, at = taken
         fields = only(call.fields, taken_fields)
-        sent = arrival(work=given(fields, "work"), token=token, at=at)
+        named = {name: given(fields, name) for name in taken_fields}
+        sent = arrival(**named, token=token, at=at)
         return reply(PREFIX, path, act(record, checker, sent))
 
     @routes.post(CLOSES)
@@ -93,5 +101,9 @@ def wardens_paths(
     def retry(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
         act = partial(retry_the_work, limits=limits)
         return one_work(call, RETRIES, RETRY_FIELDS, RetryArrival, act)
+
+    @routes.post(LIFTS)
+    def lift(call: Annotated[OpenedCall, Depends(call_of)]) -> JSONResponse:
+        return one_work(call, LIFTS, LIFT_FIELDS, LiftArrival, lift_the_hold)
 
     return routes

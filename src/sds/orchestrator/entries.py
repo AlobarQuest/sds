@@ -530,6 +530,24 @@ class Retried(Entry):
         return Stopped in RETRY_NAMES[self.stage]
 
 
+@dataclass(frozen=True, kw_only=True)
+class Lifted(Entry):
+    """The Warden lifts the hold on work whose change SDS rolled back and held at Watch and report
+    (rule 36, HQ decisions D-128 and D-156), at the stage and round of its `Held` entry. The next
+    step sends the work round again at Make, in the next round, under rule 37's budget.
+
+    It's the Warden's alone (rule 11), and it adds no approval, answer, or directive (rule 7). It
+    holds no text of its own. Its key has no name, so a held round holds one lift.
+    """
+
+    by_whom = frozenset({ActorKind.WARDEN})
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.WATCH_AND_REPORT:
+            raise ValueError("the Warden lifts a hold only at Watch and report")
+
+
 # What the Warden's retry names at each stage where there is one, at its work, stage, round, and
 # name: at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stop
 # (D-153).

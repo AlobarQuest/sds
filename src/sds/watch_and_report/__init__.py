@@ -24,7 +24,9 @@ secret store module, to deploy the revert commit, and reads the commit the app r
 raises `RevertHeadMovedError` and a refused deploy `RevertDeployRefusedError`, since stuck work
 here isn't built yet. The app reporting the revert commit gives back held, with the hold: the
 revert commit and the read that reported it. The conveyor records it as a `Held` entry, and the
-work waits held at Watch and report, raised as an alert, until the Warden lifts the hold (rule 36).
+work waits held at Watch and report, raised as an alert, until the Warden lifts the hold (rule 36);
+then the conveyor sends it round again at Make, in the next round (D-156), and this stage doesn't
+run for the held round again.
 Any other failed check raises `HealthFailedError`, holding whether the app was failing before the
 merge. Each error leaves the work waiting at Watch and report, alerted past its limit. `calls` asks
 each call until this round holds its reply, asks the module's own couldn't check again up to
