@@ -2,8 +2,8 @@
 
 A model's flag is only a flag: it comes to the Warden, called by a model, and it builds nothing. The
 client and the member come from the caller, never from the draft. A model never says the work's kind
-of change or the dependency it moves, so a draft that holds either is refused, and every version a
-draft makes holds neither.
+of change, the dependency it moves, or a setting's value, so a draft that holds any of them is
+refused, and every version a draft makes holds none.
 """
 
 import pytest
@@ -38,6 +38,26 @@ def test_rule_22_a_draft_that_names_a_dependency_is_refused(dependency):
     assert "dependency" not in DRAFT_PARTS
     assert "dependency" not in ASK
     assert read(reply(dependency=dependency)) == Refused(Refusal.PART_NOT_ITS_OWN)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        [],
+        [{"name": "PAGE_SIZE", "value": "50"}],
+    ],
+)
+def test_rule_22_a_draft_that_holds_a_setting_s_value_is_refused(settings):
+    assert "settings" not in DRAFT_PARTS
+    assert "settings" not in ASK
+    may_touch = [["a named setting", "PAGE_SIZE"]]
+    assert read(reply(may_touch=may_touch, settings=settings)) == Refused(Refusal.PART_NOT_ITS_OWN)
+
+
+def test_rule_22_every_version_a_draft_makes_holds_no_setting_s_value():
+    answer = read(reply(may_touch=[["a named setting", "PAGE_SIZE"]]))
+    assert type(answer) is Drafted
+    assert answer.version.settings == ()
 
 
 @pytest.mark.parametrize(
