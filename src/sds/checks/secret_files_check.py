@@ -10,6 +10,9 @@ path, with the file and line of the rule git named for it when that rule ignores
 The probes can't find every negation, such as `!production.env`, so each of the tree's `.gitignore`
 files is read too. A negation is a finding when some name could match both its last path part and
 a pattern. The finding names the pattern, the file, and the line, not the line's text.
+
+Those files are read before git is asked. When a line is longer than `LONGEST_LINE`, git isn't
+asked at all: the check names the file and line, not the line's text, and couldn't check.
 """
 
 import os
@@ -34,6 +37,9 @@ ANY_ONE = "any one"
 BRACKET = "a bracket"
 # A character no rule names, which only a rule's `*` and `?` match.
 UNNAMED = "an unnamed character"
+# The longest `.gitignore` line handed to git. git's matching grows with the square of a line of
+# many `**/`: 1.1 s at 20,003 characters, 26.5 s at 100,004, and a crash past about 200,000.
+LONGEST_LINE = 10_000
 # A record of `check-ignore --verbose -z` is the source, its line, the pattern, and the path.
 FIELDS = 4
 
@@ -43,22 +49,24 @@ def check_secret_files_ignored(root: Path) -> Found:
     probes = {pattern: _probes(pattern) for pattern in SECRET_FILES}
     try:
         confirm_the_repository(root)
-        rules = _rules(root, [path for paths in probes.values() for path in paths])
-        ignore_files = _ignore_files(root)
+        texts, unread = _read(root, _ignore_files(root))
+        too_long = [entry for name, text in texts.items() for entry in _too_long(name, text)]
+        # git isn't handed a line past the bound, so no pattern's coverage is read.
+        problems = [] if too_long else _coverage(root, probes)
     except CouldntCheckError as error:
         raise CouldntCheckError(f"no pattern of secret files was examined: {error}") from error
+    for name, text in texts.items():
+        problems.extend(_negations(name, text))
+    return Found(len(probes), THINGS, tuple(problems), tuple(unread + too_long))
+
+
+def _coverage(root: Path, probes: dict[str, tuple[str, ...]]) -> list[str]:
+    """A finding for each pattern whose probes the tree's rules don't all cover."""
+    rules = _rules(root, [path for paths in probes.values() for path in paths])
     problems = []
     for pattern, paths in probes.items():
         problems.extend(_uncovered(pattern, {path: rules[path] for path in paths}))
-    unread = []
-    for ignore_file in ignore_files:
-        try:
-            text = (root / ignore_file).read_bytes().decode("utf-8", "surrogateescape")
-        except OSError as error:
-            unread.append(f"{ignore_file} can't be read: {error.strerror}")
-            continue
-        problems.extend(_negations(ignore_file, text))
-    return Found(len(probes), THINGS, tuple(problems), tuple(unread))
+    return problems
 
 
 def _probes(pattern: str) -> tuple[str, ...]:
@@ -80,6 +88,28 @@ def _ignore_files(root: Path) -> list[str]:
         paths.extend(os.fsdecode(path) for path in output.split(b"\0")[:-1])
     # A file with unmerged changes is listed once for each version.
     return sorted({path for path in paths if Path(path).name == IGNORE_FILE})
+
+
+def _read(root: Path, ignore_files: list[str]) -> tuple[dict[str, str], list[str]]:
+    """Each ignore file's text, and an entry for each that can't be read."""
+    texts, unread = {}, []
+    for ignore_file in ignore_files:
+        try:
+            text = (root / ignore_file).read_bytes()
+        except OSError as error:
+            unread.append(f"{ignore_file} can't be read: {error.strerror}")
+            continue
+        texts[ignore_file] = text.decode("utf-8", "surrogateescape")
+    return texts, unread
+
+
+def _too_long(ignore_file: str, text: str) -> list[str]:
+    """An entry for each line longer than `LONGEST_LINE`, named by number, never by its text."""
+    return [
+        f"{ignore_file} line {number} is longer than {LONGEST_LINE} characters, so git wasn't asked"
+        for number, line in enumerate(text.split("\n"), start=1)
+        if len(line) > LONGEST_LINE
+    ]
 
 
 def _negations(ignore_file: str, text: str) -> list[str]:
