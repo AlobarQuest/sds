@@ -72,7 +72,7 @@ New tests:
   - `conftest.py`, which reuses the lift's held work. `held_work(approval)` moved into
     `tests/orchestrator/lift/conftest.py` so that both directories build held work one way.
   - `test_rule_5.py`, `test_rule_6.py`, `test_rule_7.py`, `test_rule_8.py`, `test_rule_21.py`,
-    `test_rule_28.py`, `test_rule_35.py`.
+    `test_rule_28.py`, `test_rule_35.py`, `test_rule_36.py`.
   - `test_place.py`: never held, held, lifted at Make, Verify and Release of the new round, two
     holds using the last, a lost-race cancel followed by a cancel from the hold, and a close before
     a cancel from the hold.
@@ -121,7 +121,14 @@ failures or errors is a fixture setup error.
 
 **Other checks:**
 
-- `make check`: `all checks: passed`, run after the report was committed; output is in the PR.
+- `make check`, run locally on the committed tree with `SDS_TEST_DATABASE` set:
+  - Every check but tests passed: areas, words, secrets, secret files, pins, exception text and
+    recorded failures.
+  - Tests failed only on the host's `fe_sendauth` database logins, as the base does.
+  - The first run, and the first CI run, also failed `tests/checks/test_recorded_failures.py`. A
+    test named `test_rule_36_...` sat in `test_rule_5.py`, against the rule-test naming rule. I
+    moved it into `tests/orchestrator/cancel_held/test_rule_36.py`.
+  - CI on the final push is the proof for `all checks: passed`.
 - `ruff format` and `ruff check`: clean.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium) gave three nits:
@@ -217,7 +224,7 @@ failures or errors is a fixture setup error.
 - **35:** With the Warden's stop on, the steps after a cancel from the hold, or after the lift,
   answer `HELD` and add and place nothing. Once the stop is clear, the work ends.
 - **36:** Cancelled held work waits held until the Warden lifts the hold, and is never tried
-  again.
+  again (`test_rule_36.py`).
 
 ## Build qualities
 

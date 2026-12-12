@@ -1,6 +1,6 @@
-"""Rules 5 and 36, the client's cancel from the hold (HQ decision D-156): once the retry's Release
-starts, a cancel is refused as Release started; and a cancel never sends the work back to Decide or
-round again."""
+"""Rule 5, the client's cancel from the hold (HQ decision D-156): once the retry's Release starts, a
+cancel is refused as Release started; and a cancel after the lift never sends the work back to
+Decide or round again."""
 
 from sds.intake.answers import STORED, Refusal
 from sds.orchestrator.cancelling import CantCancel
@@ -19,15 +19,6 @@ def test_rule_5_once_the_retrys_release_starts_the_cancel_is_refused(at_make_aga
     assert cancel().reason == RELEASE_STARTED
     assert flow.record.kept == kept
     assert flow.of(Cancelled) == []
-
-
-def test_rule_36_a_cancel_from_the_hold_never_goes_back_to_decide_or_round_again(
-    cancelled_held, flow, lift
-):
-    kept = len(flow.record.kept)
-    assert lift() == STORED
-    assert cancelled_held.run().kind is StepKind.FINISHED
-    assert [(move.stage, move.round) for move in moves_after(flow, kept)] == []
 
 
 def test_rule_5_a_cancel_after_the_lift_never_goes_back_to_decide_or_round_again(
