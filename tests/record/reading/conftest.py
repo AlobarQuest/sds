@@ -1,6 +1,7 @@
 """A record of its own for each test, since the read lists every work a record holds, and the
 client's portfolio: `client-1` with `member-1`, the member that `tests/decide/conftest.py`'s request
-names. The flow is `tests/orchestrator/conftest.py`'s, on that record.
+names. The flow is `tests/release/conftest.py`'s reading flow, on that record: its footprint reader
+gives the member's Release part, an app that doesn't deploy.
 """
 
 from dataclasses import replace
@@ -15,7 +16,8 @@ from sds.orchestrator.stages import Stage
 from sds.record.postgres_record import PostgresWorkList
 from sds.record.read_the_record import read_the_record
 from tests.decide.conftest import called, requested, to_decide
-from tests.orchestrator.conftest import START, Flow, InMemoryRecord
+from tests.orchestrator.conftest import START, InMemoryRecord
+from tests.release.conftest import reading_flow
 
 CLIENT = Client("client-1", "a login")
 PORTFOLIO = Portfolio(CLIENT, [Member("member-1", CLIENT)])
@@ -49,7 +51,7 @@ def make_flow(record):
     """A flow for the work named, starting at `start`, on the test's record."""
 
     def make(work, start=START):
-        flow = Flow()
+        flow = reading_flow()
         flow.work = work
         flow.start = start
         flow.now = start
