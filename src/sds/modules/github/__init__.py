@@ -4,7 +4,10 @@
 The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
 `branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
-its answers.
+its answers. `round_write` is the round's write from a launch, the one call that drives it: it asks
+the secret store module's landlord caller to read the launch's files out, then has the branch
+writer write them; `round_write_call` holds that call's ask and its reply, which holds each file's
+path, mode, and blob id, never its content.
 `revert_writer.GitHubRevertWriter` rolls a merge back: one commit on the default branch whose files
 are those of the commit before the merge, the branch moved to it only while its head is the merged
 commit. `revert_answers` holds its answers; `revert_call` is its call, which Watch and report

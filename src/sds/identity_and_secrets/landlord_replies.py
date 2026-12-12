@@ -24,6 +24,7 @@ from enum import Enum
 from typing import Final, NoReturn, Protocol
 
 from sds.checks.json_object import object_from
+from sds.identity_and_secrets.named import named
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 
@@ -99,7 +100,7 @@ def is_the_refusal(body: bytes) -> bool:
 
 def refusal_named(value: object) -> Refusal | None:
     """The refusal whose value is `value`, or None when no refusal has it."""
-    return next((each for each in Refusal if each.value == value), None)
+    return named(Refusal, value)
 
 
 def zoned_time(text: object) -> datetime | None:

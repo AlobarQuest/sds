@@ -6,8 +6,8 @@ in `landlord_launch_run`, and what every ask shares, the name and the one refusa
 The landlord reads out only from a launch it created for the asking client, and reading changes
 nothing in the launch (D-163). The files go from this answer to the GitHub module, which writes
 them as one commit; a file's content is never kept in the record, which keeps only each file's
-path, mode, and blob id (D-141). So this ask has no module call of its own: the round's write, a
-later piece, reads the files out and hands them to the GitHub module's round writer in one call.
+path, mode, and blob id (D-141). So this ask has no module call of its own: the GitHub module's
+`round_write` asks for the read, and hands the files to its round writer, in one call.
 
 - Read: one `POST` to `READ_PATH` on the landlord's host, with the body `{"launch": "<name>"}` and
   nothing else. The launch is the landlord's name for it (`RESOURCE_NAME`); a name of another shape
