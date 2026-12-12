@@ -5,8 +5,11 @@ step the caller gives, if any: a refused or stopped step is an alert, and so is 
 work came to the Warden, that it's stuck (D-127), that its change is rolled back and held (rule
 36), or that it waits for the client's approval at Decide (rule 2). Each condition it finds is
 sent once, as a firing alert, through the caller's `AlertSender`. The key and the severity come
-from the caller, from the work and the condition alone, so a pass run again sends the same alerts,
-and alert-hub counts each as a repeat.
+from the caller, from the work and the condition, so a pass run again sends the same alerts, and
+alert-hub counts each as a repeat. Held work's key also takes the whole periods of the caller's
+period, the setting `RAISE_HELD_AGAIN_AFTER`, since its round's `Held`: within one period a pass
+sends the same alert, and after each period it's a new one, so held work is raised to the Warden
+again and never waits silently (rule 21).
 
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
@@ -14,10 +17,11 @@ Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Final, NoReturn, Protocol
 
+from sds.instance.held_reraise import check_period, periods_held
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send
 from sds.modules.alert_hub.sender import AlertSender
@@ -93,10 +97,13 @@ class StepNotInRecordError(Exception):
 class AlertSetup(Protocol):
     """How alerts are set up, which the model hasn't settled, so the caller decides.
 
-    Each is a function of the work and the condition alone. A key holds no time or counter.
+    Each is a function of the work and the condition. A key also takes `count`: for held work, the
+    whole periods since its round's `Held`, which the key holds as its raised-again segment
+    (`sds.modules.alert_hub.alert.raised_again`); for every other condition, None, and the key
+    holds no time or counter.
     """
 
-    def key(self, work: str, condition: Condition) -> str: ...
+    def key(self, work: str, condition: Condition, count: int | None) -> str: ...
 
     def severity(self, work: str, condition: Condition) -> str: ...
 
@@ -107,13 +114,23 @@ class Raised:
     condition: Condition
     title: str
     message: str
+    count: int | None = None
 
 
 class Alarm:
-    def __init__(self, orchestrator: Orchestrator, sender: AlertSender, setup: AlertSetup) -> None:
+    def __init__(
+        self,
+        orchestrator: Orchestrator,
+        sender: AlertSender,
+        setup: AlertSetup,
+        held_every: int,
+    ) -> None:
+        """`held_every` is the setting `RAISE_HELD_AGAIN_AFTER`'s value, in seconds. A value it
+        doesn't allow raises, naming it."""
         self._orchestrator = orchestrator
         self._sender = sender
         self._setup = setup
+        self._held_every = check_period(held_every)
 
     def run(
         self, now: datetime, works: Iterable[str], steps: Mapping[str, Step] | None = None
@@ -161,16 +178,16 @@ class Alarm:
         if step is not None:
             condition = condition_of(step)
             if condition is not None:
-                found.append(self._from_step(work, step, condition))
+                found.append(self._from_step(work, now, step, condition))
         return tuple(found)
 
-    def _from_step(self, work: str, step: Step, condition: Condition) -> Raised:
+    def _from_step(self, work: str, now: datetime, step: Step, condition: Condition) -> Raised:
         """A stop, work that came to the Warden, stuck work, held work, and work that waits for the
         client are said from the record, which the record screened, and a step the record doesn't
         hold raises. A refusal isn't in the record, so it's said from the step. A wait for the
         client names the work and the stage only, never the call's ask. Stuck work names the call
         whose reply holds GitHub's reason, never the reply's words. Held work names the revert
-        commit, and nothing from any reply."""
+        commit, and nothing from any reply, and counts the periods since its `Held`."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")
@@ -192,7 +209,7 @@ class Alarm:
         elif condition is Condition.STUCK:
             title, message = _stuck(work, place)
         elif condition is Condition.HELD:
-            title, message = _held(work, place)
+            return _held(work, place, now, self._held_every)
         elif condition is Condition.WAITING_FOR_THE_CLIENT:
             waits = place.unanswered
             if waits is None or not asks_the_client_at_decide(waits):
@@ -211,7 +228,7 @@ class Alarm:
     def _send(self, raised: Raised) -> WorkAnswer:
         work, condition = raised.work, raised.condition
         try:
-            key = self._setup.key(work, condition)
+            key = self._setup.key(work, condition, raised.count)
             severity = self._setup.severity(work, condition)
         except Exception as error:
             # Not swallowed: the work gives couldn't send, named by the error's type.
@@ -261,12 +278,18 @@ def _stuck(work: str, place: Place) -> tuple[str, str]:
     return f"Work stuck at {stage}: {work}", f"{work} is {place.stuck.said}"
 
 
-def _held(work: str, place: Place) -> tuple[str, str]:
-    """The title and message for held work, from its `Held` entry."""
+def _held(work: str, place: Place, now: datetime, every: timedelta) -> Raised:
+    """Held work's alert, from its `Held` entry, with the whole periods of `every` since it."""
     if place.held is None:
         raise StepNotInRecordError("the step says held, and the record doesn't")
     stage = place.held.stage.value
-    return f"Work held at {stage}: {work}", f"{work} is {place.held.said}"
+    return Raised(
+        work,
+        Condition.HELD,
+        f"Work held at {stage}: {work}",
+        f"{work} is {place.held.said}",
+        periods_held(place.held.at, now, every),
+    )
 
 
 def _past_limit(past: PastLimit) -> Raised:

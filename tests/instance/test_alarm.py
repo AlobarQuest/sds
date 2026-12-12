@@ -9,6 +9,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.entries import CameToTheWarden, CaseForTheWarden, Requested
 from sds.orchestrator.stages import Stage
+from tests.instance.conftest import HELD_EVERY
 
 
 def test_a_past_limit_alert_names_the_work_the_stage_and_the_limit(alarm, record, hub, late):
@@ -59,7 +60,7 @@ def test_a_key_the_caller_cant_give_is_couldnt_send_with_its_type(
     orchestrator, sender, record, hub, late
 ):
     class NoKey:
-        def key(self, work, condition):
+        def key(self, work, condition, count):
             raise LookupError(f"no key for {work}")
 
         def severity(self, work, condition):
@@ -67,7 +68,7 @@ def test_a_key_the_caller_cant_give_is_couldnt_send_with_its_type(
 
     record.arrived("work-a")
     record.arrived("work-b")
-    answers = Alarm(orchestrator, sender, NoKey()).run(late, ["work-a", "work-b"])
+    answers = Alarm(orchestrator, sender, NoKey(), HELD_EVERY).run(late, ["work-a", "work-b"])
     assert len(answers) == 2
     for answer in answers:
         assert answer.answer is Answer.COULDNT_SEND

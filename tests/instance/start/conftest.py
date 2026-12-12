@@ -10,6 +10,7 @@ from sds.identity_and_secrets.login_settings import (
     WARDENS_LOGIN,
     WARDENS_VIEW,
 )
+from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.modules.bitwarden.settings import (
@@ -30,6 +31,7 @@ def values():
     return {
         SIZE_LIMIT.name: "40",
         WAIT.name: "600",
+        RAISE_HELD_AGAIN_AFTER.name: "3600",
         LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',
         PUBLISHED_KEYS.name: '"https://id.example.test/application/o/sds/jwks/"',
         CHANGE_MANAGER.name: '"made-up-change-manager"',
