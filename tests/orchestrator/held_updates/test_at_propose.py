@@ -34,4 +34,6 @@ def test_once_the_hold_is_lifted_the_same_new_work_goes_past_propose(work_list):
     work_list.add(lifted(EARLIER))
     flow.run()
     [proposed] = own(flow, Proposed)
-    assert proposed.version.dependency.new == HELD
+    dependency = proposed.version.dependency
+    assert dependency is not None
+    assert dependency.new == HELD
