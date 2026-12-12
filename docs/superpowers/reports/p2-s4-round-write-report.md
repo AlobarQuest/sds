@@ -248,13 +248,32 @@ There are 175 new tests in `tests/modules/github/round_write/`: `conftest.py`,
 
 ## Final make check
 
-- **Local `make check`** ran on the final tree, committed and clean, with
-  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_558` (a database I created). Results are
-  in the PR's comment and summarized in the hand-back.
-- **This machine's PostgreSQL can't run the record's database tests.** Its `pg_hba` trusts only
-  the `devon` role over TCP, and needs scram for every other role. The record fixtures connect as
-  the `_owner` and `_running` roles they create, with no password (`tests/record/conftest.py:91`),
-  so those tests fail locally with `fe_sendauth: no password supplied`. Earlier workers' hosts
-  trusted every local role. I didn't change the server's auth config.
-- **CI on the PR** is the full run. Its collected-test count and the `recorded failures`, areas,
-  words, and secrets lines are in the PR comment.
+- **CI on PR #200, `make check` job (run 49039196009), on `7be26da`:**
+  - `tests: passed (15231 tests collected, 15231 passed …)`. The final collected count is 15,231.
+  - `recorded failures: 0 failed`
+  - `areas: passed (1169 files of code)`
+  - `words: passed (1178 files)`
+  - `secrets: passed (1398 files, and 2903 versions of files and 232 commits)`
+  - `all checks: passed`
+- **Local `make check` on the same commit**, committed and clean, with
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_558` (a database I created). Every
+  check passed except tests:
+  - lint, format, and types passed (1168 Python files);
+  - `recorded failures: 0 failed`;
+  - `areas: passed (1169 files of code)`;
+  - `words: passed (1178 files)`;
+  - `secrets: passed (1398 files, and 2903 versions of files and 231 commits)`;
+  - pins and exception text passed.
+
+  Tests gave 15,231 collected and 14,093 passed. Every test that didn't pass needs the database:
+  - The failures fall in `record`, `instance`, `intake`, `decide`, and `orchestrator`, plus
+    `checks/test_make_check`, which runs a nested `make check`.
+  - A rerun of the intake, decide, instance, and orchestrator folders gave 480 failures, each
+    `psycopg.OperationalError`.
+  - The cause: this machine's PostgreSQL `pg_hba` trusts only the `devon` role over TCP, and needs
+    scram for every other role. The record fixtures connect as the `_owner` and `_running` roles
+    they create, with no password (`tests/record/conftest.py:91`), so they fail with
+    `fe_sendauth: no password supplied`. Earlier workers' hosts trusted every local role.
+  - I didn't change the server's auth config. CI's full pass is the proof.
+  - No database or role from my runs is left behind except `sds_test_hq_w_558`.
+- **Cleanup:** the vendor-review directory and the other throwaway files in `/tmp` are deleted.
