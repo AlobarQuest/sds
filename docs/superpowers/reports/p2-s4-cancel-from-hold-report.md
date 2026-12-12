@@ -128,7 +128,7 @@ failures or errors is a fixture setup error.
   - The first run, and the first CI run, also failed `tests/checks/test_recorded_failures.py`. A
     test named `test_rule_36_...` sat in `test_rule_5.py`, against the rule-test naming rule. I
     moved it into `tests/orchestrator/cancel_held/test_rule_36.py`.
-  - CI on the final push is the proof for `all checks: passed`.
+  - CI `make check` passed after the move, on run 48955787459 at commit `4efbb53`, which is the code this report describes.
 - `ruff format` and `ruff check`: clean.
 - `code-standards risk`: `normal`, so `vendor-review` wasn't needed.
 - `/code-review` (medium) gave three nits:
