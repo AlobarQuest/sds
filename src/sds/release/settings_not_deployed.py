@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from sds.identity_and_secrets import set_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.landlord_set import SetVariable
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Called, Entry, Replied
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
@@ -62,10 +63,11 @@ def settings_set_but_not_deployed_at(
 
 def _a_set(called: Called) -> tuple[str, str] | None:
     """The app and setting a set's ask names, or None for a call that isn't a set."""
-    if called.call.module != SECRET_STORE:
+    call = called.call
+    if not isinstance(call, ModuleCall) or call.module != SECRET_STORE:
         return None
     try:
-        resource, name, _ = set_call.asked(called.call.ask)
+        resource, name, _ = set_call.asked(call.ask)
     except ValueError:
         # Not swallowed: an ask that isn't a set's shape is another call to the module, a deploy.
         return None
