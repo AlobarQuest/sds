@@ -63,7 +63,17 @@ def test_rule_30_a_name_given_twice_is_refused():
 
 @pytest.mark.parametrize(
     "name",
-    [f"ANOTHER-{WORDS}", A_FILE, A_DATABASE],
+    [f"PAGE-SIZE-{WORDS}", f"9_{WORDS}", f"PAGE SIZE {WORDS}", f"{WORDS}_" + "X" * 128],
+    ids=["a hyphen", "a leading digit", "a space", "too long"],
+)
+def test_rule_30_a_name_the_landlord_cant_set_is_refused_in_fixed_words(name):
+    refusal = _refusal(SettingValue, name=name, value=f"50-{WORDS}")
+    assert refusal == "a setting's name isn't one the landlord can set"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [f"ANOTHER_{WORDS}", A_FILE, A_DATABASE],
     ids=["on no list", "on it as a file path", "on it as a database"],
 )
 def test_rule_30_a_name_not_on_what_it_may_touch_as_a_setting_is_refused(name):

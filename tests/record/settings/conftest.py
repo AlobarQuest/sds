@@ -12,8 +12,8 @@ from sds.record.samples import MODEL, NOON, VERSION
 from tests.orchestrator.conftest import InMemoryRecord
 
 # Distinctive, so a test can show a refusal never repeats it.
-WORDS = "zz-setting-q9"
-NAME = f"PAGE_SIZE-{WORDS}"
+WORDS = "zz_setting_q9"
+NAME = f"PAGE_SIZE_{WORDS}"
 
 WITH_SETTINGS = replace(
     VERSION,
