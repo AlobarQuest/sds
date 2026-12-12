@@ -7,7 +7,6 @@ from sds.orchestrator.cancelling import CantCancel
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Held
 from sds.orchestrator.stages import Stage
-from sds.record.errors import RefusedCancelledError
 
 
 def test_rule_21_a_cancel_of_held_work_sent_twice_writes_one_cancelled(held, flow, cancel):
@@ -32,13 +31,13 @@ def test_rule_21_steps_run_again_after_the_cancel_write_nothing_while_held(cance
 def test_rule_21_a_cancel_after_the_lift_before_the_move_is_taken_when_sent_again_at_make(
     held, flow, lift, cancel
 ):
-    """The record refuses a cancel at Watch and report once the hold is lifted, so the answer is
-    couldn't check and nothing is added; sent again once the work stands at Make, it's taken."""
+    """A cancel after the lift, while the work still stands at Watch and report, is refused as the
+    hold lifted and nothing is added; sent again once the work stands at Make, it's taken."""
     assert lift() == STORED
     kept = list(flow.record.kept)
     early = cancel()
-    assert early.taken is Taken.COULDNT_CHECK
-    assert RefusedCancelledError.__name__ in early.reason
+    assert early.taken is Taken.REFUSED
+    assert early.reason == f"{Refusal.CANT_CANCEL.value}: {CantCancel.HOLD_LIFTED.value}"
     assert flow.record.kept == kept
     assert flow.step().kind is StepKind.MOVED
     assert cancel() == STORED

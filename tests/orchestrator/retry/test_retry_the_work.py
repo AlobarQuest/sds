@@ -40,6 +40,16 @@ def test_stuck_work_is_retried_by_the_warden_at_release_in_its_round(flow, stuck
     assert place_of(flow).stuck is None
 
 
+@pytest.mark.parametrize("round", [2, 3])
+def test_a_retry_of_stuck_work_naming_another_round_is_refused_and_adds_nothing(
+    flow, stuck, retry, arrival, round
+):
+    stuck()
+    kept = list(flow.record.kept)
+    cant_retry(retry(arrival(round=round)), CantRetry.ANOTHER_ROUND)
+    assert flow.record.kept == kept
+
+
 def test_retried_work_isnt_stuck_on_the_conveyor(flow, stuck, retry):
     stuck()
     retry()

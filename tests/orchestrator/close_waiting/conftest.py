@@ -72,7 +72,7 @@ def retry(checker, token):
 
     def send(watching):
         flow = watching.flow
-        arrived = RetryArrival(flow.work, token, flow.now)
+        arrived = RetryArrival(flow.work, token, flow.now, round=1)
         return retry_the_work(flow.record, checker, arrived, limits=flow.limits)
 
     return send

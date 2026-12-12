@@ -39,6 +39,7 @@ class CantRetry(Enum):
     NOT_STUCK_OR_WAITING = "the work isn't stuck, or waiting at Release past its time limit"
     A_CALL_IS_OUT = "a call is still out; the conveyor asks it again"
     NOTHING_REPLIED = "nothing at Release has replied in this round"
+    ANOTHER_ROUND = "the retry names another round than the one where the work stands"
 
 
 def refusal_to_retry(place: Place, past: PastLimit | None) -> CantRetry | None:

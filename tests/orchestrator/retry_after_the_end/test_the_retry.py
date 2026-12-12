@@ -52,7 +52,7 @@ def test_the_retry_lifts_the_stop_and_watch_and_report_runs_again(how):
 def test_the_rerun_asks_again_only_the_delete_with_no_kept_reply():
     stopping = closed_on_round_2()
     stopping.stop()
-    assert stopping.retry() == STORED
+    assert stopping.retry(round=2) == STORED
     assert stopping.watching.run().kind is StepKind.FINISHED
     first, second = (round_branch(stopping.flow.work, round) for round in (1, 2))
     assert stopping.asked.count(first) == 1
@@ -147,3 +147,13 @@ def test_a_retry_whose_stop_was_lifted_and_the_work_stopped_again_is_stored(how)
     assert answer.taken is Taken.STORED
     assert [stop.name for stop in stopping.stops()] == ["", "2"]
     assert len(stopping.retries()) == 1
+
+
+def test_a_retry_of_a_stop_after_the_end_naming_another_round_is_refused_and_adds_nothing():
+    stopping = Stopping()
+    stopping.stop()
+    kept = list(stopping.flow.record.kept)
+    answer = stopping.retry(round=2)
+    assert answer.refusal is Refusal.CANT_RETRY
+    assert answer.reason == f"{Refusal.CANT_RETRY.value}: {CantRetry.ANOTHER_ROUND.value}"
+    assert stopping.flow.record.kept == kept

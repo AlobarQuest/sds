@@ -101,10 +101,10 @@ def close(post, flow):
 
 @pytest.fixture
 def retry(post, flow):
-    """Post a retry of the flow's work, or of the body given, with the headers given."""
+    """Post a retry of the flow's work in round 1, or of the body given, with the headers given."""
 
     def posted(body=None, **sent):
-        return post(RETRIES, {"work": flow.work} if body is None else body, **sent)
+        return post(RETRIES, {"work": flow.work, "round": 1} if body is None else body, **sent)
 
     return posted
 

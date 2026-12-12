@@ -101,4 +101,5 @@ def test_each_refusal_says_its_own_text():
         "NOT_STUCK_OR_WAITING": "the work isn't stuck, or waiting at Release past its time limit",
         "A_CALL_IS_OUT": "a call is still out; the conveyor asks it again",
         "NOTHING_REPLIED": "nothing at Release has replied in this round",
+        "ANOTHER_ROUND": "the retry names another round than the one where the work stands",
     }
