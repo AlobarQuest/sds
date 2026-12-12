@@ -39,7 +39,10 @@ Outcome: done
 
 - Collected count: **12605 at the base (`0204383`), 12631 after**, so +26. The new tests are 25 in
   `tests/orchestrator/close_held/` and 1 end-to-end test in
-  `tests/orchestrator/watch_and_report/test_the_lift_of_closed_work.py`.
+  `tests/orchestrator/watch_and_report/test_the_lift_of_closed_work.py`. After I merged
+  `origin/main` (now at H4c, #183), the count is 12696. That's the new main's count plus these same
+  26. The merge was clean. After it, Ruff and Pyright are clean, and in `tests/orchestrator`,
+  `tests/watch_and_report`, `tests/decide` and `tests/record` the only failures are `fe_sendauth`.
 - **One existing test changed:**
   `tests/orchestrator/watch_and_report/test_the_revert.py::test_the_wardens_close_of_held_work_is_kept_past_the_limit_and_the_work_stays_held`.
   Its first close, inside the limit, asserted the refusal
