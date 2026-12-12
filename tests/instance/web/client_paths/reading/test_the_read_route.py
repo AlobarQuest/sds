@@ -69,6 +69,7 @@ def test_where_it_stands_is_its_stage_round_and_whether_its_done(read, make_flow
         "cancelled": False,
         "closed": False,
         "merged_but_not_deployed": False,
+        "setting_changed_but_not_deployed": False,
         "may_accept": False,
         "refusal": "NOT_WAITING",
     }

@@ -17,8 +17,8 @@ FILE, SETTING, DATABASE = ItemKind.FILE_PATH, ItemKind.SETTING, ItemKind.DATABAS
 COMMIT, BASE = "a" * 40, "b" * 40
 
 # Distinctive, so a test can show it never appears in a result.
-ON_LIST = "zz-on-list-marker-q5"
-OFF_LIST = "zz-off-list-marker-q6"
+ON_LIST = "zz_on_list_marker_q5"
+OFF_LIST = "zz_off_list_marker_q6"
 
 
 def version_of(

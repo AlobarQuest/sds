@@ -4,8 +4,10 @@
 The Warden may close work that came to them: a request that came to the Warden at Propose, because
 it's too big, too vague, or not offered. The Warden may also close work that SDS raised as stuck,
 whichever door it came in by: Release raises work as stuck when GitHub refuses its write for its own
-reason (D-127), when the landlord refuses the deploy (D-143), or when the default branch's head
-moved past the merge before the deploy (D-147); Watch and report raises work as stuck after a failed
+reason (D-127), when the landlord refuses a set of a setting (D-160) or the deploy (D-143), or when
+the default branch's head moved past the merge before the sets or the deploy (D-147); a close of
+work stuck at Release says which settings Release had set and hadn't deployed
+(`sds.orchestrator.stage_account`); Watch and report raises work as stuck after a failed
 health check when the rollback is refused (D-158), when the default branch's head moved off the
 revert before its deploy, or when the landlord refuses the revert's deploy (D-162). A close of work
 stuck at Watch and report says where the rollback stood (`sds.orchestrator.stage_account`), and the

@@ -7,7 +7,8 @@ from sds.record.member_entries import MemberName
 from sds.record.read_the_record import ShownWork
 from tests.release.conftest import MEMBER, WORK
 
-# The place of a work the Warden closed at Release in round 1, but for the new field.
+# The place of a work the Warden closed at Release in round 1, with no set, but for merged but not
+# deployed.
 CLOSED_AT_RELEASE = {
     "stage": "Release",
     "round": 1,
@@ -15,6 +16,7 @@ CLOSED_AT_RELEASE = {
     "stopped": False,
     "cancelled": False,
     "closed": True,
+    "setting_changed_but_not_deployed": False,
     "may_accept": False,
     "refusal": "CLOSED",
 }

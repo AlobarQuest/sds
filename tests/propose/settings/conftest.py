@@ -7,11 +7,13 @@ from sds.propose.proposal_version import ProposalVersion
 from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 
-WORDS = "zz-words-q7"
-FIRST = f"PAGE_SIZE-{WORDS}"
-SECOND = f"THEME-{WORDS}"
-A_FILE = f"app/{WORDS}.py"
-A_DATABASE = f"app-{WORDS}"
+WORDS = "zz_words_q7"
+FIRST = f"PAGE_SIZE_{WORDS}"
+SECOND = f"THEME_{WORDS}"
+# A file path and a database each named as a setting could be, so naming one as a setting
+# reaches what it may touch.
+A_FILE = f"MENU_{WORDS}"
+A_DATABASE = f"app_{WORDS}"
 
 MAY_TOUCH = WhatItMayTouch(
     (

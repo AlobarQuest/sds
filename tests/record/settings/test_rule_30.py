@@ -66,7 +66,7 @@ def test_rule_30_a_row_whose_settings_cant_be_read_isnt_read_and_isnt_repeated(w
     "body",
     [
         _with(HELD, HELD | {"value": f"60-{WORDS}"}),
-        _with(HELD | {"name": f"ANOTHER-{WORDS}"}),
+        _with(HELD | {"name": f"ANOTHER_{WORDS}"}),
         _with(HELD | {"name": "app"}),
     ],
     ids=["a name twice", "a name on no list", "a name on the list as a database"],

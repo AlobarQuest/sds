@@ -17,10 +17,13 @@ moved gives a failed line with the fact that says so, and the work goes round ag
 next round. GitHub's own refusal gives the work out as stuck (D-127), naming the call whose reply
 holds it. After done or already there, the merge landed, and the footprint Release part says what
 Release gives out: for an app that doesn't deploy, Release's done line names the candidate's
-commit. For an app that deploys, `deploy.after_the_merge` reads the head, deploys, and reads the
-commit the app runs. It gives the work out as stuck too, naming the call whose reply holds why,
-when the head moved past the merge (D-147) or the landlord refused the deploy (D-143). A candidate
-refused as off its base raises an error by name.
+commit. For an app that deploys, `deploy.after_the_merge` reads the head, sets each setting the
+candidate's statement names to its approved value and reads the head again (`sets`, D-160),
+deploys, and reads the commit the app runs. It gives the work out as stuck too, naming the call
+whose reply holds why, when the head moved past the merge (D-147), or the landlord refused a set
+or the deploy (D-143). A candidate refused as off its base raises an error by name. A candidate
+with no commit, a statement that names a database, and a setting for an app that doesn't deploy
+are refused by name before the write.
 
 `add_an_acceptance` is the path that takes the client's acceptance, or their not accepting, of a
 round of work they asked for, and adds it to the record at Release (D-132).
@@ -30,4 +33,6 @@ its running-commit read came before its done line. The conveyor and Watch and re
 `failing_before.failing_before_the_merge` is the one home of whether the app was failing its health
 check before the merge, read from the record; Watch and report's health read after the set time
 reads it when that read fails. `asking` is how each of Release's calls is asked and its reply read.
+`not_deployed` and `settings_not_deployed` read, for a close at Release, whether the write merged
+and which settings were set, with no deploy after them.
 """

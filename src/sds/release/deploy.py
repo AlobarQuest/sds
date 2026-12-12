@@ -1,40 +1,46 @@
-"""Release after the merge, for a member's app that deploys: read the head, deploy, then read the
-commit the app runs.
+"""Release after the merge, for a member's app that deploys: read the head, set the statement's
+settings and read the head again, deploy, then read the commit the app runs.
 
 Every call uses one commit, the candidate's, the one Verify checked (rule 27), never the commit the
 write's reply names, which can be a later one. The stage gives back one call a run, in this order,
 each call asked until its reply is in this round:
 
-1. The head read, to the GitHub module. A head that's the candidate's commit goes on to the deploy.
-   Any other head gives the work out as stuck, naming the head read's reply, which holds the moved
-   head, and no deploy is asked (D-147). It isn't a failed round: going round again would let a
-   rebuild say live a change that never ran.
-2. The deploy ask, to the secret store module, whose landlord caller makes it (rule 18). Started
+1. The head read, to the GitHub module. A head that's the candidate's commit goes on to the sets,
+   or with none, to the deploy. Any other head gives the work out as stuck, naming the head read's
+   reply, which holds the moved head, and no set or deploy is asked (D-147). It isn't a failed
+   round: going round again would let a rebuild say live a change that never ran.
+2. For a candidate whose statement names settings, each set, in the statement's order
+   (`sds.release.sets`): a refused set gives the work out as stuck, and nothing is asked after it.
+   After the last set, the head is read again, under its own name, as in 1: the sets can span
+   steps, so the deploy is asked only while the head is still the candidate's commit (D-140). A
+   candidate with no settings asks no set and no second head read.
+3. The deploy ask, to the secret store module, whose landlord caller makes it (rule 18). Started
    goes on to the read. Refused gives the work out as stuck, naming the deploy's reply, which holds
    the landlord's refusal (D-143).
-3. The running-commit read, to the running-commit module, at the address the footprint keeps. The
+4. The running-commit read, to the running-commit module, at the address the footprint keeps. The
    candidate's commit gives the done line. Another commit gives a new read under the next read's
    name, with tries of its own, so the work stays at Release, and past Release's time limit it's
    an alert (D-142, D-144).
 
 Each reply is read only when the module itself gave it (rule 16), and strictly: one about another
 commit, app, host, or path is couldn't check, raised by name (rule 30). The deploy's started acted
-on the work's member alone; every other answer, and each read, acted on nothing (rule 25). Nothing
-may be deleted. The module's own couldn't check, which the deploy and the running-commit read give
-with their call module's fixed reason, is asked again with the same ask, up to `this_round.TRIES`
-tries (rule 21). That's safe for the deploy too: its ask names one app and the candidate's commit,
-so asking again deploys the same commit (D-140, D-143). After the last try, it raises
-`CouldntCheckError` with the call's own reason.
+on the work's member alone, as a set's set does; every other answer, and each read, acted on
+nothing (rule 25). Nothing may be deleted. The module's own couldn't check, which the deploy and
+the running-commit read give with their call module's fixed reason, is asked again with the same
+ask, up to `this_round.TRIES` tries (rule 21). That's safe for the deploy too: its ask names one
+app and the candidate's commit, so asking again deploys the same commit (D-140, D-143). After the
+last try, it raises `CouldntCheckError` with the call's own reason.
 
 Every name takes the Warden's retries' suffix as the write's does (`this_round.after_retries`), so a
 retry asks each call afresh, and no name repeats in a round. The health read and the write are
 asked first again too (`sds.release.health_before`): the write answers already there for a merge
-that landed, and the head is read again before any deploy, so an older work never deploys over a
-newer one (D-140). Each call is asked through `sds.release.asking`. Nothing given back holds a
-reply's text, the landlord's or GitHub's words, or the app's address, outside the read's own ask
-(rule 23).
+that landed, then the head is read and each setting set again, and the head is read again before
+any deploy, so an older work never deploys over a newer one (D-140). Each call is asked through
+`sds.release.asking`. Nothing given back holds a reply's text, the landlord's or GitHub's words, or
+the app's address, outside the read's own ask (rule 23).
 """
 
+from collections.abc import Sequence
 from typing import Final
 
 from sds.identity_and_secrets import deploy_call
@@ -49,11 +55,14 @@ from sds.modules.running_commit.answers import Report
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES, after_retries
+from sds.propose.setting_value import SettingValue
 from sds.release.asking import Ask, ReadReply, asked
 from sds.release.calls import CouldntCheckError
+from sds.release.sets import the_sets
 
 # Each call's name is what it asks.
 HEAD: Final = head_call.ASKED
+HEAD_AGAIN: Final = f"{HEAD}, read again after the sets"
 DEPLOY: Final = "the deploy of the member's app at the candidate's commit"
 READ: Final = "the commit the member's app reports it runs"
 
@@ -77,15 +86,21 @@ READ_TRIES_USED: Final = (
 )
 
 
-def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Returned:
+def after_the_merge(
+    given: Given, part: Deploys, member: str, commit: str, settings: Sequence[SettingValue]
+) -> Returned:
     """What Release gives back after the merge for an app that deploys. `commit` is the
-    candidate's."""
-    head = asked(given, _head(given, commit), lambda reply: _read_head(given, reply, commit))
-    if isinstance(head, Returned):
-        return head
-    replied, head_commit = head
-    if head_commit != commit:
-        return Returned(Outcome.STUCK, HEAD_MOVED_LINE, stuck_on=replied.call_name)
+    candidate's, and `settings` the statement's, each with its approved value."""
+    moved = _head_moved(given, HEAD, commit)
+    if moved is not None:
+        return moved
+    if settings:
+        unset = the_sets(given, part, member, settings)
+        if unset is not None:
+            return unset
+        moved = _head_moved(given, HEAD_AGAIN, commit)
+        if moved is not None:
+            return moved
     deploy = asked(
         given,
         _deploy(given, part, member, commit),
@@ -110,9 +125,20 @@ def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Re
         number += 1
 
 
-def _head(given: Given, commit: str) -> Ask:
+def _head_moved(given: Given, name: str, commit: str) -> Returned | None:
+    """The head read named `name`'s call, or stuck when the head isn't `commit`; None when it is."""
+    head = asked(given, _head(given, name, commit), lambda reply: _read_head(given, reply, commit))
+    if isinstance(head, Returned):
+        return head
+    replied, head_commit = head
+    if head_commit != commit:
+        return Returned(Outcome.STUCK, HEAD_MOVED_LINE, stuck_on=replied.call_name)
+    return None
+
+
+def _head(given: Given, name: str, commit: str) -> Ask:
     return Ask(
-        name=after_retries(given, HEAD),
+        name=after_retries(given, name),
         what=head_call.WHAT,
         module=GITHUB,
         ask=head_call.ask(commit),
