@@ -113,9 +113,7 @@ def finished_body(**changed: object) -> dict[str, object]:
 
 def _run_reply(answer: object, **changed: object) -> str:
     """A run reply's text about the run asked, with `changed` keys added or replaced."""
-    return json.dumps(
-        {"launch": LAUNCH, "step": STEP, "command": COMMAND, "answer": answer} | changed
-    )
+    return json.dumps({"launch": LAUNCH, "step": STEP, "answer": answer} | changed)
 
 
 def malformed_run(echo: str) -> dict[str, object]:
@@ -132,7 +130,7 @@ def malformed_run(echo: str) -> dict[str, object]:
         "an array": json.dumps([echo]),
         "a key given twice": _run_reply(done, **good)[:-1] + f', "launch": "{echo}"}}',
         "a constant JSON doesn't have": _run_reply(done, **good)[:-1] + ', "step": NaN}',
-        "no answer": json.dumps({"launch": LAUNCH, "step": STEP, "command": COMMAND, "x": echo}),
+        "no answer": json.dumps({"launch": LAUNCH, "step": STEP, "x": echo}),
         "an unknown answer": _run_reply(echo),
         "an answer that isn't text": _run_reply([echo]),
         "finished with another key": _run_reply(done, **good, detail=echo),
@@ -165,8 +163,8 @@ def malformed_run(echo: str) -> dict[str, object]:
         "another step": _run_reply(done, **good, step=STEP + 1),
         "a step given as true": _run_reply(Run.RUNNING.value, step=True),
         "a step given as 1.0": _run_reply(Run.RUNNING.value, step=1.0),
-        "another command": _run_reply(done, **good, command=[echo]),
-        "a command given as text": _run_reply(done, **good, command=" ".join(COMMAND)),
+        "a command echoed": _run_reply(done, **good, command=[echo]),
+        "a command echoed as text": _run_reply(done, **good, command=" ".join(COMMAND)),
     }
 
 

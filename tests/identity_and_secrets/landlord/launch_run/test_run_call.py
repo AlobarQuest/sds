@@ -29,7 +29,6 @@ from sds.identity_and_secrets.launch_run_call import (
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH, MARKER, OTHER_LAUNCH
 from tests.identity_and_secrets.landlord.launch_run.conftest import (
     CLOSE_ANSWERS,
-    COMMAND,
     RUN,
     RUN_ANSWERS,
     RUN_ASKED,
@@ -41,7 +40,7 @@ from tests.identity_and_secrets.landlord.launch_run.conftest import (
 MALFORMED_RUN = malformed_run(MARKER)
 MALFORMED_CLOSE = malformed_close(MARKER)
 NOT_NAMES = ["", LAUNCH.upper(), f"{LAUNCH} ", "-launch", None, 7]
-RUN_NAMES = {"launch": LAUNCH, "step": STEP, "command": COMMAND}
+RUN_NAMES = {"launch": LAUNCH, "step": STEP}
 
 
 def test_the_run_ask_comes_back_as_the_run_it_names():
@@ -166,10 +165,8 @@ def test_a_run_reply_of_another_shape_couldnt_check_in_fixed_words(text):
 
 
 @pytest.mark.parametrize("answer", RUN_ANSWERS.values(), ids=RUN_ANSWERS.keys())
-@pytest.mark.parametrize(
-    "changed", [{"launch": OTHER_LAUNCH}, {"step": STEP + 1}, {"command": ("make", "other")}]
-)
-def test_a_run_reply_about_another_launch_step_or_command_couldnt_check(answer, changed):
+@pytest.mark.parametrize("changed", [{"launch": OTHER_LAUNCH}, {"step": STEP + 1}])
+def test_a_run_reply_about_another_launch_or_step_couldnt_check(answer, changed):
     read = read_run_reply(run_reply(replace(RUN_ASKED, **changed), answer), RUN_ASKED)
     assert read.answer is Run.COULDNT_CHECK
     assert read.reason in REASONS
@@ -253,6 +250,12 @@ def test_a_close_reply_about_another_launch_couldnt_check(answer):
     read = read_close_reply(close_reply(OTHER_LAUNCH, answer), LAUNCH)
     assert read.answer is Close.COULDNT_CHECK
     assert read.reason in REASONS
+
+
+@pytest.mark.parametrize("answer", RUN_ANSWERS.values(), ids=RUN_ANSWERS.keys())
+def test_a_run_reply_never_echoes_the_command(answer):
+    asked = replace(RUN_ASKED, command=("make", MARKER))
+    assert MARKER not in run_reply(asked, answer)
 
 
 def test_a_finished_runs_reply_holds_its_output():

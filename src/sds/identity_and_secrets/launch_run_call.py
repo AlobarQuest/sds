@@ -5,12 +5,14 @@ A command is run in a launch, or a launch's network closed, in a module call to
 `landlord_replies.MODULE`, whose landlord caller makes the ask. A call's ask and a reply's data are
 text, so each is a JSON object. A run's ask holds the four values the landlord's contract sends
 (`landlord_launch_run`), and nothing else; a close's holds the launch's name. A run's reply holds
-the launch, step, and command asked, the answer by its value, for finished the exit code (`null`
-when the command timed out), the output, whether it was cut, and the network by its value, and for
-refused the refusal's value as `refused`. A close's reply holds the launch's name, the answer by
-its value, and for refused the refusal's value. The same answer gives the same text. A finished
-run's reply holds the command's output, so the record's secret screen applies to it when a call is
-recorded.
+the launch and step asked, which name one run, the answer by its value, for finished the exit code
+(`null` when the command timed out), the output, whether it was cut, and the network by its value,
+and for refused the refusal's value as `refused`. A close's reply holds the launch's name, the
+answer by its value, and for refused the refusal's value. The same answer gives the same text. A
+run's reply never echoes the command, so a command the caller refused because an argument held the
+landlord credential never reaches a reply (rule 23); the caller checks that the landlord ran the
+command asked (rule 30). A finished run's reply holds the command's output, so the record's secret
+screen applies to it when a call is recorded.
 
 A reply never holds a couldn't check's reason, which can come from what the landlord said.
 `read_run_reply` and `read_close_reply` are strict (rule 30) and never raise on the reply: text of
@@ -41,14 +43,13 @@ from sds.identity_and_secrets.landlord_launch_run import (
     couldnt_close,
     couldnt_run,
     finished_from,
-    is_the_command,
     is_the_run,
     launch_body,
 )
 from sds.identity_and_secrets.landlord_replies import ANSWER, REFUSED_KEY, is_a_name, refusal_named
 from sds.identity_and_secrets.named import named
 
-RUN_REPLY_KEYS: Final = frozenset({LAUNCH_KEY, STEP_KEY, COMMAND_KEY, ANSWER})
+RUN_REPLY_KEYS: Final = frozenset({LAUNCH_KEY, STEP_KEY, ANSWER})
 FINISHED_GIVES: Final = frozenset({EXIT_CODE_KEY, OUTPUT_KEY, OUTPUT_CUT_KEY, NETWORK_KEY})
 CLOSE_REPLY_KEYS: Final = frozenset({LAUNCH_KEY, ANSWER})
 
@@ -133,7 +134,7 @@ def read_run_reply(text: object, asked: RunAsk) -> RunAnswer:
     given = {Run.FINISHED: FINISHED_GIVES, Run.REFUSED: {REFUSED_KEY}}
     if set(body) != RUN_REPLY_KEYS | given.get(answer, set()):
         return couldnt_run(NOT_ITS_KEYS)
-    if not is_the_run(body, asked) or not is_the_command(body[COMMAND_KEY], asked):
+    if not is_the_run(body, asked):
         return couldnt_run(NOT_ASKED)
     if answer is Run.FINISHED:
         finished = finished_from(
@@ -202,7 +203,7 @@ def read_close_reply(text: object, launch: str) -> CloseAnswer:
 
 
 def _run_names(asked: RunAsk) -> dict[str, object]:
-    return {LAUNCH_KEY: asked.launch, STEP_KEY: asked.step, COMMAND_KEY: list(asked.command)}
+    return {LAUNCH_KEY: asked.launch, STEP_KEY: asked.step}
 
 
 def _launch_named(launch: object) -> str:

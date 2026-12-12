@@ -7,6 +7,8 @@ landlord echoes it back in a command's output. The run call never puts a couldn'
 its reply, and no reply's text reaches the reason its read gives.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, Remove
@@ -198,6 +200,16 @@ def test_rule_23_a_remove_whose_launch_name_holds_the_credential_is_never_sent(
     assert "holds the landlord credential" in answer.reason
     _shows_none(repr(answer), answer.reason, credential=credential)
     assert landlord.sent == []
+
+
+def test_rule_23_the_reply_to_a_run_refused_for_holding_the_credential_doesnt_hold_it(
+    run, landlord
+):
+    command = ["make", f"--token={CREDENTIAL}"]
+    answer = run(command=command)
+    assert answer.answer is Run.COULDNT_CHECK
+    assert landlord.sent == []
+    _shows_none(run_reply(replace(RUN_ASKED, command=tuple(command)), answer))
 
 
 def test_rule_23_the_calls_replies_never_hold_a_couldnt_check_reason():
