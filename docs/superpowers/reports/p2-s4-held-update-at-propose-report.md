@@ -3,7 +3,7 @@ Outcome: done
 # Report: a held update ends at Propose (D-156 change 1, D-159; the hold, piece H3c)
 
 Worker W-545. Branch `hq/p2-s4-held-update-at-propose`, based on `0e3245c` (#184), with `origin/main`
-merged at `7534b35` (#185).
+merged at `7534b35` (#185) and then at `54018af` (#187). PR: AlobarQuest/sds#188.
 
 ## What I built
 
@@ -297,7 +297,17 @@ On the committed tree, the final run printed:
     `git status` empty. It copies the tree and runs `make check` in the copy. That nested run printed
     12724 collected, and its tests step met the same `fe_sendauth` errors, so the inner check ends
     failed. That's the host, not the tree.
-- So locally the run ends `all checks: failed: tests`, as the handoff expected for this host. CI on
-  the PR is the proof; its result is in the PR.
+- So locally the run ends `all checks: failed: tests`, as the handoff expected for this host.
+
+## CI
+
+- PR #188, run `48986538488`, job `make check`: **pass**. It ran on `49b4082`, merged by GitHub with
+  `main` at #187. The log printed:
+  - `tests: passed (12811 tests collected, 12811 passed`, including this branch's PostgreSQL cases;
+  - `types: passed`, `areas: passed`, `words: passed`;
+  - `all checks: passed`.
+- After that run, I merged `origin/main` at `54018af` (#187) into the branch, with no conflict, and
+  pushed again. Locally it collects 12811 tests: main's 12731 plus this branch's 80. The CI run on
+  that final push is on the PR.
 
 I dropped the test database `sds_test_hq_w_545` when I finished.
