@@ -4,7 +4,8 @@ running commit read again and then the app's health read.
 The stage gives back one call a run: first each round branch's delete (`branches`), then the
 running-commit read (`read_again`), and, once that read confirms the merged commit, the health read
 (`health_after`), and after a failed health read for an app that wasn't failing before the merge,
-the rollback (`revert`), and with the revert written, its head read, its deploy, and its
+or one SDS couldn't say was once the Warden has retried the health read (D-157 A), the rollback
+(`revert`), and with the revert written, its head read, its deploy, and its
 running-commit read (`revert_deploy`). Its done line comes only when all are done, naming each
 branch and what happened to it, and, for an app Release deployed, that the app still reports the
 merged commit and that it answers its health check. A failed health read never gives a done line

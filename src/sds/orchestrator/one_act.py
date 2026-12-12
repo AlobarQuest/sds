@@ -62,8 +62,8 @@ class Act:
     """What one act is. `name` is the act as an answer names it, and `ended_as` the `Place` field
     that holds its entry, which an answer names as well. `by` is the kind of person the token
     checker must name, the one kind the entry can be by. `may` gives None when the person may act
-    on the work where it stands at the act's time, or the answer that refuses it; `cant` is the
-    refusal for an entry the record won't take.
+    on the work where it stands at the act's time, or the answer that refuses it, read from the same
+    entries the act adds from; `cant` is the refusal for an entry the record won't take.
 
     The methods are a cancel's and a close's, whose entry holds where the work stands and what was
     done there (`sds.orchestrator.stage_account`). An act whose entry holds something else, or
@@ -74,7 +74,7 @@ class Act:
     arrival: type[Arrival]
     entry: type[Entry]
     by: ActorKind
-    may: Callable[[Place, datetime], IntakeAnswer | None]
+    may: Callable[[Place, Sequence[Entry], datetime], IntakeAnswer | None]
     ended_as: str
     cant: Refusal
 
@@ -122,7 +122,7 @@ def take(act: Act, record: Record, checker: ChecksALogin, arrived: object) -> In
     if isinstance(read, IntakeAnswer):
         return read
     place, kept = read
-    answer = act.may(place, at)
+    answer = act.may(place, kept, at)
     if answer is not None:
         return answer
     entry = act.made(place, kept, who, at)
@@ -192,7 +192,7 @@ def _after_adding(act: Act, record: Record, entry: Entry) -> IntakeAnswer:
     unstored = act.unstored(place, entry, kept)
     if unstored is None:
         return STORED
-    lost = act.may(place, entry.at)
+    lost = act.may(place, kept, entry.at)
     if lost is None:
         return couldnt_check(unstored)
     return lost

@@ -1,19 +1,26 @@
 """Whether work is waiting at Release or at Watch and report: the Warden's close reads both, and the
-Warden's retry reads Release's alone (HQ decisions D-144, D-145, and D-152).
+Warden's retry reads Release's, and Watch and report's on a failed health read alone (HQ decisions
+D-144, D-145, D-152, and D-157 A).
 
 Work waits at Release when the app hasn't reported the merged commit by Release's time limit, or a
 Release call couldn't check after rule 21's tries. It waits at Watch and report when the app
-reported another commit, or the read couldn't check after the tries (D-149). Either way, it's
+reported another commit, or the read couldn't check after the tries (D-149), or when the app failed
+its health check after the release and no rollback is asked (D-154, D-157 A). Either way, it's
 raised to the Warden as an alert past its limit. Here it's read from where the work stands and
-whether it's past its limit, and nothing else: work at one of those stages past that stage's limit
-that isn't stuck, finished, closed, cancelled, or stopped.
+whether it's past its limit: work at one of those stages past that stage's limit that isn't stuck,
+finished, closed, cancelled, or stopped. Whether work waiting at Watch and report waits for the
+Warden's retry is read from its record too, by `health_after.health_failed`.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 
+from sds.orchestrator.entries import Entry
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.place import Place
+from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.health_after import health_failed, names_the_health_read
 
 WAITS_AT = (Stage.RELEASE, Stage.WATCH_AND_REPORT)
 
@@ -42,3 +49,25 @@ def is_waiting(place: Place, past: PastLimit | None) -> bool:
 def is_waiting_at_release(place: Place, past: PastLimit | None) -> bool:
     """Waiting at Release: the Warden may retry it, since a retry is a Release entry."""
     return place.stage is Stage.RELEASE and is_waiting(place, past)
+
+
+def is_waiting_at_watch_and_report(place: Place, past: PastLimit | None) -> bool:
+    """Waiting at Watch and report, for any reason."""
+    return place.stage is Stage.WATCH_AND_REPORT and is_waiting(place, past)
+
+
+def waits_for_the_wardens_retry(
+    place: Place, kept: Sequence[Entry], past: PastLimit | None
+) -> bool:
+    """Waiting at Watch and report on this round's failed health read after the release, when SDS
+    can't say whether the app was failing before the merge, the candidate holds no statement, and
+    the Warden hasn't retried it yet (D-157 A), read from `kept`, the work's record: the Warden may
+    retry it, and the retry asks for the rollback and the hold. The latest reply where the work
+    stands must be that read's, since the retry names it."""
+    if not is_waiting_at_watch_and_report(place, past):
+        return False
+    if place.replied is None or not names_the_health_read(place.replied.call_name):
+        return False
+    given = Given(work=place.work, stage=place.stage, round=place.round, entries=tuple(kept))
+    failed = health_failed(given)
+    return failed is not None and failed.waits_for_the_retry

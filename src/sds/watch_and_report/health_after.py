@@ -1,4 +1,5 @@
-"""The health read after the set time, for an app Release deployed (D-154).
+"""The health read after the set time, for an app Release deployed (D-154), and the one home of
+what a failed one calls for (D-157 A).
 
 Once the running-commit read (`read_again`) has confirmed the app reports the merged commit, the
 stage asks the health module whether the app answers its health check, at the address the
@@ -6,31 +7,42 @@ footprint's Release part keeps. The running-commit read already waited the set t
 has no wait of its own, and it's never asked before that read passes. Work with no running-commit
 read has no health read either.
 
-Passed gives the done line's part that says so. Failed isn't a failed round. When
-`sds.release.failing_before` gives False for the round, and the candidate holds no statement, it
-asks the rollback (`revert`), then the revert's deploy and its check (`revert_deploy`), which end in
-the hold, or stuck. Otherwise it raises `HealthFailedError`, holding what `failing_before` gives:
-True, since an app that was already failing is alerted, never rolled back; None, since what
-couldn't check calls for is open; and False for a candidate with a statement, whose hold isn't built
-yet. Either way the work waits at Watch and report and is alerted past its limit (rule 21). The
-reply is read only when the module itself gave it (rule 16), and strictly: one about another host or
-path is couldn't check, raised by name (rule 30). The read acts on nothing and may delete nothing
-(rule 25).
-The module's own couldn't check is asked again up to `this_round.TRIES` tries, and after the last
-try it raises `CouldntCheckError` with this read's own reason.
+Passed gives the done line's part that says so. Failed isn't a failed round. `FailedHealth` holds
+what it calls for, from what `sds.release.failing_before` gives for the round, whether the
+candidate holds a statement, and whether the Warden has retried the health read here. When the app
+wasn't failing before the merge, and the candidate holds no statement, it asks the rollback
+(`revert`), then the revert's deploy and its check (`revert_deploy`), which end in the hold, or
+stuck. When SDS can't say whether the app was failing before (None), and the candidate holds no
+statement, the work waits at Watch and report for the Warden's retry (D-157 A), which names this
+read's reply; after it, the stage asks the rollback the same way, and never asks the health address
+again, so the failed check stands (D-110). Otherwise it raises `HealthFailedError`: for True,
+since an app that was already failing is alerted, never rolled back; for a candidate with a
+statement, whose hold isn't built yet; and for None before the Warden's retry. Either way the work
+waits at Watch and report and is alerted past its limit (rule 21).
+
+The reply is read only when the module itself gave it (rule 16), and strictly: one about another
+host or path is couldn't check, raised by name (rule 30). The Warden's acts read it from the record
+alone, against the address its own call asked (`health_failed`). The read acts on nothing and may
+delete nothing (rule 25). The module's own couldn't check is asked again up to `this_round.TRIES`
+tries, and after the last try it raises `CouldntCheckError` with this read's own reason.
 """
 
+from dataclasses import dataclass
 from typing import Final
 
 from sds.checks.result import Answer
 from sds.members_and_directives.footprint import Deploys
 from sds.modules.health import call as health
 from sds.orchestrator.calls import Call, ModuleCall
+from sds.orchestrator.entries import Called
+from sds.orchestrator.place import retried_here
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import TRIES, by_the_module, tries, try_name
 from sds.release.failing_before import failing_before_the_merge
 from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
-from sds.watch_and_report.revert import reverted, rolls_back
+from sds.watch_and_report.read_again import merged_candidate
+from sds.watch_and_report.revert import reverted
 
 # The call's name is what it asks.
 HEALTH: Final = "the health of the member's app after the release"
@@ -41,19 +53,89 @@ TRIES_USED: Final = (
 HEALTHY: Final = "the app answers its health check"
 
 
+@dataclass(frozen=True)
+class FailedHealth:
+    """What this round's failed health read after the release calls for. `failing_before` is what
+    `failing_before_the_merge` gives for the round: None for couldn't check. `statement` is whether
+    the candidate holds one, and `retried` whether the Warden has retried the health read here."""
+
+    failing_before: bool | None
+    statement: bool
+    retried: bool
+
+    @property
+    def rolls_back(self) -> bool:
+        """Whether the stage asks the rollback: the candidate holds no statement, and the app
+        wasn't failing before the merge, or SDS can't say and the Warden has retried (D-157 A)."""
+        if self.statement:
+            return False
+        return self.failing_before is False or (self.failing_before is None and self.retried)
+
+    @property
+    def waits_for_the_retry(self) -> bool:
+        """Whether the work waits for the Warden's retry, which asks the rollback: SDS can't say
+        whether the app was failing before the merge, the candidate holds no statement, and the
+        Warden hasn't retried yet (D-157 A)."""
+        return self.failing_before is None and not self.statement and not self.retried
+
+
 def health_after(given: Given, part: Deploys) -> Returned | str:
     """The call to give back until the health read has its answer; then, for passed, the done
-    line's part that says so. Failed gives the rollback's call when `revert.rolls_back` says so,
-    and otherwise raises `HealthFailedError`."""
+    line's part that says so. Failed gives the rollback's call when `FailedHealth.rolls_back` says
+    so, and otherwise raises `HealthFailedError`."""
     answer = asked(given, _health(part), lambda data: _read(given, data, part))
     if isinstance(answer, Returned):
         return answer
     if answer is Answer.FAILED:
-        before = failing_before_the_merge(given.entries, given.work, given.round)
-        if rolls_back(given, before):
+        failed = _failed(given)
+        if failed.rolls_back:
             return reverted(given, part)
-        raise HealthFailedError(given.work, given.round, before)
+        raise HealthFailedError(given.work, given.round, failed)
     return HEALTHY
+
+
+def health_failed(given: Given) -> FailedHealth | None:
+    """What this round's health read after the release calls for, when it failed, read from the
+    record alone, for the Warden's acts. None when its latest try has no reply, the module itself
+    didn't give it (rule 16), its answer isn't failed, or its ask or its reply can't be read
+    strictly against the address its own call asked (rule 30)."""
+    replied = tries(given, HEALTH).replied
+    if replied is None or not by_the_module(replied):
+        return None
+    call = next(
+        (
+            entry.call
+            for entry in given.entries
+            if isinstance(entry, Called)
+            and (entry.stage, entry.round, entry.name) == (given.stage, given.round, replied.name)
+        ),
+        None,
+    )
+    if not (isinstance(call, ModuleCall) and is_the_health_read(call)):
+        return None
+    try:
+        host, path = health.asked(call.ask)
+    except ValueError:
+        # Not swallowed: an ask the record can't read isn't a failed read, so there's no case.
+        return None
+    if health.read_reply(replied.reply.data, host, path).answer is not Answer.FAILED:
+        return None
+    return _failed(given)
+
+
+def names_the_health_read(name: str) -> bool:
+    """Whether `name` is the name of a try of this stage's health read."""
+    return name in {try_name(HEALTH, number) for number in range(1, TRIES + 1)}
+
+
+def _failed(given: Given) -> FailedHealth:
+    """What a failed health read in this round calls for."""
+    retries = retried_here(given.entries, Stage.WATCH_AND_REPORT, given.round)
+    return FailedHealth(
+        failing_before=failing_before_the_merge(given.entries, given.work, given.round),
+        statement=bool(merged_candidate(given).statement),
+        retried=any(names_the_health_read(retry.call_name) for retry in retries),
+    )
 
 
 def is_the_health_read(call: Call) -> bool:
@@ -86,25 +168,26 @@ def _read(given: Given, data: object, part: Deploys) -> ReadReply[Answer]:
 class HealthFailedError(Exception):
     """The app failed its health check after the release, and no rollback is asked. `failing_before`
     is what `failing_before_the_merge` gives for the round: True, the app was already failing, so
-    it's alerted only; None for couldn't check, whose handling isn't built yet; or False, for a
-    candidate with a statement, whose hold isn't built yet."""
+    it's alerted only; False or None for a candidate with a statement, whose hold isn't built yet;
+    or None for a candidate with none, so the work waits for the Warden's retry, which asks for the
+    rollback and the hold (D-157 A)."""
 
-    def __init__(self, work: str, round: int, failing_before: bool | None) -> None:
+    def __init__(self, work: str, round: int, failed: FailedHealth) -> None:
         self.work = work
         self.round = round
-        self.failing_before = failing_before
+        self.failing_before = failed.failing_before
         super().__init__(
             f"{work}: the app failed its health check after the release in round {round}, and "
-            f"{_before(failing_before)}; {_why_not_rolled_back(failing_before)}"
+            f"{_before(failed.failing_before)}; {_why_not_rolled_back(failed)}"
         )
 
 
-def _why_not_rolled_back(failing_before: bool | None) -> str:
-    if failing_before is None:
-        return "what that calls for isn't built yet, so nothing is rolled back"
-    if failing_before is True:
+def _why_not_rolled_back(failed: FailedHealth) -> str:
+    if failed.failing_before is True:
         return "an app already failing is alerted, never rolled back"
-    return "the candidate holds a statement, whose rollback isn't built yet"
+    if failed.statement:
+        return "the candidate holds a statement, whose rollback isn't built yet"
+    return "the work waits for the Warden's retry, which asks for the rollback and the hold"
 
 
 def _before(failing_before: bool | None) -> str:

@@ -87,8 +87,11 @@ def checked_round(named: object) -> int | IntakeAnswer:
     return named
 
 
-def _may_lift(named: object, place: Place, at: datetime) -> IntakeAnswer | None:
-    """`at` isn't read: a lift has no time limit. `Act.may` is given it for the acts that do."""
+def _may_lift(
+    named: object, place: Place, _kept: Sequence[Entry], _at: datetime
+) -> IntakeAnswer | None:
+    """Its time and its entries aren't read: a lift has no time limit, and reads where the work
+    stands alone. `Act.may` is given them for the acts that do."""
     round = checked_round(named)
     if isinstance(round, IntakeAnswer):
         return round

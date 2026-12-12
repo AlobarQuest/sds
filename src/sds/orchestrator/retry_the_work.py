@@ -2,7 +2,9 @@
 waiting at Release past its time limit (HQ decisions D-127, D-128, D-144, and D-145), and Watch and
 report on work SDS raised as stuck there after a failed health check, because the rollback was
 refused (D-158), the default branch's head moved off the revert before its deploy, or the landlord
-refused the revert's deploy (D-162), or on work closed or cancelled that SDS stopped there (D-153).
+refused the revert's deploy (D-162), on work waiting there past its time limit on a failed health
+check after the release that SDS couldn't say was failing before the merge, for a candidate with no
+statement (D-157 A), or on work closed or cancelled that SDS stopped there (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
@@ -13,7 +15,9 @@ the retry's time, against the time limits it's given (`sds.orchestrator.retrying
 entry is added: a `Retried`, at the stage and round where the work stands, naming the Warden the
 token checker names (rule 11) and a name read from the record, never from what arrived. For stuck
 work it's the call name of the stuck entry that stands there; for waiting work, that of the latest
-reply at Release in the round; for a stop on ended work, the stop's name. It adds no approval, no
+reply at the stage in the round, at Release, or at Watch and report the failed health read's,
+which restarts Watch and report's time limit (D-146) and after which the stage asks for the
+rollback and the hold; for a stop on ended work, the stop's name. It adds no approval, no
 answer, and no directive (rule 7), and touches nothing outside the record. The steps it shares with
 the client's cancel and the Warden's close are `sds.orchestrator.one_act`'s.
 
@@ -26,7 +30,8 @@ retry of a stop is stored, as already done, when the record reads a retry of tha
 it, even when the work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry
 that came after a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is
 refused by name. A retry of waiting work sent again within the limit the first one restarted is
-refused as not stuck or waiting, and the record adds nothing (rule 21). A retry sent again once the
+refused as not stuck or waiting, and the record adds nothing (rule 21); at Watch and report, so is
+one sent again past it, since the health read is retried once. A retry sent again once the
 work has gone round again names the round it was sent for, so it's refused as naming another round,
 and never retries the later round's call or stop (rule 21). Every retry names its round, at Release
 and at Watch and report, so there's one rule for the field.
@@ -76,15 +81,16 @@ def retry_the_work(
 
 
 def _may_retry(
-    limits: TimeLimits, named: object, place: Place, at: datetime
+    limits: TimeLimits, named: object, place: Place, kept: Sequence[Entry], at: datetime
 ) -> IntakeAnswer | None:
-    """None: the Warden may retry the work at `at`, in the round `named`, as it arrived."""
+    """None: the Warden may retry the work at `at`, in the round `named`, as it arrived, read from
+    where it stands and `kept`, the entries about it the act read."""
     round = checked_round(named)
     if isinstance(round, IntakeAnswer):
         return round
     if round != place.round:
         return refused(Refusal.CANT_RETRY, CantRetry.ANOTHER_ROUND.value)
-    why = refusal_to_retry(place, past_its_limit(limits, place, at))
+    why = refusal_to_retry(place, past_its_limit(limits, place, at), kept)
     return None if why is None else refused(Refusal.CANT_RETRY, why.value)
 
 
@@ -95,7 +101,8 @@ class _Retry(Act):
     def made(self, place: Place, kept: Sequence[Entry], who: Actor, at: datetime) -> Retried:
         # `take` asks `may` first, and it refuses work neither stuck, nor waiting with a reply, nor
         # with a stop to lift. A stop is lifted only on ended work, so the text below is for the
-        # other two.
+        # other two. Work waiting at Watch and report for the Warden's retry has a reply where it
+        # stands: its failed health read's.
         stop = stop_to_lift(place)
         if stop is not None:
             call_name = stop.name

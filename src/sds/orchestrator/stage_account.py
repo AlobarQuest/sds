@@ -21,7 +21,14 @@ says.
   the revert wasn't written (D-158); stuck on the head read before the revert's deploy, or on that
   deploy, the revert was written, named by its commit, and wasn't deployed (D-162). Either way the
   app is still running the failed release, and each round branch is named, deleted or left
-  (`branches_left`). A stuck call it can't place raises by name. For other work, what its latest
+  (`branches_left`). A stuck call it can't place raises by name. For work waiting on this round's
+  failed health read with no rollback asked (D-157 A), read from the record by
+  `sds.watch_and_report.health_after.health_failed`: that the app failed its health check after the
+  release, that it was already failing before the merge, or that SDS couldn't say whether it was,
+  that no revert was written, and that the release stays live; then each round branch, deleted or
+  left. A failed health read whose rollback was asked, or whose candidate holds a statement that SDS
+  didn't find failing before, isn't that case: its hold is a later piece (D-154 addition 3), so its
+  account is the running commit's, below. For other work, what its latest
   read of the running commit had found, read strictly, and only when the module itself replied
   (rule 30); or that it had no reply yet; or that Release deployed no app to read. Watch and
   report's own line, naming each round branch, stays its own (D-152).
@@ -48,6 +55,7 @@ from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.release.settings_not_deployed import settings_set_but_not_deployed_at
 from sds.watch_and_report.branches import branches_left
+from sds.watch_and_report.health_after import FailedHealth, health_failed
 from sds.watch_and_report.read_again import is_a_read
 from sds.watch_and_report.revert import revert_written
 
@@ -82,6 +90,13 @@ STILL_RUNNING: Final = "the app is still running the failed release"
 NOT_WRITTEN: Final = f"the revert wasn't written; {STILL_RUNNING}"
 NOT_DEPLOYED: Final = f"the revert {{commit}} was written but not deployed; {STILL_RUNNING}"
 
+FAILED_AFTER: Final = "the app failed its health check after the release, and "
+STAYS_LIVE: Final = "; no revert was written, and the release stays live"
+ALREADY_FAILING: Final = f"{FAILED_AFTER}it was already failing before the merge{STAYS_LIVE}"
+COULDNT_SAY: Final = (
+    f"{FAILED_AFTER}SDS couldn't say whether it was failing before the merge{STAYS_LIVE}"
+)
+
 
 def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
     """What was done at the stage where the work stands, from `entries`, its record; None before
@@ -114,12 +129,29 @@ def _stuck(place: Place, stuck_on: str, entries: Sequence[Entry]) -> str:
     given = _given(place, entries)
     commit = revert_written(given, stuck_on)
     rollback = NOT_WRITTEN if commit is None else NOT_DEPLOYED.format(commit=commit)
+    return "; ".join((rollback, *_branches(given)))
+
+
+def _left_live(failed: FailedHealth) -> str | None:
+    """What a close says of a failed health read with no rollback asked (D-157 A): the app was
+    already failing before the merge, or SDS couldn't say whether it was, for a candidate with no
+    statement that the Warden hasn't retried. None for any other failed health read: the rollback
+    is asked, or the candidate holds a statement, whose hold is a later piece."""
+    if failed.failing_before is True:
+        return ALREADY_FAILING
+    if failed.waits_for_the_retry:
+        return COULDNT_SAY
+    return None
+
+
+def _branches(given: Given) -> list[str]:
+    """Each round branch, deleted or left, or that none was left."""
     left = branches_left(given)
     branches = [
         (BRANCH_LEFT if each in left else BRANCH_GONE).format(branch=each.branch)
         for each in given.round_branches()
     ]
-    return "; ".join((rollback, *(branches or [NO_BRANCH_LEFT])))
+    return branches or [NO_BRANCH_LEFT]
 
 
 def _given(place: Place, entries: Sequence[Entry]) -> Given:
@@ -164,6 +196,11 @@ def _watch_and_report(place: Place, entries: Sequence[Entry]) -> str:
         return _stuck(place, place.stuck.call_name, entries)
     if not deployed_in_round(entries, place.work, place.round):
         return NOTHING_TO_READ
+    given = _given(place, entries)
+    failed = health_failed(given)
+    said = None if failed is None else _left_live(failed)
+    if said is not None:
+        return "; ".join((said, *_branches(given)))
     here = [entry for entry in entries if (entry.stage, entry.round) == (place.stage, place.round)]
     asks = {
         entry.call.name: entry.call.ask

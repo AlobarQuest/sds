@@ -1,5 +1,5 @@
 """The record keeps the Warden's retry, and refuses one that names neither a stuck entry nor a
-Release reply in its place (HQ decisions D-127, D-144, D-145)."""
+reply in its place (HQ decisions D-127, D-144, D-145, D-157 A)."""
 
 from dataclasses import replace
 
@@ -15,8 +15,8 @@ from tests.orchestrator.conftest import InMemoryRecord
 
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
-    "names neither a kept stuck entry nor a kept reply at Release, nor a kept stuck entry or stop "
-    "at Watch and report, at its work, stage, round"
+    "names neither a kept stuck entry nor a kept reply at Release, nor a kept stuck entry, reply, "
+    "or stop at Watch and report, at its work, stage, round"
 )
 
 
