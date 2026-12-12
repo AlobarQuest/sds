@@ -126,8 +126,16 @@ I created), on `6675376`:
   `tests/intake`, and `tests/decide/*postgres*/record*`, plus `tests/checks/test_make_check.py`. That
   last one failed while my untracked output file was in the tree, and that file is gone now.
 - No failure is in `tests/identity_and_secrets`. L1's report saw the same local server behaviour.
-- CI has the database, so **CI's run on the PR is the proof**. The PR's description gives its
-  collected-test count and the areas, words, and secrets lines from its log.
+- CI has the database, so **CI's run on the PR is the proof**. PR #195's `make check` on `e738a5a`
+  (run 49016667387) passed. Its log says:
+  - `tests: passed (14700 tests collected, 14700 passed`
+  - `recorded failures: 0 failed`
+  - `areas: passed (1112 files of code)`
+  - `words: passed (1121 files)`
+  - `secrets: passed (1334 files, and 2753 versions of files and 227 commits)`
+  - `all checks: passed`
+
+  The final commit adds only these lines to this report.
 
 ## Files changed
 
