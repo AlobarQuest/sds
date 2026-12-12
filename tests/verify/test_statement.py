@@ -1,4 +1,5 @@
-"""Verify's check that a candidate's statement names only what its proposal version may touch."""
+"""Verify's check that a candidate's statement names only what its proposal version may touch, and
+names a setting only with its value in that version."""
 
 from typing import Any
 
@@ -6,6 +7,8 @@ import pytest
 
 from sds.checks.result import Answer, Result
 from sds.make.candidate import Candidate, CandidateRefusedError
+from sds.propose.proposal_version import ProposalVersion
+from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.verify.statement import CHECK, NoStatement, check_statement
 
@@ -17,12 +20,34 @@ COMMIT, BASE = "a" * 40, "b" * 40
 ON_LIST = "zz-on-list-marker-q5"
 OFF_LIST = "zz-off-list-marker-q6"
 
-APPROVED = WhatItMayTouch(
-    (
-        (FILE, "app/menu.py"),
-        (SETTING, "PAGE_SIZE"),
-        (SETTING, ON_LIST),
-        (DATABASE, "app"),
+
+def version_of(
+    may_touch: WhatItMayTouch, settings: tuple[SettingValue, ...] | None = None
+) -> ProposalVersion:
+    """A version that may touch `may_touch`, with `settings`, or a value for every setting on it."""
+    if settings is None:
+        settings = tuple(
+            SettingValue(name=item, value="50") for kind, item in may_touch.items if kind is SETTING
+        )
+    return ProposalVersion(
+        restatement="show fifty invoices a page",
+        what_would_change="a setting",
+        may_touch=may_touch,
+        client="client-1",
+        member="member-1",
+        what_the_client_sees="fifty invoices a page",
+        settings=settings,
+    )
+
+
+APPROVED = version_of(
+    WhatItMayTouch(
+        (
+            (FILE, "app/menu.py"),
+            (SETTING, "PAGE_SIZE"),
+            (SETTING, ON_LIST),
+            (DATABASE, "app"),
+        )
     )
 )
 
@@ -83,7 +108,7 @@ def test_an_approved_item_the_statement_doesnt_name_isnt_a_failure():
 
 
 def test_a_setting_isnt_covered_by_a_database_of_the_same_name():
-    approved = WhatItMayTouch(((DATABASE, "orders"),))
+    approved = version_of(WhatItMayTouch(((DATABASE, "orders"),)))
     result = result_of(
         check_statement(
             approved,
@@ -97,7 +122,7 @@ def test_a_setting_isnt_covered_by_a_database_of_the_same_name():
 
 
 def test_a_database_isnt_covered_by_a_setting_of_the_same_name():
-    approved = WhatItMayTouch(((SETTING, "orders"),))
+    approved = version_of(WhatItMayTouch(((SETTING, "orders"),)))
     result = result_of(
         check_statement(
             approved,
@@ -110,7 +135,7 @@ def test_a_database_isnt_covered_by_a_setting_of_the_same_name():
 
 
 def test_approved_files_arent_counted_as_settings_or_databases():
-    approved = WhatItMayTouch(((FILE, "orders"), (SETTING, "PAGE_SIZE")))
+    approved = version_of(WhatItMayTouch(((FILE, "orders"), (SETTING, "PAGE_SIZE"))))
     result = result_of(
         check_statement(
             approved,
@@ -143,9 +168,9 @@ def test_covers_answers_every_kind_a_statement_takes_without_raising():
             assert kind is ItemKind.FILE_PATH
             continue
         taken += 1
-        approved = WhatItMayTouch(((kind, ON_LIST),))
-        assert approved.covers(kind, ON_LIST) is True
-        assert approved.covers(kind, OFF_LIST) is False
+        approved = version_of(WhatItMayTouch(((kind, ON_LIST),)))
+        assert approved.may_touch.covers(kind, ON_LIST) is True
+        assert approved.may_touch.covers(kind, OFF_LIST) is False
         assert result_of(check_statement(approved, candidate)).answer is Answer.FAILED
         on_list = stating((kind, ON_LIST))
         assert result_of(check_statement(approved, on_list)).answer is Answer.PASSED
@@ -165,7 +190,8 @@ def test_no_result_repeats_an_item():
 @pytest.mark.parametrize(
     ("approved", "candidate"),
     [
-        (APPROVED.items, stating((SETTING, "PAGE_SIZE"))),
+        (APPROVED.may_touch, stating((SETTING, "PAGE_SIZE"))),
+        (APPROVED.content(), stating((SETTING, "PAGE_SIZE"))),
         (None, stating((SETTING, "PAGE_SIZE"))),
         (APPROVED, ((SETTING, "PAGE_SIZE"),)),
         (APPROVED, None),
@@ -176,3 +202,42 @@ def test_arguments_of_the_wrong_type_are_refused(approved: Any, candidate: Any):
     with pytest.raises(ValueError, match=r"what is approved|what Make made") as refused:
         check_statement(approved, candidate)
     assert "PAGE_SIZE" not in str(refused.value)
+
+
+NO_VALUE = "statement settings on the list whose value isn't in the proposal version: "
+
+
+def test_a_statement_setting_with_its_value_in_the_version_passes():
+    approved = version_of(
+        WhatItMayTouch(((SETTING, "PAGE_SIZE"),)), (SettingValue(name="PAGE_SIZE", value="50"),)
+    )
+    result = result_of(check_statement(approved, stating((SETTING, "PAGE_SIZE"))))
+    assert result.answer is Answer.PASSED
+
+
+def test_a_statement_setting_on_the_list_with_no_value_fails_with_the_count():
+    approved = version_of(APPROVED.may_touch, (SettingValue(name="PAGE_SIZE", value="50"),))
+    result = result_of(
+        check_statement(approved, stating((SETTING, "PAGE_SIZE"), (SETTING, ON_LIST)))
+    )
+    assert result.answer is Answer.FAILED
+    assert result.reason == f"{NO_VALUE}1"
+    assert result.examined == "2 statement items, against 3 approved settings and databases"
+    for each in fields(result):
+        assert ON_LIST not in each
+
+
+def test_a_setting_with_no_value_and_one_off_the_list_are_each_counted():
+    approved = version_of(APPROVED.may_touch, ())
+    result = result_of(check_statement(approved, stating((SETTING, ON_LIST), (SETTING, OFF_LIST))))
+    assert result.answer is Answer.FAILED
+    assert result.reason == (f"statement items that aren't on what it may touch: 1; {NO_VALUE}1")
+    for each in fields(result):
+        assert ON_LIST not in each
+        assert OFF_LIST not in each
+
+
+def test_a_database_item_needs_no_value():
+    approved = version_of(APPROVED.may_touch, ())
+    result = result_of(check_statement(approved, stating((DATABASE, "app"))))
+    assert result.answer is Answer.PASSED

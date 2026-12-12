@@ -199,6 +199,31 @@ def test_a_works_page_shows_each_part_under_its_label_and_the_fingerprint(
     assert_page_headers(response)
 
 
+def test_a_works_page_shows_each_setting_s_name_and_value_under_its_label(
+    change_manager, instance, read_body, session
+):
+    # The caller checks a version's fingerprint against its content, so the content is given its
+    # own.
+    version = the_version(read_body)
+    content = version[wire.CONTENT]
+    content["may_touch"] = [*content["may_touch"], ["a named setting", "THEME_zq4"]]
+    content["settings"] = [
+        {"name": "THEME_zq4", "value": "dark_zq5"},
+        {"name": "PAGE_SIZE", "value": "50_zq6"},
+    ]
+    version[wire.FINGERPRINT] = (
+        wire.FINGERPRINT_PREFIX + fingerprint_of(encoding_of(content)).sha256
+    )
+    instance.replies(200, read_body)
+    response = got(change_manager, work_path(), session)
+    assert response.status_code == 200
+    text = Page(response.text).text
+    assert PART_LABELS["settings"] == "Settings it sets"
+    shown = text[text.index(PART_LABELS["settings"]) :]
+    for value in ("THEME_zq4", "dark_zq5", "PAGE_SIZE", "50_zq6"):
+        assert value in shown
+
+
 def test_every_part_has_a_label_in_the_parts_order():
     assert tuple(PART_LABELS) == PARTS
     assert all(label.strip() for label in PART_LABELS.values())

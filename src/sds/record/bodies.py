@@ -45,6 +45,7 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
+from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMayTouch, entry_of
 from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import FieldError, Fields, as_texts
@@ -205,6 +206,7 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
         follow_ups=fields.texts("follow_ups"),
         kind=fields.text_or_none("kind"),
         dependency=_dependency(fields),
+        settings=fields.each("settings", _setting),
     )
     return Proposed(**common, number=int(name), version=version)
 
@@ -221,6 +223,18 @@ def _dependency(fields: Fields) -> Dependency | None:
     except ValueError as error:
         raise FieldError(f"its dependency: {error}") from None
     return dependency
+
+
+def _setting(value: object) -> SettingValue:
+    """Exactly an object of two texts, the name and the value. Its own refusal names the part and
+    repeats nothing, so the row says it; whether the version takes the name is the version's."""
+    try:
+        held = Fields(value)
+        setting = SettingValue(name=held.text("name"), value=held.text("value"))
+        held.end()
+    except ValueError as error:
+        raise FieldError(f"its settings: {error}") from None
+    return setting
 
 
 def _may_touch_entry(value: object) -> tuple[ItemKind, str]:
