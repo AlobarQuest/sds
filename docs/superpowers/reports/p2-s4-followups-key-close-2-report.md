@@ -90,8 +90,15 @@ differs from W-541's draft, the difference comes from W-543's checks, and each o
   - The docstring is muddled about the bare `:r`: **fixed** (item 4).
   - W-541's own `/code-review` had also flagged the pre-existing clock-time case, which is listed
     under Concerns.
-- `make check`: it is run after this report is committed, on a clean tree, and its result is
-  stated in the PR.
+- **`make check`**, run with `SDS_TEST_DATABASE` set on the committed tree after `origin/main`
+  was merged (main had no new commits): lint, format, types, areas, words, secrets, secret files,
+  pins, and exception text passed. Tests gave `failed (12710 tests collected, 11605 passed)`, so
+  the result was `all checks: failed: tests`. Every test that didn't pass is a host failure: the
+  `fe_sendauth` role logins, the four `test_health.py` tests above, and
+  `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, which runs `make check` again
+  inside itself and so inherits the same failures. Without `SDS_TEST_DATABASE`, the database tests
+  answer "couldn't check" and that same test fails. Earlier workers' local runs passed before the
+  host's `pg_hba` changed. CI, which has a database that takes the role logins, is the proof here.
 
 ## Files changed
 
