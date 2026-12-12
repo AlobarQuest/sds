@@ -37,6 +37,7 @@ from sds.identity_and_secrets.landlord_set import (
     set_body,
     set_echo,
 )
+from sds.identity_and_secrets.named import named
 
 ASK_KEYS: Final = frozenset({RESOURCE, NAME_KEY, VALUE_KEY})
 REPLY_KEYS: Final = frozenset({RESOURCE, NAME_KEY, ANSWER})
@@ -96,7 +97,7 @@ def read_reply(text: object, resource: str, name: str) -> SetAnswer:
     body = object_from(text) if type(text) is str else None
     if body is None:
         return couldnt_set(NOT_AN_OBJECT)
-    answer = next((each for each in SetVariable if each.value == body.get(ANSWER)), None)
+    answer = named(SetVariable, body.get(ANSWER))
     if answer is None:
         return couldnt_set(NOT_AN_ANSWER)
     if set(body) != (WITH_REFUSAL if answer is SetVariable.REFUSED else REPLY_KEYS):

@@ -8,8 +8,9 @@ guard, and is scrubbed from every reason (rule 23).
 
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
 `landlord_replies`; the deploy ask's contract is in `landlord_deploy`, the set ask's in
-`landlord_set`, and the launch's start and remove asks' in `landlord_launch`. The landlord's
-contract for a short-lived GitHub token, stated here once:
+`landlord_set`, the launch's start and remove asks' in `landlord_launch`, and its run and close
+asks' in `landlord_launch_run`. The landlord's contract for a short-lived GitHub token, stated here
+once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -26,7 +27,7 @@ contract for a short-lived GitHub token, stated here once:
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
@@ -58,6 +59,23 @@ from sds.identity_and_secrets.landlord_launch import (
     remove_permit_for,
     start_answer_from,
     start_permit_for,
+)
+from sds.identity_and_secrets.landlord_launch_run import (
+    CLOSE_PATH,
+    RUN_PATH,
+    Close,
+    CloseAnswer,
+    Run,
+    RunAnswer,
+    RunAsk,
+    checked_command,
+    close_answer_from,
+    close_permit_for,
+    couldnt_close,
+    couldnt_run,
+    launch_body,
+    run_answer_from,
+    run_permit_for,
 )
 from sds.identity_and_secrets.landlord_replies import (
     EXPIRES_AT,
@@ -125,6 +143,9 @@ TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
 LONGEST_TOKEN: Final = 255
+_NAME_HOLDS_IT: Final = (
+    "the launch's name holds the landlord credential, which goes only in its header"
+)
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
 LONGEST_LIFETIME: Final = timedelta(minutes=65)
 
@@ -202,6 +223,8 @@ class LandlordCaller:
         self._set_permit = set_permit_for(host)
         self._start_permit = start_permit_for(host)
         self._remove_permit = remove_permit_for(host)
+        self._run_permit = run_permit_for(host)
+        self._close_permit = close_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -321,11 +344,66 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_remove(credential)
+        if _holds(credential, launch):
+            return couldnt_remove(_NAME_HOLDS_IT)
         reply = self._send(REMOVE_PATH, self._remove_permit, credential, remove_body(launch))
         if isinstance(reply, str):
             answer = couldnt_remove(reply)
         else:
             answer = remove_answer_from(reply.status, reply.body, launch)
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def run_in_launch(
+        self, *, launch: str, step: int, command: Sequence[str], time_limit_s: int
+    ) -> RunAnswer:
+        """Asks the landlord to run `command`, an argument list it runs with no shell, as step
+        `step` of the launch it names `launch`, stopping it when `time_limit_s` passes. Asking again
+        for the same launch and step answers that one run, and never runs it again; so a step whose
+        output holds the landlord credential is couldn't check each time it's asked, and the caller
+        goes on with a new step or removes the launch."""
+        asked = RunAsk(
+            launch=launch,
+            step=step,
+            command=checked_command(command),
+            time_limit_s=time_limit_s,
+        )
+        if not is_a_name(launch):
+            return RunAnswer(Run.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_run(credential)
+        # The command's arguments are free text; they're looked at before JSON escapes them, as
+        # the set's value is.
+        if _holds(credential, launch, *asked.command):
+            return couldnt_run(
+                "the launch's name or the command holds the landlord credential, which goes only"
+                " in its header"
+            )
+        reply = self._send(RUN_PATH, self._run_permit, credential, asked.body())
+        if isinstance(reply, str):
+            answer = couldnt_run(reply)
+        else:
+            answer = run_answer_from(reply.status, reply.body, asked)
+        # The output is kept and passed on, so output that holds the credential is never given.
+        if answer.output is not None and _holds(credential, answer.output):
+            return couldnt_run("the command's output holds the landlord credential")
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def close_network(self, launch: str) -> CloseAnswer:
+        """Asks the landlord to close the network of the launch it names `launch`, for the rest of
+        its life; no ask opens it again. Asking again is safe."""
+        if not is_a_name(launch):
+            return CloseAnswer(Close.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_close(credential)
+        if _holds(credential, launch):
+            return couldnt_close(_NAME_HOLDS_IT)
+        reply = self._send(CLOSE_PATH, self._close_permit, credential, launch_body(launch))
+        if isinstance(reply, str):
+            answer = couldnt_close(reply)
+        else:
+            answer = close_answer_from(reply.status, reply.body, launch)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def _send(
@@ -399,6 +477,11 @@ def _refusal_from(body: bytes) -> GitHubTokenAnswer:
 
 def _is_a_token(text: str) -> bool:
     return len(text) <= LONGEST_TOKEN and TOKEN_CHARACTERS.fullmatch(text) is not None
+
+
+def _holds(credential: SecretValue, *texts: str) -> bool:
+    """Whether any of `texts` holds the credential."""
+    return any(scrub(text, [credential]) != text for text in texts)
 
 
 def _couldnt(reason: str) -> GitHubTokenAnswer:
