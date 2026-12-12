@@ -21,8 +21,9 @@ After the Warden's retry of stuck work, the call the stuck entry names and every
 asked again under new names (`this_round.chain_after_retries`); the calls before it keep their kept
 replies (D-158). A retry of a refused rollback asks it again, and the writer writes only while the
 head is the merged commit. A retry of a moved head or a refused deploy keeps the written revert's
-reply (D-162), and reads the head again before the deploy is asked again. The running-commit read
-and the health read keep their names, so the failed health check stands.
+reply (D-162), and reads the head again before the deploy is asked again; the revert's
+running-commit read after it is asked again too. The running-commit read of the merged commit and
+the health read keep their names, so the failed health check stands.
 """
 
 from typing import Final
