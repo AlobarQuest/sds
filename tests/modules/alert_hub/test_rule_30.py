@@ -95,6 +95,40 @@ def test_rule_30_a_key_holding_a_time_or_a_counter_is_refused(sender, hub, made,
 
 
 @pytest.mark.parametrize(
+    "key", ["sds:work:w:held:r1", "sds:work:w:held:r1001", "sds:work:w:held:r43200"]
+)
+def test_rule_30_a_key_ending_in_one_raised_again_segment_is_sent(sender, hub, made, key):
+    assert sender.send(made.alert(key=key)).answer is Send.SENT
+    assert hub.sent[0].json["key"] == key
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "sds:work:w:held:r0",
+        "sds:work:w:held:r01",
+        "sds:work:w:held:r1:r2",
+        "sds:work:w:r1:held",
+        "sds:work:w:held:r1x",
+        "sds:work:w:held:r1-2",
+    ],
+)
+def test_rule_30_a_malformed_raised_again_segment_is_refused_by_name(sender, hub, made, key):
+    answer = sender.send(made.alert(key=key))
+    assert answer.answer is Send.REFUSED
+    assert "raised-again segment" in answer.reason
+    assert hub.sent == []
+
+
+@pytest.mark.parametrize("key", ["sds:stuck:2026-12-01:r1", "sds:stuck:at-09:30:r2"])
+def test_rule_30_a_time_or_a_counter_before_the_segment_is_still_refused(sender, hub, made, key):
+    answer = sender.send(made.alert(key=key))
+    assert answer.answer is Send.REFUSED
+    assert "time or a counter" in answer.reason
+    assert hub.sent == []
+
+
+@pytest.mark.parametrize(
     "reply",
     [
         Reply(500, b'{"error": "internal"}'),

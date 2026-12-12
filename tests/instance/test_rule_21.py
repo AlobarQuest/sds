@@ -17,7 +17,7 @@ from sds.orchestrator.entries import CameToTheWarden, Cancelled, CaseForTheWarde
 from sds.orchestrator.stages import Stage
 from sds.record.errors import UnreadableEntryError
 from sds.record.rows import entry_of, row_of
-from tests.instance.conftest import START
+from tests.instance.conftest import HELD_EVERY, START
 
 
 def test_rule_21_work_past_its_limit_sends_one_firing_alert(alarm, record, hub, late):
@@ -160,14 +160,14 @@ def test_rule_21_alert_hub_failing_is_couldnt_send(alarm, record, hub, late):
 
 def test_rule_21_an_alert_the_sender_refuses_is_couldnt_send(orchestrator, sender, record, late):
     class CountingKey:
-        def key(self, work, condition):
+        def key(self, work, condition, count):
             return f"sds:{work}:2026"
 
         def severity(self, work, condition):
             return "warning"
 
     record.arrived("work-a")
-    [answer] = Alarm(orchestrator, sender, CountingKey()).run(late, ["work-a"])
+    [answer] = Alarm(orchestrator, sender, CountingKey(), HELD_EVERY).run(late, ["work-a"])
     assert answer.answer is Answer.COULDNT_SEND
     assert answer.reason.startswith("refused: a key holds no time")
 
