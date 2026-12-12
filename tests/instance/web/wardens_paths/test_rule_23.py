@@ -15,10 +15,10 @@ from tests.instance.web.client_paths.conftest import CantCheck
 
 
 class RaisesWithTheSecrets:
-    """A record whose every call raises an error whose message holds every value held."""
+    """A record whose every call raises an error whose message holds every value searched for."""
 
-    def __init__(self, *held):
-        self.message = " ".join(held)
+    def __init__(self, *searched_for):
+        self.message = " ".join(searched_for)
 
     def entries(self, work):
         raise ConnectionError(self.message)
@@ -42,15 +42,15 @@ def everything_written(response, hub, capsys, caplog):
 
 
 @pytest.fixture
-def held(credential_text, token, came):
+def searched_for(credential_text, token, came):
     return [credential_text, token.reveal(), came.work]
 
 
 @pytest.fixture
-def cases(close, headers, application_with, record, held, token, came):
-    """Each case sends what's held and gives back the response."""
-    credential_text, _, work = held
-    raising = RaisesWithTheSecrets(*held)
+def cases(close, headers, application_with, record, searched_for, token, came):
+    """Each case sends the values searched for and gives back the response."""
+    credential_text, _, work = searched_for
+    raising = RaisesWithTheSecrets(*searched_for)
     sent = headers()
 
     def cancelled_first():
@@ -103,33 +103,33 @@ def test_rule_23_every_case_is_run(cases):
 
 @pytest.mark.parametrize("case", CASES)
 def test_rule_23_no_secret_or_work_name_reaches_a_reply_log_line_or_alert(
-    cases, hub, capsys, caplog, held, case
+    cases, hub, capsys, caplog, searched_for, case
 ):
     caplog.set_level(logging.DEBUG)
     capsys.readouterr()
     response = cases[case]()
     written = everything_written(response, hub, capsys, caplog)
-    for value in held:
+    for value in searched_for:
         assert value not in written
     assert "Traceback" not in written
 
 
 def test_rule_23_a_server_errors_alert_holds_no_secret_or_work_name(
-    application_with, headers, hub, capsys, caplog, held
+    application_with, headers, hub, capsys, caplog, searched_for
 ):
     caplog.set_level(logging.DEBUG)
 
     def clock():
-        raise RuntimeError(" ".join(held))
+        raise RuntimeError(" ".join(searched_for))
 
     response = application_with(clock=clock).post(
-        "/closes", json={"work": held[2]}, headers=headers()
+        "/closes", json={"work": searched_for[2]}, headers=headers()
     )
     assert response.status_code == 500
     [sent] = hub.sent
     assert "RuntimeError" in sent["title"]
     written = everything_written(response, hub, capsys, caplog)
-    for value in held:
+    for value in searched_for:
         assert value not in written
 
 
