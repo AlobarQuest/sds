@@ -45,9 +45,18 @@ def test_a_retry_at_watch_and_report_names_a_stop(flow, name):
     assert retry(flow, name).name == name
 
 
-@pytest.mark.parametrize("name", ["1", "02", " 2", "merge", "0", "-2", None, 2])
-def test_a_retry_at_watch_and_report_naming_no_stops_name_is_refused(flow, name):
-    with pytest.raises(ValueError, match="^a stop's name is empty, or its number from 2$"):
+@pytest.mark.parametrize("name", ["1", "02", " 2", "merge", "0", "-2"])
+def test_a_retry_at_watch_and_report_with_any_other_name_names_no_stop(flow, name):
+    """It names a stuck entry there (D-158)."""
+    assert not retry(flow, name).names_a_stop
+
+
+@pytest.mark.parametrize("name", [None, 2])
+def test_a_retry_at_watch_and_report_with_a_name_that_isnt_text_is_refused(flow, name):
+    with pytest.raises(
+        ValueError,
+        match="^a retry names the call of the stuck entry or the Release reply it retries$",
+    ):
         retry(flow, name)
 
 
