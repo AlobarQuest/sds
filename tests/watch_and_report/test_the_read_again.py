@@ -35,7 +35,7 @@ def deployed():
 def test_deployed_work_whose_app_reports_the_merged_commit_gets_a_done_line_naming_it():
     calls, returned = deployed().answer(station(reads=[COMMIT]))
 
-    read = calls[-1]
+    read = calls[-2]
     assert read.name == READ
     assert read.module == running_commit.MODULE
     assert read.ask == running_commit.ask(HOST, PATH)
@@ -55,7 +55,7 @@ def test_another_commit_gives_no_line_and_a_new_numbered_read():
 def test_the_merged_commit_on_a_later_read_gives_the_done_line():
     calls, returned = deployed().answer(station(reads=[OTHER, OTHER, COMMIT]))
 
-    assert [call.name for call in calls][1:] == [READ, f"{READ}, read 2", f"{READ}, read 3"]
+    assert [call.name for call in calls][1:-1] == [READ, f"{READ}, read 2", f"{READ}, read 3"]
     assert returned.outcome is Outcome.DONE
 
 

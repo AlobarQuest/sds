@@ -7,7 +7,8 @@ waits the set time (`wait`), which the conveyor keeps: it doesn't place the read
 wait is over (`is_a_read`). The merged commit is the one Release's done line names, this round's
 candidate's commit, read from the record. The read is asked at the address the footprint's Release
 part keeps, which the conveyor passes in; with none passed in, or one for an app that doesn't
-deploy, it raises an error by name.
+deploy, it raises an error by name (`deploys`). Once the read passes, the stage asks the health
+read (`health_after`), which has no wait of its own.
 
 The merged commit gives its part of the done line. Another commit gives a new read under the next
 read's name, with tries of its own, so the work stays at Watch and report. The reply is read only
@@ -46,9 +47,7 @@ def read_again(given: Given) -> Returned | str | None:
     if not reads_again(given):
         return None
     commit = _merged(given)
-    part = given.release_part
-    if not isinstance(part, Deploys):
-        raise NoReleasePartError(given.work)
+    part = deploys(given)
     number = 1
     while True:
         read = asked(given, _read(part, number), lambda data: _reported(given, data, part))
@@ -62,6 +61,15 @@ def read_again(given: Given) -> Returned | str | None:
 def reads_again(given: Given) -> bool:
     """Whether there's a read here: for work Release deployed in this round, that hasn't ended."""
     return not given.ended and deployed_in_round(given.entries, given.work, given.round)
+
+
+def deploys(given: Given) -> Deploys:
+    """The footprint Release part the conveyor passed in, for an app that deploys; with none, or
+    one for an app that doesn't deploy, an error by name."""
+    part = given.release_part
+    if not isinstance(part, Deploys):
+        raise NoReleasePartError(given.work)
+    return part
 
 
 def is_a_read(call: Call) -> bool:
