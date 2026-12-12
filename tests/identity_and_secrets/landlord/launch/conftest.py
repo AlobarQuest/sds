@@ -96,17 +96,6 @@ def started(start):
     return answer
 
 
-@pytest.fixture
-def guard_refuses(landlord_outbound):
-    """Gives the guard a permit that allows nothing, in place of the one each ask gives it."""
-    send = landlord_outbound.send
-
-    def refused(method, host, path, **kwargs):
-        return send(method, host, path, **(kwargs | {"permit": lambda *_: False}))
-
-    landlord_outbound.send = refused
-
-
 def started_body(**changed: object) -> dict[str, object]:
     """The landlord's started reply for `START`, with `changed` keys added or replaced."""
     names = {"work": WORK, "round": ROUND, "number": NUMBER}

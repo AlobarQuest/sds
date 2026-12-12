@@ -3,8 +3,8 @@ shares, the name, the one refusal, and how an expiry is read, is in `landlord_re
 
 The landlord runs and removes only launches it created for the asking client, and it removes a
 launch when its time limit passes, even if the instance has crashed (D-163). Of its five launch
-asks, these are two; running one command in a launch, reading its changed files out, and closing
-its network are later pieces.
+asks, these are two. Running one command in a launch and closing its network are stated in
+`landlord_launch_run`; reading its changed files out is a later piece.
 
 - Start: one `POST` to `START_PATH` on the landlord's host, with the body `{"work", "round",
   "number", "image", "repository", "commit", "cpu_millicores", "memory_mib", "time_limit_s"}` and
@@ -38,7 +38,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, Protocol
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, is_a_commit
@@ -122,15 +122,15 @@ class StartAsk:
 
     def __post_init__(self) -> None:
         check_text(self.work, "a work's id")
-        _check_whole(self.round, "a round")
-        _check_whole(self.number, "a launch's number")
+        check_whole(self.round, "a round")
+        check_whole(self.number, "a launch's number")
         if not is_a_pinned_image(self.image):
             raise ValueError("an image is a name pinned by its digest, as name@sha256:<64 hex>")
         if not is_a_commit(self.commit):
             raise ValueError("a commit is 40 lowercase hex characters")
-        _check_whole(self.cpu_millicores, "a launch's CPU millicores", MOST_CPU_MILLICORES)
-        _check_whole(self.memory_mib, "a launch's memory in MiB", MOST_MEMORY_MIB)
-        _check_whole(self.time_limit_s, "a launch's time limit in seconds", LONGEST_TIME_LIMIT_S)
+        check_whole(self.cpu_millicores, "a launch's CPU millicores", MOST_CPU_MILLICORES)
+        check_whole(self.memory_mib, "a launch's memory in MiB", MOST_MEMORY_MIB)
+        check_whole(self.time_limit_s, "a launch's time limit in seconds", LONGEST_TIME_LIMIT_S)
 
     def body(self) -> dict[str, object]:
         """The ask's body: its nine values, under the contract's keys."""
@@ -172,7 +172,7 @@ class StartAnswer:
             raise ValueError("started gives a launch's name and a zoned expiry")
         if not started and (self.launch, self.expires_at) != (None, None):
             raise ValueError("only started gives a launch's name and an expiry")
-        _check_rest(self.answer is Start.REFUSED, self.answer is Start.COULDNT_CHECK, self)
+        check_rest(self.answer is Start.REFUSED, self.answer is Start.COULDNT_CHECK, self)
 
     def __bool__(self) -> NoReturn:
         raise TypeError("an ask's answer is one of several; compare its `answer` with `is`")
@@ -194,7 +194,7 @@ class RemoveAnswer:
         done = self.answer in (Remove.REMOVED, Remove.ALREADY_GONE)
         if is_a_name(self.launch) is not done or (not done and self.launch is not None):
             raise ValueError("removed and already gone give a launch's name; the others give none")
-        _check_rest(self.answer is Remove.REFUSED, self.answer is Remove.COULDNT_CHECK, self)
+        check_rest(self.answer is Remove.REFUSED, self.answer is Remove.COULDNT_CHECK, self)
 
     def __bool__(self) -> NoReturn:
         raise TypeError("an ask's answer is one of several; compare its `answer` with `is`")
@@ -305,14 +305,27 @@ def _started(parsed: dict[str, object] | None, asked: StartAsk, now: datetime) -
     return StartAnswer(Start.STARTED, launch=launch, expires_at=expiry)
 
 
-def _check_whole(value: object, what: str, most: int | None = None) -> None:
+def check_whole(value: object, what: str, most: int | None = None) -> None:
+    """Raises `ValueError`, naming `what` and never `value`, unless `value` is a whole number from
+    1 to `most`."""
     if type(value) is not int or value < 1:
         raise ValueError(f"{what} is a whole number, at least 1")
     if most is not None and value > most:
         raise ValueError(f"{what} is at most {most}")
 
 
-def _check_rest(refused: bool, couldnt: bool, answer: StartAnswer | RemoveAnswer) -> None:
+class Answered(Protocol):
+    """What every launch ask's answer gives besides its own: a refusal and a reason."""
+
+    @property
+    def refusal(self) -> Refusal | None: ...
+
+    @property
+    def reason(self) -> str: ...
+
+
+def check_rest(refused: bool, couldnt: bool, answer: Answered) -> None:
+    """Raises `ValueError` unless only refused gives a refusal and only couldn't check a reason."""
     if refused is not isinstance(answer.refusal, Refusal):
         raise ValueError("refused gives a refusal; the other answers give none")
     if couldnt is (not answer.reason.strip()):
