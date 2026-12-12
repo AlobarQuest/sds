@@ -99,6 +99,7 @@ differs from W-541's draft, the difference comes from W-543's checks, and each o
   inside itself and so inherits the same failures. Without `SDS_TEST_DATABASE`, the database tests
   answer "couldn't check" and that same test fails. Earlier workers' local runs passed before the
   host's `pg_hba` changed. CI, which has a database that takes the role logins, is the proof here.
+- **CI** on PR #186 (run 48982237714, job `make check`): pass, in 12m32s.
 
 ## Files changed
 
