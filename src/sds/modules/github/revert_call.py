@@ -82,8 +82,9 @@ def read_reply(text: object, rollback: Rollback) -> RevertAnswer:
     try:
         named = _rollback_in(body)
     except ValueError:
-        # Not swallowed: a work's id of the wrong shape is couldn't check, in fixed words.
-        raise CouldntCheck("the reply's work isn't a work's id") from None
+        # Not swallowed: a work's id of the wrong shape, or one commit named twice, is couldn't
+        # check, in fixed words.
+        raise CouldntCheck("the reply's work and commits aren't a rollback's") from None
     if named != rollback:
         raise CouldntCheck("the reply is about a work or a commit that isn't the one asked")
     if answer is Revert.DONE:

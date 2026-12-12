@@ -2,7 +2,12 @@
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.revert_answers import Revert, Why
-from sds.modules.github.revert_writer import CREATE_REFUSED, NO_DEFAULT_BRANCH, NOT_THE_MERGE
+from sds.modules.github.revert_writer import (
+    CREATE_REFUSED,
+    NO_DEFAULT_BRANCH,
+    NOT_THE_MERGE,
+    SAID_ISNT_THERE,
+)
 
 
 def test_a_head_at_the_merged_commit_is_rolled_back_to_the_files_before_it(
@@ -165,3 +170,22 @@ def test_the_answer_is_never_read_as_true_or_false(roll_back, github, a_revert):
         except TypeError:
             continue
         raise AssertionError("a rollback's answer was read as true or false")
+
+
+def test_githubs_first_plain_message_is_kept_when_an_earlier_one_isnt(roll_back, github, a_revert):
+    refusal = a_revert.errors("UNPROCESSABLE", "FORBIDDEN", message="x")
+    refusal["errors"][0]["message"] = "line one\nline two"
+    refusal["errors"][1]["message"] = "Protected branch update failed"
+    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=refusal)
+    answer = roll_back()
+    assert answer.githubs_reason == "Protected branch update failed"
+
+
+def test_a_move_github_says_has_no_branch_is_said_so(roll_back, github, a_revert):
+    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=a_revert.errors("NOT_FOUND"))
+    answer = roll_back()
+    assert (answer.answer, answer.why, answer.reason) == (
+        Revert.REFUSED,
+        Why.GITHUB,
+        SAID_ISNT_THERE,
+    )

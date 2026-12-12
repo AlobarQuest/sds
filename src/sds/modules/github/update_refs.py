@@ -144,9 +144,10 @@ def _error_type(error: object) -> str | None:
 
 
 def _first_message(errors: list[object]) -> str | None:
-    """The first error's `message`, if it's short plain text; else None. `_error_type` has
+    """The first of GitHub's error messages that's short plain text, if any. `_error_type` has
     checked that each error is an object."""
-    message = errors[0].get("message") if isinstance(errors[0], dict) else None
-    if isinstance(message, str) and GITHUBS_REASON.fullmatch(message):
-        return message
-    return None
+    messages = (error.get("message") for error in errors if isinstance(error, dict))
+    return next(
+        (each for each in messages if isinstance(each, str) and GITHUBS_REASON.fullmatch(each)),
+        None,
+    )

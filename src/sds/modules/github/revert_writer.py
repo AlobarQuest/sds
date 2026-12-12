@@ -59,8 +59,11 @@ NO_DEFAULT_BRANCH: Final = "the repository has no default branch"
 NOT_THE_MERGE: Final = "the merged commit's first parent isn't the commit the work names"
 CREATE_REFUSED: Final = "GitHub refused the revert commit for its own reason"
 MOVE_REFUSED: Final = "GitHub refused the move of the default branch for its own reason"
+SAID_ISNT_THERE: Final = "GitHub said the default branch isn't there"
 NOT_A_NEW_COMMIT: Final = "GitHub's revert commit isn't a new commit"
 NOT_SENT_AGAIN: Final = "The move wasn't sent again"
+# What a move not done says, in fixed words, for each outcome GitHub gave.
+SAID: Final = {Outcome.REFUSED: MOVE_REFUSED, Outcome.SAID_GONE: SAID_ISNT_THERE}
 
 
 @dataclass(frozen=True)
@@ -271,7 +274,7 @@ class GitHubRevertWriter:
     ) -> RevertAnswer:
         """A move not known to be done, settled by one read of the branch. Nothing is sent
         again."""
-        said = update.gap or MOVE_REFUSED
+        said = SAID.get(update.outcome, update.gap)
         try:
             head = self._head(this, permit)
         except CouldntCheck as unread:
