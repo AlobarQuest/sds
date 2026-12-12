@@ -93,7 +93,16 @@ They are replaced by the first, fourth and sixth tests in the table above.
 
 - **Collected tests**: 12462 at the base, 12477 now (+15). That is 12 new tests, plus 6 act tests
   replacing 3. No test is skipped.
-- **Last `make check`**: `all checks: passed` (see below).
+- **Last `make check`**: run with `SDS_TEST_DATABASE` set to my own database. Lint, format, types,
+  recorded failures, areas, words, secrets, secret files, pins and exception text all passed.
+  `tests` failed on one test, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`.
+  - That test runs `make check` again in a clean copy. Its inner `tests` fails on the
+    PostgreSQL role logins (`fe_sendauth`).
+  - In the outer run, the rest of the 12477 tests either passed or are database tests that this
+    host can't log in to. Without `SDS_TEST_DATABASE`, those tests raise in setup.
+  - So `all checks: passed` can't be reached on this host. CI, which has the database, is the proof.
+  - Before the last fix, `types` caught a `Place | None` read in my act test. I fixed it, and
+    `types` now passes.
 - **`code-standards risk`**: `normal`, so no `vendor-review`.
 - **`/code-review` (medium)**: found nothing to report.
 - **Database-backed fixture tests**: run locally with `SDS_TEST_DATABASE` set to my own database, over
