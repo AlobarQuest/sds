@@ -64,7 +64,10 @@ Work the Warden closed, or the client cancelled, reads nothing again at Watch an
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
 branches and adds its line. The rollback after a failed health read is a write, not a read: one
-still out when the work ended is asked like any other call, and it never waits the set time.
+still out when the work ended is asked like any other call, and it never waits the set time. So
+are the revert's head read and its deploy, which go to the GitHub and secret store modules. The
+running-commit read after the revert's deploy is a read like the merged commit's: by then the set
+time has passed, so it doesn't wait, and one still out when the work ended isn't asked again.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -746,9 +749,9 @@ def _stops_at(entries: Sequence[Entry], place: Place) -> int:
 
 
 def _ended_read(place: Place, called: Called) -> bool:
-    """Whether the call is Watch and report's running-commit read or health read, still out when
-    the work ended. It isn't asked again: the stage reads nothing again for ended work, and runs to
-    its line (D-152)."""
+    """Whether the call is Watch and report's running-commit read, of the merged commit or of the
+    revert, or its health read, still out when the work ended. It isn't asked again: the stage
+    reads nothing again for ended work, and runs to its line (D-152)."""
     if place.ended is None or place.stage is not Stage.WATCH_AND_REPORT:
         return False
     return is_a_read(called.call) or is_the_health_read(called.call)

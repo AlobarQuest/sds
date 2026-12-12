@@ -2,12 +2,14 @@
 will delete before it does. Watch and report asks to delete only the round branches this work's
 `Made` entries name, each call naming its branch and SDS's commit. The health read names only the
 health address, and acts on and deletes nothing. The rollback names the work and its two commits,
-and acts on the work's member alone, deleting nothing."""
+and acts on the work's member alone, deleting nothing. So does the revert's deploy, which names the
+footprint's app and the revert commit; the head read before it acts on nothing."""
 
 import pytest
 
+from sds.identity_and_secrets import deploy_call
 from sds.make.candidate import Candidate
-from sds.modules.github import branch_delete_call, revert_call
+from sds.modules.github import branch_delete_call, head_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -19,6 +21,7 @@ from sds.propose.what_it_may_touch import ItemKind
 from sds.watch_and_report.calls import ActedOnError
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY
 from tests.orchestrator.conftest import START
 from tests.watch_and_report.conftest import (
     BASE,
@@ -32,6 +35,7 @@ from tests.watch_and_report.conftest import (
     OTHER,
     OTHER_WORK,
     PASSED,
+    REVERT_COMMIT,
     WORK,
     WRITTEN,
     AtWatch,
@@ -39,6 +43,8 @@ from tests.watch_and_report.conftest import (
     called,
     candidate,
     delete_reply,
+    deploy_due,
+    deploy_reply,
     health_due,
     health_reply,
     revert_due,
@@ -137,3 +143,26 @@ def test_rule_25_the_rollback_acts_only_on_the_member_and_deletes_nothing():
 )
 def test_rule_25_a_rollback_reply_that_acted_on_or_deleted_anything_else_is_refused(reply):
     revert_due().reply(REVERT, reply).raised(ActedOnError)
+
+
+def test_rule_25_the_reverts_deploy_acts_only_on_the_member_and_deletes_nothing():
+    call = called(deploy_due().run())
+
+    assert deploy_call.asked(call.ask) == (DEPLOYS.app, REVERT_COMMIT)
+    assert (call.may_act_on, call.may_delete) == ((MEMBER,), ())
+
+
+def test_rule_25_the_head_read_before_the_reverts_deploy_acts_on_nothing():
+    call = called(revert_due().reply(REVERT, revert_reply(WRITTEN)).run())
+
+    assert head_call.asked(call.ask) == REVERT_COMMIT
+    assert (call.may_act_on, call.may_delete) == ((), ())
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [deploy_reply(acted_on=(branch(1),)), deploy_reply(acted_on=(MEMBER, branch(1)))],
+    ids=["acted on a branch", "acted on the member and a branch"],
+)
+def test_rule_25_a_deploy_reply_that_acted_on_anything_but_the_member_is_refused(reply):
+    deploy_due().reply(REVERT_DEPLOY, reply).raised(ActedOnError)

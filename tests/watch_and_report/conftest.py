@@ -14,10 +14,15 @@ from dataclasses import dataclass, field
 import pytest
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets import deploy_call
+from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import branch_delete_call, put_call, revert_call
+from sds.modules.github import branch_delete_call, head_call, put_call, revert_call
+from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import round_branch
@@ -36,6 +41,8 @@ from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
+from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.orchestrator.conftest import START
 
@@ -115,6 +122,33 @@ def health_reply(answer=PASSED, host=HOST, path=DEPLOYS.health_path, by=MODULE_A
 WRITTEN = RevertAnswer(revert_call.ASKED, Revert.DONE, REVERT_COMMIT, tree=TREE)
 ALREADY_REVERTED = RevertAnswer(revert_call.ASKED, Revert.ALREADY_THERE, REVERT_COMMIT)
 NOT_REVERTED = RevertAnswer(revert_call.ASKED, Revert.COULDNT_CHECK, reason="made-up")
+
+
+HEAD_IS_THE_REVERT = GitHubAnswer(head_call.ASKED, Read.THE_ANSWER, REVERT_COMMIT)
+HEAD_MOVED = GitHubAnswer(head_call.ASKED, Read.THE_ANSWER, HEAD)
+HEAD_COULDNT = GitHubAnswer(head_call.ASKED, Read.COULDNT_CHECK, reason=head_call.COULDNT_READ)
+
+STARTED = DeployAnswer(Deploy.STARTED, resource=DEPLOYS.app, commit=REVERT_COMMIT)
+DEPLOY_REFUSED = DeployAnswer(Deploy.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
+NOT_DEPLOYED = DeployAnswer(Deploy.COULDNT_CHECK, reason=deploy_call.COULDNT_DEPLOY)
+
+
+def head_reply(answer=HEAD_IS_THE_REVERT, asked=REVERT_COMMIT, by=MODULE_ACTOR, acted_on=()):
+    """The GitHub module's head read about `asked`: the revert commit by default."""
+    return Reply(by=by, data=head_call.reply(asked, answer), acted_on=acted_on)
+
+
+def deploy_reply(
+    answer=STARTED, app=DEPLOYS.app, commit=REVERT_COMMIT, by=MODULE_ACTOR, acted_on=None
+):
+    """The secret store module's reply to the deploy of `app` at `commit`: started acted on the
+    member, unless `acted_on` says otherwise; every other answer, nothing."""
+    started = answer.answer is Deploy.STARTED
+    return Reply(
+        by=by,
+        data=deploy_call.reply(app, commit, answer),
+        acted_on=((MEMBER,) if started else ()) if acted_on is None else acted_on,
+    )
 
 
 def refused(why, githubs_reason=None):
@@ -272,19 +306,40 @@ def revert_due():
     return health_due(PASSED).reply(HEALTH, health_reply(FAILED))
 
 
-def station(deletes=None, reads=None, healths=None, reverts=None):
+def deploy_due(answer=WRITTEN):
+    """Work whose rollback answered `answer`, done by default, and whose head read gave the revert
+    commit, so the revert's deploy is next."""
+    return revert_due().reply(REVERT, revert_reply(answer)).reply(REVERT_HEAD, head_reply())
+
+
+def revert_read_due():
+    """Work whose revert's deploy started, so the running-commit read of the revert is next."""
+    return deploy_due().reply(REVERT_DEPLOY, deploy_reply())
+
+
+def station(deletes=None, reads=None, healths=None, reverts=None, heads=None, deploys=None):
     """A station that answers each branch delete with `deletes`' answer for its branch, deleted by
     default, as `(answer, head)`; each running-commit read with the next commit in `reads`; each
-    health read with the next answer in `healths`, passed once it's empty; and each rollback, told
-    apart from a delete by its ask, with the next answer in `reverts`, done once it's empty."""
+    health read with the next answer in `healths`, passed once it's empty; each rollback, told
+    apart from a delete by its ask, with the next answer in `reverts`, done once it's empty; each
+    head read with the next answer in `heads`, the revert commit once it's empty; and each deploy
+    with the next answer in `deploys`, started once it's empty."""
     deletes = deletes or {}
     reads = list(reads or [])
     healths = list(healths or [])
     reverts = list(reverts or [])
+    heads = list(heads or [])
+    deploys = list(deploys or [])
 
     def answering(call):
         if call.module == GITHUB and set(json.loads(call.ask)) == revert_call.ASK_KEYS:
             return revert_reply(reverts.pop(0) if reverts else WRITTEN)
+        if call.module == GITHUB and set(json.loads(call.ask)) == head_call.ASK_KEYS:
+            asked = head_call.asked(call.ask)
+            return head_reply(heads.pop(0) if heads else HEAD_IS_THE_REVERT, asked)
+        if call.module == SECRET_STORE:
+            app, commit = deploy_call.asked(call.ask)
+            return deploy_reply(deploys.pop(0) if deploys else STARTED, app, commit)
         if call.module == GITHUB:
             asked_branch, asked_commit = branch_delete_call.asked(call.ask)
             answer, head = deletes.get(asked_branch, (BranchDelete.DELETED, None))

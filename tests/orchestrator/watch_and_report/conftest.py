@@ -12,14 +12,19 @@ health reads with the next answer in `healths`, no reply for None, and passed on
 With `merges_after_a_health_read`, the scripted Release first asks the health read before the merge,
 which takes its answer from `healths` too, and the write, which the GitHub station answers done; the
 GitHub station answers each rollback, told apart from a delete by its ask, with the next answer in
-`reverts`, no reply for None, and done once it's empty.
+`reverts`, no reply for None, and done once it's empty, and each head read, told apart by its ask
+too, with the next answer in `heads`, no reply for None, and the revert commit once it's empty.
+The secret store station answers each deploy with the next answer in `deploys`, no reply for None,
+and started once it's empty. The revert's running-commit read takes its commit from `reads`.
 """
 
 import json
 from collections.abc import Callable
 from datetime import timedelta
 
-from sds.modules.github import branch_delete_call, put_call, revert_call
+from sds.identity_and_secrets import deploy_call
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.modules.github import branch_delete_call, head_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.write_answers import Put, PutAnswer
@@ -37,12 +42,16 @@ from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_d
 from tests.release.conftest import MEMBER, first_entry
 from tests.watch_and_report.conftest import (
     BASE,
+    HEAD_IS_THE_REVERT,
     HOST,
     PASSED,
     PATH,
+    STARTED,
     WRITTEN,
     candidate,
     delete_reply,
+    deploy_reply,
+    head_reply,
     health_reply,
     read_reply,
     revert_reply,
@@ -87,6 +96,8 @@ class Watching:
         self.reads = []
         self.healths = []
         self.reverts = []
+        self.heads = []
+        self.deploys = []
         self.at_verify: Callable[[], None] = flow.accept
         self.github = ScriptedStation(flow.module_actor)
         self.github.script = self._delete
@@ -97,6 +108,9 @@ class Watching:
         self.healthy = ScriptedStation(flow.module_actor)
         self.healthy.script = self._health
         flow.modules[health.MODULE] = self.healthy
+        self.landlord = ScriptedStation(flow.module_actor)
+        self.landlord.script = self._deploy
+        flow.modules[SECRET_STORE] = self.landlord
         if deployed:
             flow.stages[Stage.RELEASE].calls_then_done(RELEASES_READ)
 
@@ -117,6 +131,13 @@ class Watching:
 
     def reverts_asked(self):
         return [entry for entry in self.calls() if _is_a_rollback(entry.call)]
+
+    def asked_of(self, module):
+        return [
+            entry
+            for entry in self.calls()
+            if isinstance(entry.call, ModuleCall) and entry.call.module == module
+        ]
 
     def run(self):
         """Step, accepting what waits at Verify, and adding a round's `Made` as the work reaches
@@ -195,6 +216,11 @@ class Watching:
     def _delete(self, placed):
         if _is_a_rollback(placed.call):
             return self._revert()
+        if set(json.loads(placed.call.ask)) == head_call.ASK_KEYS:
+            answer = self.heads.pop(0) if self.heads else HEAD_IS_THE_REVERT
+            if answer is None:
+                return None
+            return head_reply(answer, head_call.asked(placed.call.ask), by=self.flow.module_actor)
         if placed.call.name == WRITE.name:
             done = PutAnswer("made-up", Put.DONE, COMMIT)
             data = put_call.reply(COMMIT, BASE, done)
@@ -215,6 +241,13 @@ class Watching:
             return revert_reply(WRITTEN, by=self.flow.module_actor)
         answer = self.reverts.pop(0)
         return None if answer is None else revert_reply(answer, by=self.flow.module_actor)
+
+    def _deploy(self, placed):
+        app, commit = deploy_call.asked(placed.call.ask)
+        answer = self.deploys.pop(0) if self.deploys else STARTED
+        if answer is None:
+            return None
+        return deploy_reply(answer, app, commit, by=self.flow.module_actor)
 
     def _health(self, placed):
         if not self.healths:

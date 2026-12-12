@@ -1,13 +1,13 @@
 """D-154: a health read after the release that fails, for an app that wasn't failing before the
-merge, and a candidate with no statement, asks the GitHub module's revert writer to roll the merged
-commit back. Done and already there raise by name with the revert commit; refused raises by name
-with why; couldn't check is asked again, then raised. Failing before, couldn't check before, a
-candidate with a statement, and ended work ask no rollback."""
+merge, and a candidate with no statement, asks the GitHub module's revert writer to roll the
+merged commit back. Done and already there go on to the revert's head read, about the revert
+commit; refused raises by name with why; couldn't check is asked again, then raised. Failing
+before, couldn't check before, a candidate with a statement, and ended work ask no rollback."""
 
 import pytest
 
 from sds.make.candidate import Candidate
-from sds.modules.github import revert_call
+from sds.modules.github import head_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -20,12 +20,8 @@ from sds.propose.what_it_may_touch import ItemKind
 from sds.watch_and_report.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.read_again import READ
-from sds.watch_and_report.revert import (
-    REVERT,
-    TRIES_USED,
-    RevertRefusedError,
-    RevertWrittenError,
-)
+from sds.watch_and_report.revert import REVERT, TRIES_USED, RevertRefusedError
+from sds.watch_and_report.revert_deploy import REVERT_HEAD
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
     BASE,
@@ -68,15 +64,13 @@ def test_after_the_failed_health_read_the_step_gives_the_rollback_from_the_recor
 
 
 @pytest.mark.parametrize("answer", [WRITTEN, ALREADY_REVERTED], ids=["done", "already there"])
-def test_done_and_already_there_raise_naming_the_revert_commit(answer):
-    raised = revert_due().reply(REVERT, revert_reply(answer)).raised(RevertWrittenError)
+def test_done_and_already_there_go_on_to_the_head_read_of_the_revert_commit(answer):
+    call = called(revert_due().reply(REVERT, revert_reply(answer)).run())
 
-    assert (raised.work, raised.round, raised.commit) == (WORK, 1, REVERT_COMMIT)
-    assert str(raised) == (
-        f"{WORK}: the app failed its health check after the release in round 1, and SDS wrote "
-        f"the revert commit {REVERT_COMMIT} on the default branch; the revert's deploy and its "
-        "check aren't built yet"
-    )
+    assert call.name == REVERT_HEAD
+    assert call.module == GITHUB
+    assert call.ask == head_call.ask(REVERT_COMMIT)
+    assert (call.may_act_on, call.may_delete) == ((), ())
 
 
 @pytest.mark.parametrize("why", list(Why))
