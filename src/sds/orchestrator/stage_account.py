@@ -26,8 +26,10 @@ says.
   `sds.watch_and_report.health_after.health_failed`: that the app failed its health check after the
   release, that it was already failing before the merge, or that SDS couldn't say whether it was,
   that no revert was written, and that the release stays live; then each round branch, deleted or
-  left. A failed health read whose rollback was asked, or whose candidate holds a statement that SDS
-  didn't find failing before, isn't that case: its hold is a later piece (D-154 addition 3), so its
+  left. For work held with nothing rolled back (D-154 addition 3, D-156 change 4): that the app
+  failed its health check after the release, that the release changed a setting, which a revert
+  doesn't undo, so nothing was rolled back, and that the app is still running the failed release;
+  then each round branch. A failed health read whose rollback was asked isn't either case, so its
   account is the running commit's, below. For other work, what its latest
   read of the running commit had found, read strictly, and only when the module itself replied
   (rule 30); or that it had no reply yet; or that Release deployed no app to read. Watch and
@@ -96,6 +98,10 @@ ALREADY_FAILING: Final = f"{FAILED_AFTER}it was already failing before the merge
 COULDNT_SAY: Final = (
     f"{FAILED_AFTER}SDS couldn't say whether it was failing before the merge{STAYS_LIVE}"
 )
+NOTHING_ROLLED_BACK: Final = (
+    f"{FAILED_AFTER}the release changed a setting, which a revert doesn't undo, so nothing was "
+    f"rolled back; {STILL_RUNNING}"
+)
 
 
 def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
@@ -133,14 +139,16 @@ def _stuck(place: Place, stuck_on: str, entries: Sequence[Entry]) -> str:
 
 
 def _left_live(failed: FailedHealth) -> str | None:
-    """What a close says of a failed health read with no rollback asked (D-157 A): the app was
-    already failing before the merge, or SDS couldn't say whether it was, for a candidate with no
-    statement that the Warden hasn't retried. None for any other failed health read: the rollback
-    is asked, or the candidate holds a statement, whose hold is a later piece."""
+    """What a close says of a failed health read with no rollback asked: the app was already failing
+    before the merge, or SDS couldn't say whether it was, for a candidate with no statement that the
+    Warden hasn't retried (D-157 A); or the work is held with nothing rolled back (D-154 addition
+    3). None when the rollback is asked."""
     if failed.failing_before is True:
         return ALREADY_FAILING
     if failed.waits_for_the_retry:
         return COULDNT_SAY
+    if failed.holds_as_it_is:
+        return NOTHING_ROLLED_BACK
     return None
 
 

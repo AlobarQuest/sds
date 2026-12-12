@@ -1,6 +1,8 @@
 """The record keeps the held entry whole, in memory and on PostgreSQL, and a row that isn't one
 can't be read (rule 36, D-154). The entry itself refuses any stage but Watch and report, and a
-revert commit that isn't 40 lowercase hex characters."""
+revert commit that isn't 40 lowercase hex characters. A hold with nothing rolled back has no commit
+(D-154 addition 3): its row's body is empty, and a row whose body has no commit reads as one, while
+a row stored with a commit reads as it always has (rule 28)."""
 
 from dataclasses import replace
 
@@ -14,9 +16,9 @@ from sds.record.samples import INSTANCE, NOON, REVERT
 from tests.orchestrator.conftest import InMemoryRecord
 
 
-def _held(work, **changes):
+def _held(work, commit: str | None = REVERT, **changes):
     place = {"work": work, "stage": Stage.WATCH_AND_REPORT, "round": 2, "at": NOON}
-    return Held(**(place | changes), by=INSTANCE, commit=REVERT)
+    return Held(**(place | changes), by=INSTANCE, commit=commit)
 
 
 @pytest.fixture(params=["in memory", "on PostgreSQL"])
@@ -26,8 +28,9 @@ def either(request):
     return request.getfixturevalue("record")
 
 
-def test_it_comes_back_whole(work):
-    entry = _held(work)
+@pytest.mark.parametrize("commit", [REVERT, None], ids=["rolled back", "nothing rolled back"])
+def test_it_comes_back_whole(work, commit):
+    entry = _held(work, commit)
     assert is_same_entry(entry_of(row_of(entry) | {"number": 1}), entry)
 
 
@@ -36,9 +39,20 @@ def test_its_row_has_no_name_and_holds_the_revert_commit(work):
     assert (row["kind"], row["name"], row["body"]) == ("Held", "", {"commit": REVERT})
 
 
-def test_it_is_added_and_read_back(either, work):
-    either.add(_held(work))
-    assert tuple(either.entries(work)) == (_held(work),)
+def test_with_nothing_rolled_back_its_row_has_an_empty_body(work):
+    row = row_of(_held(work, None))
+    assert (row["kind"], row["name"], row["body"]) == ("Held", "", {})
+
+
+def test_a_row_stored_with_a_commit_reads_as_it_always_has(work):
+    row = {**row_of(_held(work, None)), "body": {"commit": REVERT}, "number": 1}
+    assert entry_of(row) == _held(work)
+
+
+@pytest.mark.parametrize("commit", [REVERT, None], ids=["rolled back", "nothing rolled back"])
+def test_it_is_added_and_read_back(either, work, commit):
+    either.add(_held(work, commit))
+    assert tuple(either.entries(work)) == (_held(work, commit),)
 
 
 def test_a_repeat_is_still_a_repeat(either, work):
@@ -54,7 +68,7 @@ def test_a_row_at_another_stage_cant_be_read(work, stage):
         entry_of(row)
 
 
-@pytest.mark.parametrize("commit", ["7" * 39, "7" * 41, "G" * 40, "A" * 40, "", 7])
+@pytest.mark.parametrize("commit", ["7" * 39, "7" * 41, "G" * 40, "A" * 40, "", 7, None])
 def test_a_row_with_a_commit_that_isnt_one_cant_be_read(work, commit):
     row = row_of(_held(work)) | {"body": {"commit": commit}, "number": 1}
     with pytest.raises(UnreadableEntryError):
@@ -67,9 +81,11 @@ def test_it_is_refused_at_any_stage_but_watch_and_report(work, stage):
         _held(work, stage=stage)
 
 
-@pytest.mark.parametrize("commit", ["7" * 39, "7" * 41, "g" * 40, "A" * 40, "", None, 7])
+@pytest.mark.parametrize("commit", ["7" * 39, "7" * 41, "g" * 40, "A" * 40, "", 7])
 def test_it_is_refused_with_a_commit_that_isnt_40_lowercase_hex(work, commit):
-    with pytest.raises(ValueError, match="^a hold names the revert commit, 40 lowercase hex"):
+    with pytest.raises(
+        ValueError, match="^a hold names the revert commit, 40 lowercase hex, or none$"
+    ):
         replace(_held(work), commit=commit)
 
 
@@ -77,4 +93,13 @@ def test_it_says_it_was_rolled_back_the_revert_commit_and_the_hold(work):
     assert _held(work).said == (
         f"held at Watch and report: the change was rolled back, the app runs the revert commit "
         f"{REVERT}, and the work is held until the Warden lifts the hold"
+    )
+
+
+def test_with_nothing_rolled_back_it_says_the_app_still_runs_the_failed_release(work):
+    assert _held(work, None).said == (
+        "held at Watch and report: the app failed its health check after the release, and nothing "
+        "was rolled back, since a revert doesn't undo the setting the release changed: the app "
+        "still runs the failed release, and the setting's change stays. The work is held until "
+        "it's closed or cancelled, and the hold until the Warden lifts it"
     )

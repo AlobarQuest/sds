@@ -10,10 +10,11 @@ report, and that stage doesn't run, when the rollback after a failed health chec
 (D-158), the default branch's head moved off the revert before its deploy, or the landlord refused
 the revert's deploy (D-162), until the Warden's retry or close. Closed, it takes the path of other
 ended work at Watch and report (D-152, below), and the work ends. So is held work, once the
-Warden's stop is clear: its change was rolled back, and it stays at Watch and report, with no line,
-no stage run, and no call asked, until the Warden lifts the hold (rule 36,
-`sds.orchestrator.lift_the_hold`), whether or not the Warden closed it or the client cancelled it
-(D-156).
+Warden's stop is clear: its change was rolled back, or, for a release that changed a setting,
+nothing was (D-154 addition 3), and it stays at Watch and report, with no line, no stage run, and no
+call asked, until the Warden lifts the hold (rule 36, `sds.orchestrator.lift_the_hold`), whether or
+not the Warden closed it or the client cancelled it (D-156). The Warden lifts a hold with nothing
+rolled back only once the work is closed or cancelled (D-156 change 4).
 
 Once the Warden lifts the hold of held work the Warden closed or the client cancelled, and the
 Warden's stop is clear, it isn't tried again: it takes the path of other ended work at Watch and
@@ -96,9 +97,11 @@ are the revert's head read and its deploy, which go to the GitHub and secret sto
 running-commit read after the revert's deploy is a read like the merged commit's: by then the set
 time has passed, so it doesn't wait, and one still out when the work ended isn't asked again. Once
 it reports the revert commit, the stage gives back held, and the step adds the `Held` entry, by the
-instance, naming the revert commit (D-154, D-156). Work stuck at Watch and report has none of the
-rollback's calls out, and the stage asks none for ended work, since it reads nothing again: the
-Warden's close of it asks no rollback, head read, deploy, or read of the revert.
+instance, naming the revert commit (D-154, D-156). For a candidate whose statement changed a
+setting, the stage gives back held on the failed health read itself, and the step adds a `Held`
+entry that names no commit: nothing was rolled back (D-154 addition 3). Work stuck at Watch and
+report has none of the rollback's calls out, and the stage asks none for ended work, since it reads
+nothing again: the Warden's close of it asks no rollback, head read, deploy, or read of the revert.
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
@@ -211,7 +214,7 @@ class StepKind(Enum):
     WAITING = "the work waits"
     CAME_TO_THE_WARDEN = "the work came to the Warden"
     STUCK = "the work is stuck"
-    CHANGE_HELD = "the change is rolled back and held"
+    CHANGE_HELD = "the change is held"
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
@@ -483,7 +486,7 @@ class Orchestrator:
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
         """Run the stage, and keep what it gave back: a call, a line, for stuck work the stuck
         entry, by the instance, naming the reply the stage is stuck on (D-127), or for held work
-        the held entry, by the instance, naming the revert commit (D-154).
+        the held entry, by the instance, naming the revert commit, or none (D-154).
 
         The contract checks that a stuck work's reply is in the record at its place, so the
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
@@ -555,7 +558,8 @@ class Orchestrator:
         return stops or Step(StepKind.STUCK, stuck.said)
 
     def _held(self, place: Place, returned: Returned, now: datetime) -> Step:
-        """The `Held` entry, naming the revert commit the hold gives. The step is the one
+        """The `Held` entry, naming the revert commit the hold gives, or none when nothing was
+        rolled back (D-154 addition 3). The step is the one
         `_waits_for_the_warden` gives on the next step (rule 21)."""
         assert returned.held is not None
         held = Held(

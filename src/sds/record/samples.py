@@ -216,6 +216,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         *_stuck(work),
         *_stuck_at_watch(work),
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
+        # A hold with nothing rolled back, in a round of its own (D-154 addition 3).
+        Held(work=work, stage=Stage.WATCH_AND_REPORT, round=4, by=INSTANCE, at=ODD, commit=None),
         Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=WARDEN, at=NAMED),
         *_stopped_after_the_end(work),
     )

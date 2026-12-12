@@ -15,10 +15,15 @@ wasn't failing before the merge, and the candidate holds no statement, it asks t
 stuck. When SDS can't say whether the app was failing before (None), and the candidate holds no
 statement, the work waits at Watch and report for the Warden's retry (D-157 A), which names this
 read's reply; after it, the stage asks the rollback the same way, and never asks the health address
-again, so the failed check stands (D-110). Otherwise it raises `HealthFailedError`: for True,
-since an app that was already failing is alerted, never rolled back; for a candidate with a
-statement, whose hold isn't built yet; and for None before the Warden's retry. Either way the work
-waits at Watch and report and is alerted past its limit (rule 21).
+again, so the failed check stands (D-110). When the candidate holds a statement, and the app wasn't
+failing before the merge, or SDS can't say, Release changed more than files, which a revert
+doesn't undo: the stage gives back held at once, with a hold that names this read's failed try and
+no commit, and asks no rollback (D-154 addition 3). The conveyor records the `Held` entry, and
+there's nothing to retry, so the work waits until it's closed or cancelled and the Warden lifts the
+hold (D-156 change 4). Otherwise it raises `HealthFailedError`: for True, since an app that was
+already failing is alerted, never rolled back or held (D-154 addition 1); and for None before the
+Warden's retry. Either way the work waits at Watch and report and is alerted past its limit (rule
+21).
 
 The reply is read only when the module itself gave it (rule 16), and strictly: one about another
 host or path is couldn't check, raised by name (rule 30). The Warden's acts read it from the record
@@ -34,13 +39,13 @@ from sds.checks.result import Answer
 from sds.members_and_directives.footprint import Deploys
 from sds.modules.health import call as health
 from sds.orchestrator.calls import Call, ModuleCall
-from sds.orchestrator.entries import Called
+from sds.orchestrator.entries import Called, Outcome
 from sds.orchestrator.place import retried_here
-from sds.orchestrator.stage_contract import Given, Returned
+from sds.orchestrator.stage_contract import Given, Hold, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, by_the_module, tries, try_name
 from sds.release.failing_before import failing_before_the_merge
-from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
+from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, answered
 from sds.watch_and_report.read_again import merged_candidate
 from sds.watch_and_report.revert import reverted
 
@@ -51,6 +56,10 @@ TRIES_USED: Final = (
     f"the health module couldn't check the read after the release in any of its {TRIES} tries"
 )
 HEALTHY: Final = "the app answers its health check"
+HELD_LINE: Final = (
+    "the app failed its health check after the release, and the release changed a setting, which a "
+    "revert doesn't undo, so nothing is rolled back and the change is held"
+)
 
 
 @dataclass(frozen=True)
@@ -78,18 +87,28 @@ class FailedHealth:
         Warden hasn't retried yet (D-157 A)."""
         return self.failing_before is None and not self.statement and not self.retried
 
+    @property
+    def holds_as_it_is(self) -> bool:
+        """Whether the work is held with nothing rolled back: the candidate holds a statement, so
+        Release changed more than files, which a revert doesn't undo, and the app wasn't failing
+        before the merge, or SDS can't say (D-154 addition 3, D-157)."""
+        return self.statement and self.failing_before is not True
+
 
 def health_after(given: Given, part: Deploys) -> Returned | str:
     """The call to give back until the health read has its answer; then, for passed, the done
     line's part that says so. Failed gives the rollback's call when `FailedHealth.rolls_back` says
-    so, and otherwise raises `HealthFailedError`."""
-    answer = asked(given, _health(part), lambda data: _read(given, data, part))
-    if isinstance(answer, Returned):
-        return answer
-    if answer is Answer.FAILED:
+    so, the hold with no commit, on the failed try, when `FailedHealth.holds_as_it_is` says so, and
+    otherwise raises `HealthFailedError`."""
+    found = answered(given, _health(part), lambda data: _read(given, data, part))
+    if isinstance(found, Returned):
+        return found
+    if found.answer is Answer.FAILED:
         failed = _failed(given)
         if failed.rolls_back:
             return reverted(given, part)
+        if failed.holds_as_it_is:
+            return Returned(Outcome.HELD, HELD_LINE, held=Hold(found.name, None))
         raise HealthFailedError(given.work, given.round, failed)
     return HEALTHY
 
@@ -166,11 +185,10 @@ def _read(given: Given, data: object, part: Deploys) -> ReadReply[Answer]:
 
 
 class HealthFailedError(Exception):
-    """The app failed its health check after the release, and no rollback is asked. `failing_before`
-    is what `failing_before_the_merge` gives for the round: True, the app was already failing, so
-    it's alerted only; False or None for a candidate with a statement, whose hold isn't built yet;
-    or None for a candidate with none, so the work waits for the Warden's retry, which asks for the
-    rollback and the hold (D-157 A)."""
+    """The app failed its health check after the release, and neither a rollback nor a hold is
+    asked. `failing_before` is what `failing_before_the_merge` gives for the round: True, the app
+    was already failing, so it's alerted only; or None for a candidate with no statement, so the
+    work waits for the Warden's retry, which asks for the rollback and the hold (D-157 A)."""
 
     def __init__(self, work: str, round: int, failed: FailedHealth) -> None:
         self.work = work
@@ -185,8 +203,6 @@ class HealthFailedError(Exception):
 def _why_not_rolled_back(failed: FailedHealth) -> str:
     if failed.failing_before is True:
         return "an app already failing is alerted, never rolled back"
-    if failed.statement:
-        return "the candidate holds a statement, whose rollback isn't built yet"
     return "the work waits for the Warden's retry, which asks for the rollback and the hold"
 
 

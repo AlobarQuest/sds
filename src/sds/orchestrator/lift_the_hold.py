@@ -1,6 +1,5 @@
-"""The Warden's lift of a hold: the Warden lifts the hold on work whose change SDS rolled back and
-held at Watch and report, after finding out why the change broke (rule 36, HQ decisions D-128 and
-D-156).
+"""The Warden's lift of a hold: the Warden lifts the hold on work SDS held at Watch and report,
+after finding out why the change broke (rule 36, HQ decisions D-128 and D-156).
 
 A lift arrives with the work's name, the round of the hold it lifts, the Warden's signed login
 token, and when it arrived. The token is checked first, and only a token the checker names the
@@ -13,14 +12,15 @@ step sends the work round again at Make, unless the work was closed or cancelled
 shares with the client's cancel and the Warden's close and retry are `sds.orchestrator.one_act`'s.
 
 The Warden may lift only a hold that stands where the work stands, in the round the lift names, and
-that no lift there names. Work with no `Held` entry where it stands is refused as not held: work
-that never reached Watch and report, and work held there with nothing rolled back, which has no
-`Held` entry (D-156). A lift that names another round's hold is refused, and so is a hold already
-lifted, and the record adds nothing. So a lift sent again after a lost reply does no harm, even once
-the work has gone round again and a later round is held (rule 21). Held work the Warden closed or
-the client cancelled stays held until the Warden lifts the hold (D-156), and is lifted as other held
-work is. Its lift ends the hold and never sends the work round again: the conveyor's next step runs
-Watch and report as ended work (D-152).
+that no lift there names. Work with no `Held` entry where it stands is refused as not held. A lift
+that names another round's hold is refused, and so is a hold already lifted, and the record adds
+nothing. So a lift sent again after a lost reply does no harm, even once the work has gone round
+again and a later round is held (rule 21). Work held with nothing rolled back, whose `Held` names no
+commit, has nothing to retry (D-154 addition 3, D-156 change 4): its lift is refused until the
+Warden closes it or the client cancels it, so a lift never sends it round again at Make. Held work
+the Warden closed or the client cancelled stays held until the Warden lifts the hold (D-156), and
+is lifted as other held work is. Its lift ends the hold and never sends the work round again: the
+conveyor's next step runs Watch and report as ended work (D-152).
 
 The read and the add are two acts, so between them the Warden can close the work, another lift can
 come in, and the conveyor can move the work on. The path reads the record again after its add, or
@@ -47,9 +47,13 @@ from sds.orchestrator.stages import Stage
 
 
 class CantLift(Enum):
-    NOT_HELD = "the work isn't held: SDS rolled back no change where it stands"
+    NOT_HELD = "the work isn't held where it stands"
     ANOTHER_ROUND = "the lift names another round's hold"
     LIFTED = "the hold is already lifted"
+    NOTHING_TO_RETRY = (
+        "nothing was rolled back, so there's nothing to retry: the work is closed or cancelled "
+        "before its hold is lifted, and a fix is new work"
+    )
 
 
 @dataclass(frozen=True)
@@ -76,6 +80,8 @@ def refusal_to_lift(place: Place, round: int) -> CantLift | None:
         return CantLift.ANOTHER_ROUND
     if place.lifted is not None:
         return CantLift.LIFTED
+    if place.held.commit is None and place.ended is None:
+        return CantLift.NOTHING_TO_RETRY
     return None
 
 

@@ -14,7 +14,7 @@ from tests.orchestrator.watch_and_report.unknown_before.conftest import (
     failing,
     past,
 )
-from tests.watch_and_report.conftest import HOST, MARKER, refused
+from tests.watch_and_report.conftest import FAILED, HOST, MARKER, refused
 
 OUTSIDE = (HOST, "/health", health.FAILED_READ, MARKER)
 
@@ -32,7 +32,7 @@ def test_rule_23_the_close_holds_nothing_a_reply_said():
 
 
 def test_rule_23_a_refused_retry_holds_nothing_a_reply_said():
-    watching = failing(statement=A_STATEMENT)
+    watching = failing(FAILED, A_STATEMENT)
     watching.flow.now = past(watching)
     holds_none(wardens_retry(watching).reason)
 

@@ -14,8 +14,9 @@ stuck at Watch and report says where the rollback stood (`sds.orchestrator.stage
 work ends there as other closed work at Watch and report does (D-152). And the Warden may close work
 waiting at Release, or at Watch and report, past its time limit (`sds.orchestrator.waiting`),
 whether or not a call there is still out. The Warden may close held work too, inside Watch and
-report's limit or past it: work whose change SDS rolled back and holds at Watch and report, whose
-hold the Warden hasn't lifted (D-156). It stays held until the lift, and the hold ends at the lift,
+report's limit or past it: work SDS holds at Watch and report, its change rolled back, or with
+nothing rolled back for a release that changed a setting (D-154 addition 3), whose hold the Warden
+hasn't lifted (D-156). It stays held until the lift, and the hold ends at the lift,
 so lifted work is read as any other. A close at Watch and report is that stage's account: the stage
 deletes the round branches, reads nothing again, and the work ends (D-152), for held work once the
 hold is lifted. Work that's closed, cancelled, or finished is refused, and so is work that neither
