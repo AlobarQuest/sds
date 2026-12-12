@@ -31,6 +31,7 @@ def test_a_count_that_isnt_a_whole_number_from_zero_is_refused(count):
         "sds:work:w:held:r1-2",
         "sds:work:w:held:r1x:r2",
         "sds:work:w:release:held",
+        "r2d2:sds:work:w:held",
     ],
 )
 def test_a_segment_only_starting_as_a_raised_again_segment_is_part_of_a_name(
