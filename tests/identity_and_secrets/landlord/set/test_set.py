@@ -166,9 +166,16 @@ def test_no_answer_couldnt_check(set_variable, landlord):
 
 
 def test_the_guard_refusing_a_body_that_holds_the_credential_couldnt_check(set_variable, landlord):
-    result = set_variable(value=f"prefix {CREDENTIAL}")
+    result = set_variable(CREDENTIAL)
     assert result.answer is SetVariable.COULDNT_CHECK
     assert "the guard refused" in result.reason
+    assert landlord.sent == []
+
+
+def test_a_value_that_holds_the_credential_couldnt_check_and_sends_nothing(set_variable, landlord):
+    result = set_variable(value=f"prefix {CREDENTIAL}")
+    assert result.answer is SetVariable.COULDNT_CHECK
+    assert "holds the landlord credential" in result.reason
     assert landlord.sent == []
 
 

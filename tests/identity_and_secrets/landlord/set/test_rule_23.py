@@ -25,6 +25,7 @@ from sds.identity_and_secrets.landlord_set import (
 from sds.identity_and_secrets.set_call import COULDNT_SET, read_reply
 from sds.identity_and_secrets.set_call import reply as call_reply
 from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, RESOURCE_NAME, reply
 from tests.identity_and_secrets.landlord.set.conftest import VALUE, VARIABLE, malformed
 
@@ -148,3 +149,18 @@ def test_rule_23_no_call_replys_text_reaches_the_reason_its_read_gives(text):
     answer = read_reply(text, RESOURCE_NAME, VARIABLE)
     assert answer.answer is SetVariable.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
+
+
+@pytest.mark.parametrize("mark", ['"', "\\"])
+def test_rule_23_a_value_holding_a_credential_json_would_escape_is_never_sent(
+    set_variable, landlord, placed, mark
+):
+    credential = f"{CREDENTIAL}{mark}tail"
+    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(credential))
+    landlord.credential = credential
+    answer = set_variable(value=f"{VALUE} {credential}")
+    assert answer.answer is SetVariable.COULDNT_CHECK
+    assert "holds the landlord credential" in answer.reason
+    assert credential not in answer.reason
+    _shows_none(repr(answer), answer.reason)
+    assert landlord.sent == []

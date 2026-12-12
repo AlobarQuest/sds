@@ -228,6 +228,12 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_set(credential)
+        # The guard looks for the credential in the body as sent, where JSON escapes a quote or a
+        # backslash; the value is the one free text an ask sends, so it's looked at before that.
+        if scrub(value, [credential]) != value:
+            return couldnt_set(
+                "the value holds the landlord credential, which goes only in its header"
+            )
         body = set_body(resource, name, value)
         reply = self._send(SET_PATH, self._set_permit, credential, body)
         if isinstance(reply, str):

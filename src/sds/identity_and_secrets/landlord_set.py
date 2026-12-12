@@ -7,7 +7,7 @@ once. What every ask shares, the name and the one refusal, is in `landlord_repli
   (`VARIABLE_NAME`, at most `LONGEST_VARIABLE_NAME` characters), the only kind of named setting the
   app has; the value is text, not blank, that UTF-8 can encode. A variable's name or a value of
   another shape is the caller's mistake and raises `ValueError` before anything is sent, in words
-  that hold neither.
+  that hold neither. A value that holds the landlord credential couldn't check, and nothing is sent.
 - `200`: set. Exactly `{"resource", "name"}`, each equal to what was asked: a set of another app's
   variable, or of another variable, isn't the set asked for. The landlord never echoes the value.
 - `403`: the landlord's one refusal, as for every ask.
