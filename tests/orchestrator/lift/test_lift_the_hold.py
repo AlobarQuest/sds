@@ -28,7 +28,9 @@ SECOND = timedelta(seconds=1)
 
 
 def place_of_record(record, flow):
-    return where_it_stands(flow.work, record.entries(flow.work))
+    place = where_it_stands(flow.work, record.entries(flow.work))
+    assert place is not None
+    return place
 
 
 def refused_as(answer, why):
