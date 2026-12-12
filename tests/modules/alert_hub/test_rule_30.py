@@ -114,6 +114,9 @@ def test_rule_30_a_key_ending_in_one_raised_again_segment_is_sent(sender, hub, m
         "sds:work:w:held:r2:x",
         "sds:work:w:r1:held",
         "sds:work:w:r:held",
+        "r1:sds:work:w:held",
+        "r:sds:work:w:held",
+        "r0:sds:work:w:held",
     ],
 )
 def test_rule_30_a_malformed_raised_again_segment_is_refused_by_name(sender, hub, made, key):
