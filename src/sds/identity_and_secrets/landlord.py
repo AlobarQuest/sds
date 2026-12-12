@@ -517,7 +517,8 @@ def _holds(credential: SecretValue, *texts: str) -> bool:
 
 
 def _read_holds(credential: SecretValue, answer: ReadAnswer) -> bool:
-    """Whether any path or file's content `answer` gives holds the credential, as UTF-8 bytes."""
+    """Whether any path or file's content `answer` gives holds the credential, as UTF-8 bytes. A
+    symlink's target isn't looked at, since the answer never keeps it."""
     changes = [*(answer.files or ()), *(answer.unwritable or ())]
     held = credential.reveal().encode()
     return _holds(credential, *(change.path for change in changes)) or any(

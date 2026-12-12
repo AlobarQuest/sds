@@ -35,7 +35,8 @@ later piece, reads the files out and hands them to the GitHub module's round wri
 The answer gives the files as the round writer's own changes, so they're handed on unchanged: a
 regular file (`FILE_MODES`) as `Written`, a removed one as `Removed`. The writer writes only
 regular files, so a symlink is given only as unwritable, by its path and its mode's name, and its
-target isn't kept.
+target isn't kept. So `files` alone is the whole change only when nothing is unwritable; the round's
+write fails a round that has any unwritable path, naming each.
 """
 
 import base64
