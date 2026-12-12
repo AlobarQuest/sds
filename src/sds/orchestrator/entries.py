@@ -563,24 +563,30 @@ RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
 FROM_MAKE: Final = ORDER[ORDER.index(Stage.MAKE) :]
 
 
+# The stages from Release on. A move into one of them starts Release (`sds.orchestrator.place`).
+FROM_RELEASE: Final = ORDER[ORDER.index(Stage.RELEASE) :]
+
+
 @dataclass(frozen=True, kw_only=True)
 class Cancelled(Entry):
     """A person at the client cancels their own work, at the stage and round where it stands.
 
-    A cancel comes before Release starts, so its stage is before Release. `account` is what was done
-    at that stage (`check_account`). Its key has no name, so a work has one cancel in one place.
+    A cancel comes before Release starts, so its stage is never Release. It's before Release, or at
+    Watch and report for held work, from the hold (HQ decision D-156): the record takes one there
+    only in the round of a `Held` with no `Lifted` (`sds.record.cancelled_check`). `account` is
+    what was done at that stage (`check_account`). Its key has no name, so a work has one cancel in
+    one place.
     """
 
     by_whom = frozenset({ActorKind.PERSON_AT_THE_CLIENT})
-    too_late: ClassVar[tuple[Stage, ...]] = ORDER[ORDER.index(Stage.RELEASE) :]
 
     account: str | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
         check_account(self, self.account)
-        if self.stage in self.too_late:
-            raise ValueError("a cancel comes before Release starts, so its stage is before Release")
+        if self.stage is Stage.RELEASE:
+            raise ValueError("a cancel comes before Release starts, so its stage isn't Release")
 
 
 @dataclass(frozen=True, kw_only=True)

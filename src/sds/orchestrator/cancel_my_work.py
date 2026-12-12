@@ -7,12 +7,15 @@ the client may cancel the work (`sds.orchestrator.cancelling`), and then one ent
 names (rule 11). It touches nothing outside the record. The steps it shares with the Warden's close
 are `sds.orchestrator.one_act`'s.
 
-The read and the add are two acts, so between them the conveyor can move the work to Release, stop
-it, or add Decide's line naming an approval that isn't the client's, and another cancel can come
-in. The earlier entry in the record wins, so the path reads the record again after its add, or
+The client may cancel held work from the hold, at Watch and report (D-156). The read and the add are
+two acts, so between them the conveyor can move the work to Release, stop it, or add Decide's line
+naming an approval that isn't the client's, the Warden can lift the hold, and another cancel can
+come in. The earlier entry in the record wins, so the path reads the record again after its add, or
 after the record refuses it as another cancel in the same place, and answers from it. A cancel that
-came after any of them is kept with no effect, and is refused by name, or is couldn't check when
-the approval can't be read.
+came after any of them is kept with no effect, and is refused by name, or is couldn't check when the
+approval can't be read. A cancel from the hold that the Warden's lift came before isn't kept: the
+record refuses it, and the answer is couldn't check, naming the record's refusal; sent again once
+the work stands at Make of the next round, it's taken.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
 """

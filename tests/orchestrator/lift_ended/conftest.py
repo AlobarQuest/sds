@@ -2,9 +2,8 @@
 `tests/orchestrator/lift/conftest.py`'s held work, in round 1, closed through `close_the_work` past
 Watch and report's limit, with the flow's time moved there.
 
-The client's cancel of held work is refused, since Release started, and the record takes no cancel
-at Watch and report, so held work the client cancelled is built by hand on where the work stands,
-in `tests/orchestrator/lift/test_lift_the_hold.py`, and isn't on the conveyor here.
+Held work the client cancelled from the hold, and the Warden's lift of it, are on the conveyor in
+`tests/orchestrator/cancel_held/`.
 """
 
 from datetime import timedelta

@@ -9,9 +9,11 @@ checker and the token are `tests/orchestrator/close/conftest.py`'s, taken as the
 import pytest
 
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Lifted, Moved
+from sds.orchestrator.entries import Lifted, Moved, Outcome
+from sds.orchestrator.kind_of_work import APPROVED_BY
 from sds.orchestrator.lift_the_hold import LiftArrival, lift_the_hold
 from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close.conftest import checker, token
 from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
@@ -20,15 +22,25 @@ from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
 __all__ = ["checker", "token"]
 
 
-@pytest.fixture
-def held():
-    """Work held at Watch and report, in round 1."""
+def held_work(approval=None):
+    """Work held at Watch and report, in round 1. Decide's line names `approval` as what approved
+    the work, when it's given; otherwise the scripted Decide's default facts say it."""
     watching = Watching(deployed=True).merges_after_a_health_read()
+    if approval is not None:
+        watching.flow.stages[Stage.DECIDE].script = lambda given: Returned(
+            Outcome.DONE, "approved", facts=(APPROVED_BY.said(approval),)
+        )
     watching.reads = [COMMIT, REVERT_COMMIT]
     watching.healths = [PASSED, FAILED]
     watching.run_to_watch_and_report()
     assert watching.run().kind is StepKind.CHANGE_HELD
     return watching
+
+
+@pytest.fixture
+def held():
+    """Work held at Watch and report, in round 1."""
+    return held_work()
 
 
 @pytest.fixture
