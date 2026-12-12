@@ -1,0 +1,20 @@
+"""A key raised again: the one stated shape of the segment a held change's key ends in."""
+
+import pytest
+
+from sds.modules.alert_hub.alert import raised_again
+
+
+@pytest.mark.parametrize("count", [0, None])
+def test_no_count_leaves_the_key_as_it_is(count):
+    assert raised_again("sds:work:w:held", count) == "sds:work:w:held"
+
+
+def test_a_count_ends_the_key_in_its_segment():
+    assert raised_again("sds:work:w:held", 1001) == "sds:work:w:held:r1001"
+
+
+@pytest.mark.parametrize("count", [-1, True, 1.0])
+def test_a_count_that_isnt_a_whole_number_from_zero_is_refused(count):
+    with pytest.raises(ValueError):
+        raised_again("sds:work:w:held", count)

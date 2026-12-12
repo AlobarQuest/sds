@@ -9,6 +9,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.alarm import Alarm, Condition
 from sds.instance.declarations import Declarations
 from sds.instance.settings import SettingsRefusedError, read_settings
+from sds.modules.alert_hub.alert import raised_again
 from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
@@ -53,6 +54,8 @@ def refused(read):
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 LIMIT = timedelta(hours=1)
+# How long a held change waits before it's raised again, in seconds, as the setting gives it.
+HELD_EVERY = 6 * 60 * 60
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-a")
 HOST = "alerts.example.test"
 MADE_UP_TOKEN = "made-up-alert-hub-token-for-tests"
@@ -128,10 +131,11 @@ class MadeUpAlertHub:
 
 
 class Setup:
-    """The caller's part: a key and a severity from the work and the condition alone."""
+    """The caller's part: a key from the work, the condition, and a held change's count, and a
+    severity from the work and the condition."""
 
-    def key(self, work, condition):
-        return f"sds:work:{work}:{condition.name.lower()}"
+    def key(self, work, condition, count):
+        return raised_again(f"sds:work:{work}:{condition.name.lower()}", count)
 
     def severity(self, work, condition):
         return "critical" if condition is Condition.STOPPED else "warning"
@@ -176,7 +180,7 @@ def setup():
 
 @pytest.fixture
 def alarm(orchestrator, sender, setup):
-    return Alarm(orchestrator, sender, setup)
+    return Alarm(orchestrator, sender, setup, HELD_EVERY)
 
 
 @pytest.fixture
