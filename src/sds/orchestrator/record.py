@@ -25,7 +25,9 @@ class Record(Protocol):
         call name at its work, stage, and round. Adding a `Retried` raises, without repeating it,
         when the record holds no entry of a kind `entries.RETRY_NAMES` gives for its stage, of its
         name, at its work, stage, and round: a `Stuck` or a `Replied` at Release, a `Stopped` at
-        Watch and report.
+        Watch and report. Adding a `Cancelled` at Watch and report raises, without repeating it,
+        unless the record holds a `Held` at its work, stage, and round, and no `Lifted` there: the
+        client cancels held work from the hold (`sds.record.cancelled_check`).
 
         An entry that holds a secret's shape (`sds.checks.secret_shapes`) raises, without repeating
         it, and nothing is added. That's checked before whether it's a repeat, so a repeat of a

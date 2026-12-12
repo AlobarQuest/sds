@@ -7,10 +7,10 @@ alert. The rollback, the head read, and the deploy are neither a running-commit 
 read, so they never wait and aren't dropped for ended work; the revert's read is a running-commit
 read, which no longer waits.
 
-Closing and cancelling held work are as they were before the hold: the Warden's close is refused
-until the work is past Watch and report's limit, and then kept, with Watch and report's account
-naming the revert commit the app runs, and the work stays held with no line. The client's cancel is
-refused, since Release started."""
+The Warden's close of held work is as it was before the hold: it's refused until the work is past
+Watch and report's limit, and then kept, with Watch and report's account naming the revert commit
+the app runs, and the work stays held with no line. The client may cancel held work from the hold
+(D-156): the cancel is kept, with the same account, and the work stays held with no line."""
 
 import secrets
 from datetime import timedelta
@@ -18,12 +18,11 @@ from datetime import timedelta
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.values import SecretValue
-from sds.intake.answers import Refusal, Taken
+from sds.intake.answers import STORED, Refusal, Taken
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.cancel_my_work import CancelArrival, cancel_my_work
-from sds.orchestrator.cancelling import CantCancel
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.conveyor import StepKind
@@ -153,18 +152,17 @@ def test_the_wardens_close_of_held_work_is_kept_past_the_limit_and_the_work_stay
     assert watching.lines() == []
 
 
-def test_the_clients_cancel_of_held_work_is_refused_and_adds_nothing():
+def test_the_clients_cancel_of_held_work_is_kept_and_the_work_stays_held():
     watching = held_work()
     flow = watching.flow
     token = SecretValue(f"made-up-{secrets.token_hex(16)}")
-    kept = list(flow.record.kept)
 
     answer = cancel_my_work(
         flow.record, ClientsChecker(token), CancelArrival(work=flow.work, token=token, at=flow.now)
     )
 
-    assert answer.taken is Taken.REFUSED
-    assert answer.reason == f"{Refusal.CANT_CANCEL.value}: {CantCancel.RELEASE_STARTED.value}"
-    assert flow.of(Cancelled) == []
-    assert flow.record.kept == kept
+    assert answer == STORED
+    [cancelled] = flow.of(Cancelled)
+    assert cancelled.account == ACCOUNT_READ.format(commit=REVERT_COMMIT)
     assert flow.step().kind is StepKind.CHANGE_HELD
+    assert watching.lines() == []

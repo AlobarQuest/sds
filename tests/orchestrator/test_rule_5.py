@@ -12,6 +12,7 @@ from sds.orchestrator.kind_of_work import Approval, Door
 from sds.orchestrator.next_move import Finish, MoveTo, Stop, UnstatedCaseError, Wait, next_move
 from sds.orchestrator.place import Place
 from sds.orchestrator.stages import Stage
+from sds.record.errors import RefusedCancelledError
 from tests.orchestrator.branch_moved.conftest import release_fails_once_with_the_fact
 
 ORDER = list(Stage)
@@ -131,8 +132,21 @@ def test_rule_5_only_a_person_at_the_client_accepts(flow, actor):
 def test_rule_5_no_cancel_once_release_has_started(flow, stage):
     place = place_at(flow, stage, release_started=True)
     assert refusal_to_cancel(place) is CantCancel.RELEASE_STARTED
-    with pytest.raises(ValueError, match="before Release"):
-        Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start)
+
+
+def test_rule_5_no_cancel_is_built_at_release(flow):
+    with pytest.raises(ValueError, match="isn't Release"):
+        Cancelled(work=flow.work, stage=Stage.RELEASE, round=1, by=flow.client, at=flow.start)
+
+
+def test_rule_5_the_record_keeps_no_cancel_at_watch_and_report_of_work_not_held(flow):
+    """A cancel at Watch and report is of held work only, from the hold (D-156)."""
+    cancel = Cancelled(
+        work=flow.work, stage=Stage.WATCH_AND_REPORT, round=1, by=flow.client, at=flow.start
+    )
+    with pytest.raises(RefusedCancelledError):
+        flow.record.add(cancel)
+    assert flow.of(Cancelled) == []
 
 
 @pytest.mark.parametrize(

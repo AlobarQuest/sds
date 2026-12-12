@@ -203,7 +203,7 @@ def test_work_that_needed_nothing_has_reached_release_and_is_finished(flow):
     assert refusal_to_cancel(place) is CantCancel.FINISHED
 
 
-@pytest.mark.parametrize("stage", [Stage.RELEASE, Stage.WATCH_AND_REPORT])
-def test_a_cancel_is_never_at_release_or_after_it(flow, stage):
-    with pytest.raises(ValueError, match="before Release"):
-        Cancelled(work=flow.work, stage=stage, round=1, by=flow.client, at=flow.start)
+def test_a_cancel_is_never_at_release(flow):
+    """A cancel at Watch and report is of held work only, which the record checks (D-156)."""
+    with pytest.raises(ValueError, match="isn't Release"):
+        Cancelled(work=flow.work, stage=Stage.RELEASE, round=1, by=flow.client, at=flow.start)

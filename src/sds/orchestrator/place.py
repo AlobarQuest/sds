@@ -9,6 +9,7 @@ from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
     FROM_MAKE,
+    FROM_RELEASE,
     Accepted,
     Answered,
     Called,
@@ -57,9 +58,12 @@ class Place:
     their not accepting it (D-132). Each counts only once Verify has its line in the round, and the
     first of the two that counts stands, so at most one of them is set.
 
-    `release_started` is whether the work has arrived at Release or a later stage. `cancelled` is
-    the client's cancel, when it came before that arrival, before any stop, before the Warden's
-    close, and before Decide's line named an approval that isn't the client's or can't be read.
+    `release_started` is whether Release has started (`_release_started`): for work never held,
+    whether it has arrived at Release or a later stage; for held work, whether it has in a round
+    after its last held round, so held work hasn't, from the hold until the retry's Release starts
+    (D-156). `cancelled` is the client's cancel, when it came before Release started, read from the
+    entries before it, before any stop, before the Warden's close, and before Decide's line named an
+    approval that isn't the client's or can't be read.
     `closed` is the Warden's close, when it came before a cancel that counts, and before any stop
     or after a first stop at Make or later (D-150). A cancel added after any of them, or a close
     added after a cancel that counts or after a stop before Make, lost the race to it, and has no
@@ -194,7 +198,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         cancelled=ended if isinstance(ended, Cancelled) else None,
         closed=closed,
         closed_again=again,
-        release_started=any(_starts_release(entry) for entry in entries),
+        release_started=_release_started(entries),
         decided=_outcome(entries, Stage.DECIDE, 1),
         made=_outcome(entries, Stage.MAKE, round),
         door=_door(entries),
@@ -258,8 +262,14 @@ def _rebuilt_rounds(entries: Sequence[Entry]) -> tuple[int, ...]:
     )
 
 
-def _starts_release(entry: Entry) -> bool:
-    return isinstance(entry, Moved) and entry.stage in Cancelled.too_late
+def _release_started(entries: Sequence[Entry]) -> bool:
+    """Whether the work has moved into Release, or a later stage, in a round after its last held
+    round; for work never held, in any round (D-156). Rounds count from 1."""
+    last_hold = max((entry.round for entry in entries if isinstance(entry, Held)), default=0)
+    return any(
+        isinstance(entry, Moved) and entry.stage in FROM_RELEASE and entry.round > last_hold
+        for entry in entries
+    )
 
 
 def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
@@ -268,9 +278,11 @@ def _ended(entries: Sequence[Entry]) -> Cancelled | Closed | None:
     A close counts if it came before any stop, or if the first stop is at Make or later: the Warden
     may close work stopped there (D-150). The second close is never the first (D-153). A cancel
     counts if it came before any stop, and nothing that ends the client's say came before it: the
-    move to Release, or Decide's line naming an approval that isn't the client's, or whose approval
-    can't be read (rule 8). Once one cancel
-    doesn't count, no later one does, since what came before it stays.
+    start of Release (`_release_started`, read from the entries before the cancel), or Decide's line
+    naming an approval that isn't the client's, or whose approval can't be read (rule 8). A cancel
+    that doesn't count has no effect. A later one counts only when Release hadn't started in the
+    entries before it, which for held work is from the hold until the retry's Release starts
+    (D-156); nothing else that came before it goes away.
     """
     stop = _first_stop(entries)
     before_stop = entries[:stop]
@@ -369,7 +381,7 @@ def _first_stop(entries: Sequence[Entry]) -> int | None:
 
 
 def _cancel_counts(before: Sequence[Entry]) -> bool:
-    return not any(_starts_release(entry) for entry in before) and not _approved_by_another(before)
+    return not _release_started(before) and not _approved_by_another(before)
 
 
 def _approved_by_another(entries: Sequence[Entry]) -> bool:

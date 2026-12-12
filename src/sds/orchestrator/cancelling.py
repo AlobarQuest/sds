@@ -1,11 +1,13 @@
 """Who may cancel a work, read from where it stands and nothing else (D-109).
 
 The client may cancel their own work until Release starts: work they asked for, or work they or a
-directive approved at Decide. Work a house rule approved isn't theirs to cancel (rule 8). Work that
-came in because something happened, with no approval at Decide, isn't theirs to cancel either: they
-refuse it at Decide (HQ decision D-114). Nor is work the Warden closed: the first of a cancel and a
-close in the record wins. A fact that this needs and that can't be read is couldn't check, never a
-refusal and never a pass.
+directive approved at Decide. For held work, Release starts again only when the retry's Release
+starts, so the client may cancel it from the hold at Watch and report, and after the Warden's lift
+until the retry's Release starts (D-156, `Place.release_started`). Work a house rule approved isn't
+theirs to cancel (rule 8). Work that came in because something happened, with no approval at Decide,
+isn't theirs to cancel either: they refuse it at Decide (HQ decision D-114). Nor is work the Warden
+closed: the first of a cancel and a close in the record wins. A fact that this needs and that can't
+be read is couldn't check, never a refusal and never a pass.
 """
 
 from dataclasses import dataclass
