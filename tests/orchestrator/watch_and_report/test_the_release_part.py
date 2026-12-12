@@ -11,7 +11,7 @@ from tests.release.after_the_merge.conftest import THE_MEMBER
 
 def test_work_release_didnt_deploy_never_reads_the_footprint():
     watching = Watching()
-    watching.flow.release_parts = Reader(never_asked)
+    watching.run_to_watch_and_report().release_parts = Reader(never_asked)
     assert watching.run().kind is StepKind.FINISHED
 
 

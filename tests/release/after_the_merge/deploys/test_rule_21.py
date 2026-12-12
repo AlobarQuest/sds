@@ -16,6 +16,7 @@ from sds.release.deploy import (
     READ,
     READ_TRIES_USED,
 )
+from sds.release.health_before import HEALTH
 from sds.release.stage import PUT
 from tests.release.after_the_merge.conftest import run_with
 from tests.release.after_the_merge.deploys.conftest import (
@@ -109,6 +110,7 @@ def test_rule_21_the_wardens_retry_of_a_refused_deploy_asks_afresh_with_fresh_tr
     deploying.steps_to(tried(again, 2))
     names = deploying.names()
     assert names[names.index(DEPLOY) + 1 :] == [
+        retried(HEALTH, 1),
         retried(PUT, 1),
         retried(HEAD, 1),
         again,
@@ -154,7 +156,11 @@ def moved_then_retried(head_after_the_retry):
 def test_rule_21_the_wardens_retry_of_a_moved_head_asks_the_write_then_reads_the_head_again():
     deploying = moved_then_retried(HEADS["the candidate's"])
     names = deploying.names()
-    assert names[names.index(HEAD) + 1 :] == [retried(PUT, 1), retried(HEAD, 1)]
+    assert names[names.index(HEAD) + 1 :] == [
+        retried(HEALTH, 1),
+        retried(PUT, 1),
+        retried(HEAD, 1),
+    ]
     assert deploying.landlord.placed == []
 
 

@@ -1,18 +1,32 @@
 """Work at Release whose write landed, with the member's footprint Release part: given to the stage
-by hand, or read on the conveyor by a reader joined to it."""
+by hand, or read on the conveyor by a reader joined to it. On the conveyor, the health module's
+station answers passed for the address asked, so an app that deploys goes on to the write."""
 
 from dataclasses import replace
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
+from sds.modules.health import call as health
+from sds.modules.health.answers import HealthAnswer
+from sds.orchestrator.calls import Reply
 from sds.release.stage import ReleaseStage
+from tests.orchestrator.conftest import ScriptedStation
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
-from tests.release.conftest import ANSWERS, MEMBER, OTHER_MEMBER, AtRelease, Releasing, put_reply
+from tests.release.conftest import (
+    ANSWERS,
+    MEMBER,
+    MODULE_ACTOR,
+    OTHER_MEMBER,
+    THE_CLIENT,
+    THE_MEMBER,
+    AtRelease,
+    Releasing,
+    put_reply,
+)
 
-THE_CLIENT = Client("client-1", "made-up identification")
-THE_MEMBER = Member(MEMBER, THE_CLIENT)
 ANOTHER_MEMBER = Member(OTHER_MEMBER, THE_CLIENT)
 ANOTHER_CLIENTS_MEMBER = Member(MEMBER, Client("client-2", "made-up identification"))
 
@@ -47,14 +61,24 @@ def gives(member, part):
     return lambda asked: (member, part)
 
 
+def healthy(placed):
+    """The health module's passed, for the address the call asked."""
+    host, path = health.asked(placed.call.ask)
+    return Reply(by=MODULE_ACTOR, data=health.reply(host, path, HealthAnswer(Answer.PASSED)))
+
+
 class AfterTheMerge(Releasing):
-    """`Releasing`, with a footprint reader joined, and Watch and report's own stage."""
+    """`Releasing`, with a footprint reader joined, the health module's station, and Watch and
+    report's own stage."""
 
     def __init__(self, part=None):
         super().__init__(ReadingFlow())
         self.flow.join_watch_and_report()
         self.reader = Reader(gives(THE_MEMBER, part or doesnt_deploy()))
         self.flow.release_parts = self.reader
+        self.health = ScriptedStation(MODULE_ACTOR)
+        self.health.script = healthy
+        self.flow.modules[health.MODULE] = self.health
 
 
 @pytest.fixture

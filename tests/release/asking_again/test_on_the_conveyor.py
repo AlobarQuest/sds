@@ -1,6 +1,6 @@
 """The write asked again on the conveyor: each try asks what the first asked, and a second try's
-already there, after a merge that landed, is read as today: with no footprint reader joined, the
-step is refused."""
+already there, after a merge that landed, is read as today: with the footprint reader taken away
+once the write's reply is in, the step is refused."""
 
 from sds.orchestrator.conveyor import NO_RELEASE_PARTS, StepKind
 from sds.orchestrator.this_round import TRIES, try_name
@@ -27,6 +27,7 @@ def test_a_second_tries_already_there_is_read_as_today(releasing):
     flow = releasing.to_the_reply()
     assert flow.step().kind is StepKind.RAN
     assert flow.step().kind is StepKind.REPLIED
+    flow.release_parts = None
     step = flow.step()
     assert (step.kind, step.reason) == (StepKind.REFUSED, NO_RELEASE_PARTS)
     assert [replied.reply.acted_on for replied in releasing.replies()] == [(), ("member-1",)]

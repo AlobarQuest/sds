@@ -27,7 +27,7 @@ def answered(name):
 
 @pytest.mark.parametrize("name", ["done", "already there"])
 def test_a_merge_that_landed_with_no_release_part_given_raises_by_name(name):
-    raised = answered(name).raised(NoReleasePartError)
+    raised = AtRelease(part=None).reply(put_reply(ANSWERS[name])).raised(NoReleasePartError)
     assert str(raised).startswith(f"{WORK}: ")
 
 
@@ -59,6 +59,7 @@ def test_a_candidate_not_built_on_its_base_is_a_broken_guarantee():
 
 def test_release_on_the_conveyor_calls_once_and_is_refused_on_the_reply_with_no_reader(releasing):
     flow = releasing.to_the_reply()
+    flow.release_parts = None
     [called] = releasing.calls()
     [replied] = releasing.replies()
     assert (called.round, replied.round) == (1, 1)

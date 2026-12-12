@@ -28,7 +28,8 @@ RAISES = {
 }
 # Couldn't check is asked again, so it raises after its last try.
 TRIED = {name: TRIES if name == "couldn't check" else 1 for name in RAISES}
-# On the conveyor with no footprint reader joined, a merge that landed is a refused step.
+# On the conveyor with the footprint reader taken away once the write's reply is in, a merge that
+# landed is a refused step.
 ON_THE_CONVEYOR = {
     "done": None,
     "already there": None,
@@ -39,7 +40,7 @@ ON_THE_CONVEYOR = {
 
 @pytest.mark.parametrize("name", RAISES)
 def test_rule_23_no_error_holds_the_writes_reason(name):
-    at = AtRelease()
+    at = AtRelease(part=None)
     for number in range(1, TRIED[name] + 1):
         at.reply(put_reply(ANSWERS[name]), name=try_name(PUT, number))
     raised = at.raised(RAISES[name])
@@ -59,6 +60,7 @@ def test_rule_23_the_record_never_holds_the_writes_reason(releasing, name):
         releasing.through_the_tries()
     raises = ON_THE_CONVEYOR[name]
     if raises is None:
+        flow.release_parts = None
         step = flow.step()
         assert step.kind is StepKind.REFUSED
         assert MARKER not in step.reason

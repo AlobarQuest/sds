@@ -14,8 +14,7 @@ from sds.orchestrator.entries import Retried, Stuck
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from sds.release.stage import PUT
-from tests.orchestrator.conftest import Flow
-from tests.release.conftest import ANSWERS, Releasing, put_reply
+from tests.release.conftest import ANSWERS, Releasing, put_reply, reading_flow
 
 REFUSED = ANSWERS[f"refused: {Why.GITHUB.name}"]
 
@@ -68,6 +67,6 @@ class Retrying(Releasing):
 @pytest.fixture
 def retrying():
     """Work someone asked for, stuck at Release in round 1, before the Warden's retry."""
-    retrying = Retrying(Flow())
+    retrying = Retrying(reading_flow())
     retrying.stuck()
     return retrying

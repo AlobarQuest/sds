@@ -3,17 +3,21 @@
 `AtRelease` builds the record by hand, so a test can hold what the conveyor never makes, such as
 work at Release with no acceptance. `Releasing` runs the flow of `tests/orchestrator/conftest.py`,
 with scripted stages up to Verify, a candidate added at Make by hand, and the GitHub module's
-station replying through the call's contract. Each work adds its own door's first entry, which
+station replying through the call's contract. Each is given, or reads, a footprint Release part
+for a member whose app doesn't deploy, unless a test says otherwise, so Release asks no health read
+before the write. Each work adds its own door's first entry, which
 names its member: the shared flow holds none. A reply by hand is to the write's try named, the
 first unless a test says otherwise; the station answers each try of the write and raises on any
 other name.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
 from sds.make.candidate import Candidate
+from sds.members_and_directives.footprint import DoesntDeploy, ReleasePart
+from sds.members_and_directives.people import Client, Member
 from sds.modules.github import put_call
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.write_answers import Put, PutAnswer, Why
@@ -39,7 +43,8 @@ from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
 from sds.release.stage import PUT, ReleaseStage
-from tests.orchestrator.conftest import START, Flow
+from tests.orchestrator.conftest import START
+from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.orchestrator.verify.conftest import try_number
 
 WORK = "work-1"
@@ -52,6 +57,10 @@ EARLIER_COMMIT = "4" * 40
 TIP = "5" * 40
 # Distinctive, so a test can show it never reaches an error or the record.
 MARKER = "zz-release-marker-k7"
+
+THE_CLIENT = Client("client-1", "made-up identification")
+THE_MEMBER = Member(MEMBER, THE_CLIENT)
+DOESNT_DEPLOY = DoesntDeploy(THE_MEMBER)
 
 CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
@@ -114,11 +123,17 @@ def first_entry(door, member=MEMBER):
     )
 
 
-def given_on(entries):
-    """What Release's stage is given, on `entries`."""
+def given_on(entries, part: ReleasePart | None = DOESNT_DEPLOY):
+    """What Release's stage is given, on `entries`, with `part` passed in."""
     place = where_it_stands(WORK, entries)
     assert place is not None
-    return given_to_a_stage(place, entries)
+    return replace(given_to_a_stage(place, entries), release_part=part)
+
+
+def reading_flow():
+    """The flow, with a footprint reader that gives a part for a member whose app doesn't
+    deploy."""
+    return ReadingFlow(Reader(lambda asked: (THE_MEMBER, DOESNT_DEPLOY)))
 
 
 @dataclass
@@ -136,6 +151,7 @@ class AtRelease:
     first: Entry | None | bool = True
     door_said: bool = True
     replies: list[tuple[int, Reply, str | None, str]] = field(default_factory=list)
+    part: ReleasePart | None = DOESNT_DEPLOY
 
     def reply(self, reply, round=None, stood_in_for=None, name=PUT):
         self.replies.append((round or self.round, reply, stood_in_for, name))
@@ -154,7 +170,7 @@ class AtRelease:
         return tuple(kept)
 
     def given(self):
-        return given_on(self.entries())
+        return given_on(self.entries(), self.part)
 
     def run(self):
         return ReleaseStage().run(self.given())
@@ -223,7 +239,8 @@ def at_release():
 class Releasing:
     """The flow, for work someone asked for, with the GitHub module's station replying `answer` to
     each try of the write, for the ask's own candidate and verified commit, or the answer
-    `answer_by_try` holds for the try, or no reply for None.
+    `answer_by_try` holds for the try, or no reply for None. `reading_flow` gives a flow whose
+    footprint reader gives a part for a member whose app doesn't deploy.
 
     Work something happened to start isn't run here: its first entry makes Propose write the fact's
     version, which needs parts this flow doesn't hold. `AtRelease` builds it by hand.
@@ -265,10 +282,12 @@ class Releasing:
         return flow
 
     def to_the_reply(self):
-        """Step until the write's reply is kept, and Release's stage hasn't run on it."""
+        """Step until the write's reply is kept, and Release's stage hasn't run on it: each call
+        before it, the write alone or the health read then the write, and its reply."""
         flow = self.to_release()
-        assert flow.step().kind is StepKind.RAN
-        assert flow.step().kind is StepKind.REPLIED
+        while not any(replied.call_name == PUT for replied in self.replies()):
+            assert flow.step().kind is StepKind.RAN
+            assert flow.step().kind is StepKind.REPLIED
         return flow
 
     def through_the_tries(self):
@@ -301,4 +320,4 @@ class Releasing:
 @pytest.fixture
 def releasing():
     """Work someone asked for, on the conveyor."""
-    return Releasing(Flow())
+    return Releasing(reading_flow())

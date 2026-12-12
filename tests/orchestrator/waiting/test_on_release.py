@@ -14,9 +14,8 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.release.stage import PUT
 from tests.orchestrator.close.conftest import KnowsOneToken
-from tests.orchestrator.conftest import Flow
 from tests.orchestrator.waiting.conftest import past_the_limit
-from tests.release.conftest import ANSWERS, Releasing
+from tests.release.conftest import ANSWERS, Releasing, reading_flow
 from tests.release.retried.conftest import after_retry
 
 
@@ -29,7 +28,7 @@ def retry(flow):
 
 
 def test_a_retry_after_the_tries_were_used_gives_release_fresh_tries():
-    releasing = Releasing(Flow())
+    releasing = Releasing(reading_flow())
     releasing.answer = ANSWERS["couldn't check"]
     flow = releasing.to_the_reply()
     releasing.through_the_tries()

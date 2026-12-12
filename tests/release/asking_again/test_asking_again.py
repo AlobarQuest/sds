@@ -3,6 +3,7 @@ tries. Any other answer, and a reply that can't be read, is read as before, with
 
 import pytest
 
+from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Outcome
@@ -18,6 +19,7 @@ from sds.release.stage import (
 from tests.release.conftest import (
     ANSWERS,
     COMMIT,
+    DOESNT_DEPLOY,
     EARLIER_COMMIT,
     MEMBER,
     MODULE_ACTOR,
@@ -30,9 +32,9 @@ COULDNT = put_reply(ANSWERS["couldn't check"])
 MOVED = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
 
 
-def tried(*replies):
-    """Work at Release whose write's tries had `replies`, in order."""
-    at = AtRelease()
+def tried(*replies, part: ReleasePart | None = DOESNT_DEPLOY):
+    """Work at Release whose write's tries had `replies`, in order, with `part` given."""
+    at = AtRelease(part=part)
     for number, reply in enumerate(replies, start=1):
         at.reply(reply, name=try_name(PUT, number))
     return at
@@ -47,7 +49,7 @@ def test_the_modules_couldnt_check_leads_to_the_next_try():
 
 @pytest.mark.parametrize("name", ["done", "already there"])
 def test_a_later_tries_landed_merge_is_read_as_today(name):
-    raised = tried(COULDNT, put_reply(ANSWERS[name])).raised(NoReleasePartError)
+    raised = tried(COULDNT, put_reply(ANSWERS[name]), part=None).raised(NoReleasePartError)
     assert str(raised).startswith(f"{WORK}: ")
 
 

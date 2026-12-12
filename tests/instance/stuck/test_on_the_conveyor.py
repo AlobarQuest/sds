@@ -4,12 +4,11 @@ gave, with none of GitHub's words."""
 from sds.instance.alarm import Alarm, Answer, Condition
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.conveyor import StepKind
-from tests.orchestrator.conftest import Flow
-from tests.release.conftest import ANSWERS, MARKER, WORK, Releasing
+from tests.release.conftest import ANSWERS, MARKER, WORK, Releasing, reading_flow
 
 
 def test_the_alarm_raises_work_release_gave_out_as_stuck(sender, setup, hub):
-    releasing = Releasing(Flow())
+    releasing = Releasing(reading_flow())
     releasing.answer = ANSWERS[f"refused: {Why.GITHUB.name}"]
     flow = releasing.to_the_reply()
     step = flow.step()

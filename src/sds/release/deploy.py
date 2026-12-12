@@ -27,14 +27,14 @@ so asking again deploys the same commit (D-140, D-143). After the last try, it r
 `CouldntCheckError` with the call's own reason.
 
 Every name takes the Warden's retries' suffix as the write's does (`calls.after_retries`), so a
-retry asks each call afresh, and no name repeats in a round. The write is asked first again too: it
-answers already there for a merge that landed, and the head is read again before any deploy, so an
-older work never deploys over a newer one (D-140). Nothing given back holds a reply's text, the
-landlord's or GitHub's words, or the app's address, outside the read's own ask (rule 23).
+retry asks each call afresh, and no name repeats in a round. The health read and the write are
+asked first again too (`sds.release.health_before`): the write answers already there for a merge
+that landed, and the head is read again before any deploy, so an older work never deploys over a
+newer one (D-140). Each call is asked through `sds.release.asking`. Nothing given back holds a
+reply's text, the landlord's or GitHub's words, or the app's address, outside the read's own ask
+(rule 23).
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Final
 
 from sds.identity_and_secrets import deploy_call
@@ -46,17 +46,11 @@ from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
-from sds.orchestrator import this_round
-from sds.orchestrator.calls import ModuleCall
-from sds.orchestrator.entries import Outcome, Replied
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES
-from sds.release.calls import (
-    ActedOnError,
-    CouldntCheckError,
-    NotByTheModuleError,
-    after_retries,
-)
+from sds.release.asking import Ask, ReadReply, asked
+from sds.release.calls import CouldntCheckError, after_retries
 
 # Each call's name is what it asks.
 HEAD: Final = head_call.ASKED
@@ -83,46 +77,16 @@ READ_TRIES_USED: Final = (
 )
 
 
-@dataclass(frozen=True)
-class _Ask:
-    """One of the calls: its name, whose reply it is for an error, its module, its ask, what it may
-    act on, its line, and its reason when every try couldn't check."""
-
-    name: str
-    what: str
-    module: str
-    ask: str
-    may_act_on: tuple[str, ...]
-    line: str
-    tries_used: str
-
-    def called(self, name: str) -> Returned:
-        call = ModuleCall(
-            name=name, ask=self.ask, module=self.module, may_act_on=self.may_act_on, may_delete=()
-        )
-        return Returned(Outcome.CALL, self.line, call=call)
-
-
-@dataclass(frozen=True)
-class _ReadReply[T]:
-    """A reply, read: its answer, whether it's the module's own couldn't check, and what the
-    answer acted on."""
-
-    answer: T
-    couldnt_check: bool
-    acted_on: tuple[str, ...]
-
-
 def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Returned:
     """What Release gives back after the merge for an app that deploys. `commit` is the
     candidate's."""
-    head = _asked(given, _head(given, commit), lambda reply: _read_head(given, reply, commit))
+    head = asked(given, _head(given, commit), lambda reply: _read_head(given, reply, commit))
     if isinstance(head, Returned):
         return head
     replied, head_commit = head
     if head_commit != commit:
         return Returned(Outcome.STUCK, HEAD_MOVED_LINE, stuck_on=replied.call_name)
-    deploy = _asked(
+    deploy = asked(
         given,
         _deploy(given, part, member, commit),
         lambda reply: _read_deploy(given, reply, part, member, commit),
@@ -134,7 +98,7 @@ def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Re
         return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=replied.call_name)
     number = 1
     while True:
-        read = _asked(
+        read = asked(
             given,
             _running_commit(given, part, number),
             lambda reply: _read_running(given, reply, part),
@@ -146,30 +110,8 @@ def after_the_merge(given: Given, part: Deploys, member: str, commit: str) -> Re
         number += 1
 
 
-def _asked[T](
-    given: Given, ask: _Ask, read: Callable[[object], _ReadReply[T]]
-) -> Returned | tuple[Replied, T]:
-    """The call to give back while its latest try has no reply, or is the module's own couldn't
-    check with a try left; otherwise the latest reply and its answer."""
-    tried = this_round.tries(given, ask.name)
-    replied = tried.replied
-    if replied is None:
-        return ask.called(ask.name)
-    if not this_round.by_the_module(replied):
-        raise NotByTheModuleError(given.work, of=ask.what)
-    answer = read(replied.reply.data)
-    if replied.reply.acted_on != answer.acted_on:
-        raise ActedOnError(given.work, of=ask.what)
-    if not answer.couldnt_check:
-        return replied, answer.answer
-    again = tried.asked_again(its_own_couldnt_check=True)
-    if again is not None:
-        return ask.called(again)
-    raise CouldntCheckError(given.work, ask.tries_used, of=ask.what)
-
-
-def _head(given: Given, commit: str) -> _Ask:
-    return _Ask(
+def _head(given: Given, commit: str) -> Ask:
+    return Ask(
         name=after_retries(given, HEAD),
         what=head_call.WHAT,
         module=GITHUB,
@@ -180,8 +122,8 @@ def _head(given: Given, commit: str) -> _Ask:
     )
 
 
-def _deploy(given: Given, part: Deploys, member: str, commit: str) -> _Ask:
-    return _Ask(
+def _deploy(given: Given, part: Deploys, member: str, commit: str) -> Ask:
+    return Ask(
         name=after_retries(given, DEPLOY),
         what=DEPLOY_WHAT,
         module=SECRET_STORE,
@@ -192,10 +134,10 @@ def _deploy(given: Given, part: Deploys, member: str, commit: str) -> _Ask:
     )
 
 
-def _running_commit(given: Given, part: Deploys, number: int) -> _Ask:
+def _running_commit(given: Given, part: Deploys, number: int) -> Ask:
     """Read `number`: the first keeps the read's name, and each later one counts."""
     name = after_retries(given, READ)
-    return _Ask(
+    return Ask(
         name=name if number == 1 else f"{name}, read {number}",
         what=READ_WHAT,
         module=running_commit.MODULE,
@@ -206,31 +148,31 @@ def _running_commit(given: Given, part: Deploys, number: int) -> _Ask:
     )
 
 
-def _read_head(given: Given, data: object, commit: str) -> _ReadReply[str | None]:
+def _read_head(given: Given, data: object, commit: str) -> ReadReply[str | None]:
     try:
         answer = head_call.read_reply(data, commit)
     except CouldntCheck as unread:
         # Not swallowed: raised again by name, with the read's fixed reason.
         raise CouldntCheckError(given.work, str(unread), of=head_call.WHAT) from None
-    return _ReadReply(answer.value, answer.answer is Read.COULDNT_CHECK, ())
+    return ReadReply(answer.value, answer.answer is Read.COULDNT_CHECK, ())
 
 
 def _read_deploy(
     given: Given, data: object, part: Deploys, member: str, commit: str
-) -> _ReadReply[Deploy]:
+) -> ReadReply[Deploy]:
     answer = deploy_call.read_reply(data, part.app, commit)
     couldnt_check = answer.answer is Deploy.COULDNT_CHECK
     if couldnt_check and answer.reason != deploy_call.COULDNT_DEPLOY:
         # The reply itself can't be read: its reason is the call module's, in fixed words.
         raise CouldntCheckError(given.work, answer.reason, of=DEPLOY_WHAT)
     started = answer.answer is Deploy.STARTED
-    return _ReadReply(answer.answer, couldnt_check, (member,) if started else ())
+    return ReadReply(answer.answer, couldnt_check, (member,) if started else ())
 
 
-def _read_running(given: Given, data: object, part: Deploys) -> _ReadReply[str | None]:
+def _read_running(given: Given, data: object, part: Deploys) -> ReadReply[str | None]:
     answer = running_commit.read_reply(data, part.running_commit_host, part.running_commit_path)
     couldnt_check = answer.answer is Report.COULDNT_CHECK
     if couldnt_check and answer.reason != running_commit.COULDNT_READ:
         # The reply itself can't be read: its reason is the call module's, in fixed words.
         raise CouldntCheckError(given.work, answer.reason, of=READ_WHAT)
-    return _ReadReply(answer.commit, couldnt_check, ())
+    return ReadReply(answer.commit, couldnt_check, ())

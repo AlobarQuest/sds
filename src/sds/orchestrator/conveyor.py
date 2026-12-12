@@ -37,9 +37,9 @@ joined, can't be read, are another member's, or can't be checked are refused wit
 so a later step asks again, and Propose's time limit raises the work (rule 21). No reason names a
 version, the dependency, or an error's text.
 
-At Release, once this round's write landed (`sds.release.stage.merged_in_this_round`), a step
-reads the member's footprint Release part and passes it to the stage, which says what Release gives
-out (D-134). Nothing reads it before the merge. A reader that isn't joined, that raises, or that
+At Release, every step reads the member's footprint Release part and passes it to the stage: before
+the merge, it says whether the app's health is read before the write (D-154), and after it, what
+Release gives out (D-134). A reader that isn't joined, that raises, or that
 gives another member's part, or no part, is refused with nothing stored, so a later step asks again,
 and Release's time limit raises the work (rule 21). No reason names an error's text.
 
@@ -146,7 +146,6 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
-from sds.release.stage import merged_in_this_round
 from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.read_again import is_a_read, reads_again
 from sds.watch_and_report.wait import check_wait
@@ -157,8 +156,7 @@ NO_ACCEPTED_ROUND = (
     "acceptance"
 )
 NO_RELEASE_PARTS = (
-    "Release after the merge, and Watch and report after a deploy, need the member's footprint "
-    "Release part"
+    "Release, and Watch and report after a deploy, need the member's footprint Release part"
 )
 READ_WAITS = "Watch and report waits the set time before it reads the running commit again"
 ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
@@ -214,8 +212,8 @@ class Orchestrator:
     fact started: the member's record, which it only reads, and the declared kinds of fact and
     proposal texts. With any of them not joined, that step is refused. `version_limits` reads the
     member's version limits; it's needed only for a version that updates a dependency.
-    `release_parts` reads the member's footprint Release part; it's needed only at Release, once
-    this round's write landed, and at Watch and report, for work Release deployed.
+    `release_parts` reads the member's footprint Release part; it's needed only at Release, on
+    every step, and at Watch and report, for work Release deployed.
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
@@ -456,11 +454,11 @@ class Orchestrator:
 
     @staticmethod
     def _needs_the_release_part(place: Place, given: Given) -> bool:
-        """At Release, once this round's write landed; at Watch and report, once there's a read,
-        for work Release deployed in this round that hasn't ended, and every round branch's delete
-        has its answer."""
+        """At Release, on every step of work whose first entry names its member: without one, the
+        stage refuses the work by name. At Watch and report, once there's a read, for work Release
+        deployed in this round that hasn't ended, and every round branch's delete has its answer."""
         if place.stage is Stage.RELEASE:
-            return _as_the_stage(place, lambda: merged_in_this_round(given))
+            return first_entry(given.work, given.entries) is not None
         if place.stage is Stage.WATCH_AND_REPORT:
             return reads_again(given) and _as_the_stage(place, lambda: deletes_answered(given))
         return False

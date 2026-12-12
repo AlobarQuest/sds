@@ -1,13 +1,15 @@
 """What Release's stage gives out once this round's write landed: the footprint Release part passed
 in says. An app that doesn't deploy gives a done line naming the candidate's commit; an app that
-deploys asks for the head first; no part passed in raises by name. The part changes no earlier
-case."""
+deploys asks for the head first; no part passed in raises by name. Before the write has a reply,
+only an app that deploys is read first, for its health; the part changes no other earlier case."""
 
 import pytest
 
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.write_answers import Why
+from sds.modules.health import call as health
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import try_name
 from sds.release.deploy import HEAD
@@ -54,7 +56,9 @@ def test_an_app_that_deploys_asks_for_the_head_about_the_candidates_commit(name)
 
 @pytest.mark.parametrize("name", LANDED)
 def test_no_part_passed_in_raises_by_name(name):
-    raised = landed(name).raised(NoReleasePartError)
+    at = landed(name)
+    at.part = None
+    raised = at.raised(NoReleasePartError)
     assert str(raised).startswith(f"{WORK}: ")
 
 
@@ -68,7 +72,6 @@ def _asked_again():
 
 
 EARLIER = {
-    "no reply yet": AtRelease,
     "couldn't check, asked again": _asked_again,
     "the default branch moved": lambda: AtRelease().reply(
         put_reply(ANSWERS[f"refused: {Why.BRANCH_MOVED.name}"])
@@ -82,6 +85,17 @@ EARLIER = {
 def test_the_part_changes_no_earlier_case(case, part):
     at = case()
     assert run_with(at, part) == ReleaseStage().run(at.given())
+
+
+@pytest.mark.parametrize(
+    ("part", "module"),
+    [(doesnt_deploy(), MODULE), (deploys(), health.MODULE)],
+    ids=["doesnt deploy", "deploys"],
+)
+def test_with_no_reply_yet_only_an_app_that_deploys_is_read_before_the_write(part, module):
+    returned = run_with(AtRelease(), part)
+    assert isinstance(returned.call, ModuleCall)
+    assert returned.call.module == module
 
 
 @pytest.mark.parametrize("part", [doesnt_deploy(), deploys()], ids=["doesnt deploy", "deploys"])
