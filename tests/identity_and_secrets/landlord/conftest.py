@@ -1,8 +1,9 @@
 """A stand-in landlord, a placed credential, and made-up values. Nothing here is real.
 
-The stand-in answers from the contracts in `sds.identity_and_secrets.landlord` and
-`sds.identity_and_secrets.landlord_deploy`: it imports each ask's path, the request's keys, the
-reply's keys, and the refusal, and holds no second copy of them. It stands
+The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
+`sds.identity_and_secrets.landlord_deploy`, and `sds.identity_and_secrets.landlord_set`: it imports
+each ask's path, the request's keys, the reply's keys, and the refusal, and holds no second copy of
+them. It stands
 where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
 """
@@ -28,6 +29,7 @@ from sds.identity_and_secrets.landlord import (
     Refusal,
 )
 from sds.identity_and_secrets.landlord_deploy import COMMIT_KEY, DEPLOY_PATH, STARTED_STATUS
+from sds.identity_and_secrets.landlord_set import NAME_KEY, SET_PATH, SET_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
@@ -82,9 +84,10 @@ def token_body(
 
 @dataclass
 class StandInLandlord:
-    """Answers a POST to either contract's path from the credential it knows and one client's list:
-    a new token for each token ask, and started for each deploy ask. A reply in `replies` is given
-    in place of its own, in turn, and an exception in `raises` is raised in place of any reply."""
+    """Answers a POST to each contract's path from the credential it knows and one client's list:
+    a new token for each token ask, started for each deploy ask, and set for each set ask. A reply
+    in `replies` is given in place of its own, in turn, and an exception in `raises` is raised in
+    place of any reply."""
 
     credential: str = CREDENTIAL
     repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
@@ -105,7 +108,7 @@ class StandInLandlord:
 
     def _own(self, method, url, headers, body) -> Reply:
         path = urlsplit(url).path
-        if method != "POST" or path not in (GITHUB_TOKEN_PATH, DEPLOY_PATH):
+        if method != "POST" or path not in (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH):
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
             return reply(401, {"error": "unknown credential"})
@@ -115,6 +118,8 @@ class StandInLandlord:
             return reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
         if path == DEPLOY_PATH:
             return reply(STARTED_STATUS, {RESOURCE: name, COMMIT_KEY: asked[COMMIT_KEY]})
+        if path == SET_PATH:
+            return reply(SET_STATUS, {RESOURCE: name, NAME_KEY: asked[NAME_KEY]})
         token = f"{GITHUB_TOKEN}-{len(self.sent)}"
         return reply(TOKEN_STATUS, token_body(token, self.repositories[name]))
 

@@ -1,9 +1,11 @@
 """What every one of the landlord's asks shares: the name an ask is for, its headers, the
 landlord's one refusal, and where the landlord credential is placed. Each ask's own contract is in
-its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy`.
+its own file: the GitHub token's in `landlord`, the deploy's in `landlord_deploy`, the set's in
+`landlord_set`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
-  the landlord is a module call to `MODULE`.
+  the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as
+  `ANSWER`, and a refusal by its value as `REFUSED_KEY` (`refusal_named` reads it back).
 
 - The name: the landlord's for one of the client's resources, a lowercase DNS label
   (`RESOURCE_NAME`), sent as `RESOURCE`. A name of another shape is refused, `not_a_name`, before
@@ -26,6 +28,7 @@ RESOURCE: Final = "resource"
 RESOURCE_NAME: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 REFUSED_STATUS: Final = 403
 REFUSED_KEY: Final = "refused"
+ANSWER: Final = "answer"
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord-caller/1"}
 
 
@@ -87,3 +90,8 @@ def read_credential(placed: PlacedCredential) -> SecretValue | str:
 def is_the_refusal(body: bytes) -> bool:
     """Whether a `403` reply's body is exactly the landlord's one refusal."""
     return object_from(body) == {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}
+
+
+def refusal_named(value: object) -> Refusal | None:
+    """The refusal whose value is `value`, or None when no refusal has it."""
+    return next((each for each in Refusal if each.value == value), None)
