@@ -112,6 +112,15 @@ def test_rule_30_a_read_at_each_bound_is_read(read, landlord):
     assert sum(len(change.content) for change in answer.files) == MOST_READ_BYTES
 
 
+def test_rule_30_a_read_past_the_most_bytes_stops_before_the_entries_after_it(read, landlord):
+    past = MOST_READ_BYTES // MOST_FILE_BYTES + 1
+    files = [held(f"f{number}", b"x" * MOST_FILE_BYTES) for number in range(past)]
+    landlord.answer(reply(READ_STATUS, read_body([*files, GOOD | {"mode": MARKER}])))
+    answer = read()
+    assert answer.answer is ReadOut.COULDNT_CHECK
+    assert answer.reason == f"the landlord's files hold more than {MOST_READ_BYTES} bytes"
+
+
 @pytest.mark.parametrize(
     ("status", "body"),
     [

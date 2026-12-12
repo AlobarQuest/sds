@@ -186,12 +186,13 @@ def _read(parsed: dict[str, object] | None, launch: str) -> ReadAnswer:
         if each is None:
             return couldnt_read("an entry in the landlord's files isn't of the contract's shape")
         change, size = each
-        read.append(change)
         total += size
+        # Checked as each entry is decoded, so a read past the bound stops there.
+        if total > MOST_READ_BYTES:
+            return couldnt_read(f"the landlord's files hold more than {MOST_READ_BYTES} bytes")
+        read.append(change)
     if len({each.path for each in read}) != len(read):
         return couldnt_read("the landlord's files name one path twice")
-    if total > MOST_READ_BYTES:
-        return couldnt_read(f"the landlord's files hold more than {MOST_READ_BYTES} bytes")
     by_path = sorted(read, key=lambda each: each.path)
     return ReadAnswer(
         ReadOut.READ,
