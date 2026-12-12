@@ -7,10 +7,10 @@ alert. The rollback, the head read, and the deploy are neither a running-commit 
 read, so they never wait and aren't dropped for ended work; the revert's read is a running-commit
 read, which no longer waits.
 
-The Warden's close of held work is as it was before the hold: it's refused until the work is past
-Watch and report's limit, and then kept, with Watch and report's account naming the revert commit
-the app runs, and the work stays held with no line. The client may cancel held work from the hold
-(D-156): the cancel is kept, with the same account, and the work stays held with no line."""
+The Warden's close of held work is kept, inside Watch and report's limit or past it (D-156), with
+Watch and report's account naming the revert commit the app runs, and the work stays held with no
+line. The client may cancel held work from the hold (D-156): the cancel is kept, with the same
+account, and the work stays held with no line."""
 
 import secrets
 from datetime import timedelta
@@ -18,13 +18,12 @@ from datetime import timedelta
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.values import SecretValue
-from sds.intake.answers import STORED, Refusal, Taken
+from sds.intake.answers import STORED, Taken
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.cancel_my_work import CancelArrival, cancel_my_work
 from sds.orchestrator.close_the_work import CloseArrival, close_the_work
-from sds.orchestrator.closing import CantClose
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Closed, Held, Moved, Replied
 from sds.orchestrator.stage_account import READ as ACCOUNT_READ
@@ -130,17 +129,12 @@ def test_the_wardens_close_of_held_work_is_kept_past_the_limit_and_the_work_stay
     checker = WardensChecker(token)
     past = watching.arrival() + flow.limits.of(Stage.WATCH_AND_REPORT) + SECOND
 
-    early = close_the_work(
-        flow.record, checker, CloseArrival(flow.work, token, flow.now), limits=flow.limits
-    )
     answer = close_the_work(
         flow.record, checker, CloseArrival(flow.work, token, past), limits=flow.limits
     )
     flow.now = past
     steps = [flow.step() for _ in range(3)]
 
-    assert early.taken is Taken.REFUSED
-    assert early.reason == f"{Refusal.CANT_CLOSE.value}: {CantClose.DIDNT_COME_TO_THE_WARDEN.value}"
     assert answer.taken is Taken.STORED
     [closed] = flow.of(Closed)
     assert (closed.stage, closed.account) == (
