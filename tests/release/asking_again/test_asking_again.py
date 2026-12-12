@@ -3,6 +3,7 @@ tries. Any other answer, and a reply that can't be read, is read as before, with
 
 import pytest
 
+from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Outcome
@@ -31,7 +32,7 @@ COULDNT = put_reply(ANSWERS["couldn't check"])
 MOVED = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
 
 
-def tried(*replies, part=DOESNT_DEPLOY):
+def tried(*replies, part: ReleasePart | None = DOESNT_DEPLOY):
     """Work at Release whose write's tries had `replies`, in order, with `part` given."""
     at = AtRelease(part=part)
     for number, reply in enumerate(replies, start=1):

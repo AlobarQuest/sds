@@ -10,6 +10,7 @@ from sds.modules.github import put_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.write_answers import Put, PutAnswer, Why
 from sds.modules.health import call as health
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
@@ -35,7 +36,7 @@ GITHUBS_OWN = PutAnswer("made-up", Put.REFUSED, why=Why.GITHUB, reason=Why.GITHU
 def test_the_first_step_gives_the_health_call_and_never_the_write():
     returned = Before().run()
     assert returned.outcome is Outcome.CALL
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert (returned.call.name, returned.call.module) == (HEALTH, health.MODULE)
     assert (returned.call.may_act_on, returned.call.may_delete) == ((), ())
 
@@ -44,7 +45,7 @@ def test_the_first_step_gives_the_health_call_and_never_the_write():
 def test_after_a_passed_or_a_failed_read_the_next_step_gives_the_write(answer):
     returned = Before().health(answer).run()
     assert returned.outcome is Outcome.CALL
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert (returned.call.name, returned.call.module) == (PUT, GITHUB)
     assert (returned.call.may_act_on, returned.call.may_delete) == ((MEMBER,), ())
 
@@ -57,7 +58,7 @@ def test_a_failed_read_adds_no_line_and_no_fact():
 
 def test_a_couldnt_check_is_asked_again_under_the_next_tries_name():
     returned = Before().health(COULDNT).run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert returned.call.name == tried(HEALTH, 2)
     assert returned.call.ask == health_call().ask
 
@@ -96,22 +97,22 @@ def test_a_reply_that_acted_on_anything_raises_as_the_other_calls_do():
 
 def test_a_write_asked_again_after_its_couldnt_check_doesnt_repeat_the_read():
     returned = Before().health().write(COULDNT_WRITE).run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert (returned.call.name, returned.call.module) == (tried(PUT, 2), GITHUB)
 
 
 def test_after_the_wardens_retry_the_read_is_asked_again_before_the_renamed_write():
     before = Before().health().write(GITHUBS_OWN).retry(PUT)
     returned = before.run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert (returned.call.name, returned.call.module) == (retried(HEALTH, 1), health.MODULE)
     returned = before.health(name=retried(HEALTH, 1)).run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert returned.call.name == retried(PUT, 1)
 
 
 def test_an_app_that_doesnt_deploy_gives_the_write_first_as_before():
     returned = AtRelease().run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert (returned.call.name, returned.call.module) == (PUT, GITHUB)
     assert put_call.asked(returned.call.ask) == (COMMIT, BASE)

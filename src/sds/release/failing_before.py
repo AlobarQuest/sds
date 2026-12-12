@@ -43,7 +43,9 @@ def failing_before_the_merge(entries: Sequence[Entry], work: str, round: int) ->
         if isinstance(entry, Called) and isinstance(entry.call, ModuleCall)
     ]
     asks = {entry.name: call for _, entry, call in called}
-    merged = next((entry for entry in here if _merged(entry, asks)), None)
+    merged = next(
+        (entry for entry in here if isinstance(entry, Replied) and _merged(entry, asks)), None
+    )
     if merged is None:
         return None
     write = next(n for n, entry, _ in called if entry.name == merged.call_name)
@@ -60,10 +62,10 @@ def failing_before_the_merge(entries: Sequence[Entry], work: str, round: int) ->
     return None if replied is None else _failed(read.ask, replied)
 
 
-def _merged(entry: Entry, asks: dict[str, ModuleCall]) -> bool:
+def _merged(entry: Replied, asks: dict[str, ModuleCall]) -> bool:
     """Whether `entry` is the module's own reply to the write that put the candidate on the
     default branch, read strictly against its call's own ask."""
-    if not isinstance(entry, Replied) or not by_the_module(entry):
+    if not by_the_module(entry):
         return False
     call = asks.get(entry.call_name)
     if call is None or call.module != GITHUB:

@@ -9,6 +9,7 @@ checks.
 from dataclasses import dataclass, field
 
 from sds.checks.result import Answer
+from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github import put_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health import call as health
@@ -77,7 +78,7 @@ class Before:
     """Work someone asked for and the client accepted, at Release in round 1, with `part` given,
     and Release's calls and replies after the move to Release, in order."""
 
-    part: object = THE_PART
+    part: ReleasePart | None = THE_PART
     added: list[Entry] = field(default_factory=list)
 
     def call(self, call, reply=None, stood_in_for=None):

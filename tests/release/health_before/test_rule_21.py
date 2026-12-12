@@ -4,6 +4,7 @@ so the work waits at Release and is alerted past its limit."""
 
 import pytest
 
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.this_round import TRIES
 from sds.release.calls import CouldntCheckError
 from sds.release.failing_before import failing_before_the_merge
@@ -34,7 +35,7 @@ def test_rule_21_couldnt_check_is_asked_again_then_raises_after_the_last_try():
     for number in range(1, TRIES):
         before.health(COULDNT, name=tried(HEALTH, number))
         returned = before.run()
-        assert returned.call is not None
+        assert isinstance(returned.call, ModuleCall)
         assert returned.call.name == tried(HEALTH, number + 1)
     before.health(COULDNT, name=tried(HEALTH, TRIES))
     with pytest.raises(CouldntCheckError):

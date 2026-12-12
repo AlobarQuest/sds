@@ -123,11 +123,17 @@ def first_entry(door, member=MEMBER):
     )
 
 
-def given_on(entries, part=DOESNT_DEPLOY):
+def given_on(entries, part: ReleasePart | None = DOESNT_DEPLOY):
     """What Release's stage is given, on `entries`, with `part` passed in."""
     place = where_it_stands(WORK, entries)
     assert place is not None
     return replace(given_to_a_stage(place, entries), release_part=part)
+
+
+def reading_flow():
+    """The flow, with a footprint reader that gives a part for a member whose app doesn't
+    deploy."""
+    return ReadingFlow(Reader(lambda asked: (THE_MEMBER, DOESNT_DEPLOY)))
 
 
 @dataclass
@@ -233,15 +239,14 @@ def at_release():
 class Releasing:
     """The flow, for work someone asked for, with the GitHub module's station replying `answer` to
     each try of the write, for the ask's own candidate and verified commit, or the answer
-    `answer_by_try` holds for the try, or no reply for None. Its footprint reader gives a part for
-    a member whose app doesn't deploy, unless `flow` joins another.
+    `answer_by_try` holds for the try, or no reply for None. `reading_flow` gives a flow whose
+    footprint reader gives a part for a member whose app doesn't deploy.
 
     Work something happened to start isn't run here: its first entry makes Propose write the fact's
     version, which needs parts this flow doesn't hold. `AtRelease` builds it by hand.
     """
 
-    def __init__(self, flow=None):
-        flow = flow or ReadingFlow(Reader(lambda asked: (THE_MEMBER, DOESNT_DEPLOY)))
+    def __init__(self, flow):
         self.flow = flow
         self.answer = ANSWERS["done"]
         self.answer_by_try = {}
@@ -315,4 +320,4 @@ class Releasing:
 @pytest.fixture
 def releasing():
     """Work someone asked for, on the conveyor."""
-    return Releasing()
+    return Releasing(reading_flow())

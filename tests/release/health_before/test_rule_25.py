@@ -5,6 +5,7 @@ anything is refused."""
 import pytest
 
 from sds.modules.health import call as health
+from sds.orchestrator.calls import ModuleCall
 from sds.release.calls import ActedOnError
 from tests.release.conftest import MEMBER
 from tests.release.health_before.conftest import (
@@ -20,7 +21,7 @@ from tests.release.health_before.conftest import (
 @pytest.mark.parametrize("before", [Before(), Before().health(COULDNT)], ids=["first", "again"])
 def test_rule_25_the_call_names_only_the_health_address_and_acts_on_nothing(before):
     returned = before.run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert returned.call.module == health.MODULE
     assert health.asked(returned.call.ask) == (HOST, PATH)
     assert (returned.call.may_act_on, returned.call.may_delete) == ((), ())

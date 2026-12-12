@@ -9,6 +9,7 @@ from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.write_answers import Why
 from sds.modules.health import call as health
+from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import try_name
 from sds.release.deploy import HEAD
@@ -93,7 +94,7 @@ def test_the_part_changes_no_earlier_case(case, part):
 )
 def test_with_no_reply_yet_only_an_app_that_deploys_is_read_before_the_write(part, module):
     returned = run_with(AtRelease(), part)
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert returned.call.module == module
 
 

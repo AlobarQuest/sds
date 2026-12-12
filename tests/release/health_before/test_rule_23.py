@@ -6,7 +6,7 @@ import json
 import pytest
 
 from sds.modules.health import call as health
-from sds.orchestrator.calls import Reply
+from sds.orchestrator.calls import ModuleCall, Reply
 from sds.release.calls import CouldntCheckError, NotByTheModuleError
 from tests.release.conftest import CLIENT, MARKER, MODULE_ACTOR
 from tests.release.health_before.conftest import HOST, PATH, Before, health_call
@@ -14,7 +14,7 @@ from tests.release.health_before.conftest import HOST, PATH, Before, health_call
 
 def test_rule_23_the_ask_holds_the_footprints_address_alone():
     returned = Before().run()
-    assert returned.call is not None
+    assert isinstance(returned.call, ModuleCall)
     assert json.loads(returned.call.ask) == {"host": HOST, "path": PATH}
 
 
