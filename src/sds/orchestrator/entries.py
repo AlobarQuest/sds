@@ -438,8 +438,9 @@ def names_a_stop_at(stage: Stage, name: object) -> bool:
 @dataclass(frozen=True, kw_only=True)
 class Stuck(Entry):
     """The work is stuck and comes to the Warden. At Release: GitHub refused Release's merge for its
-    own reason (HQ decision D-127), the landlord refused the deploy (D-143), or the head read found
-    the default branch moved past the merge (D-147). At Watch and report, after a failed health
+    own reason (HQ decision D-127), the landlord refused a set of a setting (D-160) or the deploy
+    (D-143), or a head read, before the sets or after them, found the default branch moved past the
+    merge (D-147). At Watch and report, after a failed health
     check: the rollback was refused, so no revert was written (D-154 addition 2, D-158); or the
     revert was written, and the default branch's head read before its deploy wasn't the revert
     commit, or the landlord refused the revert's deploy, so it wasn't deployed (D-162). Either way

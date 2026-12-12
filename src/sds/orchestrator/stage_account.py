@@ -12,8 +12,10 @@ says.
 - Make: the candidate the round's `Made` holds, or that nothing was made yet.
 - Verify: the candidate Verify had, and whether Verify's check had given its line, by its outcome.
 - Release: whether Release's write merged the candidate, read as `sds.release.not_deployed` reads
-  it. A read that couldn't check says so, never that it wasn't merged (build quality 2). Release's
-  line, when it's in the record before the work moves on, is named by its outcome in its place.
+  it, and the settings Release had set and hadn't deployed, by name and never by value, read as
+  `sds.release.settings_not_deployed` reads them (D-160). A read that couldn't check says so, never
+  that it wasn't merged or set (build quality 2). Release's line, when it's in the record before
+  the work moves on, is named by its outcome in its place.
 - Watch and report: for work stuck after a failed health check, where the rollback stood, told by
   the step of the rollback's chain the stuck call names (`revert_written`): stuck on the rollback,
   the revert wasn't written (D-158); stuck on the head read before the revert's deploy, or on that
@@ -44,6 +46,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import by_the_module
 from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
+from sds.release.settings_not_deployed import settings_set_but_not_deployed_at
 from sds.watch_and_report.branches import branches_left
 from sds.watch_and_report.read_again import is_a_read
 from sds.watch_and_report.revert import revert_written
@@ -63,6 +66,8 @@ RELEASE_LINE: Final = "Release had given its line: {outcome}"
 MERGED: Final = "Release had merged {candidate}, and hadn't deployed it"
 NOT_MERGED: Final = "Release hadn't merged {candidate}"
 MERGE_COULDNT_CHECK: Final = "Release couldn't check whether it had merged {candidate}"
+SET_NOT_DEPLOYED: Final = "Release had set {names} and hadn't deployed"
+SET_COULDNT_CHECK: Final = "Release couldn't check which settings it had set"
 
 NOTHING_TO_READ: Final = "Release deployed no app, so Watch and report had nothing to read"
 NO_READ_YET: Final = "Watch and report had no reply yet to its read of the running commit"
@@ -138,13 +143,20 @@ def _verifys_line(place: Place) -> str:
 
 def _release(place: Place, entries: Sequence[Entry], candidate: str) -> str:
     """Release's line, when it's in the record before the work moves on; otherwise whether the
-    write merged the candidate."""
+    write merged the candidate, and the settings set and not deployed, when there are any."""
     if place.line is not None:
         return RELEASE_LINE.format(outcome=place.line.outcome.value)
     merged = merged_but_not_deployed_at(place, entries, place.round)
     if merged is None:
-        return MERGE_COULDNT_CHECK.format(candidate=candidate)
-    return (MERGED if merged else NOT_MERGED).format(candidate=candidate)
+        said = MERGE_COULDNT_CHECK.format(candidate=candidate)
+    else:
+        said = (MERGED if merged else NOT_MERGED).format(candidate=candidate)
+    settings = settings_set_but_not_deployed_at(place, entries, place.round)
+    if settings is None:
+        return f"{said}; {SET_COULDNT_CHECK}"
+    if settings:
+        return f"{said}; {SET_NOT_DEPLOYED.format(names=', '.join(settings))}"
+    return said
 
 
 def _watch_and_report(place: Place, entries: Sequence[Entry]) -> str:

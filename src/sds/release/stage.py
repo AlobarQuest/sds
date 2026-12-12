@@ -8,9 +8,14 @@ acceptance never stands in for the other's, and a door that can't be read is ref
 
 It puts live this round's candidate, the one Verify checked (rule 27): Verify's line in this round
 says done, and Make's `Made` is in the record. Release reached with nothing made, a candidate with
-no commit, a candidate with a statement, whose acts aren't built (D-121), and a work that names no
-member are each refused by name, with no call. Putting the files alone live would be a partial
-Release.
+no commit, and a work that names no member are each refused by name, with no call: work that
+changes only a setting isn't released until the Warden decides it (D-160). A statement may name
+settings, and nothing else: one that names a database, whose act isn't built (D-121), is refused by
+name, since putting the files alone live would be a partial Release. Each setting's value is the
+approved proposal version's (D-160), read with the record helper Verify reads it with: a statement
+setting with no value there broke Verify's guarantee and raises, and nothing blank is ever set. A
+setting whose name isn't one the landlord can set, and a setting for a member whose app doesn't
+deploy, so there's no app to set it on, are refused by name before the write.
 
 Every step is given the member's footprint Release part, which the conveyor reads and passes in;
 with none, the stage raises an error by name, since it never reads one. Before the write is first
@@ -38,8 +43,9 @@ After done or already there, this round's write landed (`merged_in_this_round`),
 gives out is the footprint Release part's (D-134). For an app that doesn't deploy, Release's done
 line names the candidate's commit, the one Verify checked (rule 27), never the commit the reply
 names, which can be a later one. For an app that deploys, `sds.release.deploy` reads the head,
-deploys, and reads the commit the app runs, each with the candidate's commit, and gives the done
-line only once the app reports it running.
+sets the statement's settings and reads the head again when there are any, deploys, and reads the
+commit the app runs, each with the candidate's commit, and gives the done line only once the app
+reports it running.
 
 GitHub's refusal because the default branch moved gives a failed line, with the fact that says so,
 and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
@@ -53,6 +59,7 @@ gives back holds the reply's text, its reason, or GitHub's words (rule 23).
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
+from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import DoesntDeploy, ReleasePart
 from sds.modules.github import put_call
@@ -70,12 +77,15 @@ from sds.orchestrator.entries import (
     StageLine,
 )
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
-from sds.orchestrator.place import first_entry, where_it_stands
+from sds.orchestrator.place import first_entry, proposed_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries, after_retries
+from sds.propose.setting_value import SettingValue
+from sds.propose.what_it_may_touch import ItemKind
 from sds.release import deploy, health_before
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
+from sds.verify.stage import PROPOSED_IN
 
 # The call's name is what it asks.
 PUT: Final = put_call.ASKED
@@ -89,8 +99,16 @@ BY_THE_CHECK_MISSING: Final = (
 
 NOTHING_MADE: Final = "Make made nothing in this round"
 VERIFY_NOT_DONE: Final = "Verify's line in this round isn't done"
-NO_COMMIT: Final = "the candidate has no commit"
-A_STATEMENT: Final = "the candidate has a statement, and its acts aren't built"
+NO_COMMIT: Final = (
+    "the candidate has no commit, and work that changes only a setting isn't released until the "
+    "Warden decides it"
+)
+A_DATABASE: Final = "the candidate's statement names a database, whose act isn't built"
+NOT_A_NAME: Final = "the candidate's statement names a setting whose name the landlord can't set"
+NO_APP: Final = (
+    "the candidate's statement names a setting, and the member's app doesn't deploy, so there's no "
+    "app to set it on"
+)
 NO_MEMBER: Final = "the work names no member"
 
 DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
@@ -113,15 +131,24 @@ class NotReleasableError(Exception):
         super().__init__(f"{work}: Release can't put this round's candidate live: {case}")
 
 
-class BrokenGuaranteeError(Exception):
-    """GitHub's write says the candidate isn't built on its base, which Verify's pass proved it is:
-    Verify's files read compares the base and the commit, and refuses a commit off its base."""
+OFF_ITS_BASE: Final = (
+    "the write was refused as a candidate not built on the commit Verify saw, which Verify's pass "
+    "proved it is"
+)
+NO_VALUE: Final = (
+    "a setting the statement names has no value in the approved proposal version, which Verify's "
+    "pass proved it has"
+)
+NO_VERSION: Final = "no approved proposal version is stored, which Verify's pass read"
 
-    def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the write was refused as a candidate not built on the commit Verify saw, "
-            "which Verify's pass proved it is"
-        )
+
+class BrokenGuaranteeError(Exception):
+    """What Verify's pass proved doesn't hold: GitHub's write says the candidate isn't built on its
+    base, which Verify's files read refuses; or a setting the statement names has no approved value,
+    which Verify's statement check refuses."""
+
+    def __init__(self, work: str, case: str = OFF_ITS_BASE) -> None:
+        super().__init__(f"{work}: {case}")
 
 
 class NoReleasePartError(Exception):
@@ -140,13 +167,15 @@ class ReleaseStage:
     def run(self, given: Given) -> Returned:
         write = _the_write(given)
         if write.read is None:
-            before = health_before.before_the_write(given, _the_part(given))
+            part = _the_part(given)
+            _check_an_app(given, part, write.settings)
+            before = health_before.before_the_write(given, part)
             return _put(write.name, write) if before is None else before
         replied, answer = write.read
         again = write.tried.asked_again(answer.answer is Put.COULDNT_CHECK)
         if again is not None:
             return _put(again, write)
-        return _after_the_write(given, write.commit, replied, answer)
+        return _after_the_write(given, write, replied, answer)
 
 
 def merged_in_this_round(given: Given) -> bool:
@@ -162,13 +191,15 @@ def merged_in_this_round(given: Given) -> bool:
 
 @dataclass(frozen=True)
 class _Write:
-    """This round's write: its call's name, what it puts and on whose branch, its tries, and the
-    latest try's reply with its answer, or None while no try has a reply."""
+    """This round's write: its call's name, what it puts and on whose branch, the settings it sets
+    after the merge, its tries, and the latest try's reply with its answer, or None while no try has
+    a reply."""
 
     name: str
     commit: str
     base: str
     member: str
+    settings: tuple[SettingValue, ...]
     tried: Tries
     read: tuple[Replied, PutAnswer] | None
 
@@ -177,14 +208,16 @@ def _the_write(given: Given) -> _Write:
     """Release's one path to this round's write: the acceptance, the candidate Verify checked, the
     work's member, and the latest try's reply, read. Each refusal raises by name."""
     _check_accepted(given)
-    commit, base = _releasable(given, _candidate(given))
+    candidate = _candidate(given)
+    commit, base = _releasable(given, candidate)
+    settings = _settings(given, candidate)
     member = _member(given)
     name = _call_name(given)
     tried = this_round.tries(given, name)
     if tried.replied is None:
-        return _Write(name, commit, base, member, tried, None)
+        return _Write(name, commit, base, member, settings, tried, None)
     answer = _read(given, tried.replied, member, commit, base)
-    return _Write(name, commit, base, member, tried, (tried.replied, answer))
+    return _Write(name, commit, base, member, settings, tried, (tried.replied, answer))
 
 
 def _call_name(given: Given) -> str:
@@ -248,9 +281,33 @@ def _releasable(given: Given, candidate: Candidate) -> tuple[str, str]:
     saw there."""
     if candidate.commit is None or candidate.base is None:
         raise NotReleasableError(given.work, NO_COMMIT)
-    if candidate.statement:
-        raise NotReleasableError(given.work, A_STATEMENT)
+    if any(kind is not ItemKind.SETTING for kind, _ in candidate.statement):
+        raise NotReleasableError(given.work, A_DATABASE)
     return candidate.commit, candidate.base
+
+
+def _settings(given: Given, candidate: Candidate) -> tuple[SettingValue, ...]:
+    """Each setting the candidate's statement names, in its order, with the value the approved
+    proposal version holds for it (D-160). A statement with no settings reads no version."""
+    names = [item for _, item in candidate.statement]
+    if not names:
+        return ()
+    if not all(is_a_variable_name(name) for name in names):
+        raise NotReleasableError(given.work, NOT_A_NAME)
+    approved = proposed_here(given.entries, Stage.PROPOSE, PROPOSED_IN)
+    if approved is None:
+        raise BrokenGuaranteeError(given.work, NO_VERSION)
+    values = {setting.name: setting for setting in approved.version.settings}
+    if not all(name in values for name in names):
+        raise BrokenGuaranteeError(given.work, NO_VALUE)
+    return tuple(values[name] for name in names)
+
+
+def _check_an_app(given: Given, part: ReleasePart, settings: tuple[SettingValue, ...]) -> None:
+    """A setting is set on the member's app, so a member whose app doesn't deploy has none to set
+    it on, and is refused by name."""
+    if settings and isinstance(part, DoesntDeploy):
+        raise NotReleasableError(given.work, NO_APP)
 
 
 def _member(given: Given) -> str:
@@ -274,14 +331,14 @@ def _read(given: Given, replied: Replied, member: str, commit: str, base: str) -
     return answer
 
 
-def _after_the_write(given: Given, commit: str, replied: Replied, answer: PutAnswer) -> Returned:
+def _after_the_write(given: Given, write: _Write, replied: Replied, answer: PutAnswer) -> Returned:
     """A moved default branch gives a failed line with the fact that says so. GitHub's own refusal
     gives the work out as stuck, on the reply's own call name: after an asked-again try, that's the
     later try's. A candidate refused as off its base, and the last try's couldn't check, raise by
     name. The answers left, done and already there, are a merge that landed, and give what the
     footprint's Release part calls for."""
     if answer.why is Why.CANDIDATE:
-        raise BrokenGuaranteeError(given.work)
+        raise BrokenGuaranteeError(given.work, OFF_ITS_BASE)
     if answer.why is Why.BRANCH_MOVED:
         moved = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
         return Returned(Outcome.FAILED, MOVED_LINE, facts=(moved,))
@@ -289,7 +346,7 @@ def _after_the_write(given: Given, commit: str, replied: Replied, answer: PutAns
         return Returned(Outcome.STUCK, STUCK_LINE, stuck_on=replied.call_name)
     if answer.answer is Put.COULDNT_CHECK:
         raise CouldntCheckError(given.work, TRIES_USED)
-    return _after_the_merge(given, commit)
+    return _after_the_merge(given, write)
 
 
 def _the_part(given: Given) -> ReleasePart:
@@ -299,10 +356,11 @@ def _the_part(given: Given) -> ReleasePart:
     return part
 
 
-def _after_the_merge(given: Given, commit: str) -> Returned:
-    """`commit` is the candidate's, the one Verify checked (rule 27). The reply's commit can be a
-    later one on the default branch, so it's never the one named."""
+def _after_the_merge(given: Given, write: _Write) -> Returned:
+    """The commit named is the candidate's, the one Verify checked (rule 27). The reply's commit
+    can be a later one on the default branch, so it's never the one named."""
     part = _the_part(given)
+    _check_an_app(given, part, write.settings)
     if isinstance(part, DoesntDeploy):
-        return Returned(Outcome.DONE, f"the candidate's commit {commit} {DOESNT_DEPLOY}")
-    return deploy.after_the_merge(given, part, _member(given), commit)
+        return Returned(Outcome.DONE, f"the candidate's commit {write.commit} {DOESNT_DEPLOY}")
+    return deploy.after_the_merge(given, part, write.member, write.commit, write.settings)
