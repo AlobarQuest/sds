@@ -2,8 +2,8 @@
 
 The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
 `sds.identity_and_secrets.landlord_deploy`, `sds.identity_and_secrets.landlord_set`,
-`sds.identity_and_secrets.landlord_launch`, and `sds.identity_and_secrets.landlord_launch_run`: it
-imports each ask's path, the request's keys, the
+`sds.identity_and_secrets.landlord_launch`, `sds.identity_and_secrets.landlord_launch_run`, and
+`sds.identity_and_secrets.landlord_launch_read`: it imports each ask's path, the request's keys, the
 reply's keys, and the refusal, and holds no second copy of them. It stands
 where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
@@ -41,6 +41,7 @@ from sds.identity_and_secrets.landlord_launch import (
     TIME_LIMIT_KEY,
     launch_names,
 )
+from sds.identity_and_secrets.landlord_launch_read import FILES_KEY, READ_PATH, READ_STATUS
 from sds.identity_and_secrets.landlord_launch_run import (
     CLOSE_PATH,
     CLOSED_STATUS,
@@ -114,9 +115,10 @@ class StandInLandlord:
     launch for each start of the same work, round, and number until it's removed and ended after,
     and removed, then already gone, for each remove of a launch it started. It runs each step of a
     launch it started once, finishing it at once with exit code 0 and `output` in place of the
-    command's output when that's given, and answers that run for each ask again; and it closes a
-    launch's network for good, closed again for each ask again. A launch removed is gone to both.
-    A reply in `replies` is
+    command's output when that's given, and answers that run for each ask again; it closes a
+    launch's network for good, closed again for each ask again; and it reads `files` out of a
+    launch, the same for each ask again. A launch removed is gone to all three. A reply in
+    `replies` is
     given in place of its own, in turn, and an exception in `raises` is raised in place of any
     reply."""
 
@@ -130,6 +132,7 @@ class StandInLandlord:
     runs: dict[tuple[str, int], dict[str, object]] = field(default_factory=dict)
     closed: set[str] = field(default_factory=set)
     output: str | None = None
+    files: list[dict[str, object]] = field(default_factory=list)
 
     def answer(self, *replies: Reply) -> None:
         self.replies = list(replies)
@@ -145,7 +148,7 @@ class StandInLandlord:
     def _own(self, method, url, headers, body) -> Reply:
         path = urlsplit(url).path
         paths = (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH, START_PATH, REMOVE_PATH)
-        if method != "POST" or path not in (*paths, RUN_PATH, CLOSE_PATH):
+        if method != "POST" or path not in (*paths, RUN_PATH, CLOSE_PATH, READ_PATH):
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
             return reply(401, {"error": "unknown credential"})
@@ -154,7 +157,7 @@ class StandInLandlord:
             return self._start(asked)
         if path == REMOVE_PATH:
             return self._remove(asked[LAUNCH_KEY])
-        if path in (RUN_PATH, CLOSE_PATH):
+        if path in (RUN_PATH, CLOSE_PATH, READ_PATH):
             return self._in_launch(path, asked)
         name = asked[RESOURCE]
         if name not in self.repositories:
@@ -192,6 +195,8 @@ class StandInLandlord:
         if path == CLOSE_PATH:
             self.closed.add(launch)
             return reply(CLOSED_STATUS, {LAUNCH_KEY: launch})
+        if path == READ_PATH:
+            return reply(READ_STATUS, {LAUNCH_KEY: launch, FILES_KEY: self.files})
         command = asked[COMMAND_KEY]
         run = self.runs.setdefault(
             (launch, asked[STEP_KEY]),

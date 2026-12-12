@@ -49,5 +49,6 @@ def test_rule_21_the_caller_holds_no_secrets_value_between_asks(caller, ask):
         "_remove_permit",
         "_run_permit",
         "_close_permit",
+        "_read_permit",
     }
     assert not any(isinstance(held, SecretValue) for held in vars(caller).values())
