@@ -26,9 +26,14 @@ from sds.identity_and_secrets.landlord_deploy import (
     deploy_body,
     is_a_commit,
 )
-from sds.identity_and_secrets.landlord_replies import REFUSED_KEY, RESOURCE, Refusal, is_a_name
+from sds.identity_and_secrets.landlord_replies import (
+    ANSWER,
+    REFUSED_KEY,
+    RESOURCE,
+    is_a_name,
+    refusal_named,
+)
 
-ANSWER: Final = "answer"
 ASK_KEYS: Final = frozenset({RESOURCE, COMMIT_KEY})
 REPLY_KEYS: Final = ASK_KEYS | {ANSWER}
 WITH_REFUSAL: Final = REPLY_KEYS | {REFUSED_KEY}
@@ -94,7 +99,7 @@ def read_reply(text: object, resource: str, commit: str) -> DeployAnswer:
     if deploy is Deploy.STARTED:
         return DeployAnswer(Deploy.STARTED, resource=resource, commit=commit)
     if deploy is Deploy.REFUSED:
-        refusal = next((each for each in Refusal if each.value == body[REFUSED_KEY]), None)
+        refusal = refusal_named(body[REFUSED_KEY])
         if refusal is None:
             return couldnt_deploy(NOT_A_REFUSAL)
         return DeployAnswer(Deploy.REFUSED, refusal=refusal)

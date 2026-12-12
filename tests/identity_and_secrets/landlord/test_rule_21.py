@@ -44,5 +44,6 @@ def test_rule_21_the_caller_holds_no_secrets_value_between_asks(caller, ask):
         "_timeout",
         "_permit",
         "_deploy_permit",
+        "_set_permit",
     }
     assert not any(isinstance(held, SecretValue) for held in vars(caller).values())

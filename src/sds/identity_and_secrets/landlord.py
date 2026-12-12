@@ -7,8 +7,8 @@ and no copy is kept between asks; it goes only into the Authorization header, th
 guard, and is scrubbed from every reason (rule 23).
 
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
-`landlord_replies`; the deploy ask's contract is in `landlord_deploy`. The landlord's contract for
-a short-lived GitHub token, stated here once:
+`landlord_replies`; the deploy ask's contract is in `landlord_deploy`, and the set ask's in
+`landlord_set`. The landlord's contract for a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -53,6 +53,16 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
     is_the_refusal,
     read_credential,
+)
+from sds.identity_and_secrets.landlord_set import (
+    SET_PATH,
+    SetAnswer,
+    SetVariable,
+    check_variable,
+    couldnt_set,
+    set_answer_from,
+    set_body,
+    set_permit_for,
 )
 from sds.identity_and_secrets.outbound import (
     HOST,
@@ -170,6 +180,7 @@ class LandlordCaller:
         self._timeout = seconds(timeout)
         self._permit = permit_for(host)
         self._deploy_permit = deploy_permit_for(host)
+        self._set_permit = set_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -206,6 +217,23 @@ class LandlordCaller:
             answer = couldnt_deploy(reply)
         else:
             answer = deploy_answer_from(reply.status, reply.body, resource, commit)
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def set_variable(self, resource: str, name: str, value: str) -> SetAnswer:
+        """Asks the landlord to set the variable `name` to `value` on the client's app it names
+        `resource`. The answer never holds the value. Asking again with the same three is safe."""
+        check_variable(name, value)
+        if not is_a_name(resource):
+            return SetAnswer(SetVariable.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_set(credential)
+        body = set_body(resource, name, value)
+        reply = self._send(SET_PATH, self._set_permit, credential, body)
+        if isinstance(reply, str):
+            answer = couldnt_set(reply)
+        else:
+            answer = set_answer_from(reply.status, reply.body, resource, name)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def _send(
