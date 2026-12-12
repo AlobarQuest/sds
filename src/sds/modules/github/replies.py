@@ -10,6 +10,7 @@ from sds.checks.json_object import object_from as _json_object_from
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import COMMIT
+from sds.modules.github.write_answers import GITHUBS_REASON
 
 # The status and conclusion of a check run, from GitHub's REST reference. A workflow run's are
 # the same values. GitHub alone sets `stale`, so it can arrive though the schema doesn't list it.
@@ -45,6 +46,35 @@ def object_from(reply: Reply) -> dict[str, object]:
     if body is None:
         raise CouldntCheck("GitHub's reply isn't a JSON object")
     return body
+
+
+def githubs_reason(reply: Reply) -> str | None:
+    """GitHub's `message` in a reply of any status, if it's short plain text; else None."""
+    body = _json_object_from(reply.body)
+    message = body.get("message") if body is not None else None
+    if isinstance(message, str) and GITHUBS_REASON.fullmatch(message):
+        return message
+    return None
+
+
+def created(reply: Reply) -> dict[str, object]:
+    """The JSON object in a create's reply, whose 201 the caller has checked. `object_from` reads
+    a 200's, so the body is handed to it as one."""
+    return object_from(Reply(200, reply.body))
+
+
+def the_commit(reply: Reply, sha: str) -> dict[str, object]:
+    """GitHub's Git database commit `sha`, once the reply names that commit."""
+    body = object_from(reply)
+    if commit(body, "sha") != sha:
+        raise CouldntCheck("GitHub's reply names another commit")
+    return body
+
+
+def tree_and_parents(body: dict[str, object]) -> tuple[str, tuple[str, ...]]:
+    """The tree a Git database commit's `body` names, and its parents, in order."""
+    tree = commit(field(body, "tree"), "sha")
+    return tree, tuple(commit(parent, "sha") for parent in items(body, "parents"))
 
 
 def field(body: object, key: str) -> object:

@@ -2,7 +2,8 @@
 
 A caller's value of the wrong shape is refused with `ValueError` before anything is sent. The
 permit allows a GET to GitHub's API host, over https, for this repository's paths only. A second
-permit allows exactly one GET, of the repository itself, which names its default branch.
+permit allows exactly one GET, of the repository itself, which names its default branch. An
+`ExactPermit` names each exact request a write may send, body and all.
 """
 
 import re
@@ -56,6 +57,23 @@ def permit_for_the_repository(repository: Repository) -> Permit:
         return host == API_HOST and (method, path) == ("GET", repository.path)
 
     return permit
+
+
+type Request = tuple[str, str, bytes | None]
+
+
+@dataclass(frozen=True)
+class ExactPermit:
+    """Each exact request a write may send, by method, path, and body. Called as a `Permit`, with a
+    method, a host, and a path, it allows only those; `allows` also judges the body."""
+
+    requests: frozenset[Request]
+
+    def __call__(self, method: str, host: str, path: str) -> bool:
+        return host == API_HOST and any((method, path) == named[:2] for named in self.requests)
+
+    def allows(self, method: str, path: str, body: bytes | None) -> bool:
+        return (method, path, body) in self.requests
 
 
 def a_commit(commit: object) -> str:

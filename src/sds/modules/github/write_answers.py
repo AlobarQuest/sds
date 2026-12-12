@@ -17,6 +17,15 @@ from sds.modules.github.repository import COMMIT
 GITHUBS_REASON: Final = re.compile(r"[\x20-\x7e]{1,200}")
 
 
+def check_githubs_reason(githubs_reason: object, *, githubs_own: bool) -> None:
+    """A refusal's `githubs_reason`: only a refusal for GitHub's own reason, `githubs_own`, holds
+    it, and it's always short, plain, one-line text."""
+    if not githubs_own:
+        raise ValueError("only a refusal for GitHub's own reason holds GitHub's reason")
+    if not isinstance(githubs_reason, str) or GITHUBS_REASON.fullmatch(githubs_reason) is None:
+        raise ValueError("GitHub's reason is 1 to 200 printable ASCII characters")
+
+
 class Put(Enum):
     DONE = "done"
     REFUSED = "refused"
@@ -65,13 +74,7 @@ class PutAnswer:
         if holds is bool(self.reason.strip()):
             raise ValueError("refused and couldn't check give a reason; the others give none")
         if self.githubs_reason is not None:
-            self._check_githubs_reason(self.githubs_reason)
-
-    def _check_githubs_reason(self, githubs_reason: object) -> None:
-        if self.why is not Why.GITHUB:
-            raise ValueError("only a refusal for GitHub's own reason holds GitHub's reason")
-        if not isinstance(githubs_reason, str) or GITHUBS_REASON.fullmatch(githubs_reason) is None:
-            raise ValueError("GitHub's reason is 1 to 200 printable ASCII characters")
+            check_githubs_reason(self.githubs_reason, githubs_own=self.why is Why.GITHUB)
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a write has four answers; compare its `answer` with `is`")

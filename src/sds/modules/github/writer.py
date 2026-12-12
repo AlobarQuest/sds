@@ -18,7 +18,6 @@ The token goes only into the Authorization header, and is scrubbed from every re
 import json
 from typing import Final
 
-from sds.checks.json_object import object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
@@ -37,7 +36,7 @@ from sds.modules.github.repository import (
     a_commit,
     permit_for_the_repository,
 )
-from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
+from sds.modules.github.write_answers import Put, PutAnswer, Why
 
 WRITER_HEADERS: Final = {**HEADERS, "User-Agent": "sds-github-writer/1"}
 WRITE_HEADERS: Final = {**WRITER_HEADERS, "Content-Type": "application/json"}
@@ -155,7 +154,7 @@ class GitHubWriter:
     ) -> PutAnswer:
         """GitHub refused the write. Which case is told by reading the branch, never by GitHub's
         text, which is repeated only in the reason and, in GitHub's own case, as GitHub's reason."""
-        message = _githubs_reason(reply)
+        message = replies.githubs_reason(reply)
         said = f"GitHub answered {reply.status}" + (f": {message}" if message is not None else "")
         try:
             tip = self._tip(branch, permit)
@@ -232,12 +231,3 @@ class GitHubWriter:
 
     def _scrubbed(self, text: str) -> str:
         return scrub(text, [self._token])
-
-
-def _githubs_reason(reply: Reply) -> str | None:
-    """GitHub's `message`, if it's short plain text; else None."""
-    body = object_from(reply.body)
-    message = body.get("message") if body is not None else None
-    if isinstance(message, str) and GITHUBS_REASON.fullmatch(message):
-        return message
-    return None
