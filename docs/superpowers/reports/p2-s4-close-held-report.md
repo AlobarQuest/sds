@@ -211,4 +211,19 @@ Outcome: done
 
 ## make check
 
-Run on the committed tree with this report committed; the result is in the PR's description.
+I ran `make check` on the committed tree, with this report committed and `SDS_TEST_DATABASE`
+set. **Every check but tests passed:** lint, format, types, areas, words, secrets, secret files,
+pins, exception text, and recorded failures (0 failed). **Tests: failed, and every failure comes
+from the host.** I also ran the full suite with JUnit XML: 11526 passed, 15 failed, 1090 errors.
+1102 of the 1105 are `fe_sendauth: no password supplied`, the role-login tests. The other 3 are the
+same cause, one step removed:
+
+- `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied` and
+  `::test_not_ready_and_couldnt_check_give_different_reasons` log in as the `running` role. The app
+  catches the `fe_sendauth` refusal and answers "couldn't check".
+- `tests/checks/test_make_check.py::test_the_clean_tree_is_passed` runs `make check` in a copy of
+  the tree, so it hits the same `fe_sendauth` failures.
+
+None of the failing tests is in or near the code this change touches. Without
+`SDS_TEST_DATABASE`, the record tests raise because it isn't set. **No local `make check` on this
+host can end `all checks: passed`, so CI is the proof.**
