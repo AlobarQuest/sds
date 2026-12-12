@@ -21,10 +21,10 @@ other shape, and a candidate or verified commit other than the ones Release expe
 from typing import Final
 
 from sds.checks.json_text import compact_text
-from sds.modules.github._call_json import commit_in, json_object
+from sds.modules.github._call_json import case_in, commit_in, githubs_reason_in, json_object
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import a_commit
-from sds.modules.github.write_answers import GITHUBS_REASON, Put, PutAnswer, Why
+from sds.modules.github.write_answers import Put, PutAnswer, Why
 
 WHAT: Final = "the write"
 ASKED: Final = "the candidate put on the default branch"
@@ -93,8 +93,8 @@ def read_reply(text: object, candidate: str, verified: str) -> PutAnswer:
     if put in HOLDS_A_COMMIT:
         return PutAnswer(ASKED, put, commit_in(body, "commit", WHAT))
     if put is Put.REFUSED:
-        why = _why(body["why"])
-        githubs_reason = _githubs_reason(body, why)
+        why = case_in(body["why"], Why, WHAT)
+        githubs_reason = githubs_reason_in(body, githubs_own=why is Why.GITHUB)
         return PutAnswer(ASKED, put, why=why, reason=why.value, githubs_reason=githubs_reason)
     return PutAnswer(ASKED, put, reason=COULDNT_PUT)
 
@@ -106,21 +106,3 @@ def _keys(put: Put) -> tuple[frozenset[str], ...]:
     if put is Put.REFUSED:
         return (WITH_WHY, WITH_GITHUBS_REASON)
     return (REPLY_KEYS,)
-
-
-def _githubs_reason(body: dict[str, object], why: Why) -> str | None:
-    if "githubs_reason" not in body:
-        return None
-    if why is not Why.GITHUB:
-        raise CouldntCheck("the reply holds GitHub's reason for a case that isn't GitHub's")
-    said = body["githubs_reason"]
-    if type(said) is not str or GITHUBS_REASON.fullmatch(said) is None:
-        raise CouldntCheck("the reply's GitHub's reason isn't short, plain, one-line text")
-    return said
-
-
-def _why(said: object) -> Why:
-    why = next((each for each in Why if each.value == said), None)
-    if type(said) is not str or why is None:
-        raise CouldntCheck("the reply's case isn't one a refused write gives")
-    return why

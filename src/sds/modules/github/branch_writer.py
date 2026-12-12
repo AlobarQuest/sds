@@ -33,13 +33,7 @@ from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.branch_answers import BranchAnswer, BranchWrite, Why
 from sds.modules.github.repository import API_HOST, Repository, a_branch, a_commit, a_count
-from sds.modules.github.writer import (
-    REFUSALS,
-    WRITE_HEADERS,
-    WRITER_HEADERS,
-    GitHubWriter,
-    _githubs_reason,
-)
+from sds.modules.github.writer import REFUSALS, WRITE_HEADERS, WRITER_HEADERS, GitHubWriter
 from sds.propose.what_it_may_touch import check_path, check_text
 
 # A regular file's modes: the only ones this write makes. Git's others are refused by name.
@@ -218,7 +212,7 @@ class GitHubBranchWriter:
         tree = replies.commit(made, "sha")
         body = {"message": message, "tree": tree, "parents": [this.base]}
         commit = self._create("commits", body, this.permit)
-        if _tree_and_parents(commit) != (tree, (this.base,)):
+        if replies.tree_and_parents(commit) != (tree, (this.base,)):
             raise CouldntCheck("GitHub's commit names another tree or parent than it was given")
         return tree, replies.commit(commit, "sha")
 
@@ -245,7 +239,7 @@ class GitHubBranchWriter:
         if reply.status != CREATED:
             return self._settle(this, tree, f"GitHub answered {reply.status}")
         try:
-            landed = GitHubWriter._ref_commit(_created(reply), this.branch)
+            landed = GitHubWriter._ref_commit(replies.created(reply), this.branch)
         except CouldntCheck as wrong:
             # Not swallowed: a reply of the wrong shape leaves the outcome unknown, so `_settle`
             # reads the branch.
@@ -296,7 +290,7 @@ class GitHubBranchWriter:
             return None, False
         head = GitHubWriter._ref_commit(replies.object_from(reply), this.branch)
         permit = permit_for_branch(self._repository, this.base, this.branch, head=head)
-        return head, _tree_and_parents(self._commit(head, permit)) == (tree, (this.base,))
+        return head, replies.tree_and_parents(self._commit(head, permit)) == (tree, (this.base,))
 
     def _taken(self, this: _Round, said: str, head: str) -> BranchAnswer:
         taken = f"{said}; the branch {this.branch} holds {head}, which isn't the round's"
@@ -320,10 +314,7 @@ class GitHubBranchWriter:
 
     def _commit(self, sha: str, permit: Permit) -> dict[str, object]:
         """GitHub's commit `sha`, from the Git database, once its reply names that commit."""
-        body = replies.object_from(self._get(f"{self._git}/commits/{sha}", permit))
-        if replies.commit(body, "sha") != sha:
-            raise CouldntCheck("GitHub's reply names another commit")
-        return body
+        return replies.the_commit(self._get(f"{self._git}/commits/{sha}", permit), sha)
 
     def _create(self, kind: str, body: dict[str, object], permit: Permit) -> dict[str, object]:
         """GitHub's reply to a create of a blob, a tree, or a commit, sent once."""
@@ -336,7 +327,7 @@ class GitHubBranchWriter:
             raise _GitHubRefused(reply)
         if reply.status != CREATED:
             raise CouldntCheck(f"GitHub answered {reply.status}")
-        return _created(reply)
+        return replies.created(reply)
 
     def _get(self, path: str, permit: Permit) -> Reply:
         try:
@@ -365,18 +356,6 @@ class GitHubBranchWriter:
         return scrub(text, [self._token])
 
 
-def _created(reply: Reply) -> dict[str, object]:
-    """The JSON object in a create's reply, whose 201 the caller has checked. `object_from` reads
-    a 200's, so the body is handed to it as one."""
-    return replies.object_from(Reply(200, reply.body))
-
-
-def _tree_and_parents(commit: dict[str, object]) -> tuple[str, tuple[str, ...]]:
-    tree = replies.commit(replies.field(commit, "tree"), "sha")
-    parents = replies.items(commit, "parents")
-    return tree, tuple(replies.commit(parent, "sha") for parent in parents)
-
-
 def _blob_id(content: bytes) -> str:
     """Git's SHA-1 for a blob of `content`: what GitHub's reply must name for it."""
     header = f"blob {len(content)}\0".encode()
@@ -385,5 +364,5 @@ def _blob_id(content: bytes) -> str:
 
 def _said(reply: Reply) -> tuple[str, str | None]:
     """What GitHub answered, for a reason, and GitHub's own message, if it's short plain text."""
-    message = _githubs_reason(reply)
+    message = replies.githubs_reason(reply)
     return f"GitHub answered {reply.status}" + (f": {message}" if message else ""), message
