@@ -20,6 +20,7 @@ the work stands at Make of the next round, it's taken.
 No answer repeats the token or the work's name as it arrived (rule 23).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,7 +28,7 @@ from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.cancelling import CantCancel, refusal_to_cancel
-from sds.orchestrator.entries import Cancelled
+from sds.orchestrator.entries import Cancelled, Entry
 from sds.orchestrator.one_act import Act, Arrival, take
 from sds.orchestrator.place import Place
 from sds.orchestrator.record import Record
@@ -44,9 +45,9 @@ def cancel_my_work(record: Record, checker: ChecksALogin, arrived: object) -> In
     return take(_CANCEL, record, checker, arrived)
 
 
-def _may_cancel(place: Place, _at: datetime) -> IntakeAnswer | None:
-    """None: the client may cancel the work. The cancel reads no time limit, so its time is
-    unused."""
+def _may_cancel(place: Place, _kept: Sequence[Entry], _at: datetime) -> IntakeAnswer | None:
+    """None: the client may cancel the work. The cancel reads no time limit, and nothing but where
+    the work stands, so its time and its entries are unused."""
     why = refusal_to_cancel(place)
     if why is None:
         return None

@@ -83,7 +83,7 @@ def finished(flow):
 
 
 def test_waiting_work_may_be_retried(flow):
-    assert refusal_to_retry(waiting_place(flow), past(flow)) is None
+    assert refusal_to_retry(waiting_place(flow), past(flow), ()) is None
 
 
 def test_waiting_work_may_be_closed(flow):
@@ -91,7 +91,7 @@ def test_waiting_work_may_be_closed(flow):
 
 
 def test_work_at_release_within_its_limit_is_refused_both_acts(flow):
-    assert refusal_to_retry(waiting_place(flow), None) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_retry(waiting_place(flow), None, ()) is CantRetry.NOT_STUCK_OR_WAITING
     assert refusal_to_close(waiting_place(flow), None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
@@ -99,12 +99,12 @@ def test_work_waiting_at_watch_and_report_may_be_closed_and_is_refused_a_retry(f
     place = waiting_place(flow, stage=Stage.WATCH_AND_REPORT)
     past_there = past(flow, Stage.WATCH_AND_REPORT)
     assert refusal_to_close(place, past_there) is None
-    assert refusal_to_retry(place, past_there) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_retry(place, past_there, ()) is CantRetry.NOT_STUCK_OR_WAITING
 
 
 def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
     place = waiting_place(flow, stage=Stage.WATCH_AND_REPORT)
-    assert refusal_to_retry(place, None) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_retry(place, None, ()) is CantRetry.NOT_STUCK_OR_WAITING
     assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
@@ -113,7 +113,7 @@ def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
 )
 def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
     place = waiting_place(flow, stage=stage)
-    assert refusal_to_retry(place, past(flow, stage)) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_retry(place, past(flow, stage), ()) is CantRetry.NOT_STUCK_OR_WAITING
     assert refusal_to_close(place, past(flow, stage)) is CantClose.DIDNT_COME_TO_THE_WARDEN
 
 
@@ -134,37 +134,38 @@ def test_an_ended_or_stopped_place_keeps_its_refusal_ahead_of_waiting(
         "stopped": stop(flow),
     }
     place = waiting_place(flow, **{ended: given[ended]})
-    assert refusal_to_retry(place, past(flow)) is retry_refusal
+    assert refusal_to_retry(place, past(flow), ()) is retry_refusal
     assert refusal_to_close(place, past(flow)) is close_refusal
 
 
 def test_finished_work_keeps_its_refusal_ahead_of_waiting(flow):
-    assert refusal_to_retry(finished(flow), past(flow, LAST)) is CantRetry.FINISHED
+    assert refusal_to_retry(finished(flow), past(flow, LAST), ()) is CantRetry.FINISHED
     assert refusal_to_close(finished(flow), past(flow, LAST)) is CantClose.FINISHED
 
 
 def test_a_call_that_is_out_refuses_the_retry_and_not_the_close(flow):
     place = waiting_place(flow, unanswered=called(flow))
-    assert refusal_to_retry(place, past(flow)) is CantRetry.A_CALL_IS_OUT
+    assert refusal_to_retry(place, past(flow), ()) is CantRetry.A_CALL_IS_OUT
     assert refusal_to_close(place, past(flow)) is None
 
 
 def test_nothing_replied_refuses_the_retry_and_not_the_close(flow):
     place = waiting_place(flow, replied=None)
-    assert refusal_to_retry(place, past(flow)) is CantRetry.NOTHING_REPLIED
+    assert refusal_to_retry(place, past(flow), ()) is CantRetry.NOTHING_REPLIED
     assert refusal_to_close(place, past(flow)) is None
 
 
 def test_stuck_work_past_its_limit_is_retried_as_stuck(flow):
     """A call that's out, or no reply, refuses only waiting work: stuck work has its own call."""
     place = waiting_place(flow, stuck=stuck_entry(flow), unanswered=called(flow), replied=None)
-    assert refusal_to_retry(place, past(flow)) is None
+    assert refusal_to_retry(place, past(flow), ()) is None
 
 
 def test_the_new_refusals_say_their_own_text():
     assert CantRetry.NOT_STUCK_OR_WAITING.value == (
         "the work isn't stuck at Release or at Watch and report, or waiting at Release past its "
-        "time limit"
+        "time limit, or waiting at Watch and report past its time limit on a failed health check "
+        "SDS couldn't say was failing before the merge, for a candidate with no statement"
     )
     assert CantRetry.A_CALL_IS_OUT.value == "a call is still out; the conveyor asks it again"
     assert CantRetry.NOTHING_REPLIED.value == "nothing at Release has replied in this round"

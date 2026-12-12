@@ -515,16 +515,18 @@ class Held(Entry):
 class Retried(Entry):
     """The Warden retries Release on stuck work (HQ decision D-127), or on work waiting at Release
     past its time limit (D-144, D-145), at the stage and round where the work stands. Or the Warden
-    retries Watch and report on work stuck there (D-158), or on work closed or cancelled that SDS
-    stopped there (D-153). It isn't a failed round, so the round doesn't change and rule 37's count
-    doesn't move.
+    retries Watch and report on work stuck there (D-158), on work waiting there on a failed health
+    read when SDS can't say whether the app was failing before the merge (D-157 A), or on work
+    closed or cancelled that SDS stopped there (D-153). It isn't a failed round, so the round
+    doesn't change and rule 37's count doesn't move.
 
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
     the call name of the `Stuck` it retries, so one retry answers one stuck entry. For waiting work
-    it's the call name of the latest `Replied` at Release in the round, so a retry sent again with
-    no new reply is a repeat. At Watch and report, a stop's name (`is_stop_name`) names the
-    `Stopped` it lifts, so one retry lifts one stop, and any other name names a stuck entry. It
-    holds no text of its own and none of GitHub's words.
+    it's the call name of the latest `Replied` at the stage in the round, at Release or, for the
+    failed health read, at Watch and report, so a retry sent again with no new reply is a repeat. At
+    Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so one retry
+    lifts one stop, and any other name names a stuck entry or a reply. It holds no text of its own
+    and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
@@ -573,10 +575,12 @@ class Lifted(Entry):
 
 # What the Warden's retry names at each stage where there is one, at its work, stage, round, and
 # name: at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck
-# entry (D-158) or a stop (D-153), which `names_a_stop_at` tells apart by the name.
+# entry (D-158), a reply (D-157 A), or a stop (D-153). `names_a_stop_at` tells a stop apart by the
+# name. The Warden's act, not the record, takes a retry naming a reply at Watch and report only for
+# a failed health read (`sds.orchestrator.retrying`).
 RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
     Stage.RELEASE: (Stuck, Replied),
-    Stage.WATCH_AND_REPORT: (Stuck, Stopped),
+    Stage.WATCH_AND_REPORT: (Stuck, Replied, Stopped),
 }
 
 
