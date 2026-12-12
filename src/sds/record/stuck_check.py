@@ -1,4 +1,5 @@
-"""Whether a stuck entry may be added, from what the record holds."""
+"""Whether a stuck entry may be added, from what the record holds: a reply of its call name at its
+work, stage, and round, at Release or at Watch and report (D-127, D-158)."""
 
 from collections.abc import Iterable
 

@@ -257,6 +257,57 @@ def _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused(
     return problems
 
 
+def _a_stuck_at_watch_and_report_naming_no_reply_in_its_place_is_refused(
+    record: Record, work: str
+) -> list[str]:
+    """D-158: a reply of its call name is kept at Release in its round, and at Watch and report in
+    another round, so a record that matches the name at any stage, or in any round, takes it."""
+    kept = (
+        *_revert_and_its_reply(work, WORDS, stage=Stage.RELEASE, round=1),
+        *_revert_and_its_reply(work, WORDS, **_at_watch(2)),
+    )
+    for entry in kept:
+        record.add(entry)
+    stuck = Stuck(work=work, **_at_watch(1), by=INSTANCE, at=NOON, call_name=WORDS)
+    problems = refused(
+        record,
+        stuck,
+        RefusedStuckError,
+        "a stuck entry at Watch and report that names no reply in its place",
+    )
+    if not are_same(record.entries(work), kept):
+        problems.append("it kept a refused stuck entry at Watch and report")
+    return problems
+
+
+def _a_retry_of_a_stuck_entry_at_watch_and_report_is_taken(record: Record, work: str) -> list[str]:
+    """D-158: the stuck entry's call name, "1", is a number but not a stop's name, so a record that
+    reads every number at Watch and report as a stop's name refuses the retry."""
+    name = "1"
+    kept = (
+        *_revert_and_its_reply(work, name, **_at_watch(1)),
+        Stuck(work=work, **_at_watch(1), by=INSTANCE, at=NOON, call_name=name),
+    )
+    retried = Retried(work=work, **_at_watch(1), by=WARDEN, at=NOON, call_name=name)
+    try:
+        for entry in (*kept, retried):
+            record.add(entry)
+    except RefusedRetriedError:
+        # Not swallowed: the refusal is this point's problem, named without its text.
+        return ["a retry that names a stuck entry at Watch and report isn't taken"]
+    if not are_same(record.entries(work), (*kept, retried)):
+        return ["a retry that names a stuck entry at Watch and report isn't kept"]
+    return []
+
+
+def _revert_and_its_reply(work: str, name: str, **place: Any) -> tuple[Entry, ...]:
+    call = ModuleCall(name=name, ask="?", module="module-1")
+    return (
+        replace(called(work, call), **place),
+        replace(replied(work, name, Reply(MODULE, "no")), **place),
+    )
+
+
 def _a_cancel_at_watch_and_report_of_work_not_held_is_refused(
     record: Record, work: str
 ) -> list[str]:
@@ -450,6 +501,8 @@ POINTS: tuple[Callable[[Record, str], list[str]], ...] = (
     _a_retry_naming_nothing_in_its_place_is_refused,
     _a_retry_naming_a_reply_at_release_is_taken,
     _a_retry_at_watch_and_report_naming_no_stop_in_its_place_is_refused,
+    _a_stuck_at_watch_and_report_naming_no_reply_in_its_place_is_refused,
+    _a_retry_of_a_stuck_entry_at_watch_and_report_is_taken,
     _a_first_and_a_second_close_at_one_place_are_kept,
     _a_cancel_at_watch_and_report_of_work_not_held_is_refused,
     _a_cancel_from_the_hold_is_taken,

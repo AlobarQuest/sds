@@ -1,5 +1,5 @@
-"""The contract for a stage that gives work out as stuck (D-127): only Release, naming a reply to
-one of its own calls in this round, and with nothing else to add."""
+"""The contract for a stage that gives work out as stuck: only Release (D-127) and Watch and report
+(D-158), naming a reply to one of its own calls in this round, and with nothing else to add."""
 
 import pytest
 
@@ -7,7 +7,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Outcome, Replied
 from sds.orchestrator.stage_contract import (
-    NOT_RELEASE,
+    NOT_A_STUCK_STAGE,
     STUCK_ON_NO_REPLY,
     STUCK_ON_NOT_STUCK,
     STUCK_WITH_MORE,
@@ -21,6 +21,7 @@ from tests.orchestrator.conftest import START
 WORK = "work-1"
 MERGE = "merge"
 MODULE = Actor(ActorKind.MODULE, "module-1")
+STUCK_STAGES = [Stage.RELEASE, Stage.WATCH_AND_REPORT]
 
 
 def replied(stage=Stage.RELEASE, round=1, call_name=MERGE):
@@ -37,13 +38,14 @@ def stuck(stuck_on=MERGE, line="the work is stuck", **more):
     return Returned(Outcome.STUCK, line, stuck_on=stuck_on, **more)
 
 
-def test_stuck_naming_this_rounds_reply_at_release_has_no_problems():
-    assert contract_problems(given(), stuck()) == ()
+@pytest.mark.parametrize("stage", STUCK_STAGES)
+def test_stuck_naming_this_rounds_reply_has_no_problems(stage):
+    assert contract_problems(given(stage), stuck()) == ()
 
 
-@pytest.mark.parametrize("stage", [stage for stage in Stage if stage is not Stage.RELEASE])
-def test_only_release_gives_work_out_as_stuck(stage):
-    assert NOT_RELEASE in contract_problems(given(stage), stuck())
+@pytest.mark.parametrize("stage", [stage for stage in Stage if stage not in STUCK_STAGES])
+def test_only_release_and_watch_and_report_give_work_out_as_stuck(stage):
+    assert NOT_A_STUCK_STAGE in contract_problems(given(stage), stuck())
 
 
 @pytest.mark.parametrize("stuck_on", [None, "", "  ", 3])

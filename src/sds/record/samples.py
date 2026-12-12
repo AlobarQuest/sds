@@ -214,6 +214,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
         *_stuck(work),
+        *_stuck_at_watch(work),
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
         Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=WARDEN, at=NAMED),
         *_stopped_after_the_end(work),
@@ -250,6 +251,21 @@ def _stuck(work: str) -> tuple[Entry, ...]:
         replace(replied(work, merge.name, refusal), stage=Stage.RELEASE, round=3, at=WEST),
         Stuck(work=work, stage=Stage.RELEASE, round=3, by=INSTANCE, at=NAMED, call_name="merge"),
         Retried(work=work, stage=Stage.RELEASE, round=3, by=WARDEN, at=ODD, call_name="merge"),
+    )
+
+
+def _stuck_at_watch(work: str) -> tuple[Entry, ...]:
+    """The revert after a failed health check was refused (D-154 addition 2, D-158): the revert's
+    call at Watch and report, its reply, the stuck entry that names that reply, and the Warden's
+    retry that names the stuck entry. Then the retried revert is written, so the hold follows."""
+    revert = ModuleCall(name="revert", ask="?", module="module-1")
+    refusal = Reply(MODULE, 'refused: "é", \U0001f600, \\, and a second\nline')
+    at_watch = {"stage": Stage.WATCH_AND_REPORT, "round": 3}
+    return (
+        replace(called(work, revert), **at_watch, at=ODD),
+        replace(replied(work, revert.name, refusal), **at_watch, at=ODD),
+        Stuck(work=work, **at_watch, by=INSTANCE, at=WEST, call_name=revert.name),
+        Retried(work=work, **at_watch, by=WARDEN, at=NAMED, call_name=revert.name),
     )
 
 
