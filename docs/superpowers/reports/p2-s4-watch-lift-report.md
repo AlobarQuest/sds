@@ -255,3 +255,65 @@ secret files, pins, exception text, and recorded failures (0 failed). The tests:
 11363 passed. The rest are the tests that log in to PostgreSQL as their own roles and fail on this
 host with `fe_sendauth` (`pg_hba` trusts only `devon` over TCP), the same set the base fails here.
 CI is the proof for those.
+
+## Fix round 1
+
+W-535, on `hq/p2-s4-watch-lift-fix-1` (from `3e7ff4d`), PR #179, which replaces #178. HQ's
+review found CI's `make check` failing ([run 48945212022](https://github.com/AlobarQuest/sds/actions/runs/48945212022)).
+
+**What failed, from the log.** 12,462 collected and 12,454 passed, so 8 failed:
+
+- All 7 cases of
+  `tests/instance/web/wardens_paths/test_rule_23.py::test_rule_23_no_lift_puts_a_secret_or_the_work_name_in_a_reply_log_line_or_alert`
+  (`a lift stored`, `a lift refused`, `the token as the work`, `the token as the round`, `the work
+  with another field`, `a wrong credential`, `couldn't check the token`) errored in setup at
+  `wardens_paths/conftest.py:137` with `AttributeError: 'list' object has no attribute 'flow'`.
+- `tests/checks/test_make_check.py::test_the_clean_tree_is_passed` failed at line 255 because the
+  `tests` answer was `couldn't check`, not `passed`. It runs `make check` on a copy of the tree, so
+  it inherits the 7 errors above. It has no cause of its own.
+
+**The cause.** `test_rule_23.py` already had a module fixture named `held`: the list of
+Change Manager's credential, the Warden's token, and the work's name that the `/closes` cases search
+everything written for. W-533's `held_work` fixture in `wardens_paths/conftest.py` asks for
+`held`, meaning `tests/orchestrator/lift/conftest.py`'s `Watching` held at Watch and report. In
+pytest, a module's fixture overrides a conftest fixture of the same name for every fixture used
+in that module. So in `test_rule_23.py` alone, `held_work` got the list, and `held.flow` raised.
+The other route modules have no `held` of their own, so their lift tests set up correctly. HQ's
+guess was right: a fixture gave a list where the held conveyor was expected.
+`pytest --setup-plan` showed it: `SETUP F held (fixtures used: came, credential_text, token)`
+before the fix, and `SETUP F held` (the lift conftest's, with no fixtures) after.
+
+**The fix.** The module fixture in `test_rule_23.py` is renamed to `searched_for`, along with its uses
+in the close cases and `RaisesWithTheSecrets`'s parameter. No assertion changed, and nothing under
+`src/`, `word_exceptions.toml`, or `recorded_failures.toml` changed.
+
+**Files changed.** `tests/instance/web/wardens_paths/test_rule_23.py`; this report.
+
+**Commits.** `f2b0b18`, the rename; `7d2620f`, which merges `origin/main` (#177); and the report
+commit.
+
+**Checks.**
+
+- Local, against `sds_test_hq_w_535`: `make check` answered `all checks: failed: tests`. lint,
+  format, and types passed (982 Python files), and areas, words, secrets, secret files, pins,
+  exception text, and recorded failures (0 failed) passed. Tests: 12,462 collected, 11,377 passed.
+  Every one of the 1,085 that didn't pass is a PostgreSQL `fe_sendauth: no password supplied`
+  error. The one exception is `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`,
+  which inherits those errors through its nested `make check`. On this host nearly every
+  PostgreSQL-backed test fails this way, including all of `tests/record/`, `tests/instance/web/`,
+  the PostgreSQL tests in `tests/decide/` and `tests/intake/`, and
+  `tests/orchestrator/cancel/test_with_the_login_checker.py`. None errors with `.flow`. CI is the
+  proof for them.
+- The failing tests run by name first: `tests/instance/web/wardens_paths/test_rule_23.py` locally
+  gave the same `fe_sendauth` errors, so the setup plan above is the local evidence.
+- `code-standards risk`: `high-risk`. The whole branch matches `auth` through
+  `test_the_lift_logins.py`, which W-533 vendor-reviewed. Against `f2b0b18^` it matches `secrets`
+  only through main's #177, which came in through the merge. This round's own commit changes one test file,
+  which matches no high-risk rule, so `/code-review` (low) ran on it. At that level it skips
+  test files, so this round's review is my reading of the diff and the setup plan.
+- CI on `7d2620f` ([run 48947070673](https://github.com/AlobarQuest/sds/actions/runs/48947070673)):
+  `tests: passed (12462 tests collected, 12462 passed)`, `recorded failures: 0 failed`,
+  `all checks: passed`. No test was added or removed, so the count is unchanged.
+
+The `Rules followed`, `Build qualities`, and `Standards followed` sections above still hold. This
+round changed one fixture's name, and no behavior or assertion.
