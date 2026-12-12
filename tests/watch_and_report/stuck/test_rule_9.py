@@ -63,7 +63,7 @@ def test_rule_9_a_head_that_moved_again_after_the_retry_is_stuck_again_and_a_sec
     at = retry(moved_head(), REVERT_HEAD)
 
     calls, stuck = at.answer(station(heads=[HEAD_MOVED]))
-    retry(at, stuck.stuck_on)
+    retry(at, after_retry(REVERT_HEAD, 1))
     more, returned = at.answer(station(reads=[REVERT_COMMIT]))
 
     assert [call.name for call in calls] == [after_retry(REVERT_HEAD, 1)]
@@ -80,10 +80,11 @@ def test_rule_9_a_retried_rollback_keeps_its_name_after_a_later_retry_of_the_hea
     at = retry(refused_revert(Why.BRANCH_MOVED), REVERT)
 
     calls, stuck = at.answer(station(heads=[HEAD_MOVED]))
-    retry(at, stuck.stuck_on)
+    retry(at, after_retry(REVERT_HEAD, 1))
     more, returned = at.answer(station(reads=[REVERT_COMMIT]))
 
     assert [call.name for call in calls] == [after_retry(REVERT, 1), after_retry(REVERT_HEAD, 1)]
+    assert (stuck.outcome, stuck.stuck_on) == (Outcome.STUCK, after_retry(REVERT_HEAD, 1))
     assert [call.name for call in more] == [
         after_retry(REVERT_HEAD, 2),
         after_retry(REVERT_DEPLOY, 2),

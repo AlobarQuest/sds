@@ -12,7 +12,7 @@ act on the work's member alone and delete nothing (rule 25).
 Done and already there go on with the revert commit the reply names, read from the record on every
 step (rule 21), to its deploy and its check (`revert_deploy`), and, once the app reports it, to
 the hold (rule 36). Refused, for any reason, writes nothing, and gives the work out as stuck on the
-reply that holds the refusal, with a line that carries none of GitHub's words (D-154 addition 2).
+reply that holds the refusal, with a line that holds none of GitHub's words (D-154 addition 2).
 The reply is read only when the module itself gave it, and strictly (rule 30); the module's own
 couldn't check is asked again up to `this_round.TRIES` tries, then raised by name. Nothing here asks
 Release or Make again (rule 36).

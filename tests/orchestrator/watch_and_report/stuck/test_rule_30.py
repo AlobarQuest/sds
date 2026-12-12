@@ -1,5 +1,5 @@
 """Rule 30 and rule 23 on the conveyor: what arrived from outside SDS stays in the reply it arrived
-in. The stuck entry after the failed health check, and what the step says, carry none of GitHub's
+in. The stuck entry after the failed health check, and what the step says, hold none of GitHub's
 or the landlord's words."""
 
 import pytest
