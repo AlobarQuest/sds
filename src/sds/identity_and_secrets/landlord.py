@@ -7,8 +7,9 @@ and no copy is kept between asks; it goes only into the Authorization header, th
 guard, and is scrubbed from every reason (rule 23).
 
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
-`landlord_replies`; the deploy ask's contract is in `landlord_deploy`, and the set ask's in
-`landlord_set`. The landlord's contract for a short-lived GitHub token, stated here once:
+`landlord_replies`; the deploy ask's contract is in `landlord_deploy`, the set ask's in
+`landlord_set`, and the launch's start and remove asks' in `landlord_launch`. The landlord's
+contract for a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -25,6 +26,7 @@ What every ask shares, the name it's for and the landlord's one refusal, is stat
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
@@ -41,7 +43,24 @@ from sds.identity_and_secrets.landlord_deploy import (
     deploy_permit_for,
     is_a_commit,
 )
+from sds.identity_and_secrets.landlord_launch import (
+    REMOVE_PATH,
+    START_PATH,
+    Remove,
+    RemoveAnswer,
+    Start,
+    StartAnswer,
+    StartAsk,
+    couldnt_remove,
+    couldnt_start,
+    remove_answer_from,
+    remove_body,
+    remove_permit_for,
+    start_answer_from,
+    start_permit_for,
+)
 from sds.identity_and_secrets.landlord_replies import (
+    EXPIRES_AT,
     HEADERS,
     REFUSED_KEY,
     REFUSED_STATUS,
@@ -53,6 +72,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
     is_the_refusal,
     read_credential,
+    zoned_time,
 )
 from sds.identity_and_secrets.landlord_set import (
     SET_PATH,
@@ -103,7 +123,6 @@ GITHUB_TOKEN_PATH: Final = "/v1/github-token"
 TOKEN_STATUS: Final = 200
 TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
-EXPIRES_AT: Final = "expires_at"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
 LONGEST_TOKEN: Final = 255
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
@@ -181,6 +200,8 @@ class LandlordCaller:
         self._permit = permit_for(host)
         self._deploy_permit = deploy_permit_for(host)
         self._set_permit = set_permit_for(host)
+        self._start_permit = start_permit_for(host)
+        self._remove_permit = remove_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -242,8 +263,73 @@ class LandlordCaller:
             answer = set_answer_from(reply.status, reply.body, resource, name)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
+    def start_launch(
+        self,
+        *,
+        work: str,
+        round: int,
+        number: int,
+        image: str,
+        repository: str,
+        commit: str,
+        cpu_millicores: int,
+        memory_mib: int,
+        time_limit_s: int,
+        now: datetime,
+    ) -> StartAnswer:
+        """Asks the landlord to start the launch that `work`, `round`, and `number` name, from
+        `image`, with a copy of `commit` of the client's repository it names `repository`, within
+        the limits given, checked against `now`. Asking again for the same launch is safe."""
+        asked = StartAsk(
+            work=work,
+            round=round,
+            number=number,
+            image=image,
+            repository=repository,
+            commit=commit,
+            cpu_millicores=cpu_millicores,
+            memory_mib=memory_mib,
+            time_limit_s=time_limit_s,
+        )
+        if not isinstance(now, datetime) or now.utcoffset() is None:
+            raise ValueError("the time asked is a datetime with a zone")
+        if not is_a_name(repository):
+            return StartAnswer(Start.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_start(credential)
+        # The work's id is the one free text a start sends; it's looked at before JSON escapes it,
+        # as the set's value is.
+        if scrub(work, [credential]) != work:
+            return couldnt_start(
+                "the work's id holds the landlord credential, which goes only in its header"
+            )
+        reply = self._send(START_PATH, self._start_permit, credential, asked.body())
+        if isinstance(reply, str):
+            answer = couldnt_start(reply)
+        else:
+            answer = start_answer_from(reply.status, reply.body, asked, now)
+        # A launch's name is kept and passed on, so one that holds the credential is never given.
+        if answer.launch is not None and scrub(answer.launch, [credential]) != answer.launch:
+            return couldnt_start("the landlord's name for the launch holds the landlord credential")
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def remove_launch(self, launch: str) -> RemoveAnswer:
+        """Asks the landlord to remove the launch it names `launch`. Asking again is safe."""
+        if not is_a_name(launch):
+            return RemoveAnswer(Remove.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_remove(credential)
+        reply = self._send(REMOVE_PATH, self._remove_permit, credential, remove_body(launch))
+        if isinstance(reply, str):
+            answer = couldnt_remove(reply)
+        else:
+            answer = remove_answer_from(reply.status, reply.body, launch)
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
     def _send(
-        self, path: str, permit: Permit, credential: SecretValue, body: dict[str, str]
+        self, path: str, permit: Permit, credential: SecretValue, body: Mapping[str, object]
     ) -> Reply | str:
         """The landlord's reply to one POST, or the reason there's none to check."""
         try:
@@ -293,7 +379,7 @@ def _checked(
         return _couldnt("the landlord's repository isn't text")
     if repository != expected:
         return _couldnt("the landlord's token is for another repository than the one expected")
-    expiry = _zoned_time(expires_at)
+    expiry = zoned_time(expires_at)
     if expiry is None:
         return _couldnt("the landlord's expiry isn't an ISO 8601 time with a zone")
     if expiry <= now:
@@ -313,17 +399,6 @@ def _refusal_from(body: bytes) -> GitHubTokenAnswer:
 
 def _is_a_token(text: str) -> bool:
     return len(text) <= LONGEST_TOKEN and TOKEN_CHARACTERS.fullmatch(text) is not None
-
-
-def _zoned_time(text: object) -> datetime | None:
-    if not isinstance(text, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        # Not swallowed: text that isn't a time is couldn't check, which the caller gives.
-        return None
-    return parsed if parsed.utcoffset() is not None else None
 
 
 def _couldnt(reason: str) -> GitHubTokenAnswer:
