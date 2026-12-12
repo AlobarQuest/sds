@@ -84,7 +84,14 @@ Branch `hq/p2-s4-stuck-at-watch-acts`, based on `f134f11`, with `origin/main` (`
   - The close raises on a call it can't place. That's intended ("refused by name"); see Concerns.
   - Could closed stuck Release work reach the new condition? No: `step` sends ended work at Release
     to `_after_the_end` first.
-- The final `make check` runs after this report is committed; its result is in the PR.
+- **Final `make check`** on the committed tree. Passed: lint, format, types, areas, words,
+  secrets, secret files, pins, exception text, and recorded failures (0). Failed: `tests` only,
+  13,416 collected and 12,281 passed. All 1,135 failures and errors are `fe_sendauth` from this
+  host's `pg_hba`, in database-backed files. That's the base's 1,126, plus 9 in
+  `tests/record/settings/`, which came with the merged #189. A full `pytest -rfE tests` run shows
+  none of them in a file this change touches. CI is the proof for those.
+- **Type fixes before that run:** an earlier `make check` found 3 pyright errors in my new tests,
+  in `test_rule_25.py` and `test_rule_6.py`. I fixed them in a follow-up commit.
 
 ## Files changed
 
