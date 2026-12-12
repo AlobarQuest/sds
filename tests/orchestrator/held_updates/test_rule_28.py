@@ -41,7 +41,7 @@ def test_rule_28_a_read_that_raises_adds_and_changes_no_row(postgres):
     assert every_row(postgres) == before
 
 
-def test_rule_28_the_read_adds_nothing_in_memory(work_list):
+def test_rule_28_the_read_leaves_every_works_entries_as_they_were(work_list):
     add_all(work_list, *held_update_work(a_work()))
     before = {work: work_list.entries(work) for work in work_list.works()}
     HeldUpdatesOnTheRecord(work_list).held_updates(MEMBER)

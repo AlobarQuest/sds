@@ -102,12 +102,22 @@ def test_another_clients_member_of_the_same_name_isnt_given(work_list):
     assert read(work_list) == (update(mine),)
 
 
-def test_another_members_unreadable_hold_still_makes_the_read_raise(work_list):
+def test_held_work_that_names_no_member_makes_the_read_raise(work_list):
     """A work that can't say whose it is can't be ruled out as this member's."""
     work = a_work()
     add_all(work_list, proposed(work), held(work))
     with pytest.raises(HoldUnreadError):
         read(work_list)
+
+
+def test_another_members_work_with_two_updates_doesnt_make_the_read_raise(work_list):
+    mine, theirs = a_work(), a_work()
+    add_all(work_list, *held_update_work(mine))
+    add_all(work_list, *held_update_work(theirs, member=ANOTHER_MEMBER))
+    add_all(work_list, proposed(theirs, 2, ANOTHER_DEPENDENCY))
+    assert read(work_list) == (update(mine),)
+    with pytest.raises(HoldUnreadError):
+        read(work_list, ANOTHER_MEMBER)
 
 
 def test_it_meets_the_protocol():

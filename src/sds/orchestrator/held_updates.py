@@ -8,9 +8,10 @@ name and new version, that the work's proposal versions name; work whose version
 nothing, as a client's request starts fresh.
 
 `HeldUpdatesOnTheRecord` reads a `WorkList` for one member, named by the work's first entry, and
-gives every standing held update of that member's works. It only reads. Where it can't say whether
-a work holds an update, it raises, so couldn't check is never "not held": an entry that can't be
-read, held work whose versions name more than one update, or held work with no first entry that
+gives every standing held update of that member's works. It only reads. Work whose first entry
+names another member is ruled out. Where it can't say whether a work that may be the member's holds
+an update, it raises, so couldn't check is never "not held": an entry that can't be read, the
+member's held work whose versions name more than one update, or held work with no first entry that
 names its member. No error repeats a dependency's name or version, which came from outside SDS
 (rule 30): it names the work and the round.
 
@@ -93,8 +94,9 @@ def _standing_rounds(entries: Sequence[Entry]) -> list[int]:
 
 class ReadsHeldUpdates(Protocol):
     def held_updates(self, member: MemberName) -> tuple[HeldUpdate, ...]:
-        """Every standing held update of the member's works. Raises when any work can't be read,
-        so a work it can't see is never "not held"."""
+        """Every standing held update of the member's works. Raises when any work's entries can't
+        be read, or when a work that may be the member's can't say what it holds, so a work it
+        can't see is never "not held"."""
         ...
 
 
@@ -109,7 +111,7 @@ class HeldUpdatesOnTheRecord:
         found = []
         for work in sorted(self._work_list.works()):
             entries = self._work_list.entries(work)
-            updates = held_updates_of(work, entries)
-            if updates and _member_of(work, entries) == member:
-                found.extend(updates)
+            # Work that names another member is ruled out; work that names none can't be.
+            if _member_of(work, entries) in (member, None):
+                found.extend(held_updates_of(work, entries))
         return tuple(found)
