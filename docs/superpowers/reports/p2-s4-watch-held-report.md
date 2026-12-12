@@ -80,6 +80,12 @@ Branch `hq/p2-s4-watch-held`, base `origin/main` at `71a74ca` (sds #175). Worker
   - `tests/record/test_rule_11.py::test_rule_11_who_acted_is_read_back[35]` (the same)
   - the `tests/intake/` PostgreSQL tests, which fail the same way at base; that directory wasn't in the base comparison
     run.
+- **Final `make check` on the committed tree, report included.** areas, words, secrets, secret files, pins, and
+  exception text passed, and recorded failures were 0. Tests: 12,346 collected, 11,302 passed. The summary names one
+  failure other than the role logins: `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. That test runs
+  the whole suite in its own `make check`, so on this host the run inside it hits the same `fe_sendauth` errors, and its
+  tests answer comes back failed. The test fails for the host, not for a dirty tree: `git status` is clean. CI is the
+  proof for it too.
 - The database-backed fixture tests that build a flow ran locally: `tests/decide/`, `tests/record/`, `tests/instance/`,
   `tests/watch_and_report/`, `tests/orchestrator/`. Everything not blocked by the role login passed.
 - **Collected count:** 12,206 at base and 12,346 at head, so 140 more. By test ID, 152 are new and 12 are gone. The 12
