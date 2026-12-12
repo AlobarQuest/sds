@@ -123,7 +123,7 @@ class VerifyStage:
                 return moved
             checked.add(moved)
         for answer in (
-            check_statement(version.may_touch, candidate),
+            check_statement(version, candidate),
             check_kind(version, candidate, self.kind_checks),
         ):
             if isinstance(answer, Result):

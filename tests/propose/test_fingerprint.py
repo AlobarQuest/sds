@@ -9,6 +9,7 @@ import pytest
 from sds.identity_and_secrets.values import Fingerprint
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import PARTS, ProposalVersion, encoding_of, fingerprint
+from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.samples import VERSION
 
@@ -29,7 +30,7 @@ def test_the_encoding_is_the_one_stated():
         '"may_touch":[["a file path in the member","a/b.py"],["a named setting","S"]],'
         '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
         '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"],'
-        '"kind":null,"dependency":null}'
+        '"kind":null,"dependency":null,"settings":[]}'
     )
 
 
@@ -37,7 +38,7 @@ def test_a_kind_is_encoded_as_its_name():
     assert (
         replace(VERSION, kind="kind-made-up")
         .encoding()
-        .endswith(',"kind":"kind-made-up","dependency":null}')
+        .endswith(',"kind":"kind-made-up","dependency":null,"settings":[]}')
     )
 
 
@@ -79,6 +80,7 @@ CHANGED = {
     "follow_ups": ("another follow-up",),
     "kind": "kind-made-up",
     "dependency": DEPENDENCY,
+    "settings": (SettingValue(name="PAGE_SIZE", value="50"),),
 }
 
 
@@ -123,13 +125,16 @@ def test_a_part_moved_into_another_changes_the_fingerprint():
     assert fingerprint(one) != fingerprint(other)
 
 
-def test_a_dependency_is_encoded_last_as_its_name_and_versions_in_that_order():
+def test_a_dependency_is_encoded_before_the_settings_as_its_name_and_versions_in_that_order():
     assert (
         replace(VERSION, dependency=DEPENDENCY)
         .encoding()
-        .endswith(',"kind":null,"dependency":{"name":"dep-zq31","old":"7.31.4-zq","new":"8.0.0"}}')
+        .endswith(
+            ',"kind":null,"dependency":{"name":"dep-zq31","old":"7.31.4-zq","new":"8.0.0"},'
+            '"settings":[]}'
+        )
     )
-    assert PARTS[-1] == "dependency"
+    assert PARTS[-2:] == ("dependency", "settings")
 
 
 @pytest.mark.parametrize(
@@ -152,7 +157,7 @@ def test_a_dependency_and_none_differ():
 
 
 def test_a_fixed_version_s_fingerprint_never_moves():
-    """Pinned before the encoding moved onto `compact_text`: the record names such fingerprints."""
+    """Pinned when the settings joined the content (D-160): the record names such fingerprints."""
     version = ProposalVersion(
         restatement="Add a café page",
         what_would_change="a page ☕",
@@ -166,7 +171,8 @@ def test_a_fixed_version_s_fingerprint_never_moves():
         follow_ups=("a second page",),
         kind="kind-made-up",
         dependency=DEPENDENCY,
+        settings=(SettingValue(name="PAGE_SIZE", value="50 ☕"),),
     )
     assert fingerprint(version) == Fingerprint(
-        "a819b804c0a7e6f75d99279d8a0e7ffb26ec60dfb4bce8240332ab1d73bd76c8"
+        "175cbba9492f3cc8f611379a4162b6e43e5985660f834bf657c032066e7fa468"
     )

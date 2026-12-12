@@ -33,6 +33,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
+from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.dependency_move import LOCKED_VERSIONS
@@ -66,6 +67,12 @@ UPDATE = Dependency(name=NAME, old=OLD, new=NEW)
 
 
 def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
+    """A version with a value for each setting it may touch, so a statement may name any of them."""
+    settings = tuple(
+        SettingValue(name=item, value="50")
+        for kind_of_item, item in may_touch.items
+        if kind_of_item is ItemKind.SETTING
+    )
     return ProposalVersion(
         restatement="Show prices on the menu.",
         what_would_change="The menu page.",
@@ -75,6 +82,7 @@ def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
         what_the_client_sees="Prices on the menu.",
         kind=kind,
         dependency=dependency,
+        settings=settings,
     )
 
 
