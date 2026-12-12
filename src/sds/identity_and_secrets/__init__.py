@@ -47,7 +47,9 @@ launches, given its name, giving out removed, already gone, refused, or couldn't
 command, an argument list, as a numbered step in one of the client's own launches, within a time
 limit, giving out finished with its exit code or timed out, its output, whether that was cut, and
 whether the launch's network was open or closed, still running, gone, refused, or couldn't check;
-and to close a launch's network for good, giving out closed, gone, refused, or couldn't check.
+to close a launch's network for good, giving out closed, gone, refused, or couldn't check; and to
+read a launch's changed files out, giving out read with each file written or removed and each path
+it can't write, still running, gone, refused, or couldn't check.
 
 The login token check's four settings, which the instance reads: the login service, its published
 keys, the client's Change Manager, and the login. The Warden's login token check reads the same

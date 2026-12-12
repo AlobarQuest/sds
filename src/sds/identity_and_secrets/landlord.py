@@ -8,9 +8,9 @@ guard, and is scrubbed from every reason (rule 23).
 
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
 `landlord_replies`; the deploy ask's contract is in `landlord_deploy`, the set ask's in
-`landlord_set`, the launch's start and remove asks' in `landlord_launch`, and its run and close
-asks' in `landlord_launch_run`. The landlord's contract for a short-lived GitHub token, stated here
-once:
+`landlord_set`, the launch's start and remove asks' in `landlord_launch`, its run and close asks'
+in `landlord_launch_run`, and its read-out ask's in `landlord_launch_read`. The landlord's contract
+for a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -59,6 +59,14 @@ from sds.identity_and_secrets.landlord_launch import (
     remove_permit_for,
     start_answer_from,
     start_permit_for,
+)
+from sds.identity_and_secrets.landlord_launch_read import (
+    READ_PATH,
+    ReadAnswer,
+    ReadOut,
+    couldnt_read,
+    read_answer_from,
+    read_permit_for,
 )
 from sds.identity_and_secrets.landlord_launch_run import (
     CLOSE_PATH,
@@ -112,6 +120,7 @@ from sds.identity_and_secrets.outbound import (
     seconds,
 )
 from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.modules.github.branch_writer import Written
 
 # The names the asks share are at home in `landlord_replies`; they're given here too, so a part
 # that asks for a token imports the token ask's whole contract from one place.
@@ -225,6 +234,7 @@ class LandlordCaller:
         self._remove_permit = remove_permit_for(host)
         self._run_permit = run_permit_for(host)
         self._close_permit = close_permit_for(host)
+        self._read_permit = read_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -406,6 +416,28 @@ class LandlordCaller:
             answer = close_answer_from(reply.status, reply.body, launch)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
+    def read_out(self, launch: str) -> ReadAnswer:
+        """Asks the landlord for the changed files of the launch it names `launch`. Reading changes
+        nothing in the launch, so asking again is safe; while a step runs in it, the answer is
+        running, and the caller asks again later."""
+        if not is_a_name(launch):
+            return ReadAnswer(ReadOut.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_read(credential)
+        if _holds(credential, launch):
+            return couldnt_read(_NAME_HOLDS_IT)
+        reply = self._send(READ_PATH, self._read_permit, credential, launch_body(launch))
+        if isinstance(reply, str):
+            answer = couldnt_read(reply)
+        else:
+            answer = read_answer_from(reply.status, reply.body, launch)
+        # The files are handed on to be written, so a read that holds the credential anywhere in a
+        # path or a file's content is never given.
+        if _read_holds(credential, answer):
+            return couldnt_read("the landlord's files hold the landlord credential")
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
     def _send(
         self, path: str, permit: Permit, credential: SecretValue, body: Mapping[str, object]
     ) -> Reply | str:
@@ -482,6 +514,16 @@ def _is_a_token(text: str) -> bool:
 def _holds(credential: SecretValue, *texts: str) -> bool:
     """Whether any of `texts` holds the credential."""
     return any(scrub(text, [credential]) != text for text in texts)
+
+
+def _read_holds(credential: SecretValue, answer: ReadAnswer) -> bool:
+    """Whether any path or file's content `answer` gives holds the credential, as UTF-8 bytes. A
+    symlink's target isn't looked at, since the answer never keeps it."""
+    changes = [*(answer.files or ()), *(answer.unwritable or ())]
+    held = credential.reveal().encode()
+    return _holds(credential, *(change.path for change in changes)) or any(
+        held in change.content for change in changes if isinstance(change, Written)
+    )
 
 
 def _couldnt(reason: str) -> GitHubTokenAnswer:

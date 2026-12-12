@@ -4,7 +4,7 @@ shares, the name, the one refusal, and how an expiry is read, is in `landlord_re
 The landlord runs and removes only launches it created for the asking client, and it removes a
 launch when its time limit passes, even if the instance has crashed (D-163). Of its five launch
 asks, these are two. Running one command in a launch and closing its network are stated in
-`landlord_launch_run`; reading its changed files out is a later piece.
+`landlord_launch_run`, and reading its changed files out in `landlord_launch_read`.
 
 - Start: one `POST` to `START_PATH` on the landlord's host, with the body `{"work", "round",
   "number", "image", "repository", "commit", "cpu_millicores", "memory_mib", "time_limit_s"}` and

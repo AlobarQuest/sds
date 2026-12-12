@@ -7,7 +7,7 @@ shell (D-163). A launch has the internet for its install step only: the landlord
 network for good, before any code from the install, the member, or a model runs in it, and once
 closed a launch's network reaches nothing for the rest of its life (D-164). Close is one way: no ask
 opens a launch's network again. Of the landlord's five launch asks, reading a launch's changed
-files out is a later piece.
+files out is stated in `landlord_launch_read`.
 
 - Run: one `POST` to `RUN_PATH` on the landlord's host, with the body `{"launch", "step",
   "command", "time_limit_s"}` and nothing else (`RunAsk`). The launch is the landlord's name for it
