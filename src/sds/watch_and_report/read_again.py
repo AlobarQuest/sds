@@ -75,7 +75,8 @@ def deploys(given: Given) -> Deploys:
 
 
 def is_a_read(call: Call) -> bool:
-    """Whether the call is this stage's read: its only call to the running-commit module."""
+    """Whether the call is one of this stage's reads of the running commit, of the merged commit
+    or of the revert (`revert_deploy`): its only calls to the running-commit module."""
     return isinstance(call, ModuleCall) and call.module == running_commit.MODULE
 
 

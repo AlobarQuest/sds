@@ -474,7 +474,7 @@ class Orchestrator:
     def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
         """Whether the call is Watch and report's running-commit read, before the wait from the
         work's arrival there is over. The health read comes only after that read, so it doesn't
-        wait."""
+        wait, and the read after the revert's deploy comes later still, so the wait is over."""
         if place.stage is not Stage.WATCH_AND_REPORT or not is_a_read(call):
             return False
         return now < place.arrived_at + timedelta(seconds=self.wait)

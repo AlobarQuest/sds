@@ -8,16 +8,15 @@ read has no health read either.
 
 Passed gives the done line's part that says so. Failed isn't a failed round. When
 `sds.release.failing_before` gives False for the round, and the candidate holds no statement, it
-asks the rollback (`revert`), then the revert's deploy and its check (`revert_deploy`), which
-end by raising by name. Otherwise it raises `HealthFailedError`, holding what `failing_before`
-gives: True, since an app that was already failing is alerted, never rolled back; None, since what
-couldn't check calls for is open; and False for a candidate with a statement, whose hold isn't
-built yet. Either way the work waits at Watch and
-report and is alerted past its limit (rule 21). The reply is read only when the module itself gave
-it (rule 16), and strictly: one about another host or path is couldn't check, raised by name (rule
-30). The read acts on nothing and may delete nothing (rule 25). The module's own couldn't check is
-asked again up to `this_round.TRIES` tries, and after the last try it raises `CouldntCheckError`
-with this read's own reason.
+asks the rollback (`revert`), then the revert's deploy and its check (`revert_deploy`), which end by
+raising by name. Otherwise it raises `HealthFailedError`, holding what `failing_before` gives: True,
+since an app that was already failing is alerted, never rolled back; None, since what couldn't check
+calls for is open; and False for a candidate with a statement, whose hold isn't built yet. Either
+way the work waits at Watch and report and is alerted past its limit (rule 21). The reply is read
+only when the module itself gave it (rule 16), and strictly: one about another host or path is
+couldn't check, raised by name (rule 30). The read acts on nothing and may delete nothing (rule 25).
+The module's own couldn't check is asked again up to `this_round.TRIES` tries, and after the last
+try it raises `CouldntCheckError` with this read's own reason.
 """
 
 from typing import Final
