@@ -1,18 +1,18 @@
 """Rule 36: a rolled-back change is held. Nothing in Watch and report's rollback, nor in the
 revert's head read, deploy, or running-commit read after it, asks Release or Make again: whatever
-each answers, the stage gives back only its next call, the hold, or an error by name. On the
-conveyor, once the app reports the revert commit, the work is held: it gets no move and no line,
-and later steps ask nothing, with one revert and one deploy asked."""
+each answers, the stage gives back only its next call, the hold, or stuck. On the conveyor, once
+the app reports the revert commit, the work is held: it gets no move and no line, and later steps
+ask nothing, with one revert and one deploy asked."""
 
 import pytest
 
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.modules.github.revert_answers import Why
-from sds.orchestrator.conveyor import StageRaisedError, StepKind
-from sds.orchestrator.entries import Held, Moved
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Held, Moved, Outcome
 from sds.orchestrator.stages import Stage
-from sds.watch_and_report.revert import RevertRefusedError
-from sds.watch_and_report.revert_deploy import RevertDeployRefusedError, RevertHeadMovedError
+from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD
 from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
@@ -28,12 +28,12 @@ from tests.watch_and_report.conftest import (
     station,
 )
 
-RAISED = [
-    *(({"reverts": [refused(why)]}, RevertRefusedError) for why in Why),
-    ({"heads": [HEAD_MOVED]}, RevertHeadMovedError),
-    ({"deploys": [DEPLOY_REFUSED]}, RevertDeployRefusedError),
+STUCK = [
+    *(({"reverts": [refused(why)]}, REVERT) for why in Why),
+    ({"heads": [HEAD_MOVED]}, REVERT_HEAD),
+    ({"deploys": [DEPLOY_REFUSED]}, REVERT_DEPLOY),
 ]
-RAISED_IDS = [*(f"rollback {why.name}" for why in Why), "head moved", "deploy refused"]
+STUCK_IDS = [*(f"rollback {why.name}" for why in Why), "head moved", "deploy refused"]
 LIVE = [
     {"reads": [COMMIT, REVERT_COMMIT]},
     {"reverts": [ALREADY_REVERTED], "reads": [COMMIT, REVERT_COMMIT]},
@@ -44,14 +44,14 @@ def _after_the_failed_health_read(answers):
     return station(**{"healths": [FAILED], "reads": [COMMIT], **answers})
 
 
-@pytest.mark.parametrize(("answers", "kind"), RAISED, ids=RAISED_IDS)
-def test_rule_36_after_the_rollback_the_stage_gives_only_calls_then_an_error(answers, kind):
+@pytest.mark.parametrize(("answers", "name"), STUCK, ids=STUCK_IDS)
+def test_rule_36_after_the_rollback_the_stage_gives_only_calls_then_stuck(answers, name):
     at = AtWatch(deployed=True, part=DEPLOYS, before=PASSED)
 
-    with pytest.raises(kind):
-        at.answer(_after_the_failed_health_read(answers))
+    _, returned = at.answer(_after_the_failed_health_read(answers))
 
-    at.raised(kind)
+    assert (returned.outcome, returned.stuck_on, returned.held) == (Outcome.STUCK, name, None)
+    assert at.run() == returned
 
 
 @pytest.mark.parametrize("answers", LIVE, ids=["revert live", "already there, revert live"])
@@ -73,29 +73,24 @@ def _reverting(answers):
 
 
 @pytest.mark.parametrize(
-    ("answers", "kind"),
+    ("answers", "stuck"),
     [
-        ({"reverts": [refused(Why.BRANCH_MOVED)]}, RevertRefusedError),
-        ({"heads": [HEAD_MOVED]}, RevertHeadMovedError),
-        ({"deploys": [DEPLOY_REFUSED]}, RevertDeployRefusedError),
-        ({"reads": [COMMIT], "deploys": [None]}, None),
+        ({"reverts": [refused(Why.BRANCH_MOVED)]}, True),
+        ({"heads": [HEAD_MOVED]}, True),
+        ({"deploys": [DEPLOY_REFUSED]}, True),
+        ({"reads": [COMMIT], "deploys": [None]}, False),
     ],
     ids=["refused", "head moved", "deploy refused", "no deploy reply"],
 )
-def test_rule_36_on_the_conveyor_the_revert_adds_no_move_and_no_line(answers, kind):
+def test_rule_36_on_the_conveyor_the_revert_adds_no_move_and_no_line(answers, stuck):
     watching = _reverting(answers)
     flow = watching.run_to_watch_and_report()
     moves = list(flow.of(Moved))
 
-    raised = None
-    for _ in range(16):
-        try:
-            flow.step()
-        except StageRaisedError as error:
-            raised = type(error.__cause__)
-            break
+    kinds = [flow.step().kind for _ in range(16)]
 
-    assert raised is kind
+    assert (StepKind.STUCK in kinds) is stuck
+    assert flow.of(Held) == []
     assert len(watching.reverts_asked()) == 1
     assert flow.of(Moved) == moves
     assert moves[-1].stage is Stage.WATCH_AND_REPORT

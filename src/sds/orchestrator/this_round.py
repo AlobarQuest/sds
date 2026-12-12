@@ -14,15 +14,22 @@ try's call and reply (rule 28). The first try keeps the call's name, and `try_na
 others. `tries` works out the latest try's reply and the next try's name from this round's record
 alone, so a step run again before a reply gives the same call, and a reply from another round
 never counts as a try (rule 27).
+
+After the Warden's retry, a stage asks its calls again under new names, so it never reads a reply
+to a call made before the retry, and each call has `TRIES` tries of its own. `after_retries` counts
+the retries at the stage and round that name no stop: a retry that lifts a stop reruns the step it
+stopped (D-153), so it renames nothing. `chain_after_retries` asks a chain of calls again only from
+the step whose call a retry names (D-158).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from sds.make.candidate import Candidate
 from sds.orchestrator.actors import ActorKind
-from sds.orchestrator.entries import Outcome, Replied
-from sds.orchestrator.place import round_candidate, where_it_stands
+from sds.orchestrator.entries import Outcome, Replied, Retried
+from sds.orchestrator.place import retried_here, round_candidate, where_it_stands
 from sds.orchestrator.stage_contract import Given
 
 # The most tries of one call in one round. HQ picked 3 (p2-s4-ask-again); it isn't a setting, since
@@ -49,6 +56,48 @@ def candidate(given: Given) -> Candidate | None:
     if outcome is Outcome.NOTHING_NEEDED and made is None:
         return None
     raise MakesLineError(given.work, given.round, outcome, made is not None)
+
+
+def after_retries(given: Given, name: str) -> str:
+    """`name` as it's called in this round: itself, or after the Warden's retries at the stage and
+    round that name no stop, a name that counts them."""
+    return _after(name, len(_retries(given)))
+
+
+def chain_after_retries(given: Given, steps: Sequence[Sequence[str]]) -> tuple[str, ...]:
+    """The name of each call in `steps`, in order, as it's called in this round. A retry that names
+    a try of one of a step's calls, by the name the call had then, asks that step and every step
+    after it again, under names that count the retries up to it; the steps before it keep their
+    names, and their kept replies stand."""
+    counts = [0] * len(steps)
+    for number, retry in enumerate(_retries(given), start=1):
+        named = next(
+            (
+                at
+                for at, step in enumerate(steps)
+                if any(retry.call_name in _try_names(_after(name, counts[at])) for name in step)
+            ),
+            None,
+        )
+        if named is not None:
+            counts[named:] = [number] * (len(steps) - named)
+    return tuple(
+        _after(name, count) for step, count in zip(steps, counts, strict=True) for name in step
+    )
+
+
+def _retries(given: Given) -> tuple[Retried, ...]:
+    """The Warden's retries at the given stage and round that name no stop."""
+    found = retried_here(given.entries, given.stage, given.round)
+    return tuple(retry for retry in found if not retry.names_a_stop)
+
+
+def _after(name: str, retries: int) -> str:
+    return name if retries == 0 else f"{name}, after the Warden's retry {retries}"
+
+
+def _try_names(name: str) -> tuple[str, ...]:
+    return tuple(try_name(name, number) for number in range(1, TRIES + 1))
 
 
 def try_name(name: str, number: int) -> str:

@@ -9,12 +9,13 @@ running-commit read (`revert_deploy`). Its done line comes only when all are don
 branch and what happened to it, and, for an app Release deployed, that the app still reports the
 merged commit and that it answers its health check. A failed health read never gives a done line
 (rule 9): once the app reports the revert commit, the stage gives back held, with the hold, which
-the conveyor records (rule 36); every other ending, at the rollback or with none asked, raises by
-name. Ended work has no read (D-152),
-so its line names the branches alone. Work that names no round branch and has no read gets "nothing
-was needed", with its reason (rule 6): for ended work whose app Release deployed, that it ended, so
-the app isn't read again. The module's couldn't check after the tries, and a reply that can't be
-read, raise by name, so the work stays at Watch and report; the stage never gives back stuck.
+the conveyor records (rule 36). A refused rollback, a head that moved off the revert commit, and a
+refused deploy of the revert give the work out as stuck on the reply that holds why (D-154 addition
+2, D-158, D-162); a failed health read with no rollback asked raises by name. Ended work has no read
+(D-152), so its line names the branches alone. Work that names no round branch and has no read gets
+"nothing was needed", with its reason (rule 6): for ended work whose app Release deployed, that it
+ended, so the app isn't read again. The module's couldn't check after the tries, and a reply that
+can't be read, raise by name, so the work stays at Watch and report.
 """
 
 from dataclasses import dataclass

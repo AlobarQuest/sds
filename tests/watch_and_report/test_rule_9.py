@@ -12,13 +12,8 @@ from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
-from sds.watch_and_report.revert import REVERT, RevertRefusedError
-from sds.watch_and_report.revert_deploy import (
-    REVERT_DEPLOY,
-    REVERT_READ,
-    RevertDeployRefusedError,
-    RevertHeadMovedError,
-)
+from sds.watch_and_report.revert import REVERT
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_READ
 from tests.orchestrator.watch_and_report.conftest import Watching
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
@@ -57,25 +52,24 @@ def test_rule_9_a_refused_rollback_never_gives_a_done_line():
     at = revert_due()
     assert called(at.run()).name == REVERT
 
-    at.reply(REVERT, revert_reply(refused(Why.BRANCH_MOVED))).raised(RevertRefusedError)
+    stuck = at.reply(REVERT, revert_reply(refused(Why.BRANCH_MOVED))).run()
+
+    assert stuck.outcome is Outcome.STUCK
 
 
 @pytest.mark.parametrize(
-    ("station_answers", "kind"),
-    [
-        ({"heads": [HEAD_MOVED]}, RevertHeadMovedError),
-        ({"deploys": [DEPLOY_REFUSED]}, RevertDeployRefusedError),
-    ],
+    "station_answers",
+    [{"heads": [HEAD_MOVED]}, {"deploys": [DEPLOY_REFUSED]}],
     ids=["head moved", "deploy refused"],
 )
-def test_rule_9_a_written_revert_not_live_never_gives_a_done_line(station_answers, kind):
+def test_rule_9_a_written_revert_not_live_never_gives_a_done_line(station_answers):
     at = AtWatch(deployed=True, part=DEPLOYS, before=PASSED)
     answers = {"healths": [FAILED], "reads": [COMMIT], **station_answers}
 
-    with pytest.raises(kind):
-        at.answer(station(**answers))
+    _, returned = at.answer(station(**answers))
 
-    at.raised(kind)
+    assert returned.outcome is Outcome.STUCK
+    assert at.run().outcome is Outcome.STUCK
 
 
 @pytest.mark.parametrize(
@@ -115,9 +109,9 @@ def test_rule_9_held_work_never_gives_a_done_line_on_any_later_step():
 
 
 def test_rule_9_a_refused_revert_deploy_never_gives_a_done_line():
-    deploy_due(WRITTEN).reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED)).raised(
-        RevertDeployRefusedError
-    )
+    at = deploy_due(WRITTEN).reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED))
+
+    assert at.run().outcome is Outcome.STUCK
 
 
 def test_rule_9_a_rollback_that_couldnt_be_checked_never_gives_a_done_line():

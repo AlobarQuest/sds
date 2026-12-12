@@ -11,10 +11,19 @@ act on the work's member alone and delete nothing (rule 25).
 
 Done and already there go on with the revert commit the reply names, read from the record on every
 step (rule 21), to its deploy and its check (`revert_deploy`), and, once the app reports it, to
-the hold (rule 36). Refused raises `RevertRefusedError`:
-nothing was written, and stuck work at Watch and report isn't built yet. The reply is read only when
-the module itself gave it, and strictly (rule 30); the module's own couldn't check is asked again up
-to `this_round.TRIES` tries, then raised by name. Nothing here asks Release or Make again (rule 36).
+the hold (rule 36). Refused, for any reason, writes nothing, and gives the work out as stuck on the
+reply that holds the refusal, with a line that holds none of GitHub's words (D-154 addition 2).
+The reply is read only when the module itself gave it, and strictly (rule 30); the module's own
+couldn't check is asked again up to `this_round.TRIES` tries, then raised by name. Nothing here asks
+Release or Make again (rule 36).
+
+After the Warden's retry of stuck work, the call the stuck entry names and every call after it are
+asked again under new names (`this_round.chain_after_retries`); the calls before it keep their kept
+replies (D-158). A retry of a refused rollback asks it again, and the writer writes only while the
+head is the merged commit. A retry of a moved head or a refused deploy keeps the written revert's
+reply (D-162), and reads the head again before the deploy is asked again; the revert's
+running-commit read after it is asked again too. The running-commit read of the merged commit and
+the health read keep their names, so the failed health check stands.
 """
 
 from typing import Final
@@ -23,19 +32,34 @@ from sds.members_and_directives.footprint import Deploys
 from sds.modules.github import revert_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE as GITHUB
-from sds.modules.github.revert_answers import Revert, RevertAnswer, Why
+from sds.modules.github.revert_answers import Revert, RevertAnswer
 from sds.modules.github.revert_writer import Rollback
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.place import first_entry
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
-from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
+from sds.orchestrator.this_round import TRIES, chain_after_retries
+from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, answered
 from sds.watch_and_report.read_again import merged_candidate
-from sds.watch_and_report.revert_deploy import revert_deployed
+from sds.watch_and_report.revert_deploy import (
+    REVERT_DEPLOY,
+    REVERT_HEAD,
+    REVERT_READ,
+    Names,
+    revert_deployed,
+)
 
 # The call's name is what it asks.
 REVERT: Final = "the merged commit rolled back on the default branch after the failed health check"
 TRIES_USED: Final = f"the GitHub module couldn't check the rollback in any of its {TRIES} tries"
 WROTE: Final = frozenset({Revert.DONE, Revert.ALREADY_THERE})
+REFUSED_LINE: Final = (
+    "the app failed its health check after the release, and the rollback was refused, so nothing "
+    "was written, and the app is still running the failed release: the work is stuck at Watch and "
+    "report"
+)
+# The rollback's chain of calls, a step to each retry: the head read guards the deploy (D-140), so a
+# retry of the deploy reads the head again.
+CHAIN: Final = ((REVERT,), (REVERT_HEAD, REVERT_DEPLOY), (REVERT_READ,))
 
 
 def rolls_back(given: Given, failing_before: bool | None) -> bool:
@@ -46,18 +70,19 @@ def rolls_back(given: Given, failing_before: bool | None) -> bool:
 
 def reverted(given: Given, part: Deploys) -> Returned:
     """The rollback's call, given back until it has its answer; then, for a revert written, the
-    revert's deploy and its check, which end in the hold. Every other answer that ends it raises by
-    name."""
+    revert's deploy and its check, which end in the hold. A refusal gives the work out as stuck on
+    its reply."""
     member = _member(given)
     rollback = _rollback(given)
-    ask = _revert(rollback, member)
-    answer = asked(given, ask, lambda data: _read(given, data, rollback, member))
-    if isinstance(answer, Returned):
-        return answer
-    if answer.why is not None:
-        raise RevertRefusedError(given.work, given.round, answer.why, answer.githubs_reason)
-    assert answer.commit is not None
-    return revert_deployed(given, part, member, answer.commit)
+    revert, *after = chain_after_retries(given, CHAIN)
+    ask = _revert(revert, rollback, member)
+    found = answered(given, ask, lambda data: _read(given, data, rollback, member))
+    if isinstance(found, Returned):
+        return found
+    if found.answer.why is not None:
+        return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=found.name)
+    assert found.answer.commit is not None
+    return revert_deployed(given, part, member, found.answer.commit, Names(*after))
 
 
 def _rollback(given: Given) -> Rollback:
@@ -73,9 +98,9 @@ def _member(given: Given) -> str:
     return first.member
 
 
-def _revert(rollback: Rollback, member: str) -> Ask:
+def _revert(name: str, rollback: Rollback, member: str) -> Ask:
     return Ask(
-        name=REVERT,
+        name=name,
         what=revert_call.WHAT,
         module=GITHUB,
         ask=revert_call.ask(rollback.work, rollback.merged, rollback.before),
@@ -94,23 +119,6 @@ def _read(given: Given, data: object, rollback: Rollback, member: str) -> ReadRe
         raise CouldntCheckError(given.work, str(unread), revert_call.WHAT) from None
     acted_on = (member,) if answer.answer in WROTE else ()
     return ReadReply(answer, answer.answer is Revert.COULDNT_CHECK, acted_on)
-
-
-class RevertRefusedError(Exception):
-    """The app failed its health check after the release, and the GitHub module refused the
-    rollback, writing nothing. `githubs_reason` is GitHub's own message, scrubbed and bounded, as
-    the answer holds it; the text never repeats it."""
-
-    def __init__(self, work: str, round: int, why: Why, githubs_reason: str | None) -> None:
-        self.work = work
-        self.round = round
-        self.why = why
-        self.githubs_reason = githubs_reason
-        super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and the "
-            f"rollback was refused, so nothing was written, because {why.value}; stuck work at "
-            "Watch and report isn't built yet"
-        )
 
 
 class NoMemberError(Exception):

@@ -1,19 +1,19 @@
 """D-154: once the rollback wrote the revert commit, Watch and report reads the default branch's
 head, asks the landlord to deploy the revert commit when the head is it, and reads the commit the
-app runs. A moved head and a refused deploy each raise by name; the app reporting the revert
-commit gives back the hold, on the read's try that reported it; another commit gives the next read;
-couldn't check is asked again, then raised."""
+app runs. A moved head and a refused deploy each give the work out as stuck on that reply; the app
+reporting the revert commit gives back the hold, on the read's try that reported it; another commit
+gives the next read; couldn't check is asked again, then raised."""
 
 import pytest
 
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit import call as running_commit
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
+from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
 from sds.watch_and_report.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 from sds.watch_and_report.revert import REVERT
@@ -22,19 +22,18 @@ from sds.watch_and_report.revert_deploy import (
     DEPLOY_WHAT,
     HEAD_TRIES_USED,
     HELD_LINE,
+    MOVED_LINE,
     READ_WHAT,
+    REFUSED_LINE,
     REVERT_DEPLOY,
     REVERT_HEAD,
     REVERT_READ,
-    RevertDeployRefusedError,
-    RevertHeadMovedError,
 )
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
     COMMIT,
     DEPLOY_REFUSED,
     DEPLOYS,
-    HEAD,
     HEAD_COULDNT,
     HEAD_MOVED,
     HOST,
@@ -67,16 +66,16 @@ def test_the_head_read_of_the_revert_commit_comes_first(answer):
     assert (call.module, call.ask) == (GITHUB, head_call.ask(REVERT_COMMIT))
 
 
-def test_a_moved_head_raises_and_asks_no_deploy():
+def test_a_moved_head_is_stuck_on_the_head_read_and_asks_no_deploy():
     at = revert_due().reply(REVERT, revert_reply()).reply(REVERT_HEAD, head_reply(HEAD_MOVED))
 
-    raised = at.raised(RevertHeadMovedError)
+    returned = at.run()
 
-    assert (raised.work, raised.round, raised.commit, raised.head) == (WORK, 1, REVERT_COMMIT, HEAD)
-    assert str(raised) == (
-        f"{WORK}: the app failed its health check after the release in round 1, and the default "
-        f"branch's head is {HEAD}, not the revert commit {REVERT_COMMIT}, so nothing was "
-        "deployed; stuck work at Watch and report isn't built yet"
+    assert (returned.outcome, returned.line, returned.stuck_on, returned.call) == (
+        Outcome.STUCK,
+        MOVED_LINE,
+        REVERT_HEAD,
+        None,
     )
 
 
@@ -99,18 +98,16 @@ def test_started_gives_the_running_commit_read_of_the_revert():
     assert (call.may_act_on, call.may_delete) == ((), ())
 
 
-def test_refused_raises_naming_the_landlords_reason():
+def test_refused_is_stuck_on_the_deploys_reply_and_holds_nothing():
     at = deploy_due().reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED))
 
-    raised = at.raised(RevertDeployRefusedError)
+    returned = at.run()
 
-    assert (raised.work, raised.round, raised.commit) == (WORK, 1, REVERT_COMMIT)
-    assert raised.refusal is Refusal.NOT_ON_THE_LIST
-    assert str(raised) == (
-        f"{WORK}: the app failed its health check after the release in round 1, and the revert "
-        f"commit {REVERT_COMMIT} is on the default branch, but the landlord refused its deploy "
-        f"({Refusal.NOT_ON_THE_LIST.value}), so it wasn't deployed; stuck work at Watch and "
-        "report isn't built yet"
+    assert (returned.outcome, returned.line, returned.stuck_on, returned.held) == (
+        Outcome.STUCK,
+        REFUSED_LINE,
+        REVERT_DEPLOY,
+        None,
     )
 
 

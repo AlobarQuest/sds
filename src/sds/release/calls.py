@@ -1,26 +1,14 @@
-"""What Release's calls share: a call's name after the Warden's retries, and the errors a reply to
-one of them raises.
+"""What Release's calls share: the errors a reply to one of them raises.
 
 Every call Release makes in a round takes the same suffix after the Warden's retries at Release in
-that round, so a retry asks each call afresh, with `this_round.TRIES` tries of its own, and never
-reads a reply to a call made before it. Each error names the work and whose reply it is, never the
-reply's text (rule 23).
+that round (`this_round.after_retries`), so a retry asks each call afresh, with `this_round.TRIES`
+tries of its own, and never reads a reply to a call made before it. Each error names the work and
+whose reply it is, never the reply's text (rule 23).
 """
 
 from typing import Final
 
-from sds.orchestrator.place import retried_here
-from sds.orchestrator.stage_contract import Given
-from sds.orchestrator.stages import Stage
-
 WRITE: Final = "the write"
-
-
-def after_retries(given: Given, name: str) -> str:
-    """`name` as it's called in this round: itself, or after the Warden's retries, a name that
-    counts them."""
-    retries = len(retried_here(given.entries, Stage.RELEASE, given.round))
-    return name if retries == 0 else f"{name}, after the Warden's retry {retries}"
 
 
 class NotByTheModuleError(Exception):

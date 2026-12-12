@@ -26,7 +26,7 @@ tries (rule 21). That's safe for the deploy too: its ask names one app and the c
 so asking again deploys the same commit (D-140, D-143). After the last try, it raises
 `CouldntCheckError` with the call's own reason.
 
-Every name takes the Warden's retries' suffix as the write's does (`calls.after_retries`), so a
+Every name takes the Warden's retries' suffix as the write's does (`this_round.after_retries`), so a
 retry asks each call afresh, and no name repeats in a round. The health read and the write are
 asked first again too (`sds.release.health_before`): the write answers already there for a merge
 that landed, and the head is read again before any deploy, so an older work never deploys over a
@@ -48,9 +48,9 @@ from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.this_round import TRIES, after_retries
 from sds.release.asking import Ask, ReadReply, asked
-from sds.release.calls import CouldntCheckError, after_retries
+from sds.release.calls import CouldntCheckError
 
 # Each call's name is what it asks.
 HEAD: Final = head_call.ASKED

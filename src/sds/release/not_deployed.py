@@ -24,12 +24,7 @@ from sds.orchestrator.entries import Entry, Outcome, Retried, StageLine
 from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Given, given_to_a_stage
 from sds.orchestrator.stages import Stage
-from sds.release.calls import (
-    ActedOnError,
-    CouldntCheckError,
-    NotByTheModuleError,
-    after_retries,
-)
+from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 from sds.release.stage import (
     PUT,
     BrokenGuaranteeError,
@@ -99,7 +94,7 @@ def _merged(given: Given) -> bool | None:
     try:
         if merged_in_this_round(given):
             return True
-        if this_round.tries(given, after_retries(given, PUT)).replied is None:
+        if this_round.tries(given, this_round.after_retries(given, PUT)).replied is None:
             return False
         asked_again = ReleaseStage().run(given).outcome is Outcome.CALL
     except BrokenGuaranteeError:
