@@ -316,4 +316,25 @@ merged it before the final push, so the merge changed nothing.
 
 ## Final make check
 
-(Filled in below once the run completes.)
+- **Local result: tests failed, for an environment reason.**
+  - The run was on the report commit, with
+    `SDS_TEST_DATABASE=postgresql://127.0.0.1/sds_test_hq_w_555`. The tests line: 14,862 tests
+    collected, 13,727 passed.
+  - Every failing test needs the database: `tests/record/`, `tests/instance/web/`, the
+    conformance and "on the record" tests in `decide`, `intake` and `orchestrator`, and
+    `tests/checks/test_make_check.py`. That last one fails because its inner run sees those
+    failures, and HQ's untracked `p2-s4-launch-read-out-question-answered.md`.
+  - The cause: the record tests make their own roles and connect as them over TCP with no
+    password (`tests/record/conftest.py`). This server's `pg_hba` trusts only `devon` on
+    127.0.0.1 and asks every other role for a SCRAM password ("fe_sendauth: no password
+    supplied").
+  - HQ said to use no other database, so I didn't start a throwaway server. No test outside those
+    database suites failed, and none in `identity_and_secrets`.
+- **Passed locally:**
+  - `recorded failures: 0 failed`
+  - `areas: passed (1120 files of code)`
+  - `words: passed (1129 files)`
+  - `secrets: passed (1344 files, and 2770 versions of files and 227 commits)`
+  - secret files, pins and exception text: passed
+  - lint, format and types: passed
+- **CI on the PR is the proof** for the tests line. See the PR's checks.
