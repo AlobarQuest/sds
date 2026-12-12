@@ -13,16 +13,18 @@ until this round holds its reply:
    alone and delete nothing (rule 25). Started goes on to the read. Refused raises
    `RevertDeployRefusedError`: the revert is on the default branch, and wasn't deployed.
 3. The running-commit read, at the address the footprint's Release part keeps, under a name of its
-   own. The revert commit raises `RevertLiveError`, since the hold isn't built yet (rule 36).
-   Another commit gives a new numbered read, so the work stays at Watch and report, and past its
-   limit it's an alert (rule 21). The conveyor treats it as it treats the merged commit's reads
-   (`read_again.is_a_read`): it's never placed before the set wait from the work's arrival here,
-   which is over by now, and one still out when the work ended isn't asked again (D-152).
+   own. The revert commit gives back `Outcome.HELD`, with the hold: the revert commit and the name
+   of the read's try that reported it. The conveyor records the `Held` entry, and the work waits
+   held at Watch and report until the Warden lifts the hold (rule 36). Another commit gives a new
+   numbered read, so the work stays at Watch and report, and past its limit it's an alert (rule
+   21). The conveyor treats it as it treats the merged commit's reads (`read_again.is_a_read`):
+   it's never placed before the set wait from the work's arrival here, which is over by now, and
+   one still out when the work ended isn't asked again (D-152).
 
 Each reply is read only when the module itself gave it (rule 16), and strictly (rule 30). The
 module's own couldn't check is asked again up to `this_round.TRIES` tries, then raised by name
-with the call's own reason. Every ending here raises by name, so there's no done line (rule 9), and
-nothing asks Release or Make again (rule 36). Stuck work at Watch and report isn't built yet.
+with the call's own reason. No ending here gives a done line (rule 9), and nothing asks Release or
+Make again (rule 36). Stuck work at Watch and report isn't built yet.
 """
 
 from typing import Final
@@ -35,8 +37,9 @@ from sds.members_and_directives.footprint import Deploys
 from sds.modules.github import head_call
 from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.files_changed_call import MODULE as GITHUB
-from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.entries import Outcome
+from sds.orchestrator.stage_contract import Given, Hold, Returned
+from sds.orchestrator.this_round import TRIES, tries
 from sds.watch_and_report.calls import Ask, CouldntCheckError, ReadReply, asked
 from sds.watch_and_report.read_again import numbered, reported, running_commit_read
 
@@ -44,6 +47,8 @@ from sds.watch_and_report.read_again import numbered, reported, running_commit_r
 REVERT_HEAD: Final = "the default branch's head, read before the revert's deploy"
 REVERT_DEPLOY: Final = "the deploy of the member's app at the revert commit"
 REVERT_READ: Final = "the commit the member's app reports it runs, after the revert's deploy"
+
+HELD_LINE: Final = "the app reports the revert commit, so the change is held"
 
 DEPLOY_WHAT: Final = "the revert's deploy"
 READ_WHAT: Final = "the running-commit read after the revert's deploy"
@@ -58,8 +63,8 @@ DEPLOY_TRIES_USED: Final = (
 
 
 def revert_deployed(given: Given, part: Deploys, member: str, commit: str) -> Returned:
-    """The call to give back until the app reports the revert commit `commit`. Every answer that
-    ends it raises by name."""
+    """The call to give back until the app reports the revert commit `commit`, and then the hold.
+    Every other answer that ends it raises by name."""
     head = asked(given, _head(commit), lambda data: _read_head(given, data, commit))
     if isinstance(head, Returned):
         return head
@@ -77,14 +82,20 @@ def revert_deployed(given: Given, part: Deploys, member: str, commit: str) -> Re
         raise RevertDeployRefusedError(given.work, given.round, commit, deploy.refusal)
     number = 1
     while True:
-        read = asked(
-            given, _read(part, number), lambda data: reported(given, data, part, READ_WHAT)
-        )
+        ask = _read(part, number)
+        read = asked(given, ask, lambda data: reported(given, data, part, READ_WHAT))
         if isinstance(read, Returned):
             return read
         if read == commit:
-            raise RevertLiveError(given.work, given.round, commit)
+            return _held(given, ask.name, commit)
         number += 1
+
+
+def _held(given: Given, name: str, commit: str) -> Returned:
+    """The hold on the read named `name`, by its try whose reply reported the revert commit."""
+    replied = tries(given, name).replied
+    assert replied is not None
+    return Returned(Outcome.HELD, HELD_LINE, held=Hold(replied.name, commit))
 
 
 def _head(commit: str) -> Ask:
@@ -174,17 +185,4 @@ class RevertDeployRefusedError(Exception):
             f"revert commit {commit} is on the default branch, but the landlord refused its "
             f"deploy ({refusal.value}), so it wasn't deployed; stuck work at Watch and report "
             "isn't built yet"
-        )
-
-
-class RevertLiveError(Exception):
-    """The app reports the revert commit. The hold isn't built yet (rule 36), so the work waits."""
-
-    def __init__(self, work: str, round: int, commit: str) -> None:
-        self.work = work
-        self.round = round
-        self.commit = commit
-        super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and the "
-            f"app reports the revert commit {commit}; the hold isn't built yet"
         )

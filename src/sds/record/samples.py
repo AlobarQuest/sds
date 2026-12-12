@@ -23,6 +23,7 @@ from sds.orchestrator.entries import (
     Closed,
     Entry,
     Happened,
+    Held,
     Made,
     Moved,
     NotAccepted,
@@ -50,6 +51,8 @@ MODEL = Actor(ActorKind.MODEL, "model-1")
 NOON = datetime(2026, 1, 1, 12, 30, 15, 123456, UTC)
 WEST = NOON.astimezone(timezone(timedelta(hours=-5)))
 ODD = NOON.astimezone(timezone(timedelta(hours=5, minutes=45, seconds=7)))
+# A revert commit, as a hold names it.
+REVERT = "7" * 40
 # The second of the two times that the clock shows 01:30 on that day.
 NAMED = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ZoneInfo("America/New_York"))
 
@@ -210,6 +213,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
         *_stuck(work),
+        Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
         *_stopped_after_the_end(work),
     )
 

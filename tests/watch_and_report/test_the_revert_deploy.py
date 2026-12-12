@@ -1,7 +1,8 @@
 """D-154: once the rollback wrote the revert commit, Watch and report reads the default branch's
 head, asks the landlord to deploy the revert commit when the head is it, and reads the commit the
-app runs. A moved head, a refused deploy, and the app reporting the revert commit each raise by
-name; another commit gives the next read; couldn't check is asked again, then raised."""
+app runs. A moved head and a refused deploy each raise by name; the app reporting the revert
+commit gives back the hold, on the read's try that reported it; another commit gives the next read;
+couldn't check is asked again, then raised."""
 
 import pytest
 
@@ -20,13 +21,13 @@ from sds.watch_and_report.revert_deploy import (
     DEPLOY_TRIES_USED,
     DEPLOY_WHAT,
     HEAD_TRIES_USED,
+    HELD_LINE,
     READ_WHAT,
     REVERT_DEPLOY,
     REVERT_HEAD,
     REVERT_READ,
     RevertDeployRefusedError,
     RevertHeadMovedError,
-    RevertLiveError,
 )
 from tests.watch_and_report.conftest import (
     ALREADY_REVERTED,
@@ -48,6 +49,7 @@ from tests.watch_and_report.conftest import (
     deploy_due,
     deploy_reply,
     head_reply,
+    held,
     read_reply,
     revert_due,
     revert_read_due,
@@ -145,23 +147,28 @@ def test_after_the_head_reads_last_try_couldnt_check_raises_with_its_names():
     )
 
 
-def test_the_read_giving_the_revert_commit_raises_the_live_error():
-    raised = revert_read_due().reply(REVERT_READ, read_reply(REVERT_COMMIT)).raised(RevertLiveError)
+def test_the_read_giving_the_revert_commit_gives_back_the_hold():
+    returned = revert_read_due().reply(REVERT_READ, read_reply(REVERT_COMMIT)).run()
 
-    assert (raised.work, raised.round, raised.commit) == (WORK, 1, REVERT_COMMIT)
-    assert str(raised) == (
-        f"{WORK}: the app failed its health check after the release in round 1, and the app "
-        f"reports the revert commit {REVERT_COMMIT}; the hold isn't built yet"
-    )
+    held(returned)
+    assert returned.line == HELD_LINE
 
 
-def test_another_commit_gives_read_2_and_the_revert_commit_then_raises():
+def test_another_commit_gives_read_2_and_the_revert_commit_then_the_hold_on_read_2():
     at = revert_read_due().reply(REVERT_READ, read_reply(COMMIT))
 
     call = called(at.run())
 
     assert call.name == f"{REVERT_READ}, read 2"
-    at.reply(call.name, read_reply(REVERT_COMMIT)).raised(RevertLiveError)
+    held(at.reply(call.name, read_reply(REVERT_COMMIT)).run(), read=call.name)
+
+
+def test_the_hold_is_on_the_try_that_reported_the_revert_commit():
+    at = revert_read_due().reply(REVERT_READ, read_reply(None))
+    again = try_name(REVERT_READ, 2)
+    assert called(at.run()).name == again
+
+    held(at.reply(again, read_reply(REVERT_COMMIT)).run(), read=again)
 
 
 def test_after_the_reads_last_try_couldnt_check_raises():

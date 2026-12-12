@@ -13,8 +13,8 @@ on a token made for the Warden's system-wide view.
 
 Both read Release's time limit from the `TimeLimits` the path is given, at the instance's time.
 
-The model's Warden's act also takes a hold's lift, which has no route: nothing holds work yet, so a
-lift has nothing to act on.
+The model's Warden's act also takes a hold's lift, which has no route yet: Watch and report holds
+work whose change it rolled back (rule 36), and the hold stays until the lift is built.
 Phase 2 builds this path for tests only; no Change Manager page calls it.
 
 A call is checked as `sds.instance.web.arriving` states (rule 30): the credential first, then the

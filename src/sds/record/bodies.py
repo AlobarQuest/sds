@@ -25,6 +25,7 @@ from sds.orchestrator.entries import (
     Closed,
     Entry,
     Happened,
+    Held,
     Made,
     Moved,
     NotAccepted,
@@ -138,6 +139,14 @@ def _came_to_the_warden(common: Common, name: str, fields: Fields) -> Entry:
 def _stuck(common: Common, name: str, fields: Fields) -> Entry:
     """Its call name is the row's name, so it has no body."""
     return Stuck(**common, call_name=name)
+
+
+def _held_body(entry: Held) -> dict[str, object]:
+    return {"commit": entry.commit}
+
+
+def _held(common: Common, name: str, fields: Fields) -> Entry:
+    return Held(**common, commit=fields.text("commit"))
 
 
 def _retried(common: Common, name: str, fields: Fields) -> Entry:
@@ -340,6 +349,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Closed: Kind(_ended_body, _closed),
     Stopped: Kind(_stopped_body, _stopped),
     Stuck: Kind(_no_body, _stuck),
+    Held: Kind(_held_body, _held),
     Retried: Kind(_no_body, _retried),
 }
 

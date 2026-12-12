@@ -3,7 +3,7 @@ gives the same call; after the reply, it asks nothing new. The module's own coul
 again up to `this_round.TRIES` tries, and then couldn't check is raised, never a done line (build
 quality 2). The rollback's call, and the revert's head read, deploy, and read after it, are each the
 same on every step before its reply, and after each reply, a step asks nothing again: it gives the
-next call, or raises the same error."""
+next call, the same hold, or raises the same error."""
 
 import pytest
 
@@ -22,7 +22,6 @@ from sds.watch_and_report.revert_deploy import (
     REVERT_READ,
     RevertDeployRefusedError,
     RevertHeadMovedError,
-    RevertLiveError,
 )
 from tests.watch_and_report.conftest import (
     COMMIT,
@@ -44,6 +43,7 @@ from tests.watch_and_report.conftest import (
     head_reply,
     health_due,
     health_reply,
+    held,
     read_reply,
     refused,
     revert_due,
@@ -194,9 +194,8 @@ def test_rule_21_after_each_reverts_reply_a_step_run_again_gives_only_the_next_c
             lambda: deploy_due().reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED)),
             RevertDeployRefusedError,
         ),
-        (lambda: revert_read_due().reply(REVERT_READ, read_reply(REVERT_COMMIT)), RevertLiveError),
     ],
-    ids=["head moved", "deploy refused", "revert live"],
+    ids=["head moved", "deploy refused"],
 )
 def test_rule_21_after_the_reverts_last_reply_a_step_run_again_raises_the_same(at, kind):
     work = at()
@@ -205,6 +204,15 @@ def test_rule_21_after_the_reverts_last_reply_a_step_run_again_raises_the_same(a
 
     assert str(first) == str(again)
     assert first.__dict__ == again.__dict__
+
+
+def test_rule_21_once_the_revert_is_live_a_step_run_again_gives_the_same_hold():
+    at = revert_read_due().reply(REVERT_READ, read_reply(REVERT_COMMIT))
+
+    first, again = at.run(), at.run()
+
+    assert first == again
+    held(first)
 
 
 def test_rule_21_the_reverts_deploy_is_asked_again_up_to_the_tries_then_couldnt_check():

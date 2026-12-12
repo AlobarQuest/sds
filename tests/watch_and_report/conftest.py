@@ -37,12 +37,12 @@ from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Called, Entry, Made, Outcome, Replied, Requested, StageLine
-from sds.orchestrator.stage_contract import Given, Returned
+from sds.orchestrator.stage_contract import Given, Hold, Returned
 from sds.orchestrator.stages import Stage
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.revert import REVERT
-from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD
+from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD, REVERT_READ
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.orchestrator.conftest import START
 
@@ -357,3 +357,16 @@ def called(returned: Returned) -> ModuleCall:
     assert returned.outcome is Outcome.CALL
     assert isinstance(returned.call, ModuleCall)
     return returned.call
+
+
+def held(returned: Returned, read: str = REVERT_READ) -> None:
+    """A run gave back held, adding nothing but the hold: the revert commit, on the revert's read
+    named `read`."""
+    assert returned.outcome is Outcome.HELD
+    assert returned.held == Hold(read, REVERT_COMMIT)
+    assert (returned.call, returned.names, returned.facts, returned.stuck_on) == (
+        None,
+        (),
+        (),
+        None,
+    )

@@ -12,6 +12,7 @@ from typing import ClassVar, Final
 
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate
+from sds.modules.github.repository import COMMIT
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
 from sds.orchestrator.stages import ORDER, Stage
@@ -24,6 +25,7 @@ class Outcome(Enum):
     FAILED = "failed"
     CALL = "a station is called"
     STUCK = "the work is stuck"
+    HELD = "the change is rolled back and held"
 
 
 ENDS_A_STAGE = frozenset({Outcome.DONE, Outcome.NOTHING_NEEDED, Outcome.FAILED})
@@ -455,6 +457,37 @@ class Stuck(Entry):
         return (
             f"stuck at {self.stage.value}; why is in the record, "
             f"in the reply to the call {self.call_name}"
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Held(Entry):
+    """The change is rolled back and held at Watch and report (rule 36, D-154, D-156): the app
+    failed its health check after the release, SDS wrote the revert and deployed it, and the app
+    reports the revert commit, `commit`. The work waits held, with no line, until the Warden lifts
+    the hold, and it's raised to the Warden as an alert (rule 21).
+
+    It's the instance's act under house rule 3 (rule 11). Its key has no name, so a work holds one
+    in each round. It holds the revert commit's id and nothing from any reply.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    commit: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.WATCH_AND_REPORT:
+            raise ValueError("work is held only at Watch and report")
+        if type(self.commit) is not str or COMMIT.fullmatch(self.commit) is None:
+            raise ValueError("a hold names the revert commit, 40 lowercase hex characters")
+
+    @property
+    def said(self) -> str:
+        """That the change was rolled back, the commit the app runs, and that the work is held."""
+        return (
+            f"held at {self.stage.value}: the change was rolled back, the app runs the revert "
+            f"commit {self.commit}, and the work is held until the Warden lifts the hold"
         )
 
 

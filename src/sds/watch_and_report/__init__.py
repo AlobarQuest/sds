@@ -8,7 +8,8 @@ Gives out: A done line that names each round branch and what happened to it, del
 head, or already gone, and, for an app Release deployed, that the app still reports the merged
 commit, naming it, and that the app answers its health check. Work the Warden closed, or the client
 cancelled, has no read: its line names the branches alone (D-152). Work with no round branch and no
-read gets "nothing was needed".
+read gets "nothing was needed". For an app whose change was rolled back and whose app reports the
+revert commit, the hold, in place of a line (rule 36).
 
 `stage.WatchAndReportStage` gives back one call a run: `branches` asks the GitHub module to delete
 each round branch while its head is SDS's commit (D-141, D-148), and `read_again` asks the
@@ -20,13 +21,15 @@ app answers its health check (D-154). A failed check for an app that wasn't fail
 writer to roll the merged commit back (`revert`); a refusal raises `RevertRefusedError`. With the
 revert written, `revert_deploy` reads the default branch's head, asks the landlord, through the
 secret store module, to deploy the revert commit, and reads the commit the app runs: a moved head
-raises `RevertHeadMovedError`, a refused deploy `RevertDeployRefusedError`, and the app reporting
-the revert commit `RevertLiveError`, since the hold and stuck work here aren't built yet. Any other
-failed check raises `HealthFailedError`, holding whether the app was failing before the merge. Each
-leaves the work waiting at Watch and report, alerted past its limit. `calls` asks each call until
-this round holds its reply, asks the module's own couldn't check again up to `this_round.TRIES`
-tries, and raises an error by name for a reply it can't use and after the last try. The stage never
-gives back stuck. Every ending reaches it: the conveyor moves the work here and runs it, passes the
-footprint Release part for an app Release deployed, and holds the running-commit read back until the
-set time (`wait`) has passed since the work's arrival here.
+raises `RevertHeadMovedError` and a refused deploy `RevertDeployRefusedError`, since stuck work
+here isn't built yet. The app reporting the revert commit gives back held, with the hold: the
+revert commit and the read that reported it. The conveyor records it as a `Held` entry, and the
+work waits held at Watch and report, raised as an alert, until the Warden lifts the hold (rule 36).
+Any other failed check raises `HealthFailedError`, holding whether the app was failing before the
+merge. Each error leaves the work waiting at Watch and report, alerted past its limit. `calls` asks
+each call until this round holds its reply, asks the module's own couldn't check again up to
+`this_round.TRIES` tries, and raises an error by name for a reply it can't use and after the last
+try. The stage never gives back stuck. Every ending reaches it: the conveyor moves the work here and
+runs it, passes the footprint Release part for an app Release deployed, and holds the running-commit
+read back until the set time (`wait`) has passed since the work's arrival here.
 """

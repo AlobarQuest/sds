@@ -12,8 +12,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github.branch_writer import round_branch
+from sds.modules.github.repository import COMMIT
+from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -37,6 +40,13 @@ NOT_RELEASE = "only Release gives work out as stuck"
 STUCK_ON_NO_REPLY = "it gave back stuck without naming a reply to its call in this round"
 STUCK_ON_NOT_STUCK = "it named a reply it's stuck on with an outcome that isn't stuck"
 STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
+NOT_WATCH_AND_REPORT = "only Watch and report gives work out as held"
+HELD_ON_NO_READ = (
+    "it gave back held without naming a reply to the revert's running-commit read in this round"
+)
+HELD_ON_NOT_HELD = "it named a read it's held on with an outcome that isn't held"
+HELD_WITH_MORE = "it gave back held with a call, names, facts, or a reply it's stuck on"
+HELD_NO_COMMIT = "it gave back held without the revert commit as 40 lowercase hex characters"
 
 
 @dataclass(frozen=True)
@@ -121,6 +131,15 @@ class Given:
 
 
 @dataclass(frozen=True)
+class Hold:
+    """What rolled-back work is held on (D-154): `read`, the call name of the revert's
+    running-commit read whose reply reports `commit`, the revert commit the app runs."""
+
+    read: str
+    commit: str
+
+
+@dataclass(frozen=True)
 class Returned:
     """`line` is what the record says was done, or that nothing was needed.
 
@@ -129,6 +148,10 @@ class Returned:
     deploy (D-143), or the head read that found the default branch moved past the merge (D-147).
     For stuck work, the conveyor records the stuck entry and not `line`,
     so the stage's line for the round stays unwritten.
+
+    `held` is the hold, given only with `Outcome.HELD`, by Watch and report once the app reports the
+    revert commit (rule 36). For held work, the conveyor records the `Held` entry and not `line`,
+    so the stage's line for the round stays unwritten (rule 9).
     """
 
     outcome: Outcome
@@ -137,6 +160,7 @@ class Returned:
     names: tuple[str, ...] = ()
     facts: tuple[tuple[str, str], ...] = ()
     stuck_on: str | None = None
+    held: Hold | None = None
 
 
 class StageContract(Protocol):
@@ -167,8 +191,12 @@ def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
         return ("its outcome isn't one of the contract's",)
     if returned.outcome is Outcome.STUCK:
         return (*_line_problems(returned), *_stuck_problems(given, returned))
+    if returned.outcome is Outcome.HELD:
+        return (*_line_problems(returned), *_held_problems(given, returned))
     if returned.stuck_on is not None:
         return (STUCK_ON_NOT_STUCK,)
+    if returned.held is not None:
+        return (HELD_ON_NOT_HELD,)
     return (
         *_line_problems(returned),
         *_names_problems(given, returned),
@@ -189,13 +217,52 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     problems = []
     if given.stage is not Stage.RELEASE:
         problems.append(NOT_RELEASE)
-    if returned.call is not None or returned.names != () or returned.facts != ():
+    if _adds_more(returned) or returned.held is not None:
         problems.append(STUCK_WITH_MORE)
     if not _are_names((returned.stuck_on,)) or not any(
         (reply.round, reply.name) == (given.round, returned.stuck_on) for reply in given.replies()
     ):
         problems.append(STUCK_ON_NO_REPLY)
     return tuple(problems)
+
+
+def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    """Only Watch and report gives work out as held, adding nothing but the hold: the revert commit,
+    and the read it's held on, a reply in this round to a running-commit read placed after the
+    revert's deploy, the stage's only call to the secret store module."""
+    problems = []
+    if given.stage is not Stage.WATCH_AND_REPORT:
+        problems.append(NOT_WATCH_AND_REPORT)
+    if _adds_more(returned) or returned.stuck_on is not None:
+        problems.append(HELD_WITH_MORE)
+    held = returned.held
+    if type(held) is not Hold or not _is_the_reverts_read(given, held.read):
+        problems.append(HELD_ON_NO_READ)
+    if type(held) is not Hold or type(held.commit) is not str or not COMMIT.fullmatch(held.commit):
+        problems.append(HELD_NO_COMMIT)
+    return tuple(problems)
+
+
+def _is_the_reverts_read(given: Given, name: object) -> bool:
+    """Whether `name` is a running-commit read here, placed after a deploy here, that has its
+    reply in this round."""
+    deployed = False
+    for entry in given.entries:
+        if not _is_here(given, entry):
+            continue
+        assert isinstance(entry, Called)
+        module = entry.call.module if isinstance(entry.call, ModuleCall) else None
+        if module == SECRET_STORE:
+            deployed = True
+        elif deployed and module == RUNNING_COMMIT and entry.name == name:
+            replies = given.replies()
+            return any((reply.round, reply.name) == (given.round, name) for reply in replies)
+    return False
+
+
+def _adds_more(returned: Returned) -> bool:
+    """Whether it gives back a call, names, or facts."""
+    return returned.call is not None or returned.names != () or returned.facts != ()
 
 
 def _names_problems(given: Given, returned: Returned) -> tuple[str, ...]:
