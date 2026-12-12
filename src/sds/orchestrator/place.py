@@ -160,10 +160,10 @@ class Place:
         return self.ended is not None and self.ended.stage not in FROM_MAKE
 
     @property
-    def held_unlifted(self) -> bool:
-        """Whether the change is held here and the Warden hasn't lifted the hold (D-156): held work
-        waits for the Warden, and the Warden may close it."""
-        return self.held is not None and self.lifted is None
+    def held_unlifted(self) -> Held | None:
+        """The hold here, while the Warden hasn't lifted it (D-156): held work waits for the Warden,
+        and the Warden may close it."""
+        return self.held if self.lifted is None else None
 
     @property
     def finished(self) -> bool:

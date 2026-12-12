@@ -62,7 +62,7 @@ def refusal_to_close(place: Place, past: PastLimit | None) -> CantClose | None:
     if (
         place.came_to_the_warden is None
         and place.stuck is None
-        and not place.held_unlifted
+        and place.held_unlifted is None
         and not is_waiting(place, past)
     ):
         return CantClose.DIDNT_COME_TO_THE_WARDEN

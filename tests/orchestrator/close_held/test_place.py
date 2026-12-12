@@ -58,4 +58,4 @@ LIFTED = [*HELD_ONCE, lifted(1)]
 def test_held_unlifted_is_the_hold_where_the_work_stands_with_no_lift(entries, unlifted):
     place = where_it_stands(WORK, entries)
     assert place is not None
-    assert place.held_unlifted is unlifted
+    assert place.held_unlifted is (place.held if unlifted else None)

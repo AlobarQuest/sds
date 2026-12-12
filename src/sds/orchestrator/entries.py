@@ -592,8 +592,8 @@ class Cancelled(Entry):
 @dataclass(frozen=True, kw_only=True)
 class Closed(Entry):
     """The Warden closes work that came to them, that SDS raised as stuck, that waits past its time
-    limit, that SDS rolled back and holds at Watch and report until the Warden lifts the hold, or
-    that SDS stopped, at the stage and round where it stands. Or the Warden closes, a
+    limit, that SDS holds at Watch and report, or that SDS stopped, at the stage and round where it
+    stands. Closed held work stays held until the Warden lifts the hold. Or the Warden closes, a
     second time, work closed or cancelled that SDS stopped at Watch and report (D-153): the second
     close, which ends the work where it stands.
 
