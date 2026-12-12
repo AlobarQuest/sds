@@ -2,8 +2,9 @@ Outcome: done
 
 # Report: the landlord's launch ask, read the changed files out (D-163 A, D-164 D; piece L3a)
 
-Branch `hq/p2-s4-launch-read-out`, from `a791041` (sds #195). `origin/main` hadn't moved when I
-merged it before the final push, so the merge changed nothing.
+Branch `hq/p2-s4-launch-read-out`, from `a791041` (sds #195). Before the final push I merged
+`origin/main` at `6d915bd` (#196 and #198). The merge had no conflicts, and it touched no file of
+this piece.
 
 ## What I built
 
@@ -346,4 +347,4 @@ merged it before the final push, so the merge changed nothing.
   - `all checks: passed`
 
   The counts are higher than the local run's because CI checks the PR merged with the current
-  `main`.
+  `main`. CI ran again on the push after the merge; see PR #197's checks for that run.
