@@ -62,9 +62,17 @@ Checks run:
 
 ## Prove it
 
-Collected tests: **16,700** on the branch after the report commit (16,644 at `40dcb32`). The final `make check` was run
-locally with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_576`, a database I created with `createdb` and dropped
-afterwards. Its result and commit are in the PR description, because this report is committed before that run.
+Collected tests: **16,700** at `24ecfb2` (16,644 at `40dcb32`; the 56 new tests are the stations').
+
+`make check` locally at `24ecfb2` (the report commit), with
+`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_576`, a database I created with `createdb` and dropped afterwards:
+`all checks: failed: tests`. Every other check passed: lint, format, types, recorded failures (0), areas, words, secrets,
+secret files, pins, and exception text. All 1,174 failing tests fail on the same error, `fe_sendauth: no password
+supplied`. The record's fixtures log in as login roles they create with no password, and this machine's `pg_hba` trusts
+only the user `devon` over TCP and asks every other role for scram-sha-256. Earlier workers' reports note the same
+limitation. Nothing under `tests/modules/` failed. That includes `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`,
+which runs the whole check and so meets the same database. CI on the PR, which has a server the fixtures can log in to, is
+the passing run; its result is in the PR.
 
 ## Files changed
 
