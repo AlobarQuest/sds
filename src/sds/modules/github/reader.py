@@ -6,8 +6,8 @@ permit for exactly that; it has no method that writes. Each read takes only the 
 numbers its caller gives. The token goes only into the Authorization header, and is scrubbed from
 every reason.
 
-Not there is given only where GitHub's reply proves absence. A 404 never does: GitHub gives it
-both for what's absent and for what the token can't see.
+Not there is given only where GitHub's reply proves absence. A 404 alone never does: GitHub gives
+it both for what's absent and for what the token can't see.
 
 A check run is read from GitHub's check runs for a commit. The token needs read access to checks
 there; without it GitHub answers 403, which is couldn't check.
@@ -26,6 +26,11 @@ The default branch's head is read in two GETs: the repository itself, for its de
 name, then that branch's ref, for its commit. A name that holds the token is couldn't check before
 it's put in a path.
 
+npm's manifest is read from the repository's root, whole, as its UTF-8 text, from GitHub's
+contents reply in base64. A 404 for it is not there only once GitHub shows the commit exists, as
+for an empty list of check runs; any other reply is couldn't check. The text is the answer's value,
+never in its question or reason.
+
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
@@ -37,7 +42,7 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import quote
 
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, seconds
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github._call_json import json_object
@@ -91,6 +96,8 @@ CONTENTS: Final = "contents"
 # npm's lock file at a repository's root, the key that maps each install path to what it locks, and
 # the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
 LOCK_FILE: Final = "package-lock.json"
+# npm's manifest at a repository's root.
+MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
 LOCK_FILE_VERSIONS: Final = frozenset({2, 3})
 DIRECT: Final = "node_modules/"
@@ -305,6 +312,27 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
+    def manifest_text(self, commit: str) -> GitHubAnswer[str]:
+        """npm's manifest at the repository's root at `commit`, as its text, read whole.
+
+        Not there: GitHub answers 404 for the manifest, at a commit it shows exists.
+        The text is the answer's value only; its question and any reason never hold it.
+        """
+        a_commit(commit)
+
+        asked = f"npm's manifest at {commit}"
+
+        def read() -> GitHubAnswer[str]:
+            path = f"{self._repository.path}/{CONTENTS}/{MANIFEST}"
+            sent = self._send(path, (("ref", commit),), self._permit)
+            if sent.status == replies.NOT_FOUND:
+                self._prove_commit(commit)
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            text = _file_text(replies.object_from(sent), MANIFEST, "the manifest")
+            return GitHubAnswer(asked, Read.THE_ANSWER, text)
+
+        return self._answer(asked, read)
+
     def pull_request(self, number: int) -> GitHubAnswer[PullRequest]:
         """A pull request's state, head commit, and merge commit. Never not there."""
         a_count(number, "a pull request's number")
@@ -420,6 +448,10 @@ class GitHubReader:
     def _send_get(
         self, path: str, query: Sequence[tuple[str, str]], permit: Permit
     ) -> dict[str, object]:
+        return replies.object_from(self._send(path, query, permit))
+
+    def _send(self, path: str, query: Sequence[tuple[str, str]], permit: Permit) -> Reply:
+        """GitHub's reply to one GET, of any status."""
         try:
             reply = self._outbound.send(
                 "GET",
@@ -435,7 +467,7 @@ class GitHubReader:
         except NoAnswer as failure:
             # Not swallowed: no answer is couldn't check, with the guard's reason.
             raise CouldntCheck(str(failure)) from None
-        return replies.object_from(reply)
+        return reply
 
     def _pages(
         self, path: str, query: Sequence[tuple[str, str]], key: str, page_limit: int
@@ -511,11 +543,25 @@ def _modes(entries: list[object]) -> dict[str, str]:
 
 def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
     """What the lock file in GitHub's contents reply locks, by install path, if it's read whole."""
+    text = _file_text(contents, LOCK_FILE, "the lock file")
+    lock = json_object(text, "the lock file")
+    version = lock.get("lockfileVersion")
+    if type(version) is not int or version not in LOCK_FILE_VERSIONS:
+        raise CouldntCheck("the lock file's version isn't 2 or 3")
+    entries = lock.get(ENTRIES_KEY)
+    if type(entries) is not dict:
+        raise CouldntCheck("the lock file's entries aren't an object")
+    return entries
+
+
+def _file_text(contents: dict[str, object], path: str, what: str) -> str:
+    """The UTF-8 text of the file at `path` in GitHub's contents reply, if it's sent whole in
+    base64. Reasons name `what` was read, never its content."""
     replies.one_of(contents, "type", frozenset({"file"}))
-    if replies.text(contents, "path") != LOCK_FILE:
-        raise CouldntCheck("GitHub answered for something other than the lock file")
+    if replies.text(contents, "path") != path:
+        raise CouldntCheck(f"GitHub answered for something other than {what}")
     if replies.text(contents, "encoding") != "base64":
-        raise CouldntCheck("GitHub didn't send the lock file whole, in base64")
+        raise CouldntCheck(f"GitHub didn't send {what} whole, in base64")
     encoded = replies.field(contents, "content")
     if not isinstance(encoded, str):
         raise CouldntCheck("GitHub's content isn't text")
@@ -526,20 +572,12 @@ def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
         # reason. `binascii.Error` is a `ValueError`.
         raise CouldntCheck("GitHub's content isn't base64") from None
     if len(raw) != replies.whole_number(contents, "size"):
-        raise CouldntCheck("the lock file GitHub sent isn't the size GitHub gives for it")
+        raise CouldntCheck(f"{what} GitHub sent isn't the size GitHub gives for it")
     try:
-        text = raw.decode("utf-8")
+        return raw.decode("utf-8")
     except UnicodeDecodeError:
-        # Not swallowed: a lock file that isn't UTF-8 is couldn't check, with this reason.
-        raise CouldntCheck("the lock file isn't UTF-8 text") from None
-    lock = json_object(text, "the lock file")
-    version = lock.get("lockfileVersion")
-    if type(version) is not int or version not in LOCK_FILE_VERSIONS:
-        raise CouldntCheck("the lock file's version isn't 2 or 3")
-    entries = lock.get(ENTRIES_KEY)
-    if type(entries) is not dict:
-        raise CouldntCheck("the lock file's entries aren't an object")
-    return entries
+        # Not swallowed: a file that isn't UTF-8 is couldn't check, with this reason.
+        raise CouldntCheck(f"{what} isn't UTF-8 text") from None
 
 
 def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> bool:

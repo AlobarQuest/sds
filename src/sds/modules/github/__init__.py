@@ -1,6 +1,8 @@
 """The GitHub module: a reader and three writers for one repository, over the outbound guard.
 
-`reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs.
+`reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs. Its
+`manifest_text` reads npm's manifest at the repository's root at a commit, as its text, for the
+toolchain module's spec form read.
 The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
 `branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds

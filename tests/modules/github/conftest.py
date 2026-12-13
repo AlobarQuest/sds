@@ -13,7 +13,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
-from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, GitHubReader
+from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, MANIFEST, GitHubReader
 from sds.modules.github.repository import Repository
 
 MADE_UP_TOKEN = "made-up-github-token-for-tests"
@@ -243,6 +243,16 @@ class Made:
     @classmethod
     def on_lock(cls, github, commit, *replies):
         github.on(f"{cls.REPO}/contents/{LOCK_FILE}", *replies, ref=commit)
+
+    @classmethod
+    def manifest_contents(cls, text, **changed):
+        """GitHub's reply for npm's manifest holding `text`, which is bytes or text."""
+        raw = text if isinstance(text, bytes) else text.encode()
+        return cls.contents(raw, name=MANIFEST, path=MANIFEST) | changed
+
+    @classmethod
+    def on_manifest(cls, github, commit, *replies):
+        github.on(f"{cls.REPO}/contents/{MANIFEST}", *replies, ref=commit)
 
 
 @pytest.fixture
