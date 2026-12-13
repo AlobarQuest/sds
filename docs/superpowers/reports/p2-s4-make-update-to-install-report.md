@@ -105,7 +105,18 @@ Runs:
 - `pyright` on the changed files: 0 errors. `ruff check` and `ruff format`: clean.
 - `code-standards risk --repo .`: **normal**, so `vendor-review` wasn't needed.
 - `/code-review` (medium) found three nits and no correctness bugs. See Self-review.
-- `make check`: FILL
+- **Final `make check`, on `6b1d195`.** This was after merging `origin/main`, which was already in
+  the branch, so the merge changed nothing. `SDS_TEST_DATABASE` named `sds_test_hq_w_567`. The run
+  exited 0 and ended `all checks: passed`:
+  - lint, format, types: passed (1229 Python files);
+  - **tests: passed (16011 tests collected, 16011 passed)**;
+  - `recorded failures: 0 failed`;
+  - `areas: passed (1230 files of code)`;
+  - `words: passed (1239 files)`;
+  - `secrets: passed (1468 files, and 3021 versions of files and 240 commits)`;
+  - secret files, pins, exception text: passed.
+
+  After that run, only this report changed: the results were added in a docs-only commit.
 
 ## Files changed
 
