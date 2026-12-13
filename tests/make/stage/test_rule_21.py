@@ -14,10 +14,13 @@ from tests.make.stage.conftest import (
     INSTALL,
     RUN_ANSWERS,
     STAGE,
+    WRITE,
+    WRITE_ANSWERS,
     AtMake,
     asked_again,
     run_reply,
     try_of,
+    write_reply,
 )
 
 
@@ -53,3 +56,12 @@ def test_rule_21_a_run_still_running_is_raised_past_makes_limit(making):
     past = flow.orchestrator.past_limit(flow.work, arrived + limit + timedelta(seconds=1))
     assert past is not None
     assert past.stage is Stage.MAKE
+
+
+def test_rule_21_the_same_given_gives_the_same_ask_again_of_a_running_write():
+    at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["running"]))
+    given = at.given()
+    first, again = replace(STAGE).run(given), replace(STAGE).run(given)
+    assert first == again
+    assert first.call is not None
+    assert first.call.name == asked_again(WRITE, 2)

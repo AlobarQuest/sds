@@ -1,34 +1,45 @@
 """Rule 23 at Make: no line, refusal, or error Make gives holds the dependency's name or versions,
-the member's repository, a reply's words, or the install's output. Each of them holds the marker, or
-the versions, here."""
+the member's repository, a reply's words, a path the round's write names, or the install's output;
+nor does the round's commit's message. Each of them holds the marker, or the versions, here."""
 
 import pytest
 
 from sds.make.errors import (
     CouldntCheckError,
+    LaunchLeftNotBuiltError,
     NoMakePartError,
     NotAnUpdateError,
     NotByTheModuleError,
-    RestNotBuiltError,
+    NothingChangedNotBuiltError,
 )
+from sds.modules.github import round_write_call
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Outcome
 from tests.make.stage.conftest import (
+    CLOSE,
+    CLOSE_ANSWERS,
     DEPENDENCY,
     FORM_ANSWERS,
     INSTALL,
     MARKER,
+    REMOVE,
+    REMOVE_ANSWERS,
     RUN_ANSWERS,
     SPEC_FORM,
     START_ANSWERS,
     START_CALL,
+    WRITE,
+    WRITE_ANSWERS,
     AtMake,
     approved_version,
+    close_reply,
     finished,
     form_reply,
+    remove_reply,
     run_reply,
     start_reply,
     try_of,
+    write_reply,
 )
 
 HELD = (MARKER, DEPENDENCY.name, DEPENDENCY.old, DEPENDENCY.new)
@@ -45,6 +56,10 @@ def stuck_at(answer):
         return at.to_the_spec_form().reply(SPEC_FORM, form_reply(FORM_ANSWERS[said]))
     if kind == "start":
         return at.to_the_start().reply(START_CALL, start_reply(START_ANSWERS[said]))
+    if kind == "close":
+        return at.to_the_close().reply(CLOSE, close_reply(CLOSE_ANSWERS[said]))
+    if kind == "write":
+        return at.to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS[said]))
     return at.to_the_install().reply(INSTALL, run_reply(RUN_ANSWERS[said]))
 
 
@@ -59,6 +74,12 @@ def stuck_at(answer):
         "run: refused",
         "run: failed",
         "run: timed out",
+        "close: gone",
+        "close: refused",
+        "write: gone",
+        "write: refused",
+        "write: refused by GitHub",
+        "write: unwritable",
     ],
 )
 def test_rule_23_no_stuck_line_holds_the_dependency_the_repository_or_a_reply(answer):
@@ -72,17 +93,33 @@ def test_rule_23_a_failed_installs_line_holds_none_of_its_output():
     holds_none(at.run().line)
 
 
-@pytest.mark.parametrize("returned_at", ["head", "form", "start", "install"])
+@pytest.mark.parametrize(
+    "returned_at", ["head", "form", "start", "install", "close", "write", "made", "remove"]
+)
 def test_rule_23_no_calls_line_holds_the_dependency_or_the_repository(returned_at):
     at = AtMake()
     steps = {"head": lambda: at, "form": at.to_the_spec_form}
     steps |= {"start": at.to_the_start, "install": at.to_the_install}
+    steps |= {"close": at.to_the_close, "write": at.to_the_write, "remove": at.made}
+    steps["made"] = lambda: at.to_the_write().reply(WRITE, write_reply())
     holds_none(steps[returned_at]().run().line)
 
 
-def test_rule_23_the_finished_installs_error_holds_none_of_its_output():
-    at = AtMake().to_the_install().reply(INSTALL, run_reply(RUN_ANSWERS["installed"]))
-    holds_none(str(at.raised(RestNotBuiltError)))
+def test_rule_23_the_commits_message_holds_none_of_them():
+    holds_none(round_write_call.asked(AtMake().to_the_write().call().ask).message)
+
+
+@pytest.mark.parametrize("answer", ["removed", "already gone"])
+def test_rule_23_the_done_line_holds_none_of_them(answer):
+    at = AtMake().made().reply(REMOVE, remove_reply(REMOVE_ANSWERS[answer]))
+    holds_none(at.run().line)
+
+
+def test_rule_23_the_not_built_errors_hold_none_of_the_reply():
+    at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
+    holds_none(str(at.raised(NothingChangedNotBuiltError)))
+    at = AtMake().made().reply(REMOVE, remove_reply(REMOVE_ANSWERS["refused"]))
+    holds_none(str(at.raised(LaunchLeftNotBuiltError)))
 
 
 def test_rule_23_the_last_tries_error_holds_none_of_the_reply():

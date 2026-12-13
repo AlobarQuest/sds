@@ -1,7 +1,7 @@
 """Make's stage for a dependency update, up to the install's reply: the default branch's head, the
 dependency's spec form at that head, a launch started at that head, and the install run in it, each
-a call with its ask's exact shape, given back until its reply is in. A finished install raises by
-name, since the rest of Make for an update isn't built."""
+a call with its ask's exact shape, given back until its reply is in. A finished install goes on to
+the close of the launch's network (`made/`)."""
 
 from dataclasses import replace
 
@@ -9,7 +9,7 @@ import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.make.errors import NoMakePartError, NotAnUpdateError, RestNotBuiltError
+from sds.make.errors import NoMakePartError, NotAnUpdateError
 from sds.make.stage import MakeStage
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -18,6 +18,7 @@ from sds.modules.toolchain.npm import SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
 from sds.orchestrator.stages import Stage
 from tests.make.stage.conftest import (
+    CLOSE,
     DEPENDENCY,
     HEAD,
     HEAD_READ,
@@ -90,9 +91,9 @@ def test_the_same_given_gives_the_same_call(at_make):
     assert replace(STAGE).run(given) == replace(STAGE).run(given)
 
 
-def test_a_finished_install_with_exit_code_zero_raises_that_makes_rest_isnt_built(at_make):
+def test_a_finished_install_with_exit_code_zero_goes_on_to_the_close(at_make):
     at_make.to_the_install().reply(INSTALL, run_reply(RUN_ANSWERS["installed"]))
-    at_make.raised(RestNotBuiltError)
+    assert at_make.call().name == CLOSE
 
 
 def test_no_approved_version_is_refused_by_name_with_no_call():
