@@ -1,9 +1,9 @@
 """Work that's stuck or waiting at Make (D-165), and the Warden's retry and close of it.
 
-Make's stage isn't built yet, so the install's call and its reply are added here by hand, at Make in
-the work's round. The reply's words are made up, and no test finds them in what the record says.
-The retry and the close are sent with the flow's time limits, at the flow's time unless a test gives
-another.
+These tests don't run Make's stage, so the install's call and its reply are added here by hand, at
+Make in the work's round. The reply's words are made up, and no test finds them in what the record
+says. The retry and the close are sent with the flow's time limits, at the flow's time unless a test
+gives another.
 """
 
 from datetime import timedelta
