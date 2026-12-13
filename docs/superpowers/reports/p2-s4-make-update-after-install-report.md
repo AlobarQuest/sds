@@ -99,8 +99,22 @@ had nothing new when I merged before the final push.
   - `stuck_line` catches only `ValueError` and `CouldntCheck`. I checked that every reader raises
     only those two types, so I made no change.
   - The ask-name count uses all of the round's replies. That's #209's existing design, unchanged.
-- Local `make check`, on the report's commit: results are filled in below once it's run.
-- **Final `make check`:** filled in below.
+- **Local `make check`** (`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_568`):
+  - The first run, on the report's commit, found two of my mistakes. The words check refused
+    "package" in a test path, so the path is now `<marker>/app/menu.json` (`84e8ac5`). The
+    whole-copy run's lint found an import grouping in `tests/make/stage/stuck/test_the_stage.py`
+    (`d0dc776`).
+  - After those fixes, lint, format, and types pass, including in the copy run. Areas, words,
+    secrets, secret files, pins, and exception text pass. Recorded failures: 0 failed.
+  - Only `tests` fails locally: 16,109 collected, 14,957 passed. The failing tests aren't counted
+    out one by one; every failure I looked at was the PostgreSQL login refusal
+    (`fe_sendauth: no password supplied`, concern 1). `tests/make`, `tests/orchestrator/launches_named`,
+    and `tests/orchestrator/closed_entry_text` pass when run on their own.
+- **Final `make check` in CI** on PR #210, commit `d0dc776` (run 49073408741): `all checks: passed`.
+  It gives `tests: passed (16109 tests collected, 16109 passed`, `recorded failures: 0 failed`,
+  `areas: passed (1235 files of code)`, `words: passed (1244 files)`, and
+  `secrets: passed (1475 files, and 3052 versions of files and 247 commits)`. That's 16,109 tests,
+  up from 16,011 on #209's head.
 
 ## Files changed
 
