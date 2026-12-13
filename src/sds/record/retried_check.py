@@ -1,11 +1,11 @@
 """Whether the Warden's retry may be added, from what the record holds: it names a kept entry of a
 kind `RETRY_NAMES` gives for its stage, at its work, stage, round, and name. At Make that's a stuck
-entry or a reply (D-165); at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck entry (D-158), a reply
-(D-157 A), or a stop (D-153). A retry whose name is a stop's (`Retried.names_a_stop`) names a stop
-alone, and any other names a stuck entry or a reply. Whether waiting work is past its time limit,
-whether the reply it names is a failed health read the Warden may retry, or whether the stopped
-work had ended, is the Warden's act's check, not the record's: the record holds no time limits,
-and a retry that lifts nothing has no effect."""
+entry or a reply (D-165); at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and
+report, a stuck entry (D-158), a reply (D-157 A), or a stop (D-153). A retry whose name is a stop's
+(`Retried.names_a_stop`) names a stop alone, and any other names a stuck entry or a reply. Whether
+waiting work is past its time limit, whether the reply it names is a failed health read the Warden
+may retry, or whether the stopped work had ended, is the Warden's act's check, not the record's: the
+record holds no time limits, and a retry that lifts nothing has no effect."""
 
 from collections.abc import Iterable
 

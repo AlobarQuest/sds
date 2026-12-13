@@ -160,11 +160,11 @@ class Returned:
     `stuck_on` is the call name of the stage's reply that holds why the work is stuck, given only
     with `Outcome.STUCK`. At Make: the refusal of an ask Make needs for the candidate, the install
     that failed or timed out, the launch gone before the round's commit, the symlink in the launch's
-    files, or the toolchain module's refusal of the member's manifest (D-165). At Release: GitHub's refusal of the merge (D-127), the landlord's refusal
-    of the deploy (D-143), or the head read that found the default branch moved past the merge
-    (D-147). At Watch and report: the refusal of the revert, or the head read that found the
-    default branch's head no longer the merged commit (D-154 addition 2, D-158).
-    For stuck work, the conveyor records the stuck entry and not `line`,
+    files, or the toolchain module's refusal of the member's manifest (D-165). At Release: GitHub's
+    refusal of the merge (D-127), the landlord's refusal of the deploy (D-143), or the head read
+    that found the default branch moved past the merge (D-147). At Watch and report: the refusal of
+    the revert, or the head read that found the default branch's head no longer the merged commit
+    (D-154 addition 2, D-158). For stuck work, the conveyor records the stuck entry and not `line`,
     so the stage's line for the round stays unwritten.
 
     `held` is the hold, given only with `Outcome.HELD`, by Watch and report once the app reports the

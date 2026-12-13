@@ -1,5 +1,6 @@
 """The contract for a stage that gives work out as stuck: only Make (D-165), Release (D-127), and
-Watch and report (D-158), naming a reply to one of its own calls in this round, and with nothing else to add."""
+Watch and report (D-158), naming a reply to one of its own calls in this round, and with nothing
+else to add."""
 
 import pytest
 

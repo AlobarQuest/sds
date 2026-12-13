@@ -1,5 +1,5 @@
-"""Rule 11, for work stuck at Make (D-165): only an instance raises the work as stuck there, and only
-the Warden retries it."""
+"""Rule 11, for work stuck at Make (D-165): only an instance raises the work as stuck there, and
+only the Warden retries it."""
 
 import pytest
 

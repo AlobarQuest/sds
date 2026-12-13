@@ -437,24 +437,25 @@ def names_a_stop_at(stage: Stage, name: object) -> bool:
 
 @dataclass(frozen=True, kw_only=True)
 class Stuck(Entry):
-    """The work is stuck and comes to the Warden. At Make: the landlord or GitHub refused an ask Make
-    needs for the candidate, the install failed or timed out, the launch was gone before the round's
-    commit was written, the launch's files held a symlink, or the toolchain's module refused the
-    member's manifest (D-165). At Release: GitHub refused Release's merge for its own reason (HQ
-    decision D-127), the landlord refused a set of a setting (D-160) or the deploy
-    (D-143), or a head read, before the sets or after them, found the default branch moved past the
-    merge (D-147). At Watch and report, after a failed health
-    check: the rollback was refused, so no revert was written (D-154 addition 2, D-158); or the
-    revert was written, and the default branch's head read before its deploy wasn't the revert
-    commit, or the landlord refused the revert's deploy, so it wasn't deployed (D-162). Either way
-    the app is still running the failed release. It isn't a failed round.
+    """The work is stuck and comes to the Warden. At Make: the landlord or GitHub refused an ask
+    Make needs for the candidate, the install failed or timed out, the launch was gone before the
+    round's commit was written, the launch's files held a symlink, or the toolchain's module refused
+    the member's manifest (D-165). At Release: GitHub refused Release's merge for its own reason (HQ
+    decision D-127), the landlord refused a set of a setting (D-160) or the deploy (D-143), or a
+    head read, before the sets or after them, found the default branch moved past the merge (D-147).
+    At Watch and report, after a failed health check: the rollback was refused, so no revert was
+    written (D-154 addition 2, D-158); or the revert was written, and the default branch's head read
+    before its deploy wasn't the revert commit, or the landlord refused the revert's deploy, so it
+    wasn't deployed (D-162). Either way the app is still running the failed release. It isn't a
+    failed round.
 
     `call_name` names the call whose `Replied`, at the same work, stage, and round, holds why: that
     reply is the one home of what was said, GitHub's or the landlord's words or the moved head, and
-    this entry holds none of it. `STUCK_AT` holds the stages where it's taken. Its name is `call_name`, so a later refusal under a new call name
-    in the same round is a new entry. The Warden's `Retried` of the same call name answers it, and
-    the work is no longer stuck. At Watch and report a retry with a stop's name lifts a stop, so a
-    stuck entry there never has a stop's name.
+    this entry holds none of it. `STUCK_AT` holds the stages where it's taken. Its name is
+    `call_name`, so a later refusal under a new call name in the same round is a new entry. The
+    Warden's `Retried` of the same call name answers it, and the work is no longer stuck. At Watch
+    and report a retry with a stop's name lifts a stop, so a stuck entry there never has a stop's
+    name.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
@@ -545,10 +546,10 @@ class Retried(Entry):
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
     the call name of the `Stuck` it retries, so one retry answers one stuck entry. For waiting work
     it's the call name of the latest `Replied` at the stage in the round, at Make, at Release, or,
-    for the failed health read, at Watch and report, so a retry sent again with no new reply is a repeat. At
-    Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so one retry
-    lifts one stop, and any other name names a stuck entry or a reply. It holds no text of its own
-    and none of GitHub's words.
+    for the failed health read, at Watch and report, so a retry sent again with no new reply is a
+    repeat. At Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so one
+    retry lifts one stop, and any other name names a stuck entry or a reply. It holds no text of its
+    own and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})

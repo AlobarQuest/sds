@@ -4,12 +4,12 @@ refusals' words, which name Make."""
 from datetime import timedelta
 
 from sds.intake.answers import STORED, Refusal, Taken
+from sds.orchestrator import waiting as waits
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.closing import CantClose
 from sds.orchestrator.entries import Called, Closed, Retried
 from sds.orchestrator.retrying import CantRetry
 from sds.orchestrator.stages import Stage
-from sds.orchestrator import waiting as waits
 from sds.record.retried_check import NAMES_NOTHING_TO_RETRY
 from tests.orchestrator.stuck_at_make.conftest import INSTALL, at_make, place_of
 

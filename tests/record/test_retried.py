@@ -15,8 +15,8 @@ from tests.orchestrator.conftest import InMemoryRecord
 
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
-    "names neither a kept stuck entry nor a kept reply at Make, Release, or Watch and report, nor a "
-    "kept stop at Watch and report, at its work, stage, round"
+    "names neither a kept stuck entry nor a kept reply at Make, Release, or Watch and report, "
+    "nor a kept stop at Watch and report, at its work, stage, round"
 )
 
 

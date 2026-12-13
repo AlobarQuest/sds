@@ -5,24 +5,24 @@ The Warden may retry work that SDS raised as stuck, at a stage in `STUCK_AT`: Ma
 stuck when the landlord or GitHub refuses an ask Make needs for the candidate, the install fails or
 times out, the launch is gone before the round's commit is written, the launch's files hold a
 symlink, or the toolchain's module refuses the member's manifest, and the retry starts a new launch
-(D-165); Release raises work as stuck when GitHub refuses
-its merge for its own reason (D-127), when the landlord refuses the deploy (D-143), or when the
-default branch's head moved past the merge before the deploy (D-147); Watch and report raises work
-as stuck after a failed health check when the rollback is refused (D-158), when the default branch's
-head moved off the revert before its deploy, or when the landlord refuses the revert's deploy
-(D-162). The retry of stuck work at Watch and report asks again from the call it's stuck on, and
-doesn't read the health address again. The Warden may also retry work waiting at Make or at
-Release past its time limit (`sds.orchestrator.waiting`, D-165 applying D-145 at Make), unless a call
-there in its round has no reply yet, since the conveyor asks that again, or nothing there has
-replied in the round, since the retry names the latest reply's call. The Warden may retry work waiting at Watch and report past its time
-limit only when it waits on this round's failed health read after the release, SDS can't say
+(D-165); Release raises work as stuck when GitHub refuses its merge for its own reason (D-127), when
+the landlord refuses the deploy (D-143), or when the default branch's head moved past the merge
+before the deploy (D-147); Watch and report raises work as stuck after a failed health check when
+the rollback is refused (D-158), when the default branch's head moved off the revert before its
+deploy, or when the landlord refuses the revert's deploy (D-162). The retry of stuck work at Watch
+and report asks again from the call it's stuck on, and doesn't read the health address again. The
+Warden may also retry work waiting at Make or at Release past its time limit
+(`sds.orchestrator.waiting`, D-165 applying D-145 at Make), unless a call there in its round has no
+reply yet, since the conveyor asks that again, or nothing there has replied in the round, since the
+retry names the latest reply's call. The Warden may retry work waiting at Watch and report past its
+time limit only when it waits on this round's failed health read after the release, SDS can't say
 whether the app was failing before the merge, and the candidate holds no statement
 (`waiting.waits_for_the_wardens_retry`, D-157 A): the retry names that read's reply, and the stage
 then asks for the rollback and the hold, and doesn't read the health address again. Work that's
 closed, cancelled, or finished is refused, and so is work that's neither stuck, nor waiting at Make
-or at Release, nor waiting for that retry. So is work waiting at Watch and report for any other reason,
-an app that was already failing, another commit, or a read that couldn't check, though the Warden
-may close it (D-152); so is work the Warden has retried there already; and so is held work,
+or at Release, nor waiting for that retry. So is work waiting at Watch and report for any other
+reason, an app that was already failing, another commit, or a read that couldn't check, though the
+Warden may close it (D-152); so is work the Warden has retried there already; and so is held work,
 whose way on is the lift, and which, held with nothing rolled back, has nothing to retry (D-156
 change 4). Each is refused as not stuck or waiting, in the one refusal's words, since the model
 gives none of them a retry. Closed or cancelled work is refused even when a stuck entry stands
