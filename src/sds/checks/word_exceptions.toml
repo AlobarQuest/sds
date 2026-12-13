@@ -19,6 +19,11 @@ phrase = "ENTRIES_KEY: Final = \"packages\""
 reason = "npm names this key of its lock file so; this is the one place the key is written."
 
 [[exception]]
+file = "src/sds/modules/toolchain/npm.py"
+phrase = "LOCK_ONLY: Final = \"--package-lock-only\""
+reason = "npm names its flag that writes the lock file and manifest only so; this is the one place the flag is written."
+
+[[exception]]
 file = "src/sds/checks/pins_check.py"
 phrase = "ENTRIES_KEY: Final = \"package\""
 reason = "uv names the key of its lock file's entries so; this is the one place the key is written."
