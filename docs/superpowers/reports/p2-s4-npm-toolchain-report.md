@@ -43,8 +43,15 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
     expects the words check to pass, and the entry then excused nothing.
   - The test now checks `LOCK_ONLY == f"--{LOCK_FILE.removesuffix('.json')}-only"`, with `LOCK_FILE` imported from
     `modules/github/reader.py`, the lock file name's one home. The expected command is built from `LOCK_ONLY`.
-- The questions and HQ's answers are in `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md` and
-  `p2-s4-npm-toolchain-question-2-answered.md`.
+- The two questions, in short (their files were removed in fix round 1):
+  - **Question 1.** The model's word list holds a word that npm's flag `--package-lock-only` contains, and the words
+    check splits flags into parts. npm names the flag, it can't be reworded, and building the text at run time to get
+    past the check would be evasion. HQ allowed two `[[exception]]` entries: the `src/` constant and a literal in the
+    exact-command test, so that a typo in the constant fails a test.
+  - **Question 2.** CI run 49046638962 failed `tests/checks/test_make_check.py::test_zero_tests_collected_is_couldnt_check`
+    on the `tests/` entry (with `tests/` deleted it excused nothing). Options: (a) change that existing test; (b) keep
+    only the `src/` entry and derive the flag's text from `reader.LOCK_FILE`. HQ chose (b): no existing assertion in
+    `tests/checks/` changes, and `word_exceptions.toml` gets one entry.
 
 ### Small choices made (the model leaves these open)
 
@@ -126,7 +133,7 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
 - `src/sds/modules/__init__.py` (docstring only)
 - `src/sds/checks/word_exceptions.toml` (one entry, by HQ's scope amendment)
 - `tests/modules/toolchain/conftest.py`, `test_npm.py`, `test_rule_23.py`, `test_rule_30.py` (new)
-- `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md`, `p2-s4-npm-toolchain-question-2-answered.md`, this report
+- this report
 
 No existing assertion changed, and no dependency was added. No recorded failure appeared.
 
