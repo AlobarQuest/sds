@@ -235,7 +235,7 @@ def round_asked(launch=LAUNCH, base=HEAD):
 
 
 # A path named with the marker, so a test can show no line holds a path the reply names.
-MARKED_PATH = f"{MARKER}/package-lock.json"
+MARKED_PATH = f"{MARKER}/app/menu.json"
 FILES = (WrittenBlob(MARKED_PATH, "100644", "f" * 40),)
 BRANCH = round_branch(WORK, 1)
 WRITE_ANSWERS = {
