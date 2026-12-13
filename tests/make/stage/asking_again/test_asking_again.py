@@ -161,4 +161,6 @@ def test_a_written_reply_after_running_ones_is_made_on_the_later_ask():
     at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["running"]))
     at.reply(asked_again(WRITE, 2), write_reply())
     returned = at.run()
-    assert (returned.outcome, returned.made.reply) == (Outcome.MADE, asked_again(WRITE, 2))
+    assert returned.outcome is Outcome.MADE
+    assert returned.made is not None
+    assert returned.made.reply == asked_again(WRITE, 2)
