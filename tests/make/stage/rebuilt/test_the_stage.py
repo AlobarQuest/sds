@@ -135,11 +135,14 @@ def test_the_rounds_write_names_round_2_and_its_message(rebuilt):
     )
 
 
-def test_a_write_reply_naming_round_1s_branch_isnt_read_in_round_2(rebuilt):
-    data = rebuilt.write_reply(WRITTEN)
+def test_a_write_reply_naming_round_1s_branch_isnt_read_in_round_2():
+    data = rebuilt_round_2(NEW_HEAD).write_reply(WRITTEN)
     assert ROUND_2_BRANCH in data
-    at = rebuilt.to_the_write().reply(WRITE, data.replace(ROUND_2_BRANCH, ROUND_1_BRANCH))
-    assert at.call().name == try_of(WRITE, 2)
+    on_round_2 = rebuilt_round_2(NEW_HEAD).to_the_write().reply(WRITE, data)
+    assert on_round_2.run().outcome is Outcome.MADE
+    swapped = data.replace(ROUND_2_BRANCH, ROUND_1_BRANCH)
+    on_round_1 = rebuilt_round_2(NEW_HEAD).to_the_write().reply(WRITE, swapped)
+    assert on_round_1.call().name == try_of(WRITE, 2)
 
 
 def test_a_written_commit_gives_made_on_the_new_head(rebuilt):

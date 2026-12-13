@@ -415,6 +415,7 @@ class AtMake:
     def made(self, write=WRITE_ANSWERS["written"]):
         """The round's commit written, and the `Made` the conveyor records from it: `write`'s
         commit, on the head."""
+        assert write.commit is not None
         self.to_the_write().reply(WRITE, self.write_reply(write))
         candidate = Candidate(commit=write.commit, base=self.head)
         made = Made(**_at(Stage.MAKE, MODULE_ACTOR, round=self.round), candidate=candidate)
