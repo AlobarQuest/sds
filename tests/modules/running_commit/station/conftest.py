@@ -2,9 +2,9 @@
 fake app, and the calls a test asks it. Nothing here is real."""
 
 import pytest
-from sds.modules.running_commit.station import RunningCommitStation
 
 from sds.modules.running_commit.call import MODULE, ask
+from sds.modules.running_commit.station import RunningCommitStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage

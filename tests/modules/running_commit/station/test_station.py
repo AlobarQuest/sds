@@ -3,12 +3,12 @@ as the module, in the reply's text the call reads back; any other call is refuse
 is sent."""
 
 import pytest
-from sds.modules.running_commit.station import RunningCommitStation
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.running_commit.answers import Report
 from sds.modules.running_commit.call import MODULE, read_reply
+from sds.modules.running_commit.station import RunningCommitStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, reply_problem
 from tests.modules.running_commit.conftest import (

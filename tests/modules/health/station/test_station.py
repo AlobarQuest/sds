@@ -2,11 +2,11 @@
 in the reply's text the call reads back; any other call is refused before anything is sent."""
 
 import pytest
-from sds.modules.health.station import HealthStation
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.health.call import MODULE, read_reply
+from sds.modules.health.station import HealthStation
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, reply_problem

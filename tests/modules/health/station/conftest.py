@@ -2,9 +2,9 @@
 calls a test asks it. Nothing here is real."""
 
 import pytest
-from sds.modules.health.station import HealthStation
 
 from sds.modules.health.call import MODULE, ask
+from sds.modules.health.station import HealthStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage
