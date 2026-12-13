@@ -72,8 +72,27 @@ Commits, in this order:
   expected: 184 failed, 139 passed.
 - **`code-standards risk`:** `normal`, so `vendor-review` wasn't needed.
 - **`/code-review` (medium):** two nits, and I made no change for either. See the self-review.
-- **Final `make check`:** the result is in the PR. It runs with `SDS_TEST_DATABASE` naming
-  `sds_test_hq_w_575`, which I created and drop when I finish.
+- **`make check` in CI on PR #217, at `747700f`:** `all checks: passed`, with these lines:
+  - `tests: passed (16828 tests collected, 16828 passed ...)`. That's 16,644 at `40dcb32`, plus
+    the new tests.
+  - `recorded failures: 0 failed`
+  - `areas: passed (1257 files of code)`
+  - `words: passed (1266 files)`
+  - `secrets: passed (1503 files, and 3141 versions of files and 249 commits)`
+
+  `747700f` is the report commit with `origin/main` merged in, and `origin/main` was still at
+  `40dcb32`.
+- **`make check` locally, at `747700f`.** I ran it twice, with `SDS_TEST_DATABASE` naming
+  `sds_test_hq_w_575`, a database I created. I've dropped it, and no role with its prefix is left.
+  - The outer run collected 16,828 tests.
+  - lint, format, types, `recorded failures: 0 failed`, areas, words, secrets, secret files,
+    pins, and exception text all passed.
+  - The tests line failed, on one test only: `test_make_check.py::test_the_clean_tree_is_passed`.
+    Its nested run failed `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied`
+    with `fe_sendauth: no password supplied`.
+  - This host's `pg_hba` accepts only the `devon` role over TCP, as earlier reports note. The same
+    file fails the same way at `origin/main`, which I ran in a throwaway worktree I've since
+    removed. CI passes it. This change touches no database code.
 
 ## Files changed
 
