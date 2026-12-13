@@ -21,7 +21,9 @@ The stage asks its calls in order (`names`), each given back until its reply is 
 - on the next run, with the round's candidate in the record, the landlord's removal of the launch,
   and then Make's done line, naming the candidate's commit and base and that the launch was removed
   or was already gone.
-The two reads act on nothing; every other call may act on the work's member.
+The two reads act on nothing; every other call may act on the work's member, and the removal also
+on the launch, which it names as what it deletes (rule 25): the work names it at Make
+(`Given.launches`).
 
 Every reply is read strictly by its call's own reader, and only when the module itself gave it
 (`asking`). A start's reply is read at the time its reply was recorded, so the same given gives the
@@ -383,8 +385,16 @@ def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candida
         answer = launch_call.read_remove_reply(replied.reply.data, launch)
         return None if answer.answer is Remove.COULDNT_CHECK else answer
 
-    ask = launch_call.remove_ask(launch)
-    remove = _in_the_launch(name, REMOVE_WHAT, ask, part, "remove the launch")
+    remove = Ask(
+        name=name,
+        what=REMOVE_WHAT,
+        module=SECRET_STORE,
+        ask=launch_call.remove_ask(launch),
+        may_act_on=(part.member.name, launch),
+        line="the secret store module is asked to remove the launch",
+        tries_used=_tries_used("secret store", REMOVE_WHAT),
+        may_delete=(launch,),
+    )
     try:
         removed = answered(given, remove, read)
     except CouldntCheckError:
