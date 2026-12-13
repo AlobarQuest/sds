@@ -123,7 +123,8 @@ refusal (`Refused`) into couldn't check.
 
 - **The vendor-review directory.** The handoff asked for it under the worktree, but `review-prepare` refuses
   that (`--out must be outside the repository`). I used a fresh directory under
-  `~/.cache/code-standards/review/` and deleted it when I finished.
+  `~/.cache/code-standards/review/` (`vendor-review-i71eqajz`). It's still there: the permission rules denied
+  my `rm -rf` of it, and I didn't try another way. HQ or Devon can remove it.
 - **The reproduction file.** It ran once from inside the worktree's tests folder (see above) and was removed
   straight away.
 - **Tests and code in one commit.** The test changes that follow the removal (assertions, the removed test,
@@ -180,4 +181,51 @@ refusal (`Refused`) into couldn't check.
 
 ## Final make check
 
-(filled in below after the run)
+### CI: passed
+
+`make check` in CI on PR #215 at commit `b213468` passed: GitHub Actions run 49104358431, 9m19s. These are
+the lines from the CI log:
+
+```
+lint: passed (1249 Python files)
+format: passed (1249 Python files)
+types: passed (1249 Python files)
+tests: passed (16630 tests collected, 16630 passed: ...)
+recorded failures: 0 failed
+areas: passed (1250 files of code)
+words: passed (1259 files)
+secrets: passed (1494 files, and 3126 versions of files and 246 commits)
+secret files: passed (3 patterns of secret files)
+pins: passed (53 locked dependencies and direct requirements)
+exception text: passed (1249 files of Python)
+all checks: passed
+```
+
+### Locally: the database tests couldn't run
+
+Locally, at the same commit `b213468`, the non-database checks passed:
+
+- lint, format, types, `recorded failures: 0 failed`, areas, words, secrets, secret files, pins, and
+  exception text;
+- 15,456 tests.
+
+The database-backed tests couldn't run, so `tests` failed. They make passwordless roles and log in as them
+over TCP to `localhost`. This machine's PostgreSQL asks for a password over TCP, and the harness refuses a
+host-less socket address (`SDS_TEST_DATABASE has to name a host`).
+
+Every local failure was the database login: 2,342 `OperationalError`s, plus
+`tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. That one runs `make check` on a copy, so the
+same login fails inside it. None comes from this change. I didn't change the server's `pg_hba`.
+
+To try it, I made a throwaway local login role (`sds_test_hq_w_573_runner`) with a random password that was
+held only in the command's environment. I dropped it straight after.
+
+**For HQ:** the local `make check` needs trust auth on localhost TCP, which this machine's PostgreSQL doesn't
+have. Earlier workers' reports used `postgresql://localhost/...` without a password, so the setup may have
+changed.
+
+### Cleanup
+
+- The test database `sds_test_hq_w_573` is dropped.
+- The vendor-review directory is not deleted. The permission rules denied it; see Concerns.
+- No throwaway files are left in the worktree.
