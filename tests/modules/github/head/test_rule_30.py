@@ -71,7 +71,7 @@ MALFORMED_NO_COMMIT = {
     "an empty object": "{}",
     "a commit": body(),
     "a commit, couldn't check": body(answer=COULDNT, head=None),
-    "a commit that isn't a commit": no_commit(commit=MARKER),
+    "a commit that isn't a commit": body(commit=MARKER),
     "an unknown key": no_commit(more=MARKER),
     "a reason": no_commit(reason=MARKER),
     "a branch": no_commit(branch=MARKER),
