@@ -175,6 +175,36 @@ them against what npm does as far as I know it, without running npm.
 4. **Standards coverage.** The handoff's standards covered everything this change touches. It has no log line, so Code
    Brain 3 doesn't apply.
 
+## Fix round 1
+
+Worker W-562, branch `hq/p2-s4-npm-toolchain-fix-1`, PR #203 (replaces #201, which is closed with "Replaced by #203 (fix
+round 1).").
+
+- **What was removed, and why.** HQ's review of `9632c54` found two question files in the PR,
+  `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md` and
+  `docs/superpowers/reports/p2-s4-npm-toolchain-question-2-answered.md`. The handoff's Setup says "Leave no question file
+  in the PR", and the files weren't on its owned list. Both are deleted. The report's "What I built" now gives the
+  substance of both questions and HQ's answers, and the files are gone from Files changed. No code, test,
+  `word_exceptions.toml`, or `recorded_failures.toml` changed.
+- **How the branch was moved to #201's head.** The handoff said to `git reset --hard 9632c54`. The permission check
+  refused that command, so I merged `9632c54` into my branch, which started at `origin/main` `8d1d093`. The merge was clean and its
+  tree is the same one you'd get by resetting and then merging `origin/main`. There was no rebase and no force-push.
+- **This round's commits:**
+  - `1331b15`: merges #201's head `9632c54` into the branch, on `origin/main` at `8d1d093`.
+  - `5e46aef`: deletes the two question files.
+  - `feecf57`: the report carries the questions' substance and drops their files from Files changed.
+  - The final commit adds this section.
+- **CI's `make check`:**
+  - On `feecf57` (run 49050339814): `tests: passed (15431 tests collected, 15431 passed`, `recorded failures: 0 failed`,
+    `areas: passed (1181 files of code)`, `words: passed (1190 files)`,
+    `secrets: passed (1412 files, and 2926 versions of files and 239 commits)`, `all checks: passed`.
+  - The count is 15,363 on `9632c54` plus 68 from `origin/main`.
+  - The final head differs from `feecf57` only by this section, in a folder the words check leaves out. HQ's
+    handoff asks for CI's result on that head; it's in PR #203's checks.
+- **The PR body** is #201's, plus "Fix round 1" and HQ's "Follow-ups (HQ review, round 0)" section as written.
+- **Local checks:** the words check passed on the edited report (1,190 files; reports are outside its scope). Nothing
+  else changed, so I relied on CI for the rest.
+
 ## Rules followed
 
 - **5 (the flow runs one way):** doesn't apply. No stage or record is touched; the module is pure.
