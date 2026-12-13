@@ -9,7 +9,6 @@ from sds.make.errors import (
     NoMakePartError,
     NotAnUpdateError,
     NotByTheModuleError,
-    NothingChangedNotBuiltError,
 )
 from sds.modules.github import round_write_call
 from sds.orchestrator.actors import Actor, ActorKind
@@ -20,6 +19,8 @@ from tests.make.stage.conftest import (
     DEPENDENCY,
     FORM_ANSWERS,
     INSTALL,
+    LOCK,
+    LOCK_ANSWERS,
     MARKER,
     REMOVE,
     REMOVE_ANSWERS,
@@ -34,6 +35,7 @@ from tests.make.stage.conftest import (
     close_reply,
     finished,
     form_reply,
+    lock_reply,
     remove_reply,
     run_reply,
     start_reply,
@@ -93,13 +95,16 @@ def test_rule_23_a_failed_installs_line_holds_none_of_its_output():
 
 
 @pytest.mark.parametrize(
-    "returned_at", ["head", "form", "start", "install", "close", "write", "made", "remove"]
+    "returned_at",
+    ["head", "form", "start", "install", "close", "write", "made", "remove", "lock"]
+    + ["nothing removed"],
 )
 def test_rule_23_no_calls_line_holds_the_dependency_or_the_repository(returned_at):
     at = AtMake()
     steps = {"head": lambda: at, "form": at.to_the_spec_form}
     steps |= {"start": at.to_the_start, "install": at.to_the_install}
     steps |= {"close": at.to_the_close, "write": at.to_the_write, "remove": at.made}
+    steps |= {"lock": at.nothing_to_write, "nothing removed": at.already_there}
     steps["made"] = lambda: at.to_the_write().reply(WRITE, write_reply())
     holds_none(steps[returned_at]().run().line)
 
@@ -124,9 +129,31 @@ def test_rule_23_a_launch_left_after_couldnt_check_says_none_of_the_replies():
     holds_none(returned.left.value)
 
 
-def test_rule_23_the_not_built_error_holds_none_of_the_reply():
-    at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
-    holds_none(str(at.raised(NothingChangedNotBuiltError)))
+@pytest.mark.parametrize("answer", ["removed", "refused"])
+def test_rule_23_an_install_that_changed_nothing_says_none_of_them(answer):
+    at = AtMake().already_there().reply(REMOVE, remove_reply(REMOVE_ANSWERS[answer]))
+    returned = at.run()
+    assert returned.outcome is Outcome.NOTHING_NEEDED
+    holds_none(returned.line)
+    for name, value in returned.facts:
+        holds_none(name)
+        holds_none(value)
+
+
+@pytest.mark.parametrize("answer", ["not there", "another version", "a v prefix", "a build part"])
+def test_rule_23_a_lock_that_doesnt_hold_the_approved_version_says_none_of_them(answer):
+    at = AtMake().nothing_to_write().lock(lock_reply(LOCK_ANSWERS[answer]))
+    returned = at.run()
+    assert returned.outcome is Outcome.STUCK
+    holds_none(returned.line)
+    assert returned.facts == ()
+
+
+def test_rule_23_the_lock_reads_last_error_holds_none_of_the_reply():
+    at = AtMake().nothing_to_write()
+    for number in (1, 2, 3):
+        at.lock(lock_reply(LOCK_ANSWERS["couldn't check"]), name=try_of(LOCK, number))
+    holds_none(str(at.raised(CouldntCheckError)))
 
 
 def test_rule_23_the_last_tries_error_holds_none_of_the_reply():
