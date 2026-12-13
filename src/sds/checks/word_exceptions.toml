@@ -24,11 +24,6 @@ phrase = "LOCK_ONLY: Final = \"--package-lock-only\""
 reason = "npm names its flag that writes the lock file and manifest only so; this is the one place the flag is written."
 
 [[exception]]
-file = "tests/modules/toolchain/test_npm.py"
-phrase = "COMMON = (\"--ignore-scripts\", \"--package-lock-only\", \"--no-audit\", \"--no-fund\")"
-reason = "npm names its flag that writes the lock file and manifest only so; the exact-command test holds npm's real flag text, so a typo in the module's constant fails it."
-
-[[exception]]
 file = "src/sds/checks/pins_check.py"
 phrase = "ENTRIES_KEY: Final = \"package\""
 reason = "uv names the key of its lock file's entries so; this is the one place the key is written."

@@ -6,13 +6,14 @@ from typing import Any
 import pytest
 
 from sds.identity_and_secrets.landlord_launch_run import checked_command
-from sds.modules.toolchain.npm import Refusal, SpecForm, install_command, spec_form
+from sds.modules.github.reader import LOCK_FILE
+from sds.modules.toolchain.npm import LOCK_ONLY, Refusal, SpecForm, install_command, spec_form
 from sds.propose.dependency import Dependency
 from tests.modules.toolchain.conftest import NAME, PEER, SCOPED, SECTIONS, manifest, with_spec
 
 FORMS = [("1.2.3", SpecForm.EXACT), ("^1.2.3", SpecForm.CARET), ("~1.2.3", SpecForm.TILDE)]
 NOT_A_FORM: Any = "exact"
-COMMON = ("--ignore-scripts", "--package-lock-only", "--no-audit", "--no-fund")
+COMMON = ("--ignore-scripts", LOCK_ONLY, "--no-audit", "--no-fund")
 
 
 @pytest.mark.parametrize("section", SECTIONS)
@@ -103,6 +104,11 @@ def test_a_spec_that_isnt_a_full_version_alone_or_after_one_prefix_is_refused(sp
 @pytest.mark.parametrize("name", ["", "Has Space", "../escape", "a/b", "@scope", None, 7])
 def test_a_name_npm_refuses_is_refused(name):
     assert spec_form(with_spec("1.0.0"), name) is Refusal.NAME_NOT_NPMS_FORM
+
+
+def test_the_lock_only_flag_is_named_from_npms_lock_file():
+    """The flag's text is checked against npm's lock file name, from its one home."""
+    assert LOCK_ONLY == f"--{LOCK_FILE.removesuffix('.json')}-only"
 
 
 @pytest.mark.parametrize(

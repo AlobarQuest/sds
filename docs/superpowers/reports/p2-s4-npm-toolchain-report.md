@@ -35,11 +35,16 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
     The form flags are exactly the handoff's. The name is checked again by `a_dependency_name`. A form that isn't a
     `SpecForm` raises `ValueError`, which repeats neither the name nor the form.
 - One line each in `src/sds/modules/__init__.py`'s Takes in and Gives out.
-- Two `[[exception]]` entries in `src/sds/checks/word_exceptions.toml`, for npm's flag `--package-lock-only`. This is a
-  **scope amendment** from HQ's answer to my question: one entry is for the `LOCK_ONLY` constant in `npm.py`, the other
-  for the literal in `tests/modules/toolchain/test_npm.py`'s `COMMON`. Each reason names npm's flag.
-- The question and HQ's answer are in `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md`. HQ renamed
-  the file, and I added the answer to it.
+- One `[[exception]]` entry in `src/sds/checks/word_exceptions.toml`, for npm's flag `--package-lock-only` in the
+  `LOCK_ONLY` constant in `npm.py`. Its reason names npm's flag. This is a **scope amendment** from HQ's answers:
+  - Question 1 allowed two entries, one for `LOCK_ONLY` and one for a literal in the exact-command test.
+  - Question 2 narrowed that to the `src/` entry only. A `tests/` entry broke
+    `tests/checks/test_make_check.py::test_zero_tests_collected_is_couldnt_check`: that test deletes `tests/` and
+    expects the words check to pass, and the entry then excused nothing.
+  - The test now checks `LOCK_ONLY == f"--{LOCK_FILE.removesuffix('.json')}-only"`, with `LOCK_FILE` imported from
+    `modules/github/reader.py`, the lock file name's one home. The expected command is built from `LOCK_ONLY`.
+- The questions and HQ's answers are in `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md` and
+  `p2-s4-npm-toolchain-question-2-answered.md`.
 
 ### Small choices made (the model leaves these open)
 
@@ -60,11 +65,12 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
 ## Tests and checks
 
 - The tests were written first. `tests/modules/toolchain/` failed at collection before the module existed. It now has
-  131 tests in 3 files, all passing (`uv run --frozen pytest -q tests/modules/toolchain`):
+  132 tests in 3 files, all passing (`uv run --frozen pytest -q tests/modules/toolchain`):
   - `test_npm.py`:
     - each form in each of the three sections;
     - `^` and `~` with pre-release and build parts;
     - a scoped name;
+    - `LOCK_ONLY` checked against npm's lock file name from `reader.LOCK_FILE`;
     - every refusal in the handoff, and more: `~~`, `^~`, `=`, `v`, surrounding spaces, `*`, empty, `npm:` alias,
       leading zero;
     - a name npm refuses, for both `spec_form` and `install_command`;
@@ -84,7 +90,11 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
     - no couldn't-check reason repeats manifest text, and none carries a cause or context;
     - a refused name isn't repeated by either function;
     - the command holds only the approved name@version and fixed flags.
-- `uv run --frozen ruff check` / `ruff format`: clean.
+- `uv run --frozen ruff check` / `ruff format` / `pyright`: clean.
+  - An early `make check` found a Pyright error: `spec_form` indexed a section with the unchecked `object` name. It now
+    uses the `str` that `a_dependency_name` returns.
+  - The test's deliberate non-form value is typed `Any`, as `tests/change_manager/test_sign_in.py` does, rather than
+    suppressed with a comment.
 - `code-standards risk --repo .`: **normal**, so `vendor-review` wasn't needed.
 - `/code-review` (medium, `origin/main...HEAD`): four nits, no bugs.
   - One said the question had no recorded answer. I fixed it by adding HQ's answer to the question-answered file.
@@ -97,9 +107,9 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
 - `src/sds/modules/toolchain/__init__.py` (new)
 - `src/sds/modules/toolchain/npm.py` (new)
 - `src/sds/modules/__init__.py` (docstring only)
-- `src/sds/checks/word_exceptions.toml` (two entries, by HQ's scope amendment)
+- `src/sds/checks/word_exceptions.toml` (one entry, by HQ's scope amendment)
 - `tests/modules/toolchain/conftest.py`, `test_npm.py`, `test_rule_23.py`, `test_rule_30.py` (new)
-- `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md`, this report
+- `docs/superpowers/reports/p2-s4-npm-toolchain-question-answered.md`, `p2-s4-npm-toolchain-question-2-answered.md`, this report
 
 No existing assertion changed, and no dependency was added. No recorded failure appeared.
 
@@ -112,7 +122,7 @@ No existing assertion changed, and no dependency was added. No recorded failure 
   - the flags are named constants;
   - the form's prefix is the enum's value, used both to strip the spec and for `--save-prefix` in `_FORM_FLAGS`.
 
-  The flag text's only other copy is the exact-command test's literal, which HQ wanted deliberately.
+  The flag's text is written once, and the test checks it against npm's lock file name from that name's one home.
 - The answers are three: a form, a refusal, or couldn't check. A malformed manifest is never given as a refusal or a
   form.
 - No new `# noqa`, `# type: ignore`, or text branch. Exceptions are matched only by type.
@@ -167,13 +177,13 @@ them against what npm does as far as I know it, without running npm.
 ## Build qualities
 
 1. **One home for each fact:** the name rule and the version parse are imported, the flags are constants, and the form's
-   prefix is the enum's value. The test's literal copy of the flag is deliberate (HQ's answer).
+   prefix is the enum's value. The test proves the flag's text from `reader.LOCK_FILE`, without a second copy.
 2. **"Couldn't check" isn't "fine":** a malformed manifest raises `CouldntCheckError`, never gives a form, and is never
    read as a refusal. Tests hold this for each shape.
 3. **One part, one job:** `npm.py` has two public functions and is about 150 lines.
 4. **A stated contract, checked:** the area's docstring states it. A test feeds `install_command`'s output to
    `checked_command`, the launch run's contract.
-5. **Tests prove behaviour and run:** 131 tests, written before the code.
+5. **Tests prove behaviour and run:** 132 tests, written before the code.
 6. **Nothing dead:** nothing calls the module yet. The area's docstring says "Called by: not yet; Make for Update", as
    the handoff directs.
 7. **Documents match the code:** the docstrings in the area, in `npm.py`, and in `modules/__init__.py` describe what
