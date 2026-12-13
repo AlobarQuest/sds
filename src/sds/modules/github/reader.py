@@ -91,6 +91,8 @@ CONTENTS: Final = "contents"
 # npm's lock file at a repository's root, the key that maps each install path to what it locks, and
 # the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
 LOCK_FILE: Final = "package-lock.json"
+# npm's manifest at a repository's root.
+MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
 LOCK_FILE_VERSIONS: Final = frozenset({2, 3})
 DIRECT: Final = "node_modules/"
@@ -305,6 +307,22 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
+    def manifest_text(self, commit: str) -> GitHubAnswer[str]:
+        """npm's manifest at the repository's root at `commit`, as its text, read whole.
+
+        The text is the answer's value only; its question and any reason never hold it.
+        """
+        a_commit(commit)
+
+        asked = f"npm's manifest at {commit}"
+
+        def read() -> GitHubAnswer[str]:
+            contents = self._get(f"{CONTENTS}/{MANIFEST}", (("ref", commit),))
+            text = _file_text(contents, MANIFEST, "the manifest")
+            return GitHubAnswer(asked, Read.THE_ANSWER, text)
+
+        return self._answer(asked, read)
+
     def pull_request(self, number: int) -> GitHubAnswer[PullRequest]:
         """A pull request's state, head commit, and merge commit. Never not there."""
         a_count(number, "a pull request's number")
@@ -511,11 +529,25 @@ def _modes(entries: list[object]) -> dict[str, str]:
 
 def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
     """What the lock file in GitHub's contents reply locks, by install path, if it's read whole."""
+    text = _file_text(contents, LOCK_FILE, "the lock file")
+    lock = json_object(text, "the lock file")
+    version = lock.get("lockfileVersion")
+    if type(version) is not int or version not in LOCK_FILE_VERSIONS:
+        raise CouldntCheck("the lock file's version isn't 2 or 3")
+    entries = lock.get(ENTRIES_KEY)
+    if type(entries) is not dict:
+        raise CouldntCheck("the lock file's entries aren't an object")
+    return entries
+
+
+def _file_text(contents: dict[str, object], path: str, what: str) -> str:
+    """The UTF-8 text of the file at `path` in GitHub's contents reply, if it's sent whole in
+    base64. Reasons name `what` was read, never its content."""
     replies.one_of(contents, "type", frozenset({"file"}))
-    if replies.text(contents, "path") != LOCK_FILE:
-        raise CouldntCheck("GitHub answered for something other than the lock file")
+    if replies.text(contents, "path") != path:
+        raise CouldntCheck(f"GitHub answered for something other than {what}")
     if replies.text(contents, "encoding") != "base64":
-        raise CouldntCheck("GitHub didn't send the lock file whole, in base64")
+        raise CouldntCheck(f"GitHub didn't send {what} whole, in base64")
     encoded = replies.field(contents, "content")
     if not isinstance(encoded, str):
         raise CouldntCheck("GitHub's content isn't text")
@@ -526,20 +558,12 @@ def _lock_entries(contents: dict[str, object]) -> dict[str, object]:
         # reason. `binascii.Error` is a `ValueError`.
         raise CouldntCheck("GitHub's content isn't base64") from None
     if len(raw) != replies.whole_number(contents, "size"):
-        raise CouldntCheck("the lock file GitHub sent isn't the size GitHub gives for it")
+        raise CouldntCheck(f"{what} GitHub sent isn't the size GitHub gives for it")
     try:
-        text = raw.decode("utf-8")
+        return raw.decode("utf-8")
     except UnicodeDecodeError:
-        # Not swallowed: a lock file that isn't UTF-8 is couldn't check, with this reason.
-        raise CouldntCheck("the lock file isn't UTF-8 text") from None
-    lock = json_object(text, "the lock file")
-    version = lock.get("lockfileVersion")
-    if type(version) is not int or version not in LOCK_FILE_VERSIONS:
-        raise CouldntCheck("the lock file's version isn't 2 or 3")
-    entries = lock.get(ENTRIES_KEY)
-    if type(entries) is not dict:
-        raise CouldntCheck("the lock file's entries aren't an object")
-    return entries
+        # Not swallowed: a file that isn't UTF-8 is couldn't check, with this reason.
+        raise CouldntCheck(f"{what} isn't UTF-8 text") from None
 
 
 def _ancestry(comparison: dict[str, object], ancestor: str, descendant: str) -> bool:

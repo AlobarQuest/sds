@@ -23,7 +23,11 @@ For the running-commit read: a member's app's host and path, the outbound guard 
 and a timeout.
 For the health read: a member's app's health host and path, the outbound guard to send through,
 and a timeout.
-For the npm toolchain: a member's npm manifest's text and a dependency update's `Dependency`.
+For the npm toolchain: a member's npm manifest's text and a dependency update's `Dependency`; and
+for its spec form read, a dependency's name and a commit, as a module call's ask, and a GitHub
+reader for the member's repository.
+For the model station's check: the commands a work allows, and one command a model asked for, as
+the model sent it.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -35,7 +39,8 @@ couldn't check; and, from the same comparison, each file such a candidate change
 with its status, a rename's old path, and its patch's lines in order, each hunk header as one marker
 without its line numbers, with a file GitHub sends without its patch couldn't check; and each
 asked path's mode at a commit, or no mode when the commit's tree doesn't hold it, with a tree GitHub
-cut short couldn't check.
+cut short couldn't check; and npm's manifest at the repository's root at a commit, as its text,
+read whole.
 For two rounds' line-by-line changes and file modes, the same when the changes are equal whole, each
 file's status, paths, and lines in order, and each file either round changed has the same mode at
 each round's candidate commit; different when they aren't; and couldn't check when either read
@@ -77,5 +82,10 @@ For each health read, sending one GET to the app's health host and path with no 
 for a 200, failed for any other status, or couldn't check with a reason.
 For the npm toolchain, with no call: the form of the dependency's spec, exact, `^`, or `~`;
 refused, by a named refusal; or couldn't check with a reason; and the install command that updates
-the dependency, keeping its spec's form, as an argument list.
+the dependency, keeping its spec's form, as an argument list. For its spec form read, through the
+GitHub reader's manifest read: the form, the refusal, no manifest, or couldn't check, as a reply
+that never holds the manifest's text.
+For the model station's check: allowed, with the command as a tuple of text; refused, in fixed
+words; or couldn't check, in fixed words, for a command that isn't the landlord contract's shape.
+No answer repeats any argument of the command asked for.
 """
