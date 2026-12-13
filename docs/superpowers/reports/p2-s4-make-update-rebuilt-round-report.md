@@ -201,3 +201,13 @@ and helpers (`55911ff`), and this report.
   logs.
 - **Code Brain 4 (never silently swallow an exception):** no test catches and ignores an exception.
 - **Code Brain 3 (structured JSON logs):** doesn't apply. This change adds no logging.
+
+## CI
+
+`make check` on PR #216 (run 49105370033), commit `e87288a`: `all checks: passed`.
+- `tests: passed (16642 tests collected, 16642 passed …)`
+- `recorded failures: 0 failed`
+- `areas: passed (1253 files of code)`
+- `words: passed (1262 files)`
+- `secrets: passed (1497 files, and 3125 versions of files and 249 commits)`
+- `secret files: passed`, `pins: passed`, `exception text: passed`
