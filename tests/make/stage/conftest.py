@@ -2,11 +2,12 @@
 or run on the conveyor.
 
 `AtMake` builds the record by hand: the work's first entry, the approved proposal version with its
-dependency, the lines up to Make, each reply a test adds to Make's calls in round 1, each after its
-own call, and the `Made` the conveyor records from the round's write. `Making` runs the flow of
-`tests/orchestrator/conftest.py`, with scripted stages up to Make, the approved version added by
-hand, and one station for each module Make calls, replying through each call's contract with what
-the test holds for the call's name.
+dependency, the lines up to Make, each reply a test adds to Make's calls in its round, each after
+its own call, and the `Made` the conveyor records from the round's write; `rebuilt_round_2` builds
+it at Make in round 2, rebuilt because the default branch moved after round 1. `Making` runs the
+flow of `tests/orchestrator/conftest.py`, with scripted stages up to Make, the approved version
+added by hand, and one station for each module Make calls, replying through each call's contract
+with what the test holds for the call's name.
 
 Every call's name is written out here, so a test doesn't read a name from the code it checks. The
 dependency's name, the repository's, the install's output, a reply's couldn't check reason, and a
@@ -55,6 +56,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
 from sds.orchestrator.entries import (
+    Accepted,
     Called,
     Entry,
     Made,
@@ -66,7 +68,14 @@ from sds.orchestrator.entries import (
     Retried,
     StageLine,
 )
-from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
+from sds.orchestrator.kind_of_work import (
+    APPROVED_BY,
+    DOOR,
+    WHY_RELEASE_FAILED,
+    Approval,
+    Door,
+    WhyReleaseFailed,
+)
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
@@ -117,8 +126,13 @@ WRITE = "the round's write from the launch"
 LOCK = "the dependency's locked version at the head"
 REMOVE = "the launch's removal"
 
-# The round's commit's message, written out: fixed words, the work, and the round.
-MESSAGE = "SDS's update for work-1, round 1"
+
+def message(round=1):
+    """The round's commit's message, written out: fixed words, the work, and the round."""
+    return f"SDS's update for work-1, round {round}"
+
+
+MESSAGE = message()
 COMMIT = "e" * 40
 
 
@@ -156,10 +170,10 @@ def form_reply(answer=FORM, head=HEAD, name=DEPENDENCY.name):
     return spec_form_call.reply(name, head, answer)
 
 
-def start_asked(number=1, head=HEAD):
+def start_asked(number=1, head=HEAD, round=1):
     return StartAsk(
         work=WORK,
-        round=1,
+        round=round,
         number=number,
         image=IMAGE,
         repository=REPOSITORY,
@@ -181,8 +195,8 @@ START_ANSWERS = {
 }
 
 
-def start_reply(answer=STARTED, number=1, head=HEAD):
-    return launch_call.start_reply(start_asked(number, head), answer)
+def start_reply(answer=STARTED, number=1, head=HEAD, round=1):
+    return launch_call.start_reply(start_asked(number, head, round), answer)
 
 
 def install_command(form=SpecForm.CARET):
@@ -231,8 +245,8 @@ def close_reply(answer=CLOSE_ANSWERS["closed"], launch=LAUNCH):
     return launch_run_call.close_reply(launch, answer)
 
 
-def round_asked(launch=LAUNCH, base=HEAD):
-    return RoundAsk(work=WORK, round=1, launch=launch, base=base, message=MESSAGE)
+def round_asked(launch=LAUNCH, base=HEAD, round=1):
+    return RoundAsk(work=WORK, round=round, launch=launch, base=base, message=message(round))
 
 
 # A path named with the marker, so a test can show no line holds a path the reply names.
@@ -258,8 +272,8 @@ WRITE_ANSWERS = {
 }
 
 
-def write_reply(answer=WRITE_ANSWERS["written"], launch=LAUNCH, base=HEAD):
-    return round_write_call.reply(round_asked(launch, base), answer)
+def write_reply(answer=WRITE_ANSWERS["written"], launch=LAUNCH, base=HEAD, round=1):
+    return round_write_call.reply(round_asked(launch, base, round), answer)
 
 
 REMOVE_ANSWERS = {
@@ -337,13 +351,18 @@ def requested(member=MEMBER, work=WORK):
 
 @dataclass
 class AtMake:
-    """A work's record, by hand, as it stands at Make in round 1. `version` is the approved one, or
-    none for None; `part` is the Make part the stage is given. `added` are the replies and the
+    """A work's record, by hand, as it stands at Make in `round`. `version` is the approved one, or
+    none for None; `part` is the Make part the stage is given. `head` is the default branch's head
+    the round's replies read. `earlier` are the entries after Make's move in round 1 up to and
+    including the move into Make in `round`: none in round 1. `added` are the replies and the
     Warden's retries, in the order a test adds them."""
 
     version: ProposalVersion | None = field(default_factory=approved_version)
     part: MakePart | None = PART
     added: list[Entry] = field(default_factory=list)
+    round: int = 1
+    head: str = HEAD
+    earlier: tuple[Entry, ...] = ()
 
     def reply(
         self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START, ask="made-up", module=None
@@ -352,9 +371,9 @@ class AtMake:
         recorded at `at`. A test that reads no call's ask leaves it made up."""
         call = ModuleCall(name=name, ask=ask, module=module or "made-up", may_act_on=(MEMBER,))
         self.added += [
-            Called(**_at(Stage.MAKE), call=call, stands_in_for=stood_in_for),
+            Called(**_at(Stage.MAKE, round=self.round), call=call, stands_in_for=stood_in_for),
             Replied(
-                **_at(Stage.MAKE, by, at),
+                **_at(Stage.MAKE, by, at, self.round),
                 call_name=name,
                 reply=Reply(by=by, data=data),
                 stood_in_for=stood_in_for,
@@ -364,23 +383,24 @@ class AtMake:
 
     def retry(self, name):
         """The Warden's retry naming `name`."""
-        self.added.append(Retried(**_at(Stage.MAKE, WARDEN), call_name=name))
+        self.added.append(Retried(**_at(Stage.MAKE, WARDEN, round=self.round), call_name=name))
         return self
 
     def to_the_spec_form(self, head_name=HEAD_READ):
-        return self.reply(head_name, head_reply())
+        return self.reply(head_name, head_reply(self.head))
 
     def to_the_start(self, head_name=HEAD_READ, form_name=SPEC_FORM):
-        return self.to_the_spec_form(head_name).reply(form_name, form_reply())
+        return self.to_the_spec_form(head_name).reply(form_name, form_reply(head=self.head))
 
     def to_the_install(self, names=(HEAD_READ, SPEC_FORM, START_CALL), number=1):
         head_name, form_name, start_name = names
         self.to_the_start(head_name, form_name)
-        return self.started(start_name, start_reply(number=number), number)
+        data = start_reply(number=number, head=self.head, round=self.round)
+        return self.started(start_name, data, number)
 
     def started(self, name, data, number=1, by=MODULE_ACTOR, stood_in_for=None):
         """The start's call named `name`, with its own ask of launch `number`, and its reply."""
-        ask = launch_call.start_ask(start_asked(number))
+        ask = launch_call.start_ask(start_asked(number, self.head, self.round))
         return self.reply(name, data, by, stood_in_for, ask=ask, module=SECRET_STORE)
 
     def to_the_close(self, names=(HEAD_READ, SPEC_FORM, START_CALL, INSTALL)):
@@ -393,22 +413,28 @@ class AtMake:
         return self.to_the_close().reply(CLOSE, close_reply())
 
     def made(self, write=WRITE_ANSWERS["written"]):
-        """The round's commit written, and the `Made` the conveyor records from it."""
-        self.to_the_write().reply(WRITE, write_reply(write))
-        self.added.append(Made(**_at(Stage.MAKE, MODULE_ACTOR), candidate=CANDIDATE))
+        """The round's commit written, and the `Made` the conveyor records from it: `write`'s
+        commit, on the head."""
+        self.to_the_write().reply(WRITE, self.write_reply(write))
+        candidate = Candidate(commit=write.commit, base=self.head)
+        made = Made(**_at(Stage.MAKE, MODULE_ACTOR, round=self.round), candidate=candidate)
+        self.added.append(made)
         return self
+
+    def write_reply(self, answer):
+        return write_reply(answer, base=self.head, round=self.round)
 
     def nothing_to_write(self):
         """The round's write found nothing to write: the install changed nothing."""
-        return self.to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
+        return self.to_the_write().reply(WRITE, self.write_reply(WRITE_ANSWERS["nothing to write"]))
 
     def lock(self, data, name=LOCK):
         """The lock read named `name`, with its own ask, and its reply, `data`."""
-        return self.reply(name, data, ask=lock_ask(), module=GITHUB)
+        return self.reply(name, data, ask=lock_ask(self.head), module=GITHUB)
 
     def already_there(self):
         """The install changed nothing, and the head's lock file holds the approved version."""
-        return self.nothing_to_write().lock(lock_reply())
+        return self.nothing_to_write().lock(lock_reply(base=self.head))
 
     def entries(self):
         kept: list[Entry] = [requested()]
@@ -431,7 +457,7 @@ class AtMake:
             ),
             Moved(**_at(Stage.MAKE)),
         ]
-        return (*kept, *self.added)
+        return (*kept, *self.earlier, *self.added)
 
     def given(self):
         entries = self.entries()
@@ -457,8 +483,31 @@ class AtMake:
         return raised.value
 
 
-def _at(stage, by=INSTANCE, at=START):
-    return {"work": WORK, "stage": stage, "round": 1, "by": by, "at": at}
+def _at(stage, by=INSTANCE, at=START, round=1):
+    return {"work": WORK, "stage": stage, "round": round, "by": by, "at": at}
+
+
+MOVED = WHY_RELEASE_FAILED.said(WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED)
+
+
+def rebuilt_round_2(head):
+    """Work at Make in round 2, rebuilt because the default branch moved, with nothing asked yet in
+    round 2, whose head read will read `head`. Round 1 is as the conveyor writes it: Make's calls
+    and replies through the removal at `HEAD`, Make's done line with its `Made`, Verify's done
+    line, the client's acceptance, and Release's failed line saying the default branch moved."""
+    round_1 = AtMake().made()
+    round_1.reply(REMOVE, remove_reply())
+    earlier = (
+        *round_1.added,
+        StageLine(**_at(Stage.MAKE), outcome=Outcome.DONE, line="made"),
+        Moved(**_at(Stage.VERIFY)),
+        StageLine(**_at(Stage.VERIFY), outcome=Outcome.DONE, line="verified"),
+        Accepted(**_at(Stage.RELEASE, CLIENT)),
+        Moved(**_at(Stage.RELEASE)),
+        StageLine(**_at(Stage.RELEASE), outcome=Outcome.FAILED, line="moved", facts=(MOVED,)),
+        Moved(**_at(Stage.MAKE, round=2)),
+    )
+    return AtMake(round=2, head=head, earlier=earlier)
 
 
 @pytest.fixture
