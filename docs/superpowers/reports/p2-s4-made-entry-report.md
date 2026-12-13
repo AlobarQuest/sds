@@ -67,8 +67,11 @@ Checks:
   reports note. I checked that every failure and error has that cause; none is in the new tests or the code I changed. I
   created `sds_test_hq_w_563` for `SDS_TEST_DATABASE`. CI is the proof for those tests.
 - Collected tests: **15,624** (`pytest --collect-only`).
-- The final `make check` and CI figures are in the PR's CI run. For the reason above, a local `make check`
-  can't end `all checks: passed` on this host.
+- Local `make check` on the report commit: every line passed except `tests`, which failed only on the
+  PostgreSQL role logins above, with `recorded failures: 0 failed`.
+- **CI on PR #205** (run 49055450369), `make check`: `tests: passed (15624 tests collected, 15624 passed ...)`,
+  `recorded failures: 0 failed`, `areas: passed (1198 files of code)`, `words: passed (1207 files)`,
+  `secrets: passed (1432 files, and 2962 versions of files and 235 commits)`, `all checks: passed`.
 - `code-standards risk --repo .`: `normal`, so no vendor-review.
 - `/code-review` (medium) gave two nits. I applied neither:
   - "`Made` can rest on any module reply in the round, not only the write's." The handoff puts this out of
