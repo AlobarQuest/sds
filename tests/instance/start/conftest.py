@@ -56,8 +56,8 @@ def values():
         LAUNCH_TIME_LIMIT.name: "1800",
         INSTALL_TIME_LIMIT.name: "600",
         **{setting.name: "3600" for setting in TIME_LIMIT_SETTINGS},
-        # Above the wait, which must be below it.
-        TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "86400",
+        # Above every wait the wait's own range allows, which must be below it.
+        TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }
 
 

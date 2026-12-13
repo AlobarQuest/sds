@@ -69,7 +69,9 @@ def test_rule_20_a_wait_just_below_watch_and_reports_limit_reads(read):
 
 
 def test_rule_20_the_waits_refusal_comes_after_the_installs(refused):
-    problems = refused(**{INSTALL_TIME_LIMIT.name: "1800", WAIT.name: "86400"})
+    problems = refused(
+        **{INSTALL_TIME_LIMIT.name: "1800", WATCH_AND_REPORTS.name: "600", WAIT.name: "600"}
+    )
     assert len(problems) == 2
     assert problems[0].startswith(f"{INSTALL_TIME_LIMIT.name}: ")
     assert problems[1].startswith(f"{WAIT.name}: ")
