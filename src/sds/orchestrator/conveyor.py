@@ -107,7 +107,10 @@ At Make, a done line that says the round's launch was left, since the landlord r
 after the round's commit or couldn't check it in any try, comes with the `LaunchLeft` entry, by the
 instance, which the step adds before the line (D-165). The work isn't stopped and doesn't wait: it
 goes on to Verify as after any done line, the landlord's time limit removes the launch, and the
-alarm raises it to the Warden from that entry.
+alarm raises it to the Warden from that entry. Make's "nothing was needed" line that says the
+install changed nothing and the dependency was already at the approved version ends the work quietly
+at Make: Verify and Release each get a "nothing was needed" line, Watch and report runs, and there's
+no alert about the ending (D-165).
 
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
