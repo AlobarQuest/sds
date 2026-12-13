@@ -1,7 +1,8 @@
 """A round rebuilt because the default branch moved, in which Make's and Verify's lines each say
 nothing was needed: the work ends, and the record shows the change was already live.
 
-Make's rebuild isn't built, so the scripted Make says "nothing was needed" and keeps no `Made`.
+Make for a change's rebuild isn't built, so a scripted Make stands in: it says "nothing was needed"
+and keeps no `Made`.
 Release fails saying the default branch moved in each round before the last.
 """
 
