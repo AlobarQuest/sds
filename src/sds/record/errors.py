@@ -30,9 +30,9 @@ class RefusedStuckError(RecordError):
 
 
 class RefusedRetriedError(RecordError):
-    """A retry that names nothing kept at its work, stage, round, and name: at Release, a stuck
-    entry or a reply of its call name; at Watch and report, a stuck entry (D-158) or a stop
-    (D-153)."""
+    """A retry that names nothing kept at its work, stage, round, and name: at Make, a stuck entry
+    (D-165); at Release, a stuck entry or a reply of its call name; at Watch and report, a stuck
+    entry (D-158) or a stop (D-153)."""
 
 
 class RefusedCancelledError(RecordError):

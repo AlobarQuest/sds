@@ -13,27 +13,38 @@ from sds.modules.github import head_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.orchestrator.actors import Actor, ActorKind
 from tests.make.stage.conftest import (
+    BRANCH,
+    CLOSE,
+    COMMIT,
     FORM,
     HEAD,
     HEAD_READ,
     INSTALL,
+    LAUNCH,
     OTHER_HEAD,
     OTHER_LAUNCH,
+    REMOVE,
+    REMOVE_ANSWERS,
     RUN_ANSWERS,
     SPEC_FORM,
     START_CALL,
     STARTED,
+    WRITE,
     AtMake,
+    close_reply,
     form_reply,
     head_reply,
+    remove_reply,
     run_reply,
     start_reply,
     try_of,
+    write_reply,
 )
 from tests.orchestrator.conftest import START
 
 WARDEN = Actor(ActorKind.WARDEN, "the Warden")
-SECOND_TRY = {name: try_of(name, 2) for name in (HEAD_READ, SPEC_FORM, START_CALL, INSTALL)}
+CALLS = (HEAD_READ, SPEC_FORM, START_CALL, INSTALL, CLOSE, WRITE, REMOVE)
+SECOND_TRY = {name: try_of(name, 2) for name in CALLS}
 
 
 def at_the(name):
@@ -43,6 +54,9 @@ def at_the(name):
         SPEC_FORM: at.to_the_spec_form,
         START_CALL: at.to_the_start,
         INSTALL: at.to_the_install,
+        CLOSE: at.to_the_close,
+        WRITE: at.to_the_write,
+        REMOVE: at.made,
     }
     return to[name]()
 
@@ -106,6 +120,31 @@ def test_rule_30_a_reply_not_by_the_module_is_refused(name):
         SPEC_FORM: form_reply(),
         START_CALL: start_reply(),
         INSTALL: run_reply(RUN_ANSWERS["failed"]),
+        CLOSE: close_reply(),
+        WRITE: write_reply(),
+        REMOVE: remove_reply(),
     }
     at.reply(name, data[name], by=WARDEN, stood_in_for="made-up")
     at.raised(NotByTheModuleError)
+
+
+def test_rule_30_a_close_reply_about_another_launch_is_couldnt_check():
+    read_as_couldnt_check(CLOSE, close_reply(launch=OTHER_LAUNCH))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        write_reply(launch=OTHER_LAUNCH),
+        write_reply(base=OTHER_HEAD),
+        write_reply().replace(BRANCH, "sds/another/round-1"),
+        write_reply().replace(COMMIT, HEAD),
+        write_reply().replace(COMMIT, "main"),
+    ],
+)
+def test_rule_30_a_write_reply_not_about_the_ask_or_not_of_its_shape_is_couldnt_check(data):
+    read_as_couldnt_check(WRITE, data)
+
+
+def test_rule_30_a_remove_reply_about_another_launch_is_couldnt_check():
+    read_as_couldnt_check(REMOVE, remove_reply(REMOVE_ANSWERS["removed"]).replace(LAUNCH, "x-9"))

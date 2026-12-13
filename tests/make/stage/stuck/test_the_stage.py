@@ -1,21 +1,27 @@
 """Make gives the work out as stuck, naming the reply that holds why, on: the toolchain module's no
-manifest or refusal; the landlord's ended or refused start; the run gone or refused; and an install
-that finished with an exit code other than 0, or timed out. Each line is fixed words in SDS's own
-terms (D-165), and none says the update can't be applied."""
+manifest or refusal; the landlord's ended or refused start; the run gone or refused; an install
+that finished with an exit code other than 0, or timed out; the close gone or refused; and the
+round's write gone, refused, or unwritable, since the launch's files held a symlink. Each line is
+fixed words in SDS's own terms (D-165), and none says the update can't be applied."""
 
 import pytest
 
-from sds.make.stage import (
+from sds.make.stuck import (
+    COMMIT_GONE_LINE,
     INSTALL_FAILED_LINE,
     INSTALL_TIMED_OUT_LINE,
     LANDLORD_REFUSED_LINE,
     LAUNCH_GONE_LINE,
     MANIFEST_REFUSED_LINE,
     NO_MANIFEST_LINE,
+    UNWRITABLE_LINE,
+    WRITE_REFUSED_LINE,
 )
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Returned
 from tests.make.stage.conftest import (
+    CLOSE,
+    CLOSE_ANSWERS,
     FORM_ANSWERS,
     HEAD_COULDNT,
     HEAD_READ,
@@ -24,14 +30,18 @@ from tests.make.stage.conftest import (
     SPEC_FORM,
     START_ANSWERS,
     START_CALL,
+    WRITE,
+    WRITE_ANSWERS,
     AtMake,
     asked_again,
+    close_reply,
     finished,
     form_reply,
     head_reply,
     run_reply,
     start_reply,
     try_of,
+    write_reply,
 )
 
 LINES = (
@@ -41,6 +51,9 @@ LINES = (
     LANDLORD_REFUSED_LINE,
     INSTALL_FAILED_LINE,
     INSTALL_TIMED_OUT_LINE,
+    COMMIT_GONE_LINE,
+    WRITE_REFUSED_LINE,
+    UNWRITABLE_LINE,
 )
 
 
@@ -111,3 +124,36 @@ def test_no_line_says_the_update_cant_be_applied(line):
     assert "can't be applied" not in line
     assert "cannot" not in line
     assert line.endswith("so the work is stuck at Make")
+
+
+@pytest.mark.parametrize(
+    ("answer", "line"), [("gone", COMMIT_GONE_LINE), ("refused", LANDLORD_REFUSED_LINE)]
+)
+def test_the_closes_gone_or_refused_is_stuck_on_its_reply(answer, line):
+    at = AtMake().to_the_close().reply(CLOSE, close_reply(CLOSE_ANSWERS[answer]))
+    assert stuck(at, CLOSE) == line
+
+
+@pytest.mark.parametrize(
+    ("answer", "line"),
+    [
+        ("gone", COMMIT_GONE_LINE),
+        ("refused", WRITE_REFUSED_LINE),
+        ("refused by GitHub", WRITE_REFUSED_LINE),
+        ("unwritable", UNWRITABLE_LINE),
+    ],
+)
+def test_the_writes_answer_is_stuck_on_its_reply(answer, line):
+    at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS[answer]))
+    assert stuck(at, WRITE) == line
+
+
+def test_a_gone_write_after_it_was_running_is_stuck_on_the_later_ask():
+    at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["running"]))
+    at.reply(asked_again(WRITE, 2), write_reply(WRITE_ANSWERS["gone"]))
+    assert stuck(at, asked_again(WRITE, 2)) == COMMIT_GONE_LINE
+
+
+def test_the_lines_after_the_install_say_what_sds_knows():
+    assert COMMIT_GONE_LINE.startswith("the launch was gone before the round's commit was written")
+    assert UNWRITABLE_LINE.startswith("the launch's files couldn't be written as a commit")

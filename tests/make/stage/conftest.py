@@ -2,14 +2,16 @@
 or run on the conveyor.
 
 `AtMake` builds the record by hand: the work's first entry, the approved proposal version with its
-dependency, the lines up to Make, and each reply a test adds to Make's calls in round 1, each after
-its own call. `Making` runs the flow of `tests/orchestrator/conftest.py`, with scripted stages up to
-Make, the approved version added by hand, and one station for each module Make calls, replying
-through each call's contract with what the test holds for the call's name.
+dependency, the lines up to Make, each reply a test adds to Make's calls in round 1, each after its
+own call, and the `Made` the conveyor records from the round's write. `Making` runs the flow of
+`tests/orchestrator/conftest.py`, with scripted stages up to Make, the approved version added by
+hand, and one station for each module Make calls, replying through each call's contract with what
+the test holds for the call's name.
 
 Every call's name is written out here, so a test doesn't read a name from the code it checks. The
-dependency's name, the repository's, and the install's output each hold a marker, so a test can
-show none reaches a line or an error.
+dependency's name, the repository's, the install's output, a reply's couldn't check reason, and a
+path the round's write names each hold a marker, so a test can show none reaches a line, an error,
+or the commit's message.
 """
 
 from dataclasses import dataclass, field, replace
@@ -18,16 +20,34 @@ from datetime import timedelta
 import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
-from sds.identity_and_secrets.landlord_launch import Start, StartAnswer, StartAsk
-from sds.identity_and_secrets.landlord_launch_run import Network, Run, RunAnswer, RunAsk
+from sds.identity_and_secrets.landlord_launch import (
+    Remove,
+    RemoveAnswer,
+    Start,
+    StartAnswer,
+    StartAsk,
+)
+from sds.identity_and_secrets.landlord_launch_read import Unwritable
+from sds.identity_and_secrets.landlord_launch_run import (
+    Close,
+    CloseAnswer,
+    Network,
+    Run,
+    RunAnswer,
+    RunAsk,
+)
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.landlord_replies import Refusal as LandlordRefusal
+from sds.make.candidate import Candidate
 from sds.make.stage import MakeStage
 from sds.members_and_directives.footprint import MakePart
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import head_call
+from sds.modules.github import head_call, round_write_call
 from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.branch_answers import Why
+from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.round_write import RoundAsk, RoundWrite, RoundWriteAnswer, WrittenBlob
 from sds.modules.toolchain import npm, spec_form_call
 from sds.modules.toolchain.npm import Refusal, SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
@@ -37,6 +57,7 @@ from sds.orchestrator.conveyor import StageRaisedError, StepKind
 from sds.orchestrator.entries import (
     Called,
     Entry,
+    Made,
     Moved,
     Outcome,
     Proposed,
@@ -91,6 +112,13 @@ HEAD_READ = "the default branch's head"
 SPEC_FORM = "the form of the dependency's spec in the member's manifest at the head"
 START_CALL = "the launch's start at the head"
 INSTALL = "the install of the dependency's new version in the launch"
+CLOSE = "the close of the launch's network"
+WRITE = "the round's write from the launch"
+REMOVE = "the launch's removal"
+
+# The round's commit's message, written out: fixed words, the work, and the round.
+MESSAGE = "SDS's update for work-1, round 1"
+COMMIT = "e" * 40
 
 
 def try_of(name, number):
@@ -190,6 +218,64 @@ def run_reply(answer, launch=LAUNCH):
     return launch_run_call.run_reply(run_asked(launch), answer)
 
 
+CLOSE_ANSWERS = {
+    "closed": CloseAnswer(Close.CLOSED),
+    "gone": CloseAnswer(Close.GONE),
+    "refused": CloseAnswer(Close.REFUSED, refusal=LandlordRefusal.NOT_ON_THE_LIST),
+    "couldn't check": CloseAnswer(Close.COULDNT_CHECK, reason=MARKER),
+}
+
+
+def close_reply(answer=CLOSE_ANSWERS["closed"], launch=LAUNCH):
+    return launch_run_call.close_reply(launch, answer)
+
+
+def round_asked(launch=LAUNCH, base=HEAD):
+    return RoundAsk(work=WORK, round=1, launch=launch, base=base, message=MESSAGE)
+
+
+# A path named with the marker, so a test can show no line holds a path the reply names.
+MARKED_PATH = f"{MARKER}/app/menu.json"
+FILES = (WrittenBlob(MARKED_PATH, "100644", "f" * 40),)
+BRANCH = round_branch(WORK, 1)
+WRITE_ANSWERS = {
+    "written": RoundWriteAnswer(RoundWrite.WRITTEN, commit=COMMIT, branch=BRANCH, files=FILES),
+    "already there": RoundWriteAnswer(
+        RoundWrite.ALREADY_THERE, commit=COMMIT, branch=BRANCH, files=FILES
+    ),
+    "nothing to write": RoundWriteAnswer(RoundWrite.NOTHING_TO_WRITE),
+    "unwritable": RoundWriteAnswer(
+        RoundWrite.UNWRITABLE, unwritable=(Unwritable(MARKED_PATH, "a symlink"),)
+    ),
+    "running": RoundWriteAnswer(RoundWrite.RUNNING),
+    "gone": RoundWriteAnswer(RoundWrite.GONE),
+    "refused": RoundWriteAnswer(RoundWrite.REFUSED, why=LandlordRefusal.NOT_ON_THE_LIST),
+    "refused by GitHub": RoundWriteAnswer(
+        RoundWrite.REFUSED, why=Why.GITHUB, githubs_reason=f"GitHub said {MARKER}"
+    ),
+    "couldn't check": RoundWriteAnswer(RoundWrite.COULDNT_CHECK, reason=MARKER),
+}
+
+
+def write_reply(answer=WRITE_ANSWERS["written"], launch=LAUNCH, base=HEAD):
+    return round_write_call.reply(round_asked(launch, base), answer)
+
+
+REMOVE_ANSWERS = {
+    "removed": RemoveAnswer(Remove.REMOVED, launch=LAUNCH),
+    "already gone": RemoveAnswer(Remove.ALREADY_GONE, launch=LAUNCH),
+    "refused": RemoveAnswer(Remove.REFUSED, refusal=LandlordRefusal.NOT_ON_THE_LIST),
+    "couldn't check": RemoveAnswer(Remove.COULDNT_CHECK, reason=MARKER),
+}
+
+
+def remove_reply(answer=REMOVE_ANSWERS["removed"], launch=LAUNCH):
+    return launch_call.remove_reply(launch, answer)
+
+
+CANDIDATE = Candidate(commit=COMMIT, base=HEAD)
+
+
 def approved_version(dependency: Dependency | None = DEPENDENCY):
     return ProposalVersion(
         restatement="Update the dependency to its new version.",
@@ -231,9 +317,12 @@ class AtMake:
     part: MakePart | None = PART
     added: list[Entry] = field(default_factory=list)
 
-    def reply(self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START):
-        """Make's call named `name`, and its reply, `data`, by `by`, recorded at `at`."""
-        call = ModuleCall(name=name, ask="made-up", module="made-up", may_act_on=(MEMBER,))
+    def reply(
+        self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START, ask="made-up", module=None
+    ):
+        """Make's call named `name`, asking `ask` of `module`, and its reply, `data`, by `by`,
+        recorded at `at`. A test that reads no call's ask leaves it made up."""
+        call = ModuleCall(name=name, ask=ask, module=module or "made-up", may_act_on=(MEMBER,))
         self.added += [
             Called(**_at(Stage.MAKE), call=call, stands_in_for=stood_in_for),
             Replied(
@@ -259,7 +348,27 @@ class AtMake:
     def to_the_install(self, names=(HEAD_READ, SPEC_FORM, START_CALL), number=1):
         head_name, form_name, start_name = names
         self.to_the_start(head_name, form_name)
-        return self.reply(start_name, start_reply(number=number))
+        return self.started(start_name, start_reply(number=number), number)
+
+    def started(self, name, data, number=1, by=MODULE_ACTOR, stood_in_for=None):
+        """The start's call named `name`, with its own ask of launch `number`, and its reply."""
+        ask = launch_call.start_ask(start_asked(number))
+        return self.reply(name, data, by, stood_in_for, ask=ask, module=SECRET_STORE)
+
+    def to_the_close(self, names=(HEAD_READ, SPEC_FORM, START_CALL, INSTALL)):
+        *before, install = names
+        return self.to_the_install(tuple(before)).reply(
+            install, run_reply(RUN_ANSWERS["installed"])
+        )
+
+    def to_the_write(self):
+        return self.to_the_close().reply(CLOSE, close_reply())
+
+    def made(self, write=WRITE_ANSWERS["written"]):
+        """The round's commit written, and the `Made` the conveyor records from it."""
+        self.to_the_write().reply(WRITE, write_reply(write))
+        self.added.append(Made(**_at(Stage.MAKE, MODULE_ACTOR), candidate=CANDIDATE))
+        return self
 
     def entries(self):
         kept: list[Entry] = [requested()]
@@ -320,9 +429,11 @@ def at_make():
 
 class Making:
     """The flow, for work someone asked for to update a dependency, with a station for each module
-    Make calls. Each station replies through its call's contract: `heads`, `forms`, `starts`, and
-    `runs` hold the answer for a call's name, a head of None being couldn't check, and a name not
-    held gets the first answer of its kind above, so the chain runs to a finished install."""
+    Make calls. Each station replies through its call's contract: `heads`, `forms`, `starts`,
+    `runs`, `closes`, `writes`, and `removes` hold the answer for a call's name, a head of None
+    being couldn't check, and a name not held gets the first answer of its kind above, so the chain
+    runs to Make's done line. The close and the remove ask the same shape, so their station tells
+    them apart by the call's name."""
 
     def __init__(self, flow):
         self.flow = flow
@@ -330,16 +441,28 @@ class Making:
         self.forms: dict[str, SpecFormAnswer] = {}
         self.starts: dict[str, StartAnswer] = {}
         self.runs: dict[str, RunAnswer] = {}
+        self.closes: dict[str, CloseAnswer] = {}
+        self.writes: dict[str, RoundWriteAnswer] = {}
+        self.removes: dict[str, RemoveAnswer] = {}
         self.flow.stages[Stage.MAKE] = STAGE
         actor = self.flow.module_actor
         for module, script in (
-            (GITHUB, self.head),
+            (GITHUB, self.github),
             (spec_form_call.MODULE, self.form),
             (SECRET_STORE, self.launch),
         ):
             station = type(self.flow.module)(actor)
             station.script = script
             self.flow.modules[module] = station
+
+    def github(self, placed):
+        if placed.call.name.startswith(WRITE):
+            asked = round_write_call.asked(placed.call.ask)
+            answer = self.writes.get(placed.call.name, WRITE_ANSWERS["written"])
+            if answer.answer in (RoundWrite.WRITTEN, RoundWrite.ALREADY_THERE):
+                answer = replace(answer, branch=round_branch(asked.work, asked.round))
+            return Reply(self.flow.module_actor, round_write_call.reply(asked, answer))
+        return self.head(placed)
 
     def head(self, placed):
         assert head_call.asked_either(placed.call.ask) is None
@@ -353,6 +476,17 @@ class Making:
 
     def launch(self, placed):
         ask = placed.call.ask
+        name = placed.call.name
+        if name.startswith(CLOSE):
+            launch = launch_run_call.close_asked(ask)
+            answer = self.closes.get(name, CLOSE_ANSWERS["closed"])
+            return Reply(self.flow.module_actor, launch_run_call.close_reply(launch, answer))
+        if name.startswith(REMOVE):
+            launch = launch_call.remove_asked(ask)
+            answer = self.removes.get(name, REMOVE_ANSWERS["removed"])
+            if answer.launch is not None:
+                answer = replace(answer, launch=launch)
+            return Reply(self.flow.module_actor, launch_call.remove_reply(launch, answer))
         if '"command"' in ask:
             asked = launch_run_call.run_asked(ask)
             answer = self.runs.get(placed.call.name, RUN_ANSWERS["installed"])

@@ -9,7 +9,9 @@ revert commit the rollback's reply names, and the round branches' names: never a
 reply's own words, or anything a client typed (rule 23). A cancel at a stage says what a close there
 says.
 
-- Make: the candidate the round's `Made` holds, or that nothing was made yet.
+- Make: the candidate the round's `Made` holds, or that nothing was made yet; and for work stuck
+  there, then what the stuck line said, read again from the reply the stuck entry names
+  (`sds.make.stuck.stuck_line`).
 - Verify: the candidate Verify had, and whether Verify's check had given its line, by its outcome.
 - Release: whether Release's write merged the candidate, read as `sds.release.not_deployed` reads
   it, and the settings Release had set and hadn't deployed, by name and never by value, read as
@@ -46,6 +48,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from sds.make.candidate import Candidate
+from sds.make.stuck import stuck_line
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
 from sds.orchestrator.entries import FROM_MAKE, Called, Entry, Replied
@@ -112,7 +115,10 @@ def account_of(place: Place, entries: Sequence[Entry]) -> str | None:
     candidate = round_candidate(entries, place.round)
     match place.stage:
         case Stage.MAKE:
-            return NOTHING_MADE if candidate is None else MADE.format(candidate=_named(candidate))
+            made = NOTHING_MADE if candidate is None else MADE.format(candidate=_named(candidate))
+            if place.stuck is None:
+                return made
+            return f"{made}; {stuck_line(_given(place, entries), place.stuck.call_name)}"
         case Stage.VERIFY:
             return f"{VERIFY_HAD.format(candidate=_named(candidate))}; {_verifys_line(place)}"
         case Stage.RELEASE:

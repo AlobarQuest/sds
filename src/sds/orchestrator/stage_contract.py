@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets import launch_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import MakePart, ReleasePart
@@ -118,7 +119,8 @@ class Given:
     def named(self) -> frozenset[str]:
         """What this work names, and so what a module may act on: the member its first entry
         names, and the names on Intake's and Propose's lines. At Watch and report, it's also the
-        round branches this work's record names, which that stage deletes (D-148).
+        round branches this work's record names, which that stage deletes (D-148). At Make, it's
+        also each launch this round's starts gave (`launches`), which Make removes (D-165).
 
         Only the work's own first entry gives a member, and only its member's name is read, never
         its text (rule 23). A work with no first entry of its own, more than one, or one whose
@@ -137,7 +139,37 @@ class Given:
             if self.stage is Stage.WATCH_AND_REPORT
             else ()
         )
-        return frozenset((*member, *lines, *branches))
+        return frozenset((*member, *lines, *branches, *self.launches()))
+
+    def launches(self) -> tuple[str, ...]:
+        """At Make, the landlord's name for each launch this round's starts gave; at any other
+        stage, none. A start is the work's own call at Make in this round to the secret store
+        module whose kept ask is a start's; its reply is read only when the module itself gave it
+        (rule 16), strictly against that ask, at the time it was recorded (rule 30), and only the
+        launch's checked name is kept, never the reply's other words (rule 23)."""
+        if self.stage is not Stage.MAKE:
+            return ()
+        here = [
+            entry
+            for entry in self.entries
+            if (entry.work, entry.stage, entry.round) == (self.work, Stage.MAKE, self.round)
+        ]
+        calls = {
+            entry.call.name: entry.call.ask
+            for entry in here
+            if isinstance(entry, Called)
+            and isinstance(entry.call, ModuleCall)
+            and entry.call.module == SECRET_STORE
+        }
+        found = (
+            _launch(calls[entry.call_name], entry)
+            for entry in here
+            if isinstance(entry, Replied)
+            and entry.call_name in calls
+            and entry.stood_in_for is None
+            and entry.by.kind is ActorKind.MODULE
+        )
+        return tuple(launch for launch in found if launch is not None)
 
     def round_branches(self) -> tuple[RoundBranch, ...]:
         """The round branches this work's record names, in round order: one for each of the
@@ -208,6 +240,18 @@ class Returned:
     stuck_on: str | None = None
     held: Hold | None = None
     made: Making | None = None
+
+
+def _launch(ask: str, replied: Replied) -> str | None:
+    """The launch a start's reply gave, or None when `ask` isn't a start's, or its reply gave no
+    launch."""
+    try:
+        asked = launch_call.start_asked(ask)
+        return launch_call.read_start_reply(replied.reply.data, asked, replied.at).launch
+    except ValueError:
+        # Not swallowed: the secret store module's other asks at Make, the run, the close, and the
+        # remove, aren't a start's, and an entry the reader can't take gave no launch it can name.
+        return None
 
 
 class StageContract(Protocol):

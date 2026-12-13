@@ -4,7 +4,7 @@
 it's read only when the module itself gave it (rule 16), and strictly, by the call's own reader
 (rule 30). A reply the reader can't read, and the module's own couldn't check, are both couldn't
 check: asked again under the next try's name, up to `this_round.TRIES` tries (rule 21), and after
-the last, `CouldntCheckError`, with the call's own reason. A call deletes nothing.
+the last, `CouldntCheckError`, with the call's own reason. A call deletes only what it names.
 """
 
 from collections.abc import Callable
@@ -20,7 +20,7 @@ from sds.orchestrator.stage_contract import Given, Returned
 @dataclass(frozen=True)
 class Ask:
     """One of Make's calls: its name, whose reply it is for an error, its module, its ask, what it
-    may act on, its line, and its reason when every try couldn't check."""
+    may act on, its line, its reason when every try couldn't check, and what it may delete."""
 
     name: str
     what: str
@@ -29,10 +29,15 @@ class Ask:
     may_act_on: tuple[str, ...]
     line: str
     tries_used: str
+    may_delete: tuple[str, ...] = ()
 
     def called(self, name: str) -> Returned:
         call = ModuleCall(
-            name=name, ask=self.ask, module=self.module, may_act_on=self.may_act_on, may_delete=()
+            name=name,
+            ask=self.ask,
+            module=self.module,
+            may_act_on=self.may_act_on,
+            may_delete=self.may_delete,
         )
         return Returned(Outcome.CALL, self.line, call=call)
 
