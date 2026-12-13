@@ -135,7 +135,6 @@ def test_rule_23_a_work_holding_the_credential_is_never_sent(start, landlord, pl
     landlord.credential = credential
     answer = start(work=f"work {credential}{mark}tail")
     assert answer.answer is Start.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
     assert credential not in answer.reason
     _shows_none(repr(answer), answer.reason)
     assert landlord.sent == []

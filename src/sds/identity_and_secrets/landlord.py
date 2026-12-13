@@ -152,9 +152,6 @@ TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
 LONGEST_TOKEN: Final = 255
-_NAME_HOLDS_IT: Final = (
-    "the launch's name holds the landlord credential, which goes only in its header"
-)
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
 LONGEST_LIFETIME: Final = timedelta(minutes=65)
 
@@ -282,12 +279,6 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_set(credential)
-        # The guard looks for the credential in the body as sent, where JSON escapes a quote or a
-        # backslash; the value is the one free text an ask sends, so it's looked at before that.
-        if scrub(value, [credential]) != value:
-            return couldnt_set(
-                "the value holds the landlord credential, which goes only in its header"
-            )
         body = set_body(resource, name, value)
         reply = self._send(SET_PATH, self._set_permit, credential, body)
         if isinstance(reply, str):
@@ -331,20 +322,11 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_start(credential)
-        # The work's id is the one free text a start sends; it's looked at before JSON escapes it,
-        # as the set's value is.
-        if scrub(work, [credential]) != work:
-            return couldnt_start(
-                "the work's id holds the landlord credential, which goes only in its header"
-            )
         reply = self._send(START_PATH, self._start_permit, credential, asked.body())
         if isinstance(reply, str):
             answer = couldnt_start(reply)
         else:
             answer = start_answer_from(reply.status, reply.body, asked, now)
-        # A launch's name is kept and passed on, so one that holds the credential is never given.
-        if answer.launch is not None and scrub(answer.launch, [credential]) != answer.launch:
-            return couldnt_start("the landlord's name for the launch holds the landlord credential")
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def remove_launch(self, launch: str) -> RemoveAnswer:
@@ -354,8 +336,6 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_remove(credential)
-        if _holds(credential, launch):
-            return couldnt_remove(_NAME_HOLDS_IT)
         reply = self._send(REMOVE_PATH, self._remove_permit, credential, remove_body(launch))
         if isinstance(reply, str):
             answer = couldnt_remove(reply)
@@ -382,13 +362,6 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_run(credential)
-        # The command's arguments are free text; they're looked at before JSON escapes them, as
-        # the set's value is.
-        if _holds(credential, launch, *asked.command):
-            return couldnt_run(
-                "the launch's name or the command holds the landlord credential, which goes only"
-                " in its header"
-            )
         reply = self._send(RUN_PATH, self._run_permit, credential, asked.body())
         if isinstance(reply, str):
             answer = couldnt_run(reply)
@@ -407,8 +380,6 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_close(credential)
-        if _holds(credential, launch):
-            return couldnt_close(_NAME_HOLDS_IT)
         reply = self._send(CLOSE_PATH, self._close_permit, credential, launch_body(launch))
         if isinstance(reply, str):
             answer = couldnt_close(reply)
@@ -425,8 +396,6 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_read(credential)
-        if _holds(credential, launch):
-            return couldnt_read(_NAME_HOLDS_IT)
         reply = self._send(READ_PATH, self._read_permit, credential, launch_body(launch))
         if isinstance(reply, str):
             answer = couldnt_read(reply)

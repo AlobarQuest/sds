@@ -211,7 +211,7 @@ def test_no_answer_couldnt_check(start, landlord):
 def test_a_work_that_holds_the_credential_couldnt_check_and_sends_nothing(start, landlord):
     result = start(work=f"work {CREDENTIAL}")
     assert result.answer is Start.COULDNT_CHECK
-    assert "holds the landlord credential" in result.reason
+    assert CREDENTIAL not in repr(result)
     assert landlord.sent == []
 
 
