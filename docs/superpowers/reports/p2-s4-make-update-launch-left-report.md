@@ -127,7 +127,25 @@ Worker W-569. Branch `hq/p2-s4-make-update-launch-left`, based on `origin/main` 
 
 ## Final check
 
-(Filled in after the final run, on the commit it ran on.)
+- **CI on PR #211**, run 49081201211, `make check`: **pass**, on `78d16b0` (the report commit; the
+  code is unchanged since). From its log:
+  - `tests: passed (16177 tests collected, 16177 passed)`: 16,177 collected, against 16,109 on
+    #210's head (+68).
+  - `recorded failures: 0 failed`
+  - `areas: passed (1243 files of code)`
+  - `words: passed (1252 files)`
+  - `secrets: passed (1483 files, and 3067 versions of files and 244 commits)`
+  - `all checks: passed`
+- **Local `make check` on `78d16b0`:** `all checks: failed: tests`. Every other line passed:
+  - `recorded failures: 0 failed`
+  - `areas: passed (1243 files of code)`
+  - `words: passed (1252 files)`
+  - `secrets: passed (1483 files, and 3067 versions of files and 243 commits)`
+  - secret files, pins, and exception text: passed
+
+  The test failures shown are this host's `fe_sendauth` login error (see Checks run). I deleted the
+  local log before reading its count line, so the collected count above is CI's.
+- The test database `sds_test_hq_w_569` is dropped.
 
 ## Files changed
 
