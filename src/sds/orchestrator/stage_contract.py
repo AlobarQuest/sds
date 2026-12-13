@@ -14,6 +14,7 @@ from typing import Protocol
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import ReleasePart
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.repository import COMMIT
@@ -59,6 +60,13 @@ HELD_ON_NO_FAILED_HEALTH_READ = (
 HELD_NO_STATEMENT = (
     "it gave back held with nothing rolled back for a round whose candidate holds no statement"
 )
+NOT_MAKE = "only Make gives back what it made"
+MADE_ON_NOT_MADE = "it named what it made with an outcome that isn't made"
+MADE_WITH_MORE = "it gave back made with a call, names, facts, a reply it's stuck on, or a hold"
+MADE_ON_NO_REPLY = "it gave back made without naming a reply to its call in this round"
+MADE_ON_A_REPLY_NOT_A_MODULES = "it gave back made on a reply that isn't a module's"
+MADE_IN_A_MADE_ROUND = "it gave back made in a round that already has what Make made"
+MADE_NO_CANDIDATE = "it gave back made without a candidate"
 
 
 @dataclass(frozen=True)
@@ -154,6 +162,15 @@ class Hold:
 
 
 @dataclass(frozen=True)
+class Making:
+    """What Make made: `candidate`, and `reply`, the call name of the module's reply in this round
+    that it rests on, such as the GitHub module's reply to the round's write (D-141)."""
+
+    reply: str
+    candidate: Candidate
+
+
+@dataclass(frozen=True)
 class Returned:
     """`line` is what the record says was done, or that nothing was needed.
 
@@ -172,6 +189,10 @@ class Returned:
     doesn't undo, once the health read after the release fails (D-154 addition 3). For held work,
     the conveyor records the `Held` entry and not `line`, so the stage's line for the round stays
     unwritten (rule 9).
+
+    `made` is what Make made, given only with `Outcome.MADE`. The conveyor records the `Made` entry,
+    by the module whose reply it rests on, and not `line`. Recording it doesn't end Make: the stage
+    runs again on the next step, and its line for the round comes then.
     """
 
     outcome: Outcome
@@ -181,6 +202,7 @@ class Returned:
     facts: tuple[tuple[str, str], ...] = ()
     stuck_on: str | None = None
     held: Hold | None = None
+    made: Making | None = None
 
 
 class StageContract(Protocol):
@@ -209,6 +231,10 @@ def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
         return ("it didn't give back one outcome and what it adds",)
     if type(returned.outcome) is not Outcome:
         return ("its outcome isn't one of the contract's",)
+    if returned.outcome is Outcome.MADE:
+        return (*_line_problems(returned), *_made_problems(given, returned))
+    if returned.made is not None:
+        return (MADE_ON_NOT_MADE,)
     if returned.outcome is Outcome.STUCK:
         return (*_line_problems(returned), *_stuck_problems(given, returned))
     if returned.outcome is Outcome.HELD:
@@ -241,9 +267,7 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
         problems.append(NOT_A_STUCK_STAGE)
     if _adds_more(returned) or returned.held is not None:
         problems.append(STUCK_WITH_MORE)
-    if not _are_names((returned.stuck_on,)) or not any(
-        (reply.round, reply.name) == (given.round, returned.stuck_on) for reply in given.replies()
-    ):
+    if not _are_names((returned.stuck_on,)) or _named_reply(given, returned.stuck_on) is None:
         problems.append(STUCK_ON_NO_REPLY)
     if names_a_stop_at(given.stage, returned.stuck_on):
         problems.append(STUCK_ON_A_STOPS_NAME)
@@ -277,6 +301,44 @@ def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     return tuple(problems)
 
 
+def _made_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    """Only Make gives back what it made, adding nothing but that: a candidate, resting on a
+    module's reply to its own call in this round (rules 22 and 30), in a round with no `Made`
+    yet. Which replies a candidate may rest on beyond that is the stage's own check."""
+    problems = []
+    if given.stage is not Stage.MAKE:
+        problems.append(NOT_MAKE)
+    if _adds_more(returned) or returned.stuck_on is not None or returned.held is not None:
+        problems.append(MADE_WITH_MORE)
+    made = returned.made
+    reply = _named_reply(given, made.reply) if type(made) is Making else None
+    if reply is None:
+        problems.append(MADE_ON_NO_REPLY)
+    elif reply.by.kind is not ActorKind.MODULE:
+        problems.append(MADE_ON_A_REPLY_NOT_A_MODULES)
+    if round_candidate(given.entries, given.round) is not None:
+        problems.append(MADE_IN_A_MADE_ROUND)
+    if type(made) is not Making or type(made.candidate) is not Candidate:
+        problems.append(MADE_NO_CANDIDATE)
+    return tuple(problems)
+
+
+def made_on(given: Given, made: Making) -> Replied:
+    """The reply in this round that what Make made rests on. Only for a return the contract
+    passed, which names one."""
+    reply = _named_reply(given, made.reply)
+    assert reply is not None
+    return reply
+
+
+def _named_reply(given: Given, name: object) -> Replied | None:
+    """The reply to this stage's own call named `name`, in this round, or None."""
+    return next(
+        (reply for reply in given.replies() if (reply.round, reply.name) == (given.round, name)),
+        None,
+    )
+
+
 def _is_a_failed_health_read(given: Given, name: object) -> bool:
     """Whether `name` is a call to the health module here whose reply in this round reads failed
     against the address its own call asked (rule 30). Whose reply it is the stage's read checks
@@ -291,10 +353,7 @@ def _is_a_failed_health_read(given: Given, name: object) -> bool:
     )
     if not isinstance(call, ModuleCall) or call.module != health.MODULE:
         return False
-    replied = next(
-        (reply for reply in given.replies() if (reply.round, reply.name) == (given.round, name)),
-        None,
-    )
+    replied = _named_reply(given, name)
     if replied is None:
         return False
     try:
@@ -323,8 +382,7 @@ def _is_the_reverts_read(given: Given, name: object) -> bool:
         if module == SECRET_STORE:
             deployed = True
         elif deployed and module == RUNNING_COMMIT and entry.name == name:
-            replies = given.replies()
-            return any((reply.round, reply.name) == (given.round, name) for reply in replies)
+            return _named_reply(given, name) is not None
     return False
 
 

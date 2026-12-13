@@ -138,6 +138,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    Made,
     Moved,
     Outcome,
     Proposed,
@@ -175,6 +176,7 @@ from sds.orchestrator.stage_contract import (
     StageContract,
     contract_problems,
     given_to_a_stage,
+    made_on,
 )
 from sds.orchestrator.stages import FIRST, LAST, Stage
 from sds.orchestrator.stations import Stations
@@ -484,13 +486,7 @@ class Orchestrator:
         )
 
     def _run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
-        """Run the stage, and keep what it gave back: a call, a line, for stuck work the stuck
-        entry, by the instance, naming the reply the stage is stuck on (D-127), or for held work
-        the held entry, by the instance, naming the revert commit, or none (D-154).
-
-        The contract checks that a stuck work's reply is in the record at its place, so the
-        record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
-        and it raises out of the step.
+        """Run the stage, and keep what it gave back (`_keep_what_it_gave_back`).
 
         Work cancelled or closed after Make runs only Watch and report, which asks no model, so the
         budget isn't asked: a close of work stopped for overspending must reach the deletes (D-150).
@@ -511,6 +507,20 @@ class Orchestrator:
         problems = contract_problems(given, returned)
         if problems:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
+        return self._keep_what_it_gave_back(place, given, returned, now)
+
+    def _keep_what_it_gave_back(
+        self, place: Place, given: Given, returned: Returned, now: datetime
+    ) -> Step:
+        """Keep what a stage gave back that the contract passed: a call, a line, for stuck work
+        the stuck entry, by the instance, naming the reply the stage is stuck on (D-127), for held
+        work the held entry, by the instance, naming the revert commit, or none (D-154), or what
+        Make made, by the module whose reply it rests on (D-141).
+
+        The contract checks that a stuck work's reply is in the record at its place, so the
+        record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
+        and it raises out of the step.
+        """
         if returned.call is not None and self._read_waits(place, returned.call, now):
             return Step(StepKind.WAITING, READ_WAITS)
         if returned.call is not None:
@@ -519,6 +529,8 @@ class Orchestrator:
             return self._stuck(place, returned, now)
         if returned.outcome is Outcome.HELD:
             return self._held(place, returned, now)
+        if returned.outcome is Outcome.MADE:
+            return self._made(place, given, returned, now)
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
@@ -572,6 +584,22 @@ class Orchestrator:
         )
         stops = self._keep(place, held, f"the held entry at {place.stage.value}", now)
         return stops or Step(StepKind.CHANGE_HELD, held.said)
+
+    def _made(self, place: Place, given: Given, returned: Returned, now: datetime) -> Step:
+        """The `Made` entry, by the module whose reply it rests on (rule 11), holding the
+        candidate the stage gave back (D-141). It doesn't end Make: the stage runs again on the
+        next step, so the step is the one any stage's run gives."""
+        assert returned.made is not None
+        made = Made(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=made_on(given, returned.made).by,
+            at=now,
+            candidate=returned.made.candidate,
+        )
+        stops = self._keep(place, made, f"what {place.stage.value} made", now)
+        return stops or Step(StepKind.RAN)
 
     def _place_call(self, place: Place, call: Call, now: datetime) -> Step:
         """Put the call in the record. The next step asks the station.
