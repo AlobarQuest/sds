@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from sds.members_and_directives.footprint import MakePart, ReadsMakeParts
+from sds.members_and_directives.people import Client, Member
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Reply
@@ -160,6 +162,15 @@ class ScriptedStation:
         return self.script(placed)
 
 
+class MakeParts:
+    """A footprint reader that gives each member asked about a Make part, for flows whose work
+    names its member and passes Make. `tests/orchestrator/make_part/` joins its own."""
+
+    def make_part(self, member):
+        asked = Member(member.name, Client(member.client, "made-up identification"))
+        return asked, MakePart(asked, "member-repository")
+
+
 class ScriptedStop:
     def __init__(self):
         self.asked = []
@@ -195,6 +206,7 @@ class Flow:
         self.size_limit = 3
         self.wait = 0
         self.now = START
+        self.make_parts: ReadsMakeParts | None = MakeParts()
 
     @property
     def orchestrator(self):
@@ -211,6 +223,7 @@ class Flow:
             limits=self.limits,
             size_limit=self.size_limit,
             wait=self.wait,
+            make_parts=self.make_parts,
         )
 
     def step(self):

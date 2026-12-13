@@ -122,6 +122,8 @@ from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.footprint import (
     Deploys,
     DoesntDeploy,
+    MakePart,
+    ReadsMakeParts,
     ReadsReleaseParts,
     ReleasePart,
 )
@@ -205,6 +207,8 @@ NO_RELEASE_PARTS = (
 )
 READ_WAITS = "Watch and report waits the set time before it reads the running commit again"
 ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
+NO_MAKE_PARTS = "Make needs the member's footprint Make part"
+ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member, or isn't one"
 NO_HELD_UPDATES = "checking the holds needs the member's held updates"
 NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
 
@@ -268,7 +272,8 @@ class Orchestrator:
     member's version limits, and `held_updates` the member's standing held updates; each is needed
     only for a version that updates a dependency.
     `release_parts` reads the member's footprint Release part; it's needed only at Release, on
-    every step, and at Watch and report, for work Release deployed.
+    every step, and at Watch and report, for work Release deployed. `make_parts` reads the member's
+    footprint Make part; it's needed only at Make, on every step.
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
@@ -289,6 +294,7 @@ class Orchestrator:
     version_limits: ReadsVersionLimits | None = None
     held_updates: ReadsHeldUpdates | None = None
     release_parts: ReadsReleaseParts | None = None
+    make_parts: ReadsMakeParts | None = None
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -503,6 +509,11 @@ class Orchestrator:
             if isinstance(part, Step):
                 return part
             given = replace(given, release_part=part)
+        if self._needs_the_make_part(place, given):
+            part = self._make_part(given)
+            if isinstance(part, Step):
+                return part
+            given = replace(given, make_part=part)
         returned = _as_the_stage(place, lambda: stage.run(given))
         problems = contract_problems(given, returned)
         if problems:
@@ -546,6 +557,12 @@ class Orchestrator:
         if place.stage is Stage.WATCH_AND_REPORT:
             return reads_again(given) and _as_the_stage(place, lambda: deletes_answered(given))
         return False
+
+    @staticmethod
+    def _needs_the_make_part(place: Place, given: Given) -> bool:
+        """At Make, on every step of work whose first entry names its member: a launch's ask names
+        the member's repository by the landlord's name for it (D-163)."""
+        return place.stage is Stage.MAKE and first_entry(given.work, given.entries) is not None
 
     def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
         """Whether the call is Watch and report's running-commit read, before the wait from the
@@ -828,33 +845,22 @@ class Orchestrator:
         return first is not None and MemberName(client=first.client, name=first.member) == member
 
     def _release_part(self, given: Given) -> ReleasePart | Step:
-        """The work's member's footprint Release part, or the refused step when it couldn't be read
-        or is another member's (D-134). The reasons are fixed, or name only an error's type, so
-        none repeats what the footprint holds. The stage's own path already found the member."""
+        """The work's member's footprint Release part, or the refused step (`_footprint_part`)."""
         reader = self.release_parts
         if reader is None:
             return Step(StepKind.REFUSED, NO_RELEASE_PARTS)
-        first = first_entry(given.work, given.entries)
-        assert first is not None
-        expected = MemberName(client=first.client, name=first.member)
-        try:
-            member, part = reader.release_part(expected)
-        except Exception as error:
-            # Not swallowed: refused, so a later step asks again and Release's time limit raises
-            # the work (rule 21), naming the error's type. Not its text, which can repeat the
-            # footprint.
-            return Step(
-                StepKind.REFUSED,
-                f"the footprint Release part couldn't be read: {type(error).__name__}",
-            )
-        if (
-            not isinstance(member, Member)
-            or not isinstance(part, (Deploys, DoesntDeploy))
-            or MemberName.of(member) != expected
-            or MemberName.of(part.member) != expected
-        ):
-            return Step(StepKind.REFUSED, ANOTHER_MEMBERS_PART)
-        return part
+        return _footprint_part(
+            given, reader.release_part, (Deploys, DoesntDeploy), "Release", ANOTHER_MEMBERS_PART
+        )
+
+    def _make_part(self, given: Given) -> MakePart | Step:
+        """The work's member's footprint Make part, or the refused step (`_footprint_part`)."""
+        reader = self.make_parts
+        if reader is None:
+            return Step(StepKind.REFUSED, NO_MAKE_PARTS)
+        return _footprint_part(
+            given, reader.make_part, (MakePart,), "Make", ANOTHER_MEMBERS_MAKE_PART
+        )
 
     def _ends_at_propose(self, place: Place, why: WhyProposeEndsTheWork, now: datetime) -> Step:
         """Propose's "nothing was needed" line, which says why the work ends there: the client's
@@ -880,6 +886,38 @@ class Orchestrator:
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
         )
+
+
+def _footprint_part[Part: (ReleasePart, MakePart)](
+    given: Given,
+    read: Callable[[MemberName], tuple[Member, Part]],
+    kinds: tuple[type[Part], ...],
+    which: str,
+    another_members: str,
+) -> Part | Step:
+    """The work's member's footprint part, as `read` gives it, or the refused step when it couldn't
+    be read or is another member's, or isn't one of `kinds` (D-134, D-163). The reasons are fixed,
+    or name only an error's type, so none repeats what the footprint holds. The caller has found
+    the work's first entry."""
+    first = first_entry(given.work, given.entries)
+    assert first is not None
+    expected = MemberName(client=first.client, name=first.member)
+    try:
+        member, part = read(expected)
+    except Exception as error:
+        # Not swallowed: refused, so a later step asks again and the stage's time limit raises the
+        # work (rule 21), naming the error's type. Not its text, which can repeat the footprint.
+        return Step(
+            StepKind.REFUSED, f"the footprint {which} part couldn't be read: {type(error).__name__}"
+        )
+    if (
+        not isinstance(member, Member)
+        or not isinstance(part, kinds)
+        or MemberName.of(member) != expected
+        or MemberName.of(part.member) != expected
+    ):
+        return Step(StepKind.REFUSED, another_members)
+    return part
 
 
 def _because(then: MoveTo | Stop, place: Place, line: StageLine) -> str:

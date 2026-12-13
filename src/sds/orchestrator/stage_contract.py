@@ -3,9 +3,9 @@
 A stage works out one outcome from what the record holds. It never names the next stage, moves work,
 or calls a station: it has nothing to do those with.
 
-`given_to_a_stage` builds a stage's given from the record alone. The one read a given can hold is
-the member's footprint Release part: the conveyor reads it and passes it in, so the stage itself
-reads nothing and the same given still gives back the same.
+`given_to_a_stage` builds a stage's given from the record alone. The reads a given can hold are the
+member's footprint Release part and Make part: the conveyor reads them and passes them in, so the
+stage itself reads nothing and the same given still gives back the same.
 """
 
 from collections.abc import Sequence
@@ -15,7 +15,7 @@ from typing import Protocol
 from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.make.candidate import Candidate
-from sds.members_and_directives.footprint import ReleasePart
+from sds.members_and_directives.footprint import MakePart, ReleasePart
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.repository import COMMIT
 from sds.modules.health import call as health
@@ -91,6 +91,10 @@ class Given:
     reads it, when it's given, for the addresses of its running-commit read and its health read;
     every other stage never reads it.
 
+    `make_part` is the member's footprint Make part, or None. The conveyor reads it and passes it
+    in only at Make, on every step, for work whose first entry names its member. Only Make reads it,
+    for the landlord's name for the member's repository, which a launch's ask names.
+
     `ended` is whether the client's cancel or the Warden's close counts for the work
     (`Place.ended`). Watch and report reads it: for ended work, it reads nothing again (D-152).
     """
@@ -100,6 +104,7 @@ class Given:
     round: int
     entries: tuple[Entry, ...]
     release_part: ReleasePart | None = None
+    make_part: MakePart | None = None
     ended: bool = False
 
     def replies(self) -> tuple[Replied, ...]:

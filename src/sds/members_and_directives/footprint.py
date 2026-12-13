@@ -1,13 +1,18 @@
-"""The footprint's Release part: whether a member's app deploys, and how (D-134, D-140).
+"""The footprint's Release part and its Make part (D-126, D-134, D-140, D-163).
+
+The Release part says whether a member's app deploys, and how. The Make part names the member's
+repository by the landlord's name for it, which a launch's ask names (D-163): every member starts as
+a repository, so every member has one, and the Make part has one shape.
 
 An app that deploys has the landlord's name for it, which the deploy ask names (D-126), the host
 and path where it reports its running commit, and the host and path where it answers its health
-check (D-154), which onboarding requires of an app that deploys. The name is judged as the
-landlord caller judges it, and each host and path by the outbound guard's shapes, so the deploy
-ask and the reads take them as they are; the guard still judges every request it sends. An app
-that doesn't deploy has none of these, so no missing fact can read as "doesn't deploy". Nothing here
-stores a footprint: a reader of a member's Release part is joined where it's needed, and it raises
-when the part can't be read. No refusal repeats a value: it names the fact that's wrong.
+check (D-154), which onboarding requires of an app that deploys. Each name the landlord gives is
+judged as the landlord caller judges it, and each host and path by the outbound guard's shapes, so
+the deploy ask and the reads take them as they are; the guard still judges every request it sends.
+An app that doesn't deploy has none of these, so no missing fact can read as "doesn't deploy".
+Nothing here stores a footprint: a reader of a member's Release part or Make part is joined where
+it's needed, and it raises when the part can't be read. No refusal repeats a value: it names the
+fact that's wrong.
 """
 
 import re
@@ -74,4 +79,26 @@ class ReadsReleaseParts(Protocol):
         """The member, and its footprint's Release part. Raises when the footprint can't be read,
         including when none is kept for the member: a member with no footprint kept is unread,
         never one that doesn't deploy."""
+        ...
+
+
+@dataclass(frozen=True)
+class MakePart:
+    """`repository` is the landlord's name for the member's repository, which a launch's ask names
+    for the copy of the member's code put in (D-163)."""
+
+    member: Member
+    repository: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.member, Member):
+            raise ValueError("a footprint's Make part is for a member")
+        if not is_a_name(self.repository):
+            raise ValueError("a footprint's repository isn't a name the landlord gives")
+
+
+class ReadsMakeParts(Protocol):
+    def make_part(self, member: MemberName) -> tuple[Member, MakePart]:
+        """The member, and its footprint's Make part. Raises when the footprint can't be read,
+        including when none is kept for the member."""
         ...
