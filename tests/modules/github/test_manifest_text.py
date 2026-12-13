@@ -93,3 +93,38 @@ def test_a_commit_that_isnt_one_is_refused_before_anything_is_sent(reader, githu
     with pytest.raises(ValueError):
         reader.manifest_text(commit)
     assert github.sent == []
+
+
+NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
+
+
+def test_a_404_at_a_commit_github_shows_is_not_there(reader, github, made):
+    made.on_manifest(github, made.COMMIT, NOT_FOUND)
+    made.on_commit(github, made.COMMIT)
+    answer = reader.manifest_text(made.COMMIT)
+    assert answer.answer is Read.NOT_THERE
+    assert answer.value is None
+    assert [sent.path for sent in github.sent] == [
+        f"{made.REPO}/{CONTENTS}/{MANIFEST}",
+        f"{made.REPO}/commits/{made.COMMIT}",
+    ]
+
+
+def test_a_404_with_the_commit_404_too_is_couldnt_check(reader, github, made):
+    assert "404" in couldnt_check(reader, github, made, NOT_FOUND)
+
+
+@pytest.mark.parametrize(
+    "commit_reply", [{"sha": "b" * 40}, {"sha": None}, Reply(500, b"{}"), Reply(403, b"{}")]
+)
+def test_a_404_where_github_doesnt_show_the_commit_is_couldnt_check(
+    reader, github, made, commit_reply
+):
+    github.on(f"{made.REPO}/commits/{made.COMMIT}", commit_reply)
+    couldnt_check(reader, github, made, NOT_FOUND)
+
+
+def test_the_commit_is_read_only_after_a_404(reader, github, made):
+    made.on_manifest(github, made.COMMIT, made.manifest_contents(TEXT))
+    reader.manifest_text(made.COMMIT)
+    assert len(github.sent) == 1

@@ -6,8 +6,8 @@ permit for exactly that; it has no method that writes. Each read takes only the 
 numbers its caller gives. The token goes only into the Authorization header, and is scrubbed from
 every reason.
 
-Not there is given only where GitHub's reply proves absence. A 404 never does: GitHub gives it
-both for what's absent and for what the token can't see.
+Not there is given only where GitHub's reply proves absence. A 404 alone never does: GitHub gives
+it both for what's absent and for what the token can't see.
 
 A check run is read from GitHub's check runs for a commit. The token needs read access to checks
 there; without it GitHub answers 403, which is couldn't check.
@@ -26,6 +26,11 @@ The default branch's head is read in two GETs: the repository itself, for its de
 name, then that branch's ref, for its commit. A name that holds the token is couldn't check before
 it's put in a path.
 
+npm's manifest is read from the repository's root, whole, as its UTF-8 text, from GitHub's
+contents reply in base64. A 404 for it is not there only once GitHub shows the commit exists, as
+for an empty list of check runs; any other reply is couldn't check. The text is the answer's value,
+never in its question or reason.
+
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
 """
@@ -37,7 +42,7 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import quote
 
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, seconds
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github._call_json import json_object
@@ -310,6 +315,7 @@ class GitHubReader:
     def manifest_text(self, commit: str) -> GitHubAnswer[str]:
         """npm's manifest at the repository's root at `commit`, as its text, read whole.
 
+        Not there: GitHub answers 404 for the manifest, at a commit it shows exists.
         The text is the answer's value only; its question and any reason never hold it.
         """
         a_commit(commit)
@@ -317,8 +323,12 @@ class GitHubReader:
         asked = f"npm's manifest at {commit}"
 
         def read() -> GitHubAnswer[str]:
-            contents = self._get(f"{CONTENTS}/{MANIFEST}", (("ref", commit),))
-            text = _file_text(contents, MANIFEST, "the manifest")
+            path = f"{self._repository.path}/{CONTENTS}/{MANIFEST}"
+            sent = self._send(path, (("ref", commit),), self._permit)
+            if sent.status == replies.NOT_FOUND:
+                self._prove_commit(commit)
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            text = _file_text(replies.object_from(sent), MANIFEST, "the manifest")
             return GitHubAnswer(asked, Read.THE_ANSWER, text)
 
         return self._answer(asked, read)
@@ -438,6 +448,10 @@ class GitHubReader:
     def _send_get(
         self, path: str, query: Sequence[tuple[str, str]], permit: Permit
     ) -> dict[str, object]:
+        return replies.object_from(self._send(path, query, permit))
+
+    def _send(self, path: str, query: Sequence[tuple[str, str]], permit: Permit) -> Reply:
+        """GitHub's reply to one GET, of any status."""
         try:
             reply = self._outbound.send(
                 "GET",
@@ -453,7 +467,7 @@ class GitHubReader:
         except NoAnswer as failure:
             # Not swallowed: no answer is couldn't check, with the guard's reason.
             raise CouldntCheck(str(failure)) from None
-        return replies.object_from(reply)
+        return reply
 
     def _pages(
         self, path: str, query: Sequence[tuple[str, str]], key: str, page_limit: int
