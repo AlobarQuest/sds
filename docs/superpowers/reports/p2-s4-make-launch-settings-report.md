@@ -111,7 +111,26 @@ The tests:
 
 ## Final run
 
-Filled in after the run. See the section at the end.
+- **CI, PR #213, on `9c278a8`** (the report commit, after merging `origin/main`, which was a no-op):
+  `make check` passed in 8m18s.
+  - `tests: passed (16345 tests collected, 16345 passed …)`. That's 101 more than the 16,244 on
+    #212's head.
+  - `recorded failures: 0 failed`
+  - `areas: passed (1250 files of code)`
+  - `words: passed (1259 files)`
+  - `secrets: passed (1492 files, and 3099 versions of files and 245 commits)`
+  - `all checks: passed`
+- **Locally, on `9c278a8`**, with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_571`:
+  - These passed: lint, format, types, `recorded failures: 0 failed`, areas (1250 files), words
+    (1259 files), secrets, secret files, pins, and exception text.
+  - Tests failed only for this host's known reason: the record's roles can't log in over TCP
+    (`fe_sendauth: no password supplied`, in 13,896 log lines). The tests line was
+    16345 collected, 15184 passed. CI, above, runs them all, and they pass there.
+  - The local run's log went to a temporary file outside the worktree, which I deleted afterwards.
+    The handoff asked for throwaway paths only under the worktree, so that was a slip.
+  - I created the test database `sds_test_hq_w_571` and dropped it when I finished.
+
+This section was added after the run, in a commit that changes only this report.
 
 ## Files changed
 
