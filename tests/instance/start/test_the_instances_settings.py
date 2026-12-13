@@ -4,14 +4,13 @@ import importlib
 import pkgutil
 from collections import Counter
 
-from sds.make.launch_settings import LAUNCH_SETTINGS
-
 import sds
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.kinds import Setting
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
+from sds.make.launch_settings import LAUNCH_SETTINGS
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT

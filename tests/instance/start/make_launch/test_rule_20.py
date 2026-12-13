@@ -2,6 +2,8 @@
 refuses, naming it; an install limit not below the launch limit refuses, naming both."""
 
 import pytest
+
+from sds.identity_and_secrets.login_settings import LOGIN, WARDENS_LOGIN
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
@@ -9,8 +11,6 @@ from sds.make.launch_settings import (
     LAUNCH_SETTINGS,
     LAUNCH_TIME_LIMIT,
 )
-
-from sds.identity_and_secrets.login_settings import LOGIN, WARDENS_LOGIN
 
 # Distinctive, so a test can show a refusal doesn't repeat it.
 MARKER = 7_291_473

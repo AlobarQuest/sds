@@ -1,12 +1,6 @@
 import uuid
 
 import pytest
-from sds.make.launch_settings import (
-    INSTALL_TIME_LIMIT,
-    LAUNCH_CPU,
-    LAUNCH_MEMORY,
-    LAUNCH_TIME_LIMIT,
-)
 
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
@@ -19,6 +13,12 @@ from sds.identity_and_secrets.login_settings import (
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+)
 from sds.modules.bitwarden.settings import (
     API_SERVER,
     CLIENT_PROJECT,

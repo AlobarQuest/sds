@@ -51,8 +51,12 @@ After the Warden's retry, the calls are asked again from the step whose call the
 again; one that names the start or any call in the launch starts a new launch at the head already
 read.
 
-The launch's image, CPU, memory, and time limits are the stage's own fields until they're settings,
-each refused on construction where the landlord's contract refuses it.
+The launch's CPU, memory, and time limit, and the install's time limit, are the instance's
+settings (`launch_settings`): the stage refuses on construction a value its setting doesn't allow,
+and an install's time limit not below the launch's, naming the setting. The launch's image isn't a
+setting yet: it's something an instance runs, pinned to a reviewed version, so it'll be declared in
+SDS's code with the toolchain (rules 14, 32, 33). Until then it's the stage's own field, refused on
+construction unless it's pinned by its digest.
 """
 
 from dataclasses import dataclass
@@ -60,15 +64,11 @@ from typing import ClassVar, Final
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_launch import (
-    LONGEST_TIME_LIMIT_S,
-    MOST_CPU_MILLICORES,
-    MOST_MEMORY_MIB,
     Remove,
     RemoveAnswer,
     Start,
     StartAnswer,
     StartAsk,
-    check_whole,
     is_a_pinned_image,
 )
 from sds.identity_and_secrets.landlord_launch_run import (
@@ -88,6 +88,14 @@ from sds.make.errors import (
     CouldntCheckError,
     NoMakePartError,
     NotAnUpdateError,
+)
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+    check_install_below_launch,
+    check_launch_setting,
 )
 from sds.make.names import CLOSE, HEAD, INSTALL, LOCK, REMOVE, SPEC_FORM, START, WRITE, in_round
 from sds.make.still_running import latest
@@ -146,14 +154,11 @@ class MakeStage:
     def __post_init__(self) -> None:
         if not is_a_pinned_image(self.image):
             raise ValueError(NOT_PINNED)
-        check_whole(self.cpu_millicores, "a launch's CPU millicores", MOST_CPU_MILLICORES)
-        check_whole(self.memory_mib, "a launch's memory in MiB", MOST_MEMORY_MIB)
-        check_whole(
-            self.launch_time_limit_s, "a launch's time limit in seconds", LONGEST_TIME_LIMIT_S
-        )
-        check_whole(
-            self.install_time_limit_s, "the install's time limit in seconds", LONGEST_TIME_LIMIT_S
-        )
+        check_launch_setting(LAUNCH_CPU, self.cpu_millicores)
+        check_launch_setting(LAUNCH_MEMORY, self.memory_mib)
+        check_launch_setting(LAUNCH_TIME_LIMIT, self.launch_time_limit_s)
+        check_launch_setting(INSTALL_TIME_LIMIT, self.install_time_limit_s)
+        check_install_below_launch(self.install_time_limit_s, self.launch_time_limit_s)
 
     def run(self, given: Given) -> Returned:
         dependency = _dependency(given)

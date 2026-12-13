@@ -2,6 +2,12 @@
 it, and one that can't be read refuses."""
 
 import pytest
+
+from sds.identity_and_secrets.landlord_launch import (
+    LONGEST_TIME_LIMIT_S,
+    MOST_CPU_MILLICORES,
+    MOST_MEMORY_MIB,
+)
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
@@ -9,12 +15,6 @@ from sds.make.launch_settings import (
     LAUNCH_SETTINGS,
     LAUNCH_TIME_LIMIT,
     check_launch_setting,
-)
-
-from sds.identity_and_secrets.landlord_launch import (
-    LONGEST_TIME_LIMIT_S,
-    MOST_CPU_MILLICORES,
-    MOST_MEMORY_MIB,
 )
 
 BOUND = {

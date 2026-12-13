@@ -6,16 +6,16 @@ the close of the launch's network (`made/`)."""
 from dataclasses import replace
 
 import pytest
+
+from sds.identity_and_secrets import launch_call, launch_run_call
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.make.errors import NoMakePartError, NotAnUpdateError
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
     LAUNCH_MEMORY,
     LAUNCH_TIME_LIMIT,
 )
-
-from sds.identity_and_secrets import launch_call, launch_run_call
-from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.make.errors import NoMakePartError, NotAnUpdateError
 from sds.make.stage import MakeStage
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB

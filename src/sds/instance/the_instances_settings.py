@@ -2,12 +2,13 @@
 
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, Watch and report's wait, how long a held change waits before it's raised again,
-the six login settings, and the Bitwarden adapter's five.
+the six login settings, the Bitwarden adapter's five, and Make's four launch settings.
 Change Manager's own settings aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
-every setting reads does it run the two cross-setting checks, both of them, and raise one refusal
-holding every problem from both: the logins' problems first, then the projects'. No problem holds a
+every setting reads does it run the three cross-setting checks, all of them, and raise one refusal
+holding every problem from each: the logins' problems first, then the projects', then the install's
+time limit not below the launch's. No problem holds a
 value. Nothing here imports Change Manager, and Change Manager imports nothing here.
 """
 
@@ -18,6 +19,7 @@ from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING, check_t
 from sds.instance.declarations import Declarations
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
+from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
@@ -28,10 +30,15 @@ THE_INSTANCES_SETTINGS: Final = (
     RAISE_HELD_AGAIN_AFTER,
     *EVERY_LOGIN_SETTING,
     *BITWARDEN_SETTINGS,
+    *LAUNCH_SETTINGS,
 )
 
 # Each check that compares settings with each other, in the order its problems are given.
-_CROSS_SETTING_CHECKS: Final = (check_the_logins_differ, check_the_projects_differ)
+_CROSS_SETTING_CHECKS: Final = (
+    check_the_logins_differ,
+    check_the_projects_differ,
+    check_the_install_is_below_the_launch,
+)
 
 
 def read_the_instances_settings(path: Path) -> Settings:
