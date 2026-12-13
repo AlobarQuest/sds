@@ -103,6 +103,12 @@ entry that names no commit: nothing was rolled back (D-154 addition 3). Work stu
 report has none of the rollback's calls out, and the stage asks none for ended work, since it reads
 nothing again: the Warden's close of it asks no rollback, head read, deploy, or read of the revert.
 
+At Make, a done line that says the round's launch was left, since the landlord refused its removal
+after the round's commit or couldn't check it in any try, comes with the `LaunchLeft` entry, by the
+instance, which the step adds before the line (D-165). The work isn't stopped and doesn't wait: it
+goes on to Verify as after any done line, the landlord's time limit removes the launch, and the
+alarm raises it to the Warden from that entry.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -140,6 +146,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    LaunchLeft,
     Made,
     Moved,
     Outcome,
@@ -148,6 +155,7 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
     Stuck,
+    WhyLeft,
     check_time,
 )
 from sds.orchestrator.held_updates import HeldUpdate, ReadsHeldUpdates, holds
@@ -526,7 +534,10 @@ class Orchestrator:
         """Keep what a stage gave back that the contract passed: a call, a line, for stuck work
         the stuck entry, by the instance, naming the reply the stage is stuck on (D-127), for held
         work the held entry, by the instance, naming the revert commit, or none (D-154), or what
-        Make made, by the module whose reply it rests on (D-141).
+        Make made, by the module whose reply it rests on (D-141). With Make's done line that says a
+        launch was left, the `LaunchLeft` entry, by the instance, comes before the line, so a step
+        run again after it adds the line alone; the work then goes on to Verify as after any done
+        line (D-165).
 
         The contract checks that a stuck work's reply is in the record at its place, so the
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
@@ -542,6 +553,11 @@ class Orchestrator:
             return self._held(place, returned, now)
         if returned.outcome is Outcome.MADE:
             return self._made(place, given, returned, now)
+        if returned.left is not None:
+            left = self._left(place, returned.left, now)
+            stops = self._keep(place, left, f"the launch left at {place.stage.value}", now)
+            if stops is not None:
+                return stops
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
@@ -617,6 +633,16 @@ class Orchestrator:
         )
         stops = self._keep(place, made, f"what {place.stage.value} made", now)
         return stops or Step(StepKind.RAN)
+
+    def _left(self, place: Place, why: WhyLeft, now: datetime) -> LaunchLeft:
+        return LaunchLeft(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=self.instance,
+            at=now,
+            why=why,
+        )
 
     def _place_call(self, place: Place, call: Call, now: datetime) -> Step:
         """Put the call in the record. The next step asks the station.

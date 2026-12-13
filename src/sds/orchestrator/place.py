@@ -19,6 +19,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    LaunchLeft,
     Lifted,
     Made,
     Moved,
@@ -109,6 +110,10 @@ class Place:
     do.
     `where_it_stands` always sets it; None is for a place built some other way.
 
+    `launches_left` are the work's `LaunchLeft` entries, one for each round whose launch Make left
+    for the landlord's time limit, in round order, wherever the work stands now (D-165): the one
+    home of whether a launch was left, which the alarm reads.
+
     `model_calls` and `cost` are what models have used at Make, over the whole work.
 
     `rebuilt_rounds` are the rounds that started because Release's line in the round before failed
@@ -143,6 +148,7 @@ class Place:
     model_calls: int = 0
     cost: int = 0
     rebuilt_rounds: tuple[int, ...] = ()
+    launches_left: tuple[LaunchLeft, ...] = ()
 
     @property
     def ended(self) -> Cancelled | Closed | None:
@@ -218,6 +224,7 @@ def where_it_stands(work: str, entries: Sequence[Entry]) -> Place | None:
         model_calls=_model_calls(entries),
         cost=_cost(entries),
         rebuilt_rounds=_rebuilt_rounds(entries),
+        launches_left=_launches_left(entries),
     )
 
 
@@ -270,6 +277,12 @@ def _rebuilt_rounds(entries: Sequence[Entry]) -> tuple[int, ...]:
             if round + 1 in rounds and branch_moved(_line(entries, Stage.RELEASE, round))
         )
     )
+
+
+def _launches_left(entries: Sequence[Entry]) -> tuple[LaunchLeft, ...]:
+    """The record holds one a round, so round order is one each."""
+    left = (entry for entry in entries if isinstance(entry, LaunchLeft))
+    return tuple(sorted(left, key=lambda entry: entry.round))
 
 
 def _release_started(entries: Sequence[Entry]) -> bool:

@@ -51,14 +51,3 @@ class NothingChangedNotBuiltError(Exception):
         super().__init__(
             f"{work}: the install changed nothing, and what Make does then isn't built"
         )
-
-
-class LaunchLeftNotBuiltError(Exception):
-    """The round's commit is written, and the landlord refused the launch's removal, or couldn't
-    check it in any of its tries. Letting the work go on with an alert isn't built."""
-
-    def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the round's commit is written and the launch wasn't removed, and what Make "
-            "does then isn't built"
-        )
