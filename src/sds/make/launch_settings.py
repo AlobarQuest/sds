@@ -63,15 +63,14 @@ INSTALL_NOT_BELOW: Final = f"{INSTALL_TIME_LIMIT.name}: it isn't below {LAUNCH_T
 
 
 def check_launch_setting(setting: WholeNumber, value: object) -> int:
-    """The value, or a `ValueError` naming `setting` for a value it doesn't allow."""
+    """The value, or a `ValueError` naming `setting` and its limit for a value it doesn't allow."""
     try:
-        allowed = setting.allows(setting.typed(value))
+        typed = setting.typed(value)
     except WrongTypeError:
-        allowed = False
-    if not allowed:
-        raise ValueError(f"{setting.name}: the value given isn't one the setting allows")
-    assert isinstance(value, int)
-    return value
+        typed = None
+    if typed is None or not setting.allows(typed):
+        raise ValueError(f"{setting.name}: it isn't a whole number {setting.limit}")
+    return typed
 
 
 def check_install_below_launch(install_s: int, launch_s: int) -> None:
