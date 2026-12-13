@@ -86,6 +86,12 @@ def chain_after_retries(given: Given, steps: Sequence[Sequence[str]]) -> tuple[s
     )
 
 
+def retry_count(given: Given) -> int:
+    """How many of the Warden's retries at the given stage and round name no stop. Make numbers
+    its launch from it (D-165)."""
+    return len(_retries(given))
+
+
 def _retries(given: Given) -> tuple[Retried, ...]:
     """The Warden's retries at the given stage and round that name no stop."""
     found = retried_here(given.entries, given.stage, given.round)

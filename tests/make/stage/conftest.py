@@ -1,0 +1,400 @@
+"""Work that stands at Make for a dependency update, for Make's stage's tests: built entry by entry,
+or run on the conveyor.
+
+`AtMake` builds the record by hand: the work's first entry, the approved proposal version with its
+dependency, the lines up to Make, and each reply a test adds to Make's calls in round 1, each after
+its own call. `Making` runs the flow of `tests/orchestrator/conftest.py`, with scripted stages up to
+Make, the approved version added by hand, and one station for each module Make calls, replying
+through each call's contract with what the test holds for the call's name.
+
+Every call's name is written out here, so a test doesn't read a name from the code it checks. The
+dependency's name, the repository's, and the install's output each hold a marker, so a test can
+show none reaches a line or an error.
+"""
+
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
+
+import pytest
+
+from sds.identity_and_secrets import launch_call, launch_run_call
+from sds.identity_and_secrets.landlord_launch import Start, StartAnswer, StartAsk
+from sds.identity_and_secrets.landlord_launch_run import Network, Run, RunAnswer, RunAsk
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.landlord_replies import Refusal as LandlordRefusal
+from sds.make.stage import MakeStage
+from sds.members_and_directives.footprint import MakePart
+from sds.members_and_directives.people import Client, Member
+from sds.modules.github import head_call
+from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.toolchain import npm, spec_form_call
+from sds.modules.toolchain.npm import Refusal, SpecForm
+from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.calls import ModuleCall, Reply
+from sds.orchestrator.conveyor import StageRaisedError, StepKind
+from sds.orchestrator.entries import (
+    Called,
+    Entry,
+    Moved,
+    Outcome,
+    Proposed,
+    Replied,
+    Requested,
+    Retried,
+    StageLine,
+)
+from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
+from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.stage_contract import given_to_a_stage
+from sds.orchestrator.stages import Stage
+from sds.propose.dependency import Dependency
+from sds.propose.proposal_version import ProposalVersion
+from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
+from tests.orchestrator.conftest import START
+from tests.orchestrator.make_part.conftest import MakingFlow, Reader, gives
+
+WORK = "work-1"
+MEMBER = "member-1"
+# Distinctive, so a test can show none reaches a line, an error, or the record's words.
+MARKER = "zz-make-marker-w5"
+REPOSITORY = f"{MARKER}-repository"
+DEPENDENCY = Dependency(name=f"{MARKER}-dependency", old="1.2.3", new="1.4.0")
+OUTPUT = f"npm wrote {MARKER} and more"
+HEAD = "a" * 40
+OTHER_HEAD = "b" * 40
+LAUNCH = "launch-1"
+OTHER_LAUNCH = "launch-2"
+IMAGE = "registry.example/sds/launch@sha256:" + "0" * 64
+CPU, MEMORY, LAUNCH_LIMIT, INSTALL_LIMIT = 1_000, 2_048, 1_800, 600
+STAGE = MakeStage(
+    image=IMAGE,
+    cpu_millicores=CPU,
+    memory_mib=MEMORY,
+    launch_time_limit_s=LAUNCH_LIMIT,
+    install_time_limit_s=INSTALL_LIMIT,
+)
+
+THE_CLIENT = Client("client-1", "made-up identification")
+THE_MEMBER = Member(MEMBER, THE_CLIENT)
+PART = MakePart(THE_MEMBER, REPOSITORY)
+
+CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
+INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
+MODULE_ACTOR = Actor(ActorKind.MODULE, "module-1")
+MODEL = Actor(ActorKind.MODEL, "model-1")
+WARDEN = Actor(ActorKind.WARDEN, "the Warden")
+
+# Each call's name, written out.
+HEAD_READ = "the default branch's head"
+SPEC_FORM = "the form of the dependency's spec in the member's manifest at the head"
+START_CALL = "the launch's start at the head"
+INSTALL = "the install of the dependency's new version in the launch"
+
+
+def try_of(name, number):
+    """Try `number` of the call named `name`: the first keeps the call's name."""
+    return name if number == 1 else f"{name}, try {number}"
+
+
+def asked_again(name, number):
+    """Ask `number` of a run still running: the first keeps the call's name."""
+    return name if number == 1 else f"{name}, ask {number}"
+
+
+def after_retry(name, number):
+    return f"{name}, after the Warden's retry {number}"
+
+
+def head_reply(head=HEAD):
+    return head_call.reply_no_commit(GitHubAnswer(head_call.ASKED, Read.THE_ANSWER, head))
+
+
+HEAD_COULDNT = head_call.reply_no_commit(
+    GitHubAnswer(head_call.ASKED, Read.COULDNT_CHECK, reason=MARKER)
+)
+FORM = SpecFormAnswer(SpecFormRead.FORM, form=SpecForm.CARET)
+FORM_ANSWERS = {
+    "form": FORM,
+    "no manifest": SpecFormAnswer(SpecFormRead.NO_MANIFEST),
+    "refused": SpecFormAnswer(SpecFormRead.REFUSED, refusal=Refusal.HAS_WORKSPACES),
+    "couldn't check": SpecFormAnswer(SpecFormRead.COULDNT_CHECK),
+}
+
+
+def form_reply(answer=FORM, head=HEAD, name=DEPENDENCY.name):
+    return spec_form_call.reply(name, head, answer)
+
+
+def start_asked(number=1, head=HEAD):
+    return StartAsk(
+        work=WORK,
+        round=1,
+        number=number,
+        image=IMAGE,
+        repository=REPOSITORY,
+        commit=head,
+        cpu_millicores=CPU,
+        memory_mib=MEMORY,
+        time_limit_s=LAUNCH_LIMIT,
+    )
+
+
+STARTED = StartAnswer(
+    Start.STARTED, launch=LAUNCH, expires_at=START + timedelta(seconds=LAUNCH_LIMIT)
+)
+START_ANSWERS = {
+    "started": STARTED,
+    "ended": StartAnswer(Start.ENDED),
+    "refused": StartAnswer(Start.REFUSED, refusal=LandlordRefusal.NOT_ON_THE_LIST),
+    "couldn't check": StartAnswer(Start.COULDNT_CHECK, reason=MARKER),
+}
+
+
+def start_reply(answer=STARTED, number=1, head=HEAD):
+    return launch_call.start_reply(start_asked(number, head), answer)
+
+
+def install_command(form=SpecForm.CARET):
+    return npm.install_command(DEPENDENCY, form)
+
+
+def run_asked(launch=LAUNCH, form=SpecForm.CARET):
+    return RunAsk(launch=launch, step=1, command=install_command(form), time_limit_s=INSTALL_LIMIT)
+
+
+def finished(exit_code: int | None = 0, output=OUTPUT):
+    return RunAnswer(
+        Run.FINISHED,
+        exit_code=exit_code,
+        timed_out=exit_code is None,
+        output=output,
+        output_cut=False,
+        network=Network.OPEN,
+    )
+
+
+RUN_ANSWERS = {
+    "installed": finished(0),
+    "failed": finished(1),
+    "timed out": finished(None),
+    "running": RunAnswer(Run.RUNNING),
+    "gone": RunAnswer(Run.GONE),
+    "refused": RunAnswer(Run.REFUSED, refusal=LandlordRefusal.NOT_ON_THE_LIST),
+    "couldn't check": RunAnswer(Run.COULDNT_CHECK, reason=MARKER),
+}
+
+
+def run_reply(answer, launch=LAUNCH):
+    return launch_run_call.run_reply(run_asked(launch), answer)
+
+
+def approved_version(dependency: Dependency | None = DEPENDENCY):
+    return ProposalVersion(
+        restatement="Update the dependency to its new version.",
+        what_would_change="The manifest and the lock file.",
+        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "app/menu.py"),)),
+        client=THE_CLIENT.name,
+        member=MEMBER,
+        what_the_client_sees="Nothing.",
+        dependency=dependency,
+    )
+
+
+def proposed(version, work=WORK, at=START):
+    return Proposed(
+        work=work, stage=Stage.PROPOSE, round=1, by=MODEL, at=at, number=1, version=version
+    )
+
+
+def requested(member=MEMBER, work=WORK):
+    return Requested(
+        work=work,
+        stage=Stage.INTAKE,
+        round=1,
+        by=CLIENT,
+        at=START,
+        text="Update the dependency.",
+        client=THE_CLIENT.name,
+        member=member,
+    )
+
+
+@dataclass
+class AtMake:
+    """A work's record, by hand, as it stands at Make in round 1. `version` is the approved one, or
+    none for None; `part` is the Make part the stage is given. `added` are the replies and the
+    Warden's retries, in the order a test adds them."""
+
+    version: ProposalVersion | None = field(default_factory=approved_version)
+    part: MakePart | None = PART
+    added: list[Entry] = field(default_factory=list)
+
+    def reply(self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START):
+        """Make's call named `name`, and its reply, `data`, by `by`, recorded at `at`."""
+        call = ModuleCall(name=name, ask="made-up", module="made-up", may_act_on=(MEMBER,))
+        self.added += [
+            Called(**_at(Stage.MAKE), call=call, stands_in_for=stood_in_for),
+            Replied(
+                **_at(Stage.MAKE, by, at),
+                call_name=name,
+                reply=Reply(by=by, data=data),
+                stood_in_for=stood_in_for,
+            ),
+        ]
+        return self
+
+    def retry(self, name):
+        """The Warden's retry naming `name`."""
+        self.added.append(Retried(**_at(Stage.MAKE, WARDEN), call_name=name))
+        return self
+
+    def to_the_spec_form(self, head_name=HEAD_READ):
+        return self.reply(head_name, head_reply())
+
+    def to_the_start(self, head_name=HEAD_READ, form_name=SPEC_FORM):
+        return self.to_the_spec_form(head_name).reply(form_name, form_reply())
+
+    def to_the_install(self, names=(HEAD_READ, SPEC_FORM, START_CALL), number=1):
+        head_name, form_name, start_name = names
+        self.to_the_start(head_name, form_name)
+        return self.reply(start_name, start_reply(number=number))
+
+    def entries(self):
+        kept: list[Entry] = [requested()]
+        if self.version is not None:
+            kept.append(proposed(self.version))
+        kept += [
+            Moved(**_at(Stage.INTAKE)),
+            StageLine(
+                **_at(Stage.INTAKE),
+                outcome=Outcome.DONE,
+                line="in",
+                facts=(DOOR.said(Door.SOMEONE_ASKED),),
+            ),
+            Moved(**_at(Stage.DECIDE)),
+            StageLine(
+                **_at(Stage.DECIDE),
+                outcome=Outcome.DONE,
+                line="approved",
+                facts=(APPROVED_BY.said(Approval.THE_CLIENT),),
+            ),
+            Moved(**_at(Stage.MAKE)),
+        ]
+        return (*kept, *self.added)
+
+    def given(self):
+        entries = self.entries()
+        place = where_it_stands(WORK, entries)
+        assert place is not None
+        return replace(given_to_a_stage(place, entries), make_part=self.part)
+
+    def run(self, stage=STAGE):
+        return stage.run(self.given())
+
+    def call(self):
+        """The call the stage gives back."""
+        returned = self.run()
+        assert returned.outcome is Outcome.CALL
+        assert isinstance(returned.call, ModuleCall)
+        return returned.call
+
+    def raised(self, kind):
+        """The error of `kind` the stage raised."""
+        with pytest.raises(kind) as raised:
+            self.run()
+        assert type(raised.value) is kind
+        return raised.value
+
+
+def _at(stage, by=INSTANCE, at=START):
+    return {"work": WORK, "stage": stage, "round": 1, "by": by, "at": at}
+
+
+@pytest.fixture
+def at_make():
+    """Work someone asked for, approved, at Make in round 1, with nothing asked yet."""
+    return AtMake()
+
+
+class Making:
+    """The flow, for work someone asked for to update a dependency, with a station for each module
+    Make calls. Each station replies through its call's contract: `heads`, `forms`, `starts`, and
+    `runs` hold the answer for a call's name, a head of None being couldn't check, and a name not
+    held gets the first answer of its kind above, so the chain runs to a finished install."""
+
+    def __init__(self, flow):
+        self.flow = flow
+        self.heads: dict[str, str | None] = {}
+        self.forms: dict[str, SpecFormAnswer] = {}
+        self.starts: dict[str, StartAnswer] = {}
+        self.runs: dict[str, RunAnswer] = {}
+        self.flow.stages[Stage.MAKE] = STAGE
+        actor = self.flow.module_actor
+        for module, script in (
+            (GITHUB, self.head),
+            (spec_form_call.MODULE, self.form),
+            (SECRET_STORE, self.launch),
+        ):
+            station = type(self.flow.module)(actor)
+            station.script = script
+            self.flow.modules[module] = station
+
+    def head(self, placed):
+        assert head_call.asked_either(placed.call.ask) is None
+        head = self.heads.get(placed.call.name, HEAD)
+        return Reply(self.flow.module_actor, HEAD_COULDNT if head is None else head_reply(head))
+
+    def form(self, placed):
+        name, commit = spec_form_call.asked(placed.call.ask)
+        answer = self.forms.get(placed.call.name, FORM)
+        return Reply(self.flow.module_actor, spec_form_call.reply(name, commit, answer))
+
+    def launch(self, placed):
+        ask = placed.call.ask
+        if '"command"' in ask:
+            asked = launch_run_call.run_asked(ask)
+            answer = self.runs.get(placed.call.name, RUN_ANSWERS["installed"])
+            return Reply(self.flow.module_actor, launch_run_call.run_reply(asked, answer))
+        started = launch_call.start_asked(ask)
+        answer = self.starts.get(placed.call.name, STARTED)
+        if answer.answer is Start.STARTED:
+            expires = self.flow.now + timedelta(seconds=LAUNCH_LIMIT)
+            answer = replace(answer, expires_at=expires)
+        return Reply(self.flow.module_actor, launch_call.start_reply(started, answer))
+
+    def to_make(self):
+        """Step until the work stands at Make, with the approved version kept."""
+        flow = self.flow
+        flow.run_to(Stage.MAKE)
+        flow.record.add(proposed(approved_version(), work=flow.work, at=flow.now))
+        return flow
+
+    def asked_and_replied(self, times):
+        """Step through `times` of Make's calls, each placed and then replied to."""
+        for _ in range(times):
+            assert self.flow.step().kind is StepKind.RAN
+            assert self.flow.step().kind is StepKind.REPLIED
+
+    def raised(self, kind):
+        """The error of `kind` Make's stage raised from the next step, which added nothing."""
+        kept = list(self.flow.record.kept)
+        with pytest.raises(StageRaisedError) as raised:
+            self.flow.step()
+        cause = raised.value.__cause__
+        assert type(cause) is kind
+        assert self.flow.record.kept == kept
+        return cause
+
+    def calls(self):
+        return [entry for entry in self.flow.of(Called) if entry.stage is Stage.MAKE]
+
+    def replies(self):
+        return [entry for entry in self.flow.of(Replied) if entry.stage is Stage.MAKE]
+
+
+@pytest.fixture
+def making():
+    """Work someone asked for, on the conveyor."""
+    return Making(MakingFlow(Reader(gives(THE_MEMBER, PART))))
