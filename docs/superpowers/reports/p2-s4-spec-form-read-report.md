@@ -116,7 +116,14 @@ Branch `hq/p2-s4-spec-form-read`, based on `origin/main` at `97ac8f5`. That was 
     the same host problem earlier workers reported. The one `AssertionError`,
     `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, comes from the same cause
     inside its nested copy's test run.
-- **CI on the PR:** see the PR's checks run. HQ reads the final result there.
+- **CI on the PR** (#206, run 49055795641, `make check`: pass), from its log:
+  - tests: passed, **15,674 collected, 15,674 passed** (15,431 at `97ac8f5`).
+  - `recorded failures: 0 failed`.
+  - areas: passed (1202 files of code).
+  - words: passed (1211 files).
+  - secrets: passed (1436 files, and 2975 versions of files and 238 commits).
+  - `all checks: passed`.
+  - The push that adds these lines changes only this report.
 - **`code-standards risk`:** `normal`, so no vendor review.
 - **`/code-review`** (medium) gave four nits:
   - **`read_reply`'s `ValueError` for a bad ask wasn't documented.** Fixed in the docstring.
