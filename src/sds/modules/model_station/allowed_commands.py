@@ -4,8 +4,9 @@ asked for against them (rule 34).
 An allowed command is declared, never inferred: an exact argument list, or an exact leading
 argument list followed by one or more paths inside the member's copy. A path is text that isn't
 empty, doesn't start with `-` (so it can't be a flag, such as one naming a config file), isn't
-absolute, has no `..` part, and holds no `\\`. Matching is exact: no prefix inside an argument, no
-case folding, no shell, no globbing.
+absolute, has no `..` part, and holds no `\\`. A path is judged by its text alone: whether it names
+a link that leads out of the member's copy isn't checked here. Matching is exact: no prefix inside
+an argument, no case folding, no shell, no globbing.
 
 The command asked for is a model's reply, from outside SDS (rule 30), so the landlord contract's
 `checked_command` checks its shape before it's compared; any other shape is couldn't check. A
@@ -51,9 +52,8 @@ class AllowedCommand:
     def allows(self, command: tuple[str, ...]) -> bool:
         if not self.paths:
             return command == self.lead
-        rest = command[len(self.lead) :]
-        starts = command[: len(self.lead)] == self.lead
-        return starts and len(rest) > 0 and all(_is_a_path(argument) for argument in rest)
+        lead, rest = command[: len(self.lead)], command[len(self.lead) :]
+        return lead == self.lead and len(rest) > 0 and all(_is_a_path(path) for path in rest)
 
 
 @dataclass(frozen=True)

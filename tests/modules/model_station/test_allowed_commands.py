@@ -63,8 +63,9 @@ def test_nothing_allowed_refuses_every_command():
     assert check(AllowedCommands(()), TEST).result.answer is Answer.FAILED
 
 
-def test_a_lead_given_as_a_list_is_kept_as_a_tuple():
-    assert AllowedCommand(list(TEST), paths=False).lead == TEST
+@pytest.mark.parametrize("lead", [TEST, list(TEST)])
+def test_a_lead_is_kept_as_a_tuple(lead):
+    assert AllowedCommand(lead, paths=False).lead == TEST
 
 
 @pytest.mark.parametrize("lead", [(), [], ("",), ("a\x00",), "uv", ("uv", 1)])
