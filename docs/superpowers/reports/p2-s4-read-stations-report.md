@@ -70,8 +70,8 @@ Collected tests: **16,700** at `24ecfb2` (16,644 at `40dcb32`; the 56 new tests 
 secret files, pins, and exception text. All 1,174 failing tests fail on the same error, `fe_sendauth: no password
 supplied`. The record's fixtures log in as login roles they create with no password, and this machine's `pg_hba` trusts
 only the user `devon` over TCP and asks every other role for scram-sha-256. Earlier workers' reports note the same
-limitation. Nothing under `tests/modules/` failed. That includes `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`,
-which runs the whole check and so meets the same database. CI on the PR, which has a server the fixtures can log in to, is
+limitation. Nothing under `tests/modules/` failed. The failures include
+`tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, which runs the whole check and so meets the same database. CI on the PR, which has a server the fixtures can log in to, is
 the passing run; its result is in the PR.
 
 ## Files changed
