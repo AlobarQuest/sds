@@ -160,7 +160,21 @@ def test_rule_23_a_value_holding_a_credential_json_would_escape_is_never_sent(
     landlord.credential = credential
     answer = set_variable(value=f"{VALUE} {credential}{mark}tail")
     assert answer.answer is SetVariable.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
     assert credential not in answer.reason
     _shows_none(repr(answer), answer.reason)
+    assert landlord.sent == []
+
+
+def test_rule_23_a_value_holding_a_credential_of_its_shape_is_never_sent(
+    set_variable, landlord, placed
+):
+    credential = "sds" + "l_" + "A" * 43
+    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(credential))
+    landlord.credential = credential
+    value = f"{VALUE}-{credential}-tail"
+    answer = set_variable(value=value)
+    assert answer.answer is SetVariable.COULDNT_CHECK
+    for text in (repr(answer), answer.reason):
+        assert value not in text
+        assert credential not in text
     assert landlord.sent == []

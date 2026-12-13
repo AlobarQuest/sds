@@ -168,7 +168,7 @@ def test_no_answer_couldnt_check(set_variable, landlord):
 def test_a_value_that_holds_the_credential_couldnt_check_and_sends_nothing(set_variable, landlord):
     result = set_variable(value=f"prefix {CREDENTIAL}")
     assert result.answer is SetVariable.COULDNT_CHECK
-    assert "holds the landlord credential" in result.reason
+    assert CREDENTIAL not in repr(result)
     assert landlord.sent == []
 
 

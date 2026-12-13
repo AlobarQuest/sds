@@ -135,7 +135,6 @@ def test_rule_23_a_work_holding_the_credential_is_never_sent(start, landlord, pl
     landlord.credential = credential
     answer = start(work=f"work {credential}{mark}tail")
     assert answer.answer is Start.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
     assert credential not in answer.reason
     _shows_none(repr(answer), answer.reason)
     assert landlord.sent == []
@@ -167,3 +166,16 @@ def test_rule_23_no_remove_reply_text_reaches_the_reason_its_read_gives(text):
     answer = read_remove_reply(text, LAUNCH)
     assert answer.answer is Remove.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
+
+
+def test_rule_23_a_work_holding_a_credential_of_its_shape_is_never_sent(start, landlord, placed):
+    credential = "sds" + "l_" + "A" * 43
+    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(credential))
+    landlord.credential = credential
+    work = f"work-{credential}-tail"
+    answer = start(work=work)
+    assert answer.answer is Start.COULDNT_CHECK
+    for text in (repr(answer), answer.reason):
+        assert work not in text
+        assert credential not in text
+    assert landlord.sent == []

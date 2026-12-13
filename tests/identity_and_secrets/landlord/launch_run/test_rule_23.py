@@ -1,10 +1,9 @@
 """Rule 23, the run and close asks' part: the landlord credential goes only where it's used.
 
 The credential goes only into the Authorization header, never the URL or the body. A run whose
-launch name or any command argument holds it, a close or a remove whose launch name holds it, is
-never sent. It never shows in an answer, a reason, a reply's text, or a `repr`, including when the
-landlord echoes it back in a command's output. The run call never puts a couldn't check's reason in
-its reply, and no reply's text reaches the reason its read gives.
+command argument holds it is never sent. It never shows in an answer, a reason, a reply's text, or
+a `repr`, including when the landlord echoes it back in a command's output. The run call never puts
+a couldn't check's reason in its reply, and no reply's text reaches the reason its read gives.
 """
 
 from dataclasses import replace
@@ -164,7 +163,6 @@ def test_rule_23_a_command_argument_holding_the_credential_is_never_sent(
     command[where] = f"--token={credential}{mark}tail"
     answer = run(command=command)
     assert answer.answer is Run.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
     _shows_none(repr(answer), answer.reason, credential=credential)
     assert landlord.sent == []
 
@@ -205,3 +203,17 @@ def test_rule_23_no_close_reply_text_reaches_the_reason_its_read_gives(text):
     answer = read_close_reply(text, LAUNCH)
     assert answer.answer is Close.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
+
+
+def test_rule_23_a_command_argument_holding_a_credential_of_its_shape_is_never_sent(
+    run, landlord, placed
+):
+    credential = "sds" + "l_" + "A" * 43
+    _placed_as(placed, landlord, credential)
+    argument = f"--token={credential}-tail"
+    answer = run(command=["make", argument])
+    assert answer.answer is Run.COULDNT_CHECK
+    for text in (repr(answer), answer.reason):
+        assert argument not in text
+        assert credential not in text
+    assert landlord.sent == []

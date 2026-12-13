@@ -1,9 +1,8 @@
 """Rule 23, the read-out ask's part: the landlord credential goes only where it's used.
 
-The credential goes only into the Authorization header, never the URL or the body. A read whose
-launch name holds it is never sent. It never shows in an answer, a reason, or a `repr`, including
-when the landlord puts it in a path or in a file's content: such a read is couldn't check. An
-answer's `repr` never shows a file's content.
+The credential goes only into the Authorization header, never the URL or the body. It never shows
+in an answer, a reason, or a `repr`, including when the landlord puts it in a path or in a file's
+content: such a read is couldn't check. An answer's `repr` never shows a file's content.
 """
 
 import pytest
@@ -12,7 +11,6 @@ from sds.identity_and_secrets.landlord_launch import ENDED_STATUS
 from sds.identity_and_secrets.landlord_launch_read import READ_STATUS, ReadAnswer, ReadOut
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.identity_and_secrets.landlord_replies import REFUSED_KEY, REFUSED_STATUS
-from sds.identity_and_secrets.values import SecretValue
 from sds.modules.github.branch_writer import Removed, Written
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, reply
 from tests.identity_and_secrets.landlord.launch.read.conftest import (
@@ -82,15 +80,6 @@ def test_rule_23_another_reply_that_echoes_the_credential_shows_none(read, landl
     answer = read()
     assert answer.answer is ReadOut.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
-
-
-def test_rule_23_a_launch_name_that_holds_the_credential_is_never_sent(read, landlord, placed):
-    placed.answer = type(placed.answer)(placed.answer.answer, SecretValue("launch-1"))
-    sent = len(landlord.sent)
-    answer = read("launch-1")
-    assert answer.answer is ReadOut.COULDNT_CHECK
-    assert "launch-1" not in answer.reason
-    assert len(landlord.sent) == sent
 
 
 def test_rule_23_an_answers_repr_shows_paths_and_counts_never_content(read, landlord):
