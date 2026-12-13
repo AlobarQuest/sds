@@ -72,6 +72,8 @@ def test_a_bad_name_or_commit_is_refused_before_the_read(name, commit):
         {"answer": SpecFormRead.REFUSED},
         {"answer": SpecFormRead.REFUSED, "refusal": Refusal.NOT_FOUND.value},
         {"answer": SpecFormRead.NO_MANIFEST, "form": SpecForm.CARET},
+        {"answer": SpecFormRead.NO_MANIFEST, "form": "^"},
+        {"answer": SpecFormRead.COULDNT_CHECK, "refusal": "refused"},
         {"answer": SpecFormRead.COULDNT_CHECK, "refusal": Refusal.NOT_FOUND},
         {"answer": "form", "form": SpecForm.CARET},
     ],

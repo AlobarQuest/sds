@@ -41,14 +41,14 @@ class SpecFormAnswer:
     def __post_init__(self) -> None:
         if type(self.answer) is not SpecFormRead:
             raise ValueError("a spec form read's answer is a SpecFormRead")
-        if (type(self.form) is SpecForm) is not (self.answer is SpecFormRead.FORM):
-            raise ValueError("only the form answer holds a form, and it always does")
-        if (type(self.refusal) is Refusal) is not (self.answer is SpecFormRead.REFUSED):
-            raise ValueError("only the refused answer holds a refusal, and it always does")
         if self.form is not None and type(self.form) is not SpecForm:
             raise ValueError("a form is a SpecForm")
         if self.refusal is not None and type(self.refusal) is not Refusal:
             raise ValueError("a refusal is a Refusal")
+        if (self.form is not None) is not (self.answer is SpecFormRead.FORM):
+            raise ValueError("only the form answer holds a form, and it always does")
+        if (self.refusal is not None) is not (self.answer is SpecFormRead.REFUSED):
+            raise ValueError("only the refused answer holds a refusal, and it always does")
 
 
 def spec_form_at(name: str, commit: str, reader: ManifestReader) -> SpecFormAnswer:

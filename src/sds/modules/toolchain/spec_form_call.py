@@ -68,7 +68,8 @@ def reply(name: str, commit: str, answer: SpecFormAnswer) -> str:
 
 
 def read_reply(text: object, ask_text: str) -> SpecFormAnswer:
-    """The answer in a reply's text, which is expected to be for the ask `ask_text`."""
+    """The answer in a reply's text, which is expected to be for the ask `ask_text`. An ask that
+    isn't the shape `ask` writes is the caller's mistake: `ValueError`, as from `asked`."""
     expected = asked(ask_text)
     body = json_object(text, WHAT)
     answer = _case(body.get("answer"), SpecFormRead, "answer")
