@@ -48,8 +48,9 @@ def test_with_no_reader_joined_make_is_refused_by_name_and_nothing_is_added():
 
 
 def test_work_with_no_first_entry_reads_no_make_part():
+    reader = Reader(never_asked)
     flow = Flow()
-    flow.make_parts = Reader(never_asked)
+    flow.make_parts = reader
     assert flow.run_accepted().kind is StepKind.FINISHED
-    assert flow.make_parts.asked == []
+    assert reader.asked == []
     assert all(given.make_part is None for given in flow.stages[Stage.MAKE].given)

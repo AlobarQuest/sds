@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from sds.members_and_directives.footprint import MakePart
+from sds.members_and_directives.footprint import MakePart, ReadsMakeParts
 from sds.members_and_directives.people import Client, Member
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
@@ -206,7 +206,7 @@ class Flow:
         self.size_limit = 3
         self.wait = 0
         self.now = START
-        self.make_parts = MakeParts()
+        self.make_parts: ReadsMakeParts | None = MakeParts()
 
     @property
     def orchestrator(self):
