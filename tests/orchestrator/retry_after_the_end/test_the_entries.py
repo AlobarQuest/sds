@@ -55,17 +55,18 @@ def test_a_retry_at_watch_and_report_with_any_other_name_names_no_stop(flow, nam
 def test_a_retry_at_watch_and_report_with_a_name_that_isnt_text_is_refused(flow, name):
     with pytest.raises(
         ValueError,
-        match="^a retry names the call of the stuck entry or the Release reply it retries$",
+        match="^a retry names the call of the stuck entry or the reply it retries$",
     ):
         retry(flow, name)
 
 
 @pytest.mark.parametrize(
-    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    "stage",
+    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
 )
-def test_a_retry_anywhere_but_release_or_watch_and_report_is_refused(flow, stage):
+def test_a_retry_anywhere_but_make_release_or_watch_and_report_is_refused(flow, stage):
     with pytest.raises(
-        ValueError, match="^the Warden retries only at Release, or at Watch and report$"
+        ValueError, match="^the Warden retries only at Make, Release, or Watch and report$"
     ):
         retry(flow, "", stage=stage)
 

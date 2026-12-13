@@ -85,8 +85,8 @@ def test_rule_28_the_samples_every_record_keeps_hold_them(work):
     stuck, of_stuck, of_reply = at_make
     assert (stuck.round, stuck.name) == (of_stuck.round, of_stuck.name)
     assert any(
-        isinstance(entry, Replied) and (entry.stage, entry.round, entry.name)
-        == (Stage.MAKE, of_reply.round, of_reply.name)
+        isinstance(entry, Replied)
+        and (entry.stage, entry.round, entry.name) == (Stage.MAKE, of_reply.round, of_reply.name)
         for entry in samples
     )
     assert not any(

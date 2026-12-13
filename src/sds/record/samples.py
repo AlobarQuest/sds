@@ -214,6 +214,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         Closed(work=work, stage=Stage.PROPOSE, round=3, by=WARDEN, at=NAMED),
         *_stuck(work),
+        *_stuck_at_make(work),
         *_stuck_at_watch(work),
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
         # A hold with nothing rolled back, in a round of its own (D-154 addition 3).
@@ -253,6 +254,22 @@ def _stuck(work: str) -> tuple[Entry, ...]:
         replace(replied(work, merge.name, refusal), stage=Stage.RELEASE, round=3, at=WEST),
         Stuck(work=work, stage=Stage.RELEASE, round=3, by=INSTANCE, at=NAMED, call_name="merge"),
         Retried(work=work, stage=Stage.RELEASE, round=3, by=WARDEN, at=ODD, call_name="merge"),
+    )
+
+
+def _stuck_at_make(work: str) -> tuple[Entry, ...]:
+    """The install at Make failed (D-165): the install's call, its reply, the stuck entry that names
+    that reply, and the Warden's retry that names the stuck entry. Then the Warden's retry of work
+    waiting at Make, which names the build's reply in round 1 (`_calls`)."""
+    install = ModuleCall(name="install", ask="?", module="module-1")
+    refusal = Reply(MODULE, 'failed: "é", \U0001f600, \\, and a second\nline')
+    at_make = {"stage": Stage.MAKE, "round": 3}
+    return (
+        replace(called(work, install), **at_make, at=WEST),
+        replace(replied(work, install.name, refusal), **at_make, at=WEST),
+        Stuck(work=work, **at_make, by=INSTANCE, at=NAMED, call_name=install.name),
+        Retried(work=work, **at_make, by=WARDEN, at=ODD, call_name=install.name),
+        Retried(work=work, stage=Stage.MAKE, round=1, by=WARDEN, at=ODD, call_name="build"),
     )
 
 

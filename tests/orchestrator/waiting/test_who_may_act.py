@@ -109,7 +109,8 @@ def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
 
 
 @pytest.mark.parametrize(
-    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    "stage",
+    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
 )
 def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
     place = waiting_place(flow, stage=stage)
@@ -163,9 +164,10 @@ def test_stuck_work_past_its_limit_is_retried_as_stuck(flow):
 
 def test_the_new_refusals_say_their_own_text():
     assert CantRetry.NOT_STUCK_OR_WAITING.value == (
-        "the work isn't stuck at Release or at Watch and report, or waiting at Release past its "
-        "time limit, or waiting at Watch and report past its time limit on a failed health check "
-        "SDS couldn't say was failing before the merge, for a candidate with no statement"
+        "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make or Release "
+        "past its time limit, or waiting at Watch and report past its time limit on a failed "
+        "health check SDS couldn't say was failing before the merge, for a candidate with no "
+        "statement"
     )
     assert CantRetry.A_CALL_IS_OUT.value == "a call is still out; the conveyor asks it again"
-    assert CantRetry.NOTHING_REPLIED.value == "nothing at Release has replied in this round"
+    assert CantRetry.NOTHING_REPLIED.value == "nothing has replied in this round where it waits"

@@ -1,5 +1,5 @@
-"""The contract for a stage that gives work out as stuck: only Release (D-127) and Watch and report
-(D-158), naming a reply to one of its own calls in this round, and with nothing else to add."""
+"""The contract for a stage that gives work out as stuck: only Make (D-165), Release (D-127), and
+Watch and report (D-158), naming a reply to one of its own calls in this round, and with nothing else to add."""
 
 import pytest
 
@@ -21,7 +21,7 @@ from tests.orchestrator.conftest import START
 WORK = "work-1"
 MERGE = "merge"
 MODULE = Actor(ActorKind.MODULE, "module-1")
-STUCK_STAGES = [Stage.RELEASE, Stage.WATCH_AND_REPORT]
+STUCK_STAGES = [Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT]
 
 
 def replied(stage=Stage.RELEASE, round=1, call_name=MERGE):
@@ -44,7 +44,7 @@ def test_stuck_naming_this_rounds_reply_has_no_problems(stage):
 
 
 @pytest.mark.parametrize("stage", [stage for stage in Stage if stage not in STUCK_STAGES])
-def test_only_release_and_watch_and_report_give_work_out_as_stuck(stage):
+def test_only_make_release_and_watch_and_report_give_work_out_as_stuck(stage):
     assert NOT_A_STUCK_STAGE in contract_problems(given(stage), stuck())
 
 

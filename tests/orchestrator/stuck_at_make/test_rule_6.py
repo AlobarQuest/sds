@@ -49,7 +49,9 @@ def test_rule_6_work_closed_at_make_goes_on_with_nothing_needed_at_verify_and_re
     [closed] = flow.of(Closed)
     assert closed.stage is Stage.MAKE
     assert flow.step().kind is StepKind.MOVED
-    new = [line for line in flow.of(StageLine) if (line.stage, line.round, line.outcome) not in lines]
+    new = [
+        line for line in flow.of(StageLine) if (line.stage, line.round, line.outcome) not in lines
+    ]
     assert [(line.stage, line.outcome, line.line) for line in new] == [
         (Stage.VERIFY, Outcome.NOTHING_NEEDED, CLOSED_LINE),
         (Stage.RELEASE, Outcome.NOTHING_NEEDED, CLOSED_LINE),

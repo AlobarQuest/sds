@@ -51,7 +51,7 @@ class Place:
     """`made` is Make's outcome in this round. `unanswered` is a call with no reply, and for a
     call that asks the client at Decide, with no answer from the client in its round either.
     `replied` is the latest reply at the stage and round where the work stands: the Warden's retry
-    of work waiting at Release names its call (D-144, D-145), and so does the retry of work waiting
+    of work waiting at Make or at Release names its call (D-144, D-145, D-165), and so does the retry of work waiting
     at Watch and report on a failed health read, which is that read's reply (D-157 A).
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
@@ -88,7 +88,8 @@ class Place:
     the proposal version, each when it's where the work stands: at Propose, in this round.
 
     `stuck` is the last entry that says the work is stuck, at the stage and round where the work
-    stands, that no `Retried` there names: at Release (D-127) or at Watch and report (D-158). Once
+    stands, that no `Retried` there names: at a stage in `entries.STUCK_AT`, Make (D-165), Release
+    (D-127), or Watch and report (D-158). Once
     the Warden retries, the work isn't stuck, until a later `Stuck` in the round. Any other
     `Retried` after a stop has no effect, and none keeps the Warden's close from counting.
 
@@ -99,7 +100,8 @@ class Place:
     and then neither is set, since both are of the round before.
 
     `limit_counts_from` is when the time limit counts from at this stage and round: the later of
-    `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146). A retry
+    `arrived_at` and the `at` of the Warden's last retry here that counts (D-135, D-146, D-165). A
+    retry
     counts when a `Stuck` or a `Replied` here of its call name comes before it in the record (a
     reply at Watch and report is the failed health read's, D-157 A), and it comes before any stop
     and before `closed`; a retry that lifts a stop here counts too, when it comes before
@@ -422,8 +424,8 @@ def retried_here(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Re
 
 
 def _stuck(entries: Sequence[Entry], stage: Stage, round: int) -> Stuck | None:
-    """The last `Stuck` here, at Release or at Watch and report, whose call name no `Retried` here,
-    before any stop, names."""
+    """The last `Stuck` here, at any stage in `STUCK_AT`, whose call name no `Retried` here, before
+    any stop, names."""
     retried = {
         entry.call_name for entry in retried_here(entries[: _first_stop(entries)], stage, round)
     }
@@ -465,9 +467,9 @@ def _limit_counts_from(
 
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
-    """Whether a `Stuck`, at Release or at Watch and report (D-135, D-158), or a `Replied` there
-    (D-146; at Watch and report, the failed health read's, D-157 A), of the retry's call name, at
-    its stage and round, comes before it."""
+    """Whether a `Stuck`, at Make, Release, or Watch and report (D-135, D-158, D-165), or a
+    `Replied` there (D-146; at Watch and report, the failed health read's, D-157 A), of the retry's
+    call name, at its stage and round, comes before it."""
     return any(
         isinstance(entry, (Stuck, Replied))
         and (entry.stage, entry.round, entry.call_name)
