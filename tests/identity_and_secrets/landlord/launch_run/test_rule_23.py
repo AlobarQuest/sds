@@ -205,3 +205,17 @@ def test_rule_23_no_close_reply_text_reaches_the_reason_its_read_gives(text):
     answer = read_close_reply(text, LAUNCH)
     assert answer.answer is Close.COULDNT_CHECK
     _shows_none(repr(answer), answer.reason)
+
+
+def test_rule_23_a_command_argument_holding_a_credential_of_its_shape_is_never_sent(
+    run, landlord, placed
+):
+    credential = "sds" + "l_" + "A" * 43
+    _placed_as(placed, landlord, credential)
+    argument = f"--token={credential}-tail"
+    answer = run(command=["make", argument])
+    assert answer.answer is Run.COULDNT_CHECK
+    for text in (repr(answer), answer.reason):
+        assert argument not in text
+        assert credential not in text
+    assert landlord.sent == []
