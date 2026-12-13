@@ -98,8 +98,17 @@ merged it before the final push.
     `words: passed (1184 files)`, `secrets: passed (1404 files, and 2908 versions of files and 231
     commits)`, `secret files: passed`, `pins: passed`, and `exception text: passed (1174 files of
     Python)`.
-  - **CI on the PR is the proof for the database tests.** HQ: read the CI log for `all checks:
-    passed` and the collected count.
+  - A second local run after the report commit gave the same lines.
+- **CI on PR #202**, [run 49047185970](https://github.com/AlobarQuest/sds/actions/runs/49047185970),
+  on the report commit `make check` passed in 10m16s. The log reads:
+  - `tests: passed (15299 tests collected, 15299 passed …)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (1175 files of code)`
+  - `words: passed (1184 files)`
+  - `secrets: passed (1405 files, and 2909 versions of files and 233 commits)`
+  - `all checks: passed`
+
+  This commit changes only this report.
 - **`code-standards risk`:** `normal`, so I did not run `vendor-review`.
 - **`/code-review` (medium)** gave three nits:
   1. `allows` was hard to read. I rewrote it as one expression.
