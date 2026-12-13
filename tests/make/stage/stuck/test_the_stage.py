@@ -5,6 +5,7 @@ round's write gone, refused, or unwritable, since the launch's files held a syml
 fixed words in SDS's own terms (D-165), and none says the update can't be applied."""
 
 import pytest
+
 from sds.make.stuck import (
     COMMIT_GONE_LINE,
     INSTALL_FAILED_LINE,
@@ -16,7 +17,6 @@ from sds.make.stuck import (
     UNWRITABLE_LINE,
     WRITE_REFUSED_LINE,
 )
-
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Returned
 from tests.make.stage.conftest import (
