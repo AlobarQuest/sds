@@ -13,6 +13,12 @@ from sds.identity_and_secrets.login_settings import (
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+)
 from sds.modules.bitwarden.settings import (
     API_SERVER,
     CLIENT_PROJECT,
@@ -43,6 +49,10 @@ def values():
         CLIENT_PROJECT.name: f'"{uuid.uuid4()}"',
         API_SERVER.name: '"https://api.bitwarden.example.test"',
         IDENTITY_SERVER.name: '"https://identity.bitwarden.example.test"',
+        LAUNCH_CPU.name: "1000",
+        LAUNCH_MEMORY.name: "2048",
+        LAUNCH_TIME_LIMIT.name: "1800",
+        INSTALL_TIME_LIMIT.name: "600",
     }
 
 

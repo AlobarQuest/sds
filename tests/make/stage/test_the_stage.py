@@ -10,6 +10,12 @@ import pytest
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.make.errors import NoMakePartError, NotAnUpdateError
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+)
 from sds.make.stage import MakeStage
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -108,10 +114,20 @@ def test_no_make_part_is_refused_by_name_with_no_call():
     AtMake(part=None).raised(NoMakePartError)
 
 
+# Each of the stage's launch values and the setting that names it.
+SETTING_OF = {
+    "cpu_millicores": LAUNCH_CPU,
+    "memory_mib": LAUNCH_MEMORY,
+    "launch_time_limit_s": LAUNCH_TIME_LIMIT,
+    "install_time_limit_s": INSTALL_TIME_LIMIT,
+}
+# Distinctive, so a test can show a refusal doesn't repeat it.
+MARKER = 7_291_473
+
+
 @pytest.mark.parametrize(
     "changed",
     [
-        {"image": ""},
         {"cpu_millicores": 0},
         {"cpu_millicores": 64_001},
         {"memory_mib": 0},
@@ -122,11 +138,38 @@ def test_no_make_part_is_refused_by_name_with_no_call():
         {"install_time_limit_s": 86_401},
         {"cpu_millicores": True},
         {"install_time_limit_s": 1.5},
+        {"memory_mib": MARKER},
+        {"launch_time_limit_s": "1800"},
     ],
 )
-def test_a_field_the_landlords_contract_refuses_is_refused(changed):
-    with pytest.raises(ValueError):
+def test_a_value_its_setting_refuses_is_refused_naming_the_setting(changed):
+    ((field, _),) = changed.items()
+    with pytest.raises(ValueError) as raised:
         replace(STAGE, **changed)
+    assert str(raised.value).startswith(f"{SETTING_OF[field].name}: ")
+    assert str(MARKER) not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("launch", "install"), [(1_800, 1_800), (1_800, 1_801), (600, 1_800), (86_399, 86_399)]
+)
+def test_an_install_limit_not_below_the_launch_limit_is_refused_naming_both(launch, install):
+    with pytest.raises(ValueError) as raised:
+        replace(STAGE, launch_time_limit_s=launch, install_time_limit_s=install)
+    refusal = str(raised.value)
+    assert refusal.startswith(f"{INSTALL_TIME_LIMIT.name}: ")
+    assert LAUNCH_TIME_LIMIT.name in refusal
+    assert not any(str(value) in refusal for value in (launch, install))
+
+
+def test_an_install_limit_just_below_the_launch_limit_is_taken():
+    stage = replace(STAGE, launch_time_limit_s=1_800, install_time_limit_s=1_799)
+    assert stage.install_time_limit_s == 1_799
+
+
+def test_an_empty_image_is_refused():
+    with pytest.raises(ValueError):
+        replace(STAGE, image="")
 
 
 def test_an_image_not_pinned_by_its_digest_is_refused_in_words_that_dont_repeat_it():
