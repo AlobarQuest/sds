@@ -99,8 +99,25 @@ Worker W-559. Branch `hq/p2-s4-npm-toolchain`, based on `origin/main` at `0ebeb8
 - `/code-review` (medium, `origin/main...HEAD`): four nits, no bugs.
   - One said the question had no recorded answer. I fixed it by adding HQ's answer to the question-answered file.
   - The other three concern npm's behaviour outside this handoff's fixed command. They are under Concerns.
-- `make check` (final, after committing this report, with `SDS_TEST_DATABASE` naming the local database
-  `sds_test_hq_w_559`, which I created): FINAL_RESULT_PLACEHOLDER
+- **`make check` in CI on the PR** (run 49048000371, head `c659bc9`, `origin/main` at `0ebeb8b` merged): `all checks:
+  passed`. The lines from CI's log:
+  - `tests: passed (15363 tests collected, 15363 passed: ...)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (1175 files of code)`
+  - `words: passed (1184 files)`
+  - `secrets: passed (1407 files, and 2916 versions of files and 234 commits)`
+- **The earlier CI run** (49046638962, two word exceptions) collected 15,362 tests and passed 15,361.
+  `test_zero_tests_collected_is_couldnt_check` failed on the `tests/` exception, which led to question 2. That test
+  passes locally on `c659bc9`.
+- **`make check` locally** (`SDS_TEST_DATABASE=postgresql://devon@localhost:5432/sds_test_hq_w_559`, a database I created
+  and dropped afterwards): every check but `tests` passed:
+  - lint, format and types;
+  - `recorded failures: 0 failed`, areas, words, secrets, secret files, pins, and exception text.
+
+  `tests` failed only on PostgreSQL role logins (`fe_sendauth: no password supplied`), as earlier workers found on this
+  host. CI proves those tests.
+- **After this report is committed**, the final head differs from `c659bc9` only by this report. I confirmed CI passes
+  on it before finishing.
 
 ## Files changed
 
