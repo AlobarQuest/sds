@@ -15,6 +15,11 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
 - `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
 - An expiry: ISO 8601 with a zone, sent as `EXPIRES_AT` (`zoned_time` reads it).
+- The landlord credential: the landlord generates it while it creates the instance (D-126), in one
+  shape, `LANDLORD_CREDENTIAL`: `sdsl_` and 43 characters of base64url (32 random bytes, without
+  padding). The shape is declared once, in the checks foundation's list of secret shapes, so the
+  record's screen knows it; a placed credential of another shape is refused (`read_credential`)
+  before anything is sent.
 """
 
 import re
@@ -24,6 +29,7 @@ from enum import Enum
 from typing import Final, NoReturn, Protocol
 
 from sds.checks.json_object import object_from
+from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.named import named
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
@@ -77,7 +83,8 @@ def is_a_name(resource: object) -> bool:
 
 
 def read_credential(placed: PlacedCredential) -> SecretValue | str:
-    """The placed credential's value, or the reason it couldn't be read, which never holds it."""
+    """The placed credential's value, or the reason it couldn't be read, which never holds it. A
+    value not of `LANDLORD_CREDENTIAL` couldn't be read."""
     try:
         answer = placed.read()
     except Exception as error:
@@ -90,6 +97,8 @@ def read_credential(placed: PlacedCredential) -> SecretValue | str:
         return "the landlord credential isn't there"
     if answer.answer is Read.COULDNT_CHECK or answer.value is None:
         return "the landlord credential couldn't be read"
+    if LANDLORD_CREDENTIAL.fullmatch(answer.value.reveal()) is None:
+        return "the landlord credential isn't of its shape"
     return answer.value
 
 
