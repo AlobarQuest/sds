@@ -897,8 +897,8 @@ def _footprint_part[Part: (ReleasePart, MakePart)](
 ) -> Part | Step:
     """The work's member's footprint part, as `read` gives it, or the refused step when it couldn't
     be read or is another member's, or isn't one of `kinds` (D-134, D-163). The reasons are fixed,
-    or name only an error's type, so none repeats what the footprint holds. The stage's own path
-    already found the member."""
+    or name only an error's type, so none repeats what the footprint holds. The caller has found
+    the work's first entry."""
     first = first_entry(given.work, given.entries)
     assert first is not None
     expected = MemberName(client=first.client, name=first.member)
