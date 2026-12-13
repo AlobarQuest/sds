@@ -247,11 +247,11 @@ def _launch(ask: str, replied: Replied) -> str | None:
     launch."""
     try:
         asked = launch_call.start_asked(ask)
+        return launch_call.read_start_reply(replied.reply.data, asked, replied.at).launch
     except ValueError:
         # Not swallowed: the secret store module's other asks at Make, the run, the close, and the
-        # remove, aren't a start's, so they name no launch.
+        # remove, aren't a start's, and an entry the reader can't take gave no launch it can name.
         return None
-    return launch_call.read_start_reply(replied.reply.data, asked, replied.at).launch
 
 
 class StageContract(Protocol):
