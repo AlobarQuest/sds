@@ -34,3 +34,10 @@ The tests would import `LOCK_ONLY` from `npm.py` and not write the flag again, s
 alternative is a second exception for a literal in `tests/modules/toolchain/`, so the exact-command test holds the
 literal text. Which do you want: (a) one exception with the tests importing the constant, (b) two exceptions with the
 test using the literal, or (c) something else?
+
+## HQ's answer
+
+(b): two `[[exception]]` entries in `src/sds/checks/word_exceptions.toml`. One is for the `LOCK_ONLY` constant in
+`src/sds/modules/toolchain/npm.py`. The other is for the literal in the exact-command test under `tests/modules/toolchain/`.
+The test has to hold npm's real flag text so that a typo in the constant fails a test. This amends the handoff's scope:
+`word_exceptions.toml` may change by those two entries only, each with a reason naming npm's flag.
