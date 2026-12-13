@@ -138,8 +138,8 @@ Tests were written first and committed alone in `05feaa5`. The code followed in 
   ("so the conveyor writes `LaunchLeft` and the alarm raises it"). The model's "no alert goes to the
   Warden" is about the ending, and the launch's alert is separate. I worded the docstrings that way.
   HQ should confirm the model means the same.
-- **Python version.** `uv sync` built the venv with CPython 3.12.16 here. `make check` uses the
-  project's own settings, so this is only a note.
+- **The local database needs a password.** Local `make check` can't run the PostgreSQL half, as
+  described under "Final check". CI is the full proof here.
 
 ## Rules followed
 
@@ -201,4 +201,27 @@ Tests were written first and committed alone in `05feaa5`. The code followed in 
 
 ## Final check
 
-(Filled in after the final `make check`.)
+**CI, PR #212, on `30d9b52`** (the branch merged with `origin/main`, which was still `bfdd612`, and
+the tree's final code): `make check` passed, ending `all checks: passed`.
+- `tests: passed (16244 tests collected, 16244 passed …)`: 16,244, up from 16,177 on #211.
+- `recorded failures: 0 failed`.
+- `areas: passed (1247 files of code)`.
+- `words: passed (1256 files)`.
+- `secrets: passed (1488 files, and 3085 versions of files and 244 commits)`.
+- `secret files: passed`, `pins: passed`, `exception text: passed (1246 files of Python)`, and lint,
+  format, and types passed.
+
+**Locally**, my first full `make check` showed one type error in `tests/make/stage/conftest.py`
+(`LOCK_ANSWERS` wasn't typed). It's fixed in `30d9b52`. Every non-database check passed locally.
+The database half couldn't run: this machine's PostgreSQL asks for a password over TCP, and
+`tests/record/conftest.py` needs a TCP host. The earlier worker on `p2-s4-deploy-call` hit the same
+thing. I created `sds_test_hq_w_570` with `createdb`, couldn't log in to it, and dropped it. I didn't
+change the server's auth.
+
+Without a database, `pytest` gave 15,083 passed and 1,160 errors, all at PostgreSQL setup. The one
+failure, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, fails because it runs
+`make check` itself and hits the same missing database. CI, which has the database, passed all of
+them.
+
+I made no throwaway paths that are still around. A log I first wrote to `/tmp` and one under the
+worktree are both deleted.
