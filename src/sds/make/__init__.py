@@ -1,7 +1,8 @@
 """Make.
 
 Takes in: For a dependency update, the approved proposal version's dependency, the member's
-footprint Make part, and the default branch's head, read at Make. Make for a change isn't built.
+footprint Make part, and the default branch's head, read at Make in each round, a round rebuilt
+because the default branch moved included. Make for a change isn't built.
 
 Gives out: A candidate that isn't live (`candidate.Candidate`): its commit and the base it's built
 on, its statement of each act Release will do that isn't a file, or both. The module that made it
