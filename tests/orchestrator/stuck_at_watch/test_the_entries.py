@@ -45,7 +45,7 @@ def test_a_retry_at_release_never_names_a_stop(flow, name):
 def test_a_retry_at_watch_and_report_with_a_blank_name_is_refused(flow, name):
     with pytest.raises(
         ValueError,
-        match="^a retry names the call of the stuck entry or the Release reply it retries$",
+        match="^a retry names the call of the stuck entry or the reply it retries$",
     ):
         retried_entry(flow, name)
 

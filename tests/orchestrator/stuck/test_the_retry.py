@@ -17,11 +17,12 @@ def place_of(flow):
 
 
 @pytest.mark.parametrize(
-    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    "stage",
+    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
 )
-def test_it_is_refused_at_any_stage_but_release_or_watch_and_report(flow, stage):
+def test_it_is_refused_at_any_stage_but_make_release_or_watch_and_report(flow, stage):
     with pytest.raises(
-        ValueError, match="^the Warden retries only at Release, or at Watch and report$"
+        ValueError, match="^the Warden retries only at Make, Release, or Watch and report$"
     ):
         retried_entry(flow, stage=stage)
 
@@ -30,7 +31,7 @@ def test_it_is_refused_at_any_stage_but_release_or_watch_and_report(flow, stage)
 def test_it_is_refused_without_a_call_name(flow, call_name):
     with pytest.raises(
         ValueError,
-        match="^a retry names the call of the stuck entry or the Release reply it retries$",
+        match="^a retry names the call of the stuck entry or the reply it retries$",
     ):
         retried_entry(flow, call_name)
 

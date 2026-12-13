@@ -49,7 +49,8 @@ def test_its_row_holds_the_call_name_as_its_name_and_no_body(work):
 
 
 @pytest.mark.parametrize(
-    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    "stage",
+    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
 )
 def test_a_row_at_another_stage_cant_be_read(work, stage):
     row = row_of(_stuck(work)) | {"stage": stage.value, "number": 1}

@@ -31,6 +31,7 @@ from sds.orchestrator.entries import (
     Replied,
     StageLine,
     names_a_stop_at,
+    stages_said,
 )
 from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place, first_entry, round_candidate
@@ -40,7 +41,7 @@ from sds.orchestrator.stages import Stage
 # to it: the round branches Watch and report may delete are named by the work's `Made` entries.
 NAMES_THE_WORK = (Stage.INTAKE, Stage.PROPOSE)
 
-NOT_A_STUCK_STAGE = "only Release and Watch and report give work out as stuck"
+NOT_A_STUCK_STAGE = f"only {stages_said(STUCK_AT, 'and')} give work out as stuck"
 STUCK_ON_NO_REPLY = "it gave back stuck without naming a reply to its call in this round"
 STUCK_ON_NOT_STUCK = "it named a reply it's stuck on with an outcome that isn't stuck"
 STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
@@ -157,11 +158,13 @@ class Returned:
     """`line` is what the record says was done, or that nothing was needed.
 
     `stuck_on` is the call name of the stage's reply that holds why the work is stuck, given only
-    with `Outcome.STUCK`. At Release: GitHub's refusal of the merge (D-127), the landlord's refusal
-    of the deploy (D-143), or the head read that found the default branch moved past the merge
-    (D-147). At Watch and report: the refusal of the revert, or the head read that found the
-    default branch's head no longer the merged commit (D-154 addition 2, D-158).
-    For stuck work, the conveyor records the stuck entry and not `line`,
+    with `Outcome.STUCK`. At Make: the refusal of an ask Make needs for the candidate, the install
+    that failed or timed out, the launch gone before the round's commit, the symlink in the launch's
+    files, or the toolchain module's refusal of the member's manifest (D-165). At Release: GitHub's
+    refusal of the merge (D-127), the landlord's refusal of the deploy (D-143), or the head read
+    that found the default branch moved past the merge (D-147). At Watch and report: the refusal of
+    the revert, or the head read that found the default branch's head no longer the merged commit
+    (D-154 addition 2, D-158). For stuck work, the conveyor records the stuck entry and not `line`,
     so the stage's line for the round stays unwritten.
 
     `held` is the hold, given only with `Outcome.HELD`, by Watch and report once the app reports the
@@ -229,7 +232,7 @@ def _line_problems(returned: Returned) -> tuple[str, ...]:
 
 
 def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
-    """Only Release and Watch and report give work out as stuck (`STUCK_AT`), adding nothing but the
+    """Only the stages in `STUCK_AT` give work out as stuck, adding nothing but the
     reply it's stuck on: one to its own call in this round, whose name isn't a stop's name there
     (`names_a_stop_at`), since the stuck entry would be refused. `kind_fact_problems` has nothing to
     check, since stuck says no facts."""

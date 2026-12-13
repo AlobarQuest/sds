@@ -99,11 +99,12 @@ def test_each_refusal_says_its_own_text():
         "STOPPED": "retrying stopped work isn't built yet",
         "FINISHED": "the work is finished",
         "NOT_STUCK_OR_WAITING": (
-            "the work isn't stuck at Release or at Watch and report, or waiting at Release past "
-            "its time limit, or waiting at Watch and report past its time limit on a failed health "
-            "check SDS couldn't say was failing before the merge, for a candidate with no statement"
+            "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make or "
+            "Release past its time limit, or waiting at Watch and report past its time limit on a "
+            "failed health check SDS couldn't say was failing before the merge, for a candidate "
+            "with no statement"
         ),
         "A_CALL_IS_OUT": "a call is still out; the conveyor asks it again",
-        "NOTHING_REPLIED": "nothing at Release has replied in this round",
+        "NOTHING_REPLIED": "nothing has replied in this round where it waits",
         "ANOTHER_ROUND": "the retry names another round than the one where the work stands",
     }

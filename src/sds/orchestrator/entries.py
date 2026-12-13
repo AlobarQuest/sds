@@ -437,21 +437,25 @@ def names_a_stop_at(stage: Stage, name: object) -> bool:
 
 @dataclass(frozen=True, kw_only=True)
 class Stuck(Entry):
-    """The work is stuck and comes to the Warden. At Release: GitHub refused Release's merge for its
-    own reason (HQ decision D-127), the landlord refused a set of a setting (D-160) or the deploy
-    (D-143), or a head read, before the sets or after them, found the default branch moved past the
-    merge (D-147). At Watch and report, after a failed health
-    check: the rollback was refused, so no revert was written (D-154 addition 2, D-158); or the
-    revert was written, and the default branch's head read before its deploy wasn't the revert
-    commit, or the landlord refused the revert's deploy, so it wasn't deployed (D-162). Either way
-    the app is still running the failed release. It isn't a failed round.
+    """The work is stuck and comes to the Warden. At Make: the landlord or GitHub refused an ask
+    Make needs for the candidate, the install failed or timed out, the launch was gone before the
+    round's commit was written, the launch's files held a symlink, or the toolchain's module refused
+    the member's manifest (D-165). At Release: GitHub refused Release's merge for its own reason (HQ
+    decision D-127), the landlord refused a set of a setting (D-160) or the deploy (D-143), or a
+    head read, before the sets or after them, found the default branch moved past the merge (D-147).
+    At Watch and report, after a failed health check: the rollback was refused, so no revert was
+    written (D-154 addition 2, D-158); or the revert was written, and the default branch's head read
+    before its deploy wasn't the revert commit, or the landlord refused the revert's deploy, so it
+    wasn't deployed (D-162). Either way the app is still running the failed release. It isn't a
+    failed round.
 
     `call_name` names the call whose `Replied`, at the same work, stage, and round, holds why: that
     reply is the one home of what was said, GitHub's or the landlord's words or the moved head, and
-    this entry holds none of it. Its name is `call_name`, so a later refusal under a new call name
-    in the same round is a new entry. The Warden's `Retried` of the same call name answers it, and
-    the work is no longer stuck. At Watch and report a retry with a stop's name lifts a stop, so a
-    stuck entry there never has a stop's name.
+    this entry holds none of it. `STUCK_AT` holds the stages where it's taken. Its name is
+    `call_name`, so a later refusal under a new call name in the same round is a new entry. The
+    Warden's `Retried` of the same call name answers it, and the work is no longer stuck. At Watch
+    and report a retry with a stop's name lifts a stop, so a stuck entry there never has a stop's
+    name.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
@@ -461,7 +465,7 @@ class Stuck(Entry):
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.stage not in STUCK_AT:
-            raise ValueError("work is stuck only at Release, or at Watch and report")
+            raise ValueError(f"work is stuck only at {stages_said(STUCK_AT)}")
         if type(self.call_name) is not str or not self.call_name.strip():
             raise ValueError("a stuck entry names the call whose reply refused")
         if names_a_stop_at(self.stage, self.call_name):
@@ -530,8 +534,10 @@ class Held(Entry):
 
 @dataclass(frozen=True, kw_only=True)
 class Retried(Entry):
-    """The Warden retries Release on stuck work (HQ decision D-127), or on work waiting at Release
-    past its time limit (D-144, D-145), at the stage and round where the work stands. Or the Warden
+    """The Warden retries Make on work stuck there, or on work waiting there past its time limit
+    (D-165, which applies D-145 at Make): the retry starts a new launch and Make runs again. The
+    Warden retries Release on stuck work (HQ decision D-127), or on work waiting at Release past its
+    time limit (D-144, D-145), at the stage and round where the work stands. Or the Warden
     retries Watch and report on work stuck there (D-158), on work waiting there on a failed health
     read when SDS can't say whether the app was failing before the merge (D-157 A), or on work
     closed or cancelled that SDS stopped there (D-153). It isn't a failed round, so the round
@@ -539,11 +545,11 @@ class Retried(Entry):
 
     `call_name` is its name, and `RETRY_NAMES` says what it names at its stage. For stuck work it's
     the call name of the `Stuck` it retries, so one retry answers one stuck entry. For waiting work
-    it's the call name of the latest `Replied` at the stage in the round, at Release or, for the
-    failed health read, at Watch and report, so a retry sent again with no new reply is a repeat. At
-    Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so one retry
-    lifts one stop, and any other name names a stuck entry or a reply. It holds no text of its own
-    and none of GitHub's words.
+    it's the call name of the latest `Replied` at the stage in the round, at Make, at Release, or,
+    for the failed health read, at Watch and report, so a retry sent again with no new reply is a
+    repeat. At Watch and report, a stop's name (`is_stop_name`) names the `Stopped` it lifts, so one
+    retry lifts one stop, and any other name names a stuck entry or a reply. It holds no text of its
+    own and none of GitHub's words.
     """
 
     by_whom = frozenset({ActorKind.WARDEN})
@@ -553,13 +559,11 @@ class Retried(Entry):
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.stage not in RETRY_NAMES:
-            raise ValueError("the Warden retries only at Release, or at Watch and report")
+            raise ValueError(f"the Warden retries only at {stages_said(RETRY_NAMES)}")
         if not self.names_a_stop and (
             type(self.call_name) is not str or not self.call_name.strip()
         ):
-            raise ValueError(
-                "a retry names the call of the stuck entry or the Release reply it retries"
-            )
+            raise ValueError("a retry names the call of the stuck entry or the reply it retries")
 
     @property
     def name(self) -> str:
@@ -592,11 +596,13 @@ class Lifted(Entry):
 
 
 # What the Warden's retry names at each stage where there is one, at its work, stage, round, and
-# name: at Release, a stuck entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck
+# name: at Make, a stuck entry or a reply (D-165, which applies D-145 at Make); at Release, a stuck
+# entry or a reply (D-127, D-144, D-145); at Watch and report, a stuck
 # entry (D-158), a reply (D-157 A), or a stop (D-153). `names_a_stop_at` tells a stop apart by the
 # name. The Warden's act, not the record, takes a retry naming a reply at Watch and report only for
 # a failed health read (`sds.orchestrator.retrying`).
 RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
+    Stage.MAKE: (Stuck, Replied),
     Stage.RELEASE: (Stuck, Replied),
     Stage.WATCH_AND_REPORT: (Stuck, Replied, Stopped),
 }
@@ -604,6 +610,17 @@ RETRY_NAMES: Final[Mapping[Stage, tuple[type[Entry], ...]]] = {
 
 # The stages where work is stuck: those where the Warden's retry names a stuck entry.
 STUCK_AT: Final = frozenset(stage for stage, names in RETRY_NAMES.items() if Stuck in names)
+
+
+def stages_said(stages: Iterable[Stage], last_joined_by: str = "or") -> str:
+    """The stages in the flow's order, as a sentence says them: "Release or Watch and report", or
+    "Make, Release, or Watch and report". A refusal that names where work is stuck or waits builds
+    its words with this from the stages' one home, such as `STUCK_AT`."""
+    named = frozenset(stages)
+    names = [stage.value for stage in ORDER if stage in named]
+    if len(names) < 3:
+        return f" {last_joined_by} ".join(names)
+    return f"{', '.join(names[:-1])}, {last_joined_by} {names[-1]}"
 
 
 # The stages of work that reached Make. Work closed or cancelled at one of them goes on to Watch

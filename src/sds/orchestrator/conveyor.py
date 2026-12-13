@@ -896,8 +896,10 @@ def _ended_as(place: Place) -> StepKind:
 
 
 def _waits_for_the_warden(place: Place) -> Step | None:
-    """Work that came to the Warden at Propose, that's stuck at Release or at Watch and report, or
-    that's held at Watch and report, waits until the Warden acts. Stuck work at Watch and report,
+    """Work that came to the Warden at Propose, that's stuck at Make, Release, or Watch and report,
+    or that's held at Watch and report, waits until the Warden acts. Stuck work at Make waits until
+    the Warden's retry, which starts a new launch, or close, after which it goes on to Watch and
+    report as other work closed at Make does (D-148, D-165). Stuck work at Watch and report,
     on a refused rollback, a moved head, or a refused deploy of the revert (D-158, D-162), waits
     until the Warden's retry or close: closed, it's ended work, and goes on as other ended work at
     Watch and report does (D-152). Stuck work at Release that's closed never reaches here. Held work

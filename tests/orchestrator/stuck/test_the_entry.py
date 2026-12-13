@@ -7,10 +7,13 @@ from tests.orchestrator.stuck.conftest import stuck_entry
 
 
 @pytest.mark.parametrize(
-    "stage", [stage for stage in Stage if stage not in (Stage.RELEASE, Stage.WATCH_AND_REPORT)]
+    "stage",
+    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
 )
-def test_it_is_refused_at_any_stage_but_release_or_watch_and_report(flow, stage):
-    with pytest.raises(ValueError, match="^work is stuck only at Release, or at Watch and report$"):
+def test_it_is_refused_at_any_stage_but_make_release_or_watch_and_report(flow, stage):
+    with pytest.raises(
+        ValueError, match="^work is stuck only at Make, Release, or Watch and report$"
+    ):
         stuck_entry(flow, stage=stage)
 
 

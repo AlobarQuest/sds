@@ -203,10 +203,14 @@ class KeepsARefusedStuck(InMemoryRecord):
 
 class TakesARetryOnlyOfAStuckEntry(InMemoryRecord):
     """The check before a retry could name a reply at Release (D-144, D-145), with a stop at Watch
-    and report (D-153) taken as well, so the samples' retry of a stop comes back."""
+    and report (D-153), and a reply at Make (D-165), taken as well, so the samples' retries of a
+    stop and of waiting work at Make come back."""
 
     def check_retried(self, entry):
         named = (entry.stage, entry.round, entry.name)
+        if entry.stage is Stage.MAKE:
+            super().check_retried(entry)
+            return
         if not any(
             isinstance(kept, Stuck | Stopped) and (kept.stage, kept.round, kept.name) == named
             for kept in self.entries(entry.work)
@@ -246,6 +250,40 @@ class ReadsEveryNumberAtWatchAndReportAsAStop(InMemoryRecord):
         if entry.stage is Stage.WATCH_AND_REPORT and entry.name.isdecimal():
             if not any(
                 isinstance(kept, Stopped) and (kept.round, kept.name) == (entry.round, entry.name)
+                for kept in self.entries(entry.work)
+            ):
+                raise RefusedRetriedError("it names no stop")
+            return
+        super().check_retried(entry)
+
+
+class TakesAStuckAtMakeOfAReplyAtAnyStage(InMemoryRecord):
+    def check_stuck(self, entry):
+        if entry.stage is not Stage.MAKE or not any(
+            isinstance(kept, Replied) and (kept.round, kept.name) == (entry.round, entry.name)
+            for kept in self.entries(entry.work)
+        ):
+            super().check_stuck(entry)
+
+
+class TakesAStuckOnlyAtReleaseOrWatchAndReport(InMemoryRecord):
+    """The check before work could be stuck at Make (D-165)."""
+
+    def check_stuck(self, entry):
+        if entry.stage is Stage.MAKE:
+            raise RefusedStuckError("work is stuck only at Release, or at Watch and report")
+        super().check_stuck(entry)
+
+
+class ReadsEveryNumberAsAStop(InMemoryRecord):
+    """A retry at Make never names a stop (D-165), and this record reads a number as a stop's name
+    at every stage."""
+
+    def check_retried(self, entry):
+        if entry.name.isdecimal():
+            if not any(
+                isinstance(kept, Stopped)
+                and (kept.stage, kept.round, kept.name) == (entry.stage, entry.round, entry.name)
                 for kept in self.entries(entry.work)
             ):
                 raise RefusedRetriedError("it names no stop")
@@ -482,6 +520,8 @@ BROKEN = {
     TakesAStuckOfAReplyAtAnyStage: "at Watch and report that names no reply in its place isn't",
     TakesAStuckOfAReplyInAnyRound: "at Watch and report that names no reply in its place isn't",
     ReadsEveryNumberAtWatchAndReportAsAStop: "names a stuck entry at Watch and report isn't taken",
+    TakesAStuckAtMakeOfAReplyAtAnyStage: "at Make that names no reply in its place isn't",
+    ReadsEveryNumberAsAStop: "names a stuck entry at Make isn't taken",
     SkipsTheRetriedCheck: "nor a reply at Release in its place isn't refused",
     TakesAStuckEntryOfTheNameAnywhere: "nor a reply at Release in its place isn't refused",
     RepeatsTheRetriedCallName: "nor a reply at Release in its place repeats it",
@@ -592,5 +632,12 @@ def test_a_record_that_takes_a_retry_only_at_release_isnt_passed():
 def test_a_record_that_takes_a_stuck_entry_only_at_release_isnt_passed():
     """It refuses the samples' stuck entry at Watch and report, so the check can't go on."""
     result = check_record(TakesAStuckOnlyAtRelease(), "check")
+    assert result.answer is Answer.COULDNT_CHECK, result
+    assert "RefusedStuckError" in result.reason
+
+
+def test_a_record_that_takes_no_stuck_entry_at_make_isnt_passed():
+    """It refuses the samples' stuck entry at Make, so the check can't go on."""
+    result = check_record(TakesAStuckOnlyAtReleaseOrWatchAndReport(), "check")
     assert result.answer is Answer.COULDNT_CHECK, result
     assert "RefusedStuckError" in result.reason
