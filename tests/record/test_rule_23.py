@@ -21,6 +21,7 @@ from sds.orchestrator.entries import (
     Outcome,
     StageLine,
     Stopped,
+    WhyLeft,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
@@ -36,7 +37,7 @@ from tests.record.conftest import InMemoryMemberRecord
 # What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
 FIXED = {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)} | {
     member.value
-    for enumeration in (Stage, Outcome, ActorKind, ItemKind, CaseForTheWarden, Answer)
+    for enumeration in (Stage, Outcome, ActorKind, ItemKind, CaseForTheWarden, Answer, WhyLeft)
     for member in enumeration
 }
 SHAPES = range(len(SECRET_SAMPLES))
