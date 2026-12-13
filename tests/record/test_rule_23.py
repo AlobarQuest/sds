@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from sds.checks.secret_shapes import kinds_in, redacted
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
@@ -299,3 +300,63 @@ def test_rule_23_a_repeat_of_a_kept_secret_about_a_member_is_refused_on_postgres
     refused = refusal_of(member_record, kept)
     assert refused is not None
     assert len(database.member_rows(held)) == 1
+
+
+LANDLORD_KIND = "SDS landlord credential"
+
+
+def landlord_credential(body="A" * 43):
+    """A value of the landlord credential's shape, built when the tests run."""
+    return "sds" + "l_" + body
+
+
+def test_rule_23_an_entry_holding_a_landlord_credential_is_refused_naming_its_kind(either, work):
+    value = landlord_credential()
+    entry = Stopped(
+        work=work, stage=Stage.MAKE, round=1, by=INSTANCE, at=NOON, reason=f"it said {value}"
+    )
+    refused = refusal_of(either, entry)
+    assert refused is not None
+    assert LANDLORD_KIND in refused
+    assert value not in refused
+    assert len(either.entries(work)) == 0
+
+
+def test_rule_23_redacted_replaces_a_landlord_credential_with_its_kind():
+    value = landlord_credential("b2" * 21 + "w")
+    said = redacted(f"Bearer {value}, and more")
+    assert said == f"Bearer <{LANDLORD_KIND}>, and more"
+    assert value not in said
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sds" + "x_" + "A" * 43,
+        "sds" + "L_" + "A" * 43,
+        landlord_credential("A" * 42),
+        landlord_credential("A" * 44),
+        landlord_credential("A" * 42) + "=",
+        "a" + landlord_credential(),
+        "-" + landlord_credential(),
+        landlord_credential() + "_",
+    ],
+    ids=[
+        "another prefix",
+        "a prefix in capitals",
+        "42 characters",
+        "44 characters",
+        "padded",
+        "after a letter",
+        "after a dash",
+        "before an underscore",
+    ],
+)
+def test_rule_23_text_that_only_looks_close_isnt_a_landlord_credential(text):
+    assert LANDLORD_KIND not in kinds_in(text)
+    assert LANDLORD_KIND not in kinds_in(f"say {text} again")
+
+
+@pytest.mark.parametrize("around", ["{}", " {} ", '"{}"', "token={}", "MYKEY_{}", "MYKEY{}"])
+def test_rule_23_a_landlord_credential_anywhere_in_text_is_found(around):
+    assert LANDLORD_KIND in kinds_in(around.format(landlord_credential()))

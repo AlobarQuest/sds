@@ -130,10 +130,10 @@ def test_rule_23_a_sender_that_raises_with_it_shows_none_of_it(start, remove, la
 
 @pytest.mark.parametrize("mark", ["", '"', "\\"])
 def test_rule_23_a_work_holding_the_credential_is_never_sent(start, landlord, placed, mark):
-    credential = f"{CREDENTIAL}{mark}tail"
+    credential = CREDENTIAL
     placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(credential))
     landlord.credential = credential
-    answer = start(work=f"work {credential}")
+    answer = start(work=f"work {credential}{mark}tail")
     assert answer.answer is Start.COULDNT_CHECK
     assert "holds the landlord credential" in answer.reason
     assert credential not in answer.reason

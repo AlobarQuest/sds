@@ -5,19 +5,21 @@ does it. A call's ask and a reply's data are text, so each is a JSON object. The
 `work`, its `round`, the landlord's name for the round's `launch`, the `base` commit the launch was
 started from, and the commit's `message`, and nothing else: no file's content and no credential.
 
-The reply holds the ask's five, the write's `answer` by its value, and only what that answer gives:
-written and already there the round's `commit`, its `branch`, and its `files`, sorted by path, each
-`{"path", "mode", "blob"}` or `{"path", "removed": true}`; unwritable the `unwritable` paths,
-sorted, each `{"path", "kind"}`; refused the landlord's refusal or the writer's case by its value as
-`why`, and, for GitHub's own, GitHub's message as `githubs_reason` when the writer kept one, as
-`put_call` keeps it. A reply never holds a reason's text, a file's content, or a symlink's target.
-The same answer gives the same text.
+The reply holds the ask's `work`, `round`, `launch`, and `base`, and never its `message`: the record
+holds the message once, in the call's ask. Then the write's `answer` by its value, and only what
+that answer gives: written and already there the round's `commit`, its `branch`, and its `files`,
+sorted by path, each `{"path", "mode", "blob"}` or `{"path", "removed": true}`; unwritable the
+`unwritable` paths, sorted, each `{"path", "kind"}`; refused the landlord's refusal or the writer's
+case by its value as `why`, and, for GitHub's own, GitHub's message as `githubs_reason` when the
+writer kept one, as `put_call` keeps it. A reply never holds a reason's text, a file's content, or
+a symlink's target. The same answer gives the same text.
 
-`read_reply` is strict (rule 30): text of any other shape, an answer's extra or missing key, a work,
-round, launch, base, or branch other than the ask's, a blob id or commit that isn't a commit's
-shape, a mode that isn't a regular file's, paths unsorted or given twice, a path the round writer
-doesn't take, and a commit that is the base raise `CouldntCheck`, with a reason in fixed words that
-never repeats the reply. A couldn't check reply gives `COULDNT_WRITE`.
+`read_reply` is strict (rule 30): text of any other shape, an answer's extra or missing key (a
+`message` among them), a work, round, launch, base, or branch other than the ask's, a blob id or
+commit that isn't a commit's shape, a mode that isn't a regular file's, paths unsorted or given
+twice, a path the round writer doesn't take, and a commit that is the base raise `CouldntCheck`,
+with a reason in fixed words that never repeats the reply. A couldn't check reply gives
+`COULDNT_WRITE`.
 """
 
 from collections.abc import Callable
@@ -45,8 +47,9 @@ MODULE: Final = files_changed_call.MODULE
 WHAT: Final = "the round's write"
 COULDNT_WRITE: Final = "the GitHub module couldn't check the round's write"
 
-ASK_KEYS: Final = frozenset({"work", "round", "launch", "base", "message"})
-REPLY_KEYS: Final = ASK_KEYS | {"answer"}
+ABOUT_KEYS: Final = frozenset({"work", "round", "launch", "base"})
+ASK_KEYS: Final = ABOUT_KEYS | {"message"}
+REPLY_KEYS: Final = ABOUT_KEYS | {"answer"}
 WITH_FILES: Final = REPLY_KEYS | {"commit", "branch", "files"}
 WITH_UNWRITABLE: Final = REPLY_KEYS | {"unwritable"}
 WITH_WHY: Final = REPLY_KEYS | {"why"}
@@ -86,7 +89,7 @@ def reply(asked: RoundAsk, answer: RoundWriteAnswer) -> str:
     about that round is refused with `ValueError`."""
     if type(asked) is not RoundAsk or type(answer) is not RoundWriteAnswer:
         raise ValueError("a round's write's reply holds its ask and a round's write's answer")
-    written = _ask_body(asked) | {"answer": answer.answer.value}
+    written = _about(asked) | {"answer": answer.answer.value}
     if answer.commit is not None:
         if answer.branch != round_branch(asked.work, asked.round) or answer.commit == asked.base:
             raise ValueError("a round's write's commit is a new one, on the round's branch")
@@ -116,7 +119,7 @@ def read_reply(text: object, asked: RoundAsk) -> RoundWriteAnswer:
         raise CouldntCheck("the reply's answer isn't a round's write's answer")
     if set(body) not in _keys(answer):
         raise CouldntCheck("the reply's keys aren't the round's write's for its answer")
-    if _ask_in(body) != asked:
+    if _about_in(body) != _about(asked):
         raise CouldntCheck("the reply is about a round's write that wasn't asked")
     if answer in HOLDS_FILES:
         return _written(body, answer, asked)
@@ -132,12 +135,21 @@ def read_reply(text: object, asked: RoundAsk) -> RoundWriteAnswer:
 
 
 def _ask_body(asked: RoundAsk) -> dict[str, object]:
+    return _about(asked) | {"message": asked.message}
+
+
+def _about(asked: RoundAsk) -> dict[str, object]:
+    """The round the ask is about, which its reply repeats: all of the ask but its message."""
+    return {"work": asked.work, "round": asked.round, "launch": asked.launch, "base": asked.base}
+
+
+def _about_in(body: dict[str, object]) -> dict[str, object]:
+    """The round a reply is about, each value of its type."""
     return {
-        "work": asked.work,
-        "round": asked.round,
-        "launch": asked.launch,
-        "base": asked.base,
-        "message": asked.message,
+        "work": _text(body["work"]),
+        "round": _whole(body["round"]),
+        "launch": _text(body["launch"]),
+        "base": _text(body["base"]),
     }
 
 

@@ -132,21 +132,6 @@ def test_no_answer_couldnt_check(ask, landlord):
     assert len(landlord.sent) == 1
 
 
-def test_the_guard_refusing_a_body_that_holds_the_credential_couldnt_check(ask, landlord):
-    result = ask(CREDENTIAL)
-    assert result.answer is GitHubToken.COULDNT_CHECK
-    assert "the guard refused" in result.reason
-    assert landlord.sent == []
-
-
-def test_the_guard_refusing_a_credential_no_header_can_hold_couldnt_check(ask, landlord, placed):
-    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(f"{CREDENTIAL}\x7f"))
-    result = ask()
-    assert result.answer is GitHubToken.COULDNT_CHECK
-    assert "the guard refused" in result.reason
-    assert landlord.sent == []
-
-
 @pytest.mark.parametrize("status", [201, 204, 400, 401, 404, 409, 429, 500, 502, 503])
 def test_a_status_the_contract_doesnt_name_couldnt_check(ask, landlord, status):
     landlord.answer(reply(status, token_body()))

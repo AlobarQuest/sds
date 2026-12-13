@@ -4,6 +4,9 @@ A token reply is exactly the contract's three keys: a token of the right length,
 repository, and an expiry with a zone, after the time asked and no further than the longest
 lifetime. A refusal is exactly the contract's one key with the landlord's one reason. Anything else
 couldn't check, and no part of it is used.
+
+The placed credential is checked too: a value not of the landlord credential's shape couldn't check
+for every ask, and nothing is sent.
 """
 
 from datetime import timedelta
@@ -22,13 +25,27 @@ from sds.identity_and_secrets.landlord import (
     GitHubToken,
     Refusal,
 )
+from sds.identity_and_secrets.landlord_deploy import Deploy
+from sds.identity_and_secrets.landlord_launch import Remove, Start
+from sds.identity_and_secrets.landlord_launch_read import ReadOut
+from sds.identity_and_secrets.landlord_launch_run import Close, Run
+from sds.identity_and_secrets.landlord_replies import CredentialAnswer
+from sds.identity_and_secrets.landlord_set import SetVariable
+from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import (
+    CREDENTIAL,
     EXPECTED,
     GITHUB_TOKEN,
+    MERGED,
     NOW,
+    RESOURCE_NAME,
     reply,
     token_body,
 )
+from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH, START
+from tests.identity_and_secrets.landlord.launch_run.conftest import RUN
+from tests.identity_and_secrets.landlord.set.conftest import VALUE, VARIABLE
 
 
 def _token_reply(body: object):
@@ -178,3 +195,74 @@ def test_rule_30_the_one_refusal_is_refused(ask, landlord):
     answer = ask()
     assert answer.answer is GitHubToken.REFUSED
     assert answer.refusal is Refusal.NOT_ON_THE_LIST
+
+
+def every_ask(caller):
+    """Each of the caller's asks, with what it asks, and its couldn't check."""
+    return {
+        "GitHub token": (
+            lambda: caller.github_token(RESOURCE_NAME, EXPECTED, NOW),
+            GitHubToken.COULDNT_CHECK,
+        ),
+        "deploy": (lambda: caller.deploy(RESOURCE_NAME, MERGED), Deploy.COULDNT_CHECK),
+        "set": (
+            lambda: caller.set_variable(RESOURCE_NAME, VARIABLE, VALUE),
+            SetVariable.COULDNT_CHECK,
+        ),
+        "start": (lambda: caller.start_launch(**(START | {"now": NOW})), Start.COULDNT_CHECK),
+        "remove": (lambda: caller.remove_launch(LAUNCH), Remove.COULDNT_CHECK),
+        "run": (lambda: caller.run_in_launch(**RUN), Run.COULDNT_CHECK),
+        "close": (lambda: caller.close_network(LAUNCH), Close.COULDNT_CHECK),
+        "read": (lambda: caller.read_out(LAUNCH), ReadOut.COULDNT_CHECK),
+    }
+
+
+ASKS = list(every_ask(None))
+
+
+def not_of_the_shape():
+    """Placed values that aren't the landlord credential's shape, each built when the tests run:
+    one short, one long, another prefix, base64's padding and its other characters, the shape with
+    a mark JSON escapes or a control character, and a launch's name. A secret's value never has a
+    space around it."""
+    shaped = CREDENTIAL
+    body = shaped[len("sds" + "l_") :]
+    return {
+        "a character short": shaped[:-1],
+        "a character long": f"{shaped}A",
+        "another prefix": "sds" + "x_" + body,
+        "no prefix": body,
+        "padded": shaped[:-1] + "=",
+        "a plus": shaped[:-1] + "+",
+        "a slash": shaped[:-1] + "/",
+        "a quote": shaped[:-1] + '"',
+        "a backslash": shaped[:-1] + "\\",
+        "a control character": shaped[:-1] + "\x7f",
+        "made-up text": "-".join(("made", "up", "landlord", "credential", "for", "tests")),
+        "a launch's name": "-".join(("landlord", "made", "up", "x9")),
+    }
+
+
+@pytest.mark.parametrize("value", list(not_of_the_shape()))
+@pytest.mark.parametrize("name", ASKS)
+def test_rule_30_a_placed_credential_not_of_its_shape_couldnt_check_and_sends_nothing(
+    caller, placed, landlord, name, value
+):
+    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(not_of_the_shape()[value]))
+    asked, couldnt_check = every_ask(caller)[name]
+    answer = asked()
+    assert answer.answer is couldnt_check
+    assert "isn't of its shape" in answer.reason
+    assert landlord.sent == []
+    assert placed.reads == 1
+
+
+@pytest.mark.parametrize("name", ASKS)
+def test_rule_30_a_placed_credential_of_its_shape_is_sent(caller, landlord, name):
+    if name in {"remove", "run", "close", "read"}:
+        caller.start_launch(**(START | {"now": NOW}))
+    landlord.sent.clear()
+    asked, couldnt_check = every_ask(caller)[name]
+    assert asked().answer is not couldnt_check
+    [sent] = landlord.sent
+    assert sent.headers["Authorization"] == f"Bearer {CREDENTIAL}"

@@ -5,7 +5,7 @@ branch, and its reply is about the ask's work, round, launch, base, and branch."
 import json
 
 from sds.modules.github.branch_writer import round_branch
-from sds.modules.github.round_write import RoundAsk, RoundWrite
+from sds.modules.github.round_write import RoundWrite
 from sds.modules.github.round_write_call import reply
 from tests.modules.github.branch.conftest import BASE, Round
 from tests.modules.github.round_write.conftest import ASKED, LAUNCH, github_ready, read
@@ -31,7 +31,7 @@ def test_rule_25_the_reply_is_about_the_asks_work_round_launch_base_and_branch(w
     answer, _ = write_from(read())
     body = json.loads(reply(ASKED, answer))
     assert answer.answer is RoundWrite.WRITTEN
-    assert RoundAsk(body["work"], body["round"], body["launch"], body["base"], body["message"]) == (
-        ASKED
-    )
+    about = (body["work"], body["round"], body["launch"], body["base"])
+    assert about == (ASKED.work, ASKED.round, ASKED.launch, ASKED.base)
+    assert "message" not in body
     assert body["branch"] == round_branch(ASKED.work, ASKED.round)

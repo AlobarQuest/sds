@@ -1,10 +1,19 @@
 """What a secret looks like: the one list of secret shapes, as `(kind, pattern)` pairs.
 
-Copied from security-standards' `src/security_scan/token_shapes.py` (`SECRET_SHAPES`), at commit
-568376e77cb411428c1e99b4f24f774346c63013. Each kind's name and pattern are the same as there.
+The kinds up to the BWS access token are copied from security-standards'
+`src/security_scan/token_shapes.py` (`SECRET_SHAPES`), at commit
+568376e77cb411428c1e99b4f24f774346c63013, and each one's name and pattern are the same as there.
+The kinds SDS declares for its own credentials follow them: the landlord credential, whose shape
+`LANDLORD_CREDENTIAL` is the landlord contract's (`sds.identity_and_secrets.landlord_replies`).
 """
 
 import re
+from typing import Final
+
+# The landlord credential: `sdsl_` and 43 characters of base64url, 32 random bytes without padding.
+# As for the API key below, not preceded by a lowercase letter, digit or "-"; and not followed by
+# a character of base64url, so a longer run isn't read as one.
+LANDLORD_CREDENTIAL: Final = re.compile(r"(?<![a-z0-9-])sdsl_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
 
 SECRET_SHAPES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
@@ -16,6 +25,7 @@ SECRET_SHAPES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # read as "sk-...", while a key joined to an uppercase name or a "_" ("MYKEYsk-...") is.
     ("OpenAI or Anthropic API key", re.compile(r"(?<![a-z0-9-])sk-(ant-)?[A-Za-z0-9_-]{20,}")),
     ("BWS access token", re.compile(r"0\.[0-9a-f-]{36}\.[A-Za-z0-9+/=:_-]{20,}")),
+    ("SDS landlord credential", LANDLORD_CREDENTIAL),
 )
 
 

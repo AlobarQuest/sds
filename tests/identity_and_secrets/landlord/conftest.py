@@ -60,8 +60,11 @@ from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 
-# Joined when the tests run, so no file holds a whole made-up secret.
-CREDENTIAL = "-".join(("made", "up", "landlord", "credential", "for", "tests"))
+# Joined when the tests run, so no file holds a whole made-up secret. It's of the landlord
+# credential's shape: its prefix and 43 characters of base64url.
+CREDENTIAL = (
+    "sds" + "l_" + "-".join(("made", "up", "landlord", "credential", "for", "tests", "q7Ab0"))
+)
 GITHUB_TOKEN = "-".join(("made", "up", "github", "token"))
 HOST = "landlord.example.test"
 TIMEOUT = 5.0

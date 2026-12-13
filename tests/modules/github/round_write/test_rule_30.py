@@ -1,7 +1,7 @@
 """Rule 30, the round's write's call: a reply is GitHub's word through the module, so it's read
-strictly. Any other shape, an answer's extra or missing key, and a reply about another work, round,
-launch, base, or branch are refused with `CouldntCheck`, in fixed words that never repeat the
-reply."""
+strictly. Any other shape, an answer's extra or missing key (the ask's message among them), and a
+reply about another work, round, launch, base, or branch are refused with `CouldntCheck`, in fixed
+words that never repeat the reply."""
 
 import json
 
@@ -55,7 +55,8 @@ MALFORMED = {
     "a round that's true": reply_body(round=True),
     "another launch": reply_body(launch="client-a-round-2"),
     "another base": reply_body(base="d" * 40),
-    "another message": reply_body(message=MARKER),
+    "a message": reply_body(message=MARKER),
+    "the ask's message": reply_body(message=ASKED.message),
     "another branch": reply_body(branch=f"sds/{MARKER}/round-1"),
     "a commit in capitals": reply_body(commit="C" * 40),
     "a short commit": reply_body(commit="c" * 39),

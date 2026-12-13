@@ -20,8 +20,10 @@ was needed" line, no further round runs, and there's no alert. Work a fact start
 update is past the client's version limit ends at Propose: no proposal version is kept, Propose and
 every later stage get a "nothing was needed" line that says the version limit stops it, and there's
 no alert. Limits that can't be read or checked leave the work at Propose, refused, until its time
-limit raises it. When the work can't go on, it gives
-out the reason and whether that's an alert. Sending the alert is another part's job.
+limit raises it. Work whose "nothing was needed" line at Make says the install changed nothing and
+the dependency was already at the approved version ends quietly at Make, in any round: Verify and
+Release each get a "nothing was needed" line, and there's no alert (D-165). When the work can't go
+on, it gives out the reason and whether that's an alert. Sending the alert is another part's job.
 
 At Propose, it reads the model's draft from the stored reply, with Propose's draft reader and the
 size limit's value its caller gives, and adds one entry: proposal version 1, by the model; or the
