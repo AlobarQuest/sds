@@ -132,8 +132,15 @@ def test_the_same_answer_gives_the_same_text(name):
 )
 def test_each_reply_holds_only_its_answers_keys(name, added):
     body = json.loads(reply(ASKED, ANSWERS[name]))
-    assert set(body) == ASK_KEYS | {"answer"} | added
+    assert set(body) == {"work", "round", "launch", "base", "answer"} | added
     assert body["answer"] == ANSWERS[name].answer.value
+
+
+@pytest.mark.parametrize("name", list(ANSWERS))
+def test_no_reply_holds_the_asks_message(name):
+    text = reply(ASKED, ANSWERS[name])
+    assert "message" not in json.loads(text)
+    assert ASKED.message not in text
 
 
 def test_a_written_reply_lists_each_files_path_mode_and_blob_id():

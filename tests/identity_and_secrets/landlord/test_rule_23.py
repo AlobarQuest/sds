@@ -16,12 +16,14 @@ from sds.identity_and_secrets.landlord import (
     GitHubToken,
 )
 from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import (
     CREDENTIAL,
     GITHUB_TOKEN,
     reply,
     token_body,
 )
+from tests.identity_and_secrets.landlord.test_rule_30 import ASKS, every_ask, not_of_the_shape
 
 # Replies that echo the credential or the token back, each in a place a reason could quote.
 ECHOES = [
@@ -90,3 +92,16 @@ def test_rule_23_a_credential_source_that_raises_with_the_value_shows_none_of_it
     placed.raises = OSError(f"could not open {CREDENTIAL}")
     answer = ask()
     _shows_neither(repr(answer), answer.reason)
+
+
+@pytest.mark.parametrize("value", list(not_of_the_shape()))
+@pytest.mark.parametrize("name", ASKS)
+def test_rule_23_a_placed_credential_not_of_its_shape_isnt_in_the_reason(
+    caller, placed, name, value
+):
+    held = not_of_the_shape()[value]
+    placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(held))
+    asked, _ = every_ask(caller)[name]
+    answer = asked()
+    for text in (repr(answer), str(answer), answer.reason):
+        assert held.strip() not in text

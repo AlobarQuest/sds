@@ -21,8 +21,9 @@ VALUES = [
     ("Slack token", "xo" + "xb-" + "1234567890ab"),
     ("OpenAI or Anthropic API key", " s" + "k-" + "a1" * 12),
     ("BWS access token", "0" + "." + "12345678-1234-1234-1234-123456789abc" + "." + "a1" * 12),
+    ("SDS landlord credential", "sds" + "l_" + "a1" * 21 + "Q"),
 ]
-IDS = ["private key", "AWS", "GitHub", "GitHub fine-grained", "Slack", "API key", "BWS"]
+IDS = ["private key", "AWS", "GitHub", "GitHub fine-grained", "Slack", "API key", "BWS", "landlord"]
 
 
 def git(repository, *arguments):

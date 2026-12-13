@@ -155,10 +155,10 @@ def test_rule_23_no_call_replys_text_reaches_the_reason_its_read_gives(text):
 def test_rule_23_a_value_holding_a_credential_json_would_escape_is_never_sent(
     set_variable, landlord, placed, mark
 ):
-    credential = f"{CREDENTIAL}{mark}tail"
+    credential = CREDENTIAL
     placed.answer = CredentialAnswer(Read.THE_VALUE, SecretValue(credential))
     landlord.credential = credential
-    answer = set_variable(value=f"{VALUE} {credential}")
+    answer = set_variable(value=f"{VALUE} {credential}{mark}tail")
     assert answer.answer is SetVariable.COULDNT_CHECK
     assert "holds the landlord credential" in answer.reason
     assert credential not in answer.reason

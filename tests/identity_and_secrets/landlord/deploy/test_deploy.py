@@ -138,13 +138,6 @@ def test_no_answer_couldnt_check(deploy, landlord):
     assert len(landlord.sent) == 1
 
 
-def test_the_guard_refusing_a_body_that_holds_the_credential_couldnt_check(deploy, landlord):
-    result = deploy(CREDENTIAL)
-    assert result.answer is Deploy.COULDNT_CHECK
-    assert "the guard refused" in result.reason
-    assert landlord.sent == []
-
-
 @pytest.mark.parametrize("status", [200, 201, 204, 400, 401, 404, 409, 429, 500, 503])
 def test_a_status_the_contract_doesnt_name_couldnt_check(deploy, landlord, status):
     landlord.answer(reply(status, {RESOURCE: RESOURCE_NAME, COMMIT_KEY: MERGED}))

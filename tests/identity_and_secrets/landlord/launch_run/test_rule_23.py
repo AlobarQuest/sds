@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 
-from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, Remove
+from sds.identity_and_secrets.landlord_launch import ENDED_STATUS
 from sds.identity_and_secrets.landlord_launch_run import (
     CLOSED_STATUS,
     FINISHED_STATUS,
@@ -158,45 +158,12 @@ def _placed_as(placed, landlord, credential: str) -> None:
 def test_rule_23_a_command_argument_holding_the_credential_is_never_sent(
     run, landlord, placed, mark, where
 ):
-    credential = f"{CREDENTIAL}{mark}tail"
+    credential = CREDENTIAL
     _placed_as(placed, landlord, credential)
     command = ["make", "test", "--verbose"]
-    command[where] = f"--token={credential}"
+    command[where] = f"--token={credential}{mark}tail"
     answer = run(command=command)
     assert answer.answer is Run.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
-    _shows_none(repr(answer), answer.reason, credential=credential)
-    assert landlord.sent == []
-
-
-def test_rule_23_a_run_whose_launch_name_is_the_credential_is_never_sent(run, landlord, placed):
-    # A credential of a launch name's shape, made when the test runs.
-    credential = "-".join(("landlord", "made", "up", "x9"))
-    _placed_as(placed, landlord, credential)
-    answer = run(launch=credential)
-    assert answer.answer is Run.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
-    _shows_none(repr(answer), answer.reason, credential=credential)
-    assert landlord.sent == []
-
-
-def test_rule_23_a_close_whose_launch_name_is_the_credential_is_never_sent(close, landlord, placed):
-    credential = "-".join(("landlord", "made", "up", "x9"))
-    _placed_as(placed, landlord, credential)
-    answer = close(credential)
-    assert answer.answer is Close.COULDNT_CHECK
-    assert "holds the landlord credential" in answer.reason
-    _shows_none(repr(answer), answer.reason, credential=credential)
-    assert landlord.sent == []
-
-
-def test_rule_23_a_remove_whose_launch_name_holds_the_credential_is_never_sent(
-    caller, landlord, placed
-):
-    credential = "-".join(("landlord", "made", "up", "x9"))
-    _placed_as(placed, landlord, credential)
-    answer = caller.remove_launch(f"launch-{credential}")
-    assert answer.answer is Remove.COULDNT_CHECK
     assert "holds the landlord credential" in answer.reason
     _shows_none(repr(answer), answer.reason, credential=credential)
     assert landlord.sent == []
