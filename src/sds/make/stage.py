@@ -413,6 +413,7 @@ def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candida
 
 
 def _done(made: Candidate, said: str, left: WhyLeft | None = None) -> Returned:
+    """Make's done line, with `said`, what became of the launch, and why it was left, if it was."""
     return Returned(
         Outcome.DONE, DONE.format(commit=made.commit, base=made.base, removed=said), left=left
     )
