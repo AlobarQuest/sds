@@ -2,18 +2,18 @@
 gives the same call; a last try's couldn't check raises each time with no call; and a run still
 running, asked again on later steps, leaves the work at Make, where its time limit raises it."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 from sds.make.errors import CouldntCheckError
-from sds.make.stage import MakeStage
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.stages import Stage
 from tests.make.stage.conftest import (
-    FIELDS,
     HEAD_COULDNT,
     HEAD_READ,
     INSTALL,
     RUN_ANSWERS,
+    STAGE,
     AtMake,
     asked_again,
     run_reply,
@@ -24,7 +24,7 @@ from tests.make.stage.conftest import (
 def test_rule_21_the_same_given_gives_the_same_ask_again_of_a_running_run():
     at = AtMake().to_the_install().reply(INSTALL, run_reply(RUN_ANSWERS["running"]))
     given = at.given()
-    first, again = MakeStage(**FIELDS).run(given), MakeStage(**FIELDS).run(given)
+    first, again = replace(STAGE).run(given), replace(STAGE).run(given)
     assert first == again
     assert first.call is not None
     assert first.call.name == asked_again(INSTALL, 2)

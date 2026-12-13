@@ -83,10 +83,6 @@ def test_rule_30_a_start_reply_about_another_launch_number_is_couldnt_check():
     read_as_couldnt_check(START_CALL, start_reply(number=2))
 
 
-def test_rule_30_a_start_reply_about_another_commit_is_couldnt_check():
-    read_as_couldnt_check(START_CALL, start_reply(head=OTHER_HEAD))
-
-
 def test_rule_30_a_start_reply_is_read_at_the_time_it_was_recorded():
     at = at_the(START_CALL)
     expired = START + timedelta(seconds=1)

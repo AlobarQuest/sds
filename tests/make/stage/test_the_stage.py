@@ -3,6 +3,8 @@ dependency's spec form at that head, a launch started at that head, and the inst
 a call with its ask's exact shape, given back until its reply is in. A finished install raises by
 name, since the rest of Make for an update isn't built."""
 
+from dataclasses import replace
+
 import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
@@ -17,13 +19,13 @@ from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
 from sds.orchestrator.stages import Stage
 from tests.make.stage.conftest import (
     DEPENDENCY,
-    FIELDS,
     HEAD,
     HEAD_READ,
     INSTALL,
     MEMBER,
     RUN_ANSWERS,
     SPEC_FORM,
+    STAGE,
     START_CALL,
     AtMake,
     approved_version,
@@ -85,7 +87,7 @@ def test_the_install_keeps_the_spec_form_read(form):
 
 def test_the_same_given_gives_the_same_call(at_make):
     given = at_make.to_the_start().given()
-    assert MakeStage(**FIELDS).run(given) == MakeStage(**FIELDS).run(given)
+    assert replace(STAGE).run(given) == replace(STAGE).run(given)
 
 
 def test_a_finished_install_with_exit_code_zero_raises_that_makes_rest_isnt_built(at_make):
@@ -123,11 +125,11 @@ def test_no_make_part_is_refused_by_name_with_no_call():
 )
 def test_a_field_the_landlords_contract_refuses_is_refused(changed):
     with pytest.raises(ValueError):
-        MakeStage(**(FIELDS | changed))
+        replace(STAGE, **changed)
 
 
 def test_an_image_not_pinned_by_its_digest_is_refused_in_words_that_dont_repeat_it():
     image = "registry.example/sds/zz-image-marker:latest"
     with pytest.raises(ValueError) as raised:
-        MakeStage(**(FIELDS | {"image": image}))
+        replace(STAGE, image=image)
     assert "zz-image-marker" not in str(raised.value)

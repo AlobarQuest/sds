@@ -10,6 +10,7 @@ import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.orchestrator.entries import Retried
+from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import retry_count
 from tests.make.stage.conftest import (
@@ -94,11 +95,17 @@ def test_a_second_retry_starts_launch_three():
 
 
 def test_the_count_of_retries_ignores_one_that_names_a_stop():
+    """At Make no retry names a stop, so the count's own rule is shown where one does."""
+    here = {"work": WORK, "stage": Stage.WATCH_AND_REPORT, "round": 1, "by": WARDEN, "at": START}
+    retries = (Retried(**here, call_name=""), Retried(**here, call_name=INSTALL))
+    assert retry_count(Given(WORK, Stage.WATCH_AND_REPORT, 1, retries)) == 1
+
+
+def test_each_retry_at_make_counts():
     at = failed_install().retry(INSTALL)
-    at.added.append(
-        Retried(work=WORK, stage=Stage.MAKE, round=1, by=WARDEN, at=START, call_name="")
-    )
-    assert retry_count(at.given()) == 1
+    at.reply(after_retry(START_CALL, 1), start_reply(number=2))
+    at.reply(after_retry(INSTALL, 1), FAILED).retry(after_retry(INSTALL, 1))
+    assert retry_count(at.given()) == 2
 
 
 def test_with_no_retry_the_count_is_0(at_make):

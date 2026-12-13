@@ -68,14 +68,13 @@ LAUNCH = "launch-1"
 OTHER_LAUNCH = "launch-2"
 IMAGE = "registry.example/sds/launch@sha256:" + "0" * 64
 CPU, MEMORY, LAUNCH_LIMIT, INSTALL_LIMIT = 1_000, 2_048, 1_800, 600
-FIELDS = {
-    "image": IMAGE,
-    "cpu_millicores": CPU,
-    "memory_mib": MEMORY,
-    "launch_time_limit_s": LAUNCH_LIMIT,
-    "install_time_limit_s": INSTALL_LIMIT,
-}
-STAGE = MakeStage(**FIELDS)
+STAGE = MakeStage(
+    image=IMAGE,
+    cpu_millicores=CPU,
+    memory_mib=MEMORY,
+    launch_time_limit_s=LAUNCH_LIMIT,
+    install_time_limit_s=INSTALL_LIMIT,
+)
 
 THE_CLIENT = Client("client-1", "made-up identification")
 THE_MEMBER = Member(MEMBER, THE_CLIENT)
@@ -165,7 +164,7 @@ def run_asked(launch=LAUNCH, form=SpecForm.CARET):
     return RunAsk(launch=launch, step=1, command=install_command(form), time_limit_s=INSTALL_LIMIT)
 
 
-def finished(exit_code=0, output=OUTPUT):
+def finished(exit_code: int | None = 0, output=OUTPUT):
     return RunAnswer(
         Run.FINISHED,
         exit_code=exit_code,
@@ -298,7 +297,7 @@ class AtMake:
         """The call the stage gives back."""
         returned = self.run()
         assert returned.outcome is Outcome.CALL
-        assert returned.call is not None
+        assert isinstance(returned.call, ModuleCall)
         return returned.call
 
     def raised(self, kind):
@@ -325,8 +324,8 @@ class Making:
     `runs` hold the answer for a call's name, a head of None being couldn't check, and a name not
     held gets the first answer of its kind above, so the chain runs to a finished install."""
 
-    def __init__(self):
-        self.flow = MakingFlow(Reader(gives(THE_MEMBER, PART)))
+    def __init__(self, flow):
+        self.flow = flow
         self.heads: dict[str, str | None] = {}
         self.forms: dict[str, SpecFormAnswer] = {}
         self.starts: dict[str, StartAnswer] = {}
@@ -398,4 +397,4 @@ class Making:
 @pytest.fixture
 def making():
     """Work someone asked for, on the conveyor."""
-    return Making()
+    return Making(MakingFlow(Reader(gives(THE_MEMBER, PART))))
