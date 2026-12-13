@@ -91,7 +91,7 @@ The new tests:
 - **PostgreSQL on this host.** I created `sds_test_hq_w_572` and dropped it at the end. This Linux host trusts only `devon` over TCP, and
   each per-test role needs a password, so every PostgreSQL-backed case fails here on `fe_sendauth`. W-533 and W-535 reported the
   same. Those cases are proven by CI.
-- **Final `make check`:** the results are in the section below. I added them in a commit after this report's first commit.
+- **Final `make check`:** see the last section.
 
 ## Reviews
 
@@ -215,4 +215,22 @@ Tests:
 
 ## Final `make check`
 
-(Added after this report's first commit; see the next section.)
+**CI, on the PR (#214), run 49095307549 at `36aeaa2`** (the commit that added this report): `make check` passed in 9m1s. From the
+log:
+
+- `tests: passed (16628 tests collected, 16628 passed` (#213's head had 16,345)
+- `recorded failures: 0 failed`
+- `areas: passed (1250 files of code)`
+- `words: passed (1259 files)`
+- `secrets: passed (1493 files, and 3115 versions of files and 247 commits)`
+- `secret files: passed (3 patterns of secret files)`
+- `all checks: passed`
+
+**Locally on `36aeaa2`**, with `SDS_TEST_DATABASE` naming `sds_test_hq_w_572` (dropped afterwards):
+
+- lint, format, types, areas, words, secrets, secret files, pins, exception text, and recorded failures (`0 failed`) all passed.
+- `tests: failed (16628 tests collected, 15454 passed)`. The 1,174 that didn't pass are this host's PostgreSQL logins: the per-test
+  roles have no password, and TCP is trusted only for `devon`. The log holds 14,052 `fe_sendauth` lines. CI, with a working
+  database, passed all 16,628.
+
+The later commit that added this section changes only this report.
