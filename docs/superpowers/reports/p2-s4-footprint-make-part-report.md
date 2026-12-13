@@ -83,8 +83,11 @@ The new tests join their own reader, or None, in its place. The pre-authorized c
     same local limit earlier sds workers reported. CI's database has no such limit.
 - **Linting and types:** `ruff check`, `ruff format --check`, and `pyright` on the changed files gave no
   findings.
-- **Collected tests:** 15,811, from `pytest --collect-only` on this branch. That is 33 new tests here.
+- **Collected tests:** 15,811, from `pytest --collect-only` on this branch.
 - **`make check`:** I ran it after committing this report. Its result and CI's are under "Final check" below.
+- **Types:** the first local `make check` found two pyright errors in my new test: the shared flow's
+  `make_parts` was typed too narrowly. Commit `0516f2e` fixed them, and `pyright` is now clean on the whole
+  repository.
 - **`code-standards risk`:** `normal`, so no vendor review is needed.
 - **`/code-review` (medium):** no correctness findings, and two nits:
   - **The `read` type.** The reader's return type wasn't tied to the part's type. I fixed it in `ea6bca8`:
@@ -100,7 +103,7 @@ The new tests join their own reader, or None, in its place. The pre-authorized c
 - `src/sds/orchestrator/conveyor.py` (item 3 only)
 - `tests/members_and_directives/test_make_part.py` (new)
 - `tests/members_and_directives/make_part/test_rule_30.py` (new)
-- `tests/orchestrator/conftest.py` (the default Make part reader)
+- `tests/orchestrator/conftest.py` (the default Make part reader, typed as `ReadsMakeParts | None`)
 - `tests/orchestrator/make_part/conftest.py`, `test_at_make.py`, `test_rule_21.py`, and `test_rule_30.py` (new)
 
 ## Self-review
@@ -180,4 +183,22 @@ The new tests join their own reader, or None, in its place. The pre-authorized c
 
 ## Final check
 
-I fill this in after the final `make check` and CI.
+- **CI on PR #207**, run 49061112152, on head `0516f2e`: `make check` passed.
+  - `tests: passed (15811 tests collected, 15811 passed)`
+  - `recorded failures: 0 failed`
+  - `areas: passed (1215 files of code)`
+  - `words: passed (1224 files)`
+  - `secrets: passed (1451 files, and 2996 versions of files and 241 commits)`
+  - `all checks: passed`
+- **Locally, `make check`** on `1e8261a` gave `all checks: failed: types, tests`.
+  - **Types:** commit `0516f2e` fixed them, as above.
+  - **Tests:** I listed every failure and error from a JUnit XML run.
+    - 1,149 are this host's `fe_sendauth: no password supplied`.
+    - The other 3 follow from it: two `/health/ready` tests get "couldn't check" because the database can't
+      be reached, and `test_the_clean_tree_is_passed` runs `make check` inside the test and sees those
+      failures.
+    - None comes from this change.
+  - **The other checks passed:** recorded failures 0 failed, and areas, words, secrets, secret files, pins,
+    and exception text all passed.
+- **Collected tests:** 15,811. The handoff gives 15,674 on #206's head. I didn't recount `main`, so this
+  report doesn't state how much of that difference comes from this branch's tests.
