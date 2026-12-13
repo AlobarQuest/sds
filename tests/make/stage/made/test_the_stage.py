@@ -77,7 +77,7 @@ def test_with_the_rounds_candidate_recorded_it_removes_the_launch(at_make):
     call = at_make.made().call()
     asked = launch_call.remove_ask(LAUNCH)
     assert (call.name, call.module, call.ask) == (REMOVE, SECRET_STORE, asked)
-    assert call.may_act_on == (MEMBER,)
+    assert (call.may_act_on, call.may_delete) == ((MEMBER, LAUNCH), (LAUNCH,))
 
 
 @pytest.mark.parametrize(("answer", "line"), [("removed", REMOVED), ("already gone", ALREADY_GONE)])

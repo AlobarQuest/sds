@@ -317,9 +317,12 @@ class AtMake:
     part: MakePart | None = PART
     added: list[Entry] = field(default_factory=list)
 
-    def reply(self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START):
-        """Make's call named `name`, and its reply, `data`, by `by`, recorded at `at`."""
-        call = ModuleCall(name=name, ask="made-up", module="made-up", may_act_on=(MEMBER,))
+    def reply(
+        self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START, ask="made-up", module=None
+    ):
+        """Make's call named `name`, asking `ask` of `module`, and its reply, `data`, by `by`,
+        recorded at `at`. A test that reads no call's ask leaves it made up."""
+        call = ModuleCall(name=name, ask=ask, module=module or "made-up", may_act_on=(MEMBER,))
         self.added += [
             Called(**_at(Stage.MAKE), call=call, stands_in_for=stood_in_for),
             Replied(
@@ -345,7 +348,12 @@ class AtMake:
     def to_the_install(self, names=(HEAD_READ, SPEC_FORM, START_CALL), number=1):
         head_name, form_name, start_name = names
         self.to_the_start(head_name, form_name)
-        return self.reply(start_name, start_reply(number=number))
+        return self.started(start_name, start_reply(number=number), number)
+
+    def started(self, name, data, number=1, by=MODULE_ACTOR, stood_in_for=None):
+        """The start's call named `name`, with its own ask of launch `number`, and its reply."""
+        ask = launch_call.start_ask(start_asked(number))
+        return self.reply(name, data, by, stood_in_for, ask=ask, module=SECRET_STORE)
 
     def to_the_close(self, names=(HEAD_READ, SPEC_FORM, START_CALL, INSTALL)):
         *before, install = names

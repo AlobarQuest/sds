@@ -1,9 +1,10 @@
 """Rule 25 at Make: a module acts only on what its piece of work names. Each call may act on what
-the work names, or nothing, and only the remove deletes (`made/`)."""
+the work names, or nothing, and only the remove deletes: the launch it names, which this round's
+start gave, so the work names it at Make."""
 
 import pytest
 
-from tests.make.stage.conftest import MEMBER, AtMake
+from tests.make.stage.conftest import LAUNCH, MEMBER, AtMake
 
 
 @pytest.mark.parametrize("asked", ["head", "form", "start", "install", "close", "write"])
@@ -17,3 +18,10 @@ def test_rule_25_each_call_acts_only_on_what_the_work_names_and_deletes_nothing(
     assert set(call.may_act_on) <= at.given().named()
     assert set(call.may_act_on) <= {MEMBER}
     assert call.may_delete == ()
+
+
+def test_rule_25_the_remove_says_it_deletes_the_launch_which_the_work_names():
+    at = AtMake().made()
+    call = at.call()
+    assert call.may_delete == (LAUNCH,)
+    assert set(call.may_delete) <= set(call.may_act_on) <= at.given().named()
