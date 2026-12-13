@@ -90,8 +90,7 @@ in the rebuilt round 2):
 - `uv run pytest -q tests/make tests/orchestrator` without a database: every test that doesn't need
   PostgreSQL passed. The 23 errors were the PostgreSQL tests, with `SDS_TEST_DATABASE` unset.
 - `pytest --collect-only` with `SDS_TEST_DATABASE` set: **16,642 tests collected** on `55911ff`
-  (16,628 on `54b5c7d`, plus 14). The final `make check` ran on the commit holding this report.
-  Its figures are in the PR's CI log.
+  (16,628 on `54b5c7d`, plus 14). The final `make check` ran in CI on the PR. Its figures are below.
 - Ruff check and format: clean on every changed file.
 - `code-standards risk --repo .`: **normal**, so `vendor-review` wasn't needed.
 - `/code-review` (medium, the branch's commits): no correctness bugs, and three nits.
@@ -100,7 +99,15 @@ in the rebuilt round 2):
   - `made()` could build a candidate with no commit. It now asserts the write has a commit.
   - `round` shadows the built-in. I kept it: the source names this field `round` on `StartAsk`,
     `RoundAsk`, and every entry, and the helpers take the same name.
-- Test database: `sds_test_hq_w_574`, created for this run and dropped after it.
+- Local `make check` on `e02ca9c` with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_574`:
+  `recorded failures: 0 failed`, `areas: passed (1253 files of code)`, `words: passed (1262 files)`,
+  `secrets: passed (1497 files, and 3124 versions of files and 247 commits)`,
+  `secret files: passed`, `pins: passed`, and `exception text: passed`. It ended with
+  `all checks: failed: tests`, because this machine's PostgreSQL asks for a password over TCP
+  (`fe_sendauth: no password supplied`). The record conftest also refuses a socket address. I
+  didn't change the server's authentication or use a credential, so the PostgreSQL tests ran only
+  in CI; the CI figures are below. Every other test ran locally (see above).
+- Test database: `sds_test_hq_w_574`. I created it for this run and dropped it after.
 
 ## Files changed
 
@@ -139,7 +146,8 @@ and helpers (`55911ff`), and this report.
 
 ## Concerns
 
-- None blocking.
+- The local PostgreSQL here won't accept a password-free TCP connection, so the PostgreSQL tests
+  couldn't run in this worktree. They run in CI. Nothing in this change touches the record.
 - `AtMake.made()` used to record the fixed `CANDIDATE`. It now builds the candidate from the write's
   commit, on the record's head. For round 1 the result is identical.
 
