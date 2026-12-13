@@ -157,9 +157,18 @@ No test is skipped. The base collects 15309 tests and the branch 15388, so +79:
   - added a stuck entry at Make naming no reply: refused, nothing kept;
   - added the stuck entry, its retry, and a retry naming a reply: all read back equal.
 - `ruff check` and `ruff format --check`: passed.
-- `make check` with `SDS_TEST_DATABASE` set: the final run is recorded below. Lint, words,
-  secrets, areas, pins, and exception text pass. Tests fail locally only on the `fe_sendauth` cases
-  above.
+- `make check` with `SDS_TEST_DATABASE` set, on the committed tree, ended `all checks: failed:
+  tests`:
+  - These passed: lint, format, and types (1184 Python files); recorded failures (0 failed);
+    areas; words; secrets; secret files; pins; and exception text.
+  - Tests: 15388 collected and 14236 passed. The PostgreSQL-backed tests couldn't log in on this
+    host.
+  - One test reported as failed: `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`.
+    It runs `make check` again on a clean copy. In that copy one test failed,
+    `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied`. That test
+    logs in as the `running` role and fails here with `fe_sendauth`, whatever the branch: neither it
+    nor the instance area is touched by this change.
+  - CI is the proof for both.
 - `code-standards risk --repo .`: `normal`, so no vendor review was needed.
 - `/code-review` (medium, the four commits on `8d1d093`): no correctness bugs. It raised four nits:
   - three stale docstrings outside this piece's files (see Concerns);
