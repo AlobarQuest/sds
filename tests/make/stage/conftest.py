@@ -194,7 +194,7 @@ def approved_version(dependency: Dependency | None = DEPENDENCY):
     return ProposalVersion(
         restatement="Update the dependency to its new version.",
         what_would_change="The manifest and the lock file.",
-        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "package.json"),)),
+        may_touch=WhatItMayTouch(((ItemKind.FILE_PATH, "app/menu.py"),)),
         client=THE_CLIENT.name,
         member=MEMBER,
         what_the_client_sees="Nothing.",
