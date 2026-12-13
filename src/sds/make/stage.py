@@ -20,7 +20,10 @@ The stage asks its calls in order (`names`), each given back until its reply is 
   resting on the write's reply, and the conveyor records the candidate's `Made`;
 - on the next run, with the round's candidate in the record, the landlord's removal of the launch,
   and then Make's done line, naming the candidate's commit and base and that the launch was removed
-  or was already gone.
+  or was already gone. A removal refused, or couldn't check in every try, gives the done line too,
+  saying the launch was left for the landlord's time limit, which removes every launch (D-163), and
+  says why, refused or couldn't check, for the conveyor's `LaunchLeft` entry: the work goes on to
+  Verify, and the alarm raises it to the Warden (D-165).
 The two reads act on nothing; every other call may act on the work's member, and the removal also
 on the launch, which it names as what it deletes (rule 25): the work names it at Make
 (`Given.launches`).
@@ -32,8 +35,8 @@ up to `this_round.TRIES` tries, then raises. An install or a write still running
 a later step, under a name that counts its asks (`still_running`), and isn't a try.
 
 Which answers give the work out as stuck, on the reply that holds why, and each line, are
-`stuck`'s. A write with nothing to write raises `NothingChangedNotBuiltError`, and a removal
-refused, or couldn't check in every try, raises `LaunchLeftNotBuiltError`: neither case is built.
+`stuck`'s. A write with nothing to write raises `NothingChangedNotBuiltError`, since that case
+isn't built.
 
 After the Warden's retry, the calls are asked again from the step whose call the retry names
 (`this_round.chain_after_retries`): one that names the head read or the spec form reads the head
@@ -75,7 +78,6 @@ from sds.make.errors import (
     NO_DEPENDENCY,
     NO_VERSION,
     CouldntCheckError,
-    LaunchLeftNotBuiltError,
     NoMakePartError,
     NotAnUpdateError,
     NothingChangedNotBuiltError,
@@ -90,7 +92,7 @@ from sds.modules.github.round_write import HOLDS_FILES, RoundAsk, RoundWrite, Ro
 from sds.modules.toolchain import npm, spec_form_call
 from sds.modules.toolchain.npm import SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
-from sds.orchestrator.entries import Outcome, Replied
+from sds.orchestrator.entries import Outcome, Replied, WhyLeft
 from sds.orchestrator.place import proposed_here, round_candidate
 from sds.orchestrator.stage_contract import Given, Making, Returned
 from sds.orchestrator.stages import Stage
@@ -106,6 +108,7 @@ REMOVE_WHAT: Final = "the launch's removal"
 MESSAGE: Final = "SDS's update for {work}, round {round}"
 DONE: Final = "Make made the candidate {commit}, on the base {base}, and the launch was {removed}"
 REMOVED: Final = {Remove.REMOVED: "removed", Remove.ALREADY_GONE: "already gone"}
+LEFT: Final = "left for the landlord's time limit"
 
 NOT_PINNED: Final = "a launch's image is a name pinned by its digest, as name@sha256:<64 hex>"
 
@@ -379,7 +382,8 @@ def _made(written: Answered[RoundWriteAnswer], head: str) -> Returned:
 
 def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candidate) -> Returned:
     """The launch's removal, given back until its reply is in; then Make's done line. A removal
-    refused, or couldn't check in every try, leaves the launch, which isn't built."""
+    refused, or couldn't check in every try, leaves the launch for the landlord's time limit, and
+    the done line says so, with why (D-165)."""
 
     def read(replied: Replied) -> RemoveAnswer | None:
         answer = launch_call.read_remove_reply(replied.reply.data, launch)
@@ -398,11 +402,18 @@ def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candida
     try:
         removed = answered(given, remove, read)
     except CouldntCheckError:
-        # Not swallowed: a removal that couldn't check in any try leaves the launch, raised by name.
-        raise LaunchLeftNotBuiltError(given.work) from None
+        # Not swallowed: a removal that couldn't check in any try leaves the launch, which the done
+        # line says and the record's `LaunchLeft` holds, so the alarm raises it (D-165).
+        return _done(made, LEFT, WhyLeft.COULDNT_CHECK)
     if isinstance(removed, Returned):
         return removed
-    said = REMOVED.get(removed.answer.answer)
-    if said is None:
-        raise LaunchLeftNotBuiltError(given.work)
-    return Returned(Outcome.DONE, DONE.format(commit=made.commit, base=made.base, removed=said))
+    if removed.answer.answer is Remove.REFUSED:
+        return _done(made, LEFT, WhyLeft.REFUSED)
+    return _done(made, REMOVED[removed.answer.answer])
+
+
+def _done(made: Candidate, said: str, left: WhyLeft | None = None) -> Returned:
+    """Make's done line, with `said`, what became of the launch, and why it was left, if it was."""
+    return Returned(
+        Outcome.DONE, DONE.format(commit=made.commit, base=made.base, removed=said), left=left
+    )

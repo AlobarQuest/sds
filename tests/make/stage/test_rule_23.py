@@ -6,7 +6,6 @@ import pytest
 
 from sds.make.errors import (
     CouldntCheckError,
-    LaunchLeftNotBuiltError,
     NoMakePartError,
     NotAnUpdateError,
     NotByTheModuleError,
@@ -109,17 +108,25 @@ def test_rule_23_the_commits_message_holds_none_of_them():
     holds_none(round_write_call.asked(AtMake().to_the_write().call().ask).message)
 
 
-@pytest.mark.parametrize("answer", ["removed", "already gone"])
+@pytest.mark.parametrize("answer", ["removed", "already gone", "refused"])
 def test_rule_23_the_done_line_holds_none_of_them(answer):
     at = AtMake().made().reply(REMOVE, remove_reply(REMOVE_ANSWERS[answer]))
     holds_none(at.run().line)
 
 
-def test_rule_23_the_not_built_errors_hold_none_of_the_reply():
+def test_rule_23_a_launch_left_after_couldnt_check_says_none_of_the_replies():
+    at = AtMake().made()
+    for number in (1, 2, 3):
+        at.reply(try_of(REMOVE, number), remove_reply(REMOVE_ANSWERS["couldn't check"]))
+    returned = at.run()
+    assert returned.left is not None
+    holds_none(returned.line)
+    holds_none(returned.left.value)
+
+
+def test_rule_23_the_not_built_error_holds_none_of_the_reply():
     at = AtMake().to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
     holds_none(str(at.raised(NothingChangedNotBuiltError)))
-    at = AtMake().made().reply(REMOVE, remove_reply(REMOVE_ANSWERS["refused"]))
-    holds_none(str(at.raised(LaunchLeftNotBuiltError)))
 
 
 def test_rule_23_the_last_tries_error_holds_none_of_the_reply():

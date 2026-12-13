@@ -485,6 +485,52 @@ class Stuck(Entry):
         )
 
 
+class WhyLeft(Enum):
+    """Why Make left a launch after the round's commit was written, in SDS's own words, chosen from
+    the landlord's answer to its removal and never from the reply's text (D-165)."""
+
+    REFUSED = "refused"
+    COULDNT_CHECK = "couldn't check"
+
+
+# What a launch left says of why, for each answer.
+BECAUSE: Final = {
+    WhyLeft.REFUSED: "its removal was refused",
+    WhyLeft.COULDNT_CHECK: "its removal couldn't be checked in any try",
+}
+
+
+@dataclass(frozen=True, kw_only=True)
+class LaunchLeft(Entry):
+    """Make left the round's launch for the landlord's time limit, which removes every launch
+    (D-163, D-165): after the round's commit was written, the landlord refused the launch's removal,
+    or couldn't check it in any try. The work goes on to Verify, and the alarm raises it from this
+    entry to the Warden.
+
+    It's a stage's own entry, so it's the instance's, as Make's line is (rule 11). It holds why, in
+    SDS's own words, and nothing from the reply. Its key has no name, so a round holds one.
+    """
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    why: WhyLeft
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.MAKE:
+            raise ValueError("a launch is left only at Make")
+        if type(self.why) is not WhyLeft:
+            raise ValueError("a launch left says why: refused, or couldn't check")
+
+    @property
+    def said(self) -> str:
+        """The stage, the round, and why, from nothing outside SDS."""
+        return (
+            f"left a launch at {self.stage.value}, round {self.round}, for the landlord's time "
+            f"limit, which removes it: {BECAUSE[self.why]}"
+        )
+
+
 @dataclass(frozen=True, kw_only=True)
 class Held(Entry):
     """The change is held at Watch and report (rule 36, D-154, D-156): the app failed its health

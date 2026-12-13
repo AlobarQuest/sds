@@ -32,6 +32,7 @@ from sds.orchestrator.entries import (
     Outcome,
     Replied,
     StageLine,
+    WhyLeft,
     names_a_stop_at,
     stages_said,
 )
@@ -68,6 +69,8 @@ MADE_ON_NO_REPLY = "it gave back made without naming a reply to its call in this
 MADE_ON_A_REPLY_NOT_A_MODULES = "it gave back made on a reply that isn't a module's"
 MADE_IN_A_MADE_ROUND = "it gave back made in a round that already has what Make made"
 MADE_NO_CANDIDATE = "it gave back made without a candidate"
+LEFT_NOT_MAKES_DONE = "it said a launch was left with an outcome that isn't Make's done line"
+LEFT_NOT_A_WHY = "it said a launch was left without why: refused, or couldn't check"
 
 
 @dataclass(frozen=True)
@@ -230,6 +233,11 @@ class Returned:
     `made` is what Make made, given only with `Outcome.MADE`. The conveyor records the `Made` entry,
     by the module whose reply it rests on, and not `line`. Recording it doesn't end Make: the stage
     runs again on the next step, and its line for the round comes then.
+
+    `left` is why Make left the round's launch for the landlord's time limit, given only with
+    Make's done line, when the launch's removal after the round's commit was refused or couldn't
+    check in any try (D-165). The conveyor records the `LaunchLeft` entry from it, by the instance,
+    and then the line, and the work goes on.
     """
 
     outcome: Outcome
@@ -240,6 +248,7 @@ class Returned:
     stuck_on: str | None = None
     held: Hold | None = None
     made: Making | None = None
+    left: WhyLeft | None = None
 
 
 def _launch(ask: str, replied: Replied) -> str | None:
@@ -280,6 +289,21 @@ def contract_problems(given: Given, returned: object) -> tuple[str, ...]:
         return ("it didn't give back one outcome and what it adds",)
     if type(returned.outcome) is not Outcome:
         return ("its outcome isn't one of the contract's",)
+    return (*_left_problems(given, returned), *_outcome_problems(given, returned))
+
+
+def _left_problems(given: Given, returned: Returned) -> tuple[str, ...]:
+    """Only Make's done line says a launch was left, and it says why."""
+    if returned.left is None:
+        return ()
+    if given.stage is not Stage.MAKE or returned.outcome is not Outcome.DONE:
+        return (LEFT_NOT_MAKES_DONE,)
+    if type(returned.left) is not WhyLeft:
+        return (LEFT_NOT_A_WHY,)
+    return ()
+
+
+def _outcome_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     if returned.outcome is Outcome.MADE:
         return (*_line_problems(returned), *_made_problems(given, returned))
     if returned.made is not None:

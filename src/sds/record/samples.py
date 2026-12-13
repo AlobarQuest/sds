@@ -24,6 +24,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    LaunchLeft,
     Lifted,
     Made,
     Moved,
@@ -36,6 +37,7 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
     Stuck,
+    WhyLeft,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
@@ -182,6 +184,9 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         ),
         *_calls(work),
         Made(work=work, stage=Stage.MAKE, round=1, by=MODULE, at=ODD, candidate=CANDIDATE),
+        LaunchLeft(
+            work=work, stage=Stage.MAKE, round=1, by=INSTANCE, at=WEST, why=WhyLeft.COULDNT_CHECK
+        ),
         _line(work, Stage.VERIFY, Outcome.FAILED),
         Accepted(work=work, stage=Stage.RELEASE, round=2, by=CLIENT, at=NAMED),
         AcceptedByCheck(work=work, stage=Stage.RELEASE, round=2, by=INSTANCE, at=NAMED),

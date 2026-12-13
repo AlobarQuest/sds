@@ -11,6 +11,12 @@ takes the whole periods of the caller's period, the setting `RAISE_HELD_AGAIN_AF
 round's `Held`: within one period a pass sends the same alert, and after each period it's a new one,
 so held work is raised to the Warden again and never waits silently (rule 21).
 
+A launch Make left for the landlord's time limit (D-165) is raised from the record, not from the
+step: the work goes on, so the step that left it is soon not the latest. It's read from where the
+work stands (`Place.launches_left`) on every pass, whatever the step and whether or not the work is
+past its limit, as one alert for each round with a launch left. Its key takes the round, so a pass
+run again sends the same alert for one work, stage, and round, and alert-hub counts it as a repeat.
+
 The alarm reads the record and asks nothing else. It never steps the work, and it doesn't read the
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
 """
@@ -39,6 +45,7 @@ class Condition(Enum):
     STUCK = "stuck"
     HELD = "held"
     WAITING_FOR_THE_CLIENT = "waiting for the client's approval"
+    LAUNCH_LEFT = "a launch was left"
 
 
 STEP_CONDITIONS: Final = {
@@ -97,10 +104,11 @@ class StepNotInRecordError(Exception):
 class AlertSetup(Protocol):
     """How alerts are set up, which the model hasn't settled, so the caller decides.
 
-    Each is a function of the work and the condition. A key also takes `count`: for held work, the
-    whole periods since its round's `Held`, which the key holds as its raised-again segment
-    (`sds.modules.alert_hub.alert.raised_again`); for every other condition, None, and the key
-    holds no time or counter.
+    Each is a function of the work and the condition. A key also takes `count`, which depends on
+    the condition: for held work, the whole periods since its round's `Held`, which the key holds
+    as its raised-again segment (`sds.modules.alert_hub.alert.raised_again`); for a launch left,
+    the round it was left in, so each round's has its own key and the condition fixes the stage,
+    Make; for every other condition, None, and the key holds no time or counter.
     """
 
     def key(self, work: str, condition: Condition, count: int | None) -> str: ...
@@ -169,8 +177,8 @@ class Alarm:
         return [self._send(one) for one in raised]
 
     def raised(self, work: str, now: datetime, step: Step | None) -> tuple[Raised, ...]:
-        """What needs an alert now: past its limit, then the step's condition. Raises when the
-        record or the limit can't be read."""
+        """What needs an alert now: past its limit, then the step's condition, then each launch
+        left. Raises when the record or the limit can't be read."""
         found: list[Raised] = []
         past = self._orchestrator.past_limit(work, now)
         if past is not None:
@@ -179,7 +187,24 @@ class Alarm:
             condition = condition_of(step)
             if condition is not None:
                 found.append(self._from_step(work, now, step, condition))
-        return tuple(found)
+        return (*found, *self._launches_left(work))
+
+    def _launches_left(self, work: str) -> tuple[Raised, ...]:
+        """One alert for each round whose launch Make left, said from its `LaunchLeft` entry: the
+        work, the stage, the round, and why, in SDS's own words, and nothing from any reply."""
+        place = where_it_stands(work, self._orchestrator.record.entries(work))
+        if place is None:
+            raise LookupError("the work hasn't entered the flow")
+        return tuple(
+            Raised(
+                work,
+                Condition.LAUNCH_LEFT,
+                f"Launch left at {left.stage.value}: {work}, round {left.round}",
+                f"{work} {left.said}.",
+                left.round,
+            )
+            for left in place.launches_left
+        )
 
     def _from_step(self, work: str, now: datetime, step: Step, condition: Condition) -> Raised:
         """A stop, work that came to the Warden, stuck work, held work, and work that waits for the

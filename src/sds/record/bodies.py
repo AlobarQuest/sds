@@ -26,6 +26,7 @@ from sds.orchestrator.entries import (
     Entry,
     Happened,
     Held,
+    LaunchLeft,
     Lifted,
     Made,
     Moved,
@@ -38,6 +39,7 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
     Stuck,
+    WhyLeft,
     case_named,
     stop_a_close_ends,
     stop_number,
@@ -156,6 +158,14 @@ def _held(common: Common, name: str, fields: Fields) -> Entry:
 
 def _lifted(common: Common, name: str, fields: Fields) -> Entry:
     return Lifted(**common)
+
+
+def _launch_left_body(entry: LaunchLeft) -> dict[str, object]:
+    return {"why": entry.why.value}
+
+
+def _launch_left(common: Common, name: str, fields: Fields) -> Entry:
+    return LaunchLeft(**common, why=WhyLeft(fields.text("why")))
 
 
 def _retried(common: Common, name: str, fields: Fields) -> Entry:
@@ -374,6 +384,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Held: Kind(_held_body, _held),
     Lifted: Kind(_no_body, _lifted),
     Retried: Kind(_no_body, _retried),
+    LaunchLeft: Kind(_launch_left_body, _launch_left),
 }
 
 

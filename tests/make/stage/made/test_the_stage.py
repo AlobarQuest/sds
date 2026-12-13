@@ -1,18 +1,20 @@
 """Make's stage after an install that finished with exit code 0: the launch's network is closed,
 the round's commit is written from the launch at the head Make read, and the stage gives back
 `MADE`, resting on the write's reply. On the next run, with the round's candidate in the record,
-the launch is removed and Make gives its done line. An install that changed nothing, and a launch
-left after the commit is written, each raise by name, since neither is built."""
+the launch is removed and Make gives its done line. A removal refused, or couldn't check in every
+try, gives the done line too, saying the launch was left for the landlord's time limit, and says
+why in fixed words for the record's entry (D-165). An install that changed nothing raises by name,
+since it isn't built."""
 
 import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.make.errors import CouldntCheckError, LaunchLeftNotBuiltError, NothingChangedNotBuiltError
+from sds.make.errors import NothingChangedNotBuiltError
 from sds.modules.github import round_write_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator import stage_contract
-from sds.orchestrator.entries import Outcome
+from sds.orchestrator.entries import Outcome, WhyLeft
 from sds.orchestrator.stage_contract import contract_problems
 from tests.make.stage.conftest import (
     CANDIDATE,
@@ -35,6 +37,10 @@ from tests.make.stage.conftest import (
 REMOVED = f"Make made the candidate {COMMIT}, on the base {HEAD}, and the launch was removed"
 ALREADY_GONE = (
     f"Make made the candidate {COMMIT}, on the base {HEAD}, and the launch was already gone"
+)
+LEFT = (
+    f"Make made the candidate {COMMIT}, on the base {HEAD}, and the launch was left for the "
+    "landlord's time limit"
 )
 
 
@@ -93,18 +99,37 @@ def test_a_write_that_has_nothing_to_write_raises_by_name(at_make):
     at_make.raised(NothingChangedNotBuiltError)
 
 
-def test_a_refused_remove_raises_that_a_launch_left_isnt_built(at_make):
-    at_make.made().reply(REMOVE, remove_reply(REMOVE_ANSWERS["refused"]))
-    at_make.raised(LaunchLeftNotBuiltError)
+def test_a_refused_remove_gives_the_done_line_and_says_the_launch_was_left(at_make):
+    at = at_make.made().reply(REMOVE, remove_reply(REMOVE_ANSWERS["refused"]))
+    returned = at.run()
+    assert (returned.outcome, returned.line, returned.left) == (
+        Outcome.DONE,
+        LEFT,
+        WhyLeft.REFUSED,
+    )
+    assert contract_problems(at.given(), returned) == ()
 
 
-def test_a_remove_that_couldnt_check_each_try_raises_that_a_launch_left_isnt_built(at_make):
+def test_a_remove_that_couldnt_check_each_try_gives_the_done_line_and_says_the_launch_was_left(
+    at_make,
+):
     at = at_make.made()
     for number in (1, 2, 3):
         assert at.call().name == try_of(REMOVE, number)
         at.reply(try_of(REMOVE, number), remove_reply(REMOVE_ANSWERS["couldn't check"]))
-    error = at.raised(LaunchLeftNotBuiltError)
-    assert not isinstance(error, CouldntCheckError)
+    returned = at.run()
+    assert (returned.outcome, returned.line, returned.left) == (
+        Outcome.DONE,
+        LEFT,
+        WhyLeft.COULDNT_CHECK,
+    )
+    assert contract_problems(at.given(), returned) == ()
+
+
+@pytest.mark.parametrize("answer", ["removed", "already gone"])
+def test_a_removed_or_gone_launch_says_nothing_was_left(at_make, answer):
+    at = at_make.made().reply(REMOVE, remove_reply(REMOVE_ANSWERS[answer]))
+    assert at.run().left is None
 
 
 def test_a_remove_after_a_couldnt_check_try_is_read(at_make):
