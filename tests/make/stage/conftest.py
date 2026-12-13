@@ -280,7 +280,7 @@ def locked(version):
 
 # The lock read's answers at the head. Each version that isn't exactly the approved one holds the
 # marker in a way a loose compare would miss.
-LOCK_ANSWERS = {
+LOCK_ANSWERS: dict[str, GitHubAnswer[str]] = {
     "the approved version": locked(DEPENDENCY.new),
     "not there": GitHubAnswer(locked_version_call.ASKED_AT_BASE, Read.NOT_THERE),
     "another version": locked(DEPENDENCY.old),
