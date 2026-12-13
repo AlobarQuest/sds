@@ -24,7 +24,7 @@ def either(request):
 
 def _reply(work, name="install", **changes):
     place = {"work": work} | AT_MAKE | changes
-    call = ModuleCall(name=name, ask="install the packages", module="module-1")
+    call = ModuleCall(name=name, ask="install the dependencies", module="module-1")
     return (
         Called(**place, by=INSTANCE, call=call),
         Replied(**place, by=MODULE, call_name=name, reply=Reply(MODULE, "the refusal")),

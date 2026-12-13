@@ -32,7 +32,7 @@ def at_make(flow, **changes):
 
 
 def add_reply(flow, call_name=INSTALL, words=REFUSAL):
-    call = ModuleCall(name=call_name, ask="install the candidate's packages", module="module-1")
+    call = ModuleCall(name=call_name, ask="install the candidate's dependencies", module="module-1")
     place = at_make(flow)
     flow.record.add(Called(**place, by=flow.instance, call=call))
     reply = Reply(flow.module_actor, words)
