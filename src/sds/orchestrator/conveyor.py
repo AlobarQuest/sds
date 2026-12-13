@@ -890,7 +890,7 @@ class Orchestrator:
 
 def _footprint_part[Part: (ReleasePart, MakePart)](
     given: Given,
-    read: Callable[[MemberName], tuple[Member, object]],
+    read: Callable[[MemberName], tuple[Member, Part]],
     kinds: tuple[type[Part], ...],
     which: str,
     another_members: str,
