@@ -1,6 +1,8 @@
 """The npm toolchain module: which form a dependency's spec has, and the one command that updates
 it."""
 
+from typing import Any
+
 import pytest
 
 from sds.identity_and_secrets.landlord_launch_run import checked_command
@@ -9,6 +11,7 @@ from sds.propose.dependency import Dependency
 from tests.modules.toolchain.conftest import NAME, PEER, SCOPED, SECTIONS, manifest, with_spec
 
 FORMS = [("1.2.3", SpecForm.EXACT), ("^1.2.3", SpecForm.CARET), ("~1.2.3", SpecForm.TILDE)]
+NOT_A_FORM: Any = "exact"
 COMMON = ("--ignore-scripts", "--package-lock-only", "--no-audit", "--no-fund")
 
 
@@ -134,7 +137,7 @@ def test_install_command_refuses_a_name_npm_refuses(name):
 
 def test_install_command_refuses_what_isnt_a_form():
     with pytest.raises(ValueError, match="form"):
-        install_command(Dependency(name=NAME, old="1.0.0", new="2.0.0"), "exact")
+        install_command(Dependency(name=NAME, old="1.0.0", new="2.0.0"), NOT_A_FORM)
 
 
 @pytest.mark.parametrize("form", list(SpecForm))

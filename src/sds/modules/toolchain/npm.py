@@ -78,20 +78,20 @@ def spec_form(manifest: object, name: object) -> SpecForm | Refusal:
     parsed = _parsed(manifest)
     sections = {section: _section(parsed, section) for section in (*SECTIONS, PEER_SECTION)}
     try:
-        a_dependency_name(name)
+        checked_name = a_dependency_name(name)
     except ValueError:
         # Not swallowed: a name that isn't npm's is this refusal, whose words don't repeat it.
         return Refusal.NAME_NOT_NPMS_FORM
     if WORKSPACES in parsed:
         return Refusal.HAS_WORKSPACES
-    holding = [section for section, specs in sections.items() if name in specs]
+    holding = [section for section, specs in sections.items() if checked_name in specs]
     if len(holding) > 1:
         return Refusal.IN_MORE_THAN_ONE_SECTION
     if not holding:
         return Refusal.NOT_FOUND
     if holding == [PEER_SECTION]:
         return Refusal.ONLY_A_PEER
-    return _form(sections[holding[0]][name])
+    return _form(sections[holding[0]][checked_name])
 
 
 def _parsed(manifest: object) -> dict[str, object]:
