@@ -117,6 +117,13 @@ Runs:
   - secret files, pins, exception text: passed.
 
   After that run, only this report changed: the results were added in a docs-only commit.
+- **CI on PR #209** (run 49068073106): `make check` passed in 12m11s. From the log:
+  - `tests: passed (16011 tests collected, 16011 passed …)`;
+  - `recorded failures: 0 failed`;
+  - `areas: passed (1230 files of code)`;
+  - `words: passed (1239 files)`;
+  - `secrets: passed (1468 files, and 3022 versions of files and 242 commits)`;
+  - `all checks: passed`.
 
 ## Files changed
 
