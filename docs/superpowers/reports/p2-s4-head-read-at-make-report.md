@@ -154,5 +154,26 @@ tests in `tests/modules/github/head/`.
 
 ## Final check
 
-The local results of the final `make check` and the CI log lines are given below. Its result is
-added after the run, in the commit that follows this one.
+- **`make check` locally**, on the merged branch with the report committed (`ddb2f75`), with
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_566`, a database I created with
+  `createdb`:
+  - lint, format, and types: passed (1209 Python files).
+  - areas: passed (1210 files of code).
+  - words: passed (1219 files).
+  - secrets: passed (1446 files, and 2987 versions of files and 237 commits).
+  - secret files, pins, and exception text: passed.
+  - `recorded failures: 0 failed`.
+  - tests: failed, with **15,843 collected** and 14,691 passed. Every failure is this host's
+    `fe_sendauth: no password supplied`: `pg_hba` admits only the `devon` role over TCP, so the
+    record tests' own role logins fail. Earlier workers reported the same problem. It is the same
+    1,152 failures as #206's local run (15,674 collected, 14,522 passed).
+- **CI on PR #208** (run 49061679837, `make check`: success), from its log:
+  - tests: passed, **15,843 collected, 15,843 passed** (15,674 at #206, +169).
+  - `recorded failures: 0 failed`.
+  - areas: passed (1210 files of code).
+  - words: passed (1219 files).
+  - secrets: passed (1446 files, and 2987 versions of files and 238 commits).
+  - `all checks: passed`.
+- `origin/main` was still at `d7d860b` when CI finished, so the branch is up to date with it.
+- Cleanup: the throwaway logs were in `/tmp`, not the worktree, and are deleted. I left my test
+  database `sds_test_hq_w_566` in place for reruns.
