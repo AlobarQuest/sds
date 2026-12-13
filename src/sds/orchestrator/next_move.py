@@ -55,6 +55,12 @@ that says why, and Watch and report runs. The work changes nothing, so Decide's 
 rule 6 allows. Propose's "nothing was needed" without that fact moves on as before, and a failed
 Propose is a case the model doesn't state.
 
+When Make's "nothing was needed" line says the dependency was already at the approved version, since
+the install changed nothing and the starting commit's lock file held that version (D-165), the work
+ends in any round, as Propose's ending does: Verify and Release each get a "nothing was needed" line
+that says why, and Watch and report runs, with no alert about the ending. Make's "nothing was
+needed" without that fact goes on to Verify as before.
+
 A case the model doesn't state is refused by name, and so is a door that couldn't be read. Three
 records SDS can't judge are refused with the message `sds.orchestrator.accepting` gives them as
 couldn't check, at any forward move: a stage that holds a candidate reached without a done line at
@@ -76,11 +82,12 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Cancelled, Outcome
 from sds.orchestrator.kind_of_work import (
     DOOR,
+    WHY_MAKE_ENDS_THE_WORK,
     WHY_PROPOSE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     Door,
+    KindFact,
     RebuiltChange,
-    WhyProposeEndsTheWork,
     WhyTheWorkEnds,
 )
 from sds.orchestrator.place import Place, branch_moved
@@ -90,7 +97,14 @@ from sds.orchestrator.stages import LAST, ORDER, Stage, following
 # was needed" line when the work ends there; Watch and report runs, and gives its own line (D-148).
 AFTER_PROPOSE = ORDER[ORDER.index(Stage.PROPOSE) + 1 : ORDER.index(LAST)]
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 : ORDER.index(LAST)]
+AFTER_MAKE = ORDER[ORDER.index(Stage.MAKE) + 1 : ORDER.index(LAST)]
 AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 : ORDER.index(LAST)]
+# The stages whose "nothing was needed" line ends the work when it says why, by the fact that says
+# it, and the stages after each.
+_ENDS_WHEN_IT_SAYS_WHY: dict[Stage, tuple[KindFact, tuple[Stage, ...]]] = {
+    Stage.PROPOSE: (WHY_PROPOSE_ENDS_THE_WORK, AFTER_PROPOSE),
+    Stage.MAKE: (WHY_MAKE_ENDS_THE_WORK, AFTER_MAKE),
+}
 # What Release's line says when a rebuilt round had nothing left to change.
 ALREADY_LIVE = "nothing was left to change in rebuilt round {round}, so the change was already live"
 # Why the stages after a close or a cancel at Make or later needed nothing (D-148).
@@ -170,9 +184,9 @@ def _forward(place: Place, outcome: Outcome) -> Next:
     if case is not None:
         raise UnstatedCaseError(case)
     stage = place.stage
-    why = _why_propose_ends_it(place, outcome)
-    if why is not None:
-        return MoveTo(LAST, place.round, accounts_for=AFTER_PROPOSE, because=why.value)
+    ended = _ends_it(place, outcome)
+    if ended is not None:
+        return ended
     if stage is Stage.DECIDE and outcome is Outcome.NOTHING_NEEDED:
         return MoveTo(LAST, place.round, accounts_for=AFTER_DECIDE)
     if stage is LAST:
@@ -262,15 +276,18 @@ def _after_a_failure(place: Place, budget: Budget) -> Next:
     raise UnstatedCaseError(f"{place.stage.value} failed")
 
 
-def _why_propose_ends_it(place: Place, outcome: Outcome) -> WhyProposeEndsTheWork | None:
-    """Why the work ends, when Propose needed nothing and its line says why: the client's version
-    limit stops it, or the update is held. None otherwise."""
-    if place.stage is not Stage.PROPOSE or outcome is not Outcome.NOTHING_NEEDED:
+def _ends_it(place: Place, outcome: Outcome) -> MoveTo | None:
+    """The move to Watch and report, when Propose or Make needed nothing and its line says why:
+    at Propose, the client's version limit stops it, or the update is held; at Make, the dependency
+    was already at the approved version. None otherwise."""
+    ends = _ENDS_WHEN_IT_SAYS_WHY.get(place.stage)
+    if ends is None or outcome is not Outcome.NOTHING_NEEDED or place.line is None:
         return None
-    if place.line is None:
+    fact, after = ends
+    why = fact.read(place.line.facts)
+    if why is None:
         return None
-    why = WHY_PROPOSE_ENDS_THE_WORK.read(place.line.facts)
-    return why if isinstance(why, WhyProposeEndsTheWork) else None
+    return MoveTo(LAST, place.round, accounts_for=after, because=why.value)
 
 
 def _out_of_date(place: Place) -> bool:

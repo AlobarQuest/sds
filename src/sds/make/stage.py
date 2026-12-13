@@ -24,7 +24,16 @@ The stage asks its calls in order (`names`), each given back until its reply is 
   saying the launch was left for the landlord's time limit, which removes every launch (D-163), and
   says why, refused or couldn't check, for the conveyor's `LaunchLeft` entry: the work goes on to
   Verify, and the alarm raises it to the Warden (D-165).
-The two reads act on nothing; every other call may act on the work's member, and the removal also
+
+A write with nothing to write means the install changed nothing. Then the GitHub module's lock read
+asks for the dependency's locked version at the head, on both of its sides. Exactly the approved
+version, compared as text, as Verify compares: the launch is removed as above, and Make gives back
+"nothing was needed", with the head and what became of the launch, and the fact that the dependency
+was already at the approved version, on which the work ends with no alert about the ending (D-165);
+a launch left is raised by the alarm, as after a `Made`. Not there, or any other version: the work
+is stuck at Make on the lock read's reply.
+
+The three reads act on nothing; every other call may act on the work's member, and the removal also
 on the launch, which it names as what it deletes (rule 25): the work names it at Make
 (`Given.launches`).
 
@@ -35,8 +44,7 @@ up to `this_round.TRIES` tries, then raises. An install or a write still running
 a later step, under a name that counts its asks (`still_running`), and isn't a try.
 
 Which answers give the work out as stuck, on the reply that holds why, and each line, are
-`stuck`'s. A write with nothing to write raises `NothingChangedNotBuiltError`, since that case
-isn't built.
+`stuck`'s.
 
 After the Warden's retry, the calls are asked again from the step whose call the retry names
 (`this_round.chain_after_retries`): one that names the head read or the spec form reads the head
@@ -80,19 +88,19 @@ from sds.make.errors import (
     CouldntCheckError,
     NoMakePartError,
     NotAnUpdateError,
-    NothingChangedNotBuiltError,
 )
-from sds.make.names import CLOSE, HEAD, INSTALL, REMOVE, SPEC_FORM, START, WRITE, in_round
+from sds.make.names import CLOSE, HEAD, INSTALL, LOCK, REMOVE, SPEC_FORM, START, WRITE, in_round
 from sds.make.still_running import latest
 from sds.members_and_directives.footprint import MakePart
-from sds.modules.github import head_call, round_write_call
-from sds.modules.github.answers import CouldntCheck, Read
+from sds.modules.github import head_call, locked_version_call, round_write_call
+from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.round_write import HOLDS_FILES, RoundAsk, RoundWrite, RoundWriteAnswer
 from sds.modules.toolchain import npm, spec_form_call
 from sds.modules.toolchain.npm import SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
 from sds.orchestrator.entries import Outcome, Replied, WhyLeft
+from sds.orchestrator.kind_of_work import WHY_MAKE_ENDS_THE_WORK, WhyMakeEndsTheWork
 from sds.orchestrator.place import proposed_here, round_candidate
 from sds.orchestrator.stage_contract import Given, Making, Returned
 from sds.orchestrator.stages import Stage
@@ -109,8 +117,16 @@ MESSAGE: Final = "SDS's update for {work}, round {round}"
 DONE: Final = "Make made the candidate {commit}, on the base {base}, and the launch was {removed}"
 REMOVED: Final = {Remove.REMOVED: "removed", Remove.ALREADY_GONE: "already gone"}
 LEFT: Final = "left for the landlord's time limit"
+ALREADY_THERE: Final = (
+    "the install changed nothing, since the dependency was already at the approved version at the "
+    "base {base}, and the launch was {removed}"
+)
 
 NOT_PINNED: Final = "a launch's image is a name pinned by its digest, as name@sha256:<64 hex>"
+
+
+# The round's write's answers that aren't stuck once its reply is read.
+WRITTEN_OR_NOTHING: Final = HOLDS_FILES | {RoundWrite.NOTHING_TO_WRITE}
 
 
 def _tries_used(module: str, what: str) -> str:
@@ -174,10 +190,18 @@ class MakeStage:
         written = _written(given, names[WRITE], asked, part)
         if isinstance(written, Returned):
             return written
+        if written.answer.answer is RoundWrite.NOTHING_TO_WRITE:
+            return _nothing_changed(given, names, dependency, head.answer, launch, part)
         made = round_candidate(given.entries, given.round)
         if made is None:
             return _made(written, head.answer)
-        return _removed(given, names[REMOVE][0], launch, part, made)
+        removed = _removed(given, names[REMOVE][0], launch, part)
+        if isinstance(removed, Returned):
+            return removed
+        said, left = removed
+        return Returned(
+            Outcome.DONE, DONE.format(commit=made.commit, base=made.base, removed=said), left=left
+        )
 
     def _started(self, given: Given, name: str, part: MakePart, head: str) -> Returned | str:
         """The launch's name once it's started, or what to give back until then."""
@@ -339,8 +363,8 @@ def _closed(given: Given, name: str, launch: str, part: MakePart) -> Returned | 
 def _written(
     given: Given, names: tuple[str, ...], asked: RoundAsk, part: MakePart
 ) -> Returned | Answered[RoundWriteAnswer]:
-    """The round's write's answer once it holds the round's commit, or what to give back until
-    then."""
+    """The round's write's answer once it holds the round's commit or has nothing to write, or what
+    to give back until then."""
 
     def read(replied: Replied) -> RoundWriteAnswer | None:
         try:
@@ -364,10 +388,8 @@ def _written(
         for name in names
     )
     written = latest(given, asks, read, lambda answer: answer.answer is RoundWrite.RUNNING)
-    if isinstance(written, Returned) or written.answer.answer in HOLDS_FILES:
+    if isinstance(written, Returned) or written.answer.answer in WRITTEN_OR_NOTHING:
         return written
-    if written.answer.answer is RoundWrite.NOTHING_TO_WRITE:
-        raise NothingChangedNotBuiltError(given.work)
     return _stuck(stuck.WRITE_STUCK[written.answer.answer], written)
 
 
@@ -380,10 +402,63 @@ def _made(written: Answered[RoundWriteAnswer], head: str) -> Returned:
     )
 
 
-def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candidate) -> Returned:
-    """The launch's removal, given back until its reply is in; then Make's done line. A removal
-    refused, or couldn't check in every try, leaves the launch for the landlord's time limit, and
-    the done line says so, with why (D-165)."""
+def _nothing_changed(
+    given: Given,
+    names: dict[str, tuple[str, ...]],
+    dependency: Dependency,
+    head: str,
+    launch: str,
+    part: MakePart,
+) -> Returned:
+    """After a write with nothing to write: the lock read at the head, then, when it holds exactly
+    the approved version, the launch's removal and Make's "nothing was needed" line with why;
+    otherwise, stuck on the lock read's reply."""
+    locked = _locked(given, names[LOCK][0], dependency, head)
+    if isinstance(locked, Returned):
+        return locked
+    if locked.answer != dependency.new:
+        return _stuck(stuck.LOCK_STUCK_LINE, locked)
+    removed = _removed(given, names[REMOVE][0], launch, part)
+    if isinstance(removed, Returned):
+        return removed
+    said, left = removed
+    why = WHY_MAKE_ENDS_THE_WORK.said(WhyMakeEndsTheWork.ALREADY_AT_THE_APPROVED_VERSION)
+    line = ALREADY_THERE.format(base=head, removed=said)
+    return Returned(Outcome.NOTHING_NEEDED, line, facts=(why,), left=left)
+
+
+def _locked(
+    given: Given, name: str, dependency: Dependency, head: str
+) -> Returned | Answered[str | None]:
+    """The dependency's locked version at the head, None when it's not there, or what to give back
+    until its reply is in."""
+
+    def read(replied: Replied) -> GitHubAnswer[str] | None:
+        # Both sides are asked at the head, so the base's side is the read; the other repeats it.
+        at_head = locked_version_call.read_reply(replied.reply.data, dependency.name, head, head)[0]
+        return None if at_head.answer is Read.COULDNT_CHECK else at_head
+
+    ask = Ask(
+        name=name,
+        what=locked_version_call.WHAT,
+        module=GITHUB,
+        ask=locked_version_call.ask(dependency.name, head, head),
+        may_act_on=(),
+        line="the GitHub module is asked for the dependency's locked version at the head",
+        tries_used=_tries_used("GitHub", locked_version_call.WHAT),
+    )
+    found = answered(given, ask, read)
+    if isinstance(found, Returned):
+        return found
+    return Answered(found.answer.value, found.name)
+
+
+def _removed(
+    given: Given, name: str, launch: str, part: MakePart
+) -> Returned | tuple[str, WhyLeft | None]:
+    """The launch's removal, given back until its reply is in; then what became of the launch, and
+    why it was left, if it was. A removal refused, or couldn't check in every try, leaves the launch
+    for the landlord's time limit (D-165)."""
 
     def read(replied: Replied) -> RemoveAnswer | None:
         answer = launch_call.read_remove_reply(replied.reply.data, launch)
@@ -402,18 +477,11 @@ def _removed(given: Given, name: str, launch: str, part: MakePart, made: Candida
     try:
         removed = answered(given, remove, read)
     except CouldntCheckError:
-        # Not swallowed: a removal that couldn't check in any try leaves the launch, which the done
+        # Not swallowed: a removal that couldn't check in any try leaves the launch, which Make's
         # line says and the record's `LaunchLeft` holds, so the alarm raises it (D-165).
-        return _done(made, LEFT, WhyLeft.COULDNT_CHECK)
+        return LEFT, WhyLeft.COULDNT_CHECK
     if isinstance(removed, Returned):
         return removed
     if removed.answer.answer is Remove.REFUSED:
-        return _done(made, LEFT, WhyLeft.REFUSED)
-    return _done(made, REMOVED[removed.answer.answer])
-
-
-def _done(made: Candidate, said: str, left: WhyLeft | None = None) -> Returned:
-    """Make's done line, with `said`, what became of the launch, and why it was left, if it was."""
-    return Returned(
-        Outcome.DONE, DONE.format(commit=made.commit, base=made.base, removed=said), left=left
-    )
+        return LEFT, WhyLeft.REFUSED
+    return REMOVED[removed.answer.answer], None

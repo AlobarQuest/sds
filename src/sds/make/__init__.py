@@ -11,6 +11,10 @@ module's write of the round's commit from the launch, at the head read; then the
 and Make's done line names the candidate's commit and base and says the launch was removed or was
 already gone. A removal refused, or couldn't check in every try, gives the done line too, saying the
 launch was left for the landlord's time limit; the conveyor records a `LaunchLeft` from it, the work
-goes on to Verify, and the alarm raises it. Work Make can't finish is given out as stuck at Make
-(`stuck`).
+goes on to Verify, and the alarm raises it. An install that changed nothing, at a head whose lock
+file already holds exactly the approved version, makes no candidate: the launch is removed in the
+same way, and Make's "nothing was needed" line says the dependency was already at the approved
+version, which ends the work with no alert about the ending; a launch left is raised as above. Work
+Make can't finish, such an install at a head whose lock file doesn't hold that version included, is
+given out as stuck at Make (`stuck`).
 """

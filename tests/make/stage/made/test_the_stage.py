@@ -3,14 +3,13 @@ the round's commit is written from the launch at the head Make read, and the sta
 `MADE`, resting on the write's reply. On the next run, with the round's candidate in the record,
 the launch is removed and Make gives its done line. A removal refused, or couldn't check in every
 try, gives the done line too, saying the launch was left for the landlord's time limit, and says
-why in fixed words for the record's entry (D-165). An install that changed nothing raises by name,
-since it isn't built."""
+why in fixed words for the record's entry (D-165). An install that changed nothing is
+`tests/make/stage/nothing_changed`'s."""
 
 import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.make.errors import NothingChangedNotBuiltError
 from sds.modules.github import round_write_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator import stage_contract
@@ -92,11 +91,6 @@ def test_once_the_launch_is_removed_make_is_done(at_make, answer, line):
     returned = at.run()
     assert (returned.outcome, returned.line) == (Outcome.DONE, line)
     assert contract_problems(at.given(), returned) == ()
-
-
-def test_a_write_that_has_nothing_to_write_raises_by_name(at_make):
-    at_make.to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
-    at_make.raised(NothingChangedNotBuiltError)
 
 
 def test_a_refused_remove_gives_the_done_line_and_says_the_launch_was_left(at_make):

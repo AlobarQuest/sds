@@ -42,7 +42,7 @@ from sds.make.candidate import Candidate
 from sds.make.stage import MakeStage
 from sds.members_and_directives.footprint import MakePart
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import head_call, round_write_call
+from sds.modules.github import head_call, locked_version_call, round_write_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_answers import Why
 from sds.modules.github.branch_writer import round_branch
@@ -114,6 +114,7 @@ START_CALL = "the launch's start at the head"
 INSTALL = "the install of the dependency's new version in the launch"
 CLOSE = "the close of the launch's network"
 WRITE = "the round's write from the launch"
+LOCK = "the dependency's locked version at the head"
 REMOVE = "the launch's removal"
 
 # The round's commit's message, written out: fixed words, the work, and the round.
@@ -273,6 +274,33 @@ def remove_reply(answer=REMOVE_ANSWERS["removed"], launch=LAUNCH):
     return launch_call.remove_reply(launch, answer)
 
 
+def locked(version):
+    return GitHubAnswer(locked_version_call.ASKED_AT_BASE, Read.THE_ANSWER, version)
+
+
+# The lock read's answers at the head. Each version that isn't exactly the approved one holds the
+# marker in a way a loose compare would miss.
+LOCK_ANSWERS: dict[str, GitHubAnswer[str]] = {
+    "the approved version": locked(DEPENDENCY.new),
+    "not there": GitHubAnswer(locked_version_call.ASKED_AT_BASE, Read.NOT_THERE),
+    "another version": locked(DEPENDENCY.old),
+    "a v prefix": locked(f"v{DEPENDENCY.new}"),
+    "a build part": locked(f"{DEPENDENCY.new}+{MARKER}"),
+    "couldn't check": GitHubAnswer(
+        locked_version_call.ASKED_AT_BASE, Read.COULDNT_CHECK, reason=MARKER
+    ),
+}
+
+
+def lock_ask(base=HEAD):
+    return locked_version_call.ask(DEPENDENCY.name, base, base)
+
+
+def lock_reply(answer=LOCK_ANSWERS["the approved version"], base=HEAD):
+    """The reply to the lock read at `base` on both sides, each side with `answer`."""
+    return locked_version_call.reply(DEPENDENCY.name, base, base, answer, answer)
+
+
 CANDIDATE = Candidate(commit=COMMIT, base=HEAD)
 
 
@@ -370,6 +398,18 @@ class AtMake:
         self.added.append(Made(**_at(Stage.MAKE, MODULE_ACTOR), candidate=CANDIDATE))
         return self
 
+    def nothing_to_write(self):
+        """The round's write found nothing to write: the install changed nothing."""
+        return self.to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["nothing to write"]))
+
+    def lock(self, data, name=LOCK):
+        """The lock read named `name`, with its own ask, and its reply, `data`."""
+        return self.reply(name, data, ask=lock_ask(), module=GITHUB)
+
+    def already_there(self):
+        """The install changed nothing, and the head's lock file holds the approved version."""
+        return self.nothing_to_write().lock(lock_reply())
+
     def entries(self):
         kept: list[Entry] = [requested()]
         if self.version is not None:
@@ -433,7 +473,8 @@ class Making:
     `runs`, `closes`, `writes`, and `removes` hold the answer for a call's name, a head of None
     being couldn't check, and a name not held gets the first answer of its kind above, so the chain
     runs to Make's done line. The close and the remove ask the same shape, so their station tells
-    them apart by the call's name."""
+    them apart by the call's name, as the GitHub station tells the lock read from the head read; the
+    lock read's answer, in `locks`, is given on both sides of its reply."""
 
     def __init__(self, flow):
         self.flow = flow
@@ -444,6 +485,7 @@ class Making:
         self.closes: dict[str, CloseAnswer] = {}
         self.writes: dict[str, RoundWriteAnswer] = {}
         self.removes: dict[str, RemoveAnswer] = {}
+        self.locks: dict[str, GitHubAnswer[str]] = {}
         self.flow.stages[Stage.MAKE] = STAGE
         actor = self.flow.module_actor
         for module, script in (
@@ -462,6 +504,11 @@ class Making:
             if answer.answer in (RoundWrite.WRITTEN, RoundWrite.ALREADY_THERE):
                 answer = replace(answer, branch=round_branch(asked.work, asked.round))
             return Reply(self.flow.module_actor, round_write_call.reply(asked, answer))
+        if placed.call.name.startswith(LOCK):
+            name, base, commit = locked_version_call.asked(placed.call.ask)
+            answer = self.locks.get(placed.call.name, LOCK_ANSWERS["the approved version"])
+            data = locked_version_call.reply(name, base, commit, answer, answer)
+            return Reply(self.flow.module_actor, data)
         return self.head(placed)
 
     def head(self, placed):

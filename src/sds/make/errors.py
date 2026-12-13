@@ -41,13 +41,3 @@ class NoMakePartError(Exception):
 
     def __init__(self, work: str) -> None:
         super().__init__(f"{work}: Make was given no footprint Make part")
-
-
-class NothingChangedNotBuiltError(Exception):
-    """The round's write found nothing to write: the install changed nothing. Ending the work
-    quietly when the starting commit's lock file already holds the approved version isn't built."""
-
-    def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the install changed nothing, and what Make does then isn't built"
-        )

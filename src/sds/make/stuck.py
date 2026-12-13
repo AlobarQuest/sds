@@ -4,7 +4,8 @@ account of work closed or cancelled while it's stuck at Make (D-151).
 Work is stuck at Make when the toolchain module finds no manifest or refuses it, the landlord
 answers the launch ended or refuses it, the install's run is gone or refused, the install finished
 with an exit code other than 0 or timed out, the close finds the launch gone or is refused, or the
-round's write finds the launch gone, is refused, or finds the launch's files hold a symlink (D-165).
+round's write finds the launch gone, is refused, or finds the launch's files hold a symlink, or the
+install changed nothing and the head's lock file doesn't hold exactly the approved version (D-165).
 Each line is fixed words that say what SDS knows, never that the update can't be applied, and none
 holds a reply's words, a path, the dependency, the repository, or the install's output (rule 23).
 
@@ -20,9 +21,9 @@ from typing import Final
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_launch import Start
 from sds.identity_and_secrets.landlord_launch_run import Close, Run, RunAnswer
-from sds.make.names import CLOSE, INSTALL, SPEC_FORM, START, WRITE, in_round
-from sds.modules.github import round_write_call
-from sds.modules.github.answers import CouldntCheck
+from sds.make.names import CLOSE, INSTALL, LOCK, SPEC_FORM, START, WRITE, in_round
+from sds.modules.github import locked_version_call, round_write_call
+from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.round_write import RoundWrite
 from sds.modules.toolchain import spec_form_call
 from sds.modules.toolchain.spec_form_read import SpecFormRead
@@ -40,6 +41,10 @@ INSTALL_TIMED_OUT_LINE: Final = f"the install timed out, {STUCK}"
 COMMIT_GONE_LINE: Final = f"the launch was gone before the round's commit was written, {STUCK}"
 WRITE_REFUSED_LINE: Final = f"the round's write was refused, {STUCK}"
 UNWRITABLE_LINE: Final = f"the launch's files couldn't be written as a commit, {STUCK}"
+LOCK_STUCK_LINE: Final = (
+    "the install changed nothing, and the starting commit's lock file doesn't hold the approved "
+    f"version, {STUCK}"
+)
 COULDNT_SAY: Final = "SDS couldn't read again why the work is stuck at Make"
 
 FORM_STUCK: Final = {
@@ -93,12 +98,21 @@ def _write(ask: str, replied: Replied) -> str | None:
     return WRITE_STUCK.get(round_write_call.read_reply(replied.reply.data, asked).answer)
 
 
+def _lock(ask: str, replied: Replied) -> str | None:
+    """The lock read's line. Make gives the work out as stuck on the lock read only when its answer
+    isn't exactly the approved version, so any answer but couldn't check is that line."""
+    name, base, commit = locked_version_call.asked(ask)
+    read = locked_version_call.read_reply(replied.reply.data, name, base, commit)[0]
+    return None if read.answer is Read.COULDNT_CHECK else LOCK_STUCK_LINE
+
+
 READS: Final[dict[str, Callable[[str, Replied], str | None]]] = {
     SPEC_FORM: _form,
     START: _start,
     INSTALL: _run,
     CLOSE: _close,
     WRITE: _write,
+    LOCK: _lock,
 }
 
 

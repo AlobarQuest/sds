@@ -44,17 +44,28 @@ class RebuiltChange(Enum):
     COULDNT_BE_COMPARED = "couldn't be compared"
 
 
+class WhyMakeEndsTheWork(Enum):
+    ALREADY_AT_THE_APPROVED_VERSION = "the dependency was already at the approved version"
+
+
 class WhyReleaseFailed(Enum):
     THE_DEFAULT_BRANCH_MOVED = "the default branch moved"
 
 
 type FactValue = (
-    Door | Approval | WhyProposeEndsTheWork | WhyTheWorkEnds | RebuiltChange | WhyReleaseFailed
+    Door
+    | Approval
+    | WhyProposeEndsTheWork
+    | WhyMakeEndsTheWork
+    | WhyTheWorkEnds
+    | RebuiltChange
+    | WhyReleaseFailed
 )
 type FactValues = (
     type[Door]
     | type[Approval]
     | type[WhyProposeEndsTheWork]
+    | type[WhyMakeEndsTheWork]
     | type[WhyTheWorkEnds]
     | type[RebuiltChange]
     | type[WhyReleaseFailed]
@@ -127,6 +138,12 @@ WHY_PROPOSE_ENDS_THE_WORK = KindFact(
     WhyProposeEndsTheWork,
     frozenset({Outcome.NOTHING_NEEDED}),
 )
+WHY_MAKE_ENDS_THE_WORK = KindFact(
+    "why Make ends the work",
+    Stage.MAKE,
+    WhyMakeEndsTheWork,
+    frozenset({Outcome.NOTHING_NEEDED}),
+)
 WHY_THE_WORK_ENDS = KindFact(
     "why the work ends", Stage.VERIFY, WhyTheWorkEnds, frozenset({Outcome.FAILED})
 )
@@ -138,6 +155,7 @@ KIND_FACTS = (
     DOOR,
     APPROVED_BY,
     WHY_PROPOSE_ENDS_THE_WORK,
+    WHY_MAKE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     REBUILT_CHANGE,
     WHY_RELEASE_FAILED,

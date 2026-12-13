@@ -2,10 +2,11 @@
 names each has in a round.
 
 The calls are in two steps, for the Warden's retry (`this_round.chain_after_retries`): the head read
-and the spec form; then the launch's start and every call in that launch, since a retry of any of
-them starts a new launch (D-165). The install and the round's write are each asked again while they
-answer still running (`still_running`), so each has more asks named than the round has replies,
-and one of them has no reply.
+and the spec form; then the launch's start and every call after it, since a retry of any of them
+starts a new launch (D-165). The lock read is asked only when the round's write found nothing to
+write, and the removal after the write or after the lock read. The install and the round's write
+are each asked again while they answer still running (`still_running`), so each has more asks
+named than the round has replies, and one of them has no reply.
 """
 
 from typing import Final
@@ -22,9 +23,10 @@ START: Final = "the launch's start at the head"
 INSTALL: Final = "the install of the dependency's new version in the launch"
 CLOSE: Final = "the close of the launch's network"
 WRITE: Final = "the round's write from the launch"
+LOCK: Final = "the dependency's locked version at the head"
 REMOVE: Final = "the launch's removal"
 
-STEPS: Final = ((HEAD, SPEC_FORM), (START, INSTALL, CLOSE, WRITE, REMOVE))
+STEPS: Final = ((HEAD, SPEC_FORM), (START, INSTALL, CLOSE, WRITE, LOCK, REMOVE))
 ASKED_WHILE_RUNNING: Final = frozenset({INSTALL, WRITE})
 
 
