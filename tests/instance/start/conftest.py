@@ -1,6 +1,12 @@
 import uuid
 
 import pytest
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+)
 
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
@@ -43,6 +49,10 @@ def values():
         CLIENT_PROJECT.name: f'"{uuid.uuid4()}"',
         API_SERVER.name: '"https://api.bitwarden.example.test"',
         IDENTITY_SERVER.name: '"https://identity.bitwarden.example.test"',
+        LAUNCH_CPU.name: "1000",
+        LAUNCH_MEMORY.name: "2048",
+        LAUNCH_TIME_LIMIT.name: "1800",
+        INSTALL_TIME_LIMIT.name: "600",
     }
 
 
