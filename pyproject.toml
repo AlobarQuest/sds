@@ -40,6 +40,10 @@ extend-exclude = ["*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "C90"]
 
+[tool.ruff.lint.isort]
+# By name, so a test written before the module it imports sorts the same before and after it exists.
+known-first-party = ["sds", "tests"]
+
 [tool.ruff.lint.mccabe]
 max-complexity = 10
 
