@@ -17,6 +17,9 @@ the code here. Pending work is in `PROJECT.md`.
   else. Put a `conftest.py` in an area's test directory, not at the root of `tests/`.
 - Every Python file under `tests/` holds tests, except `conftest.py` and `__init__.py`. A file that
   pytest collects nothing from gives couldn't check.
+- `pyproject.toml` names `sds` and `tests` as first-party for Ruff's import order. Without that, Ruff
+  files a module that doesn't exist yet as third-party, so a test written before its code gets an
+  order that `make check` fails once the code exists (I001).
 - A check returns a `Found` to `sds.checks.run_check.run_check`, which works out the answer. A check
   doesn't build its own result.
 - The words check fails on a word the model lists as one not to use. Reword first. Add an exception
