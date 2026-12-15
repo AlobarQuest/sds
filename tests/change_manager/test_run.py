@@ -73,3 +73,16 @@ def test_the_servers_own_log_lines_are_json_on_stdout(settings_file, commit_file
     logged = json.loads(line)
     assert (logged["event"], logged["level"]) == ("made-up line", "warning")
     assert "timestamp" in logged
+
+
+def test_a_server_line_with_an_exception_names_its_type_alone(settings_file, commit_file, capsys):
+    _code, [application], _logged = started(settings_file(), commit_file, capsys)
+    server_config(application)
+    try:
+        raise ValueError("zz-what-the-error-said")
+    except ValueError:
+        logging.getLogger("uvicorn.error").exception("Exception in ASGI application")
+    [line] = capsys.readouterr().out.splitlines()
+    logged = json.loads(line)
+    assert logged["error"] == "ValueError"
+    assert "zz-what-the-error-said" not in line

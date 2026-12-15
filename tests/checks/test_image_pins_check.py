@@ -76,8 +76,8 @@ def test_a_from_split_over_lines_is_read_as_one(check):
     assert "images/two/Dockerfile line 1 " in checked.reason
 
 
-def test_a_from_of_an_earlier_stage_passes(check):
-    text = f"FROM python@{DIGEST} AS base\nFROM base\nCOPY --from=0 /a /a\n"
+def test_a_from_of_an_earlier_stage_or_of_scratch_passes(check):
+    text = f"FROM python@{DIGEST} AS base\nFROM base\nCOPY --from=0 /a /a\nFROM scratch\n"
 
     checked = check({"images/one/Dockerfile": text})
 
