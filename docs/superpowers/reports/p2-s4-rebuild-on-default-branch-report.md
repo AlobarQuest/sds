@@ -27,6 +27,14 @@ Outcome: done
 - Targeted run: `tests/orchestrator/nothing_left` and `tests/orchestrator/test_next_move.py` gave 128 passed.
 - Final `make check`: see "Final check" below.
 
+## Final check
+
+- **Locally**, on `bfcd4d8` (the report commit) with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_577`: 16,886 tests collected (16,884 at `266eccc`, plus the 2 new door cases). `tests: failed`, and the only failing test is `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. Every other check passed: lint, format, types, areas, words, secrets, secret files, pins, and exception text. Inside that test's copy run, the PostgreSQL tests that log in as the roles the suite creates (`tests/record/test_migrations.py`, `tests/record/test_engine.py`, `tests/instance/web/test_health.py`) fail with `fe_sendauth: no password supplied`.
+  - The cause is the local server, not this change. Its client-authentication rules trust only the machine's own login on localhost and require scram passwords for every other role, and `tests/record/conftest.py` creates its roles without one.
+  - Running those files directly fails the same way. They don't touch the code this change edits.
+  - I didn't change the server's configuration, because that's outside this worktree and outside the handoff.
+- **CI** on the PR is the full answer: see the PR's checks.
+
 ## Files changed
 
 - `src/sds/orchestrator/next_move.py`
@@ -39,7 +47,7 @@ Outcome: done
 
 - `/code-review` (low) on `main...HEAD` found nothing.
 - `code-standards risk` returned `normal`, so `vendor-review` wasn't needed.
-- No test database was needed: these tests don't use the database, and none was created.
+- Test database: I created `sds_test_hq_w_577` for the full run and dropped it afterwards. No test roles or databases remain.
 - There were no stop points. No new word, no new kind, no file outside the list, no assertion changed apart from the old text, and no recorded failure.
 
 ### Small choices
@@ -49,7 +57,7 @@ Outcome: done
 
 ## Concerns
 
-None.
+- The local PostgreSQL's client-authentication rules now refuse the password-less roles the record tests create over localhost, so `make check` can't pass locally on any branch (see Final check). Earlier reports ran it with `postgresql://localhost/...` and passed, so the server's rules seem to have changed since. HQ may want the server's rules or the documented test address looked at.
 
 ## Rules followed
 
@@ -79,4 +87,4 @@ None.
 - **Code Brain 4** (no silently swallowed exception): no exception handling was touched.
 - **Code Brain 5** (no secrets logged): nothing is logged.
 - **Code Brain 3** (structured JSON logs): not applicable, no log line was added.
-- **Roads `linting-formatting`, `ci-gate`, `testing-strategy`**: Ruff check and format, and the full `make check`, pass. Tests were written first.
+- **Roads `linting-formatting`, `ci-gate`, `testing-strategy`**: Ruff check, format, and types pass. Locally, `make check`'s tests answer is limited by the database issue under Final check; CI runs it in full. Tests were written first.
