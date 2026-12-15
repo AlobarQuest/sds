@@ -47,9 +47,12 @@ launches, given its name, giving out removed, already gone, refused, or couldn't
 command, an argument list, as a numbered step in one of the client's own launches, within a time
 limit, giving out finished with its exit code or timed out, its output, whether that was cut, and
 whether the launch's network was open or closed, still running, gone, refused, or couldn't check;
-to close a launch's network for good, giving out closed, gone, refused, or couldn't check; and to
-read a launch's changed files out, giving out read with each file written or removed and each path
-it can't write, still running, gone, refused, or couldn't check.
+to close a launch's network for good, giving out closed, gone, refused, or couldn't check; to read
+a launch's changed files out, giving out read with each file written or removed and each path it
+can't write, still running, gone, refused, or couldn't check; and to write the round writer's
+changes, each a regular file written or a path removed, as a numbered step in one of the client's
+own launches, giving out written, still running, path refused with the path, gone, refused, or
+couldn't check, never a file's content.
 
 The placed file (`placed_file`) takes the path where the landlord placed one secret value (the
 instance's landlord credential, its Bitwarden token, or Change Manager's credential) and, at each
