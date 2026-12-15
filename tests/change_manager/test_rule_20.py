@@ -161,18 +161,18 @@ def test_rule_20_a_change_manager_address_at_or_under_the_works_pages_refuses_an
 # to start on a bad one, naming it in one JSON log line, with exit code 2.
 
 
-def started(path, revision_file, capsys):
+def started(path, commit_file, capsys):
     served = []
-    code = main(["--settings", str(path)], revision_file=revision_file, serve=served.append)
+    code = main(["--settings", str(path)], commit_file=commit_file, serve=served.append)
     lines = capsys.readouterr().out.splitlines()
     return code, served, [json.loads(line) for line in lines]
 
 
 def test_rule_20_the_entry_point_refuses_a_bad_setting_naming_it(
-    settings_file, revision_file, capsys, marker
+    settings_file, commit_file, capsys, marker
 ):
     path = settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"http://{marker}.example.test/x/"'})
-    code, served, [logged] = started(path, revision_file, capsys)
+    code, served, [logged] = started(path, commit_file, capsys)
     assert (code, served) == (2, [])
     assert logged["event"] == "Change Manager refuses to start on its settings"
     assert [problem.split(":")[0] for problem in logged["problems"]] == [
@@ -182,11 +182,11 @@ def test_rule_20_the_entry_point_refuses_a_bad_setting_naming_it(
 
 
 def test_rule_20_the_entry_point_refuses_a_setting_its_parts_refuse_naming_it(
-    settings_file, revision_file, capsys, marker
+    settings_file, commit_file, capsys, marker
 ):
     address = "https://change-manager.example.test/health/live"
     path = settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"{address}"'})
-    code, served, [logged] = started(path, revision_file, capsys)
+    code, served, [logged] = started(path, commit_file, capsys)
     assert (code, served) == (2, [])
     assert [problem.split(":")[0] for problem in logged["problems"]] == [
         CHANGE_MANAGER_ADDRESS.name
@@ -195,18 +195,18 @@ def test_rule_20_the_entry_point_refuses_a_setting_its_parts_refuse_naming_it(
 
 @pytest.mark.parametrize("path", ["/api", "/{marker}/"])
 def test_rule_20_an_instance_address_with_a_path_refuses_naming_it(
-    settings_file, revision_file, capsys, marker, path
+    settings_file, commit_file, capsys, marker, path
 ):
     address = f"https://instance.example.test{path.format(marker=marker)}"
     code, served, [logged] = started(
-        settings_file(**{INSTANCE_ADDRESS.name: f'"{address}"'}), revision_file, capsys
+        settings_file(**{INSTANCE_ADDRESS.name: f'"{address}"'}), commit_file, capsys
     )
     assert (code, served) == (2, [])
     assert logged["problems"] == [f"{INSTANCE_ADDRESS.name}: {NOT_A_HOST_ALONE}"]
     assert marker not in json.dumps(logged)
 
 
-def test_rule_20_a_missing_settings_file_refuses_the_start(tmp_path, revision_file, capsys):
-    code, served, [logged] = started(tmp_path / "missing.toml", revision_file, capsys)
+def test_rule_20_a_missing_settings_file_refuses_the_start(tmp_path, commit_file, capsys):
+    code, served, [logged] = started(tmp_path / "missing.toml", commit_file, capsys)
     assert (code, served) == (2, [])
     assert logged["problems"] == ["the configuration file is missing"]

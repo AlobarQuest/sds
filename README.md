@@ -21,7 +21,7 @@ You need uv and Python 3.12 or later.
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, pins, and exception text, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, tests, areas, words, secrets, secret files, pins, image pins, and exception text, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -113,6 +113,23 @@ or isn't valid TOML, when the lock isn't version 1, when a table isn't the shape
 `optional-dependencies`, or when it examines nothing.
 
 - `src/sds/checks/pins_check.py` says what it reads.
+
+The image pins check fails when an image that a Dockerfile under `images/` pulls, by `FROM` or
+`COPY --from=`, isn't pinned by a sha256 digest, or when an action that a workflow under
+`.github/workflows/` uses isn't pinned by its full commit id. A finding names the file and the
+line. It gives couldn't check when there's no Dockerfile or no workflow, or a file can't be read.
+
+- `src/sds/checks/image_pins_check.py` says what it reads.
+
+## Images
+
+`images/instance/Dockerfile` and `images/change_manager/Dockerfile` build the instance's and Change
+Manager's images from the repository's root, with the full commit id as the one build argument,
+`COMMIT`, written to `/opt/sds/commit`. Each runs its console script, `sds-instance` or
+`sds-change-manager`, on `/etc/sds/settings.toml`, as a user that alone can read `/run/sds`, where
+the landlord places its secret files. The `Images` workflow builds both for a pull request, and for
+a push to `main` also pushes both to GHCR, tagged by the commit id, with each digest in the job's
+summary.
 
 For a pull request, and for each push to `main`, the `make check` job runs the same command.
 

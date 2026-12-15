@@ -1,6 +1,6 @@
 """The instance's and Change Manager's images, as their Dockerfiles say them: each runs its console
 script on the settings file the landlord places, as a user that isn't root, writes the build's
-revision where the code reads it, and takes no secret as a build argument."""
+commit where the code reads it, and takes no secret as a build argument."""
 
 import re
 import tomllib
@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from sds.instance.revision import REVISION_FILE
+from sds.change_manager.run import PORT
+from sds.instance.build_commit import COMMIT_FILE
 
 ROOT = Path(__file__).parents[2]
 IMAGES = {"instance": "sds-instance", "change_manager": "sds-change-manager"}
@@ -38,12 +39,16 @@ def test_each_image_runs_as_a_user_that_isnt_root(directory):
 
 
 @pytest.mark.parametrize("directory", IMAGES)
-def test_each_image_writes_the_revision_where_the_code_reads_it(directory):
+def test_each_image_writes_the_commit_where_the_code_reads_it(directory):
     text = final_stage(directory)
-    assert re.search(r"^ARG REVISION$", text, re.M)
-    assert f"> {REVISION_FILE}" in text
+    assert re.search(r"^ARG COMMIT$", text, re.M)
+    assert f"> {COMMIT_FILE}" in text
 
 
 @pytest.mark.parametrize("directory", IMAGES)
-def test_no_build_argument_but_the_revision(directory):
-    assert set(re.findall(r"^ARG (\w+)", dockerfile(directory), re.M)) == {"REVISION"}
+def test_no_build_argument_but_the_commit(directory):
+    assert set(re.findall(r"^ARG (\w+)", dockerfile(directory), re.M)) == {"COMMIT"}
+
+
+def test_change_managers_image_exposes_the_port_it_serves_on():
+    assert re.findall(r"^EXPOSE (\d+)$", final_stage("change_manager"), re.M) == [str(PORT)]

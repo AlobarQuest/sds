@@ -27,6 +27,7 @@ Every secret here is made when the tests run, and no file holds one.
 """
 
 import json
+import logging
 import secrets
 import tempfile
 import time
@@ -35,6 +36,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
@@ -537,12 +539,25 @@ def change_manager(parts, pending, sessions, caller):
 
 # Change Manager's entry point.
 
-REVISION = "c3" * 20
+
+@pytest.fixture(autouse=True)
+def logging_as_it_was():
+    """`main` configures structlog, and the server's configuration the root logger, on this test's
+    stdout; each test leaves both as it found them."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    structlog.reset_defaults()
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+BUILT_COMMIT = "c3" * 20
 
 
 @pytest.fixture
-def revision_file(tmp_path):
-    """The build's revision, as the image writes it."""
-    path = tmp_path / "revision"
-    path.write_text(f"{REVISION}\n")
+def commit_file(tmp_path):
+    """The build's commit, as the image writes it."""
+    path = tmp_path / "commit"
+    path.write_text(f"{BUILT_COMMIT}\n")
     return path

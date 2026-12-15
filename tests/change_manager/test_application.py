@@ -6,6 +6,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from sds.instance.build_commit import COMMIT_FIELD
 from tests.change_manager.conftest import inert_change_manager
 
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
@@ -29,15 +30,15 @@ def test_live_says_none_when_the_build_is_unknown():
     assert response.json() == {"status": "live", "build": None}
 
 
-def test_version_names_the_builds_revision(client):
+def test_version_names_the_builds_commit_in_the_field_the_model_names(client):
     response = client.get("/version")
     assert response.status_code == 200
-    assert response.json() == {"revision": BUILD}
+    assert response.json() == {COMMIT_FIELD: BUILD}
 
 
 def test_version_says_none_when_the_build_is_unknown():
     response = TestClient(inert_change_manager(None)).get("/version")
-    assert response.json() == {"revision": None}
+    assert response.json() == {COMMIT_FIELD: None}
 
 
 @pytest.mark.parametrize("build", ["", "  ", 42])

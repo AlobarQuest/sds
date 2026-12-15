@@ -4,6 +4,7 @@ import ast
 from pathlib import Path
 
 from sds.checks.areas import AREAS, Area
+from sds.checks.image_pins_check import DOCKERFILE, IMAGES_DIRECTORY
 from sds.checks.run_check import Found
 from sds.checks.tree import files_in
 
@@ -31,6 +32,9 @@ def _is_code(path: Path) -> bool:
 
 
 def _in_an_area(root: Path, path: Path) -> bool:
+    """An image's Dockerfile sits in its own directory under `images/`."""
+    if path.is_relative_to(IMAGES_DIRECTORY):
+        return len(path.parts) == 3 and path.name == DOCKERFILE
     if path == SOURCE / "__init__.py":
         return _is_only_a_docstring(root / path)
     directories = {area.directory for area in AREAS}

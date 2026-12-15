@@ -1,6 +1,6 @@
 """The app's reply to a running-commit read, checked before it's used (rule 30).
 
-The model names one field every app gives (D-142), written once in this file's constant,
+The model names one field every app gives (D-142), written once in `sds.instance.build_commit`,
 holding the full 40-character id of the commit the app runs. The reply is reported only when its
 status is 200 and its body is one JSON object, with each key named once at every depth and no
 constant JSON doesn't have (`NaN`, `Infinity`), whose field holds text matching `COMMIT`. Other
@@ -18,10 +18,9 @@ from typing import Final
 from sds.checks.json_object import object_from
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.outbound import Reply
+from sds.instance.build_commit import COMMIT_FIELD
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 
-# The one place the field's name is written; every other file imports it.
-COMMIT_FIELD: Final = "revision"
 OK: Final = 200
 
 

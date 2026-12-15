@@ -18,9 +18,11 @@ dependencies = [
     "pyjwt[crypto]==2.13.0",
     "sqlalchemy==2.1.9",
     "structlog==26.1.0",
+    "uvicorn==0.57.0",
 ]
 
 [project.scripts]
+sds-change-manager = "sds.change_manager.run:main"
 sds-instance = "sds.instance.run:main"
 
 [dependency-groups]

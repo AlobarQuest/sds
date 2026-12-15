@@ -38,6 +38,7 @@ from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opene
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.alarm import Answer
 from sds.instance.alert_keys import pass_key, read_key, report_key, reporter_key, step_key
+from sds.instance.json_logs import configure_logging
 from sds.instance.outside import outside_parts
 from sds.instance.places import BITWARDEN_TOKEN_FILE, WARDENS_STOP_FILE
 from sds.instance.settings import SettingsRefusedError
@@ -211,19 +212,6 @@ def until_sigterm() -> threading.Event:
     ending = threading.Event()
     signal.signal(signal.SIGTERM, lambda number, frame: ending.set())
     return ending
-
-
-def configure_logging() -> None:
-    """Each line is one JSON object on stdout, with its level and a UTC time."""
-    structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.JSONRenderer(),
-        ],
-        logger_factory=structlog.PrintLoggerFactory(),
-    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

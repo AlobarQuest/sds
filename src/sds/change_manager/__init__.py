@@ -5,7 +5,9 @@ The record, read through the instance's path for reading it, and a client's answ
 client's signed login token. Its caller (`caller`) takes the instance's address, the outbound guard,
 and where Change Manager's credential, good only at that instance, is placed, which it reads once at
 each call; each call takes the person's login token. Its settings (`settings`) take the
-configuration file's path. Its sign-in (`sign_in`) is built from those settings and the outbound
+configuration file's path. Its entry point (`run`), the console script `sds-change-manager`, takes
+`--settings`, the build's commit where the image writes it, and Change Manager's credential where
+the landlord places it. Its sign-in (`sign_in`) is built from those settings and the outbound
 guard (`sign_in_parts`), with the login service's two sign-in addresses, and keeps its pending
 sign-ins in memory (`pending_sign_ins`); its finish takes the login service's callback: the
 callback's state, the browser's state, and the one-use code. Its application is given the sign-in's
@@ -24,7 +26,8 @@ of work they asked for, or that they don't accept it, with a reason if they give
 caller gives the client's works as the record holds them, each version's fingerprint computed from
 its content, and for each call one of three answers: stored (or the works), refused naming the
 refusal, or couldn't check. Its settings give each one, checked, or a refusal that names each bad
-one; its application (`application`) gives whether the process is live and which build it runs,
+one; its application (`application`) gives whether the process is live and which build it runs, and
+the build's commit at `/version`,
 and for an exception nothing else answers, a 500 in the one error shape with the request id and
 one log line naming the exception's type, with no alert.
 Its sign-in's start gives the browser's address at the login service and the sign-in's state, or
@@ -42,6 +45,9 @@ not to accept it with a reason. An answer or an acceptance gives a 303 to the wo
 stored, or a page in fixed text (`page_text`): refused, the version changed or the work moved on,
 the form refused, or it wasn't recorded. A
 login the instance refuses ends the session and clears its cookie.
+
+Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
+it, or with no commit; otherwise it serves the application with uvicorn.
 
 It runs outside the instance, as its own image, and holds nothing but sessions.
 """
