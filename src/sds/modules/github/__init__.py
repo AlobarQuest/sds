@@ -27,4 +27,8 @@ writer and the reader share.
 `same_change_call` holds the comparison's call: its ask, for two rounds, and its reply.
 `put_call` holds the write's call: its ask, and its reply, which never holds the write's reason;
 a refusal for GitHub's own reason holds GitHub's message, bounded, as `githubs_reason`.
+`station.GitHubStation` takes a module call to the GitHub module, tells its call by its ask's keys,
+and does that one read or write; the wiring builds it. `repository_token.RepositoryToken` asks the
+secret store module's landlord caller for a short-lived token for the member's repository at each
+call, which the station and the toolchain module's station share (D-130).
 """

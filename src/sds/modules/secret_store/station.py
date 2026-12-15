@@ -1,0 +1,196 @@
+"""The secret store module's station: what a module call to the secret store module reaches (D-126,
+D-130, D-163, D-164, D-165; rules 11, 18, 21, 23, 25, 30).
+
+The wiring builds it as `SecretStoreStation(actor, landlord, *, clock)`: the module's actor; the
+landlord caller, which reads the landlord credential at each ask and holds the outbound guard and
+its own timeout; and the clock a launch's start is checked against. It keys it by `MODULE`.
+
+Release, Make, and Watch and report ask it six things, each the landlord's: a deploy, a set, and a
+launch's start, run, network close, and removal. Which one a call is, its ask's keys say, and the
+call's own reader then reads it strictly (rule 30). A close and a remove both name only a launch,
+so the call tells them apart: a remove names that launch as what it acts on and deletes (rule 25),
+and a close names it as neither. A call to another module, an ask of no call's shape, one its
+reader refuses, a launch's call that's neither, and any other call that names something to delete
+are refused with `ValueError` before
+anything is sent, in words that don't repeat the ask; the station gives no reply, so the conveyor
+raises it, and it's never read as passed.
+
+Each ask acts, so each needs its call to name what it may act on, and a remove also needs its
+launch named as what it may act on; otherwise it's refused before anything is sent (rule 25). A
+reply names what its call may act on only when the landlord acted: started, set, finished, closed,
+or removed, which also names the launch deleted. Asking again is safe (rule 21): the landlord's
+contract answers the same deploy, set, and start again without a second act, answers one run of a
+launch's step for each ask, keeps a closed network closed, and answers already gone for a launch
+removed. A reply never holds a set's value, a couldn't check's reason, or the credential (rule 23).
+
+The Bitwarden adapter isn't asked here: no stage asks the secret store module anything it answers.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
+from datetime import datetime
+from typing import Final, Protocol, runtime_checkable
+
+from sds.checks.json_object import object_from
+from sds.identity_and_secrets import deploy_call, launch_call, launch_run_call, set_call
+from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
+from sds.identity_and_secrets.landlord_launch import (
+    LAUNCH_KEY,
+    START_KEYS,
+    Remove,
+    RemoveAnswer,
+    Start,
+    StartAnswer,
+)
+from sds.identity_and_secrets.landlord_launch_run import (
+    RUN_KEYS,
+    Close,
+    CloseAnswer,
+    Run,
+    RunAnswer,
+)
+from sds.identity_and_secrets.landlord_replies import MODULE
+from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.calls import Asked, ModuleCall, Reply
+
+NOT_ITS_ASK: Final = "the secret store station takes no ask of this shape"
+NAMES_NOTHING: Final = "a call to the landlord names nothing it may act on"
+NOT_ITS_LAUNCH: Final = (
+    "a remove names its launch to act on and delete; a close names it for neither"
+)
+DELETES_NOTHING: Final = "only a launch's remove names something to delete"
+
+
+@runtime_checkable
+class LandlordAsks(Protocol):
+    """What the station needs of the landlord caller."""
+
+    def deploy(self, resource: str, commit: str) -> DeployAnswer: ...
+
+    def set_variable(self, resource: str, name: str, value: str) -> SetAnswer: ...
+
+    def start_launch(
+        self,
+        *,
+        work: str,
+        round: int,
+        number: int,
+        image: str,
+        repository: str,
+        commit: str,
+        cpu_millicores: int,
+        memory_mib: int,
+        time_limit_s: int,
+        now: datetime,
+    ) -> StartAnswer: ...
+
+    def run_in_launch(
+        self, *, launch: str, step: int, command: tuple[str, ...], time_limit_s: int
+    ) -> RunAnswer: ...
+
+    def close_network(self, launch: str) -> CloseAnswer: ...
+
+    def remove_launch(self, launch: str) -> RemoveAnswer: ...
+
+
+class SecretStoreStation:
+    def __init__(
+        self, actor: Actor, landlord: LandlordAsks, *, clock: Callable[[], datetime]
+    ) -> None:
+        if type(actor) is not Actor or actor.kind is not ActorKind.MODULE:
+            raise ValueError("the secret store station replies as a module")
+        if not isinstance(landlord, LandlordAsks):
+            raise ValueError("the secret store station asks through the landlord caller")
+        if not callable(clock):
+            raise ValueError("the secret store station checks a start against a clock")
+        self._actor = actor
+        self._landlord = landlord
+        self._clock = clock
+        self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
+            deploy_call.ASK_KEYS: self._deploy,
+            set_call.ASK_KEYS: self._set,
+            START_KEYS: self._start,
+            RUN_KEYS: self._run,
+            frozenset({LAUNCH_KEY}): self._close_or_remove,
+        }
+
+    def call(self, asking: Asked, /) -> Reply:
+        """Make the one landlord ask the call names, and reply with its answer."""
+        call = asking.call
+        if not isinstance(call, ModuleCall) or call.module != MODULE:
+            raise ValueError("the secret store station takes only a call to its module")
+        body = object_from(call.ask) if type(call.ask) is str else None
+        answer = None if body is None else self._asks.get(frozenset(body))
+        if answer is None:
+            raise ValueError(NOT_ITS_ASK)
+        if call.may_delete and answer != self._close_or_remove:
+            raise ValueError(DELETES_NOTHING)
+        return answer(call)
+
+    def _deploy(self, call: ModuleCall) -> Reply:
+        resource, commit = deploy_call.asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        answer = self._landlord.deploy(resource, commit)
+        data = deploy_call.reply(resource, commit, answer)
+        return self._reply(data, call, answer.answer is Deploy.STARTED)
+
+    def _set(self, call: ModuleCall) -> Reply:
+        resource, name, value = set_call.asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        answer = self._landlord.set_variable(resource, name, value)
+        return self._reply(
+            set_call.reply(resource, name, answer), call, answer.answer is SetVariable.SET
+        )
+
+    def _start(self, call: ModuleCall) -> Reply:
+        asked = launch_call.start_asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        answer = self._landlord.start_launch(**asdict(asked), now=self._clock())
+        data = launch_call.start_reply(asked, answer)
+        return self._reply(data, call, answer.answer is Start.STARTED)
+
+    def _run(self, call: ModuleCall) -> Reply:
+        asked = launch_run_call.run_asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        answer = self._landlord.run_in_launch(
+            launch=asked.launch,
+            step=asked.step,
+            command=asked.command,
+            time_limit_s=asked.time_limit_s,
+        )
+        data = launch_run_call.run_reply(asked, answer)
+        return self._reply(data, call, answer.answer is Run.FINISHED)
+
+    def _close_or_remove(self, call: ModuleCall) -> Reply:
+        """A remove when the call names the launch to act on and delete, and a close when it names
+        the launch for neither; anything between is refused."""
+        _check_names_what_it_acts_on(call)
+        # A close's ask and a remove's are the same shape: the launch's name alone.
+        launch = launch_run_call.close_asked(call.ask)
+        named = launch in call.may_act_on
+        if call.may_delete == (launch,) and named:
+            return self._remove(call, launch)
+        if call.may_delete or named:
+            raise ValueError(NOT_ITS_LAUNCH)
+        answer = self._landlord.close_network(launch)
+        data = launch_run_call.close_reply(launch, answer)
+        return self._reply(data, call, answer.answer is Close.CLOSED)
+
+    def _remove(self, call: ModuleCall, launch: str) -> Reply:
+        answer = self._landlord.remove_launch(launch)
+        gone = answer.answer is Remove.REMOVED
+        return Reply(
+            by=self._actor,
+            data=launch_call.remove_reply(launch, answer),
+            acted_on=call.may_act_on if gone else (),
+            deleted=(launch,) if gone else (),
+        )
+
+    def _reply(self, data: str, call: ModuleCall, acted: bool) -> Reply:
+        return Reply(by=self._actor, data=data, acted_on=call.may_act_on if acted else ())
+
+
+def _check_names_what_it_acts_on(call: ModuleCall) -> None:
+    if not call.may_act_on:
+        raise ValueError(NAMES_NOTHING)
