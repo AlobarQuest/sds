@@ -51,7 +51,9 @@ def test_the_ask_is_one_post_with_exactly_the_three_keys_and_the_credential_in_i
     assert sent.headers["Authorization"] == f"Bearer {CREDENTIAL}"
 
 
-@pytest.mark.parametrize("name", ["a", "bitwarden-token", "a" * LONGEST_SECRET_NAME, "x9-y"])
+@pytest.mark.parametrize(
+    "name", ["a", "change-manager-credential", "a" * LONGEST_SECRET_NAME, "x9-y"]
+)
 def test_a_secret_name_of_the_contracts_shape_is_sent(place, landlord, name):
     assert place(name=name).name == name
     assert landlord.sent[0].json[NAME_KEY] == name

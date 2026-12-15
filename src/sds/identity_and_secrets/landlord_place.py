@@ -8,8 +8,11 @@ the body's `name` and `value` keys are the set ask's, in `landlord_set`.
   file's path in that container: the landlord places the value, as a read-only file only the
   process's user can read, at `/run/sds/<name>`, the folder `sds.instance.places` reads from. So the
   name is `SECRET_NAME`, lowercase letters, digits, and hyphens, starting with a letter, at most
-  `LONGEST_SECRET_NAME` characters, and never a path. The value is a `SecretValue` whose UTF-8 is at
-  most `LARGEST_FILE` bytes, the most a placed file's reader reads. A secret's name or a value of
+  `LONGEST_SECRET_NAME` characters, and never a path. It's never the name of a file the landlord
+  places when it creates the instance (`RESERVED_NAMES`: its Bitwarden token, its landlord
+  credential, and the Warden's stop), so no place ask can replace one (rules 18, 35). The value is
+  a `SecretValue` whose UTF-8 is at most `LARGEST_FILE` bytes, the most a placed file's reader
+  reads. A secret's name or a value of
   another shape is the caller's mistake and raises `ValueError` before anything is sent, in words
   that hold neither. A value that holds the landlord credential couldn't check, and nothing is sent.
 - `200`: placed. Exactly `{"resource", "name"}`, each equal to what was asked. The landlord never
@@ -40,11 +43,15 @@ from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY, is_a_valu
 from sds.identity_and_secrets.outbound import Permit
 from sds.identity_and_secrets.placed_file import LARGEST_FILE
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
 
 PLACE_PATH: Final = "/v1/place-secret"
 PLACED_STATUS: Final = 200
 SECRET_NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
 LONGEST_SECRET_NAME: Final = 63
+RESERVED_NAMES: Final = frozenset(
+    placed.name for placed in (BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE)
+)
 
 
 class Place(Enum):
@@ -91,6 +98,7 @@ def is_a_secret_name(name: object) -> bool:
         isinstance(name, str)
         and len(name) <= LONGEST_SECRET_NAME
         and SECRET_NAME.fullmatch(name) is not None
+        and name not in RESERVED_NAMES
     )
 
 
@@ -100,7 +108,7 @@ def check_secret(name: object, value: object) -> None:
     if not is_a_secret_name(name):
         raise ValueError(
             "a secret's name is lowercase letters, digits, and hyphens, starting with a letter, "
-            f"at most {LONGEST_SECRET_NAME} characters"
+            f"at most {LONGEST_SECRET_NAME} characters, and not one of the instance's own placed files"
         )
     if (
         type(value) is not SecretValue
