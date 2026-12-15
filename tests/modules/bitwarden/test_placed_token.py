@@ -66,18 +66,18 @@ def test_a_token_rotated_in_place_is_sent_at_the_next_login(made):
 @pytest.mark.parametrize(
     ("answer", "raises", "named"),
     [
-        (CredentialAnswer(Read.NOT_THERE), None, "isn't there"),
+        (CredentialAnswer(Read.NOT_THERE), None, " isn't there"),
         (
             CredentialAnswer(Read.COULDNT_CHECK, reason="the file is empty"),
             None,
-            "couldn't be read",
+            " couldn't be read",
         ),
-        (None, OSError("made-up failure"), "couldn't be read: OSError"),
-        ("made-up text, not an answer", None, "isn't an answer"),
+        (None, OSError("made-up failure"), " couldn't be read: OSError"),
+        ("made-up text, not an answer", None, "'s source gave what isn't an answer"),
         (
             CredentialAnswer(Read.THE_VALUE, SecretValue("made-up-token-not-of-the-shape")),
             None,
-            "isn't of its shape",
+            " isn't of its shape",
         ),
     ],
 )
@@ -88,7 +88,7 @@ def test_a_failed_read_of_the_token_fails_the_login_with_no_value(made, answer, 
     store = made.store()
     given = read(store, made.client, "database_password")
     assert given.answer is Read.COULDNT_CHECK
-    assert given.reason == f"the Bitwarden access token {named}"
+    assert given.reason == "the Bitwarden access token" + named
     assert "made-up" not in given.reason
     assert made.token.reveal() not in given.reason
     assert logins(made) == []
