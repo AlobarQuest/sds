@@ -21,3 +21,18 @@ def test_rule_20_a_missing_settings_file_refuses_the_start(tmp_path, capsys):
     assert main(["--settings", str(tmp_path / "missing.toml")]) == 2
     logged = json.loads(capsys.readouterr().out)
     assert logged["problems"] == ["the configuration file is missing"]
+
+
+def test_rule_20_a_value_a_part_refuses_at_the_start_is_one_log_line_and_exit_2(
+    settings_file, capsys, monkeypatch
+):
+    def refusing(*given, **named):
+        raise ValueError("zz-the-part-said")
+
+    monkeypatch.setattr("sds.instance.run.outside_parts", refusing)
+    assert main(["--settings", str(settings_file)]) == 2
+    [line] = capsys.readouterr().out.splitlines()
+    logged = json.loads(line)
+    assert logged["event"] == "the instance couldn't build its parts"
+    assert logged["error"] == "ValueError"
+    assert "zz-the-part-said" not in line

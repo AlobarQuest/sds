@@ -3,6 +3,7 @@ an alert, and the loop goes on; a step that raises is an alert for its work, and
 go on; a reporter's couldn't check is an alert, and starts nothing."""
 
 import threading
+from dataclasses import replace
 
 from structlog.testing import capture_logs
 
@@ -36,7 +37,8 @@ def test_rule_21_a_step_that_raises_is_alerted_and_the_other_works_go_on(wired, 
         Runner(wired, clock).one_pass()
     [raised] = [log for log in logs if log["event"] == "a step raised"]
     assert (raised["work"], raised["error"]) == ("work-broken", "StageRaisedError")
-    assert "An instance's step raised: work-broken" in [alert["title"] for alert in hub.sent]
+    [alert] = [alert for alert in hub.sent if alert["title"] == "An instance's step raised"]
+    assert "work-broken" in alert["message"]
     assert Proposed in [type(entry) for entry in record.kept]
 
 
@@ -48,7 +50,8 @@ def test_rule_21_a_reporters_couldnt_check_is_alerted_and_starts_nothing(
         Runner(wired, clock).one_pass()
     assert record.kept == []
     [alert] = hub.sent
-    assert alert["title"] == "A report couldn't check: member-a"
+    assert alert["title"] == "A report couldn't check"
+    assert "member-a" in alert["message"]
     assert "OSError" in alert["message"]
     assert "zz-github-said" not in str(hub.sent) + str(logs)
 
@@ -61,3 +64,23 @@ def test_rule_21_a_report_raised_again_sends_the_same_alert(wired, clock, hub, d
     runner.one_pass()
     first, again = hub.sent
     assert first["key"] == again["key"]
+
+
+def test_rule_21_a_reporter_that_raises_is_alerted_and_the_works_are_still_stepped(
+    wired, record, clock, hub, outside
+):
+    record.add(Moved(work="work-broken", stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
+
+    class Raising:
+        def report(self, now):
+            raise OSError("zz-reporter-said")
+
+    runner = Runner(replace(wired, reporters=(Raising(),)), clock)
+    with capture_logs() as logs:
+        runner.one_pass()
+    [raised] = [log for log in logs if log["event"] == "a reporter raised"]
+    assert raised["error"] == "OSError"
+    titles = [alert["title"] for alert in hub.sent]
+    assert "An instance's reporter raised" in titles
+    assert "An instance's step raised" in titles
+    assert "a pass ran" in [log["event"] for log in logs]

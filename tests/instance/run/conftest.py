@@ -18,7 +18,6 @@ from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.people import Portfolio
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.orchestrator.stop import Switch
-from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.instance.conftest import MADE_UP_TOKEN
 from tests.instance.start.conftest import values
 from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
@@ -185,13 +184,15 @@ def structlog_as_it_was():
 class MadeUpBitwarden:
     """A made-up Bitwarden for the instance's two secrets, under the real `BitwardenStore`: a fake
     SDK that holds the record's password and alert-hub's token in SDS's own project for the
-    client, read with a made-up placed token."""
+    client, read with a made-up token placed in `directory` as the landlord places it."""
 
-    def __init__(self, settings):
+    def __init__(self, settings, directory):
         self.organization = settings.value_of(ORGANIZATION)
         self.project = settings.value_of(SDS_PROJECT)
         self.sdk = FakeSdk()
-        self.token = source_of(a_token())
+        self.token = directory / "bitwarden-token"
+        self.token.write_text(a_token().reveal())
+        self.token.chmod(0o400)
         self.hold(settings.value_of(RECORD_PASSWORD_SECRET), MADE_UP_PASSWORD)
         self.hold(settings.value_of(ALERT_HUB_TOKEN_SECRET), MADE_UP_TOKEN)
 
@@ -206,5 +207,5 @@ class MadeUpBitwarden:
 
 
 @pytest.fixture
-def bitwarden(settings):
-    return MadeUpBitwarden(settings)
+def bitwarden(settings, tmp_path):
+    return MadeUpBitwarden(settings, tmp_path)

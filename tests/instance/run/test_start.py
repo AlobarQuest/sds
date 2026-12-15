@@ -41,7 +41,7 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     }
     path.write_text("".join(f"{name} = {value}\n" for name, value in (values | record).items()))
     settings = read_the_instances_settings(path)
-    bitwarden = MadeUpBitwarden(settings)
+    bitwarden = MadeUpBitwarden(settings, tmp_path)
     stop_file = tmp_path / "wardens-stop"
     stop_file.write_text(f"{CLEAR}\n")
 
@@ -51,7 +51,7 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
 
     outside = outside_parts(
         settings,
-        token=bitwarden.token,
+        token_file=bitwarden.token,
         sdk=lambda api, identity: bitwarden.sdk,
         outbound=Outbound(alert_hub_then_sigterm, sleep=lambda seconds: None),
         stop_file=stop_file,
@@ -68,5 +68,5 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     assert events[-1] == "the runner ended"
     # No member's footprint is stored yet, so the reporter couldn't check, and that's an alert.
     [alert] = hub.sent
-    assert alert["title"] == "A report couldn't check: the client's members"
+    assert alert["title"] == "A report couldn't check"
     assert settings.value_of(RECORD_PASSWORD_SECRET) in bitwarden.reads()
