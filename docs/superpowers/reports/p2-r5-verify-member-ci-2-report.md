@@ -16,6 +16,7 @@ I finished W-585's draft (`0073eec`, merged into this branch) and kept its desig
 - `ruff check`, `ruff format --check`, `pyright`, areas, words, secrets, secret files, pins, exception text: passed.
 - `tests/verify`, `tests/orchestrator/verify`, `tests/modules/github`: 2603 passed.
 - Full suite locally: 16397 passed, 15 failed, 1160 errors. Every failure and error is in a test that needs the database. The local Postgres refuses the fixtures' roles (`fe_sendauth: no password supplied`), as earlier reports found, so CI has to prove those tests.
+- CI `make check` on PR #229 (at `0bc3353`, run 49668534789): pass, database tests included.
 - `code-standards risk`: normal. `/code-review` (medium): two nits, listed under concerns.
 
 ## Concerns
