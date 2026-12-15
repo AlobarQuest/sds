@@ -2,7 +2,9 @@
 
 The Release part says whether a member's app deploys, and how. The Make part names the member's
 repository by the landlord's name for it, which a launch's ask names (D-163): every member starts as
-a repository, so every member has one, and the Make part has one shape.
+a repository, so every member has one, and the Make part has one shape. The Make part also picks,
+by name, which of the commands the npm toolchain module declares a model may run for the member
+(D-166); the module, not the footprint, says what each runs.
 
 An app that deploys has the landlord's name for it, which the deploy ask names (D-126), the host
 and path where it reports its running commit, and the host and path where it answers its health
@@ -16,12 +18,13 @@ fact that's wrong.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Protocol
 
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import HOST, PATH
 from sds.members_and_directives.people import Member
+from sds.modules.toolchain.npm_commands import NotDeclaredCommandsError, allowed_commands
 from sds.record.member_entries import MemberName
 
 
@@ -85,16 +88,27 @@ class ReadsReleaseParts(Protocol):
 @dataclass(frozen=True)
 class MakePart:
     """`repository` is the landlord's name for the member's repository, which a launch's ask names
-    for the copy of the member's code put in (D-163)."""
+    for the copy of the member's code put in (D-163). `commands` names, in order, the commands the
+    npm toolchain module declares that the member picks for a model to run (D-166); none by
+    default."""
 
     member: Member
     repository: str
+    _: KW_ONLY
+    commands: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.member, Member):
             raise ValueError("a footprint's Make part is for a member")
         if not is_a_name(self.repository):
             raise ValueError("a footprint's repository isn't a name the landlord gives")
+        try:
+            allowed_commands(self.commands)
+        except NotDeclaredCommandsError as error:
+            # Not swallowed: raised in the footprint's words, which repeat no pick either.
+            raise ValueError(
+                "a footprint's commands aren't distinct names the npm module declares"
+            ) from error
 
 
 class ReadsMakeParts(Protocol):

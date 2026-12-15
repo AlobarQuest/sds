@@ -25,7 +25,8 @@ For the health read: a member's app's health host and path, the outbound guard t
 and a timeout.
 For the npm toolchain: a member's npm manifest's text and a dependency update's `Dependency`; and
 for its spec form read, a dependency's name and a commit, as a module call's ask, and a GitHub
-reader for the member's repository.
+reader for the member's repository; and for the commands a model may run, a member's picks, by name,
+from those the npm module declares.
 For the model station's check: the commands a work allows, and one command a model asked for, as
 the model sent it.
 
@@ -84,7 +85,9 @@ For the npm toolchain, with no call: the form of the dependency's spec, exact, `
 refused, by a named refusal; or couldn't check with a reason; and the install command that updates
 the dependency, keeping its spec's form, as an argument list. For its spec form read, through the
 GitHub reader's manifest read: the form, the refusal, no manifest, or couldn't check, as a reply
-that never holds the manifest's text.
+that never holds the manifest's text. For the commands a model may run, the allowed commands the
+picks name, in their order, each an exact argument list, or refused, for picks that aren't distinct
+names it declares, in words that repeat no pick.
 For the model station's check: allowed, with the command as a tuple of text; refused, in fixed
 words; or couldn't check, in fixed words, for a command that isn't the landlord contract's shape.
 No answer repeats any argument of the command asked for.
