@@ -8,8 +8,9 @@ which ends TLS. One request on each connection; nothing is ever redirected.
   one it doesn't know is `401`; a hashes file that can't be read is `503`. The body is then read:
   a length not given plainly as `Content-Length`, or a `Transfer-Encoding`, is `400`, and a length
   past `LARGEST_BODY` is `413`, unread.
-- Any other path is `404`, and another method on a known path `405`. Only the ask's own answers
-  have a body: every other answer has none, so it tells a caller nothing.
+- Any other path is `404`, and another method on a known path `405`; a method it has no handler
+  for is `501`, and a request it can't read `400`. Only the ask's own answers have a body: every
+  other answer has none, so it tells a caller nothing.
 
 Each request writes one JSON log line (`logs`): the method, the path when it's one served, the
 status, the asking client and the resource by name, and a 503's reason. An error nothing else
@@ -57,6 +58,8 @@ class _Handler(BaseHTTPRequestHandler):
     server: _Server
     timeout = READ_TIMEOUT
     server_version = "sds-landlord"
+    # HTTP/0.9 has no status line, so a request it can't read would get no answer at all.
+    default_request_version = "HTTP/1.0"
     sys_version = ""
 
     def _serve(self) -> None:
@@ -111,7 +114,7 @@ class _Handler(BaseHTTPRequestHandler):
         length = lengths[0] if len(lengths) == 1 else ""
         if "Transfer-Encoding" in self.headers or not length or not set(length) <= DIGITS:
             return Answer(MALFORMED)
-        if int(length) > LARGEST_BODY:
+        if len(length) > len(str(LARGEST_BODY)) or int(length) > LARGEST_BODY:
             return Answer(413)
         body = self.rfile.read(int(length))
         return body if len(body) == int(length) else Answer(MALFORMED)
@@ -128,6 +131,17 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         """Left out: `_serve` writes each request's one line."""
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        """The answer to a request the server refuses before `_serve`: one it can't read, or a
+        method it has no handler for. Like every answer but an ask's, it has no body, and its
+        message isn't sent or logged, since it can quote the request line."""
+        log("request", status=int(code))
+        self.close_connection = True
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
 
     def log_error(self, format: str, *args: object) -> None:
         # Its text can quote the request line, which can hold anything, so only the event goes.

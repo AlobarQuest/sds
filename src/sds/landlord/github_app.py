@@ -71,6 +71,7 @@ class GitHubApp:
         now = self._now()
         path = f"/app/installations/{repository.installation}/access_tokens"
         body = {"repositories": [repository.name], "permissions": PERMISSIONS}
+        signed = self._signed(now)
         try:
             reply = self._outbound.send(
                 "POST",
@@ -79,7 +80,7 @@ class GitHubApp:
                 query=(),
                 headers=HEADERS,
                 permit=lambda method, host, asked: (method, host, asked) == ("POST", GITHUB, path),
-                credential=self._signed(now),
+                credential=signed,
                 body=json.dumps(body).encode(),
                 timeout=TIMEOUT,
             )
@@ -98,7 +99,13 @@ class GitHubApp:
             "exp": int((now + JWT_LIFETIME).timestamp()),
             "iss": self._app_id,
         }
-        return SecretValue(jwt.encode(claims, _private_key(key), algorithm="RS256"))
+        private_key = _private_key(key)
+        try:
+            return SecretValue(jwt.encode(claims, private_key, algorithm="RS256"))
+        except (ValueError, TypeError, jwt.PyJWTError) as error:
+            # Not swallowed: a key that can't sign is couldn't check, naming only the error's
+            # type, since its text can quote the key.
+            raise VendorFailed(f"the GitHub App's key can't sign: {type(error).__name__}") from None
 
 
 def _private_key(placed: SecretValue) -> RSAPrivateKey:

@@ -93,7 +93,7 @@ def test_an_error_nothing_else_answers_is_500_logs_its_type_and_the_server_goes_
 @pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "TRACE"])
 def test_another_method_has_no_body_and_is_logged(landlord, capfd, method):
     status, body = landlord.ask("/health", None, method=method, credential="")
-    assert status in (404, 405)
+    assert status in (404, 405, 501)
     assert body == b""
     assert [line["status"] for line in log_lines(capfd.readouterr())] == [status]
 

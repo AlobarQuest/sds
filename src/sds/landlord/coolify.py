@@ -6,7 +6,8 @@ checked before use (rule 30).
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
   (`GET /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid). A pin that
-  fails starts nothing. Asking again pins the same commit and starts it again (rule 21).
+  fails starts nothing. Two deploys of one application take turns, so neither starts the other's
+  commit. Asking again pins the same commit and starts it again (rule 21).
 - A set creates the variable or updates it (`PATCH /api/v1/applications/{uuid}/envs/bulk` with the
   one variable, answered `201` with a list that holds it), so asking again is safe and the last
   set stands (rule 21).
@@ -16,6 +17,7 @@ value set.
 """
 
 import json
+import threading
 from collections.abc import Sequence
 from typing import Final
 
@@ -35,11 +37,23 @@ class Coolify:
         self._host = host
         self._token = token
         self._outbound = outbound
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_lock = threading.Lock()
 
     def __repr__(self) -> str:
         return f"Coolify({self._host})"
 
     def deploy(self, app: str, commit: str) -> None:
+        with self._lock_for(app):
+            self._pin_and_start(app, commit)
+
+    def _lock_for(self, app: str) -> threading.Lock:
+        """One lock for each application, so one deploy's pin and start never interleave with
+        another's for the same application, which would start the other's commit."""
+        with self._locks_lock:
+            return self._locks.setdefault(app, threading.Lock())
+
+    def _pin_and_start(self, app: str, commit: str) -> None:
         pinned = self._send("PATCH", f"{APPLICATIONS}/{app}", {"git_commit_sha": commit}, 200)
         if object_from(pinned) != {"uuid": app}:
             raise VendorFailed("Coolify didn't pin the application to the commit")

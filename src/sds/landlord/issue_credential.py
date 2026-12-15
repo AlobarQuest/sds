@@ -40,7 +40,13 @@ def main(arguments: Sequence[str]) -> int:
         return _refused(f"the credential's file can't be made: {type(error).__name__}")
     with os.fdopen(descriptor, "w") as file:
         file.write(credential.reveal())
-    write_hashes(given.hashes, hashes | {given.client: hash_of(credential.reveal())})
+    try:
+        write_hashes(given.hashes, hashes | {given.client: hash_of(credential.reveal())})
+    except OSError as error:
+        # Not swallowed: a credential whose hash isn't stored is good nowhere, so its file goes
+        # and the tool refuses, naming the error's type alone.
+        given.to.unlink()
+        return _refused(f"the hash can't be stored: {type(error).__name__}")
     print(f"a new credential for {given.client} is written, and its hash is stored")
     return 0
 
