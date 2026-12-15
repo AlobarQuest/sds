@@ -3,8 +3,8 @@
 The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
 `sds.identity_and_secrets.landlord_deploy`, `sds.identity_and_secrets.landlord_set`,
 `sds.identity_and_secrets.landlord_launch`, `sds.identity_and_secrets.landlord_launch_run`,
-`sds.identity_and_secrets.landlord_launch_read`, and
-`sds.identity_and_secrets.landlord_launch_write`, and `sds.identity_and_secrets.landlord_place`: it imports each ask's path, the request's keys,
+`sds.identity_and_secrets.landlord_launch_read`, `sds.identity_and_secrets.landlord_launch_write`,
+and `sds.identity_and_secrets.landlord_place`: it imports each ask's path, the request's keys,
 the reply's keys, and the refusal, and holds no second copy of them. It stands where the HTTPS
 sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.

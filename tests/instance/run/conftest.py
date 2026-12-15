@@ -23,7 +23,6 @@ from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
 from sds.record.member_entries import MemberName
-from tests.instance.conftest import MADE_UP_TOKEN
 from tests.identity_and_secrets.landlord.conftest import (
     EXPECTED,
     RESOURCE_NAME,
@@ -31,6 +30,7 @@ from tests.identity_and_secrets.landlord.conftest import (
     StandInLandlord,
 )
 from tests.identity_and_secrets.landlord.conftest import HOST as LANDLORD_HOST
+from tests.instance.conftest import MADE_UP_TOKEN
 from tests.instance.start.conftest import values
 from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
 from tests.modules.bitwarden.conftest import FakeSdk, a_token, secret

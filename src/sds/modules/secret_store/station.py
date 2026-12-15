@@ -26,9 +26,9 @@ removed. A reply never holds a set's value, a couldn't check's reason, or the cr
 The station also asks the landlord three things for another part, each with no module call: a
 GitHub token for the GitHub and toolchain modules' `RepositoryToken`, a launch's files read out for
 the GitHub module's round write, and a secret value placed in one of the client's containers. So
-it's the only station handed the landlord caller (rule 26; D-130): another module's station is handed
-this station, asks it for what it needs, and gets back only that answer. A place has no module call,
-since a call's ask goes into the record and a secret never does (rule 23).
+it's the only station handed the landlord caller (rule 26; D-130): another module's station is
+handed this station, asks it for what it needs, and gets back only that answer. A place has no
+module call, since a call's ask goes into the record and a secret never does (rule 23).
 
 The Bitwarden adapter isn't asked here: no stage asks the secret store module anything it answers.
 """
@@ -40,8 +40,8 @@ from typing import Final, Protocol, runtime_checkable
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets import deploy_call, launch_call, launch_run_call, set_call
-from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord import GitHubTokenAnswer
+from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_launch import (
     LAUNCH_KEY,
     START_KEYS,
@@ -50,6 +50,7 @@ from sds.identity_and_secrets.landlord_launch import (
     Start,
     StartAnswer,
 )
+from sds.identity_and_secrets.landlord_launch_read import ReadAnswer
 from sds.identity_and_secrets.landlord_launch_run import (
     RUN_KEYS,
     Close,
@@ -57,7 +58,6 @@ from sds.identity_and_secrets.landlord_launch_run import (
     Run,
     RunAnswer,
 )
-from sds.identity_and_secrets.landlord_launch_read import ReadAnswer
 from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable

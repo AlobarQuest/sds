@@ -1,5 +1,5 @@
-"""Rule 20 for the settings that say where the record, the secrets, alert-hub, and the landlord are: an instance
-doesn't start without each, and a bad one is refused by name."""
+"""Rule 20 for the settings that say where the record, the secrets, alert-hub, and the landlord
+are: an instance doesn't start without each, and a bad one is refused by name."""
 
 import pytest
 

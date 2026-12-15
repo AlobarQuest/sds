@@ -13,9 +13,9 @@ from sds.identity_and_secrets.login_settings import (
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
-    LANDLORD_HOST,
     ALERT_HUB_TOKEN_SECRET,
     CLIENT_NAME,
+    LANDLORD_HOST,
     RECORD_DATABASE,
     RECORD_HOST,
     RECORD_PASSWORD_SECRET,
