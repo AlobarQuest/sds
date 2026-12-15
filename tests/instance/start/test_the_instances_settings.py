@@ -3,6 +3,7 @@
 import importlib
 import pkgutil
 from collections import Counter
+from collections.abc import Mapping
 
 import sds
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS
@@ -12,13 +13,14 @@ from sds.instance.kinds import Setting
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
+from sds.orchestrator.limit_settings import TIME_LIMIT_SETTINGS
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
 
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_eighteen(read):
+def test_good_settings_read_and_name_all_twenty_five(read):
     settings = read()
     expected = tuple(
         s.name
@@ -29,10 +31,11 @@ def test_good_settings_read_and_name_all_eighteen(read):
             *EVERY_LOGIN_SETTING,
             *BITWARDEN_SETTINGS,
             *LAUNCH_SETTINGS,
+            *TIME_LIMIT_SETTINGS,
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 18
+    assert len(settings.names) == 25
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(WAIT) == 600
     assert settings.value_of(RAISE_HELD_AGAIN_AFTER) == 3600
@@ -46,6 +49,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         *EVERY_LOGIN_SETTING,
         *BITWARDEN_SETTINGS,
         *LAUNCH_SETTINGS,
+        *TIME_LIMIT_SETTINGS,
     )
     counts = Counter(setting.name for setting in THE_INSTANCES_SETTINGS)
     assert [name for name, n in counts.items() if n > 1] == []
@@ -69,8 +73,9 @@ def test_every_setting_declared_under_sds_is_read_at_a_start():
     declared = []
     for name in every_module(sds.__path__, "sds."):
         for value in vars(importlib.import_module(name)).values():
-            if isinstance(value, Setting) and value not in declared:
-                declared.append(value)
+            # A mapping's settings are declared in it, as each stage's time limit is.
+            held = value.values() if isinstance(value, Mapping) else (value,)
+            declared.extend(s for s in held if isinstance(s, Setting) and s not in declared)
     read_at_a_start = (*THE_INSTANCES_SETTINGS, *CHANGE_MANAGER_SETTINGS)
     # The walk reached every home, so finding nothing more means there's nothing more.
     assert [s.name for s in read_at_a_start if s not in declared] == []

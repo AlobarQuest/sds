@@ -26,6 +26,8 @@ from sds.modules.bitwarden.settings import (
     ORGANIZATION,
     SDS_PROJECT,
 )
+from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF, TIME_LIMIT_SETTINGS
+from sds.orchestrator.stages import Stage
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
 
@@ -53,6 +55,9 @@ def values():
         LAUNCH_MEMORY.name: "2048",
         LAUNCH_TIME_LIMIT.name: "1800",
         INSTALL_TIME_LIMIT.name: "600",
+        **{setting.name: "3600" for setting in TIME_LIMIT_SETTINGS},
+        # Above every wait the wait's own range allows, which must be below it.
+        TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }
 
 

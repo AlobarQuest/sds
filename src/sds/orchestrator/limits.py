@@ -1,4 +1,5 @@
-"""How long work may wait at each stage. Every stage has a limit, and there's no default."""
+"""How long work may wait at each stage. Every stage has a limit, and there's no default. Its values
+are the instance's settings, declared in `sds.orchestrator.limit_settings`."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
