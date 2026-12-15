@@ -46,8 +46,11 @@ three kinds of bad picks (the inner error, chained, says which); no accessor on 
   includes the picks.
 - Every existing `MakePart` test passes unchanged; no existing assertion changed.
 
-The second test commit, `01f4846`, swapped the test's `setitem` on the read-only mapping to go through `typing.cast`, so pyright
-accepts it without a suppression comment.
+Two later test-only commits changed how `test_rule_34.py` writes to the read-only mapping. `01f4846` sent it through
+`typing.cast`, so pyright accepts it without a suppression comment. The next commit dropped `from operator import setitem`,
+because "operator" is a listed word and the words check refused it. That was caught by the first full `make check`, whose
+only test failure, `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, was the same words finding inside a copy
+of the tree.
 
 ## Checks run
 
@@ -91,7 +94,7 @@ FINAL_CHECK
 - The footprint's picks are validated against npm only, as the handoff says (npm is the only toolchain). When a second
   toolchain arrives, the footprint will need to say which module its picks come from.
 - Earlier, I started one full `own_checks` run by mistake, before the test database existed; its answer is superseded by the
-  final run above.
+  final run above. I also wrote one `make check` log to `/tmp`, outside the worktree, and deleted it when I finished.
 
 ## Rules followed
 
