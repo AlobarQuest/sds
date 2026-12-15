@@ -1,9 +1,15 @@
 """A module's station for the member a work names: built at each call from the record's first entry
 for the work and that member's repository."""
 
+from typing import cast
+
 import pytest
 
-from sds.instance.member_stations import EachMembersStation, MemberRepository
+from sds.instance.member_stations import (
+    EachMembersStation,
+    MemberRepository,
+    ReadsRepositories,
+)
 from sds.modules.github.repository import Repository
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
@@ -64,7 +70,9 @@ def test_the_station_is_built_for_the_works_member_and_its_reply_given():
 
     repositories = Repositories()
     station = EachMembersStation(Built, _record(), repositories, Tokens(), lambda: START)
-    assert station.call(_asking()).data == "read"
+    reply = station.call(_asking())
+    assert reply is not None
+    assert reply.data == "read"
     [token] = built
     assert (token.member, token.repository, token.resource) == (
         "app",
@@ -74,10 +82,11 @@ def test_the_station_is_built_for_the_works_member_and_its_reply_given():
     assert repositories.asked == [MemberName(client="client-a", name="app")]
 
 
-def test_a_work_with_no_entry_is_refused_and_nothing_is_built():
-    def never(token):
-        raise AssertionError("built")
+def never(token):
+    raise AssertionError("built")
 
+
+def test_a_work_with_no_entry_is_refused_and_nothing_is_built():
     station = EachMembersStation(never, RecordOfWork(), Repositories(), Tokens(), lambda: START)
     with pytest.raises(LookupError):
         station.call(_asking())
@@ -88,6 +97,7 @@ def test_a_repository_of_another_shape_is_refused():
         def repository_of(self, member):
             return ("client-a", "app")
 
-    station = EachMembersStation(lambda token: None, _record(), Wrong(), Tokens(), lambda: START)
+    wrong = cast(ReadsRepositories, Wrong())
+    station = EachMembersStation(never, _record(), wrong, Tokens(), lambda: START)
     with pytest.raises(ValueError):
         station.call(_asking())

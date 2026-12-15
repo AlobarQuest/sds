@@ -1,0 +1,68 @@
+"""The alerts the instance's runner raises: a closed set, each title fixed words declared once here
+(build quality 1), with its severity, and the one way the runner sends one.
+
+A title never names a work, a member, or an error; the message does, and an error only by its type,
+since its text can hold a secret (Code Brain 5). Each alert's key is `alert_keys`'s, the same for
+the same condition, so alert-hub counts one sent again as a repeat (rule 21).
+"""
+
+from enum import Enum
+from typing import Final
+
+import structlog
+
+from sds.instance.alarm import SendsAlerts
+from sds.intake.answers import Taken
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send
+
+LOG = structlog.get_logger(__name__)
+
+CRITICAL: Final = "critical"
+WARNING: Final = "warning"
+
+
+class RunnerAlert(Enum):
+    PASS_RAISED = "An instance's pass raised"
+    REPORTER_RAISED = "An instance's reporter raised"
+    READ_FAILED = "An instance couldn't read a work"
+    STEP_RAISED = "An instance's step raised"
+    REPORT_COULDNT_CHECK = "A report couldn't check"
+    REPORT_REFUSED = "A report was refused"
+
+    @property
+    def title(self) -> str:
+        return self.value
+
+    @property
+    def severity(self) -> str:
+        return WARNING if self in _ABOUT_A_REPORT.values() else CRITICAL
+
+
+# A report that wasn't stored, by how Intake took it.
+_ABOUT_A_REPORT: Final = {
+    Taken.COULDNT_CHECK: RunnerAlert.REPORT_COULDNT_CHECK,
+    Taken.REFUSED: RunnerAlert.REPORT_REFUSED,
+}
+
+
+def report_alert(taken: Taken) -> RunnerAlert:
+    """The alert for a report Intake didn't store. Stored raises `KeyError`: it's no alert."""
+    return _ABOUT_A_REPORT[taken]
+
+
+def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) -> None:
+    """Send `alert` as firing, with `message`, and log whether it was sent."""
+    sending = Alert(
+        key=key, severity=alert.severity, status="firing", title=alert.title, message=message
+    )
+    try:
+        sent = sender.send(sending)
+    except Exception as error:
+        # Not swallowed: logged by the error's type; there's no other way left to raise it.
+        LOG.error("an alert couldn't be sent", key=key, error=type(error).__name__)
+        return
+    if sent.answer is Send.SENT:
+        LOG.info("an alert was sent", key=key)
+    else:
+        LOG.error("an alert couldn't be sent", key=key, reason=sent.reason)
