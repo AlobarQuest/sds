@@ -1,0 +1,134 @@
+"""Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122).
+
+For each member whose footprint names npm, it reads each direct dependency in the member's
+`package.json` with the version its lock file locks, and asks the npm registry module for the
+dependency's latest release. A release later than the locked version is reported, by the registry
+module, through the "something happened" door, as a fact of the kind `NPM_NEWER_VERSION`, whose
+rule says the kind of change from the two versions; a model never does. The same release and the
+same locked version make the same fact, so a report run again finds the work it started and starts
+no other (rule 21).
+
+What comes from the member's files is checked before it's used (rule 30): a name that isn't npm's,
+or a locked version that isn't SemVer's, is couldn't check for that dependency, and the registry
+isn't asked about it. A read that fails is couldn't check, naming the error's type and never its
+text, and starts nothing; the runner raises each as an alert (rule 21).
+
+Where the npm members and their locked versions come from is the caller's: `NpmDependencies` is the
+contract, and the wiring joins the reader.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final, Protocol
+
+from sds.intake.answers import IntakeAnswer, couldnt_check
+from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_NEWER_VERSION
+from sds.intake.something_happened import ReportedFact, something_happened
+from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
+from sds.modules.github.reader import a_dependency_name
+from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.record import Record
+from sds.record.member_entries import MemberName
+from sds.record.member_record import MemberRecord
+from sds.verify.major_version import is_a_full_version, is_later
+
+REPORTER: Final = Actor(ActorKind.MODULE, "the npm registry module")
+
+
+class NpmDependencies(Protocol):
+    def npm_members(self) -> Sequence[MemberName]:
+        """Each member whose footprint names npm. Raises when the footprints can't be read."""
+        ...
+
+    def locked_versions(self, member: MemberName) -> Mapping[str, str]:
+        """Each direct dependency in the member's `package.json`, by name, with the version its
+        lock file locks. Raises when they can't be read."""
+        ...
+
+
+class ReadsLatest(Protocol):
+    def latest(self, name: str) -> LatestAnswer: ...
+
+
+@dataclass(frozen=True)
+class NpmReport:
+    """What one report came to: Intake's answer, for a member and a dependency where it's known.
+    A dependency whose name isn't npm's isn't named."""
+
+    member: MemberName | None
+    dependency: str | None
+    answer: IntakeAnswer
+
+
+@dataclass(kw_only=True)
+class NpmReporter:
+    """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them."""
+
+    dependencies: NpmDependencies
+    registry: ReadsLatest
+    record: MemberRecord
+    works: Record
+    members: Callable[[], object]
+
+    def report(self, now: datetime) -> tuple[NpmReport, ...]:
+        """One report for each newer release and each read that couldn't check; none for a
+        dependency at its latest release."""
+        try:
+            npm_members = tuple(self.dependencies.npm_members())
+            members = self.members()
+        except Exception as error:
+            # Not swallowed: couldn't check, naming the error's type. Its text can hold a secret.
+            return (_couldnt(None, None, "the client's npm members couldn't be read", error),)
+        reports: list[NpmReport] = []
+        for member in npm_members:
+            reports += self._member(member, members, now)
+        return tuple(reports)
+
+    def _member(self, member: MemberName, members: object, now: datetime) -> list[NpmReport]:
+        try:
+            locked = dict(self.dependencies.locked_versions(member))
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type.
+            return [_couldnt(member, None, "the member's locked versions couldn't be read", error)]
+        reports = []
+        for name, version in sorted(locked.items(), key=lambda pair: str(pair[0])):
+            report = self._dependency(member, name, version, members, now)
+            if report is not None:
+                reports.append(report)
+        return reports
+
+    def _dependency(
+        self, member: MemberName, name: object, locked: object, members: object, now: datetime
+    ) -> NpmReport | None:
+        try:
+            name = a_dependency_name(name)
+        except ValueError:
+            # Not swallowed: couldn't check, in fixed words that don't repeat the name.
+            return NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))
+        if type(locked) is not str or not is_a_full_version(locked):
+            reason = "the locked version isn't a full SemVer version"
+            return NpmReport(member, name, couldnt_check(reason))
+        latest = self.registry.latest(name)
+        if latest.answer is Latest.COULDNT_CHECK or latest.version is None:
+            return NpmReport(member, name, couldnt_check(latest.reason))
+        if not is_later(locked, latest.version):
+            return None
+        fact = ReportedFact(
+            member=member,
+            fact=f"npm {name} {locked} to {latest.version}",
+            happened=f"npm's latest release of {name}, {latest.version}, is later than {locked}",
+            by=REPORTER,
+            at=now,
+            kind=NPM_NEWER_VERSION.name,
+            values=(("dependency", name), ("locked", locked), ("latest", latest.version)),
+        )
+        answer = something_happened(
+            self.record, self.works, members, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
+        )
+        return NpmReport(member, name, answer)
+
+
+def _couldnt(member: MemberName | None, name: str | None, what: str, error: Exception) -> NpmReport:
+    return NpmReport(member, name, couldnt_check(f"{what}: {type(error).__name__}"))

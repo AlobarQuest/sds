@@ -6,6 +6,9 @@ rule from the fact's values, such as comparing two version numbers. A model neve
 
 The rule has three outcomes: a declared kind of change, none, or can't tell. Can't tell is never
 taken as none.
+
+`KINDS_OF_FACT` declares SDS's kinds. `NPM_NEWER_VERSION` is a newer release of a member's npm
+dependency than its lock file locks: its rule compares the two versions' major numbers (D-122).
 """
 
 from collections.abc import Callable, Mapping
@@ -14,6 +17,11 @@ from types import MappingProxyType
 
 from sds.members_and_directives.declared import Declared, require_a_name
 from sds.members_and_directives.directives import KindOfChange
+from sds.members_and_directives.kinds_of_change import (
+    TO_A_NEW_MAJOR_VERSION,
+    WITHIN_ITS_MAJOR_VERSION,
+)
+from sds.verify.major_version import is_later, release_numbers
 
 type Values = tuple[tuple[str, str], ...]
 type Rule = Callable[[Mapping[str, str]], KindOfChange | None]
@@ -70,3 +78,19 @@ def kind_of_change(
     except ValueError:
         # Not swallowed: raised again as can't tell. `named`'s message repeats the name.
         raise CantTellError("its rule gave a kind of change that isn't declared") from None
+
+
+def _newer_release(values: Mapping[str, str]) -> KindOfChange | None:
+    """Within its major version, or to a new one, when the latest is later than the locked; None
+    when it isn't. A version that isn't SemVer raises, which the caller takes as can't tell."""
+    locked, latest = values["locked"], values["latest"]
+    if not is_later(locked, latest):
+        return None
+    same = release_numbers(locked, "old")[0] == release_numbers(latest, "new")[0]
+    return WITHIN_ITS_MAJOR_VERSION if same else TO_A_NEW_MAJOR_VERSION
+
+
+NPM_NEWER_VERSION = KindOfFact(
+    "a newer release of an npm dependency", ("dependency", "locked", "latest"), _newer_release
+)
+KINDS_OF_FACT: Declared[KindOfFact] = Declared("kind of fact", [NPM_NEWER_VERSION])
