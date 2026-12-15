@@ -16,6 +16,7 @@ Outcome: done
 
 **Checks.**
 - 17,142 tests collected at `6763e17`.
+- **CI `make check` passed** on PR #224 (run 49650318349), the database tests and `test_start.py` included.
 - `make check` locally: lint, format, types, areas, words, secrets, pins, and exception text all passed. Tests: 1,174 errors are all a missing `SDS_TEST_DATABASE`. The local Postgres refuses the roles the fixtures create over TCP, so CI must prove those.
 - The only other failures were `test_make_check`, which nests `make check` with no database, and rule 26, which is now fixed.
 - **`sds-instance`'s real `main()` against my own migrated test database.** Only the Bitwarden SDK, the token's path, the stop file's path, and the HTTPS sender were swapped for fakes. Result: it started, ran a pass every 5 s (two passes), sent the reporter's alert with the same key each time, and exited 0 on SIGTERM.
