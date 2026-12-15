@@ -73,3 +73,12 @@ def test_rule_25_a_call_but_the_delete_naming_something_to_delete_is_refused(
     with pytest.raises(ValueError):
         station.call(asked)
     assert (github.sent, tokens.asked) == ([], [])
+
+
+@pytest.mark.parametrize("ask", WRITES.values(), ids=WRITES.keys())
+def test_rule_25_a_write_for_another_member_is_refused_sending_nothing(
+    station, github, tokens, read_out, ask
+):
+    with pytest.raises(ValueError):
+        station.call(github_call(ask, may_act_on=("another-member",)))
+    assert (github.sent, tokens.asked, read_out.asked) == ([], [], [])

@@ -1,7 +1,8 @@
-"""Rule 21, the secret store station's part: each act asked again acts once. The station asks the
-landlord the same thing again, which the landlord's contract answers without acting twice: the same
-deploy and set, the same launch, the one run of a step, the network closed, and a launch removed
-already gone."""
+"""Rule 21, the secret store station's part: each act asked again acts once. The station sends the
+landlord the very same ask again, which the landlord's contract answers without acting twice: the
+same deploy and set, the same launch, the one run of a step, the network closed, and a launch
+removed already gone. Acting once is the landlord's, under its contract; the station's part is to
+ask the same thing."""
 
 import pytest
 
@@ -24,10 +25,13 @@ SAME_REPLY = {
 def test_rule_21_an_act_asked_again_gives_the_same_reply(station, landlord, ask):
     station.call(secret_store_call(launch_call.start_ask(ASKED)))
     asked = secret_store_call(ask)
+    before = len(landlord.sent)
     first, second = station.call(asked), station.call(asked)
+    once, again = landlord.sent[before:]
+    assert (once.path, once.json) == (again.path, again.json)
     assert first == second
     assert len(landlord.launches) == 1
-    assert len(landlord.runs) <= 1
+    assert len(landlord.runs) == (1 if ask == SAME_REPLY["a run"] else 0)
 
 
 def test_rule_21_a_remove_asked_again_finds_the_launch_already_gone(station, landlord):

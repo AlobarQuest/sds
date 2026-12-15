@@ -14,15 +14,15 @@ raises it, and it's never read as passed. With no token, each call replies its c
 nothing is sent to GitHub.
 
 The reads act on nothing. A write acts only when its call names what it may act on: the put, the
-rollback, and the round's write each need a name, and the branch delete needs its branch named as
-what it may act on and delete; otherwise it's refused before anything is sent (rule 25). Any other
-call that names something to delete is refused too, since it deletes nothing. A write's
-reply names what its call may act on only when the write holds: done or already there, or the
-branch deleted, which is also what it deleted. Asking again is safe (rule 21), since each writer
-checks before it writes: the put lands only while the default branch is at the verified commit, and
-finds the candidate already there; the rollback writes only while the head is the merged commit,
-and finds its revert already there; the delete deletes only at SDS's commit, and finds the branch
-already gone; and a round written again is already there.
+rollback, and the round's write each need the member whose repository this is, and the branch delete
+needs its branch named as what it may act on and delete; otherwise it's refused before anything is
+sent (rule 25). Any other call that names something to delete is refused too, since it deletes
+nothing. A write's reply names the member as acted on only when the write holds, done or already
+there; the delete's names the branch as acted on and deleted only when it's deleted. Asking again is
+safe (rule 21), since each writer checks before it writes: the put lands only while the default
+branch is at the verified commit, and finds the candidate already there; the rollback writes only
+while the head is the merged commit, and finds its revert already there; the delete deletes only at
+SDS's commit, and finds the branch already gone; and a round written again is already there.
 """
 
 from collections.abc import Callable, Mapping
@@ -64,7 +64,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 
 NOT_ITS_ASK: Final = "the GitHub station takes no ask of this shape"
-NAMES_NOTHING: Final = "a write's call names nothing it may act on"
+NOT_THE_MEMBER: Final = "a write's call doesn't name the member whose repository this is"
 DELETES_NOTHING: Final = "only a branch delete's call names something to delete"
 NOT_NAMED: Final = "a branch delete's call doesn't name its branch to act on and delete"
 REVERTED: Final = frozenset({Revert.DONE, Revert.ALREADY_THERE})
@@ -153,7 +153,7 @@ class GitHubStation:
 
     def _put(self, call: ModuleCall) -> Reply:
         candidate, verified = put_call.asked(call.ask)
-        _check_names_what_it_acts_on(call)
+        self._check_names_the_member(call)
         token = self._repository.token()
         if token is None:
             answer = PutAnswer(put_call.ASKED, Put.COULDNT_CHECK, reason=NO_TOKEN)
@@ -161,11 +161,11 @@ class GitHubStation:
             writer = self._built(GitHubWriter, token)
             answer = writer.put_on_default_branch(candidate, verified)
         acted = answer.answer in put_call.HOLDS_A_COMMIT
-        return self._reply(put_call.reply(candidate, verified, answer), call.may_act_on, acted)
+        return self._reply(put_call.reply(candidate, verified, answer), acted)
 
     def _revert(self, call: ModuleCall) -> Reply:
         rollback = revert_call.asked(call.ask)
-        _check_names_what_it_acts_on(call)
+        self._check_names_the_member(call)
         token = self._repository.token()
         if token is None:
             answer = RevertAnswer(revert_call.ASKED, Revert.COULDNT_CHECK, reason=NO_TOKEN)
@@ -173,7 +173,7 @@ class GitHubStation:
             writer = self._built(GitHubRevertWriter, token)
             answer = writer.roll_back(rollback.work, rollback.merged, rollback.before)
         acted = answer.answer in REVERTED
-        return self._reply(revert_call.reply(rollback, answer), call.may_act_on, acted)
+        return self._reply(revert_call.reply(rollback, answer), acted)
 
     def _delete(self, call: ModuleCall) -> Reply:
         branch, commit = branch_delete_call.asked(call.ask)
@@ -191,7 +191,7 @@ class GitHubStation:
 
     def _round_write(self, call: ModuleCall) -> Reply:
         asked = round_write_call.asked(call.ask)
-        _check_names_what_it_acts_on(call)
+        self._check_names_the_member(call)
         token = self._repository.token()
         if token is None:
             answer = RoundWriteAnswer(RoundWrite.COULDNT_CHECK, reason=NO_TOKEN)
@@ -199,7 +199,7 @@ class GitHubStation:
             writer = self._built(GitHubBranchWriter, token)
             answer = write_round_from_launch(asked, self._read_out, writer)
         acted = answer.answer in HOLDS_FILES
-        return self._reply(round_write_call.reply(asked, answer), call.may_act_on, acted)
+        return self._reply(round_write_call.reply(asked, answer), acted)
 
     def _reader(self) -> GitHubReader | None:
         token = self._repository.token()
@@ -209,13 +209,13 @@ class GitHubStation:
         """A reader or writer of `kind` for the repository, holding the call's token."""
         return kind(self._repository.repository, token, self._outbound, timeout=self._timeout)
 
-    def _reply(self, data: str, may_act_on: tuple[str, ...] = (), acted: bool = False) -> Reply:
-        return Reply(by=self._actor, data=data, acted_on=may_act_on if acted else ())
+    def _check_names_the_member(self, call: ModuleCall) -> None:
+        if self._repository.member not in call.may_act_on:
+            raise ValueError(NOT_THE_MEMBER)
 
-
-def _check_names_what_it_acts_on(call: ModuleCall) -> None:
-    if not call.may_act_on:
-        raise ValueError(NAMES_NOTHING)
+    def _reply(self, data: str, acted: bool = False) -> Reply:
+        acted_on = (self._repository.member,) if acted else ()
+        return Reply(by=self._actor, data=data, acted_on=acted_on)
 
 
 def _couldnt(asked: str) -> GitHubAnswer[Any]:

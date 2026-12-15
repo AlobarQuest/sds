@@ -10,7 +10,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage
 from tests.modules.github.conftest import TIMEOUT, github, outbound, repository, waits
-from tests.modules.github.station.conftest import NOW, RESOURCE, StandInTokens
+from tests.modules.github.station.conftest import MEMBER, NOW, RESOURCE, StandInTokens
 from tests.modules.toolchain.conftest import NAME
 
 __all__ = ["github", "outbound", "repository", "waits"]
@@ -34,7 +34,7 @@ def tokens():
 
 @pytest.fixture
 def the_repository(repository, tokens):
-    return RepositoryToken(repository, RESOURCE, tokens, clock=lambda: NOW)
+    return RepositoryToken(MEMBER, repository, RESOURCE, tokens, clock=lambda: NOW)
 
 
 @pytest.fixture

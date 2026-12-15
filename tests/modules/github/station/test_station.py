@@ -262,15 +262,22 @@ def test_a_repository_or_read_out_of_another_shape_is_refused_at_construction(
 @pytest.mark.parametrize(
     "given",
     [
+        {"member": " "},
         {"repository": "example-owner/example-app"},
         {"resource": "Not A Name"},
         {"tokens": object()},
         {"clock": NOW},
     ],
-    ids=["a repository", "a landlord name", "a token source", "a clock"],
+    ids=["a member", "a repository", "a landlord name", "a token source", "a clock"],
 )
 def test_a_repository_token_of_another_shape_is_refused(repository, tokens, given):
-    built = {"repository": repository, "resource": RESOURCE, "tokens": tokens, "clock": lambda: NOW}
+    built = {
+        "member": MEMBER,
+        "repository": repository,
+        "resource": RESOURCE,
+        "tokens": tokens,
+        "clock": lambda: NOW,
+    }
     with pytest.raises(ValueError):
         RepositoryToken(**(built | given))
 

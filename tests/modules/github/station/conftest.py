@@ -79,7 +79,7 @@ def read_out():
 
 @pytest.fixture
 def the_repository(repository, tokens):
-    return RepositoryToken(repository, RESOURCE, tokens, clock=lambda: NOW)
+    return RepositoryToken(MEMBER, repository, RESOURCE, tokens, clock=lambda: NOW)
 
 
 @pytest.fixture

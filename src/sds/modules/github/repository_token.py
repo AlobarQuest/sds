@@ -32,16 +32,19 @@ class GitHubTokens(Protocol):
 
 @dataclass(frozen=True)
 class RepositoryToken:
-    """The member's repository, the landlord's name for it, where its token is asked for, and the
-    clock the token's expiry is checked against. A value of another shape is refused with
-    `ValueError`."""
+    """The member, its repository, the landlord's name for the repository, where its token is asked
+    for, and the clock the token's expiry is checked against. A value of another shape is refused
+    with `ValueError`."""
 
+    member: str
     repository: Repository
     resource: str
     tokens: GitHubTokens
     clock: Callable[[], datetime]
 
     def __post_init__(self) -> None:
+        if type(self.member) is not str or not self.member.strip():
+            raise ValueError("a repository's token is for one member, by name")
         if type(self.repository) is not Repository:
             raise ValueError("a repository's token is for one GitHub repository")
         if not is_a_name(self.resource):
