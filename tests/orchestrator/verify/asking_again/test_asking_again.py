@@ -52,7 +52,7 @@ def test_after_its_last_try_the_files_read_raises_by_name_with_no_call(asking):
     assert touched_files.CHECK in str(asking.raised())
     assert touched_files.CHECK in str(asking.raised())
     assert len(asking.files_calls()) == TRIES
-    assert len(asking.flow.module.placed) == TRIES
+    assert len(asking.flow.module.placed) == TRIES + 1
 
 
 UNREADABLE = {
@@ -121,7 +121,7 @@ def test_after_its_last_try_the_locked_read_raises_by_name_with_no_call(asking_l
     assert COMMIT_HOLDS_NEW in raised
     assert BASE_HOLDS_OLD not in raised
     assert len(asking_locked.locked_calls()) == TRIES
-    assert len(asking_locked.flow.module.placed) == TRIES + 1
+    assert len(asking_locked.flow.module.placed) == TRIES + 2
 
 
 LOCKED_UNREADABLE = {

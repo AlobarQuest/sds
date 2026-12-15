@@ -22,6 +22,15 @@ asked. The two checks of the dependency's move run on it (`dependency_move`). A 
 npm's form, or a candidate with no commit, makes no call, and both checks are couldn't check. What
 triggers the call is the approved version, never the candidate (rule 34).
 
+Then, for a candidate with a commit, two more reads, each a module call that acts on nothing, read
+the same way, and asked in this order once the reads before have replies. The member's checks read
+asks whether the checks the member's default branch requires passed on the candidate's exact commit
+(rule 10, `member_checks`); a check not yet completed is the module's own couldn't check, so it's
+asked again. The rule 34 check (`checks_untouched`) fails a candidate that changes what the
+member's checks run: a workflow file under `.github/`, on the files read, or the scripts in npm's
+manifest, on the scripts read, which is asked only when the manifest is among the files read and no
+workflow file is.
+
 Then the statement check and the kind check run. A statement with nothing in it and work with no
 kind each add no answer, and neither is ever passed. Any check failed gives a failed line, so the
 round fails (D-110). When the base check is one that failed, whatever the others answered, that
@@ -29,10 +38,11 @@ line also says, as a fact, that the proposal is out of date, and the work ends t
 base check that passed or couldn't check says no such fact. Otherwise any check that couldn't check
 asks a read again, or raises an error by name. A read is asked again when its latest reply is the
 module's own couldn't check and a try is left: the files read first, then the locked version read,
-each try with the same ask. A reply a person gave, one that can't be read, and one about another
-name, base, or commit are never asked again. Otherwise the stage raises, with no line, so the work
-stays at Verify until its time limit raises it (rule 21). Otherwise the line says done. What
-follows a line is the conveyor's, acceptance too.
+the member's checks read, and the scripts read, each try with the same ask. A reply a person gave,
+one that can't be read, and one about another name, base, or commit are never asked again.
+Otherwise the stage raises, with no line, so the work stays at Verify until its time limit raises it
+(rule 21). Otherwise the line says done, and names the commit it checked (rule 27). What follows a
+line is the conveyor's, acceptance too.
 
 In a round rebuilt because the default branch moved after Verify (`place.rebuilt_rounds`), for work
 someone asked for, a line that would say done first asks the GitHub module whether the rebuilt
@@ -50,15 +60,21 @@ Each line and error names checks, their answers, and how many things each examin
 check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import ClassVar, Final
 
 from sds.checks import run_check
 from sds.checks.result import Answer, Result, combine
 from sds.make.candidate import Candidate
-from sds.modules.github import locked_version_call, same_change_call
-from sds.modules.github.answers import Read
-from sds.modules.github.files_changed_call import COULDNT_READ, MODULE, ask, read_reply
+from sds.modules.github import (
+    locked_version_call,
+    member_checks_call,
+    same_change_call,
+    scripts_call,
+)
+from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.files_changed_call import ASKED, COULDNT_READ, MODULE, ask, read_reply
 from sds.modules.github.same_change import Compared
 from sds.modules.github.same_change_call import Rounds
 from sds.orchestrator import this_round
@@ -76,13 +92,17 @@ from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import MakesLineError as MakesLineError
 from sds.propose.dependency import Dependency
-from sds.verify import dependency_move, touched_files
+from sds.verify import checks_untouched, dependency_move, member_checks, touched_files
 from sds.verify.kind_check import KindChecks, check_kind
 from sds.verify.statement import check_statement
 
 FILES_READ: Final = "the files the candidate changed"
+MEMBER_CHECKS: Final = "the member's own checks on the candidate's commit"
+SCRIPTS_READ: Final = "whether the candidate changes the scripts in npm's manifest"
+NOT_BY_THE_MODULE: Final = "the reply to {} isn't by the GitHub module itself"
 SAME_CHANGE: Final = "whether the rebuilt change is the same"
 VERIFIED: Final = "what was made is what was approved"
+COMMIT_CHECKED: Final = "the commit checked"
 # Propose's round. Rounds after a failure start again at Make, so the approved version is here.
 PROPOSED_IN: Final = 1
 
@@ -110,25 +130,20 @@ class VerifyStage:
                 f"Make made nothing in round {given.round}, so nothing was checked",
             )
         checked = _Checked()
-        compared = _compared(candidate)
-        if compared is not None:
-            files = _files(given, approved, *compared)
-            if isinstance(files, Returned):
-                return files
-            checked.add(files)
+        for read in _reads(given, approved, candidate):
+            part = read()
+            if isinstance(part, Returned):
+                return part
+            checked.add(part)
         version = approved.version
-        if version.dependency is not None:
-            moved = _dependency_checks(given, version.dependency, candidate)
-            if isinstance(moved, Returned):
-                return moved
-            checked.add(moved)
         for answer in (
             check_statement(version, candidate),
             check_kind(version, candidate, self.kind_checks),
         ):
             if isinstance(answer, Result):
                 checked.results.append(answer)
-        return _with_the_rebuilt_change(given, candidate, _judged(given, checked))
+        judged = _judged(given, checked, candidate.commit)
+        return _with_the_rebuilt_change(given, candidate, judged)
 
 
 @dataclass
@@ -142,6 +157,26 @@ class _Checked:
     def add(self, other: "_Checked") -> None:
         self.results.extend(other.results)
         self.asked_again.extend(other.asked_again)
+
+
+def _reads(
+    given: Given, approved: Proposed, candidate: Candidate
+) -> list[Callable[[], Returned | _Checked]]:
+    """The checks on the module's reads, in the order their calls are asked: the files read, the
+    locked version read when the approved version names a dependency, the member's checks read,
+    and the rule 34 check. A candidate with no commit has only the dependency's."""
+    reads: list[Callable[[], Returned | _Checked]] = []
+    compared = _compared(candidate)
+    if compared is not None:
+        reads.append(lambda: _files(given, approved, *compared))
+    dependency = approved.version.dependency
+    if dependency is not None:
+        reads.append(lambda: _dependency_checks(given, dependency, candidate))
+    if compared is not None:
+        base, commit = compared
+        reads.append(lambda: _member_checks(given, commit))
+        reads.append(lambda: _checks_untouched(given, base, commit))
+    return reads
 
 
 def _approved(given: Given) -> Proposed:
@@ -183,12 +218,81 @@ def _files_call(name: str, base: str, commit: str) -> Returned:
 def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -> Result:
     """The files check on the files read. A read that couldn't check is the check's couldn't
     check."""
-    if not this_round.by_the_module(replied):
-        return _couldnt_read("the reply to the files read isn't by the GitHub module itself")
-    read = read_reply(replied.reply.data, base, commit)
+    read = _files_read(replied, base, commit)
     if read.answer is not Read.THE_ANSWER or read.value is None:
         return _couldnt_read(read.reason)
     return touched_files.check_touched_files(approved.version.may_touch, read.value)
+
+
+def _files_read(replied: Replied, base: str, commit: str) -> GitHubAnswer[frozenset[str]]:
+    """The files read in a reply, which only the module itself may give (rule 16)."""
+    if not this_round.by_the_module(replied):
+        reason = NOT_BY_THE_MODULE.format("the files read")
+        return GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason=reason)
+    return read_reply(replied.reply.data, base, commit)
+
+
+def _member_checks(given: Given, commit: str) -> Returned | _Checked:
+    """The member's checks check on the latest try's reply, with the next try should it be the
+    module's own couldn't check; or the read's first try until a try has a reply."""
+    tried = this_round.tries(given, MEMBER_CHECKS)
+    if tried.replied is None:
+        return _member_checks_call(MEMBER_CHECKS, commit)
+    if not this_round.by_the_module(tried.replied):
+        reason = NOT_BY_THE_MODULE.format("the member's checks read")
+        return _Checked([member_checks.couldnt_check(reason)])
+    read = member_checks_call.read_reply(tried.replied.reply.data, commit)
+    its_own = read.answer is Answer.COULDNT_CHECK and read.reason == member_checks_call.COULDNT_READ
+    again = tried.asked_again(its_own)
+    return _Checked(
+        [member_checks.check_member_checks(read)],
+        [] if again is None else [_member_checks_call(again, commit)],
+    )
+
+
+def _member_checks_call(name: str, commit: str) -> Returned:
+    call = ModuleCall(name=name, ask=member_checks_call.ask(commit), module=MODULE)
+    return Returned(
+        Outcome.CALL,
+        "the GitHub module is asked how the member's own checks stand on the candidate's commit",
+        call=call,
+    )
+
+
+def _checks_untouched(given: Given, base: str, commit: str) -> Returned | _Checked:
+    """The rule 34 check on the files read's latest reply and, when it asks for it, the scripts
+    read's latest try, with the next try should that be the module's own couldn't check; or the
+    scripts read's first try until a try has a reply."""
+    files = this_round.tries(given, FILES_READ).replied
+    paths = None if files is None else _files_read(files, base, commit)
+    if paths is None or paths.answer is not Read.THE_ANSWER or paths.value is None:
+        reason = "the files read has no reply" if paths is None else paths.reason
+        return _Checked([checks_untouched.couldnt_check(reason)])
+    if not checks_untouched.asks_for_scripts(paths.value):
+        return _Checked([checks_untouched.check_checks_untouched(paths.value, None)])
+    tried = this_round.tries(given, SCRIPTS_READ)
+    if tried.replied is None:
+        return _scripts_call(SCRIPTS_READ, base, commit)
+    if not this_round.by_the_module(tried.replied):
+        reason = NOT_BY_THE_MODULE.format("the scripts read")
+        scripts = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason=reason)
+    else:
+        scripts = scripts_call.read_reply(tried.replied.reply.data, base, commit)
+    its_own = scripts.answer is Read.COULDNT_CHECK and scripts.reason == scripts_call.COULDNT_READ
+    again = tried.asked_again(its_own)
+    return _Checked(
+        [checks_untouched.check_checks_untouched(paths.value, scripts)],
+        [] if again is None else [_scripts_call(again, base, commit)],
+    )
+
+
+def _scripts_call(name: str, base: str, commit: str) -> Returned:
+    call = ModuleCall(name=name, ask=scripts_call.ask(base, commit), module=MODULE)
+    return Returned(
+        Outcome.CALL,
+        "the GitHub module is asked whether the candidate changes the scripts in npm's manifest",
+        call=call,
+    )
 
 
 def _dependency_checks(
@@ -319,9 +423,10 @@ def _couldnt_read(reason: str) -> Result:
     return run_check.run_check(touched_files.CHECK, read)
 
 
-def _judged(given: Given, checked: _Checked) -> Returned:
+def _judged(given: Given, checked: _Checked, commit: str | None) -> Returned:
     """A failed check fails the round, whatever else couldn't check (D-110). Otherwise a check that
-    couldn't check asks the first read asked again, or raises once none is."""
+    couldn't check asks the first read asked again, or raises once none is. A done line names the
+    commit it checked, when the candidate has one (rule 27)."""
     results = checked.results
     combined = combine(VERIFIED, results)
     if combined.answer is Answer.FAILED:
@@ -330,7 +435,8 @@ def _judged(given: Given, checked: _Checked) -> Returned:
         if checked.asked_again:
             return checked.asked_again[0]
         raise CouldntCheckError(given.work, f"{combined.reason} couldn't check")
-    return Returned(Outcome.DONE, _line(results))
+    checked_at = "" if commit is None else f"; {COMMIT_CHECKED}: {commit}"
+    return Returned(Outcome.DONE, _line(results) + checked_at)
 
 
 def _why_the_work_ends(results: list[Result]) -> tuple[tuple[str, str], ...]:

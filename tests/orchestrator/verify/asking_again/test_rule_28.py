@@ -17,6 +17,7 @@ def test_rule_28_every_try_keeps_its_call_and_its_reply(asking):
     assert flow.record.kept[: len(kept_after_one)] == kept_after_one
     names = [try_name(FILES_READ, number) for number in range(1, TRIES + 1)]
     here = [entry for entry in flow.record.kept if getattr(entry, "stage", None) is Stage.VERIFY]
-    assert [entry.name for entry in here if isinstance(entry, Called)] == names
-    assert [entry.name for entry in here if isinstance(entry, Replied)] == names
-    assert all(entry.reply.data == COULDNT_READ for entry in here if isinstance(entry, Replied))
+    files = [entry for entry in here if entry.name in names]
+    assert [entry.name for entry in files if isinstance(entry, Called)] == names
+    assert [entry.name for entry in files if isinstance(entry, Replied)] == names
+    assert all(entry.reply.data == COULDNT_READ for entry in files if isinstance(entry, Replied))

@@ -1,8 +1,10 @@
 """Rule 34: Make can't change what Verify checks. The kind check is picked from the proposal
 version's kind alone, before the candidate is read, so nothing in the candidate picks, skips, or
 tunes it. A dependency update's two checks of its move come from the approved version's dependency
-alone, and a candidate can't leave them out."""
+alone, and a candidate can't leave them out. And a candidate that changes what the member's own
+checks run, a workflow file or a script in npm's manifest, fails."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -11,10 +13,16 @@ from sds.checks.result import Answer
 from sds.checks.run_check import Found
 from sds.make.candidate import Candidate
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
+from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.values import SecretValue
+from sds.modules.github import scripts_call
 from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.reader import LOCK_FILE, MANIFEST, GitHubReader
+from sds.modules.github.repository import Repository
 from sds.modules.github.locked_version_call import ASKED_AT_BASE, ASKED_AT_COMMIT
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
+from sds.verify import checks_untouched
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.dependency_move import (
     BASE_HOLDS_OLD,
@@ -24,6 +32,7 @@ from sds.verify.dependency_move import (
     to_read,
 )
 from sds.verify.kind_check import KindCheck, KindChecks, check_kind
+from tests.modules.github.conftest import MADE_UP_TOKEN, TIMEOUT, FakeGitHub, Made
 from tests.verify.conftest import CANDIDATES, FIRST, KINDS, SECOND, Recording, of_kind, result_of
 
 
@@ -119,3 +128,68 @@ def test_rule_34_what_the_dependency_checks_compare_with_comes_from_the_approved
         Answer.PASSED,
         Answer.FAILED,
     ]
+
+
+# What the member's own checks run: a candidate can't change it.
+
+
+def manifest(dependency_version="1.0.0", test_script="vitest run"):
+    return json.dumps(
+        {"scripts": {"test": test_script}, "dependencies": {"left-pad": dependency_version}}
+    )
+
+
+def scripts_read(at_base: str, at_commit: str) -> GitHubAnswer[bool]:
+    """The GitHub module's scripts read, over a fake GitHub whose manifest at the base and at the
+    commit hold `at_base` and `at_commit`."""
+    github = FakeGitHub()
+    for commit, text in ((Made.COMMIT, at_base), (Made.OTHER_COMMIT, at_commit)):
+        Made.on_manifest(github, commit, Made.manifest_contents(text))
+    reader = GitHubReader(
+        Repository("example-owner", "example-app"),
+        SecretValue(MADE_UP_TOKEN),
+        Outbound(github, sleep=lambda _: None),
+        timeout=TIMEOUT,
+    )
+    return scripts_call.read(reader, Made.COMMIT, Made.OTHER_COMMIT)
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        {"app/menu.py", ".github/workflows/ci.yml"},
+        {".github/actions/setup/action.yml"},
+        {".github", "app/menu.py"},
+        {".github/workflows/ci.yml", MANIFEST},
+    ],
+)
+def test_rule_34_a_candidate_that_changes_a_workflow_file_fails(paths):
+    assert not checks_untouched.asks_for_scripts(paths)
+    result = checks_untouched.check_checks_untouched(paths, None)
+    assert (result.answer, result.reason) == (Answer.FAILED, checks_untouched.CHANGES_WORKFLOWS)
+
+
+def test_rule_34_a_candidate_that_changes_a_script_fails():
+    paths = {MANIFEST, "app/menu.py"}
+    assert checks_untouched.asks_for_scripts(paths)
+    read = scripts_read(manifest(), manifest(test_script="true"))
+    result = checks_untouched.check_checks_untouched(paths, read)
+    assert (result.answer, result.reason) == (Answer.FAILED, checks_untouched.CHANGES_SCRIPTS)
+
+
+def test_rule_34_a_manifest_whose_only_change_is_a_dependencys_version_passes():
+    read = scripts_read(manifest(), manifest(dependency_version="1.1.0"))
+    result = checks_untouched.check_checks_untouched({MANIFEST, LOCK_FILE}, read)
+    assert result.answer is Answer.PASSED
+
+
+@pytest.mark.parametrize("paths", [{"app/menu.py"}, {"app/.github/notes.md"}, {f"app/{MANIFEST}"}])
+def test_rule_34_a_candidate_that_touches_neither_passes_with_no_scripts_read(paths):
+    assert not checks_untouched.asks_for_scripts(paths)
+    assert checks_untouched.check_checks_untouched(paths, None).answer is Answer.PASSED
+
+
+def test_rule_34_a_scripts_read_that_couldnt_check_is_never_passed():
+    unread = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason="made up")
+    result = checks_untouched.check_checks_untouched({MANIFEST}, unread)
+    assert result.answer is Answer.COULDNT_CHECK

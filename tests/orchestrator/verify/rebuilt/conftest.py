@@ -116,13 +116,15 @@ class Rebuilding(Verifying):
         assert line.outcome is Outcome.DONE
 
     def past_the_files_read(self):
-        """Run Verify's stage in this round, and when it calls the files read, take the reply.
-        Whether it called the files read: a candidate with no commit makes no call."""
+        """Run Verify's stage in this round, and when it calls the files read, take its reply, then
+        the member's checks read's. Whether it called the files read: a candidate with no commit
+        makes no call."""
         flow = self.flow
         assert flow.step().kind is StepKind.RAN
         if not self.files_calls_here():
             return False
-        assert flow.step().kind is StepKind.REPLIED
+        for kind in (StepKind.REPLIED, StepKind.RAN, StepKind.REPLIED):
+            assert flow.step().kind is kind
         return True
 
     def to_the_comparison(self):

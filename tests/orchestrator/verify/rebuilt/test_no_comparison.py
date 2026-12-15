@@ -99,8 +99,8 @@ def test_a_rebuilt_round_whose_checks_couldnt_check_makes_no_call(rebuilding):
     rebuilding.rebuild(SECOND)
     rebuilding.read = "not a files read"
     flow = rebuilding.flow
-    assert flow.step().kind is StepKind.RAN
-    assert flow.step().kind is StepKind.REPLIED
+    for kind in (StepKind.RAN, StepKind.REPLIED) * 2:
+        assert flow.step().kind is kind
     rebuilding.raised(CouldntCheckError)
     assert rebuilding.same_change_calls() == []
     assert rebuilding.line_in(2) is None
