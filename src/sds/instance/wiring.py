@@ -13,7 +13,7 @@ A call to a module that isn't there goes to the person (`Stations.stands_in_for`
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Protocol, cast
 
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
@@ -103,7 +103,7 @@ class Outside:
 
 @dataclass(frozen=True)
 class Wired:
-    """`every` is the seconds the runner waits between passes, and `instance` the instance's name."""
+    """`every` is the seconds the runner waits between passes; `instance` is the instance's name."""
 
     orchestrator: Orchestrator
     alarm: Alarm
@@ -174,22 +174,26 @@ def wire(settings: Settings, outside: Outside) -> Wired:
 
 
 def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
-    """Each of the seven stages, in order."""
-    return {
-        Stage.INTAKE: IntakeStage(),
-        Stage.PROPOSE: ProposeStage(),
-        Stage.DECIDE: DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=outside.whats_known),
-        Stage.MAKE: MakeStage(
-            image=outside.launch_image,
-            cpu_millicores=settings.value_of(LAUNCH_CPU),
-            memory_mib=settings.value_of(LAUNCH_MEMORY),
-            launch_time_limit_s=settings.value_of(LAUNCH_TIME_LIMIT),
-            install_time_limit_s=settings.value_of(INSTALL_TIME_LIMIT),
-        ),
-        Stage.VERIFY: VerifyStage(kind_checks=KIND_CHECKS),
-        Stage.RELEASE: ReleaseStage(),
-        Stage.WATCH_AND_REPORT: WatchAndReportStage(),
-    }
+    """Each of the seven stages, in order. Each stage declares `stage` as a class variable, which
+    Pyright doesn't take as meeting the contract's `stage` attribute, so the map is cast."""
+    return cast(
+        dict[Stage, StageContract],
+        {
+            Stage.INTAKE: IntakeStage(),
+            Stage.PROPOSE: ProposeStage(),
+            Stage.DECIDE: DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=outside.whats_known),
+            Stage.MAKE: MakeStage(
+                image=outside.launch_image,
+                cpu_millicores=settings.value_of(LAUNCH_CPU),
+                memory_mib=settings.value_of(LAUNCH_MEMORY),
+                launch_time_limit_s=settings.value_of(LAUNCH_TIME_LIMIT),
+                install_time_limit_s=settings.value_of(INSTALL_TIME_LIMIT),
+            ),
+            Stage.VERIFY: VerifyStage(kind_checks=KIND_CHECKS),
+            Stage.RELEASE: ReleaseStage(),
+            Stage.WATCH_AND_REPORT: WatchAndReportStage(),
+        },
+    )
 
 
 def module_stations(outbound: Outbound, *, timeout: float) -> Mapping[str, Station]:

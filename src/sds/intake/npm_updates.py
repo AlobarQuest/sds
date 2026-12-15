@@ -1,7 +1,7 @@
 """Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122).
 
 For each member whose footprint names npm, it reads each direct dependency in the member's
-`package.json` with the version its lock file locks, and asks the npm registry module for the
+manifest with the version its lock file locks, and asks the npm registry module for the
 dependency's latest release. A release later than the locked version is reported, by the registry
 module, through the "something happened" door, as a fact of the kind `NPM_NEWER_VERSION`, whose
 rule says the kind of change from the two versions; a model never does. The same release and the
@@ -43,7 +43,7 @@ class NpmDependencies(Protocol):
         ...
 
     def locked_versions(self, member: MemberName) -> Mapping[str, str]:
-        """Each direct dependency in the member's `package.json`, by name, with the version its
+        """Each direct dependency in the member's manifest, by name, with the version its
         lock file locks. Raises when they can't be read."""
         ...
 

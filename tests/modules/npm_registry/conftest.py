@@ -15,7 +15,7 @@ MARKER = "zz-registry-marker-k3"
 
 
 def latest(name: object = "left-pad", version: object = "1.3.0", **others: object) -> Reply:
-    """The registry's reply for a package's latest version."""
+    """The registry's reply for a dependency's latest version."""
     return Reply(200, json.dumps({"name": name, "version": version, **others}).encode())
 
 

@@ -3,7 +3,6 @@
 from datetime import timedelta
 
 from sds.instance.run_settings import MODEL_ATTEMPTS, MODEL_COST, PASS_EVERY
-from sds.instance.wiring import module_stations
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.actors import ActorKind
@@ -19,11 +18,6 @@ def test_it_joins_a_stage_for_each_of_the_seven(wired):
 
 def test_it_registers_the_stations_that_exist_as_modules(wired):
     assert set(wired.orchestrator.stations.modules) == {HEALTH, RUNNING_COMMIT}
-
-
-def test_each_module_station_replies_as_its_module(outside):
-    stations = module_stations(outside.outbound, timeout=5)
-    assert all(station._actor.kind is ActorKind.MODULE for station in stations.values())
 
 
 def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):

@@ -9,7 +9,7 @@ from sds.modules.npm_registry.reader import Latest
 from tests.modules.npm_registry.conftest import MARKER, latest
 
 BAD_REPLIES = {
-    "another package": latest(MARKER),
+    "another dependency": latest(MARKER),
     "a version that isn't SemVer": latest(version=f"v1-{MARKER}"),
     "a pre-release": latest(version="2.0.0-beta.1"),
     "a version that isn't text": latest(version=2),
@@ -24,7 +24,7 @@ BAD_REPLIES = {
 
 
 @pytest.mark.parametrize("case", BAD_REPLIES)
-def test_rule_30_a_reply_that_isnt_the_asked_packages_release_version_is_couldnt_check(
+def test_rule_30_a_reply_that_isnt_the_asked_dependencys_release_version_is_couldnt_check(
     reader, registry, case
 ):
     registry.answer(BAD_REPLIES[case])

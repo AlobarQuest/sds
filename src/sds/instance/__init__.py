@@ -12,6 +12,11 @@ Change Manager calls: a login token checker, Change Manager's credential check, 
 client's members (a portfolio, or unread), and a clock. The record both adds entries and lists
 every work it holds. Each call to a path brings Change Manager's credential and the client's login
 token in headers, and an answer's or a request's fields as a JSON body; a read brings no body.
+For its wiring: the instance's checked settings, and its outside parts: the record of work, which
+lists every work, the member's record, the client's members, what's known of each, their version
+limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
+guard, the npm members and their locked versions, and Make's pinned launch image. For its runner:
+the wired instance, a clock, and SIGTERM. For `sds-instance`: the path of the configuration file.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -21,6 +26,14 @@ the login settings, and the Bitwarden adapter's), checked one at a time and, whe
 checked for the pairs that must differ; or one refusal that names each bad setting, or each pair
 that doesn't differ. It also gives out whether the settings in use differ from the record: passed,
 failed, or couldn't check.
+
+From its wiring: the orchestrator, with the seven stages, the stations of the modules that exist
+(registered in one place, `wiring.module_stations`), the budget, and the time limits; the work
+alarm; and the npm reporter. From its runner, on each pass: the reporters run unless the Warden's
+stop holds Intake, each work stepped until it waits, and the alarm run; one JSON log line for each
+thing that happened, and one firing alert for a pass or a step that raised, and for a report that
+couldn't check or was refused. From `sds-instance` with a bad setting: one log line naming each bad
+setting, and exit code 2.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one

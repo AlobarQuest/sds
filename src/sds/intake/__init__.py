@@ -22,4 +22,10 @@ as a reported fact's work's names do is refused. It takes the
 client's members, read whole or unread. It gives one of three answers: stored (a request sent again
 is stored again and adds nothing), refused with its refusal by name, or couldn't check with a
 reason. It also gives out a check of whether a path meets that contract, in one of three answers.
+
+Its stage gives one line, done, saying the door the work came in by. Its npm reporter, given each
+npm member's dependencies and locked versions, a registry reader, and the record, reports each
+newer release through the "something happened" door, as the kind of fact `NPM_NEWER_VERSION`, and
+gives Intake's answer for each, or couldn't check for a read that failed. The proposal texts for the
+work it starts are `npm_texts.NPM_TEXTS`.
 """

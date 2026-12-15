@@ -37,7 +37,7 @@ class MadeUpDependencies:
 
 
 class MadeUpRegistry:
-    """Gives each package's latest version from `versions`, or couldn't check for one not there."""
+    """Gives each dependency's latest version from `versions`; couldn't check for one not there."""
 
     def __init__(self):
         self.versions = {"left-pad": "1.3.0"}

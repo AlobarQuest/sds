@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import structlog
 
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.the_instances_settings import read_the_instances_settings
@@ -165,3 +166,10 @@ def clock():
 
 def changed(outside, **parts):
     return replace(outside, **parts)
+
+
+@pytest.fixture(autouse=True)
+def structlog_as_it_was():
+    """`main` configures structlog for the process; each test leaves it as it found it."""
+    yield
+    structlog.reset_defaults()

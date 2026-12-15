@@ -1,4 +1,4 @@
-"""The npm registry reader: one GET for a package's latest version (rules 25, 26, and 30).
+"""The npm registry reader: one GET for a dependency's latest version (rules 25, 26, and 30).
 
 It reads `https://registry.npmjs.org/<name>/latest`, the manifest the registry tags as latest,
 through the outbound guard, with a permit for that GET on that host and path alone. The registry
@@ -87,7 +87,7 @@ def _version_in(body: dict[str, object] | None, name: str) -> LatestAnswer:
     if body is None:
         return _couldnt_check("the registry's reply isn't one JSON object")
     if body.get("name") != name:
-        return _couldnt_check("the registry's reply is for another package")
+        return _couldnt_check("the registry's reply is for another dependency")
     version = body.get("version")
     if type(version) is not str or not is_a_release_version(version):
         return _couldnt_check("the registry's latest version isn't a release version")

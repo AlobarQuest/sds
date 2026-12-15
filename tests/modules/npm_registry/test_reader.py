@@ -1,4 +1,4 @@
-"""The npm registry reader: one GET for a package's latest version, on the registry's host alone."""
+"""The npm registry reader: one GET for a dependency's latest version, on the registry alone."""
 
 import pytest
 
@@ -14,7 +14,7 @@ def test_a_good_reply_gives_the_version(reader, registry):
     assert "Authorization" not in sent.headers
 
 
-def test_a_scoped_package_is_read_by_its_whole_name(reader, registry):
+def test_a_scoped_dependency_is_read_by_its_whole_name(reader, registry):
     registry.answer(latest("@types/node", "22.1.0"))
     assert reader.latest("@types/node").version == "22.1.0"
     assert registry.sent[0].url == f"https://{HOST}/@types/node/latest"
