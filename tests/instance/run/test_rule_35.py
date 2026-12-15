@@ -2,9 +2,14 @@
 reporter runs and no work moves while it's on; the alarm, which only reports, still runs."""
 
 import pytest
+from structlog.testing import capture_logs
 
 from sds.instance.run import Runner
-from sds.orchestrator.stop import Switch
+from sds.instance.wardens_stop import StopFile
+from sds.instance.wiring import wire
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch, read_stop
+from tests.instance.run.conftest import changed
 
 
 @pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])
@@ -34,3 +39,28 @@ def test_rule_35_the_stop_lifted_lets_the_next_pass_act(wired, record, clock, st
     stop.switch = Switch.CLEAR
     runner.one_pass()
     assert record.kept != []
+
+
+@pytest.mark.parametrize("text", [b"clear", b"clear\n"])
+def test_rule_35_only_the_text_clear_lets_the_instance_act(tmp_path, text):
+    path = tmp_path / "stop"
+    path.write_bytes(text)
+    assert StopFile(path).ask(Stage.MAKE) is Switch.CLEAR
+
+
+@pytest.mark.parametrize("text", [b"", b"Clear", b"clear\n\n", b" clear", b"stopped", b"\xff"])
+def test_rule_35_any_other_text_stops_all_acting(tmp_path, text):
+    path = tmp_path / "stop"
+    path.write_bytes(text)
+    assert read_stop(StopFile(path), Stage.MAKE).switch is Switch.STOPPED
+
+
+def test_rule_35_a_missing_stop_file_stops_all_acting_and_the_pass_logs_why(
+    tmp_path, settings, outside, record, clock
+):
+    stop = StopFile(tmp_path / "missing")
+    with capture_logs() as logs:
+        Runner(wire(settings, changed(outside, stop=stop)), clock).one_pass()
+    assert record.kept == []
+    [held] = [log for log in logs if log["event"] == "the Warden's stop holds the reporters"]
+    assert held["reason"] == "the Warden's stop can't be read: FileNotFoundError"

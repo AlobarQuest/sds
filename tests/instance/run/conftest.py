@@ -9,14 +9,20 @@ import pytest
 import structlog
 
 from sds.identity_and_secrets.outbound import Outbound
+from sds.instance.instance_secrets import store_for
+from sds.instance.outside_settings import ALERT_HUB_TOKEN_SECRET, RECORD_PASSWORD_SECRET
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.people import Portfolio
+from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.orchestrator.stop import Switch
+from tests.identity_and_secrets.placed_file.conftest import source_of
+from tests.instance.conftest import MADE_UP_TOKEN
 from tests.instance.start.conftest import values
 from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
+from tests.modules.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.modules.npm_registry.conftest import latest
 from tests.modules.running_commit.conftest import FakeApp
 from tests.orchestrator.conftest import InMemoryRecord
@@ -25,6 +31,7 @@ from tests.record.conftest import InMemoryMemberRecord
 __all__ = ["values"]
 
 START = datetime(2026, 12, 15, 12, tzinfo=UTC)
+MADE_UP_PASSWORD = "made-up-record-password"
 IMAGE = "registry.example.test/sds/npm@sha256:" + "a" * 64
 
 
@@ -173,3 +180,31 @@ def structlog_as_it_was():
     """`main` configures structlog for the process; each test leaves it as it found it."""
     yield
     structlog.reset_defaults()
+
+
+class MadeUpBitwarden:
+    """A made-up Bitwarden for the instance's two secrets, under the real `BitwardenStore`: a fake
+    SDK that holds the record's password and alert-hub's token in SDS's own project for the
+    client, read with a made-up placed token."""
+
+    def __init__(self, settings):
+        self.organization = settings.value_of(ORGANIZATION)
+        self.project = settings.value_of(SDS_PROJECT)
+        self.sdk = FakeSdk()
+        self.token = source_of(a_token())
+        self.hold(settings.value_of(RECORD_PASSWORD_SECRET), MADE_UP_PASSWORD)
+        self.hold(settings.value_of(ALERT_HUB_TOKEN_SECRET), MADE_UP_TOKEN)
+
+    def hold(self, secret_id, value):
+        self.sdk.replies[secret_id] = secret(secret_id, self.organization, self.project, value)
+
+    def reads(self):
+        return [call[1][0] for call in self.sdk.calls if call[0] == "get"]
+
+    def store(self, settings):
+        return store_for(settings, self.token, sdk=lambda api, identity: self.sdk)
+
+
+@pytest.fixture
+def bitwarden(settings):
+    return MadeUpBitwarden(settings)

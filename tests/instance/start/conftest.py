@@ -11,6 +11,16 @@ from sds.identity_and_secrets.login_settings import (
     WARDENS_VIEW,
 )
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
+from sds.instance.outside_settings import (
+    ALERT_HUB_HOST,
+    ALERT_HUB_TOKEN_SECRET,
+    CLIENT_NAME,
+    RECORD_DATABASE,
+    RECORD_HOST,
+    RECORD_PASSWORD_SECRET,
+    RECORD_PORT,
+    RECORD_ROLE,
+)
 from sds.instance.run_settings import (
     INSTANCE_NAME,
     MODEL_ATTEMPTS,
@@ -68,6 +78,14 @@ def values():
         MODEL_ATTEMPTS.name: "3",
         MODEL_COST.name: "1000",
         READ_TIMEOUT.name: "10",
+        CLIENT_NAME.name: '"client-a"',
+        RECORD_HOST.name: '"localhost"',
+        RECORD_PORT.name: "5432",
+        RECORD_DATABASE.name: '"sds_record"',
+        RECORD_ROLE.name: '"sds_running"',
+        RECORD_PASSWORD_SECRET.name: f'"{uuid.uuid4()}"',
+        ALERT_HUB_HOST.name: '"alerts.example.test"',
+        ALERT_HUB_TOKEN_SECRET.name: f'"{uuid.uuid4()}"',
         # Above every wait the wait's own range allows, which must be below it.
         TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }
