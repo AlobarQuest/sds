@@ -107,8 +107,8 @@ def check_secret(name: object, value: object) -> None:
     `value` is a value of the contract's shapes."""
     if not is_a_secret_name(name):
         raise ValueError(
-            "a secret's name is lowercase letters, digits, and hyphens, starting with a letter, "
-            f"at most {LONGEST_SECRET_NAME} characters, and not one of the instance's own placed files"
+            "a secret's name is lowercase letters, digits, and hyphens, starting with a letter,"
+            f" at most {LONGEST_SECRET_NAME} characters, not one of the instance's own placed files"
         )
     if (
         type(value) is not SecretValue
