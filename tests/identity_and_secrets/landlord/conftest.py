@@ -138,9 +138,10 @@ class StandInLandlord:
     launch's network for good, closed again for each ask again; and it reads `files` out of a
     launch, the same for each ask again. It writes each step's files into a launch once, answering
     that write for each ask again, unless a path is in `refused_paths`: then it refuses the first
-    such path and writes nothing. A launch removed is gone to all four. A reply in `replies` is
-    given in place of its own, in turn, and an exception in `raises` is raised in place of any
-    reply."""
+    such path and writes nothing. A run and a write share one sequence of steps, so a step asked
+    again as either kind answers the act it already is. A launch removed is gone to all four. A
+    reply in `replies` is given in place of its own, in turn, and an exception in `raises` is
+    raised in place of any reply."""
 
     credential: str = CREDENTIAL
     repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
@@ -219,6 +220,12 @@ class StandInLandlord:
             return reply(CLOSED_STATUS, {LAUNCH_KEY: launch})
         if path == READ_PATH:
             return reply(READ_STATUS, {LAUNCH_KEY: launch, FILES_KEY: self.files})
+        # A launch's runs and writes share one sequence of steps, and each step is one act: a step
+        # asked again, as either kind, answers the act it already is.
+        step = (launch, asked[STEP_KEY])
+        done = self.runs.get(step) or self.writes.get(step)
+        if done is not None:
+            return reply(WRITTEN_STATUS if step in self.writes else FINISHED_STATUS, done)
         if path == WRITE_PATH:
             return self._write(launch, asked)
         command = asked[COMMAND_KEY]

@@ -8,7 +8,7 @@ sends its own POST and reads the placed credential once; the caller keeps nothin
 
 import pytest
 
-from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
+from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS, Run
 from sds.identity_and_secrets.landlord_launch_write import Write, WriteAnswer
 from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import reply
@@ -54,3 +54,13 @@ def test_rule_21_an_ask_after_one_that_got_no_answer_is_sent_again(write, landlo
 def test_rule_21_the_caller_holds_no_credential_after_a_write(caller, write):
     write()
     assert not any(isinstance(each, SecretValue) for each in vars(caller).values())
+
+
+def test_rule_21_a_run_and_a_write_never_share_a_step(write, caller, landlord):
+    run = {"launch": LAUNCH, "command": ["make", "test"], "time_limit_s": 60}
+    assert caller.run_in_launch(**run, step=STEP).answer is Run.FINISHED
+    assert write().answer is Write.COULDNT_CHECK
+    assert landlord.writes == {}
+    assert write(step=STEP + 1).answer is Write.WRITTEN
+    assert caller.run_in_launch(**run, step=STEP + 1).answer is Run.COULDNT_CHECK
+    assert list(landlord.runs) == [(LAUNCH, STEP)]
