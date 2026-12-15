@@ -2,20 +2,20 @@
 
 Takes in:
 The record, read through the instance's path for reading it, and a client's answer, with the
-client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
-guard, and where Change Manager's credential, good only at that instance, is placed, which it
-reads once at each call; each call takes the person's login token. Its settings (`settings`) take the configuration file's path. Its sign-in
-(`sign_in`) is built from those settings and the outbound guard (`sign_in_parts`), with the login
-service's two sign-in addresses, and keeps its pending sign-ins in memory (`pending_sign_ins`); its
-finish takes the login service's callback: the callback's state, the browser's state, and the
-one-use code. Its application is given the sign-in's parts, its pending sign-ins, and its
-sessions (`sessions`), whose clock gives epoch seconds, and its caller; its sign-in's routes
-(`sign_in_routes`) take the browser's start, the login service's callback with its query and the
-state cookie, and a sign-out with the session cookie and its `Origin`. Its pages (`page_routes`)
-take the session cookie, a work's name and a version's number in the path, and an answer form
-(`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its `Origin`; and a
-work's name and a round in the path, and an acceptance form (`acceptance_form`): accept or don't
-accept, and a reason or none, with its `Origin`.
+client's signed login token. Its caller (`caller`) takes the instance's address, the outbound guard,
+and where Change Manager's credential, good only at that instance, is placed, which it reads once at
+each call; each call takes the person's login token. Its settings (`settings`) take the
+configuration file's path. Its sign-in (`sign_in`) is built from those settings and the outbound
+guard (`sign_in_parts`), with the login service's two sign-in addresses, and keeps its pending
+sign-ins in memory (`pending_sign_ins`); its finish takes the login service's callback: the
+callback's state, the browser's state, and the one-use code. Its application is given the sign-in's
+parts, its pending sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its
+caller; its sign-in's routes (`sign_in_routes`) take the browser's start, the login service's
+callback with its query and the state cookie, and a sign-out with the session cookie and its
+`Origin`. Its pages (`page_routes`) take the session cookie, a work's name and a version's number in
+the path, and an answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or
+none, with its `Origin`; and a work's name and a round in the path, and an acceptance form
+(`acceptance_form`): accept or don't accept, and a reason or none, with its `Origin`.
 
 Gives out:
 One answer for one proposal version, approve or refuse, with a reason if the client gives one,

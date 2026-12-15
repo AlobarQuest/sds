@@ -92,6 +92,7 @@ TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
 HOLDS_A_SECRET: Final = "the read's reply holds a secret the caller sent"
+# Read with no shape check: the credential's shape is declared by the piece that makes it.
 CREDENTIAL: Final = "Change Manager's credential"
 
 LOG = structlog.get_logger(__name__)
