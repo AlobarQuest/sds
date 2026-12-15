@@ -44,6 +44,7 @@ from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
+    INSTANCE_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
@@ -328,6 +329,7 @@ def good_setting_lines():
         CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
         LOGIN_SERVICE_AUTHORIZATION.name: f'"{AUTHORIZATION_ADDRESS}"',
         LOGIN_SERVICE_TOKEN.name: f'"{TOKEN_ADDRESS}"',
+        INSTANCE_ADDRESS.name: f'"https://{INSTANCE}"',
     }
 
 
@@ -531,3 +533,16 @@ def change_manager(parts, pending, sessions, caller):
             BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
         )
     )
+
+
+# Change Manager's entry point.
+
+REVISION = "c3" * 20
+
+
+@pytest.fixture
+def revision_file(tmp_path):
+    """The build's revision, as the image writes it."""
+    path = tmp_path / "revision"
+    path.write_text(f"{REVISION}\n")
+    return path

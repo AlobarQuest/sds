@@ -35,6 +35,7 @@ def test_a_tree_with_only_areas_is_passed(tree):
     write(tree, "README.md")
     write(tree, "Makefile")
     write(tree, ".venv/lib/tool.py")
+    write(tree, "images/instance/Dockerfile", "FROM x\n")
     assert answer(tree).answer is Answer.PASSED
 
 
@@ -55,6 +56,9 @@ def test_a_tree_with_only_areas_is_passed(tree):
         "no_suffix",
         "src/sds/.venv/part.py",
         "src/sds/__pycache__/part.py",
+        "images/Dockerfile",
+        "images/instance/build.sh",
+        "images/instance/deep/Dockerfile",
     ],
 )
 def test_a_file_outside_the_areas_is_failed_and_named(tree, path):
