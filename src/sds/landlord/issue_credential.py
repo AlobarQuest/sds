@@ -4,12 +4,14 @@ hashes file in place of the client's old one, if any. Every other client's hash 
 
     python -m sds.landlord.issue_credential --hashes <file> --client <name> --to <file>
 
-It never writes over a file already at `--to`, and it prints nothing secret: neither the value nor
-its hash, which go only to their files. The value reaches the instance when the landlord places it
-there (D-168), which isn't this tool's work.
+It holds a lock on `<hashes>.lock` while it reads and replaces the hashes, so two runs at once
+never lose one's hash. It never writes over a file already at `--to`, and it prints nothing
+secret: neither the value nor its hash, which go only to their files. The value reaches the
+instance when the landlord places it there (D-168), which isn't this tool's work.
 """
 
 import argparse
+import fcntl
 import os
 import sys
 from collections.abc import Sequence
@@ -29,6 +31,17 @@ def main(arguments: Sequence[str]) -> int:
     given = parser.parse_args(arguments)
     if RESOURCE_NAME.fullmatch(given.client) is None:
         return _refused("the client's name isn't a lowercase DNS label")
+    try:
+        lock = open(f"{given.hashes}.lock", "a")
+    except OSError as error:
+        return _refused(f"the hashes' lock can't be opened: {type(error).__name__}")
+    with lock:
+        # Held across the read and the replace, so two runs at once never lose one's hash.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _issued(given)
+
+
+def _issued(given: argparse.Namespace) -> int:
     try:
         hashes = read_hashes(given.hashes) if given.hashes.exists() else {}
     except HashesError as error:

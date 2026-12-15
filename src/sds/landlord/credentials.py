@@ -60,6 +60,9 @@ def read_hashes(path: Path) -> dict[str, str]:
             raise HashesError("the hashes name a client with what isn't a lowercase DNS label")
         if not isinstance(hashed, str) or SHA256.fullmatch(hashed) is None:
             raise HashesError("a client's hash isn't a SHA-256 in lowercase hex")
+    if len(set(hashes.values())) != len(hashes):
+        # One credential would be two clients, so which one asks couldn't be known.
+        raise HashesError("two clients have the same hash")
     return {client: str(hashed) for client, hashed in hashes.items()}
 
 
