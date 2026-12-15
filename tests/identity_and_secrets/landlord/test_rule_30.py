@@ -29,8 +29,8 @@ from sds.identity_and_secrets.landlord_deploy import Deploy
 from sds.identity_and_secrets.landlord_launch import Remove, Start
 from sds.identity_and_secrets.landlord_launch_read import ReadOut
 from sds.identity_and_secrets.landlord_launch_run import Close, Run
-from sds.identity_and_secrets.landlord_replies import CredentialAnswer
 from sds.identity_and_secrets.landlord_set import SetVariable
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import (
