@@ -16,8 +16,9 @@ tuple of distinct names the module declares, in words that repeat no pick.
 
 `npm` holds both. It is pure: no call, no launch, no network. `spec_form_read` reads the manifest
 through the GitHub reader it's handed and gives its text only to `npm`; `spec_form_call` holds that
-call's ask and its reply, and `MODULE`, this module's name in a call. Called by: not yet; Make for
-Update. `npm_commands` declares npm's commands a model may run, `test`, `build`, and `lint`, and
-gives the allowed commands for a member's picks (D-166). Called by: the footprint's Make part, to
+call's ask and its reply, and `MODULE`, this module's name in a call. Called by: Make for Update,
+through `station.ToolchainStation`, which the wiring builds. `npm_commands` declares npm's commands
+a model may run, `test`, `build`, and `lint`, and gives the allowed commands for a member's picks
+(D-166). Called by: the footprint's Make part, to
 check its picks; and not yet, Make for Change's model loop.
 """

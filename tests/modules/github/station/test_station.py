@@ -246,13 +246,17 @@ def test_a_timeout_of_another_shape_is_refused_at_construction(
         GitHubStation(ACTOR, outbound, the_repository, read_out, timeout=timeout)
 
 
-def test_a_repository_and_a_read_out_of_another_shape_are_refused_at_construction(
-    outbound, the_repository, read_out
+@pytest.mark.parametrize(
+    "given",
+    [{"repository": "example-owner/example-app"}, {"read_out": "read out"}],
+    ids=["a repository", "a read-out"],
+)
+def test_a_repository_or_read_out_of_another_shape_is_refused_at_construction(
+    outbound, the_repository, read_out, given
 ):
+    built = {"repository": the_repository, "read_out": read_out} | given
     with pytest.raises(ValueError):
-        GitHubStation(ACTOR, outbound, "example-owner/example-app", read_out, timeout=TIMEOUT)
-    with pytest.raises(ValueError):
-        GitHubStation(ACTOR, outbound, the_repository, "read out", timeout=TIMEOUT)
+        GitHubStation(ACTOR, outbound, built["repository"], built["read_out"], timeout=TIMEOUT)
 
 
 @pytest.mark.parametrize(

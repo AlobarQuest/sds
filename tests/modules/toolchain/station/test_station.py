@@ -113,6 +113,7 @@ def test_a_timeout_of_another_shape_is_refused_at_construction(outbound, the_rep
         ToolchainStation(ACTOR, outbound, the_repository, timeout=timeout)
 
 
-def test_a_repository_of_another_shape_is_refused_at_construction(outbound):
+@pytest.mark.parametrize("repository", ["example-owner/example-app", None])
+def test_a_repository_of_another_shape_is_refused_at_construction(outbound, repository):
     with pytest.raises(ValueError):
-        ToolchainStation(ACTOR, outbound, "example-owner/example-app", timeout=TIMEOUT)
+        ToolchainStation(ACTOR, outbound, repository, timeout=TIMEOUT)
