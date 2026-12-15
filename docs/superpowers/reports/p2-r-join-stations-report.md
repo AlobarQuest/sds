@@ -16,6 +16,7 @@ Outcome: done
   - The write-files contract now says the mode each file is written in, and that the reply names none.
 
 ## Checks
+- **CI `make check` on PR #230 (commit `fec63dc`): `all checks: passed`, tests passed with 17,741 collected.**
 - `make check` at `7aa51b4` (main merged), locally with `SDS_TEST_DATABASE=…/sds_test_hq_w_588`: lint, format, types, areas, words, secrets, pins, image pins and exception text passed.
   - Tests: 17,741 collected, 16,566 passed.
   - Every failure is `psycopg.OperationalError` (2,344 times; the local Postgres refuses the fixtures' roles over TCP), plus `test_make_check`'s nested run, which hits the same error. CI is the proof.
