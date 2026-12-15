@@ -204,4 +204,18 @@ at the final merge, so the merge before the push brought nothing in.
 
 ## Final check
 
-PENDING
+- **CI, on `1a63fc9` (the report commit; the merge of `origin/main` before it brought nothing in):** the `make check`
+  job of run 49618120723 on PR #222 passed. It gave `tests: passed (16930 tests collected, 16930 passed …)`,
+  `recorded failures: 0 failed`, and `all checks: passed`. The only commit after `1a63fc9` changes this report.
+- **Locally, on `1a63fc9`:** `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_579 make check` ended
+  `all checks: failed: tests`. Every other check passed: lint, format, types, areas (1273 files), words (1282 files),
+  secrets (1522 files, 3169 versions of files, 254 commits), secret files, pins, exception text, and
+  recorded failures (0 failed). The outer run collected 16,930 tests, and one failed:
+  `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. The cause is this machine's PostgreSQL, not the
+  change:
+  - Its `pg_hba.conf` trusts only the `devon` role over TCP, and asks every other role for a password.
+  - The record's tests connect as roles they create without one, so they fail with `fe_sendauth: no password
+    supplied`.
+  - `tests/instance/web/test_health.py`, which this change doesn't touch, fails the same way when run alone.
+  - I didn't change the server's configuration. CI is the proof for the tests.
+- **Test database:** I created `sds_test_hq_w_579` with `createdb` and dropped it when I finished.
