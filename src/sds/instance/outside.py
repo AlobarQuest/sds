@@ -22,7 +22,6 @@ from sds.instance.instance_secrets import (
     store_for,
 )
 from sds.instance.not_yet import NoReplyYet, NotStoredYet
-from sds.instance.npm_launch_image import NPM_LAUNCH_IMAGE
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     RECORD_DATABASE,
@@ -35,6 +34,7 @@ from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
 from sds.modules.bitwarden.sdk import Sdk
+from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
 from sds.record.engine import open_engine
 from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord, PostgresWorkList
