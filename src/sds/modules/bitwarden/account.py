@@ -6,12 +6,18 @@ hex, names pass `is_a_name`, and addresses are `https://` with a host name and n
 a credential or change what's asked: no user, query, or fragment, and no space, control character,
 or backslash, which a URL parser drops or reads another way.
 
-It holds the client's access token, which goes only into the SDK's login. It logs in at the first
-call that needs Bitwarden and keeps that session until a call with it fails, when the next call
-logs in again; a late failure from an older session leaves a newer one. Calls at once share one
-login. A login, a read, an update, a list, a create, or a delete is made once per call.
+It holds where the client's access token is placed (D-168), never the token: each login reads the
+placed source anew, checks the value has the BWS access token's shape (`BWS_ACCESS_TOKEN`), and
+puts it only into the SDK's login, keeping it for that call alone. A source that's not there,
+couldn't check, raises, gives what isn't an answer, or gives a value of another shape fails the
+login as `Unusable`, naming which, never the value. It logs in at the first call that needs
+Bitwarden and keeps that session until a call with it fails, when the next call logs in again and
+so reads the token anew, which is how a token rotated in place takes effect; a late failure from an
+older session leaves a newer one. Calls at once share one login. A login, a read, an update, a
+list, a create, or a delete is made once per call.
 
-An SDK error's text can hold what was sent, so a failure's reason names only the error's type.
+An SDK error's text can hold what was sent, so a failure's reason names only the error's type. A
+reason is redacted of any text of a secret's shape all the same.
 """
 
 import re
@@ -22,8 +28,10 @@ from typing import Final
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from sds.checks.secret_shapes import BWS_ACCESS_TOKEN, redacted
+from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.identity_and_secrets.uuids import UUID_HEX
-from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.identity_and_secrets.values import SecretValue
 from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.replies import Unusable, is_not_found, login_worked
@@ -33,6 +41,7 @@ from sds.modules.bitwarden.sdk import Sdk, real_sdk
 ADDRESS_CHARACTERS: Final = re.compile(r"[!-\[\]-~]+")
 LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 HOST_NAME: Final = re.compile(rf"{LABEL}(?:\.{LABEL})*")
+TOKEN: Final = "the Bitwarden access token"
 
 
 class Account:
@@ -54,7 +63,7 @@ class Account:
         organization_id: str,
         project_id: str,
         ids: Mapping[str, str],
-        token: SecretValue,
+        token: PlacedCredential,
         api_url: str,
         identity_url: str,
         sdk: Callable[[str, str], Sdk] = real_sdk,
@@ -65,8 +74,8 @@ class Account:
             raise ValueError("the organization's ID isn't a UUID in lowercase hex")
         if not is_an_id(project_id):
             raise ValueError("the project's ID isn't a UUID in lowercase hex")
-        if not isinstance(token, SecretValue):
-            raise ValueError("the access token isn't a secret's value")
+        if not callable(getattr(token, "read", None)):
+            raise ValueError("the access token isn't given as where it's placed, a source")
         self.client = client
         self.organization_id = organization_id
         self.project_id = project_id
@@ -140,8 +149,8 @@ class Account:
 
     def reason(self, unusable: Unusable) -> str:
         """`unusable`'s text as an answer's reason. It names what's wrong and never a field's
-        text; the token is scrubbed from it all the same."""
-        return scrub(str(unusable), [self._token])
+        text; any text of a secret's shape is replaced by its kind all the same."""
+        return redacted(str(unusable))
 
     def _project(self) -> list[UUID]:
         return [UUID(self.project_id)]
@@ -177,12 +186,15 @@ class Account:
                 self._session = None
 
     def _login(self) -> Sdk:
+        token = read_placed(self._token, TOKEN, BWS_ACCESS_TOKEN)
+        if isinstance(token, str):
+            raise Unusable(token)
         try:
             sdk = self._sdk(*self._addresses)
         except Exception as error:
             raise Unusable(f"the SDK couldn't be built: {type(error).__name__}") from None
         try:
-            reply = sdk.login(self._token.reveal())
+            reply = sdk.login(token.reveal())
         except Exception as error:
             raise Unusable(f"Bitwarden's login raised {type(error).__name__}") from None
         if not login_worked(reply):

@@ -13,6 +13,7 @@ organization, so the project is what keeps one client's store from reading anoth
 
 from collections.abc import Callable, Mapping
 
+from sds.identity_and_secrets.placed_file import PlacedCredential
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
@@ -30,7 +31,7 @@ class BitwardenStore:
         organization_id: str,
         project_id: str,
         ids: Mapping[str, str],
-        token: SecretValue,
+        token: PlacedCredential,
         api_url: str,
         identity_url: str,
         sdk: Callable[[str, str], Sdk] = real_sdk,

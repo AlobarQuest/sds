@@ -27,6 +27,7 @@ is couldn't check, never refused, because the write may have landed. A write is 
 from collections.abc import Callable, Mapping, Set
 from typing import Final
 
+from sds.identity_and_secrets.placed_file import PlacedCredential
 from sds.identity_and_secrets.store import Write, WriteAnswer
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.setting_names import is_a_name
@@ -49,7 +50,7 @@ class BitwardenWriter:
         project_id: str,
         ids: Mapping[str, str],
         writable: Set[str],
-        token: SecretValue,
+        token: PlacedCredential,
         api_url: str,
         identity_url: str,
         sdk: Callable[[str, str], Sdk] = real_sdk,
