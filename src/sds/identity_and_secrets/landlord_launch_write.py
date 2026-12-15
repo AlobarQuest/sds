@@ -25,8 +25,7 @@ loop checks the edits before they're written (rule 30).
 - The landlord writes only into a launch it created for the asking client. It writes all of an
   ask's files or none: each written file a regular file in the mode asked, `100644` as `0644`
   (read and write for its owner, read for the rest) and `100755` as `0755` (the same, and run by
-  all), owned by the launch's user, whatever mode the path had before; and a removed path that
-  isn't there already removed. It refuses a path outside the member's copy, a path through a
+  all), whatever mode the path had before; and a removed path that isn't there already removed. It refuses a path outside the member's copy, a path through a
   symlink, or a path that's there as anything but a regular file, such as a folder or a symlink.
   Writing runs no code, so the launch's network may be open or closed. It does each step once:
   asking again for the same launch and step answers that one act and never does it again, so a
