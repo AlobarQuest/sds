@@ -1,7 +1,9 @@
 """The running-commit reader: one GET to a member's app, for the commit it reports it runs
 (D-140, D-142; rules 19, 23, 25, 26).
 
-The instance reaches into the app; the app never reaches the instance. The reader sends a GET to
+The running-commit station (`station.RunningCommitStation`) builds a reader for each call's host
+and path, and the wiring builds the station. The instance reaches into the app; the app never
+reaches the instance. The reader sends a GET to
 the host and path its caller gives, with a permit for that method, host, and path alone, and takes
 nothing from the app but the reply. The app holds no SDS secret, so the reader holds none and
 sends none: every GET goes with no credential.

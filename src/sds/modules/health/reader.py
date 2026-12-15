@@ -2,8 +2,9 @@
 (D-154; rules 19, 23, 25, 26).
 
 Release asks it before the merge, and Watch and report after the set time, each through the health
-call (`call`), so an app that was already failing can be told from one the change broke; no
-station joins the reader to an instance yet. The rollback and the hold after a failed check come in
+call (`call`), so an app that was already failing can be told from one the change broke. The
+health station (`station.HealthStation`) builds a reader for each call's host and path, and the
+wiring builds the station. The rollback and the hold after a failed check come in
 later pieces.
 
 The reader sends a GET to the host and path its caller gives, with a permit for that method, host,
