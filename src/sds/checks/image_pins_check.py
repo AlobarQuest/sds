@@ -3,11 +3,11 @@
 
 Each `images/<name>/Dockerfile` is read. An image a `FROM` or a `COPY --from=` pulls must name a
 sha256 digest, `@sha256:` and 64 lowercase hex characters; a `FROM` or `--from` that names a stage
-the file has already named, or a stage's number, pulls nothing. A line that ends in a backslash goes
-on to the next. Each `.github/workflows/*.yml` or `*.yaml` is read a line at a time. The action or
-reusable workflow each `uses:` names must be pinned by a full commit id, `@` and 40 lowercase hex
-characters; an image that `docker://` names must be pinned by digest; and a path in this repository,
-`./`, is pinned by the commit it's in.
+the file has already named, a stage's number, or `scratch`, pulls nothing. A line that ends in a
+backslash goes on to the next. Each `.github/workflows/*.yml` or `*.yaml` is read a line at a time.
+The action or reusable workflow each `uses:` names must be pinned by a full commit id, `@` and 40
+lowercase hex characters; an image that `docker://` names must be pinned by digest; and a path in
+this repository, `./`, is pinned by the commit it's in.
 
 The files are read as text; nothing is pulled and no tool is run. No Dockerfile, or no workflow, is
 couldn't check, and so is a file that can't be read. A finding names the file and line.
@@ -22,6 +22,8 @@ from sds.checks.run_check import CouldntCheckError, Found
 THINGS = "images and actions"
 IMAGES_DIRECTORY: Final = Path("images")
 DOCKERFILE: Final = "Dockerfile"
+# Docker's name for the empty image, which nothing is pulled for.
+SCRATCH: Final = "scratch"
 WORKFLOWS_DIRECTORY: Final = Path(".github/workflows")
 DIGEST: Final = r"@sha256:[0-9a-f]{64}"
 PINNED_IMAGE: Final = re.compile(rf"[^@\s]+{DIGEST}")
@@ -78,7 +80,7 @@ def _instructions(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def _dockerfile(lines: list[str], name: Path) -> tuple[int, list[str]]:
-    stages: set[str] = set()
+    stages = {SCRATCH}
     count, problems = 0, []
     for number, instruction in _instructions(lines):
         pulled = FROM.match(instruction.strip()) or COPY_FROM.match(instruction.strip())
