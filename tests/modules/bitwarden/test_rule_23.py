@@ -92,3 +92,19 @@ def test_rule_23_the_real_sdk_logs_no_part_of_the_token_and_goes_only_to_its_add
     reached, leaked, _records = ran.stdout.split()
     assert reached == "True"
     assert leaked == "False"
+
+
+def test_rule_23_no_attribute_of_the_account_holds_the_token_after_a_login(made):
+    made.holds("database_password")
+    store = made.store()
+    assert read(store, made.client, "database_password").answer is Read.THE_VALUE
+    account = store._account
+    held = {name: getattr(account, name) for name in type(account).__slots__}
+    # The session is Bitwarden's SDK, which keeps its own login; the fake keeps each call made.
+    # The SDK's factory is the test's, which holds the made-up token to check against.
+    assert held.pop("_session") is made.sdk
+    assert held.pop("_sdk") == made.factory
+    assert held["_token"] is made.source
+    for name, value in held.items():
+        assert made.token.reveal() not in repr(value), name
+        assert value != made.token, name

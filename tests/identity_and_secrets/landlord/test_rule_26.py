@@ -1,9 +1,13 @@
 """Rule 26, the landlord caller's part: only the secret store module holds the landlord credential.
 
-No file in `src/sds` outside `identity_and_secrets/` names the placed credential's source, so no
-other part can read it. Another part may hold a built caller and ask it for a GitHub token, and
-gets back only the answer: neither the caller nor its answer offers a public attribute or method
-that gives the credential's value.
+A placed source (`PlacedCredential`) is named only by the parts that read a placed value: the
+landlord caller in `identity_and_secrets/`; the Bitwarden adapter in `modules/bitwarden/`, which is
+part of the secret store module too (D-130), for the Bitwarden token; and Change Manager in
+`change_manager/`, for its own credential. No other part names one, so no other part can read a
+placed value. Which source holds the landlord credential is the wiring's, which passes its path.
+Another part may hold a built caller and ask it for a GitHub token, and gets back only the answer:
+neither the caller nor its answer offers a public attribute or method that gives the credential's
+value.
 """
 
 import ast
@@ -15,7 +19,7 @@ from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL
 
 SOURCE = Path(sds.__file__ or "").parent
-HOME = "identity_and_secrets"
+HOMES = ("identity_and_secrets/", "modules/bitwarden/", "change_manager/")
 SOURCE_NAME = "PlacedCredential"
 
 
@@ -31,14 +35,14 @@ def names_the_source(path: Path) -> bool:
     return False
 
 
-def test_rule_26_no_part_outside_identity_and_secrets_names_the_placed_credential():
+def test_rule_26_only_the_parts_that_read_a_placed_value_name_a_placed_source():
     naming = [
         path.relative_to(SOURCE).as_posix()
         for path in SOURCE.rglob("*.py")
         if names_the_source(path)
     ]
     assert naming
-    assert all(name.startswith(f"{HOME}/") for name in naming), naming
+    assert all(name.startswith(HOMES) for name in naming), naming
 
 
 def test_rule_26_the_scan_finds_an_import_or_a_reach_through_a_module(tmp_path):

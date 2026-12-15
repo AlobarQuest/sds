@@ -41,6 +41,7 @@ from collections.abc import Callable, Mapping, Set
 from typing import Final
 from uuid import UUID
 
+from sds.identity_and_secrets.placed_file import PlacedCredential
 from sds.identity_and_secrets.store import (
     Create,
     CreateAnswer,
@@ -96,7 +97,7 @@ class BitwardenTemporarySecrets:
         project_id: str,
         ids: Mapping[str, str],
         writable: Set[str],
-        token: SecretValue,
+        token: PlacedCredential,
         api_url: str,
         identity_url: str,
         sdk: Callable[[str, str], Sdk] = real_sdk,

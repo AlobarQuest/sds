@@ -92,8 +92,6 @@ from sds.identity_and_secrets.landlord_replies import (
     REFUSED_STATUS,
     RESOURCE,
     RESOURCE_NAME,
-    CredentialAnswer,
-    PlacedCredential,
     Refusal,
     is_a_name,
     is_the_refusal,
@@ -119,11 +117,13 @@ from sds.identity_and_secrets.outbound import (
     Reply,
     seconds,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedCredential
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github.branch_writer import Written
 
-# The names the asks share are at home in `landlord_replies`; they're given here too, so a part
-# that asks for a token imports the token ask's whole contract from one place.
+# The names the asks share are at home in `landlord_replies`, and the placed source's contract in
+# `placed_file`; they're given here too, so a part that asks for a token imports the token ask's
+# whole contract from one place.
 __all__ = [
     "EXPIRES_AT",
     "GITHUB_TOKEN_PATH",

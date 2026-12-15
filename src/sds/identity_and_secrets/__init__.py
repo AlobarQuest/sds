@@ -51,9 +51,12 @@ to close a launch's network for good, giving out closed, gone, refused, or could
 read a launch's changed files out, giving out read with each file written or removed and each path
 it can't write, still running, gone, refused, or couldn't check.
 
-The placed file (`placed_file`) takes the path where the landlord placed the instance's landlord
-credential and, at each ask, reads it anew, keeping nothing but the path; it gives out the value,
-not there, or couldn't check with a reason that never names the value or the path.
+The placed file (`placed_file`) takes the path where the landlord placed one secret value (the
+instance's landlord credential, its Bitwarden token, or Change Manager's credential) and, at each
+ask, reads it anew, keeping nothing but the path; it gives out the value, not there, or couldn't
+check with a reason that never names the value or the path. The landlord caller reads its
+credential from it at each call, the Bitwarden module reads its token at each login, and Change
+Manager reads its credential at each call.
 
 The login token check's four settings, which the instance reads: the login service, its published
 keys, the client's Change Manager, and the login. The Warden's login token check reads the same

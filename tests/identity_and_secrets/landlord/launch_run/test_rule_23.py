@@ -23,7 +23,6 @@ from sds.identity_and_secrets.landlord_launch_run import (
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
-    CredentialAnswer,
 )
 from sds.identity_and_secrets.launch_run_call import (
     COULDNT_CLOSE,
@@ -33,6 +32,7 @@ from sds.identity_and_secrets.launch_run_call import (
     read_run_reply,
     run_reply,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, reply

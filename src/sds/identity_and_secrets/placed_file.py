@@ -1,18 +1,24 @@
-"""The landlord credential where the landlord places it: a read-only file that only the process's
-user can read (D-168). `PlacedFile` is the `PlacedCredential` that reads it; the wiring passes the
-path.
+"""A placed secret value where the landlord places it: a read-only file that only the process's
+user can read (D-168). The instance's landlord credential and its Bitwarden token are placed this
+way, and so is Change Manager's credential.
 
-It reads the file anew at each ask and keeps nothing but the path, so the value can be rotated in
-place without a restart. The checks are made on the opened file, not on the path, so they and the
-read see the same file. No reason names the value, the file's content, or the path.
+The placed source's contract is here: `PlacedCredential` is any source of one placed value, and
+`CredentialAnswer` its answer. `PlacedFile` is the source that reads the file; the wiring passes the
+path. `read_placed` gives a source's value, or the reason it couldn't be read, naming the value by
+what it is.
+
+`PlacedFile` reads the file anew at each ask and keeps nothing but the path, so the value can be
+rotated in place without a restart. The checks are made on the opened file, not on the path, so
+they and the read see the same file. No reason names the value, the file's content, or the path.
 """
 
 import os
+import re
 import stat
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, NoReturn, Protocol
 
-from sds.identity_and_secrets.landlord_replies import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 
@@ -22,6 +28,58 @@ LARGEST_FILE: Final = 4096
 _OPEN_FLAGS: Final = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 _NOT_FOR_GROUP_OR_OTHERS: Final = stat.S_IRWXG | stat.S_IRWXO
 _WRITE_BITS: Final = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
+
+
+@dataclass(frozen=True)
+class CredentialAnswer:
+    """A placed source's answer: the value, not there, or couldn't check. `Read` is the store's;
+    `StoreAnswer` isn't used, since a placed value has no secret's name."""
+
+    answer: Read
+    value: SecretValue | None = None
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.answer, Read) or not isinstance(self.reason, str):
+            raise ValueError("an answer is a `Read`, and its reason is text")
+        expected = SecretValue if self.answer is Read.THE_VALUE else type(None)
+        if type(self.value) is not expected:
+            raise ValueError("only the value holds a secret's value, and it always does")
+        if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
+            raise ValueError("couldn't check gives a reason; the other answers give none")
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("a read has three answers; compare its `answer` with `is`")
+
+
+class PlacedCredential(Protocol):
+    """Where one placed secret value is: the landlord credential, the Bitwarden token, or Change
+    Manager's credential. `PlacedFile` reads one; the wiring passes the path. Whatever isn't a
+    `CredentialAnswer`, or raises, couldn't check."""
+
+    def read(self) -> object: ...
+
+
+def read_placed(
+    placed: PlacedCredential, named: str, shape: re.Pattern[str] | None = None
+) -> SecretValue | str:
+    """`placed`'s value, or the reason it couldn't be read, which names the value as `named` and
+    never holds it. With `shape`, a value that doesn't fully match it couldn't be read."""
+    try:
+        answer = placed.read()
+    except Exception as error:
+        # Not swallowed: a source that fails is couldn't check, naming only the error's type,
+        # since its text can hold where the value is or the value itself.
+        return f"{named} couldn't be read: {type(error).__name__}"
+    if not isinstance(answer, CredentialAnswer):
+        return f"{named}'s source gave what isn't an answer"
+    if answer.answer is Read.NOT_THERE:
+        return f"{named} isn't there"
+    if answer.answer is Read.COULDNT_CHECK or answer.value is None:
+        return f"{named} couldn't be read"
+    if shape is not None and shape.fullmatch(answer.value.reveal()) is None:
+        return f"{named} isn't of its shape"
+    return answer.value
 
 
 def _couldnt_check(reason: str) -> CredentialAnswer:
@@ -80,7 +138,7 @@ def _checked(descriptor: int) -> CredentialAnswer:
 
 
 class PlacedFile:
-    """The placed credential's source: the file at `path`, read at each ask."""
+    """A placed value's source: the file at `path`, read at each ask."""
 
     __slots__ = ("_path",)
 

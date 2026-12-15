@@ -11,6 +11,12 @@ credential, sent as `Authorization: Bearer`, and Change Manager's credential, go
 instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held
 by an answer the caller gives back; every reason is scrubbed of both.
 
+The caller holds where Change Manager's credential is placed (D-168), never the credential: each
+read, answer, and acceptance reads the placed source once, before anything is sent, and uses that
+value for the call alone, so a credential rotated in place is the one the next call sends. A source
+that's not there, couldn't check, raises, or gives what isn't an answer is couldn't check, naming
+Change Manager's credential and never its value, and nothing is sent.
+
 Every reply is one of three answers (build quality 2), using Intake's `Taken` and `Refusal`:
 
 - 200: stored, for an answer or an acceptance whose reply is exactly `{taken: stored}`; the works,
@@ -45,6 +51,7 @@ from sds.identity_and_secrets.outbound import (
     Reply,
     seconds,
 )
+from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.web.wire import (
     ACCEPT,
@@ -85,6 +92,8 @@ TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
 HOLDS_A_SECRET: Final = "the read's reply holds a secret the caller sent"
+# Read with no shape check: the credential's shape is declared by the piece that makes it.
+CREDENTIAL: Final = "Change Manager's credential"
 
 LOG = structlog.get_logger(__name__)
 
@@ -133,15 +142,21 @@ def permit_for(host: str) -> Permit:
 
 
 class Caller:
-    """Calls the instance at `host` through `outbound`, with Change Manager's `credential`."""
+    """Calls the instance at `host` through `outbound`, with Change Manager's credential, read
+    from where it's placed, `credential`, at each call."""
 
     def __init__(
-        self, host: str, outbound: Outbound, credential: SecretValue, *, timeout: float = TIMEOUT
+        self,
+        host: str,
+        outbound: Outbound,
+        credential: PlacedCredential,
+        *,
+        timeout: float = TIMEOUT,
     ) -> None:
         if type(outbound) is not Outbound:
             raise ValueError("the caller sends only through the outbound guard")
-        if type(credential) is not SecretValue:
-            raise ValueError("Change Manager's credential is a secret's value")
+        if not callable(getattr(credential, "read", None)):
+            raise ValueError("Change Manager's credential is given as where it's placed, a source")
         self._host = host
         self._outbound = outbound
         self._credential = credential
@@ -154,12 +169,15 @@ class Caller:
     def read(self, token: SecretValue) -> ReadAnswer:
         """The person's works, as the record holds them, read with their login token."""
         _check_token(token)
-        given = self._send("GET", RECORD, token, None)
+        credential = read_placed(self._credential, CREDENTIAL)
+        if isinstance(credential, str):
+            return self._logged(RECORD, None, _read_answer(couldnt_check(credential)))
+        given = self._send("GET", RECORD, token, credential, None)
         if isinstance(given, IntakeAnswer):
             return self._logged(RECORD, None, _read_answer(given))
         if given.status != STATUSES[Taken.STORED]:
             return self._logged(RECORD, given.status, _read_answer(_not_stored(given)))
-        held = [token, self._credential]
+        held = [token, credential]
         if any(secret.reveal().encode(errors="surrogatepass") in given.body for secret in held):
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason=HOLDS_A_SECRET)
             return self._logged(RECORD, given.status, answer)
@@ -224,7 +242,11 @@ class Caller:
 
     def _posted(self, token: SecretValue, body: dict[str, object]) -> IntakeAnswer:
         """`body` posted once to `ANSWERS`: stored only for a 200 that's exactly stored."""
-        given = self._send("POST", ANSWERS, token, json.dumps(body, ensure_ascii=False).encode())
+        credential = read_placed(self._credential, CREDENTIAL)
+        if isinstance(credential, str):
+            return self._logged(ANSWERS, None, couldnt_check(credential))
+        encoded = json.dumps(body, ensure_ascii=False).encode()
+        given = self._send("POST", ANSWERS, token, credential, encoded)
         if isinstance(given, IntakeAnswer):
             return self._logged(ANSWERS, None, given)
         if given.status != STATUSES[Taken.STORED]:
@@ -235,7 +257,12 @@ class Caller:
         return self._logged(ANSWERS, given.status, STORED)
 
     def _send(
-        self, method: str, path: str, token: SecretValue, body: bytes | None
+        self,
+        method: str,
+        path: str,
+        token: SecretValue,
+        credential: SecretValue,
+        body: bytes | None,
     ) -> Reply | IntakeAnswer:
         """The instance's reply, or couldn't check naming the error's type, scrubbed of both
         secrets."""
@@ -253,13 +280,13 @@ class Caller:
                 credential=token,
                 body=body,
                 timeout=self._timeout,
-                header_secret=HeaderSecret(name=CREDENTIAL_HEADER, value=self._credential),
+                header_secret=HeaderSecret(name=CREDENTIAL_HEADER, value=credential),
             )
         except (Refused, NoAnswer, ValueError) as error:
             # Not swallowed: the call couldn't be made or got no reply, which couldn't check,
             # named by the error's type alone, since its text can hold what was sent.
             reason = f"the instance couldn't be asked: {type(error).__name__}"
-            return couldnt_check(scrub(reason, [token, self._credential]))
+            return couldnt_check(scrub(reason, [token, credential]))
 
     def _logged[A: (IntakeAnswer, ReadAnswer)](self, path: str, status: int | None, answer: A) -> A:
         """One line naming the path, the status, and the answer: never a secret, a body, or a

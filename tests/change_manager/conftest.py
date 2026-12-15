@@ -78,6 +78,7 @@ from tests.identity_and_secrets.conftest import (
     keys_reply,
     login_service,
 )
+from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
 from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup, Failing
@@ -147,13 +148,19 @@ def credential(credential_text):
 
 
 @pytest.fixture
+def placed(credential):
+    """Where Change Manager's credential is placed: a made-up source that counts its reads."""
+    return source_of(credential)
+
+
+@pytest.fixture
 def instance():
     return MadeUpInstance()
 
 
 @pytest.fixture
-def caller(instance, credential):
-    return Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), credential)
+def caller(instance, placed):
+    return Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), placed)
 
 
 def shown_work(work=WORK, version=VERSION):
@@ -262,7 +269,7 @@ def real_caller(record, token, credential_text):
         limits=Flow().limits,
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
-    return Caller(INSTANCE, outbound, SecretValue(credential_text))
+    return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))
 
 
 @pytest.fixture
@@ -300,7 +307,7 @@ def real_caller_checking_logins(record, credential_text, login_service):
         limits=Flow().limits,
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
-    return Caller(INSTANCE, outbound, SecretValue(credential_text))
+    return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))
 
 
 # Change Manager's settings.
@@ -461,7 +468,7 @@ def inert_change_manager(build):
     caller = Caller(
         INSTANCE,
         Outbound(never_found, sleep=lambda _seconds: None),
-        SecretValue(f"made-up-credential-{secrets.token_hex(16)}"),
+        source_of(SecretValue(f"made-up-credential-{secrets.token_hex(16)}")),
     )
     return change_manager_application(
         build,

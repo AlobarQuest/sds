@@ -22,6 +22,7 @@ from sds.change_manager.pending_sign_ins import MOST
 from sds.change_manager.sign_in import Started
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
 from sds.instance.web.request_ids import HEADER
 from sds.intake.answers import Refusal, Taken
@@ -40,6 +41,7 @@ from tests.change_manager.conftest import (
     failing_change_manager,
     nonce_of,
 )
+from tests.identity_and_secrets.placed_file.conftest import source_of
 
 SECRET_KINDS = [kind for kind, _sample in SECRET_SAMPLES]
 
@@ -126,7 +128,7 @@ def test_rule_23_an_error_holding_a_secret_isnt_repeated(
 ):
     raised.args = (str(raised).format(secret=f"{token.reveal()} {credential_text}"),)
     instance = MadeUpInstance(raises=raised)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), credential)
+    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), source_of(credential))
     answer = caller.read(token)
     assert answer.taken is Taken.COULDNT_CHECK
     everything = given_out(answer) + written(capsys, caplog)
@@ -421,7 +423,7 @@ def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     instance = AnswersAfterReading()
     instance.replies(200, read_body)
     instance.answers(*answer_reply)
-    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), credential)
+    caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), source_of(credential))
     change_manager = client_of(
         change_manager_application(
             BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
@@ -452,3 +454,30 @@ def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     everything = "\n".join([*(reply_text(reply) for reply in replies), logged])
     held = [token.reveal(), credential_text, reason, session_id]
     assert [value for value in held if value in everything] == []
+
+
+def test_rule_23_a_read_reply_holding_the_credential_read_for_that_call_couldnt_check(
+    caller, instance, placed, token, read_body
+):
+    rotated = SecretValue(f"made-up-rotated-{secrets.token_hex(16)}")
+    placed.holds(rotated)
+    read_body[wire.WORKS][0][wire.ENTRIES] = [{"text": f"it says {rotated.reveal()}"}]
+    instance.replies(200, read_body)
+    answer = caller.read(token)
+    assert answer.taken is Taken.COULDNT_CHECK
+    assert answer.works == ()
+    assert rotated.reveal() not in given_out(answer)
+
+
+def test_rule_23_no_attribute_of_the_caller_holds_the_credential(
+    caller, instance, placed, token, read_body, credential_text
+):
+    instance.replies(200, read_body)
+    assert caller.read(token).taken is Taken.STORED
+    held = {name: value for name, value in vars(caller).items()}
+    assert held["_credential"] is placed
+    for name, value in held.items():
+        if name == "_outbound":
+            continue
+        assert credential_text not in repr(value), name
+        assert not isinstance(value, SecretValue), name
