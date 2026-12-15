@@ -113,3 +113,16 @@ def test_an_echoed_token_in_the_ref_never_reaches_the_answer(reader, github, mad
     answer = reader.default_branch_head()
     assert answer.answer is Read.COULDNT_CHECK
     assert made.TOKEN not in answer.reason
+
+
+def test_the_default_branchs_name_is_one_get_of_the_repository(reader, github, made):
+    github.on(made.REPO, made.repository("trunk"))
+    answer = reader.default_branch()
+    assert (answer.answer, answer.value) == (Read.THE_ANSWER, "trunk")
+    assert [(sent.method, sent.path) for sent in github.sent] == [("GET", made.REPO)]
+
+
+def test_a_default_branchs_name_that_holds_the_token_is_couldnt_check(reader, github, made):
+    github.on(made.REPO, made.repository(f"x{made.TOKEN}"))
+    answer = reader.default_branch()
+    assert (answer.answer, answer.reason) == (Read.COULDNT_CHECK, HOLDS_THE_TOKEN)

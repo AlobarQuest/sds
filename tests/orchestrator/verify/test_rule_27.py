@@ -4,13 +4,14 @@ another commit is couldn't check, so what Verify passes is the candidate Release
 
 import pytest
 
-from sds.modules.github import locked_version_call
+from sds.modules.github import locked_version_call, member_checks_call
 from sds.modules.github.files_changed_call import ask
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
-from sds.verify import touched_files
+from sds.verify import member_checks, touched_files
 from sds.verify.dependency_move import BASE_HOLDS_OLD, COMMIT_HOLDS_NEW
+from sds.verify.stage import COMMIT_CHECKED
 from tests.orchestrator.verify.conftest import (
     APPROVED_FILE,
     BASE,
@@ -18,9 +19,11 @@ from tests.orchestrator.verify.conftest import (
     NAME,
     NEW,
     OFF_FILE,
+    PASSED,
     ROUND_2_BASE,
     ROUND_2_COMMIT,
     candidate,
+    checks_answer,
     files_answer,
     locked_answer,
 )
@@ -29,8 +32,9 @@ SECOND = candidate(ROUND_2_COMMIT, ROUND_2_BASE)
 
 
 def to_round_2(verifying, read=None):
-    """Fail round 1 on a file off the list, then step until round 2's files read has its reply:
-    the files read of the ask with a file on the list, or `read`."""
+    """Fail round 1 on a file off the list, then step until round 2's files read and member's
+    checks read have their replies: the files read of the ask with a file on the list, or
+    `read`."""
     flow = verifying.flow
     verifying.paths = frozenset({OFF_FILE})
     verifying.to_the_check()
@@ -41,8 +45,8 @@ def to_round_2(verifying, read=None):
     verifying.paths = frozenset({APPROVED_FILE})
     verifying.read = read
     flow.run_to(Stage.VERIFY)
-    flow.step()
-    flow.step()
+    for _ in range(4):
+        flow.step()
     return flow
 
 
@@ -60,6 +64,31 @@ def test_rule_27_round_2_checks_round_2s_candidate_against_round_1s_version(veri
     assert verifying.kinds_check.seen == [candidate(), SECOND]
 
 
+def test_rule_27_round_2_reads_the_member_checks_on_its_own_commit(verifying):
+    to_round_2(verifying)
+    calls = [(each.round, each.call.ask) for each in verifying.checks_calls()]
+    assert calls == [
+        (1, member_checks_call.ask(COMMIT)),
+        (2, member_checks_call.ask(ROUND_2_COMMIT)),
+    ]
+
+
+def test_rule_27_the_done_line_names_the_commit_it_checked(verifying):
+    to_round_2(verifying)
+    verifying.flow.step()
+    line = verifying.verify_lines()[-1].line
+    assert line.endswith(f"; {COMMIT_CHECKED}: {ROUND_2_COMMIT}")
+    assert COMMIT not in line
+
+
+def test_rule_27_a_round_2_member_checks_reply_about_round_1s_commit_is_couldnt_check(verifying):
+    verifying.checks = checks_answer(PASSED, COMMIT)
+    to_round_2(verifying)
+    assert member_checks.CHECK in str(verifying.raised())
+    lines = [(each.round, each.outcome) for each in verifying.verify_lines()]
+    assert lines == [(1, Outcome.FAILED)]
+
+
 def test_rule_27_a_round_2_reply_naming_round_1s_commit_is_couldnt_check(verifying):
     to_round_2(verifying, read=files_answer([APPROVED_FILE], BASE, COMMIT))
     assert touched_files.CHECK in str(verifying.raised())
@@ -69,7 +98,8 @@ def test_rule_27_a_round_2_reply_naming_round_1s_commit_is_couldnt_check(verifyi
 
 def update_to_round_2(updating, locked=None):
     """Fail round 1 on a commit that doesn't hold the approved new version, then step until round
-    2's locked version read has its reply: the read of the ask as approved, or `locked`."""
+    2's locked version read and member's checks read have their replies: the read of the ask as
+    approved, or `locked`."""
     flow = updating.flow
     updating.at_commit = "1.5.0"
     updating.to_the_checks()
@@ -79,7 +109,7 @@ def update_to_round_2(updating, locked=None):
     updating.at_commit = NEW
     updating.locked = locked
     flow.run_to(Stage.VERIFY)
-    for _ in range(4):
+    for _ in range(6):
         flow.step()
     return flow
 

@@ -1,17 +1,22 @@
 """The GitHub station: each of the GitHub module's calls reaches its reader or writer once, with a
 token asked for at that call, and replies as the module in the text its call reads back."""
 
+import json
+
 import pytest
 
+from sds.checks.result import Answer
 from sds.modules.github import (
     branch_delete_call,
     files_changed_call,
     head_call,
     locked_version_call,
+    member_checks_call,
     put_call,
     revert_call,
     round_write_call,
     same_change_call,
+    scripts_call,
 )
 from sds.modules.github.answers import Read
 from sds.modules.github.branch_delete_answers import BranchDelete
@@ -77,6 +82,29 @@ def test_the_files_read_gives_the_files_the_commit_changed(station, github):
     reply = station.call(github_call(files_changed_call.ask(BASE, COMMIT)))
     read = files_changed_call.read_reply(reply.data, BASE, COMMIT)
     assert read.value == frozenset({"docs/one.md", "src/two.py"})
+
+
+def test_the_member_checks_read_gives_how_the_required_checks_stand(station, github):
+    Write.on_default_branch(github)
+    github.on(
+        f"{Made.REPO}/branches/{Write.BRANCH}/protection/required_status_checks",
+        Made.protection("tests"),
+    )
+    Made.on_check_runs(github, COMMIT, Made.check_runs(Made.run(head=COMMIT)))
+    reply = station.call(github_call(member_checks_call.ask(COMMIT)))
+    checks = member_checks_call.read_reply(reply.data, COMMIT)
+    assert (checks.answer, checks.required) == (Answer.PASSED, ("tests",))
+    assert (reply.by, reply.acted_on, reply.deleted) == (ACTOR, (), ())
+
+
+def test_the_scripts_read_says_whether_the_scripts_differ(station, github):
+    for commit, script in ((BASE, "vitest run"), (COMMIT, "true")):
+        text = json.dumps({"scripts": {"test": script}})
+        Made.on_manifest(github, commit, Made.manifest_contents(text))
+    reply = station.call(github_call(scripts_call.ask(BASE, COMMIT)))
+    read = scripts_call.read_reply(reply.data, BASE, COMMIT)
+    assert (read.answer, read.value) == (Read.THE_ANSWER, True)
+    assert reply.acted_on == ()
 
 
 def test_the_locked_version_read_gives_each_sides_version(station, github):
@@ -179,6 +207,14 @@ def test_the_token_is_asked_for_the_repository_at_each_call(station, github, tok
             lambda data: head_call.read_reply_no_commit(data).answer is Read.COULDNT_CHECK,
         ),
         (
+            github_call(member_checks_call.ask(COMMIT)),
+            lambda data: member_checks_call.read_reply(data, COMMIT).answer is Answer.COULDNT_CHECK,
+        ),
+        (
+            github_call(scripts_call.ask(BASE, COMMIT)),
+            lambda data: scripts_call.read_reply(data, BASE, COMMIT).answer is Read.COULDNT_CHECK,
+        ),
+        (
             writing(put_call.ask(Write.CANDIDATE, Write.VERIFIED)),
             lambda data: (
                 put_call.read_reply(data, Write.CANDIDATE, Write.VERIFIED).answer
@@ -192,7 +228,7 @@ def test_the_token_is_asked_for_the_repository_at_each_call(station, github, tok
             ),
         ),
     ],
-    ids=["a read", "a write", "a round's write"],
+    ids=["a read", "the member's checks read", "the scripts read", "a write", "a round's write"],
 )
 def test_with_no_token_the_call_is_couldnt_check_and_nothing_is_sent(
     station, github, tokens, read_out, asked, read
@@ -289,6 +325,8 @@ def test_each_call_the_station_takes_has_its_own_asks_keys():
         files_changed_call.ASK_KEYS,
         locked_version_call.ASK_KEYS,
         same_change_call.ASK_KEYS,
+        member_checks_call.ASK_KEYS,
+        scripts_call.ASK_KEYS,
         put_call.ASK_KEYS,
         revert_call.ASK_KEYS,
         branch_delete_call.ASK_KEYS,

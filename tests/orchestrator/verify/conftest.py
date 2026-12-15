@@ -7,20 +7,23 @@ here for `verifying` and `asked_for`, as `tests/verify/` makes up its own. `upda
 dependency update, with SDS's own kinds of change and their checks.
 
 The station answers each try of a call (`this_round.try_name`) and raises on any other name. A
-try whose number is in `read_by_try` or `locked_by_try` gets that text, or no reply for None;
-every other try gets `read` or `locked`, or the read of the ask's own commits.
+try whose number is in `read_by_try`, `locked_by_try`, `checks_by_try`, or `scripts_by_try` gets
+that text, or no reply for None; every other try gets `read`, `locked`, `checks`, or `scripts`, or
+the read of the ask's own commits. The member's checks pass and the scripts don't differ unless a
+test says otherwise.
 """
 
 from dataclasses import dataclass, field
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.checks.run_check import Found
 from sds.make.candidate import Candidate
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
-from sds.modules.github import locked_version_call
+from sds.modules.github import locked_version_call, member_checks_call, scripts_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, MODULE, asked, reply
 from sds.modules.github.locked_version_call import ASKED_AT_BASE, ASKED_AT_COMMIT
@@ -38,7 +41,13 @@ from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.dependency_move import LOCKED_VERSIONS
 from sds.verify.kind_check import KindCheck, KindChecks
-from sds.verify.stage import FILES_READ, CouldntCheckError, VerifyStage
+from sds.verify.stage import (
+    FILES_READ,
+    MEMBER_CHECKS,
+    SCRIPTS_READ,
+    CouldntCheckError,
+    VerifyStage,
+)
 
 APPROVED_FILE = "app/menu.py"
 APPROVED_SETTING = "PAGE_SIZE"
@@ -64,6 +73,9 @@ NAME = "left-pad"
 OLD = "1.2.3"
 NEW = "1.4.0"
 UPDATE = Dependency(name=NAME, old=OLD, new=NEW)
+
+REQUIRED = ("lint", "tests")
+PASSED = member_checks_call.MemberChecks(Answer.PASSED, REQUIRED)
 
 
 def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
@@ -103,6 +115,21 @@ def files_answer(paths, base=BASE, commit=COMMIT):
 
 def candidate(commit=COMMIT, base=BASE, statement=()):
     return Candidate(commit=commit, base=base, statement=statement)
+
+
+def checks_answer(checks, commit=COMMIT):
+    """The module's reply text: the member's checks at `commit`."""
+    return member_checks_call.reply(commit, checks)
+
+
+def scripts_answer(differ, base=BASE, commit=COMMIT):
+    """The module's reply text: the scripts read of `base` and `commit`, `differ` true or false,
+    or couldn't check for None."""
+    if differ is None:
+        read = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason="made up")
+    else:
+        read = GitHubAnswer(scripts_call.ASKED, Read.THE_ANSWER, differ)
+    return scripts_call.reply(base, commit, read)
 
 
 def locked_at(at_base: str | Read = OLD, at_commit: str | Read = NEW):
@@ -155,6 +182,12 @@ class Verifying:
         self.locked = None
         self.locked_by_try = {}
         self.at_base, self.at_commit = OLD, NEW
+        self.member_checks = PASSED
+        self.checks = None
+        self.checks_by_try = {}
+        self.differ = False
+        self.scripts = None
+        self.scripts_by_try = {}
         flow.modules[MODULE] = flow.module
         flow.module.script = self.station
         flow.stages[Stage.VERIFY] = VerifyStage(
@@ -169,7 +202,27 @@ class Verifying:
         name = placed.call.name
         if name.startswith(FILES_READ):
             return self.files_read(placed, try_number(FILES_READ, name))
+        if name.startswith(MEMBER_CHECKS):
+            return self.checks_read(placed, try_number(MEMBER_CHECKS, name))
+        if name.startswith(SCRIPTS_READ):
+            return self.scripts_read(placed, try_number(SCRIPTS_READ, name))
         return self.locked_read(placed, try_number(LOCKED_VERSIONS, name))
+
+    def checks_read(self, placed, number):
+        if number in self.checks_by_try:
+            return self.reply_of(self.checks_by_try[number])
+        if self.checks is not None:
+            return self.reply_of(self.checks)
+        commit = member_checks_call.asked(placed.call.ask)
+        return self.reply_of(member_checks_call.reply(commit, self.member_checks))
+
+    def scripts_read(self, placed, number):
+        if number in self.scripts_by_try:
+            return self.reply_of(self.scripts_by_try[number])
+        if self.scripts is not None:
+            return self.reply_of(self.scripts)
+        base, commit = scripts_call.asked(placed.call.ask)
+        return self.reply_of(scripts_answer(self.differ, base, commit))
 
     def locked_read(self, placed, number=1):
         if number in self.locked_by_try:
@@ -277,12 +330,21 @@ class Verifying:
     def replies(self):
         return [entry for entry in self.flow.of(Replied) if entry.stage is Stage.VERIFY]
 
+    def checks_calls(self):
+        """Each try of the member's checks read, in order."""
+        return self.calls_of(MEMBER_CHECKS)
+
+    def scripts_calls(self):
+        """Each try of the scripts read, in order."""
+        return self.calls_of(SCRIPTS_READ)
+
     def to_the_check(self, made_candidate=None, may_touch=MAY_TOUCH, kind=KIND.name):
-        """Step until the files read's reply is kept, and Verify's stage hasn't run on it."""
+        """Step until the files read's reply and the member's checks read's are kept, and Verify's
+        stage hasn't run on them."""
         flow = self.to_verify(made_candidate, may_touch, kind)
-        flow.step()
-        flow.step()
-        assert len(self.replies()) == 1
+        for _ in range(4):
+            flow.step()
+        assert [entry.name for entry in self.replies()] == [FILES_READ, MEMBER_CHECKS]
         return flow
 
 
@@ -301,11 +363,12 @@ class Updating(Verifying):
         return super().to_verify(made_candidate, may_touch, kind)
 
     def to_the_checks(self, made_candidate=None, kind=WITHIN_ITS_MAJOR_VERSION.name):
-        """Step until both reads' replies are kept, and Verify's stage hasn't run on them."""
+        """Step until the three reads' replies are kept, and Verify's stage hasn't run on them."""
         flow = self.to_verify(made_candidate, kind=kind)
-        for _ in range(4):
+        for _ in range(6):
             flow.step()
-        assert [entry.name for entry in self.replies()] == [FILES_READ, LOCKED_VERSIONS]
+        names = [entry.name for entry in self.replies()]
+        assert names == [FILES_READ, LOCKED_VERSIONS, MEMBER_CHECKS]
         return flow
 
 

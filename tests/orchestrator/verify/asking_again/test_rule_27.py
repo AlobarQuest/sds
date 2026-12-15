@@ -28,8 +28,8 @@ def test_rule_27_round_1s_tries_never_count_in_round_2(asking):
     flow.record.add(asking.made(SECOND, round=2))
     asking.read_by_try, asking.read = {}, ROUND_2_COULDNT_READ
     flow.run_to(Stage.VERIFY)
-    flow.step()
-    flow.step()
+    for _ in range(4):
+        flow.step()
     asking.through_the_tries()
     assert touched_files.CHECK in str(asking.raised())
     asks = [(called.round, called.call.ask) for called in asking.files_calls()]
