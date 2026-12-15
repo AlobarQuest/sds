@@ -65,9 +65,11 @@ Worker W-580. Branch `hq/p2-s4-placed-token-and-cm-credential`, from `origin/mai
 - **The vendor review's directory is outside the worktree.** The handoff asked for a new directory under the worktree,
   but `code-standards review-prepare` refuses: "--out must be outside the repository". I used its default, a new
   directory under `~/.cache/code-standards/review/`.
-- **HQ's answered question file had to come out.** My first commit (`git add -A`) picked up
-  `p2-s4-placed-token-and-cm-credential-question-answered.md`, which HQ had placed in the worktree. Commit `d175bc7`
-  removes it from the change, so the PR holds no question file.
+- **HQ's answered question file is kept.** My first commit (`git add -A`) picked up
+  `p2-s4-placed-token-and-cm-credential-question-answered.md`, which HQ placed in the worktree. I took it out in
+  `d175bc7` to meet "leave no question file in the PR". I then saw that `main` keeps every earlier piece's
+  `-question-answered.md`, so I put it back in the last commit. The PR holds no unanswered question file. If HQ wants
+  it gone, it's one `git rm`.
 
 ## Small choices the model left open
 
