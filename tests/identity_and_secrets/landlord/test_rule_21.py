@@ -45,6 +45,7 @@ def test_rule_21_the_caller_holds_no_secrets_value_between_asks(caller, ask):
         "_permit",
         "_deploy_permit",
         "_set_permit",
+        "_place_permit",
         "_start_permit",
         "_remove_permit",
         "_run_permit",

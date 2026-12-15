@@ -4,7 +4,7 @@ The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
 `sds.identity_and_secrets.landlord_deploy`, `sds.identity_and_secrets.landlord_set`,
 `sds.identity_and_secrets.landlord_launch`, `sds.identity_and_secrets.landlord_launch_run`,
 `sds.identity_and_secrets.landlord_launch_read`, and
-`sds.identity_and_secrets.landlord_launch_write`: it imports each ask's path, the request's keys,
+`sds.identity_and_secrets.landlord_launch_write`, and `sds.identity_and_secrets.landlord_place`: it imports each ask's path, the request's keys,
 the reply's keys, and the refusal, and holds no second copy of them. It stands where the HTTPS
 sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
@@ -70,6 +70,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
     WRITE_PATH,
     WRITTEN_STATUS,
 )
+from sds.identity_and_secrets.landlord_place import PLACE_PATH, PLACED_STATUS
 from sds.identity_and_secrets.landlord_set import NAME_KEY, SET_PATH, SET_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
@@ -130,7 +131,8 @@ def token_body(
 @dataclass
 class StandInLandlord:
     """Answers a POST to each contract's path from the credential it knows and one client's list:
-    a new token for each token ask, started for each deploy ask, set for each set ask, the same
+    a new token for each token ask, started for each deploy ask, set for each set ask, placed for
+    each place ask on a name on its list, the same
     launch for each start of the same work, round, and number until it's removed and ended after,
     and removed, then already gone, for each remove of a launch it started. It runs each step of a
     launch it started once, finishing it at once with exit code 0 and `output` in place of the
@@ -170,7 +172,7 @@ class StandInLandlord:
 
     def _own(self, method, url, headers, body) -> Reply:
         path = urlsplit(url).path
-        paths = (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH, START_PATH, REMOVE_PATH)
+        paths = (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH, PLACE_PATH, START_PATH, REMOVE_PATH)
         if method != "POST" or path not in (*paths, RUN_PATH, CLOSE_PATH, READ_PATH, WRITE_PATH):
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
@@ -189,6 +191,8 @@ class StandInLandlord:
             return reply(STARTED_STATUS, {RESOURCE: name, COMMIT_KEY: asked[COMMIT_KEY]})
         if path == SET_PATH:
             return reply(SET_STATUS, {RESOURCE: name, NAME_KEY: asked[NAME_KEY]})
+        if path == PLACE_PATH:
+            return reply(PLACED_STATUS, {RESOURCE: name, NAME_KEY: asked[NAME_KEY]})
         token = f"{GITHUB_TOKEN}-{len(self.sent)}"
         return reply(TOKEN_STATUS, token_body(token, self.repositories[name]))
 
