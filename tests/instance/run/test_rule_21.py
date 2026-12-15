@@ -84,3 +84,26 @@ def test_rule_21_a_reporter_that_raises_is_alerted_and_the_works_are_still_stepp
     assert "An instance's reporter raised" in titles
     assert "An instance's step raised" in titles
     assert "a pass ran" in [log["event"] for log in logs]
+
+
+def test_rule_21_a_work_that_cant_be_read_is_alerted_and_the_alarm_still_runs(
+    wired, record, clock, hub
+):
+    runner = Runner(wired, clock)
+    runner.one_pass()
+    record.add(Moved(work="work-unreadable", stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
+    readable = record.entries
+
+    def entries(work):
+        if work == "work-unreadable":
+            raise OSError("zz-database-said")
+        return readable(work)
+
+    record.entries = entries
+    hub.sent.clear()
+    with capture_logs() as logs:
+        runner.one_pass()
+    titles = [alert["title"] for alert in hub.sent]
+    assert "An instance couldn't read a work" in titles
+    assert any(title.startswith("Work waiting for the client's approval") for title in titles)
+    assert "a pass raised" not in [log["event"] for log in logs]

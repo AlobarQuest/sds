@@ -64,3 +64,21 @@ def test_rule_35_a_missing_stop_file_stops_all_acting_and_the_pass_logs_why(
     assert record.kept == []
     [held] = [log for log in logs if log["event"] == "the Warden's stop holds the reporters"]
     assert held["reason"] == "the Warden's stop can't be read: FileNotFoundError"
+
+
+def test_rule_35_a_stop_turned_on_during_a_report_admits_no_further_fact(
+    settings, outside, record, clock, stop, dependencies, registry
+):
+    dependencies.locked = {"is-odd": "1.3.0", "left-pad": "1.3.0"}
+
+    def stopping_after_the_first_read(method, url, headers, body, timeout):
+        stop.switch = Switch.STOPPED
+        return registry(method, url, headers, body, timeout)
+
+    from sds.identity_and_secrets.outbound import Outbound
+    from sds.modules.npm_registry.reader import HOST
+
+    outbound = Outbound(stopping_after_the_first_read, sleep=lambda seconds: None)
+    Runner(wire(settings, changed(outside, outbound=outbound)), clock).one_pass()
+    assert record.kept == []
+    assert [sent.url for sent in registry.sent] == [f"https://{HOST}/is-odd/latest"]
