@@ -1,0 +1,105 @@
+"""The instance's outside parts, built at its start from its checked settings (D-104, D-130,
+D-168).
+
+The record is the instance's PostgreSQL database, at the host, port, database, and role its settings
+name; the role's password is read from the store as each connection is opened, and kept in no
+address or setting. Alerts go to alert-hub at the host its setting names, with the token read from
+the store at each send. The Warden's stop is the file at the path given, read at every ask. The
+parts nothing stores yet are `not_yet`'s. Building them reaches nothing: the first connection, the
+first read, and the first send are each made when they're needed.
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+
+from sqlalchemy import URL, Engine, event
+
+from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placed_file import PlacedCredential
+from sds.instance.instance_secrets import (
+    TokenAtEachSend,
+    client_of,
+    password_into,
+    store_for,
+)
+from sds.instance.not_yet import NoReplyYet, NotStoredYet
+from sds.instance.npm_launch_image import NPM_LAUNCH_IMAGE
+from sds.instance.outside_settings import (
+    ALERT_HUB_HOST,
+    RECORD_DATABASE,
+    RECORD_HOST,
+    RECORD_PORT,
+    RECORD_ROLE,
+)
+from sds.instance.run_settings import READ_TIMEOUT
+from sds.instance.settings import Settings
+from sds.instance.wardens_stop import StopFile
+from sds.instance.wiring import Outside
+from sds.modules.bitwarden.sdk import Sdk
+from sds.orchestrator.entries import Entry
+from sds.record.engine import open_engine
+from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord, PostgresWorkList
+
+
+class PostgresRecordOfWork:
+    """Meets `sds.instance.wiring.RecordOfWork` on one engine: the record, and its list of works."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._record = PostgresRecord(engine)
+        self._list = PostgresWorkList(engine)
+
+    def entries(self, work: str) -> tuple[Entry, ...]:
+        return self._record.entries(work)
+
+    def add(self, entry: Entry) -> None:
+        self._record.add(entry)
+
+    def works(self) -> tuple[str, ...]:
+        return self._list.works()
+
+
+def outside_parts(
+    settings: Settings,
+    *,
+    token: PlacedCredential,
+    sdk: Callable[[str, str], Sdk],
+    outbound: Outbound,
+    stop_file: Path,
+) -> Outside:
+    store = store_for(settings, token, sdk)
+    client = client_of(settings)
+    address = URL.create(
+        "postgresql",
+        username=settings.value_of(RECORD_ROLE),
+        host=settings.value_of(RECORD_HOST),
+        port=settings.value_of(RECORD_PORT),
+        database=settings.value_of(RECORD_DATABASE),
+    )
+    engine = open_engine(address.render_as_string())
+
+    @event.listens_for(engine, "do_connect")
+    def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
+        password_into(store, client, parameters)
+
+    not_yet = NotStoredYet()
+    return Outside(
+        record=PostgresRecordOfWork(engine),
+        member_record=PostgresMemberRecord(engine),
+        members=not_yet.members,
+        stop=StopFile(stop_file),
+        person=NoReplyYet(),
+        sender=TokenAtEachSend(
+            store,
+            client,
+            settings.value_of(ALERT_HUB_HOST),
+            outbound,
+            settings.value_of(READ_TIMEOUT),
+        ),
+        outbound=outbound,
+        npm=not_yet,
+        whats_known=not_yet,
+        version_limits=not_yet,
+        release_parts=not_yet,
+        make_parts=not_yet,
+        launch_image=NPM_LAUNCH_IMAGE,
+    )

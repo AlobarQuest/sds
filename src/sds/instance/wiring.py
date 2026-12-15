@@ -18,7 +18,7 @@ from typing import Protocol, cast
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.outbound import Outbound
-from sds.instance.alarm import Alarm
+from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.run_settings import (
@@ -43,7 +43,6 @@ from sds.make.stage import MakeStage
 from sds.members_and_directives.footprint import ReadsMakeParts, ReadsReleaseParts
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.version_limits import ReadsVersionLimits
-from sds.modules.alert_hub.sender import AlertSender
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.health.station import HealthStation
 from sds.modules.npm_registry.reader import NpmRegistryReader
@@ -91,7 +90,7 @@ class Outside:
     members: Callable[[], object]
     stop: WardensStop
     person: Station
-    sender: AlertSender
+    sender: SendsAlerts
     outbound: Outbound
     npm: NpmDependencies
     whats_known: ReadsWhatsKnown
@@ -110,7 +109,7 @@ class Wired:
     reporters: tuple[Reporter, ...]
     works: WorkList
     stop: WardensStop
-    sender: AlertSender
+    sender: SendsAlerts
     instance: str
     every: int
 

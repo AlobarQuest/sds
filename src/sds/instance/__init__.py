@@ -15,8 +15,10 @@ token in headers, and an answer's or a request's fields as a JSON body; a read b
 For its wiring: the instance's checked settings, and its outside parts: the record of work, which
 lists every work, the member's record, the client's members, what's known of each, their version
 limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
-guard, the npm members and their locked versions, and Make's pinned launch image. For its runner:
-the wired instance, a clock, and SIGTERM. For `sds-instance`: the path of the configuration file.
+guard, the npm members and their locked versions, and Make's pinned launch image. For its outside
+parts at a start: the settings, the placed Bitwarden token, the Bitwarden SDK, the outbound guard,
+and the Warden's stop file. For its runner: the wired instance, a clock, and SIGTERM. For
+`sds-instance`: the path of the configuration file.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -32,8 +34,11 @@ From its wiring: the orchestrator, with the seven stages, the stations of the mo
 alarm; and the npm reporter. From its runner, on each pass: the reporters run unless the Warden's
 stop holds Intake, each work stepped until it waits, and the alarm run; one JSON log line for each
 thing that happened, and one firing alert for a pass or a step that raised, and for a report that
-couldn't check or was refused. From `sds-instance` with a bad setting: one log line naming each bad
-setting, and exit code 2.
+couldn't check or was refused. From its outside parts: the record on PostgreSQL, its role's password
+read from the store at each new connection; alerts sent with alert-hub's token read at each send;
+the Warden's stop, clear only for the file's exact text `clear`; and couldn't-check readers for
+what nothing stores yet. From `sds-instance` with a bad setting: one log line naming each bad
+setting, and exit code 2; otherwise the loop, until SIGTERM, and exit code 0.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one

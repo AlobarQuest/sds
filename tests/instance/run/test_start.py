@@ -45,9 +45,9 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     stop_file = tmp_path / "wardens-stop"
     stop_file.write_text(f"{CLEAR}\n")
 
-    def alert_hub_then_sigterm(*sent):
+    def alert_hub_then_sigterm(method, url, headers, body, timeout):
         os.kill(os.getpid(), signal.SIGTERM)
-        return hub(*sent)
+        return hub(method, url, headers, body, timeout)
 
     outside = outside_parts(
         settings,
@@ -62,7 +62,6 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
             Runner(wire(settings, outside), clock).run(until_sigterm())
     finally:
         signal.signal(signal.SIGTERM, previous)
-        outside.record.close()
     events = [log["event"] for log in logs]
     assert "a pass raised" not in events
     assert events.count("a pass ran") == 1

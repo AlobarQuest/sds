@@ -14,28 +14,37 @@ object on stdout (Code Brain 3), and names an error by its type alone, never its
 hold a secret (Code Brain 5, 8).
 
 `main` is the console script `sds-instance`: it reads the settings file `--settings` names and
-refuses to start on a bad one, naming it (rule 20).
+refuses to start on a bad one, naming it, with exit code 2 (rule 20). Otherwise it builds the
+outside parts (`sds.instance.outside`) on the placed Bitwarden token and the Warden's stop file
+(`sds.instance.places`), wires the instance, and runs the loop until SIGTERM, then exits 0.
 """
 
 import argparse
 import signal
 import threading
+import time
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 import structlog
 
+from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
+from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.alarm import Answer
 from sds.instance.alert_keys import pass_key, report_key, step_key
+from sds.instance.outside import outside_parts
+from sds.instance.places import BITWARDEN_TOKEN_FILE, WARDENS_STOP_FILE
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
-from sds.instance.wiring import Wired
+from sds.instance.wiring import Wired, wire
 from sds.intake.answers import Taken
 from sds.intake.npm_updates import NpmReport
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send
+from sds.modules.bitwarden.sdk import real_sdk
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
@@ -187,9 +196,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     configure_logging()
     try:
-        read_the_instances_settings(arguments.settings)
+        settings = read_the_instances_settings(arguments.settings)
     except SettingsRefusedError as refusal:
         LOG.error("the instance refuses to start on its settings", problems=list(refusal.problems))
         return REFUSES_TO_START
-    LOG.error("the instance can't start: its outside parts aren't joined yet")
-    return REFUSES_TO_START
+    outside = outside_parts(
+        settings,
+        token=PlacedFile(BITWARDEN_TOKEN_FILE),
+        sdk=real_sdk,
+        outbound=Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep),
+        stop_file=WARDENS_STOP_FILE,
+    )
+    LOG.info("the instance started")
+    Runner(wire(settings, outside), lambda: datetime.now(UTC)).run(until_sigterm())
+    return 0

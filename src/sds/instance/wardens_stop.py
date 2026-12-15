@@ -1,0 +1,30 @@
+"""The Warden's stop as a file (rule 35): one switch for all acting, read at every ask.
+
+Only the exact text `clear`, with or without one trailing newline, lets the instance act. Any other
+text stops all acting, at every stage. A file that's missing or can't be read raises, which
+`sds.orchestrator.stop.read_stop` takes as a stop that can't be read, naming the error's type, so
+it stops too. Who places the file is a later piece; its path is `places.WARDENS_STOP_FILE`.
+"""
+
+from pathlib import Path
+from typing import Final
+
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
+
+CLEAR: Final = "clear"
+_CLEAR_TEXTS: Final = frozenset({CLEAR.encode(), f"{CLEAR}\n".encode()})
+# More than any clear text, so a large file is never read whole.
+_READ_AT_MOST: Final = 64
+
+
+class StopFile:
+    """Meets `sds.orchestrator.stop.WardensStop`."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def ask(self, stage: Stage) -> Switch:
+        with self._path.open("rb") as file:
+            text = file.read(_READ_AT_MOST)
+        return Switch.CLEAR if text in _CLEAR_TEXTS else Switch.STOPPED
