@@ -1,7 +1,7 @@
-"""Change Manager's entry point, `sds-change-manager`: from good settings and the build's revision it
-builds the application and hands it to the server; it refuses to start, in one JSON log line with
-exit code 2, on a revision that isn't one or a part that raises; and the server it hands to logs
-JSON lines to stdout and keeps no access log."""
+"""Change Manager's entry point, `sds-change-manager`: from good settings and the build's revision
+it builds the application and hands it to the server; it refuses to start, in one JSON log line
+with exit code 2, on a revision that isn't one or a part that raises; and the server it hands to
+logs JSON lines to stdout and keeps no access log."""
 
 import json
 import logging
