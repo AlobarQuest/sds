@@ -1,0 +1,90 @@
+"""A client with one npm member, made-up locked versions, and a made-up registry. Nothing here
+reaches GitHub or the registry."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from sds.intake.npm_updates import NpmReporter
+from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.orchestrator.stop import Switch
+from sds.record.member_entries import MemberName
+from tests.orchestrator.conftest import InMemoryRecord
+from tests.record.conftest import InMemoryMemberRecord
+
+NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
+CLIENT = Client(name="client-a", identification="a passkey")
+MEMBER = Member(name="member-a", client=CLIENT)
+NAMED = MemberName.of(MEMBER)
+
+
+class MadeUpDependencies:
+    """The npm members, and each one's locked versions. An exception in `raises` is raised in place
+    of the locked versions."""
+
+    def __init__(self):
+        self.members = [NAMED]
+        self.locked = {"left-pad": "1.3.0"}
+        self.raises = None
+
+    def npm_members(self):
+        return tuple(self.members)
+
+    def locked_versions(self, member):
+        if self.raises is not None:
+            raise self.raises
+        return dict(self.locked)
+
+
+class MadeUpRegistry:
+    """Gives each dependency's latest version from `versions`; couldn't check for one not there."""
+
+    def __init__(self):
+        self.versions = {"left-pad": "1.3.0"}
+        self.asked = []
+
+    def latest(self, name):
+        self.asked.append(name)
+        if name not in self.versions:
+            return LatestAnswer(Latest.COULDNT_CHECK, reason="the registry answered 500")
+        return LatestAnswer(Latest.THE_VERSION, self.versions[name])
+
+
+class Clear:
+    """The Warden's stop, clear."""
+
+    def ask(self, stage):
+        return Switch.CLEAR
+
+
+@pytest.fixture
+def dependencies():
+    return MadeUpDependencies()
+
+
+@pytest.fixture
+def registry():
+    return MadeUpRegistry()
+
+
+@pytest.fixture
+def member_record():
+    return InMemoryMemberRecord()
+
+
+@pytest.fixture
+def works():
+    return InMemoryRecord()
+
+
+@pytest.fixture
+def reporter(dependencies, registry, member_record, works):
+    return NpmReporter(
+        dependencies=dependencies,
+        registry=registry,
+        record=member_record,
+        works=works,
+        members=lambda: Portfolio(CLIENT, [MEMBER]),
+        stop=Clear(),
+    )

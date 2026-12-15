@@ -5,7 +5,7 @@ step the caller gives, if any: a refused or stopped step is an alert, and so is 
 work came to the Warden, that it's stuck (D-127), that its change is held, rolled back or with
 nothing rolled back (rule 36, D-154 addition 3), or that it waits for the client's approval at
 Decide (rule 2). Each condition it finds is sent once, as a firing alert, through the caller's
-`AlertSender`. The key and the severity come from the caller, from the work and the condition, so a
+`SendsAlerts`. The key and the severity come from the caller, from the work and the condition, so a
 pass run again sends the same alerts, and alert-hub counts each as a repeat. Held work's key also
 takes the whole periods of the caller's period, the setting `RAISE_HELD_AGAIN_AFTER`, since its
 round's `Held`: within one period a pass sends the same alert, and after each period it's a new one,
@@ -29,8 +29,7 @@ from typing import Final, NoReturn, Protocol
 
 from sds.instance.held_reraise import check_period, periods_held
 from sds.modules.alert_hub.alert import Alert
-from sds.modules.alert_hub.answers import Send
-from sds.modules.alert_hub.sender import AlertSender
+from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
 from sds.orchestrator.entries import check_time
 from sds.orchestrator.limits import PastLimit
@@ -101,6 +100,13 @@ class StepNotInRecordError(Exception):
     the client, and the record doesn't."""
 
 
+class SendsAlerts(Protocol):
+    """What sends one alert: `sds.modules.alert_hub.sender.AlertSender`, or one that reads its
+    token at each send (`sds.instance.instance_secrets.TokenAtEachSend`)."""
+
+    def send(self, alert: Alert) -> SendAnswer: ...
+
+
 class AlertSetup(Protocol):
     """How alerts are set up, which the model hasn't settled, so the caller decides.
 
@@ -129,7 +135,7 @@ class Alarm:
     def __init__(
         self,
         orchestrator: Orchestrator,
-        sender: AlertSender,
+        sender: SendsAlerts,
         setup: AlertSetup,
         held_every: int,
     ) -> None:
