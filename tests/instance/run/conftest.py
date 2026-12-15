@@ -1,0 +1,167 @@
+"""An instance wired from a made-up settings file and made-up outside parts: a record in memory, a
+made-up alert-hub, a made-up npm registry, and made-up members. Nothing here is real, and nothing
+reaches the network."""
+
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from sds.identity_and_secrets.outbound import Outbound
+from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.instance.wiring import Outside, wire
+from sds.members_and_directives.coverage import Known
+from sds.members_and_directives.house_rules import HOUSE_RULES
+from sds.members_and_directives.people import Portfolio
+from sds.orchestrator.stop import Switch
+from tests.instance.start.conftest import values
+from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
+from tests.modules.npm_registry.conftest import latest
+from tests.modules.running_commit.conftest import FakeApp
+from tests.orchestrator.conftest import InMemoryRecord
+from tests.record.conftest import InMemoryMemberRecord
+
+__all__ = ["values"]
+
+START = datetime(2026, 12, 15, 12, tzinfo=UTC)
+IMAGE = "registry.example.test/sds/npm@sha256:" + "a" * 64
+
+
+class RecordOfWork(InMemoryRecord):
+    """The record in memory, listing its works. An exception in `raises` is raised in place of the
+    list."""
+
+    def __init__(self):
+        super().__init__()
+        self.raises = None
+
+    def works(self):
+        if self.raises is not None:
+            raise self.raises
+        return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
+
+class SettableStop:
+    def __init__(self):
+        self.switch = Switch.CLEAR
+
+    def ask(self, stage):
+        return self.switch
+
+
+class NoReplyYet:
+    """A person who hasn't answered yet."""
+
+    def call(self, asked):
+        return None
+
+
+class NothingCovers:
+    """What's known of the member: no directive, and no house rule covers any kind of change."""
+
+    def read(self, client, member):
+        return MEMBER, Known(
+            directives=(),
+            house_rule_kinds={rule.number: frozenset() for rule in HOUSE_RULES},
+            turned_off=(),
+        )
+
+
+class NoLimits:
+    def limits(self, member):
+        return MEMBER, ()
+
+
+class NotRead:
+    """A footprint reader that the tests' work never reaches."""
+
+    def release_part(self, member):
+        raise AssertionError("the footprint's Release part was read")
+
+    def make_part(self, member):
+        raise AssertionError("the footprint's Make part was read")
+
+
+class Clock:
+    def __init__(self):
+        self.now = START
+
+    def __call__(self):
+        return self.now
+
+    def later(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def settings_file(tmp_path, values):
+    path = tmp_path / "configuration.toml"
+    path.write_text("".join(f"{name} = {value}\n" for name, value in values.items()))
+    return path
+
+
+@pytest.fixture
+def settings(settings_file):
+    return read_the_instances_settings(settings_file)
+
+
+@pytest.fixture
+def registry():
+    """The made-up npm registry: left-pad's latest is 1.4.0, one later than the locked 1.3.0."""
+    fake = FakeApp()
+    fake.answer(latest("left-pad", "1.4.0"))
+    return fake
+
+
+@pytest.fixture
+def record():
+    return RecordOfWork()
+
+
+@pytest.fixture
+def member_record():
+    return InMemoryMemberRecord()
+
+
+@pytest.fixture
+def stop():
+    return SettableStop()
+
+
+@pytest.fixture
+def dependencies():
+    return MadeUpDependencies()
+
+
+@pytest.fixture
+def outside(record, member_record, stop, sender, registry, dependencies):
+    known = NotRead()
+    return Outside(
+        record=record,
+        member_record=member_record,
+        members=lambda: Portfolio(CLIENT, [MEMBER]),
+        stop=stop,
+        person=NoReplyYet(),
+        sender=sender,
+        outbound=Outbound(registry, sleep=lambda seconds: None),
+        npm=dependencies,
+        whats_known=NothingCovers(),
+        version_limits=NoLimits(),
+        release_parts=known,
+        make_parts=known,
+        launch_image=IMAGE,
+    )
+
+
+@pytest.fixture
+def wired(settings, outside):
+    return wire(settings, outside)
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+def changed(outside, **parts):
+    return replace(outside, **parts)

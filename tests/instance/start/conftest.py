@@ -11,6 +11,13 @@ from sds.identity_and_secrets.login_settings import (
     WARDENS_VIEW,
 )
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
+from sds.instance.run_settings import (
+    INSTANCE_NAME,
+    MODEL_ATTEMPTS,
+    MODEL_COST,
+    PASS_EVERY,
+    READ_TIMEOUT,
+)
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.make.launch_settings import (
@@ -56,6 +63,11 @@ def values():
         LAUNCH_TIME_LIMIT.name: "1800",
         INSTALL_TIME_LIMIT.name: "600",
         **{setting.name: "3600" for setting in TIME_LIMIT_SETTINGS},
+        INSTANCE_NAME.name: '"made-up-instance"',
+        PASS_EVERY.name: "60",
+        MODEL_ATTEMPTS.name: "3",
+        MODEL_COST.name: "1000",
+        READ_TIMEOUT.name: "10",
         # Above every wait the wait's own range allows, which must be below it.
         TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }
