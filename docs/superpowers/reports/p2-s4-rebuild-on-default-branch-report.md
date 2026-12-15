@@ -33,7 +33,7 @@ Outcome: done
   - The cause is the local server, not this change. Its client-authentication rules trust only the machine's own login on localhost and require scram passwords for every other role, and `tests/record/conftest.py` creates its roles without one.
   - Running those files directly fails the same way. They don't touch the code this change edits.
   - I didn't change the server's configuration, because that's outside this worktree and outside the handoff.
-- **CI** on the PR is the full answer: see the PR's checks.
+- **CI** on PR #220, at commit `a9b002a`: `all checks: passed`, with `tests: passed (16886 tests collected, 16886 passed)`. That's 16,884 at `266eccc` plus 2.
 
 ## Files changed
 
