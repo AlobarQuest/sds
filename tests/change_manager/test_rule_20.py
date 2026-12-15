@@ -5,12 +5,15 @@ setting nothing declares is tried too. A refusal never holds the value: each bad
 marker made when the test runs, and no refusal holds the marker.
 """
 
+import json
 import secrets
 
 import pytest
 
+from sds.change_manager.run import NOT_A_HOST_ALONE, main
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
+    INSTANCE_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
@@ -32,6 +35,7 @@ DECLARED = (
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
+    INSTANCE_ADDRESS,
 )
 
 
@@ -127,7 +131,8 @@ def parts_refusal_of(path):
 
 
 @pytest.mark.parametrize(
-    "path", ["/", "/sign-in", "/health/live", "/{marker}/../signed-in/", "/{marker}%2Din/"]
+    "path",
+    ["/", "/sign-in", "/health/live", "/version", "/{marker}/../signed-in/", "/{marker}%2Din/"],
 )
 def test_rule_20_a_change_manager_address_no_callback_can_be_mounted_at_refuses_and_is_named(
     settings_file, marker, path
@@ -150,3 +155,58 @@ def test_rule_20_a_change_manager_address_at_or_under_the_works_pages_refuses_an
     assert said.startswith(f"{CHANGE_MANAGER_ADDRESS.name}: ")
     assert marker not in str(refused)
     assert address not in str(refused)
+
+
+# The entry point, `sds-change-manager`: it reads the settings file `--settings` names, and refuses
+# to start on a bad one, naming it in one JSON log line, with exit code 2.
+
+
+def started(path, commit_file, capsys):
+    served = []
+    code = main(["--settings", str(path)], commit_file=commit_file, serve=served.append)
+    lines = capsys.readouterr().out.splitlines()
+    return code, served, [json.loads(line) for line in lines]
+
+
+def test_rule_20_the_entry_point_refuses_a_bad_setting_naming_it(
+    settings_file, commit_file, capsys, marker
+):
+    path = settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"http://{marker}.example.test/x/"'})
+    code, served, [logged] = started(path, commit_file, capsys)
+    assert (code, served) == (2, [])
+    assert logged["event"] == "Change Manager refuses to start on its settings"
+    assert [problem.split(":")[0] for problem in logged["problems"]] == [
+        CHANGE_MANAGER_ADDRESS.name
+    ]
+    assert marker not in json.dumps(logged)
+
+
+def test_rule_20_the_entry_point_refuses_a_setting_its_parts_refuse_naming_it(
+    settings_file, commit_file, capsys, marker
+):
+    address = "https://change-manager.example.test/health/live"
+    path = settings_file(**{CHANGE_MANAGER_ADDRESS.name: f'"{address}"'})
+    code, served, [logged] = started(path, commit_file, capsys)
+    assert (code, served) == (2, [])
+    assert [problem.split(":")[0] for problem in logged["problems"]] == [
+        CHANGE_MANAGER_ADDRESS.name
+    ]
+
+
+@pytest.mark.parametrize("path", ["/api", "/{marker}/"])
+def test_rule_20_an_instance_address_with_a_path_refuses_naming_it(
+    settings_file, commit_file, capsys, marker, path
+):
+    address = f"https://instance.example.test{path.format(marker=marker)}"
+    code, served, [logged] = started(
+        settings_file(**{INSTANCE_ADDRESS.name: f'"{address}"'}), commit_file, capsys
+    )
+    assert (code, served) == (2, [])
+    assert logged["problems"] == [f"{INSTANCE_ADDRESS.name}: {NOT_A_HOST_ALONE}"]
+    assert marker not in json.dumps(logged)
+
+
+def test_rule_20_a_missing_settings_file_refuses_the_start(tmp_path, commit_file, capsys):
+    code, served, [logged] = started(tmp_path / "missing.toml", commit_file, capsys)
+    assert (code, served) == (2, [])
+    assert logged["problems"] == ["the configuration file is missing"]

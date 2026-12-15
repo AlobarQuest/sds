@@ -27,6 +27,7 @@ Every secret here is made when the tests run, and no file holds one.
 """
 
 import json
+import logging
 import secrets
 import tempfile
 import time
@@ -35,6 +36,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
@@ -44,6 +46,7 @@ from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
+    INSTANCE_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
@@ -328,6 +331,7 @@ def good_setting_lines():
         CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
         LOGIN_SERVICE_AUTHORIZATION.name: f'"{AUTHORIZATION_ADDRESS}"',
         LOGIN_SERVICE_TOKEN.name: f'"{TOKEN_ADDRESS}"',
+        INSTANCE_ADDRESS.name: f'"https://{INSTANCE}"',
     }
 
 
@@ -531,3 +535,29 @@ def change_manager(parts, pending, sessions, caller):
             BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
         )
     )
+
+
+# Change Manager's entry point.
+
+
+@pytest.fixture(autouse=True)
+def logging_as_it_was():
+    """`main` configures structlog, and the server's configuration the root logger, on this test's
+    stdout; each test leaves both as it found them."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    structlog.reset_defaults()
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+BUILT_COMMIT = "c3" * 20
+
+
+@pytest.fixture
+def commit_file(tmp_path):
+    """The build's commit, as the image writes it."""
+    path = tmp_path / "commit"
+    path.write_text(f"{BUILT_COMMIT}\n")
+    return path

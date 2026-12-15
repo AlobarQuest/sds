@@ -2,13 +2,15 @@
 
 Three are the login service's, declared once in `login_settings` and imported here: the login
 service, its published keys, and the client's Change Manager as the login service names it. The
-fourth is Change Manager's own address, where the login service sends the person back. The last two
-are the login service's addresses for a sign-in: where the browser is sent to sign in, and where the
-one-use code it gives back is exchanged for the person's signed login token. Whether those two are
-on the login service's host, with a plain path, is for the sign-in's parts to say when they're
-built from these settings (`sds.change_manager.sign_in_parts`). The one login isn't one of them:
-the instance checks a token's subject (rule 31), and Change Manager holds no second copy of it. No
-setting names a client secret: Change Manager holds nothing but sessions.
+fourth is Change Manager's own address, where the login service sends the person back. The fifth
+and sixth are the login service's addresses for a sign-in: where the browser is sent to sign in,
+and where the one-use code it gives back is exchanged for the person's signed login token. Whether
+those two are on the login service's host, with a plain path, is for the sign-in's parts to say
+when they're built from these settings (`sds.change_manager.sign_in_parts`). The seventh is the
+client's instance, which Change Manager calls; its entry point (`run`) refuses one with a path.
+The one login isn't one of them: the instance checks a token's subject (rule 31), and Change
+Manager holds no second copy of it. No setting names a client secret: Change Manager holds nothing
+but sessions.
 
 They're read through the instance's own reader, so a missing, repeated, undeclared, unparsed, or
 out-of-limit setting refuses in the same way, naming the setting and never its value.
@@ -40,6 +42,13 @@ LOGIN_SERVICE_TOKEN: Final = HttpsAddress(
         " login token."
     ),
 )
+INSTANCE_ADDRESS: Final = HttpsAddress(
+    name="instance_address",
+    meaning=(
+        "The address of the client's instance, its host alone: Change Manager reads the record and"
+        " adds the client's answers there."
+    ),
+)
 CHANGE_MANAGER_SETTINGS: Final = (
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
@@ -47,6 +56,7 @@ CHANGE_MANAGER_SETTINGS: Final = (
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
+    INSTANCE_ADDRESS,
 )
 
 

@@ -54,6 +54,7 @@ NAMES = (
     "secrets",
     "secret files",
     "pins",
+    "image pins",
     "exception text",
 )
 COULDNT = "couldn't check"

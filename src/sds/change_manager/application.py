@@ -7,7 +7,9 @@ schema routes are off, and so is its telemetry, as in the instance's application
 answered only as it's spelled: another spelling, with or without a final slash, is a 404, never a
 redirect that would hold its query.
 
-It mounts `/health/live`, the sign-in's routes (`sign_in_routes`), and the pages (`page_routes`),
+It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
+app's running commit (D-142),
+the sign-in's routes (`sign_in_routes`), and the pages (`page_routes`),
 which read and answer through the caller. Sign-out and the answer take a POST only from Change
 Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager has no
 database, and what ready would mean for it isn't settled.
@@ -21,7 +23,7 @@ the one error shape. Each is the instance's own.
 """
 
 from asgi_correlation_id import CorrelationIdMiddleware
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
@@ -30,8 +32,9 @@ from sds.change_manager.page_routes import page_routes
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in import SignIn
-from sds.change_manager.sign_in_parts import SignInParts
+from sds.change_manager.sign_in_parts import VERSION_PATH, SignInParts
 from sds.change_manager.sign_in_routes import sign_in_routes
+from sds.instance.build_commit import COMMIT_FIELD
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.every_application import TELEMETRY_OFF, live_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
@@ -65,9 +68,20 @@ def change_manager_application(
         CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
     )
     application.include_router(live_routes(build))
+    application.include_router(_version_route(build))
     sign_in = SignIn(sign_in_parts, pending)
     application.include_router(
         sign_in_routes(sign_in, sessions, sign_in_parts.callback_path, sign_in_parts.origin)
     )
     application.include_router(page_routes(caller, sessions, sign_in_parts.origin))
     return application
+
+
+def _version_route(build: str | None) -> APIRouter:
+    routes = APIRouter()
+
+    @routes.get(VERSION_PATH)
+    def version() -> dict[str, str | None]:
+        return {COMMIT_FIELD: build}
+
+    return routes

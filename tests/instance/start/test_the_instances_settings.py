@@ -61,8 +61,8 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
     assert [name for name, n in counts.items() if n > 1] == []
 
 
-def test_the_tuple_holds_none_of_change_managers_own_three():
-    assert len(CHANGE_MANAGERS_OWN) == 3
+def test_the_tuple_holds_none_of_change_managers_own_four():
+    assert len(CHANGE_MANAGERS_OWN) == 4
     assert [s for s in CHANGE_MANAGERS_OWN if s in THE_INSTANCES_SETTINGS] == []
 
 

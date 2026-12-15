@@ -1,0 +1,86 @@
+# Owned by this repository. Builds the instance's and Change Manager's images (Infra Brain 1): on a
+# pull request, to prove they build; on a push to `main`, also pushed to GHCR, tagged by the full
+# commit id and never `latest` (Infra Brain 3), with each pushed image's digest in the job summary
+# (rule 33). The only credential is the job's own GITHUB_TOKEN, and only the push job can write.
+name: Images
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# A newer commit on the same pull request cancels the run it replaces. Each push to `main` has its
+# own group, so no commit's images are left unpushed behind a newer one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    if: github.event_name == 'pull_request'
+    # The same runner as `check.yml`: the repository variable CI_RUNNER, or GitHub's runner.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: &images
+        include:
+          - directory: instance
+            name: sds-instance
+          - directory: change_manager
+            name: sds-change-manager
+    env: &image
+      IMAGE: ghcr.io/alobarquest/${{ matrix.name }}:${{ github.sha }}
+      DOCKERFILE: images/${{ matrix.directory }}/Dockerfile
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &build
+        name: Build
+        run: docker build --pull --build-arg "COMMIT=$COMMIT" --file "$DOCKERFILE" --tag "$IMAGE" .
+      - &clean
+        name: Clean up
+        if: always()
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-${{ matrix.directory }}
+        run: |
+          rm -rf "$DOCKER_CONFIG"
+          if docker image inspect "$IMAGE" > /dev/null 2>&1; then docker image rm "$IMAGE"; fi
+
+  push:
+    name: push ${{ matrix.name }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: *images
+    env: *image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *build
+      - name: Push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The registry login is kept in this job's own directory, never the runner's home.
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-${{ matrix.directory }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          # The digest as the registry holds it.
+          digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')"
+          echo "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          echo "Pushed \`${IMAGE%:*}@$digest\` (\`$IMAGE\`)" >> "$GITHUB_STEP_SUMMARY"
+      - *clean

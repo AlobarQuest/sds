@@ -5,6 +5,7 @@ import pytest
 from sds.change_manager.settings import (
     CHANGE_MANAGER_ADDRESS,
     CHANGE_MANAGER_SETTINGS,
+    INSTANCE_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
     read_change_managers_settings,
@@ -19,9 +20,9 @@ from tests.change_manager.conftest import (
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS
 
 
-def test_it_declares_the_login_services_three_and_its_own_address():
-    assert len(CHANGE_MANAGER_SETTINGS) == 6
-    login_service, published_keys, change_manager, own, authorization, token = (
+def test_it_declares_the_login_services_three_its_own_address_and_its_instances():
+    assert len(CHANGE_MANAGER_SETTINGS) == 7
+    login_service, published_keys, change_manager, own, authorization, token, instance = (
         CHANGE_MANAGER_SETTINGS
     )
     assert login_service is login_settings.LOGIN_SERVICE
@@ -30,6 +31,7 @@ def test_it_declares_the_login_services_three_and_its_own_address():
     assert own is CHANGE_MANAGER_ADDRESS
     assert authorization is LOGIN_SERVICE_AUTHORIZATION
     assert token is LOGIN_SERVICE_TOKEN
+    assert instance is INSTANCE_ADDRESS
 
 
 def test_its_own_address_is_an_https_address_with_a_meaning():
