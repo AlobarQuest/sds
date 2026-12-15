@@ -164,3 +164,18 @@ def test_no_descriptor_is_left_open(place: Place):
     ):
         placed.read()
     assert len(os.listdir("/proc/self/fd")) == before
+
+
+@pytest.mark.parametrize("content", [VALUE + "\n", VALUE + "\r\n", " " + VALUE, VALUE + "\t"])
+def test_a_value_with_space_around_it_couldnt_be_checked_and_isnt_trimmed(
+    place: Place, content: str
+):
+    placed = PlacedFile(place(content=content))
+    answer = placed.read()
+    assert answer.answer is Read.COULDNT_CHECK
+    assert answer.reason == "the placed file has space around its value"
+    assert read_credential(placed) == "the landlord credential couldn't be read"
+
+
+def test_a_file_of_only_space_couldnt_be_checked(place: Place):
+    couldnt_check(PlacedFile(place(content="\n")), "space around")
