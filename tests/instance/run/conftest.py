@@ -1,6 +1,7 @@
 """An instance wired from a made-up settings file and made-up outside parts: a record in memory, a
-made-up alert-hub, a made-up npm registry, and made-up members. Nothing here is real, and nothing
-reaches the network."""
+made-up alert-hub, a made-up npm registry and GitHub behind one made-up sender, the real landlord
+caller over the identity tests' stand-in landlord, and made-up members and repositories. Nothing
+here is real, and nothing reaches the network."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -8,8 +9,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import structlog
 
+from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.instance_secrets import store_for
+from sds.instance.member_stations import MemberRepository
 from sds.instance.outside_settings import ALERT_HUB_TOKEN_SECRET, RECORD_PASSWORD_SECRET
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
@@ -17,8 +20,16 @@ from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.people import Portfolio
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
+from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
 from tests.instance.conftest import MADE_UP_TOKEN
+from tests.identity_and_secrets.landlord.conftest import (
+    EXPECTED,
+    RESOURCE_NAME,
+    Placed,
+    StandInLandlord,
+)
+from tests.identity_and_secrets.landlord.conftest import HOST as LANDLORD_HOST
 from tests.instance.start.conftest import values
 from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
 from tests.modules.bitwarden.conftest import FakeSdk, a_token, secret
@@ -89,6 +100,17 @@ class NotRead:
         raise AssertionError("the footprint's Make part was read")
 
 
+class OneRepository:
+    """The member's GitHub repository, `EXPECTED`, which the stand-in landlord names
+    `RESOURCE_NAME`. Another member's is refused."""
+
+    def repository_of(self, member):
+        if member != MEMBER:
+            raise LookupError("another member's repository")
+        owner, name = EXPECTED.split("/")
+        return MemberRepository(Repository(owner, name), RESOURCE_NAME)
+
+
 class Clock:
     def __init__(self):
         self.now = START
@@ -141,7 +163,19 @@ def dependencies():
 
 
 @pytest.fixture
-def outside(record, member_record, stop, sender, registry, dependencies):
+def landlord():
+    return StandInLandlord()
+
+
+@pytest.fixture
+def landlord_caller(landlord):
+    return LandlordCaller(
+        LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
+    )
+
+
+@pytest.fixture
+def outside(record, member_record, stop, sender, registry, dependencies, landlord_caller):
     known = NotRead()
     return Outside(
         record=record,
@@ -157,17 +191,19 @@ def outside(record, member_record, stop, sender, registry, dependencies):
         release_parts=known,
         make_parts=known,
         launch_image=IMAGE,
+        landlord=landlord_caller,
+        repositories=OneRepository(),
     )
-
-
-@pytest.fixture
-def wired(settings, outside):
-    return wire(settings, outside)
 
 
 @pytest.fixture
 def clock():
     return Clock()
+
+
+@pytest.fixture
+def wired(settings, outside, clock):
+    return wire(settings, outside, clock=clock)
 
 
 def changed(outside, **parts):

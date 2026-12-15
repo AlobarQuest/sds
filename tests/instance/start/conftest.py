@@ -13,6 +13,7 @@ from sds.identity_and_secrets.login_settings import (
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
+    LANDLORD_HOST,
     ALERT_HUB_TOKEN_SECRET,
     CLIENT_NAME,
     RECORD_DATABASE,
@@ -86,6 +87,7 @@ def values():
         RECORD_PASSWORD_SECRET.name: f'"{uuid.uuid4()}"',
         ALERT_HUB_HOST.name: '"alerts.example.test"',
         ALERT_HUB_TOKEN_SECRET.name: f'"{uuid.uuid4()}"',
+        LANDLORD_HOST.name: '"landlord.example.test"',
         # Above every wait the wait's own range allows, which must be below it.
         TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }
