@@ -64,3 +64,25 @@ def test_a_pin_that_fails_starts_no_deploy():
     with pytest.raises(VendorFailed):
         coolify(sender).deploy("appuuida1", COMMIT)
     assert len(sender.sent) == 1
+
+
+def test_two_deploys_of_one_application_never_interleave_their_pin_and_start():
+    import threading
+    import time
+
+    class SlowPin(FakeSender):
+        def __call__(self, method, url, headers, body, timeout):
+            reply = super().__call__(method, url, headers, body, timeout)
+            if method == "PATCH":
+                time.sleep(0.1)
+            return reply
+
+    sender = SlowPin(PINNED, STARTED, PINNED, STARTED)
+    adapter = coolify(sender)
+    other = "fedcba9876543210fedcba9876543210fedcba98"
+    asks = [threading.Thread(target=adapter.deploy, args=("appuuida1", c)) for c in (COMMIT, other)]
+    for ask in asks:
+        ask.start()
+    for ask in asks:
+        ask.join(timeout=10)
+    assert [sent.method for sent in sender.sent] == ["PATCH", "GET", "PATCH", "GET"]

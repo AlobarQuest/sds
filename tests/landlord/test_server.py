@@ -88,3 +88,28 @@ def test_an_error_nothing_else_answers_is_500_logs_its_type_and_the_server_goes_
     assert (line["status"], line["error"]) == (500, "RuntimeError")
     assert "made-up failure text" not in json.dumps(line)
     assert landlord.ask("/health", None, method="GET", credential="")[0] == 200
+
+
+@pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "TRACE"])
+def test_another_method_has_no_body_and_is_logged(landlord, capfd, method):
+    status, body = landlord.ask("/health", None, method=method, credential="")
+    assert status in (404, 405)
+    assert body == b""
+    assert [line["status"] for line in log_lines(capfd.readouterr())] == [status]
+
+
+def test_a_request_it_cant_read_has_no_body_and_is_logged(landlord, capfd):
+    reply = landlord.raw(b"NOT A REQUEST LINE AT ALL\r\n\r\n")
+    head, _, body = reply.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.0 400 ")
+    assert body == b""
+    assert [line["status"] for line in log_lines(capfd.readouterr())] == [400]
+
+
+def test_a_length_of_more_digits_than_the_cap_has_is_413(landlord):
+    credential = landlord.credentials["client-a"].encode()
+    request = (
+        b"POST " + GITHUB_TOKEN_PATH.encode() + b" HTTP/1.1\r\nHost: landlord\r\n"
+        b"Authorization: Bearer " + credential + b"\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n"
+    )
+    assert landlord.raw(request).startswith(b"HTTP/1.0 413 ")

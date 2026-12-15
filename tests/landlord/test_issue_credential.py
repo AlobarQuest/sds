@@ -81,3 +81,10 @@ def test_it_runs_as_a_module(tmp_path):
     )
     assert ran.returncode == 0, ran.stderr[-500:]
     assert to.read_text() not in ran.stdout + ran.stderr
+
+
+def test_a_hash_that_cant_be_stored_leaves_no_credential_behind(tmp_path, capsys):
+    to = tmp_path / "credential"
+    assert issue(tmp_path / "no-such-directory" / "hashes.json", to) != 0
+    assert not to.exists()
+    assert "refused" in capsys.readouterr().err

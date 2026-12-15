@@ -85,3 +85,12 @@ def test_the_body_asked_for_is_json(app_key):
     sender = FakeSender(github_reply(made_up_token()))
     app(app_key[0], sender).token_for(REPOSITORY)
     assert json.loads(sender.sent[0].body)["repositories"] == ["a-web"]
+
+
+def test_a_key_that_cant_sign_is_named_as_the_key_not_as_github(app_key, monkeypatch):
+    def refuses(*args, **kwargs):
+        raise jwt.PyJWTError("made-up")
+
+    monkeypatch.setattr(jwt, "encode", refuses)
+    with pytest.raises(VendorFailed, match="key"):
+        app(app_key[0], FakeSender()).token_for(REPOSITORY)

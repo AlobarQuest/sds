@@ -2,13 +2,13 @@
 
 A placed source (`PlacedCredential`) is named only by the parts that read a placed value: the
 landlord caller in `identity_and_secrets/`; the Bitwarden adapter in `modules/bitwarden/`, which is
-part of the secret store module too (D-130), for the Bitwarden token; and Change Manager in
+part of the secret store module too (D-130), for the Bitwarden token; Change Manager in
 `change_manager/`, for its own credential; and the landlord in `landlord/`, which runs outside
 every instance, for its GitHub App key and Coolify token. No other part names one, so no other
-part can read a placed value. Which source holds the landlord credential is the wiring's, which passes its path.
-Another part may hold a built caller and ask it for a GitHub token, and gets back only the answer:
-neither the caller nor its answer offers a public attribute or method that gives the credential's
-value.
+part can read a placed value. Which source holds the landlord credential is the wiring's, which
+passes its path. Another part may hold a built caller and ask it for a GitHub token, and gets back
+only the answer: neither the caller nor its answer offers a public attribute or method that gives
+the credential's value.
 """
 
 import ast
