@@ -9,10 +9,11 @@ parameters as it's opened. Neither keeps the value, and no reason here holds one
 """
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Final
 
 from sds.identity_and_secrets.outbound import Outbound
-from sds.identity_and_secrets.placed_file import PlacedCredential
+from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
@@ -44,9 +45,10 @@ def client_of(settings: Settings) -> Client:
 
 
 def store_for(
-    settings: Settings, token: PlacedCredential, sdk: Callable[[str, str], Sdk] = real_sdk
+    settings: Settings, token_file: Path, sdk: Callable[[str, str], Sdk] = real_sdk
 ) -> BitwardenStore:
-    """The store for SDS's own project for the client. Building it reaches nothing."""
+    """The store for SDS's own project for the client, on the Bitwarden token placed at
+    `token_file`, read at each login. Building it reaches nothing."""
     return BitwardenStore(
         client_of(settings),
         settings.value_of(ORGANIZATION),
@@ -55,7 +57,7 @@ def store_for(
             RECORD_PASSWORD: settings.value_of(RECORD_PASSWORD_SECRET),
             ALERT_HUB_TOKEN: settings.value_of(ALERT_HUB_TOKEN_SECRET),
         },
-        token,
+        PlacedFile(token_file),
         settings.value_of(API_SERVER),
         settings.value_of(IDENTITY_SERVER),
         sdk,

@@ -7,14 +7,17 @@ reporters, so no fact enters; each step reads it again for its own stage, so no 
 alarm only reports, so it runs whatever the stop says.
 
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
-goes on to the next. A step that raises is logged and alerted for its work, and the other works go
-on. A report that couldn't check, or that Intake refused, is an alert. Each alert's key is the same
-for the same condition, so alert-hub counts it again as a repeat. Every log line is one JSON
+goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the
+works. A step that raises is logged and alerted for its work, and the other works go on. A report
+that couldn't check, or that Intake refused, is an alert. Each alert's title is fixed, and its
+message names the work or the member; its key is the same for the same condition, so alert-hub
+counts it again as a repeat. Every log line is one JSON
 object on stdout (Code Brain 3), and names an error by its type alone, never its text, which can
 hold a secret (Code Brain 5, 8).
 
 `main` is the console script `sds-instance`: it reads the settings file `--settings` names and
-refuses to start on a bad one, naming it, with exit code 2 (rule 20). Otherwise it builds the
+refuses to start on a bad one, naming it, with exit code 2 (rule 20); a part that refuses a value
+as it's built is refused the same way, named by the error's type. Otherwise it builds the
 outside parts (`sds.instance.outside`) on the placed Bitwarden token and the Warden's stop file
 (`sds.instance.places`), wires the instance, and runs the loop until SIGTERM, then exits 0.
 """
@@ -32,14 +35,13 @@ import structlog
 
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound
-from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.alarm import Answer
-from sds.instance.alert_keys import pass_key, report_key, step_key
+from sds.instance.alert_keys import pass_key, report_key, reporter_key, step_key
 from sds.instance.outside import outside_parts
 from sds.instance.places import BITWARDEN_TOKEN_FILE, WARDENS_STOP_FILE
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
-from sds.instance.wiring import Wired, wire
+from sds.instance.wiring import Reporter, Wired, wire
 from sds.intake.answers import Taken
 from sds.intake.npm_updates import NpmReport
 from sds.modules.alert_hub.alert import Alert
@@ -103,7 +105,7 @@ class Runner:
         held = read_stop(wired.stop, Stage.INTAKE)
         if held.switch is Switch.CLEAR:
             for reporter in wired.reporters:
-                self._reported(reporter.report(now))
+                self._report(reporter, now)
         else:
             LOG.info("the Warden's stop holds the reporters", reason=held.reason)
         works = sorted(wired.works.works())
@@ -120,6 +122,23 @@ class Runner:
                 )
         LOG.info("a pass ran", works=len(works))
 
+    def _report(self, reporter: Reporter, now: datetime) -> None:
+        try:
+            reports = reporter.report(now)
+        except Exception as error:
+            # Not swallowed: logged and raised as an alert, by the error's type alone, and the
+            # pass goes on to step the works and run the alarm.
+            kind = type(error).__name__
+            LOG.error("a reporter raised", error=kind)
+            self._alert(
+                reporter_key(self._wired.instance),
+                "critical",
+                "An instance's reporter raised",
+                f"A reporter of the instance's runner raised {kind}.",
+            )
+            return
+        self._reported(reports)
+
     def _step(self, work: str, now: datetime) -> Step | None:
         """The work's last step in this pass, or None when a step raised."""
         try:
@@ -134,7 +153,7 @@ class Runner:
             self._alert(
                 step_key(self._wired.instance, work),
                 "critical",
-                f"An instance's step raised: {work}",
+                "An instance's step raised",
                 f"A step of {work} raised {kind}.",
             )
             return None
@@ -152,8 +171,8 @@ class Runner:
             self._alert(
                 report_key(self._wired.instance, report.member, report.dependency),
                 "warning",
-                f"A report {said}: {who}",
-                f"The npm report on {about} {said}: {answer.reason}",
+                f"A report {said}",
+                f"The npm report on {about}, for {who}, {said}: {answer.reason}",
             )
 
     def _alert(self, key: str, severity: str, title: str, message: str) -> None:
@@ -200,13 +219,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SettingsRefusedError as refusal:
         LOG.error("the instance refuses to start on its settings", problems=list(refusal.problems))
         return REFUSES_TO_START
-    outside = outside_parts(
-        settings,
-        token=PlacedFile(BITWARDEN_TOKEN_FILE),
-        sdk=real_sdk,
-        outbound=Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep),
-        stop_file=WARDENS_STOP_FILE,
-    )
+    try:
+        outside = outside_parts(
+            settings,
+            token_file=BITWARDEN_TOKEN_FILE,
+            sdk=real_sdk,
+            outbound=Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep),
+            stop_file=WARDENS_STOP_FILE,
+        )
+        wired = wire(settings, outside)
+    except Exception as error:
+        # Not swallowed: the start is refused, logged by the error's type alone, since its text
+        # can hold what a part was given.
+        LOG.error("the instance couldn't build its parts", error=type(error).__name__)
+        return REFUSES_TO_START
     LOG.info("the instance started")
-    Runner(wire(settings, outside), lambda: datetime.now(UTC)).run(until_sigterm())
+    Runner(wired, lambda: datetime.now(UTC)).run(until_sigterm())
     return 0

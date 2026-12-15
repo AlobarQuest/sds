@@ -48,6 +48,10 @@ def pass_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:pass-raised"
 
 
+def reporter_key(instance: str) -> str:
+    return f"sds:{key_part(instance)}:reporter-raised"
+
+
 def step_key(instance: str, work: str) -> str:
     return f"sds:{key_part(instance)}:step-raised:{key_part(work)}"
 

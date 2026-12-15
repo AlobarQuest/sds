@@ -15,7 +15,6 @@ from pathlib import Path
 from sqlalchemy import URL, Engine, event
 
 from sds.identity_and_secrets.outbound import Outbound
-from sds.identity_and_secrets.placed_file import PlacedCredential
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     client_of,
@@ -61,12 +60,12 @@ class PostgresRecordOfWork:
 def outside_parts(
     settings: Settings,
     *,
-    token: PlacedCredential,
+    token_file: Path,
     sdk: Callable[[str, str], Sdk],
     outbound: Outbound,
     stop_file: Path,
 ) -> Outside:
-    store = store_for(settings, token, sdk)
+    store = store_for(settings, token_file, sdk)
     client = client_of(settings)
     address = URL.create(
         "postgresql",
