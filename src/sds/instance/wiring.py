@@ -1,0 +1,203 @@
+"""The wiring: one instance's parts, built from its checked settings and its outside parts.
+
+`wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator
+from the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm and the
+npm reporter. What the instance reaches outside itself, and what needs a secret to reach, comes in
+as `Outside`: the record, the client's members and what's known of them, the Warden's stop, the
+person who stands in for a module that isn't joined, the alert sender, and the outbound guard.
+
+`module_stations` is the one place a module's station is registered, keyed by its module's name.
+A call to a module that isn't there goes to the person (`Stations.stands_in_for`).
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Protocol
+
+from sds.decide.stage import DecideStage
+from sds.decide.whats_known import ReadsWhatsKnown
+from sds.identity_and_secrets.outbound import Outbound
+from sds.instance.alarm import Alarm
+from sds.instance.alert_keys import WorkAlerts
+from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
+from sds.instance.run_settings import (
+    INSTANCE_NAME,
+    MODEL_ATTEMPTS,
+    MODEL_COST,
+    PASS_EVERY,
+    READ_TIMEOUT,
+)
+from sds.instance.settings import Settings
+from sds.intake.kinds_of_fact import KINDS_OF_FACT
+from sds.intake.npm_texts import NPM_TEXTS
+from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
+from sds.intake.stage import IntakeStage
+from sds.make.launch_settings import (
+    INSTALL_TIME_LIMIT,
+    LAUNCH_CPU,
+    LAUNCH_MEMORY,
+    LAUNCH_TIME_LIMIT,
+)
+from sds.make.stage import MakeStage
+from sds.members_and_directives.footprint import ReadsMakeParts, ReadsReleaseParts
+from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
+from sds.members_and_directives.version_limits import ReadsVersionLimits
+from sds.modules.alert_hub.sender import AlertSender
+from sds.modules.health.call import MODULE as HEALTH
+from sds.modules.health.station import HealthStation
+from sds.modules.npm_registry.reader import NpmRegistryReader
+from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
+from sds.modules.running_commit.station import RunningCommitStation
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.budget import Budget
+from sds.orchestrator.conveyor import Orchestrator
+from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
+from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
+from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.record import Record
+from sds.orchestrator.stage_contract import StageContract
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stations import Station, Stations
+from sds.orchestrator.stop import WardensStop
+from sds.propose.size_limit import SIZE_LIMIT
+from sds.propose.stage import ProposeStage
+from sds.record.member_record import MemberRecord
+from sds.record.work_list import WorkList
+from sds.release.stage import ReleaseStage
+from sds.verify.dependency_kinds import KIND_CHECKS
+from sds.verify.stage import VerifyStage
+from sds.watch_and_report.stage import WatchAndReportStage
+from sds.watch_and_report.wait import WAIT
+
+
+class RecordOfWork(Record, WorkList, Protocol):
+    """The record of work, which the orchestrator adds to, and which lists every work it holds."""
+
+
+class Reporter(Protocol):
+    def report(self, now: datetime) -> Sequence[NpmReport]: ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class Outside:
+    """What the instance reaches outside itself. `members` gives the client's members, a
+    `Portfolio` or `Unread`. `person` is the station a person answers at, which stands in for a
+    module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
+    digest (rule 33)."""
+
+    record: RecordOfWork
+    member_record: MemberRecord
+    members: Callable[[], object]
+    stop: WardensStop
+    person: Station
+    sender: AlertSender
+    outbound: Outbound
+    npm: NpmDependencies
+    whats_known: ReadsWhatsKnown
+    version_limits: ReadsVersionLimits
+    release_parts: ReadsReleaseParts
+    make_parts: ReadsMakeParts
+    launch_image: str
+
+
+@dataclass(frozen=True)
+class Wired:
+    """`every` is the seconds the runner waits between passes, and `instance` the instance's name."""
+
+    orchestrator: Orchestrator
+    alarm: Alarm
+    reporters: tuple[Reporter, ...]
+    works: WorkList
+    stop: WardensStop
+    sender: AlertSender
+    instance: str
+    every: int
+
+
+def wire(settings: Settings, outside: Outside) -> Wired:
+    """The instance's parts. A value a part refuses raises, naming it."""
+    name = settings.value_of(INSTANCE_NAME)
+    timeout = settings.value_of(READ_TIMEOUT)
+    orchestrator = Orchestrator(
+        instance=Actor(ActorKind.INSTANCE, name),
+        record=outside.record,
+        stages=stages(settings, outside),
+        stations=Stations(
+            person=outside.person,
+            model=None,
+            modules=module_stations(outside.outbound, timeout=timeout),
+        ),
+        stop=outside.stop,
+        budget=Budget(
+            attempts=settings.value_of(MODEL_ATTEMPTS), cost=settings.value_of(MODEL_COST)
+        ),
+        limits=TimeLimits(
+            {
+                stage: timedelta(seconds=settings.value_of(setting))
+                for stage, setting in TIME_LIMIT_SETTING_OF.items()
+            }
+        ),
+        size_limit=settings.value_of(SIZE_LIMIT),
+        wait=settings.value_of(WAIT),
+        members=outside.member_record,
+        facts=KINDS_OF_FACT,
+        texts=NPM_TEXTS,
+        version_limits=outside.version_limits,
+        held_updates=HeldUpdatesOnTheRecord(outside.record),
+        release_parts=outside.release_parts,
+        make_parts=outside.make_parts,
+    )
+    alarm = Alarm(
+        orchestrator,
+        outside.sender,
+        WorkAlerts(name),
+        settings.value_of(RAISE_HELD_AGAIN_AFTER),
+    )
+    npm = NpmReporter(
+        dependencies=outside.npm,
+        registry=NpmRegistryReader(outside.outbound, timeout=timeout),
+        record=outside.member_record,
+        works=outside.record,
+        members=outside.members,
+    )
+    return Wired(
+        orchestrator=orchestrator,
+        alarm=alarm,
+        reporters=(npm,),
+        works=outside.record,
+        stop=outside.stop,
+        sender=outside.sender,
+        instance=name,
+        every=settings.value_of(PASS_EVERY),
+    )
+
+
+def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
+    """Each of the seven stages, in order."""
+    return {
+        Stage.INTAKE: IntakeStage(),
+        Stage.PROPOSE: ProposeStage(),
+        Stage.DECIDE: DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=outside.whats_known),
+        Stage.MAKE: MakeStage(
+            image=outside.launch_image,
+            cpu_millicores=settings.value_of(LAUNCH_CPU),
+            memory_mib=settings.value_of(LAUNCH_MEMORY),
+            launch_time_limit_s=settings.value_of(LAUNCH_TIME_LIMIT),
+            install_time_limit_s=settings.value_of(INSTALL_TIME_LIMIT),
+        ),
+        Stage.VERIFY: VerifyStage(kind_checks=KIND_CHECKS),
+        Stage.RELEASE: ReleaseStage(),
+        Stage.WATCH_AND_REPORT: WatchAndReportStage(),
+    }
+
+
+def module_stations(outbound: Outbound, *, timeout: float) -> Mapping[str, Station]:
+    """The one place a module's station is registered, by its module's name. The GitHub, secret
+    store, and toolchain modules' stations join here once they're built."""
+    return {
+        HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
+        RUNNING_COMMIT: RunningCommitStation(
+            Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+        ),
+    }
