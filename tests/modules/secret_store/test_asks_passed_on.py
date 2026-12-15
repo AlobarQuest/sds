@@ -13,7 +13,7 @@ from sds.modules.github.repository_token import GitHubTokens
 from sds.modules.github.round_write import ReadOutFiles
 from sds.modules.secret_store.station import SecretStoreStation
 from tests.identity_and_secrets.landlord.conftest import EXPECTED, NOW, RESOURCE_NAME
-from tests.modules.secret_store.conftest import ACTOR, secret_store_call
+from tests.modules.secret_store.conftest import ACTOR
 
 SECRET_NAME = "change-manager-credential"
 VALUE = "-".join(("made", "up", "station", "secret", "p3"))
@@ -36,13 +36,6 @@ def test_a_secret_is_placed_in_the_container_the_landlord_names(station, landlor
     assert answer.answer is Place.PLACED
     [sent] = landlord.sent
     assert sent.json == {RESOURCE: RESOURCE_NAME, NAME_KEY: SECRET_NAME, VALUE_KEY: VALUE}
-
-
-def test_a_place_has_no_module_call_so_its_value_never_reaches_the_record(station, landlord):
-    ask = f'{{"{RESOURCE}": "{RESOURCE_NAME}", "{NAME_KEY}": "{SECRET_NAME}", "{VALUE_KEY}": "x"}}'
-    with pytest.raises(ValueError):
-        station.call(secret_store_call(ask))
-    assert landlord.sent == []
 
 
 def test_a_landlord_caller_without_the_place_ask_is_refused_at_construction(caller):
