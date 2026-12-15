@@ -34,8 +34,9 @@ no alert: Release gets a "nothing was needed" line, and Watch and report runs (D
 
 When a rebuilt round's Make line and Verify line each say nothing was needed, a rebuild found
 nothing left to change, and the work ends, for either door, with no further round, no alert, and no
-acceptance: Release gets a "nothing was needed" line that says the change was already live and
-names the round, and Watch and report runs. It's judged before any answer or acceptance the round
+acceptance: Release gets a "nothing was needed" line that says the change was already on the
+default branch and names the round, and Watch and report runs. It never says the change was live:
+SDS didn't read what the app runs (D-167). It's judged before any answer or acceptance the round
 holds. A rebuilt round with no Make line goes on as any rebuilt round does.
 
 When Release's failed line says the default branch moved after Verify, the work goes round again:
@@ -106,7 +107,10 @@ _ENDS_WHEN_IT_SAYS_WHY: dict[Stage, tuple[KindFact, tuple[Stage, ...]]] = {
     Stage.MAKE: (WHY_MAKE_ENDS_THE_WORK, AFTER_MAKE),
 }
 # What Release's line says when a rebuilt round had nothing left to change.
-ALREADY_LIVE = "nothing was left to change in rebuilt round {round}, so the change was already live"
+ALREADY_ON_DEFAULT_BRANCH = (
+    "nothing was left to change in rebuilt round {round}, so the change was already on the default "
+    "branch"
+)
 # Why the stages after a close or a cancel at Make or later needed nothing (D-148).
 THE_CLIENT_CANCELLED = "the client cancelled the work"
 THE_WARDEN_CLOSED = "the Warden closed the work"
@@ -203,7 +207,7 @@ def _after_verify(place: Place, outcome: Outcome) -> Next:
     if _nothing_left_to_change(place, outcome):
         if place.door is None:
             raise UnstatedCaseError(DOOR.unread)
-        because = ALREADY_LIVE.format(round=place.round)
+        because = ALREADY_ON_DEFAULT_BRANCH.format(round=place.round)
         return MoveTo(LAST, place.round, accounts_for=AFTER_VERIFY, because=because)
     the_same = _the_same_change(place)
     if _sds_check_accepts(place):
