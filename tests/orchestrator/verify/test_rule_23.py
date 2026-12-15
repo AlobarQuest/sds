@@ -17,6 +17,7 @@ from sds.record.secret_screen import screen
 from tests.orchestrator.verify.conftest import (
     APPROVED_SETTING,
     NAME,
+    REQUIRED,
     candidate,
     locked_answer,
 )
@@ -85,7 +86,8 @@ def test_rule_23_the_line_counts_what_each_check_examined(verifying):
     verifying.to_the_check(candidate(statement=((ItemKind.SETTING, APPROVED_SETTING),)))
     verifying.outcome()
     [line] = verifying.verify_lines()
-    assert line.line.count("(1 examined)") == 3
+    assert line.line.count("(1 examined)") == 4
+    assert line.line.count(f"({len(REQUIRED)} examined)") == 1
 
 
 def test_rule_23_the_screen_keeps_the_call_with_commits_made_now(verifying):
@@ -143,8 +145,8 @@ def test_rule_23_no_error_repeats_a_name_that_isnt_npms_form(updating):
     base, commit = commits()
     updating.dependency = Dependency(name=f"{MARK} left-pad", old=MARKED_OLD, new=MARKED_NEW)
     flow = updating.to_verify(candidate(commit, base))
-    flow.step()
-    flow.step()
+    for _ in range(4):
+        flow.step()
     assert MARK not in str(updating.raised())
     assert updating.locked_calls() == []
     assert not [text for text in what_the_update_said(updating) if MARK in text]
@@ -155,5 +157,5 @@ def test_rule_23_no_error_repeats_a_locked_version_replys_text(updating):
     said = locked_answer(name=NAME, base=base, commit=commit)
     updating.locked = said[:-1] + f',"reason":"{MARK}"}}'
     updating.to_the_checks(candidate(commit, base))
-    assert MARK in updating.replies()[-1].reply.data
+    assert MARK in updating.replies()[1].reply.data
     assert MARK not in str(updating.raised())

@@ -6,7 +6,7 @@ module's actor; the outbound guard; the member's `RepositoryToken`, which asks t
 for a token at each call; the landlord caller's `read_out`, for a round's write; and each request's
 timeout. It keys it by `MODULE`.
 
-Which of the module's eight calls a call is, its ask's keys say: each call's ask has its own set,
+Which of the module's ten calls a call is, its ask's keys say: each call's ask has its own set,
 and the call's own reader then reads it strictly (rule 30). A call to another module, an ask of no
 call's shape, and one its reader refuses are refused with `ValueError` before a token is asked for
 or anything is sent, in words that don't repeat the ask; the station gives no reply, so the conveyor
@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 from sds.checks.json_object import object_from
+from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Outbound, seconds
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.github import (
@@ -36,16 +37,19 @@ from sds.modules.github import (
     files_changed_call,
     head_call,
     locked_version_call,
+    member_checks_call,
     put_call,
     revert_call,
     round_write_call,
     same_change_call,
+    scripts_call,
 )
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import GitHubBranchDeleter, asked_to_delete
 from sds.modules.github.branch_writer import GitHubBranchWriter
 from sds.modules.github.files_changed_call import MODULE
+from sds.modules.github.member_checks_call import MemberChecks
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import NO_TOKEN, RepositoryToken
 from sds.modules.github.revert_answers import Revert, RevertAnswer
@@ -95,6 +99,8 @@ class GitHubStation:
             files_changed_call.ASK_KEYS: self._files,
             locked_version_call.ASK_KEYS: self._locked,
             same_change_call.ASK_KEYS: self._same_change,
+            member_checks_call.ASK_KEYS: self._member_checks,
+            scripts_call.ASK_KEYS: self._scripts,
             put_call.ASK_KEYS: self._put,
             revert_call.ASK_KEYS: self._revert,
             branch_delete_call.ASK_KEYS: self._delete,
@@ -150,6 +156,24 @@ class GitHubStation:
         else:
             compared = _compared(reader, rounds)
         return self._reply(same_change_call.reply(rounds, compared))
+
+    def _member_checks(self, call: ModuleCall) -> Reply:
+        commit = member_checks_call.asked(call.ask)
+        reader = self._reader()
+        if reader is None:
+            checks = MemberChecks(Answer.COULDNT_CHECK, reason=NO_TOKEN)
+        else:
+            checks = member_checks_call.read(reader, commit)
+        return self._reply(member_checks_call.reply(commit, checks))
+
+    def _scripts(self, call: ModuleCall) -> Reply:
+        base, commit = scripts_call.asked(call.ask)
+        reader = self._reader()
+        if reader is None:
+            differ = _couldnt(scripts_call.ASKED)
+        else:
+            differ = scripts_call.read(reader, base, commit)
+        return self._reply(scripts_call.reply(base, commit, differ))
 
     def _put(self, call: ModuleCall) -> Reply:
         candidate, verified = put_call.asked(call.ask)

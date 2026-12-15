@@ -13,8 +13,8 @@ def test_rule_16_a_persons_couldnt_check_is_never_asked_again(asking):
     del flow.modules[MODULE]
     flow.person.script = lambda placed: Reply(by=flow.client, data=COULDNT_READ)
     asking.to_verify()
-    flow.step()
-    flow.step()
+    for _ in range(4):
+        flow.step()
     assert touched_files.CHECK in str(asking.raised())
     assert len(asking.files_calls()) == 1
 

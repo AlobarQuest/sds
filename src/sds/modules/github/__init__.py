@@ -25,6 +25,10 @@ writer and the reader share.
 `locked_version_call` holds the locked version read's call: its ask, and its reply for two commits.
 `same_change` holds the comparison of two rounds' line-by-line changes and modes, and its answers.
 `same_change_call` holds the comparison's call: its ask, for two rounds, and its reply.
+`member_checks_call` holds the member's checks read and its call: whether the checks the default
+branch requires passed at a candidate's commit, its ask, and its reply. `scripts_call` holds the
+scripts read and its call: whether the scripts in npm's manifest differ between a candidate's base
+and its commit, its ask, and its reply, which holds no script.
 `put_call` holds the write's call: its ask, and its reply, which never holds the write's reason;
 a refusal for GitHub's own reason holds GitHub's message, bounded, as `githubs_reason`.
 `station.GitHubStation` takes a module call to the GitHub module, tells its call by its ask's keys,

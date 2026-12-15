@@ -21,6 +21,7 @@ READS = {
     "pull_request",
     "workflow_runs",
     "required_checks",
+    "default_branch",
     "default_branch_head",
 }
 
