@@ -11,15 +11,15 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.checks.run_check import Found
-from sds.make.candidate import Candidate
-from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue
+from sds.make.candidate import Candidate
+from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.github import scripts_call
 from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.locked_version_call import ASKED_AT_BASE, ASKED_AT_COMMIT
 from sds.modules.github.reader import LOCK_FILE, MANIFEST, GitHubReader
 from sds.modules.github.repository import Repository
-from sds.modules.github.locked_version_call import ASKED_AT_BASE, ASKED_AT_COMMIT
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.verify import checks_untouched

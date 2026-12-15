@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.modules.github import (
     branch_delete_call,
     files_changed_call,
@@ -17,7 +18,6 @@ from sds.modules.github import (
     same_change_call,
     scripts_call,
 )
-from sds.checks.result import Answer
 from sds.modules.github.answers import Read
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.files_changed_call import MODULE
@@ -208,9 +208,7 @@ def test_the_token_is_asked_for_the_repository_at_each_call(station, github, tok
         ),
         (
             github_call(member_checks_call.ask(COMMIT)),
-            lambda data: (
-                member_checks_call.read_reply(data, COMMIT).answer is Answer.COULDNT_CHECK
-            ),
+            lambda data: member_checks_call.read_reply(data, COMMIT).answer is Answer.COULDNT_CHECK,
         ),
         (
             github_call(scripts_call.ask(BASE, COMMIT)),

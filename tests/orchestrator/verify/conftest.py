@@ -17,12 +17,12 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.checks.run_check import Found
 from sds.make.candidate import Candidate
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
-from sds.checks.result import Answer
 from sds.modules.github import locked_version_call, member_checks_call, scripts_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, MODULE, asked, reply

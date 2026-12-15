@@ -67,7 +67,10 @@ def test_rule_27_round_2_checks_round_2s_candidate_against_round_1s_version(veri
 def test_rule_27_round_2_reads_the_member_checks_on_its_own_commit(verifying):
     to_round_2(verifying)
     calls = [(each.round, each.call.ask) for each in verifying.checks_calls()]
-    assert calls == [(1, member_checks_call.ask(COMMIT)), (2, member_checks_call.ask(ROUND_2_COMMIT))]
+    assert calls == [
+        (1, member_checks_call.ask(COMMIT)),
+        (2, member_checks_call.ask(ROUND_2_COMMIT)),
+    ]
 
 
 def test_rule_27_the_done_line_names_the_commit_it_checked(verifying):

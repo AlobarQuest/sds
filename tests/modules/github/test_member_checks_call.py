@@ -31,7 +31,7 @@ def on_rule(github, made, *contexts, branch=BRANCH):
     )
 
 
-def on_run(github, made, name, status="completed", conclusion="success"):
+def on_run(github, made, name, status="completed", conclusion: str | None = "success"):
     run = made.run(name=name, status=status, conclusion=conclusion)
     made.on_check_runs(github, made.COMMIT, made.check_runs(run), name=name)
 
