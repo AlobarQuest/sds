@@ -22,9 +22,7 @@ def landlord(landlord):
 def place(caller):
     """Asks `caller` to place `value` as the secret `name` in the container named `container`."""
 
-    def asked(
-        container: object = CONTAINER, name: object = SECRET_NAME, value: object = None
-    ):
+    def asked(container: object = CONTAINER, name: object = SECRET_NAME, value: object = None):
         return caller.place_secret(container, name, SecretValue(VALUE) if value is None else value)
 
     return asked

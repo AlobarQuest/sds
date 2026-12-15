@@ -40,7 +40,11 @@ from sds.instance.alarm import Answer
 from sds.instance.alert_keys import pass_key, read_key, report_key, reporter_key, step_key
 from sds.instance.json_logs import configure_logging
 from sds.instance.outside import outside_parts
-from sds.instance.places import BITWARDEN_TOKEN_FILE, WARDENS_STOP_FILE
+from sds.instance.places import (
+    BITWARDEN_TOKEN_FILE,
+    LANDLORD_CREDENTIAL_FILE,
+    WARDENS_STOP_FILE,
+)
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Reporter, Wired, wire
@@ -207,6 +211,10 @@ class Runner:
             LOG.error("an alert couldn't be sent", key=key, reason=sent.reason)
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 def until_sigterm() -> threading.Event:
     """An event that SIGTERM sets. Only the main thread can call this."""
     ending = threading.Event()
@@ -219,6 +227,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--settings", type=Path, required=True, help="the configuration file")
     arguments = parser.parse_args(argv)
     configure_logging()
+    clock = _now
     try:
         settings = read_the_instances_settings(arguments.settings)
     except SettingsRefusedError as refusal:
@@ -231,13 +240,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             sdk=real_sdk,
             outbound=Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep),
             stop_file=WARDENS_STOP_FILE,
+            landlord_credential_file=LANDLORD_CREDENTIAL_FILE,
         )
-        wired = wire(settings, outside)
+        wired = wire(settings, outside, clock=clock)
     except Exception as error:
         # Not swallowed: the start is refused, logged by the error's type alone, since its text
         # can hold what a part was given.
         LOG.error("the instance couldn't build its parts", error=type(error).__name__)
         return REFUSES_TO_START
     LOG.info("the instance started")
-    Runner(wired, lambda: datetime.now(UTC)).run(until_sigterm())
+    Runner(wired, clock).run(until_sigterm())
     return 0

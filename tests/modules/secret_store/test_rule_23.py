@@ -27,9 +27,13 @@ def test_rule_23_a_sets_value_never_reaches_the_reply(station, landlord):
 def test_rule_23_a_placed_value_reaches_only_the_landlords_body(station, landlord, caplog):
     caplog.set_level(logging.DEBUG)
     with structlog.testing.capture_logs() as logged:
-        answer = station.place_secret(RESOURCE_NAME, "change-manager-credential", SecretValue(VALUE))
+        answer = station.place_secret(
+            RESOURCE_NAME, "change-manager-credential", SecretValue(VALUE)
+        )
         landlord.raises = ConnectionError(f"reset while sending {VALUE}")
-        failed = station.place_secret(RESOURCE_NAME, "change-manager-credential", SecretValue(VALUE))
+        failed = station.place_secret(
+            RESOURCE_NAME, "change-manager-credential", SecretValue(VALUE)
+        )
         with pytest.raises(ValueError) as raised:
             station.place_secret(RESOURCE_NAME, "Not A Name", SecretValue(VALUE))
     assert VALUE.encode() in (landlord.sent[0].body or b"")

@@ -22,6 +22,7 @@ from sds.members_and_directives.people import Portfolio
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
+from sds.record.member_entries import MemberName
 from tests.instance.conftest import MADE_UP_TOKEN
 from tests.identity_and_secrets.landlord.conftest import (
     EXPECTED,
@@ -105,7 +106,7 @@ class OneRepository:
     `RESOURCE_NAME`. Another member's is refused."""
 
     def repository_of(self, member):
-        if member != MEMBER:
+        if member != MemberName(client=CLIENT.name, name=MEMBER.name):
             raise LookupError("another member's repository")
         owner, name = EXPECTED.split("/")
         return MemberRepository(Repository(owner, name), RESOURCE_NAME)

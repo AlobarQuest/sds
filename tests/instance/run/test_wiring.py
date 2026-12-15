@@ -23,7 +23,7 @@ from sds.orchestrator.calls import Asked, ModuleCall
 from sds.orchestrator.entries import Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
-from tests.identity_and_secrets.landlord.conftest import MERGED, RESOURCE_NAME
+from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
 from tests.instance.run.conftest import START
 from tests.intake.npm.conftest import CLIENT, MEMBER
 
@@ -91,9 +91,11 @@ def _reach(wired, stage, module, ask, may_act_on=()):
     ],
 )
 def test_make_and_release_reach_the_github_and_toolchain_stations_with_the_landlords_token(
-    wired, record, registry, landlord, stage, module, ask
+    wired, record, registry, landlord, clock, stage, module, ask
 ):
     _requested(record)
+    # The stand-in landlord's tokens expire an hour after its own time.
+    clock.now = NOW
     reply = _reach(wired, stage, module, ask)
     assert reply.by == Actor(ActorKind.MODULE, module)
     assert [sent.path for sent in landlord.sent] == [GITHUB_TOKEN_PATH]

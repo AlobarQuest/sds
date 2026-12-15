@@ -4,10 +4,14 @@
 from the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm and the
 npm reporter. What the instance reaches outside itself, and what needs a secret to reach, comes in
 as `Outside`: the record, the client's members and what's known of them, the Warden's stop, the
-person who stands in for a module that isn't joined, the alert sender, and the outbound guard.
+person who stands in for a module that isn't joined, the alert sender, the outbound guard, the
+landlord caller, and the members' repositories.
 
 `module_stations` is the one place a module's station is registered, keyed by its module's name.
-A call to a module that isn't there goes to the person (`Stations.stands_in_for`).
+A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
+store station is handed the landlord caller (D-130, rule 26): the GitHub and toolchain stations are
+handed the secret store station, and ask it for a GitHub token, or a launch's files read out, and
+get back only that. They're built for each call's member (`sds.instance.member_stations`).
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -17,10 +21,12 @@ from typing import Protocol, cast
 
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
+from sds.instance.member_stations import EachMembersStation, ReadsRepositories
 from sds.instance.run_settings import (
     INSTANCE_NAME,
     MODEL_ATTEMPTS,
@@ -43,11 +49,17 @@ from sds.make.stage import MakeStage
 from sds.members_and_directives.footprint import ReadsMakeParts, ReadsReleaseParts
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.version_limits import ReadsVersionLimits
+from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.repository_token import RepositoryToken
+from sds.modules.github.station import GitHubStation
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.health.station import HealthStation
 from sds.modules.npm_registry.reader import NpmRegistryReader
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.running_commit.station import RunningCommitStation
+from sds.modules.secret_store.station import LandlordAsks, SecretStoreStation
+from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
+from sds.modules.toolchain.station import ToolchainStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import Orchestrator
@@ -83,7 +95,8 @@ class Outside:
     """What the instance reaches outside itself. `members` gives the client's members, a
     `Portfolio` or `Unread`. `person` is the station a person answers at, which stands in for a
     module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
-    digest (rule 33)."""
+    digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
+    handed; `repositories` gives each member's GitHub repository and the landlord's name for it."""
 
     record: RecordOfWork
     member_record: MemberRecord
@@ -98,6 +111,8 @@ class Outside:
     release_parts: ReadsReleaseParts
     make_parts: ReadsMakeParts
     launch_image: str
+    landlord: LandlordAsks
+    repositories: ReadsRepositories
 
 
 @dataclass(frozen=True)
@@ -114,8 +129,9 @@ class Wired:
     every: int
 
 
-def wire(settings: Settings, outside: Outside) -> Wired:
-    """The instance's parts. A value a part refuses raises, naming it."""
+def wire(settings: Settings, outside: Outside, *, clock: Callable[[], datetime]) -> Wired:
+    """The instance's parts. `clock` gives the time, with a zone, which a launch's start and a
+    GitHub token's expiry are checked against. A value a part refuses raises, naming it."""
     name = settings.value_of(INSTANCE_NAME)
     timeout = settings.value_of(READ_TIMEOUT)
     orchestrator = Orchestrator(
@@ -125,7 +141,7 @@ def wire(settings: Settings, outside: Outside) -> Wired:
         stations=Stations(
             person=outside.person,
             model=None,
-            modules=module_stations(outside.outbound, timeout=timeout),
+            modules=module_stations(outside, clock=clock, timeout=timeout),
         ),
         stop=outside.stop,
         budget=Budget(
@@ -196,12 +212,33 @@ def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
     )
 
 
-def module_stations(outbound: Outbound, *, timeout: float) -> Mapping[str, Station]:
-    """The one place a module's station is registered, by its module's name. The GitHub, secret
-    store, and toolchain modules' stations join here once they're built."""
+def module_stations(
+    outside: Outside, *, clock: Callable[[], datetime], timeout: float
+) -> Mapping[str, Station]:
+    """The one place a module's station is registered, by its module's name."""
+    outbound = outside.outbound
+    secret_store = SecretStoreStation(
+        Actor(ActorKind.MODULE, SECRET_STORE), outside.landlord, clock=clock
+    )
+
+    def github(token: RepositoryToken) -> Station:
+        actor = Actor(ActorKind.MODULE, GITHUB)
+        return GitHubStation(actor, outbound, token, secret_store.read_out, timeout=timeout)
+
+    def toolchain(token: RepositoryToken) -> Station:
+        return ToolchainStation(
+            Actor(ActorKind.MODULE, TOOLCHAIN), outbound, token, timeout=timeout
+        )
+
+    def each_members(build: Callable[[RepositoryToken], Station]) -> Station:
+        return EachMembersStation(build, outside.record, outside.repositories, secret_store, clock)
+
     return {
         HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
         RUNNING_COMMIT: RunningCommitStation(
             Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
         ),
+        GITHUB: each_members(github),
+        TOOLCHAIN: each_members(toolchain),
+        SECRET_STORE: secret_store,
     }
