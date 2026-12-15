@@ -1,6 +1,8 @@
 """Who is asking (D-126): the landlord knows a client by the SHA-256 of its credential. A missing,
 unknown, or malformed credential is a 401 with no detail, and no vendor is asked."""
 
+import json
+
 import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
@@ -49,7 +51,16 @@ def test_the_hash_is_sha256_in_hex_and_never_the_credential():
     assert credential not in hash_of(credential)
 
 
-@pytest.mark.parametrize("hashes", ["not json", "[]", '{"client-a": 7}', '{"client-a": "short"}'])
+@pytest.mark.parametrize(
+    "hashes",
+    [
+        "not json",
+        "[]",
+        '{"client-a": 7}',
+        '{"client-a": "short"}',
+        json.dumps({"client-a": "a" * 64, "client-b": "a" * 64}),
+    ],
+)
 def test_a_hashes_file_that_cant_be_read_is_503(landlord, hashes):
     landlord.paths["hashes"].write_text(hashes)
     assert landlord.ask(GITHUB_TOKEN_PATH, ASK) == (503, b"")

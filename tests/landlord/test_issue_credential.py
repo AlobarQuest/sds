@@ -88,3 +88,26 @@ def test_a_hash_that_cant_be_stored_leaves_no_credential_behind(tmp_path, capsys
     assert issue(tmp_path / "no-such-directory" / "hashes.json", to) != 0
     assert not to.exists()
     assert "refused" in capsys.readouterr().err
+
+
+def test_the_hashes_are_read_and_replaced_under_one_lock(tmp_path, monkeypatch):
+    import fcntl
+
+    from sds.landlord import issue_credential
+
+    hashes, seen = tmp_path / "hashes.json", []
+    real = issue_credential.read_hashes
+
+    def checking(path):
+        with open(f"{path}.lock", "a") as other:
+            try:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                seen.append("unlocked")
+            except BlockingIOError:
+                seen.append("locked")
+        return real(path)
+
+    issue(hashes, tmp_path / "one")
+    monkeypatch.setattr(issue_credential, "read_hashes", checking)
+    assert issue(hashes, tmp_path / "two", "client-b") == 0
+    assert seen == ["locked"]
