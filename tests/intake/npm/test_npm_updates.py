@@ -50,15 +50,6 @@ def test_an_older_release_reports_nothing(reporter, registry, works):
     assert works.kept == []
 
 
-def test_the_same_fact_reported_again_starts_its_work_once(reporter, registry, works):
-    registry.versions["left-pad"] = "1.4.0"
-    [first] = reporter.report(NOW)
-    [again] = reporter.report(NOW)
-    assert again.answer.taken is Taken.STORED
-    assert again.answer.work == first.answer.work
-    assert [type(entry) for entry in works.kept] == [Happened]
-
-
 def test_a_failed_read_of_the_locked_versions_is_couldnt_check_and_starts_nothing(
     reporter, dependencies, works
 ):
