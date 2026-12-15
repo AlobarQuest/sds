@@ -140,3 +140,25 @@ def test_a_file_that_cant_be_read_couldnt_check(check, tmp_path):
 
     assert checked.answer is Answer.COULDNT_CHECK, checked
     assert checked.reason == "images/one/Dockerfile can't be read: UnicodeDecodeError"
+
+
+def test_a_comment_ending_in_a_backslash_doesnt_hide_the_next_from(check):
+    checked = check({"images/two/Dockerfile": "# a note \\\nFROM python:latest\n"})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert "images/two/Dockerfile line 2 pulls an image not pinned by digest" in checked.reason
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "      - { uses: actions/checkout@main }",
+        f"      - {{ uses: actions/checkout@{SHA} }}",
+        '      - "uses": actions/checkout@main',
+    ],
+)
+def test_a_uses_the_check_cant_read_fails(check, line):
+    checked = check({".github/workflows/images.yml": f"jobs:\n{line}\n"})
+
+    assert checked.answer is Answer.FAILED, checked
+    assert ".github/workflows/images.yml line 2 has a uses: the check can't read" in checked.reason
