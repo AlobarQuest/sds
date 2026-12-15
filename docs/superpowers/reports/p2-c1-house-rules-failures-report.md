@@ -1,0 +1,75 @@
+Outcome: done
+
+# C1 part 2: house rules 3 and 6 held by named tests; the failing-test list made honest
+
+Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up to date). 17,670 tests collected.
+
+## What I built
+
+- `tests/watch_and_report/test_house_rule_3.py`: three tests on the conveyor with Watch and report's own stage.
+  - A live release that fails its health read gets a rollback that names the merged commit and the commit before it, then the revert's deploy and a `Held` on the revert commit. Later steps ask no station, add nothing, and never move the work.
+  - A release that passes its health read is neither rolled back nor held.
+  - A failed release that changed a setting is held with nothing rolled back.
+- `tests/watch_and_report/test_house_rule_6.py`: eight endings of failed work, each run to the end on the conveyor. After each one, the branches deleted are exactly the round branches SDS wrote, and nothing else was acted on (no merge, no deploy). The endings are: refused at Decide; a failed round followed by the client not accepting; a moved base (proposal out of date); the Warden's close at Make, Verify, or Release; the client's cancel at Make or Verify. One more test covers a round branch that someone else moved: it is left alone.
+- Rule 4: one new passing test in `tests/orchestrator/test_rule_4.py`. It runs Intake's real stage, and work whose record holds no first entry from a door never leaves Intake.
+- Rule 13: a new passing test in `tests/orchestrator/test_rule_13.py`: a call to a model that holds a secret's shape never reaches the model. A new failing test in `tests/make/stage/test_rule_13.py`: Make for a change asks a model, and nothing the model is given holds a secret's shape.
+- Rule 37: a new failing test in `tests/make/stage/test_rule_37.py`: Make for a change's calls to a model are each told the cost left and stop at the budget's number of attempts.
+- Rule 33: a new failing test in `tests/instance/test_rule_33.py`: `images/landlord/Dockerfile` exists, and the image pins check passes over it.
+- Three `[[failure]]` entries in `recorded_failures.toml`. One shared fixture, `making_a_change`, in `tests/make/stage/conftest.py`. No code under `src/` changed apart from the toml.
+
+## Verdicts
+
+- **Rule 4: whole.** Proven by the existing first-move test plus the new Intake test.
+- **Rule 13: part recorded failing.** The Bitwarden module holding its token and the conveyor's refusal are proven. Make for a change's model (B1) isn't built: recorded with `step = 4`, `area = "Make"`.
+- **Rule 33: part recorded failing.** Python pins, image and action pins, and the start ask's digest are proven. The landlord's image (R3b) isn't built: recorded with `step = 4`, `area = "Identity and secrets"`.
+- **Rule 37: part recorded failing.** The conveyor enforcing attempts and cost, the lift, the retry, and a rebuild are proven, and the settings exist. Make for a change's model calls under the budget (B1) aren't built: recorded with `step = 4`, `area = "Make"`.
+- **House rules 3 and 6: whole**, by the tests above.
+
+## Checks
+
+- Ruff check and format: passed. Pyright, areas, words, secrets, secret files, pins, image pins, exception text: passed (`make check` run locally).
+- Tests: everything outside the database passed (15,836). Only the three recorded tests failed, each in its call, and `make check` printed `recorded failures: 3 failed` with each fix.
+- 481 tests errored in setup locally because `SDS_TEST_DATABASE` isn't set and I have no Postgres credentials here. CI provides that database; it is the judge.
+- `code-standards risk`: normal. `/code-review` (medium): three nits. I fixed one (rule 37's test now checks the cost left falls by each reply) and left two, explained under concerns.
+
+## Concerns
+
+- Rule 13's and 37's Make tests fail now because Make raises `NotAnUpdateError`, not on their own assertions. B1's worker should confirm each test then fails or passes on what it asserts, and may need to adapt the fixture's stations to B1's model station contract.
+- Rule 33 also needs the landlord's server to start a launch only by digest (R3b). I didn't write that test: its interface doesn't exist, and `src/sds/landlord/` is another worker's. Its docstring also says "what makes a version reviewed" isn't held. The handoff doesn't name that gap.
+- Once `images/landlord` exists, rule 33's new test overlaps the image pins test (review nit). I kept it because the existence check is the part that fails today.
+
+## Calls
+
+- Both house rule tests sit in `tests/watch_and_report/`: that stage carries the rollback, the hold, and the branch deletes. The tests reuse the orchestrator's `Watching` fixtures, as `test_rule_36.py` does.
+- Rule 33's entry names "Identity and secrets": "The landlord" isn't an area on `main` until #227 merges. Rename it then.
+- For rules 4 and 13, the built parts no rule test covered got passing rule tests, not only a mention in the report. The handoff gives me those files.
+- Rule 13's failing test checks with the secret-shape screen (`kinds_in`), because no member secret reaches Make today.
+
+## Rules followed
+
+- 4: proven at the conveyor and through Intake's real stage.
+- 5: the house-rule tests show held and failed work never moves back to an earlier stage.
+- 6: house rule 6's test runs every ending to Watch and report's line on the conveyor.
+- 9, 36: house rule 3's test shows a failed live release is reverted, held, and never finishes.
+- 10, 16, 18, 19, 24, 26, 14, 15: not touched by these tests.
+- 11, 28: the tests only add records through the flow; nothing is edited.
+- 13: a conveyor part passing, and Make for a change's part recorded failing.
+- 21: no waits added; the held step repeats without harm.
+- 22, 34, 35: unchanged; no model decides anything in these tests.
+- 23, 30: secret samples come only from `secret_samples`; no secret is written.
+- 25: house rule 6's test checks that deletes touch only the round branches SDS wrote.
+- 27: unchanged.
+- 33: the landlord's image part is recorded failing.
+- 37: Make for a change's part is recorded failing.
+
+## Build qualities
+
+1. One fixture home (`making_a_change`); the endings reuse the existing helpers. 2. Recorded failures are reported as failed, never passed. 3, 4. Small tests through the stage contract. 5. Every test runs. 6. Nothing dead was added. 7. Docstrings say what each test proves. 8. Not applicable: no new check.
+
+## Standards followed
+
+- Code Brain 3, 4, 5: no logging or exception handling added; no secret echoed.
+- Infra Brain 1, 5, 6, 3, 212: no image, deploy, migration, or domain changed.
+- Infra Brain 2, 591–593, 1032: no secrets; the secrets check passed.
+- Infra Brain 211: the PR targets `main`.
+- Roads (linting, CI gate, testing): Ruff and Pyright pass, and the tests are behavioural.
