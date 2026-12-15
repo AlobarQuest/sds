@@ -1,0 +1,69 @@
+"""Rule 23: a secret never appears in a log. Served with the real adapters over a fake sender,
+nothing the landlord writes holds the client's credential, the App key, the App's JWT, the Coolify
+token, a GitHub token, or a set value, whether the vendor answers, fails, or echoes what it got."""
+
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.identity_and_secrets.landlord_set import SET_PATH
+from sds.identity_and_secrets.outbound import Reply
+from sds.landlord.coolify import Coolify
+from sds.landlord.github_app import GitHubApp
+from tests.landlord.conftest import (
+    COMMIT,
+    FakeSender,
+    Placed,
+    log_lines,
+    made_up_credential,
+    made_up_token,
+    outbound,
+    running_landlord,
+)
+from tests.landlord.test_coolify import HOST, PINNED, STARTED
+from tests.landlord.test_github_app import github_reply
+
+VALUE = "made-up-value-" + made_up_token()
+
+
+def echoing(status, *secrets):
+    """A vendor's reply whose body repeats what it was given."""
+    return Reply(status, json.dumps({"message": " ".join(secrets)}).encode())
+
+
+@pytest.mark.parametrize("outcome", ["answers", "fails", "echoes"])
+def test_rule_23_no_secret_reaches_a_log_line(tmp_path, capfd, app_key, outcome):
+    issued, coolify_token = made_up_token(), made_up_token()
+    pem = app_key[0]
+    if outcome == "answers":
+        github_replies = [github_reply(issued)]
+        coolify_replies = [PINNED, STARTED, Reply(201, b'[{"key": "MADE_UP", "value": "x"}]')]
+    elif outcome == "fails":
+        github_replies = [OSError("no route")]
+        coolify_replies = [OSError("no route"), OSError("no route")]
+    else:
+        github_replies = [github_reply(issued, repositories=[{"full_name": issued}])]
+        coolify_replies = [echoing(400, coolify_token), echoing(422, VALUE, coolify_token)]
+    github_sender, coolify_sender = FakeSender(*github_replies), FakeSender(*coolify_replies)
+    now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
+    tokens = GitHubApp("12345", Placed(pem), outbound(github_sender), now=lambda: now)
+    hosting = Coolify(HOST, Placed(coolify_token), outbound(coolify_sender))
+
+    unknown = made_up_credential()
+
+    with running_landlord(tmp_path, tokens, hosting) as landlord:
+        landlord.ask(GITHUB_TOKEN_PATH, {"resource": "a-web"})
+        landlord.ask(DEPLOY_PATH, {"resource": "a-web-app", "commit": COMMIT})
+        landlord.ask(SET_PATH, {"resource": "a-web-app", "name": "MADE_UP", "value": VALUE})
+        landlord.ask(GITHUB_TOKEN_PATH, {"resource": "a-web"}, credential=unknown)
+        credentials = list(landlord.credentials.values())
+
+    captured = capfd.readouterr()
+    jwt = github_sender.sent[0].headers["Authorization"].removeprefix("Bearer ")
+    written = captured.out + captured.err
+    secrets = [*credentials, unknown, issued, coolify_token, VALUE, jwt, *pem.splitlines()[1:-1]]
+    assert len(log_lines(captured)) >= 4
+    assert [secret for secret in secrets if secret in written] == []

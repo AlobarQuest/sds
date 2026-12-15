@@ -47,7 +47,7 @@ def test_a_tree_with_only_areas_is_passed(tree):
         "scripts/Makefile",
         "docs/example.py",
         "src/sds/loose.py",
-        "src/sds/landlord/part.py",
+        "src/sds/nowhere/part.py",
         "src/other/part.py",
         "src/sds/verify.py",
         "tests/conftest.py",
@@ -135,3 +135,53 @@ def test_change_manager_without_its_statement_file_is_failed(tree):
     (tree / "src/sds/change_manager/__init__.py").unlink()
     assert answer(tree).answer is Answer.FAILED
     assert "Change Manager has no statement" in answer(tree).reason
+
+
+def test_the_landlords_code_and_tests_are_inside_an_area(tree):
+    write(tree, "src/sds/landlord/part.py", "import sds.identity_and_secrets.values\n")
+    write(tree, "tests/landlord/test_part.py", "from sds.landlord import part\n")
+    assert answer(tree).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("src/sds/release/part.py", "import sds.landlord\n"),
+        ("src/sds/release/part.py", "import sds.landlord.server as served\n"),
+        ("src/sds/release/deep/part.py", "from sds.landlord.server import serve\n"),
+        ("src/sds/release/part.py", "from sds import landlord\n"),
+        ("src/sds/release/part.py", "from .. import landlord\n"),
+        ("src/sds/release/deep/part.py", "from ...landlord.server import serve\n"),
+        ("tests/release/test_part.py", "def test_x():\n    from sds.landlord import server\n"),
+    ],
+)
+def test_an_import_of_the_landlord_from_another_area_is_failed_and_named(tree, path, text):
+    write(tree, path, text)
+    assert answer(tree).answer is Answer.FAILED
+    assert f"{path} imports the landlord, which no other area may" in answer(tree).reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "import sds.landlords\n",
+        "from sds.landlording import x\n",
+        'NAME = "sds.landlord"\n',
+        "from . import landlord\n",
+    ],
+)
+def test_what_isnt_an_import_of_the_landlord_is_passed(tree, text):
+    write(tree, "src/sds/release/part.py", text)
+    assert answer(tree).answer is Answer.PASSED
+
+
+def test_a_file_of_code_that_isnt_python_is_left_to_the_other_checks(tree):
+    write(tree, "src/sds/release/page.html", "import sds.landlord\n")
+    assert answer(tree).answer is Answer.PASSED
+
+
+def test_python_that_cant_be_read_is_couldnt_check_and_named(tree):
+    write(tree, "src/sds/release/part.py", "def (:\n")
+    result = answer(tree)
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "src/sds/release/part.py" in result.reason
