@@ -629,3 +629,29 @@ class Making:
 def making():
     """Work someone asked for, on the conveyor."""
     return Making(MakingFlow(Reader(gives(THE_MEMBER, PART))))
+
+
+class MakingAChange:
+    """Work someone asked for, on the conveyor, whose approved version names no dependency, so it's
+    Make for a change. The model station replies to each call with a cost of 1."""
+
+    def __init__(self, making):
+        self.flow = making.flow
+        self.flow.model.script = lambda placed: Reply(self.flow.model_actor, "a reply", cost=1)
+
+    def run_at_make(self, steps=40):
+        """Step until the work leaves Make, or for `steps` steps. Gives back the flow."""
+        flow = self.flow
+        flow.run_to(Stage.MAKE)
+        flow.record.add(proposed(approved_version(dependency=None), work=flow.work, at=flow.now))
+        for _ in range(steps):
+            flow.step()
+            if flow.visits()[-1][0] is not Stage.MAKE:
+                break
+        return flow
+
+
+@pytest.fixture
+def making_a_change(making):
+    """Make for a change, which isn't built (B1)."""
+    return MakingAChange(making)
