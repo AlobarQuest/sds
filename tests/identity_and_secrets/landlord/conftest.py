@@ -2,13 +2,15 @@
 
 The stand-in answers from the contracts in `sds.identity_and_secrets.landlord`,
 `sds.identity_and_secrets.landlord_deploy`, `sds.identity_and_secrets.landlord_set`,
-`sds.identity_and_secrets.landlord_launch`, `sds.identity_and_secrets.landlord_launch_run`, and
-`sds.identity_and_secrets.landlord_launch_read`: it imports each ask's path, the request's keys, the
-reply's keys, and the refusal, and holds no second copy of them. It stands
-where the HTTPS sender stands, under the real outbound guard, so every request a test makes goes
+`sds.identity_and_secrets.landlord_launch`, `sds.identity_and_secrets.landlord_launch_run`,
+`sds.identity_and_secrets.landlord_launch_read`, and
+`sds.identity_and_secrets.landlord_launch_write`: it imports each ask's path, the request's keys,
+the reply's keys, and the refusal, and holds no second copy of them. It stands where the HTTPS
+sender stands, under the real outbound guard, so every request a test makes goes
 through the guard and the caller's real permit.
 """
 
+import base64
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -41,7 +43,14 @@ from sds.identity_and_secrets.landlord_launch import (
     TIME_LIMIT_KEY,
     launch_names,
 )
-from sds.identity_and_secrets.landlord_launch_read import FILES_KEY, READ_PATH, READ_STATUS
+from sds.identity_and_secrets.landlord_launch_read import (
+    CONTENT_KEY,
+    FILES_KEY,
+    PATH_KEY,
+    READ_PATH,
+    READ_STATUS,
+    REMOVED_KEY,
+)
 from sds.identity_and_secrets.landlord_launch_run import (
     CLOSE_PATH,
     CLOSED_STATUS,
@@ -55,10 +64,17 @@ from sds.identity_and_secrets.landlord_launch_run import (
     STEP_KEY,
     Network,
 )
+from sds.identity_and_secrets.landlord_launch_write import (
+    BLOB_KEY,
+    PATH_REFUSED_STATUS,
+    WRITE_PATH,
+    WRITTEN_STATUS,
+)
 from sds.identity_and_secrets.landlord_set import NAME_KEY, SET_PATH, SET_STATUS
 from sds.identity_and_secrets.outbound import Outbound, Permit, Reply
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
+from sds.modules.github.branch_writer import blob_id
 
 # Joined when the tests run, so no file holds a whole made-up secret. It's of the landlord
 # credential's shape: its prefix and 43 characters of base64url.
@@ -120,10 +136,12 @@ class StandInLandlord:
     launch it started once, finishing it at once with exit code 0 and `output` in place of the
     command's output when that's given, and answers that run for each ask again; it closes a
     launch's network for good, closed again for each ask again; and it reads `files` out of a
-    launch, the same for each ask again. A launch removed is gone to all three. A reply in
-    `replies` is
-    given in place of its own, in turn, and an exception in `raises` is raised in place of any
-    reply."""
+    launch, the same for each ask again. It writes each step's files into a launch once, answering
+    that write for each ask again, unless a path is in `refused_paths`: then it refuses the first
+    such path and writes nothing. A run and a write share one sequence of steps, so a step asked
+    again as either kind answers the act it already is. A launch removed is gone to all four. A
+    reply in `replies` is given in place of its own, in turn, and an exception in `raises` is
+    raised in place of any reply."""
 
     credential: str = CREDENTIAL
     repositories: dict[str, str] = field(default_factory=lambda: {RESOURCE_NAME: EXPECTED})
@@ -136,6 +154,8 @@ class StandInLandlord:
     closed: set[str] = field(default_factory=set)
     output: str | None = None
     files: list[dict[str, object]] = field(default_factory=list)
+    writes: dict[tuple[str, int], dict[str, object]] = field(default_factory=dict)
+    refused_paths: set[str] = field(default_factory=set)
 
     def answer(self, *replies: Reply) -> None:
         self.replies = list(replies)
@@ -151,7 +171,7 @@ class StandInLandlord:
     def _own(self, method, url, headers, body) -> Reply:
         path = urlsplit(url).path
         paths = (GITHUB_TOKEN_PATH, DEPLOY_PATH, SET_PATH, START_PATH, REMOVE_PATH)
-        if method != "POST" or path not in (*paths, RUN_PATH, CLOSE_PATH, READ_PATH):
+        if method != "POST" or path not in (*paths, RUN_PATH, CLOSE_PATH, READ_PATH, WRITE_PATH):
             return reply(404, {"error": "not found"})
         if headers.get("Authorization") != f"Bearer {self.credential}":
             return reply(401, {"error": "unknown credential"})
@@ -160,7 +180,7 @@ class StandInLandlord:
             return self._start(asked)
         if path == REMOVE_PATH:
             return self._remove(asked[LAUNCH_KEY])
-        if path in (RUN_PATH, CLOSE_PATH, READ_PATH):
+        if path in (RUN_PATH, CLOSE_PATH, READ_PATH, WRITE_PATH):
             return self._in_launch(path, asked)
         name = asked[RESOURCE]
         if name not in self.repositories:
@@ -200,6 +220,14 @@ class StandInLandlord:
             return reply(CLOSED_STATUS, {LAUNCH_KEY: launch})
         if path == READ_PATH:
             return reply(READ_STATUS, {LAUNCH_KEY: launch, FILES_KEY: self.files})
+        # A launch's runs and writes share one sequence of steps, and each step is one act: a step
+        # asked again, as either kind, answers the act it already is.
+        step = (launch, asked[STEP_KEY])
+        done = self.runs.get(step) or self.writes.get(step)
+        if done is not None:
+            return reply(WRITTEN_STATUS if step in self.writes else FINISHED_STATUS, done)
+        if path == WRITE_PATH:
+            return self._write(launch, asked)
         command = asked[COMMAND_KEY]
         run = self.runs.setdefault(
             (launch, asked[STEP_KEY]),
@@ -214,6 +242,22 @@ class StandInLandlord:
             },
         )
         return reply(FINISHED_STATUS, run)
+
+    def _write(self, launch: str, asked: dict) -> Reply:
+        step: dict[str, object] = {LAUNCH_KEY: launch, STEP_KEY: asked[STEP_KEY]}
+        files = asked[FILES_KEY]
+        if (launch, asked[STEP_KEY]) not in self.writes:
+            refused = [each[PATH_KEY] for each in files if each[PATH_KEY] in self.refused_paths]
+            if refused:
+                return reply(PATH_REFUSED_STATUS, step | {PATH_KEY: refused[0]})
+        entries = [
+            {PATH_KEY: each[PATH_KEY], REMOVED_KEY: True}
+            if each.get(REMOVED_KEY) is True
+            else {PATH_KEY: each[PATH_KEY], BLOB_KEY: blob_id(base64.b64decode(each[CONTENT_KEY]))}
+            for each in files
+        ]
+        written = self.writes.setdefault((launch, asked[STEP_KEY]), step | {FILES_KEY: entries})
+        return reply(WRITTEN_STATUS, written)
 
 
 @dataclass

@@ -1,7 +1,8 @@
 """The landlord's contract for reading a launch's changed files out, stated here once. Starting and
 removing a launch are stated in `landlord_launch`, running a command in it and closing its network
 in `landlord_launch_run`, and what every ask shares, the name and the one refusal, in
-`landlord_replies`. Of the landlord's five launch asks, this is the last.
+`landlord_replies`. Of the landlord's six launch asks, writing files into a launch is stated in
+`landlord_launch_write`.
 
 The landlord reads out only from a launch it created for the asking client, and reading changes
 nothing in the launch (D-163). The files go from this answer to the GitHub module, which writes
