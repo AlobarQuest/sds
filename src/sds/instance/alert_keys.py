@@ -52,6 +52,10 @@ def reporter_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:reporter-raised"
 
 
+def read_key(instance: str, work: str) -> str:
+    return f"sds:{key_part(instance)}:read-failed:{key_part(work)}"
+
+
 def step_key(instance: str, work: str) -> str:
     return f"sds:{key_part(instance)}:step-raised:{key_part(work)}"
 

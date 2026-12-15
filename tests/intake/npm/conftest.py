@@ -8,6 +8,7 @@ import pytest
 from sds.intake.npm_updates import NpmReporter
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.orchestrator.stop import Switch
 from sds.record.member_entries import MemberName
 from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
@@ -50,6 +51,13 @@ class MadeUpRegistry:
         return LatestAnswer(Latest.THE_VERSION, self.versions[name])
 
 
+class Clear:
+    """The Warden's stop, clear."""
+
+    def ask(self, stage):
+        return Switch.CLEAR
+
+
 @pytest.fixture
 def dependencies():
     return MadeUpDependencies()
@@ -78,4 +86,5 @@ def reporter(dependencies, registry, member_record, works):
         record=member_record,
         works=works,
         members=lambda: Portfolio(CLIENT, [MEMBER]),
+        stop=Clear(),
     )

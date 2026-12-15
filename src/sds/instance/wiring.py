@@ -159,6 +159,7 @@ def wire(settings: Settings, outside: Outside) -> Wired:
         record=outside.member_record,
         works=outside.record,
         members=outside.members,
+        stop=outside.stop,
     )
     return Wired(
         orchestrator=orchestrator,

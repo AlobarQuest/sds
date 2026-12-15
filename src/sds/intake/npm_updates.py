@@ -30,6 +30,8 @@ from sds.modules.github.reader import a_dependency_name
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.record import Record
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.verify.major_version import is_a_full_version, is_later
@@ -64,13 +66,17 @@ class NpmReport:
 
 @dataclass(kw_only=True)
 class NpmReporter:
-    """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them."""
+    """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
+    `stop` is the Warden's stop, asked at Intake before each dependency is read and again before
+    each fact is reported: anything but clear ends the report, and admits no further fact (rule
+    35)."""
 
     dependencies: NpmDependencies
     registry: ReadsLatest
     record: MemberRecord
     works: Record
     members: Callable[[], object]
+    stop: WardensStop
 
     def report(self, now: datetime) -> tuple[NpmReport, ...]:
         """One report for each newer release and each read that couldn't check; none for a
@@ -83,8 +89,13 @@ class NpmReporter:
             return (_couldnt(None, None, "the client's npm members couldn't be read", error),)
         reports: list[NpmReport] = []
         for member in npm_members:
+            if not self._may_act():
+                break
             reports += self._member(member, members, now)
         return tuple(reports)
+
+    def _may_act(self) -> bool:
+        return read_stop(self.stop, Stage.INTAKE).switch is Switch.CLEAR
 
     def _member(self, member: MemberName, members: object, now: datetime) -> list[NpmReport]:
         try:
@@ -94,6 +105,8 @@ class NpmReporter:
             return [_couldnt(member, None, "the member's locked versions couldn't be read", error)]
         reports = []
         for name, version in sorted(locked.items(), key=lambda pair: str(pair[0])):
+            if not self._may_act():
+                break
             report = self._dependency(member, name, version, members, now)
             if report is not None:
                 reports.append(report)
@@ -113,7 +126,7 @@ class NpmReporter:
         latest = self.registry.latest(name)
         if latest.answer is Latest.COULDNT_CHECK or latest.version is None:
             return NpmReport(member, name, couldnt_check(latest.reason))
-        if not is_later(locked, latest.version):
+        if not is_later(locked, latest.version) or not self._may_act():
             return None
         fact = ReportedFact(
             member=member,
