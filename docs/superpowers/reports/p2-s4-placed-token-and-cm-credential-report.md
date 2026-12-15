@@ -119,7 +119,8 @@ Tests were committed before the code they guard, in separate commits: `5bf1b87` 
   - `tests/modules/bitwarden`: 266 passed.
   - `tests/change_manager`: 813 passed, including `test_light_import`, so the caller still pulls in nothing heavy.
   - `ruff check`, `ruff format --check`, and `pyright` on the changed sources are clean.
-- The full suite ran only for the final `make check`. See "Final check".
+- The full suite ran only for the final `make check`. See "Final check": CI passed on `4da1270` with 17,029 tests
+  collected.
 
 ## Reviews
 
@@ -231,4 +232,25 @@ Tests were committed before the code they guard, in separate commits: `5bf1b87` 
 
 ## Final check
 
-See below; I filled it in after the report commit.
+- **CI, on `4da1270`:** the `make check` job of run 49634898069 on PR #223 passed. It gave
+  `tests: passed (17029 tests collected, 17029 passed …)`, `recorded failures: 0 failed`, and `all checks: passed`.
+  - That's 42 more tests than the 16,987 expected at `8202bc9`.
+  - The merge of `origin/main` before the push brought nothing in.
+  - The only commit after `4da1270` changes this report.
+- **Locally, on `8b4c070` (the report commit):** I ran
+  `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_580 make check`. It ended `all checks: failed: types,
+  tests`.
+  - **Types:** pyright refused `"…" not in reason` in `test_read_placed.py` while `reason` is typed
+    `SecretValue | str`. `4da1270` adds `assert isinstance(reason, str)`, and pyright on `src` and `tests` is then
+    clean.
+  - **Tests:** 17,029 were collected. The one named failure is
+    `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`, which comes from this machine's PostgreSQL and
+    not from the change. Its `pg_hba.conf` trusts only `devon` over TCP, so the roles the record's tests create fail
+    with `fe_sendauth: no password supplied`, as W-579's report found too. I didn't change the server's
+    configuration. CI is the proof for the tests.
+  - Every other check passed: lint and format (1283 files), areas (1284 files), words (1293 files), secrets (1535
+    files, 3225 versions of files, 261 commits), secret files, pins, exception text, and recorded failures
+    (0 failed).
+- **Test database:** I created `sds_test_hq_w_580` with `createdb`, and dropped it when I finished. I also deleted the
+  throwaway files under `/tmp`. The vendor review's directory, with its reproduction, is left under
+  `~/.cache/code-standards/review/vendor-review-ky1devvx` for HQ to read.
