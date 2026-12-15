@@ -17,7 +17,8 @@ from sds.instance.outside_settings import (
     RECORD_PORT,
     RECORD_ROLE,
 )
-from sds.instance.run import Runner, until_sigterm
+from sds.instance.run import until_sigterm
+from sds.instance.runner import Runner
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wardens_stop import CLEAR
 from sds.instance.wiring import wire

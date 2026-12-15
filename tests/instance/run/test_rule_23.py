@@ -6,7 +6,7 @@ from structlog.testing import capture_logs
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import TokenAtEachSend, client_of
-from sds.instance.run import Runner
+from sds.instance.runner import Runner
 from sds.instance.wiring import wire
 from sds.modules.alert_hub.alert import Alert
 from tests.instance.conftest import HOST, MADE_UP_TOKEN

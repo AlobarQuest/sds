@@ -4,7 +4,7 @@ reporter runs and no work moves while it's on; the alarm, which only reports, st
 import pytest
 from structlog.testing import capture_logs
 
-from sds.instance.run import Runner
+from sds.instance.runner import Runner
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import wire
 from sds.orchestrator.stages import Stage
