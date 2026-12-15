@@ -13,7 +13,6 @@ from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
     RESOURCE,
-    CredentialAnswer,
 )
 from sds.identity_and_secrets.landlord_set import (
     NAME_KEY,
@@ -22,6 +21,7 @@ from sds.identity_and_secrets.landlord_set import (
     SetAnswer,
     SetVariable,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.set_call import COULDNT_SET, read_reply
 from sds.identity_and_secrets.set_call import reply as call_reply
 from sds.identity_and_secrets.store import Read

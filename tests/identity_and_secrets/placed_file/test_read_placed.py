@@ -1,15 +1,15 @@
 """The placed source's contract, at home beside `PlacedFile`: its answer, and `read_placed`, which
 gives any placed value or the reason it couldn't be read, naming the value and never holding it.
 
-The landlord contract gives the same `CredentialAnswer` and `PlacedCredential`, and its
-`read_credential` is `read_placed` for the landlord credential, with its shape.
+The landlord caller's module gives the same `CredentialAnswer` and `PlacedCredential`, and the
+landlord contract's `read_credential` is `read_placed` for the landlord credential, with its shape.
 """
 
 import re
 
 import pytest
 
-from sds.identity_and_secrets import landlord_replies
+from sds.identity_and_secrets import landlord, landlord_replies
 from sds.identity_and_secrets.placed_file import (
     CredentialAnswer,
     PlacedCredential,
@@ -25,9 +25,9 @@ NAMED = "the made-up value"
 SHAPE = re.compile(r"mu_[a-z]{6}")
 
 
-def test_the_landlord_contract_gives_the_same_answer_and_source():
-    assert landlord_replies.CredentialAnswer is CredentialAnswer
-    assert landlord_replies.PlacedCredential is PlacedCredential
+def test_the_landlord_callers_module_gives_the_same_answer_and_source():
+    assert landlord.CredentialAnswer is CredentialAnswer
+    assert landlord.PlacedCredential is PlacedCredential
 
 
 def test_a_value_is_given():
@@ -40,7 +40,7 @@ def test_a_value_of_the_shape_is_given():
     )
 
 
-@pytest.mark.parametrize("value", ["mu_abcdefg", "xmu_abcdef", "mu_abc", " mu_abcdef"])
+@pytest.mark.parametrize("value", ["mu_abcdefg", "xmu_abcdef", "mu_abc", "mu_ABCDEF"])
 def test_a_value_not_fully_of_the_shape_isnt_given(value):
     reason = read_placed(source_of(SecretValue(value)), NAMED, SHAPE)
     assert reason == "the made-up value isn't of its shape"

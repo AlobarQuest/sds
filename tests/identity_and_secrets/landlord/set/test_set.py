@@ -9,7 +9,6 @@ from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
     RESOURCE,
-    CredentialAnswer,
     Refusal,
 )
 from sds.identity_and_secrets.landlord_set import (
@@ -21,6 +20,7 @@ from sds.identity_and_secrets.landlord_set import (
     SetAnswer,
     SetVariable,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, HOST, RESOURCE_NAME, reply
 from tests.identity_and_secrets.landlord.set.conftest import VALUE, VARIABLE

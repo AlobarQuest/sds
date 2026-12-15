@@ -20,7 +20,6 @@ from sds.identity_and_secrets.landlord_launch import (
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
-    CredentialAnswer,
 )
 from sds.identity_and_secrets.launch_call import (
     COULDNT_REMOVE,
@@ -30,6 +29,7 @@ from sds.identity_and_secrets.launch_call import (
     remove_reply,
     start_reply,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, NOW, reply

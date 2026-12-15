@@ -15,9 +15,9 @@ from sds.identity_and_secrets.landlord_launch_run import (
 from sds.identity_and_secrets.landlord_replies import (
     REFUSED_KEY,
     REFUSED_STATUS,
-    CredentialAnswer,
     Refusal,
 )
+from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, HOST, reply
 from tests.identity_and_secrets.landlord.launch.conftest import LAUNCH, OTHER_LAUNCH

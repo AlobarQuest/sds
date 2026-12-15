@@ -1,5 +1,5 @@
 """What every one of the landlord's asks shares: the name an ask is for, its headers, the
-landlord's one refusal, how an expiry is read, and where the landlord credential is placed. Each
+landlord's one refusal, how an expiry is read, and how the placed landlord credential is read. Each
 ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
 `landlord_deploy`, the set's in `landlord_set`, the launch's start and remove in
 `landlord_launch`, its run and close in `landlord_launch_run`, and its read-out in
@@ -18,20 +18,20 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
 - The landlord credential: the landlord generates it while it creates the instance (D-126), in one
   shape, `LANDLORD_CREDENTIAL`: `sdsl_` and 43 characters of base64url (32 random bytes, without
   padding). The shape is declared once, in the checks foundation's list of secret shapes, so the
-  record's screen knows it; a placed credential of another shape is refused (`read_credential`)
-  before anything is sent.
+  record's screen knows it. It's read from where it's placed at each ask (`read_credential`, over
+  `placed_file`'s contract), and a placed credential of another shape is refused before anything
+  is sent.
 """
 
 import re
-from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Final, NoReturn, Protocol
+from typing import Final
 
 from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.named import named
-from sds.identity_and_secrets.store import Read
+from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.identity_and_secrets.values import SecretValue
 
 MODULE: Final = "secret-store"
@@ -49,58 +49,14 @@ class Refusal(Enum):
     NOT_A_NAME = "not_a_name"
 
 
-@dataclass(frozen=True)
-class CredentialAnswer:
-    """The placed credential's source's answer: the value, not there, or couldn't check. `Read`
-    is the store's; `StoreAnswer` isn't used, since this credential has no secret's name."""
-
-    answer: Read
-    value: SecretValue | None = None
-    reason: str = ""
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.answer, Read) or not isinstance(self.reason, str):
-            raise ValueError("an answer is a `Read`, and its reason is text")
-        expected = SecretValue if self.answer is Read.THE_VALUE else type(None)
-        if type(self.value) is not expected:
-            raise ValueError("only the value holds a secret's value, and it always does")
-        if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
-            raise ValueError("couldn't check gives a reason; the other answers give none")
-
-    def __bool__(self) -> NoReturn:
-        raise TypeError("a read has three answers; compare its `answer` with `is`")
-
-
-class PlacedCredential(Protocol):
-    """Where the instance's landlord credential is placed, beside the Bitwarden token.
-    `PlacedFile` (`placed_file`) reads it; the wiring passes the path. Whatever isn't a
-    `CredentialAnswer`, or raises, couldn't check."""
-
-    def read(self) -> object: ...
-
-
 def is_a_name(resource: object) -> bool:
     return isinstance(resource, str) and RESOURCE_NAME.fullmatch(resource) is not None
 
 
 def read_credential(placed: PlacedCredential) -> SecretValue | str:
-    """The placed credential's value, or the reason it couldn't be read, which never holds it. A
-    value not of `LANDLORD_CREDENTIAL` couldn't be read."""
-    try:
-        answer = placed.read()
-    except Exception as error:
-        # Not swallowed: a source that fails is couldn't check, naming only the error's type,
-        # since its text can hold where the credential is or the value itself.
-        return f"the landlord credential couldn't be read: {type(error).__name__}"
-    if not isinstance(answer, CredentialAnswer):
-        return "the landlord credential's source gave what isn't an answer"
-    if answer.answer is Read.NOT_THERE:
-        return "the landlord credential isn't there"
-    if answer.answer is Read.COULDNT_CHECK or answer.value is None:
-        return "the landlord credential couldn't be read"
-    if LANDLORD_CREDENTIAL.fullmatch(answer.value.reveal()) is None:
-        return "the landlord credential isn't of its shape"
-    return answer.value
+    """The placed landlord credential's value, or the reason it couldn't be read, which never holds
+    it. A value not of `LANDLORD_CREDENTIAL` couldn't be read."""
+    return read_placed(placed, "the landlord credential", LANDLORD_CREDENTIAL)
 
 
 def is_the_refusal(body: bytes) -> bool:

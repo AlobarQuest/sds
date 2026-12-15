@@ -4,8 +4,7 @@ It offers one ask, `read`, and keeps no value between asks, so nothing that hold
 can take the credential from it except by asking, and a rotated value is read without a restart.
 """
 
-from sds.identity_and_secrets.placed_file import PlacedCredential
-from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.placed_file import PlacedCredential, PlacedFile
 from sds.identity_and_secrets.store import Read
 from tests.identity_and_secrets.placed_file.conftest import VALUE, Place
 
