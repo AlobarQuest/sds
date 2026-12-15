@@ -1,5 +1,6 @@
 """A round rebuilt because the default branch moved, in which Make's and Verify's lines each say
-nothing was needed: the work ends, and the record shows the change was already live.
+nothing was needed: the work ends, and the record shows the change was already on the default
+branch.
 
 Make for a change's rebuild isn't built, so a scripted Make stands in: it says "nothing was needed"
 and keeps no `Made`.
@@ -14,6 +15,7 @@ from sds.orchestrator.entries import (
     StageLine,
 )
 from sds.orchestrator.kind_of_work import REBUILT_CHANGE, Door, RebuiltChange
+from sds.orchestrator.next_move import ALREADY_ON_DEFAULT_BRANCH
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.branch_moved.conftest import MOVED
@@ -23,13 +25,13 @@ DOORS = [Door.SOMEONE_ASKED, Door.SOMETHING_HAPPENED]
 ACCEPTANCES = (Accepted, AcceptedAsTheSameChange, AcceptedByCheck)
 
 
-def already_live(round):
+def already_on_default_branch(round):
     """The cause the ending lines give."""
-    return f"nothing was left to change in rebuilt round {round}, so the change was already live"
+    return ALREADY_ON_DEFAULT_BRANCH.format(round=round)
 
 
 def ended(round):
-    return f"nothing was needed, because {already_live(round)}"
+    return f"nothing was needed, because {already_on_default_branch(round)}"
 
 
 def through_the_door(flow, door):
