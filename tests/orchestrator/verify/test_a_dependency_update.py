@@ -16,9 +16,9 @@ from sds.orchestrator.kind_of_work import WHY_THE_WORK_ENDS, WhyTheWorkEnds
 from sds.orchestrator.stages import Stage
 from sds.propose.dependency import Dependency
 from sds.propose.what_it_may_touch import ItemKind
-from sds.verify import kind_check, statement, touched_files
+from sds.verify import checks_untouched, kind_check, member_checks, statement, touched_files
 from sds.verify.dependency_move import BASE_HOLDS_OLD, COMMIT_HOLDS_NEW, LOCKED_VERSIONS
-from sds.verify.stage import FILES_READ
+from sds.verify.stage import COMMIT_CHECKED, FILES_READ, MEMBER_CHECKS
 from tests.orchestrator.verify.conftest import (
     APPROVED_SETTING,
     BASE,
@@ -30,14 +30,22 @@ from tests.orchestrator.verify.conftest import (
     candidate,
 )
 
-CHECKS = (touched_files.CHECK, BASE_HOLDS_OLD, COMMIT_HOLDS_NEW, statement.CHECK, kind_check.CHECK)
+CHECKS = (
+    touched_files.CHECK,
+    BASE_HOLDS_OLD,
+    COMMIT_HOLDS_NEW,
+    member_checks.CHECK,
+    checks_untouched.CHECK,
+    statement.CHECK,
+    kind_check.CHECK,
+)
 
 
 def answers(updating):
     """Each check's answer, as the last Verify line says it."""
     line = updating.verify_lines()[-1].line
     said = dict(part.split(": ", 1) for part in line.split("; "))
-    return {check: said[check].split(" (", 1)[0] for check in said}
+    return {check: said[check].split(" (", 1)[0] for check in said if check != COMMIT_CHECKED}
 
 
 def test_a_move_exactly_as_approved_passes_and_sdss_check_accepts_it(updating):
@@ -71,11 +79,12 @@ def test_the_locked_versions_are_asked_after_the_files_read(updating):
     assert updating.verify_lines() == []
 
 
-def test_a_version_with_no_dependency_asks_only_the_files_read(verifying):
+def test_a_version_with_no_dependency_asks_no_locked_version(verifying):
     verifying.to_the_check()
     assert verifying.outcome() is Outcome.DONE
     assert verifying.locked_calls() == []
-    assert [placed.call.name for placed in verifying.flow.module.placed] == [FILES_READ]
+    placed = [placed.call.name for placed in verifying.flow.module.placed]
+    assert placed == [FILES_READ, MEMBER_CHECKS]
     assert BASE_HOLDS_OLD not in verifying.verify_lines()[-1].line
 
 
@@ -83,8 +92,8 @@ def test_a_version_with_no_dependency_asks_only_the_files_read(verifying):
 def test_an_approved_name_that_isnt_npms_form_makes_no_call_and_stays_at_verify(updating, name):
     updating.dependency = Dependency(name=name, old=OLD, new=NEW)
     flow = updating.to_verify()
-    flow.step()
-    flow.step()
+    for _ in range(4):
+        flow.step()
     raised = str(updating.raised())
     assert BASE_HOLDS_OLD in raised
     assert COMMIT_HOLDS_NEW in raised

@@ -1,0 +1,169 @@
+"""The member's checks read and its call: the default branch's required checks, each one's runs at
+the candidate's exact commit, three answers, and a strict read of the reply."""
+
+import json
+
+import pytest
+
+from sds.checks.result import Answer
+from sds.modules.github.member_checks_call import (
+    COULDNT_READ,
+    NO_CHECKS,
+    NOT_DONE,
+    MemberChecks,
+    ask,
+    asked,
+    read,
+    read_reply,
+    reply,
+)
+
+BRANCH = "trunk"
+OTHER = "e" * 40
+
+
+def on_rule(github, made, *contexts, branch=BRANCH):
+    """The repository's default branch is `branch`, whose protection requires `contexts`."""
+    github.on(made.REPO, made.repository(branch))
+    github.on(
+        f"{made.REPO}/branches/{branch}/protection/required_status_checks",
+        made.protection(*contexts),
+    )
+
+
+def on_run(github, made, name, status="completed", conclusion: str | None = "success"):
+    run = made.run(name=name, status=status, conclusion=conclusion)
+    made.on_check_runs(github, made.COMMIT, made.check_runs(run), name=name)
+
+
+def test_every_required_check_that_completed_with_success_is_passed(reader, github, made):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests")
+    on_run(github, made, "lint")
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.PASSED, ("lint", "tests"))
+
+
+def test_the_required_checks_come_from_the_default_branchs_rule(reader, github, made):
+    on_rule(github, made, "tests")
+    on_run(github, made, "tests")
+    read(reader, made.COMMIT)
+    paths = [sent.path for sent in github.sent]
+    assert paths[:2] == [
+        made.REPO,
+        f"{made.REPO}/branches/{BRANCH}/protection/required_status_checks",
+    ]
+    assert f"{made.REPO}/commits/{made.COMMIT}/check-runs" in paths
+
+
+def test_a_check_that_completed_with_another_conclusion_is_failed_by_name(reader, github, made):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests", conclusion="failure")
+    on_run(github, made, "lint")
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.FAILED, ("lint", "tests"), ("tests",))
+
+
+def test_failed_outranks_a_check_still_running(reader, github, made):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests", status="in_progress", conclusion=None)
+    on_run(github, made, "lint", conclusion="cancelled")
+    assert read(reader, made.COMMIT).answer is Answer.FAILED
+
+
+def test_a_check_still_running_is_couldnt_check(reader, github, made):
+    on_rule(github, made, "tests")
+    on_run(github, made, "tests", status="queued", conclusion=None)
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.reason) == (Answer.COULDNT_CHECK, NOT_DONE)
+
+
+def test_a_check_with_no_run_at_the_commit_is_couldnt_check(reader, github, made):
+    on_rule(github, made, "tests")
+    made.on_check_runs(github, made.COMMIT, made.check_runs(), name="tests")
+    made.on_commit(github, made.COMMIT)
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.reason) == (Answer.COULDNT_CHECK, NOT_DONE)
+
+
+def test_no_required_check_is_couldnt_check_never_passed(reader, github, made):
+    on_rule(github, made)
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.reason) == (Answer.COULDNT_CHECK, NO_CHECKS)
+    assert [sent.path for sent in github.sent if "check-runs" in sent.path] == []
+
+
+def test_a_branch_with_no_rule_is_couldnt_check(reader, github, made):
+    github.on(made.REPO, made.repository(BRANCH))
+    assert read(reader, made.COMMIT).answer is Answer.COULDNT_CHECK
+
+
+def test_a_default_branch_that_cant_be_read_is_couldnt_check_and_reads_no_rule(
+    reader, github, made
+):
+    github.on(made.REPO, {"full_name": "example-owner/example-app"})
+    assert read(reader, made.COMMIT).answer is Answer.COULDNT_CHECK
+    assert len(github.sent) == 1
+
+
+def test_runs_that_cant_be_read_are_couldnt_check(reader, github, made):
+    on_rule(github, made, "tests")
+    made.on_check_runs(github, made.COMMIT, {"check_runs": "not a list"}, name="tests")
+    assert read(reader, made.COMMIT).answer is Answer.COULDNT_CHECK
+
+
+def test_the_ask_comes_back_as_its_commit():
+    assert asked(ask(OTHER)) == OTHER
+
+
+@pytest.mark.parametrize(
+    "text", ["", "[]", "{}", '{"checks_at": "nope"}', '{"checks_at": "' + OTHER + '", "more": 1}']
+)
+def test_an_ask_of_another_shape_is_refused(text):
+    with pytest.raises(ValueError):
+        asked(text)
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        MemberChecks(Answer.PASSED, ("lint", "tests")),
+        MemberChecks(Answer.FAILED, ("lint", "tests"), ("tests",)),
+    ],
+)
+def test_passed_and_failed_come_back_as_they_were_sent(checks):
+    assert read_reply(reply(OTHER, checks), OTHER) == checks
+
+
+def test_couldnt_check_comes_back_with_the_fixed_reason_and_none_of_githubs_words():
+    sent = reply(OTHER, MemberChecks(Answer.COULDNT_CHECK, reason="GitHub said something"))
+    assert "GitHub said" not in sent
+    assert read_reply(sent, OTHER) == MemberChecks(Answer.COULDNT_CHECK, reason=COULDNT_READ)
+
+
+def body(**changed):
+    whole = {"checks_at": OTHER, "answer": "passed", "required": ["tests"], "failed": []}
+    whole |= changed
+    return json.dumps({key: value for key, value in whole.items() if value is not None})
+
+
+UNREADABLE = {
+    "not JSON": "the checks passed",
+    "another commit": body(checks_at="f" * 40),
+    "an unknown answer": body(answer="fine"),
+    "an unknown key": body(more=1),
+    "no required list": body(required=None),
+    "failed with no failed check": body(answer="failed"),
+    "passed with a failed check": body(failed=["tests"]),
+    "a failed check that isn't required": body(answer="failed", failed=["lint"]),
+    "passed with no check": body(required=[]),
+    "a check named twice": body(required=["tests", "tests"]),
+    "a check name that isn't one": body(required=[" tests"]),
+    "couldn't check with checks": body(answer="couldn't check"),
+}
+
+
+@pytest.mark.parametrize("text", UNREADABLE.values(), ids=UNREADABLE.keys())
+def test_a_reply_of_another_shape_is_couldnt_check_with_a_fixed_reason(text):
+    checks = read_reply(text, OTHER)
+    assert checks.answer is Answer.COULDNT_CHECK
+    assert checks.reason != COULDNT_READ
+    assert "tests" not in checks.reason

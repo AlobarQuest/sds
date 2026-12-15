@@ -23,7 +23,7 @@ def test_rule_21_a_kept_couldnt_check_reply_raises_each_time_after_its_last_try(
     second = verifying.raised()
     assert str(first) == str(second)
     assert len(verifying.files_calls()) == TRIES
-    assert len(verifying.flow.module.placed) == TRIES
+    assert len(verifying.flow.module.placed) == TRIES + 1
     assert verifying.verify_lines() == []
 
 
@@ -49,7 +49,7 @@ def test_rule_21_a_kept_couldnt_check_locked_read_raises_each_time_after_its_las
     assert str(first) == str(second)
     assert COMMIT_HOLDS_NEW in str(first)
     assert len(updating.locked_calls()) == TRIES
-    assert len(updating.flow.module.placed) == 1 + TRIES
+    assert len(updating.flow.module.placed) == 1 + TRIES + 1
     assert updating.verify_lines() == []
 
 

@@ -4,6 +4,7 @@ answers make one outcome."""
 import pytest
 
 from sds.make.candidate import Candidate
+from sds.modules.github import member_checks_call
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.files_changed_call import ASKED, MODULE, ask, reply
 from sds.orchestrator.calls import ModuleCall
@@ -44,8 +45,8 @@ def test_with_a_commit_the_stage_calls_the_github_module_first(verifying):
 
 def test_the_station_is_asked_for_the_candidates_base_and_commit(verifying):
     verifying.to_the_check()
-    [placed] = verifying.flow.module.placed
-    assert placed.call.ask == ask(BASE, COMMIT)
+    placed = [placed.call.ask for placed in verifying.flow.module.placed]
+    assert placed == [ask(BASE, COMMIT), member_checks_call.ask(COMMIT)]
 
 
 def test_files_on_the_list_and_every_check_passed_is_done(verifying):
