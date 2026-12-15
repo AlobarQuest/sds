@@ -1,6 +1,7 @@
 """The wiring: an instance built from its checked settings and its outside parts."""
 
 import functools
+import inspect
 import types
 from datetime import timedelta
 
@@ -153,7 +154,7 @@ def _reaches(start, kind):
         if isinstance(held, types.MethodType):
             waiting.append(held.__self__)
         elif isinstance(held, types.FunctionType):
-            waiting.extend(cell.cell_contents for cell in held.__closure__ or ())
+            waiting.extend(inspect.getclosurevars(held).nonlocals.values())
         elif isinstance(held, functools.partial):
             waiting.extend([held.func, *held.args, *held.keywords.values()])
         elif isinstance(held, dict):

@@ -20,7 +20,7 @@ the body's `name` and `value` keys are the set ask's, in `landlord_set`.
   value. A caller never asks again with an older value after asking with a newer one.
 
 The value goes only into the ask's body (rule 23): no answer, reason, or `repr` holds it, nothing
-here logs, and no command line carries it.
+here logs, and no command line holds it.
 """
 
 import re
