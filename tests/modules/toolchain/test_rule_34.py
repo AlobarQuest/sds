@@ -6,7 +6,6 @@ returns names a command that isn't declared."""
 import inspect
 from collections.abc import MutableMapping
 from dataclasses import FrozenInstanceError
-from operator import setitem
 from typing import cast
 
 import pytest
@@ -27,11 +26,8 @@ def test_rule_34_the_allowed_commands_take_the_picks_and_nothing_else():
 
 def test_rule_34_the_declaration_cant_be_added_to_at_run_time():
     with pytest.raises(TypeError):
-        setitem(
-            cast("MutableMapping[str, AllowedCommand]", DECLARED),
-            "sh",
-            AllowedCommand(("sh", "-c", "anything"), paths=False),
-        )
+        writable = cast("MutableMapping[str, AllowedCommand]", DECLARED)
+        writable["sh"] = AllowedCommand(("sh", "-c", "anything"), paths=False)
     assert "sh" not in DECLARED
 
 
