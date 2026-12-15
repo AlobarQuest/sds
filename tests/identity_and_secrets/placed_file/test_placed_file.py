@@ -166,7 +166,11 @@ def test_no_descriptor_is_left_open(place: Place):
     assert len(os.listdir("/proc/self/fd")) == before
 
 
-@pytest.mark.parametrize("content", [VALUE + "\n", VALUE + "\r\n", " " + VALUE, VALUE + "\t"])
+@pytest.mark.parametrize(
+    "content",
+    [VALUE + "\n", VALUE + "\r\n", " " + VALUE, VALUE + "\t"],
+    ids=["newline", "carriage-return", "leading-space", "tab"],
+)
 def test_a_value_with_space_around_it_couldnt_be_checked_and_isnt_trimmed(
     place: Place, content: str
 ):
