@@ -22,9 +22,9 @@ when the tree doesn't hold it. A reply for another commit or tree, a tree GitHub
 of another shape or of a mode git doesn't give a tree entry, and a path listed twice are each
 couldn't check, with a reason that never repeats a path or a mode.
 
-The default branch's head is read in two GETs: the repository itself, for its default branch's
-name, then that branch's ref, for its commit. A name that holds the token is couldn't check before
-it's put in a path.
+The default branch's name is read in one GET of the repository itself. Its head is read in two: the
+repository, for that name, then that branch's ref, for its commit. A name that holds the token is
+couldn't check before it's given out or put in a path.
 
 npm's manifest is read from the repository's root, whole, as its UTF-8 text, from GitHub's
 contents reply in base64. A 404 for it is not there only once GitHub shows the commit exists, as
@@ -66,6 +66,7 @@ from sds.modules.github.repository import (
 )
 
 PAGE_SIZE: Final = 100
+BRANCH_ASKED: Final = "the default branch's name"
 HEADERS: Final = {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -400,19 +401,31 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
+    def default_branch(self) -> GitHubAnswer[str]:
+        """The name of the repository's default branch, as GitHub names it. Never not there."""
+
+        def read() -> GitHubAnswer[str]:
+            return GitHubAnswer(BRANCH_ASKED, Read.THE_ANSWER, self._default_branch())
+
+        return self._answer(BRANCH_ASKED, read)
+
     def default_branch_head(self) -> GitHubAnswer[str]:
         """The commit the repository's default branch points at. Never not there."""
 
         def read() -> GitHubAnswer[str]:
-            permit = permit_for_the_repository(self._repository)
-            branch = default_branch_text(self._send_get(self._repository.path, (), permit))
-            if scrub(branch, [self._token]) != branch:
-                raise CouldntCheck(HOLDS_THE_TOKEN)
-            branch = a_default_branch(branch)
+            branch = self._default_branch()
             head = ref_commit(self._get(f"git/ref/heads/{branch}", ()), branch)
             return GitHubAnswer(HEAD_ASKED, Read.THE_ANSWER, head)
 
         return self._answer(HEAD_ASKED, read)
+
+    def _default_branch(self) -> str:
+        """The default branch's name, from the one GET of the repository itself."""
+        permit = permit_for_the_repository(self._repository)
+        branch = default_branch_text(self._send_get(self._repository.path, (), permit))
+        if scrub(branch, [self._token]) != branch:
+            raise CouldntCheck(HOLDS_THE_TOKEN)
+        return a_default_branch(branch)
 
     def _answer[T](self, asked: str, read: Callable[[], GitHubAnswer[T]]) -> GitHubAnswer[T]:
         try:

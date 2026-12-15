@@ -17,7 +17,7 @@ from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import contract_problems, given_to_a_stage
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, try_name
-from sds.verify.stage import SAME_CHANGE
+from sds.verify.stage import COMMIT_CHECKED, SAME_CHANGE
 from tests.orchestrator.verify.conftest import BASE, COMMIT, ROUND_2_BASE, ROUND_2_COMMIT
 from tests.orchestrator.verify.rebuilt.conftest import (
     SECOND,
@@ -45,6 +45,13 @@ def its_line(rebuilding, round=2):
     line = rebuilding.line_in(round)
     assert line is not None
     return line
+
+
+def its_checks(line):
+    """What a done line says of its checks, without the commit it names."""
+    checks, commit = line.line.rsplit("; ", 1)
+    assert commit.startswith(f"{COMMIT_CHECKED}: ")
+    return checks
 
 
 def test_the_same_change_call_comes_first_naming_both_rounds(rebuilding):
@@ -76,14 +83,15 @@ def test_the_done_line_says_the_modules_answer(rebuilding, compared, said):
     assert line.facts == (("rebuilt change", said),)
 
 
-def test_the_line_holds_no_commit_and_no_reply(rebuilding):
+def test_the_line_names_its_own_commit_and_no_reply(rebuilding):
     to_round_2(rebuilding)
     rebuilding.through_the_comparison()
     line = its_line(rebuilding)
-    held = f"{line.line} {line.facts}"
+    assert line.line.endswith(f"; {COMMIT_CHECKED}: {ROUND_2_COMMIT}")
+    held = f"{its_checks(line)} {line.facts}"
     for commit in (BASE, COMMIT, ROUND_2_BASE, ROUND_2_COMMIT):
         assert commit not in held
-    assert line.line == its_line(rebuilding, round=1).line
+    assert its_checks(line) == its_checks(its_line(rebuilding, round=1))
 
 
 def test_the_modules_own_couldnt_check_is_asked_again_up_to_the_tries(rebuilding):
@@ -175,4 +183,4 @@ def test_couldnt_be_compared_never_turns_the_line_into_anything_but_done(rebuild
     rebuilding.through_the_comparison()
     line = its_line(rebuilding)
     assert (line.outcome, line.facts) == (Outcome.DONE, COULDNT_BE_COMPARED)
-    assert line.line == its_line(rebuilding, round=1).line
+    assert its_checks(line) == its_checks(its_line(rebuilding, round=1))
