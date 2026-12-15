@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from structlog.testing import capture_logs
 
-from sds.instance.run import Runner
+from sds.instance.runner import Runner
 from sds.orchestrator.entries import Moved, Proposed
 from sds.orchestrator.stages import Stage
 from tests.instance.conftest import INSTANCE

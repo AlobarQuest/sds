@@ -3,15 +3,15 @@
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, Watch and report's wait, how long a held change waits before it's raised again,
 the six login settings, the Bitwarden adapter's five, Make's four launch settings, each stage's
-time limit, the runner's five, and the eight that say where the record and alert-hub are. Change
-Manager's own settings aren't in it; Change Manager reads them with its own reader.
+time limit, the runner's five, and the nine that say where the record, alert-hub, and the landlord
+are. Change Manager's own settings aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
 every setting reads does it run the five cross-setting checks, all of them, and raise one refusal
 holding every problem from each: the logins' problems first, then the projects', then the install's
 time limit not below the launch's, then Watch and report's wait not below its time limit, then
-alert-hub's host. No problem holds a value. Nothing here imports Change Manager, and Change Manager
-imports nothing here.
+alert-hub's host and the landlord's. No problem holds a value. Nothing here imports Change Manager,
+and Change Manager imports nothing here.
 """
 
 from pathlib import Path
@@ -20,7 +20,7 @@ from typing import Final
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING, check_the_logins_differ
 from sds.instance.declarations import Declarations
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
-from sds.instance.outside_settings import OUTSIDE_SETTINGS, check_the_alert_hub_host
+from sds.instance.outside_settings import OUTSIDE_SETTINGS, check_the_hosts
 from sds.instance.run_settings import RUN_SETTINGS
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
@@ -50,7 +50,7 @@ _CROSS_SETTING_CHECKS: Final = (
     check_the_projects_differ,
     check_the_install_is_below_the_launch,
     check_the_wait_is_below_watch_and_reports_limit,
-    check_the_alert_hub_host,
+    check_the_hosts,
 )
 
 

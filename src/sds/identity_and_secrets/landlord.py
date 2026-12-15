@@ -9,8 +9,9 @@ guard, and is scrubbed from every reason (rule 23).
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
 `landlord_replies`; the deploy ask's contract is in `landlord_deploy`, the set ask's in
 `landlord_set`, the launch's start and remove asks' in `landlord_launch`, its run and close asks'
-in `landlord_launch_run`, its read-out ask's in `landlord_launch_read`, and its write ask's in
-`landlord_launch_write`. The landlord's contract for a short-lived GitHub token, stated here once:
+in `landlord_launch_run`, its read-out ask's in `landlord_launch_read`, its write ask's in
+`landlord_launch_write`, and the ask to place one secret value in a container in
+`landlord_place`. The landlord's contract for a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -95,6 +96,16 @@ from sds.identity_and_secrets.landlord_launch_write import (
     couldnt_write,
     write_answer_from,
     write_permit_for,
+)
+from sds.identity_and_secrets.landlord_place import (
+    PLACE_PATH,
+    Place,
+    PlaceAnswer,
+    check_secret,
+    couldnt_place,
+    place_answer_from,
+    place_body,
+    place_permit_for,
 )
 from sds.identity_and_secrets.landlord_replies import (
     EXPIRES_AT,
@@ -238,6 +249,7 @@ class LandlordCaller:
         self._permit = permit_for(host)
         self._deploy_permit = deploy_permit_for(host)
         self._set_permit = set_permit_for(host)
+        self._place_permit = place_permit_for(host)
         self._start_permit = start_permit_for(host)
         self._remove_permit = remove_permit_for(host)
         self._run_permit = run_permit_for(host)
@@ -298,6 +310,26 @@ class LandlordCaller:
         else:
             answer = set_answer_from(reply.status, reply.body, resource, name)
         return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer:
+        """Asks the landlord to place `value` as the secret `name` in the client's container it
+        names `container`. Only the secret store module asks this. The answer never holds the
+        value. Asking again with the same three is safe."""
+        check_secret(name, value)
+        if not is_a_name(container):
+            return PlaceAnswer(Place.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_place(credential)
+        if _holds(credential, value.reveal()):
+            return couldnt_place("the value asked to be placed holds the landlord credential")
+        body = place_body(container, name, value)
+        reply = self._send(PLACE_PATH, self._place_permit, credential, body)
+        if isinstance(reply, str):
+            answer = couldnt_place(reply)
+        else:
+            answer = place_answer_from(reply.status, reply.body, container, name)
+        return replace(answer, reason=scrub(answer.reason, [credential, value]))
 
     def start_launch(
         self,

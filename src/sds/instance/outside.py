@@ -5,8 +5,10 @@ The record is the instance's PostgreSQL database, at the host, port, database, a
 name; the role's password is read from the store as each connection is opened, and kept in no
 address or setting. Alerts go to alert-hub at the host its setting names, with the token read from
 the store at each send. The Warden's stop is the file at the path given, read at every ask. The
-parts nothing stores yet are `not_yet`'s. Building them reaches nothing: the first connection, the
-first read, and the first send are each made when they're needed.
+landlord caller asks the landlord at the host its setting names, with the credential placed at the
+path given, read at each ask. The parts nothing stores yet, the members' repositories among them,
+are `not_yet`'s. Building them reaches nothing: the first connection, the first read, and the first
+send are each made when they're needed.
 """
 
 from collections.abc import Callable
@@ -14,7 +16,9 @@ from pathlib import Path
 
 from sqlalchemy import URL, Engine, event
 
+from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     client_of,
@@ -22,9 +26,9 @@ from sds.instance.instance_secrets import (
     store_for,
 )
 from sds.instance.not_yet import NoReplyYet, NotStoredYet
-from sds.instance.npm_launch_image import NPM_LAUNCH_IMAGE
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
+    LANDLORD_HOST,
     RECORD_DATABASE,
     RECORD_HOST,
     RECORD_PORT,
@@ -35,6 +39,7 @@ from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
 from sds.modules.bitwarden.sdk import Sdk
+from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
 from sds.record.engine import open_engine
 from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord, PostgresWorkList
@@ -64,6 +69,7 @@ def outside_parts(
     sdk: Callable[[str, str], Sdk],
     outbound: Outbound,
     stop_file: Path,
+    landlord_credential_file: Path,
 ) -> Outside:
     store = store_for(settings, token_file, sdk)
     client = client_of(settings)
@@ -80,6 +86,7 @@ def outside_parts(
     def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
         password_into(store, client, parameters)
 
+    timeout = settings.value_of(READ_TIMEOUT)
     not_yet = NotStoredYet()
     return Outside(
         record=PostgresRecordOfWork(engine),
@@ -92,7 +99,7 @@ def outside_parts(
             client,
             settings.value_of(ALERT_HUB_HOST),
             outbound,
-            settings.value_of(READ_TIMEOUT),
+            timeout,
         ),
         outbound=outbound,
         npm=not_yet,
@@ -101,4 +108,11 @@ def outside_parts(
         release_parts=not_yet,
         make_parts=not_yet,
         launch_image=NPM_LAUNCH_IMAGE,
+        landlord=LandlordCaller(
+            settings.value_of(LANDLORD_HOST),
+            PlacedFile(landlord_credential_file),
+            outbound,
+            timeout=timeout,
+        ),
+        repositories=not_yet,
     )

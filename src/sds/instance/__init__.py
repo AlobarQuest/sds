@@ -15,9 +15,11 @@ token in headers, and an answer's or a request's fields as a JSON body; a read b
 For its wiring: the instance's checked settings, and its outside parts: the record of work, which
 lists every work, the member's record, the client's members, what's known of each, their version
 limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
-guard, the npm members and their locked versions, and Make's pinned launch image. For its outside
-parts at a start: the settings, the placed Bitwarden token, the Bitwarden SDK, the outbound guard,
-and the Warden's stop file. For its runner: the wired instance, a clock, and SIGTERM. For
+guard, the npm members and their locked versions, Make's pinned launch image (the npm toolchain
+module's), the landlord caller, and each member's GitHub repository with the landlord's name for
+it; and a clock. For its outside parts at a start: the settings, the placed Bitwarden token, the
+Bitwarden SDK, the outbound guard, the Warden's stop file, and the placed landlord credential. For
+its runner: the wired instance, a clock, and SIGTERM. For
 `sds-instance`: the path of the configuration file.
 
 Gives out:
@@ -30,7 +32,9 @@ that doesn't differ. It also gives out whether the settings in use differ from t
 failed, or couldn't check.
 
 From its wiring: the orchestrator, with the seven stages, the stations of the modules that exist
-(registered in one place, `wiring.module_stations`), the budget, and the time limits; the work
+(registered in one place, `wiring.module_stations`: health, running commit, GitHub, toolchain, and
+secret store, where only the secret store station holds the landlord caller), the budget, and the
+time limits; the work
 alarm; and the npm reporter. From its runner, on each pass: the reporters run unless the Warden's
 stop holds Intake, each work stepped until it waits, and the alarm run; one JSON log line for each
 thing that happened, and one firing alert for a pass or a step that raised, and for a report that
