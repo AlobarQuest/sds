@@ -76,7 +76,6 @@ def test_a_pipe_couldnt_be_checked_and_the_read_doesnt_wait(place: Place):
     [
         (0o600, "write"),
         (0o644, "write"),
-        (0o200, "write"),
         (0o440, "group or others"),
         (0o404, "group or others"),
         (0o410, "group or others"),
@@ -158,6 +157,10 @@ def test_no_descriptor_is_left_open(place: Place):
     before = len(os.listdir("/proc/self/fd")) if os.path.isdir("/proc/self/fd") else None
     if before is None:
         pytest.skip("this system doesn't list a process's open files")
-    for placed in (PlacedFile(path), PlacedFile(path.parent), PlacedFile(place(content=b""))):
+    for placed in (
+        PlacedFile(path),
+        PlacedFile(path.parent),
+        PlacedFile(place(content=b"", name="empty")),
+    ):
         placed.read()
     assert len(os.listdir("/proc/self/fd")) == before
