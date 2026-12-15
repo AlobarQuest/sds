@@ -65,6 +65,9 @@ of the tree.
 
 ## Final check
 
+- **Final: CI, on `572d34e`** (after merging `origin/main` at `917c3b3`, sds #220; run 49619978682): `all checks: passed`;
+  `tests: passed (16941 tests collected, 16941 passed)`; recorded failures: 0 failed. The commit after `572d34e` changes only
+  this report.
 - **CI, on `1046375`** (PR #221, run 49611637203): `all checks: passed`; `tests: passed (16939 tests collected, 16939
   passed)`; recorded failures: 0 failed. That's 16,939 collected, up from 16,884 at `266eccc` (+55). The commit after
   `1046375` changes only this report.
