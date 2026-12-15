@@ -1,10 +1,11 @@
-"""Check that every file of code sits in a named area, and that each area has its statement."""
+"""Check that every file of code sits in a named area, that each area has its statement, and that
+no Python file in another area imports an area kept apart."""
 
 import ast
 from pathlib import Path
 
 from sds.checks.areas import AREAS, Area
-from sds.checks.run_check import Found
+from sds.checks.run_check import CouldntCheckError, Found
 from sds.checks.tree import files_in
 
 SOURCE = Path("src/sds")
@@ -21,6 +22,7 @@ def check_areas(root: Path) -> Found:
     problems = [f"{path} is outside every area" for path in code if not _in_an_area(root, path)]
     for area in AREAS:
         problems += _statement_problems(root, area)
+    problems += _imports_of_apart_areas(root, code)
     return Found(len(code), "files of code", tuple(problems))
 
 
@@ -33,12 +35,7 @@ def _is_code(path: Path) -> bool:
 def _in_an_area(root: Path, path: Path) -> bool:
     if path == SOURCE / "__init__.py":
         return _is_only_a_docstring(root / path)
-    directories = {area.directory for area in AREAS}
-    for home in (SOURCE, TESTS):
-        if path.is_relative_to(home):
-            below = path.relative_to(home).parts
-            return len(below) > 1 and below[0] in directories
-    return False
+    return _area_of(path) in {area.directory for area in AREAS}
 
 
 def _is_only_a_docstring(path: Path) -> bool:
@@ -59,3 +56,52 @@ def _statement_problems(root: Path, area: Area) -> list[str]:
         if not any(p.startswith(part) and p.removeprefix(part).strip() for p in paragraphs):
             problems.append(f"{path} doesn't state what follows '{part}'")
     return problems
+
+
+def _imports_of_apart_areas(root: Path, code: list[Path]) -> list[str]:
+    problems = []
+    for area in (area for area in AREAS if area.apart):
+        module = f"sds.{area.directory}"
+        for path in code:
+            if path.suffix == ".py" and _area_of(path) not in {None, area.directory}:
+                if any(_is_within(name, module) for name in _imported(root, path)):
+                    problems.append(f"{path} imports {area.name.lower()}, which no other area may")
+    return problems
+
+
+def _area_of(path: Path) -> str | None:
+    """The directory of the area `path` is in, when it's in a directory below an area's home."""
+    for home in (SOURCE, TESTS):
+        if path.is_relative_to(home) and len(path.relative_to(home).parts) > 1:
+            return path.relative_to(home).parts[0]
+    return None
+
+
+def _is_within(name: str, module: str) -> bool:
+    return name == module or name.startswith(f"{module}.")
+
+
+def _imported(root: Path, path: Path) -> list[str]:
+    """Every module `path` imports, by its full name, with each name a `from` import gives."""
+    try:
+        tree = ast.parse((root / path).read_text(), filename=str(path))
+    except (SyntaxError, UnicodeDecodeError, OSError) as error:
+        raise CouldntCheckError(f"{path} can't be read as Python: {type(error).__name__}") from None
+    # Where a relative import starts from: `src/sds/release/part.py` is in `sds.release`.
+    parent = ".".join(path.parts[1:-1] if path.is_relative_to(SOURCE) else path.parts[:-1])
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = _from_base(parent, node)
+            names += [base] + [f"{base}.{alias.name}" for alias in node.names]
+    return names
+
+
+def _from_base(parent: str, node: ast.ImportFrom) -> str:
+    if node.level == 0:
+        return node.module or ""
+    parts = parent.split(".")
+    kept = parts[: len(parts) - node.level + 1]
+    return ".".join([*kept, *([node.module] if node.module else [])])

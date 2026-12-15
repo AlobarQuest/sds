@@ -1,0 +1,143 @@
+"""The landlord's server: the standard library's threading HTTP server, behind the shared proxy,
+which ends TLS. One request on each connection; nothing is ever redirected.
+
+- `GET /health`: `200` `{"status": "live"}`.
+- `GET /version`: `200` with the commit it was built from, in the field the running-commit module
+  reads (`COMMIT_FIELD`).
+- `POST` to one of the asks' paths (`asks`): the credential is checked first (`credentials`), and
+  one it doesn't know is `401`; a hashes file that can't be read is `503`. The body is then read:
+  a length not given plainly as `Content-Length`, or a `Transfer-Encoding`, is `400`, and a length
+  past `LARGEST_BODY` is `413`, unread.
+- Any other path is `404`, and another method on a known path `405`. Only the ask's own answers
+  have a body: every other answer has none, so it tells a caller nothing.
+
+Each request writes one JSON log line (`logs`): the method, the path when it's one served, the
+status, the asking client and the resource by name, and a 503's reason. An error nothing else
+answers is `500`, logged by its type alone. No line holds a header, a body, or a secret (rule 23).
+"""
+
+import json
+import sys
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Final
+
+from sds.landlord.asks import ASKS, COULDNT_CHECK, MALFORMED, Answer, Landlord, answer_ask
+from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
+from sds.landlord.logs import log
+from sds.modules.running_commit.replies import COMMIT_FIELD
+
+__all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
+
+LARGEST_BODY: Final = 64 * 1024
+# How long a connection may take to send its request, in seconds.
+READ_TIMEOUT: Final = 30
+HEALTH: Final = "/health"
+VERSION: Final = "/version"
+DIGITS: Final = frozenset("0123456789")
+
+
+@dataclass(frozen=True)
+class _Served:
+    landlord: Landlord
+    built_from: str
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    served: _Served
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        # Not swallowed: an error outside a request's own handling, such as a connection the
+        # client dropped, is logged by its type, since its text can hold what was sent.
+        log("connection failed", error=type(sys.exception()).__name__)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: _Server
+    timeout = READ_TIMEOUT
+    server_version = "sds-landlord"
+    sys_version = ""
+
+    def _serve(self) -> None:
+        fields: dict[str, object] = {"method": self.command}
+        if self.path in ASKS or self.path in (HEALTH, VERSION):
+            fields["path"] = self.path
+        try:
+            answer = self._answer(fields)
+        except Exception as error:
+            # Not swallowed: an error nothing else answers is a 500, logged by its type alone.
+            answer = Answer(500)
+            fields["error"] = type(error).__name__
+        if answer.resource is not None:
+            fields["resource"] = answer.resource
+        if answer.reason:
+            fields["reason"] = answer.reason
+        # Written before the reply, so the line is there whether or not the reply reaches the
+        # caller.
+        log("request", status=answer.status, **fields)
+        self._reply(answer)
+
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _serve
+
+    def _answer(self, fields: dict[str, object]) -> Answer:
+        served = self.server.served
+        if self.path in (HEALTH, VERSION):
+            if self.command != "GET":
+                return Answer(405)
+            if self.path == HEALTH:
+                return Answer(200, {"status": "live"})
+            return Answer(200, {COMMIT_FIELD: served.built_from})
+        if self.path not in ASKS:
+            return Answer(404)
+        if self.command != "POST":
+            return Answer(405)
+        try:
+            hashes = read_hashes(served.landlord.hashes)
+        except HashesError as error:
+            return Answer(COULDNT_CHECK, reason=str(error))
+        given = self.headers.get_all("Authorization") or []
+        client = who_is_asking(given[0], hashes) if len(given) == 1 else None
+        if client is None:
+            return Answer(401)
+        fields["client"] = client
+        body = self._body()
+        if isinstance(body, Answer):
+            return body
+        return answer_ask(served.landlord, self.path, client, body)
+
+    def _body(self) -> bytes | Answer:
+        lengths = self.headers.get_all("Content-Length") or []
+        length = lengths[0] if len(lengths) == 1 else ""
+        if "Transfer-Encoding" in self.headers or not length or not set(length) <= DIGITS:
+            return Answer(MALFORMED)
+        if int(length) > LARGEST_BODY:
+            return Answer(413)
+        body = self.rfile.read(int(length))
+        return body if len(body) == int(length) else Answer(MALFORMED)
+
+    def _reply(self, answer: Answer) -> None:
+        body = b"" if answer.body is None else json.dumps(answer.body).encode()
+        self.send_response(answer.status)
+        if body:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        """Left out: `_serve` writes each request's one line."""
+
+    def log_error(self, format: str, *args: object) -> None:
+        # Its text can quote the request line, which can hold anything, so only the event goes.
+        log("request refused before it was read")
+
+
+def landlord_server(
+    address: tuple[str, int], landlord: Landlord, *, built_from: str
+) -> ThreadingHTTPServer:
+    """A server for `landlord` on `address`, not yet serving; `built_from` is its commit."""
+    server = _Server(address, _Handler)
+    server.served = _Served(landlord, built_from)
+    return server

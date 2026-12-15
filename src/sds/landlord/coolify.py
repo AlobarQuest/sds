@@ -1,0 +1,99 @@
+"""The Coolify adapter: deploy one application at one commit, and set one variable on one
+application, through Coolify's API with its token, read where it's placed at each ask (D-168's
+shape, `placed_file`). Each ask reaches the one application named (rule 25), and each reply is
+checked before use (rule 30).
+
+- A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
+  `git_commit_sha`, answered `200` with the same uuid), then starts it
+  (`GET /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid). A pin that
+  fails starts nothing. Asking again pins the same commit and starts it again (rule 21).
+- A set creates the variable or updates it (`PATCH /api/v1/applications/{uuid}/envs/bulk` with the
+  one variable, answered `201` with a list that holds it), so asking again is safe and the last
+  set stands (rule 21).
+
+Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
+value set.
+"""
+
+import json
+from collections.abc import Sequence
+from typing import Final
+
+from sds.checks.json_object import list_from, object_from
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
+from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
+from sds.landlord.vendors import VendorFailed
+
+TIMEOUT: Final = 30.0
+HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord/1"}
+APPLICATIONS: Final = "/api/v1/applications"
+DEPLOY: Final = "/api/v1/deploy"
+
+
+class Coolify:
+    def __init__(self, host: str, token: PlacedCredential, outbound: Outbound) -> None:
+        self._host = host
+        self._token = token
+        self._outbound = outbound
+
+    def __repr__(self) -> str:
+        return f"Coolify({self._host})"
+
+    def deploy(self, app: str, commit: str) -> None:
+        pinned = self._send("PATCH", f"{APPLICATIONS}/{app}", {"git_commit_sha": commit}, 200)
+        if object_from(pinned) != {"uuid": app}:
+            raise VendorFailed("Coolify didn't pin the application to the commit")
+        started = object_from(self._send("GET", DEPLOY, None, 200, query=(("uuid", app),))) or {}
+        deployments = started.get("deployments")
+        if not isinstance(deployments, list) or not any(
+            _is_a_deployment_of(each, app) for each in deployments
+        ):
+            raise VendorFailed("Coolify didn't start a deployment of the application")
+
+    def set_variable(self, app: str, name: str, value: str) -> None:
+        body = {"data": [{"key": name, "value": value}]}
+        variables = list_from(self._send("PATCH", f"{APPLICATIONS}/{app}/envs/bulk", body, 201))
+        if variables is None or not any(
+            isinstance(each, dict) and each.get("key") == name for each in variables
+        ):
+            raise VendorFailed("Coolify didn't set the variable")
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: object,
+        expected: int,
+        *,
+        query: Sequence[tuple[str, str]] = (),
+    ) -> bytes:
+        """The reply's body, when Coolify answers `expected`; otherwise `VendorFailed`."""
+        token = read_placed(self._token, "Coolify's token")
+        if isinstance(token, str):
+            raise VendorFailed(token)
+        try:
+            reply = self._outbound.send(
+                method,
+                self._host,
+                path,
+                query=query,
+                headers=HEADERS,
+                permit=lambda m, h, p: (m, h, p) == (method, self._host, path),
+                credential=token,
+                body=None if body is None else json.dumps(body).encode(),
+                timeout=TIMEOUT,
+            )
+        except (Refused, NoAnswer, ValueError) as error:
+            raise VendorFailed(f"Coolify gave no answer: {type(error).__name__}") from None
+        if reply.status != expected:
+            raise VendorFailed(f"Coolify answered {reply.status}, not {expected}")
+        return reply.body
+
+
+def _is_a_deployment_of(deployment: object, app: str) -> bool:
+    return (
+        isinstance(deployment, dict)
+        and deployment.get("resource_uuid") == app
+        and isinstance(deployment.get("deployment_uuid"), str)
+        and bool(deployment["deployment_uuid"].strip())
+    )
