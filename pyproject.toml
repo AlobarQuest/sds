@@ -20,6 +20,9 @@ dependencies = [
     "structlog==26.1.0",
 ]
 
+[project.scripts]
+sds-instance = "sds.instance.run:main"
+
 [dependency-groups]
 dev = [
     "httpx==0.29.0",

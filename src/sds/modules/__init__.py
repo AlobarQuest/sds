@@ -29,6 +29,8 @@ reader for the member's repository; and for the commands a model may run, a memb
 from those the npm module declares.
 For the model station's check: the commands a work allows, and one command a model asked for, as
 the model sent it.
+For the npm registry read: the outbound guard to send through, and a timeout; and for each read, a
+dependency's name in npm's form.
 
 Gives out:
 For each GitHub read, the answer, not there, or couldn't check with a reason: how the check runs of
@@ -91,4 +93,7 @@ names it declares, in words that repeat no pick.
 For the model station's check: allowed, with the command as a tuple of text; refused, in fixed
 words; or couldn't check, in fixed words, for a command that isn't the landlord contract's shape.
 No answer repeats any argument of the command asked for.
+For each npm registry read, sending one GET with no credential to the public registry: the
+dependency's latest release version, checked to be the one asked for and SemVer's three numbers,
+or couldn't check with a reason that never repeats the reply.
 """
