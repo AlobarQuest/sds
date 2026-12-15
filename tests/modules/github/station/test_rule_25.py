@@ -4,11 +4,17 @@ on."""
 
 import pytest
 
-from sds.modules.github import branch_delete_call, put_call, revert_call, round_write_call
+from sds.modules.github import (
+    branch_delete_call,
+    head_call,
+    put_call,
+    revert_call,
+    round_write_call,
+)
 from tests.modules.github.branch_delete.conftest import Delete
 from tests.modules.github.revert.conftest import Revert as RevertMade
 from tests.modules.github.round_write.conftest import ASKED
-from tests.modules.github.station.conftest import github_call
+from tests.modules.github.station.conftest import MEMBER, github_call
 from tests.modules.github.writes.conftest import Write
 
 ROLLBACK = RevertMade.ROLLBACK
@@ -51,3 +57,19 @@ def test_rule_25_a_branch_left_is_neither_acted_on_nor_deleted(station, github):
     )
     reply = station.call(asked)
     assert (reply.acted_on, reply.deleted) == ((), ())
+
+
+READS_AND_WRITES = {
+    "a read": head_call.ask_no_commit(),
+    **WRITES,
+}
+
+
+@pytest.mark.parametrize("ask", READS_AND_WRITES.values(), ids=READS_AND_WRITES.keys())
+def test_rule_25_a_call_but_the_delete_naming_something_to_delete_is_refused(
+    station, github, tokens, ask
+):
+    asked = github_call(ask, may_act_on=(MEMBER, Delete.BRANCH), may_delete=(Delete.BRANCH,))
+    with pytest.raises(ValueError):
+        station.call(asked)
+    assert (github.sent, tokens.asked) == ([], [])

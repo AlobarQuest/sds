@@ -6,8 +6,8 @@ import pytest
 
 from sds.identity_and_secrets import deploy_call, launch_call, launch_run_call, set_call
 from sds.identity_and_secrets.landlord_deploy import Deploy
-from sds.identity_and_secrets.landlord_launch import Remove, Start
-from sds.identity_and_secrets.landlord_launch_run import Close, Run
+from sds.identity_and_secrets.landlord_launch import LAUNCH_KEY, START_KEYS, Remove, Start
+from sds.identity_and_secrets.landlord_launch_run import RUN_KEYS, Close, Run
 from sds.identity_and_secrets.landlord_replies import MODULE, Refusal
 from sds.identity_and_secrets.landlord_set import SetVariable
 from sds.modules.health.call import MODULE as HEALTH
@@ -141,3 +141,14 @@ def test_a_landlord_or_clock_of_another_shape_is_refused_at_construction(
 ):
     with pytest.raises(ValueError):
         SecretStoreStation(ACTOR, landlord_given or caller, clock=clock)
+
+
+def test_each_call_the_station_takes_has_its_own_asks_keys():
+    keys = [
+        deploy_call.ASK_KEYS,
+        set_call.ASK_KEYS,
+        START_KEYS,
+        RUN_KEYS,
+        frozenset({LAUNCH_KEY}),
+    ]
+    assert len(set(keys)) == len(keys)

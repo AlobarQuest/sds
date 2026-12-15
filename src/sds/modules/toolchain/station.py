@@ -9,8 +9,8 @@ Make asks it one thing: the form of a dependency's spec in npm's manifest at a c
 reads the ask with `spec_form_call.asked` (rule 30), reads the manifest once through a GitHub reader
 built for that call, and replies with the form, the refusal, no manifest, or couldn't check, never
 the manifest's text (rule 23). With no token, it replies couldn't check and sends nothing. Any
-other call, or an ask of another shape, is refused with `ValueError` before a token is asked for or
-anything is sent, in words that don't repeat the ask.
+other call, an ask of another shape, or a call that names something to delete is refused with
+`ValueError` before a token is asked for or anything is sent, in words that don't repeat the ask.
 
 The read acts on nothing, so the same call again is a fresh read. npm itself runs in a launch, which
 Make asks of the secret store module with the command `npm.install_command` gives, never here.
@@ -43,6 +43,8 @@ class ToolchainStation:
         call = asking.call
         if not isinstance(call, ModuleCall) or call.module != MODULE:
             raise ValueError("the toolchain station takes only a call to the toolchain module")
+        if call.may_delete:
+            raise ValueError("the toolchain module's read deletes nothing")
         name, commit = asked(call.ask)
         token = self._repository.token()
         if token is None:

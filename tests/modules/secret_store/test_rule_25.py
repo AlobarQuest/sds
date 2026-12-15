@@ -48,3 +48,22 @@ def test_rule_25_a_remove_whose_call_doesnt_name_its_launch_to_act_on_is_refused
     with pytest.raises(ValueError):
         station.call(asked)
     assert landlord.sent == []
+
+
+def test_rule_25_a_launch_call_naming_its_launch_to_act_on_and_nothing_to_delete_is_refused(
+    station, landlord
+):
+    asked = secret_store_call(launch_call.remove_ask(LAUNCH), may_act_on=(MEMBER, LAUNCH))
+    with pytest.raises(ValueError):
+        station.call(asked)
+    assert landlord.sent == []
+
+
+@pytest.mark.parametrize(
+    "ask", [ask for name, ask in ACTS.items() if name != "a close or a remove"]
+)
+def test_rule_25_any_other_call_naming_something_to_delete_is_refused(station, landlord, ask):
+    asked = secret_store_call(ask, may_act_on=(MEMBER, LAUNCH), may_delete=(LAUNCH,))
+    with pytest.raises(ValueError):
+        station.call(asked)
+    assert landlord.sent == []

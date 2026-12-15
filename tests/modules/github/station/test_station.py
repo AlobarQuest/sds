@@ -273,3 +273,18 @@ def test_a_repository_token_of_another_shape_is_refused(repository, tokens, give
     built = {"repository": repository, "resource": RESOURCE, "tokens": tokens, "clock": lambda: NOW}
     with pytest.raises(ValueError):
         RepositoryToken(**(built | given))
+
+
+def test_each_call_the_station_takes_has_its_own_asks_keys():
+    keys = [
+        frozenset(),
+        head_call.ASK_KEYS,
+        files_changed_call.ASK_KEYS,
+        locked_version_call.ASK_KEYS,
+        same_change_call.ASK_KEYS,
+        put_call.ASK_KEYS,
+        revert_call.ASK_KEYS,
+        branch_delete_call.ASK_KEYS,
+        round_write_call.ASK_KEYS,
+    ]
+    assert len(set(keys)) == len(keys)

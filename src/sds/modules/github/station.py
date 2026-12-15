@@ -15,7 +15,8 @@ nothing is sent to GitHub.
 
 The reads act on nothing. A write acts only when its call names what it may act on: the put, the
 rollback, and the round's write each need a name, and the branch delete needs its branch named as
-what it may act on and delete; otherwise it's refused before anything is sent (rule 25). A write's
+what it may act on and delete; otherwise it's refused before anything is sent (rule 25). Any other
+call that names something to delete is refused too, since it deletes nothing. A write's
 reply names what its call may act on only when the write holds: done or already there, or the
 branch deleted, which is also what it deleted. Asking again is safe (rule 21), since each writer
 checks before it writes: the put lands only while the default branch is at the verified commit, and
@@ -64,6 +65,7 @@ from sds.orchestrator.calls import Asked, ModuleCall, Reply
 
 NOT_ITS_ASK: Final = "the GitHub station takes no ask of this shape"
 NAMES_NOTHING: Final = "a write's call names nothing it may act on"
+DELETES_NOTHING: Final = "only a branch delete's call names something to delete"
 NOT_NAMED: Final = "a branch delete's call doesn't name its branch to act on and delete"
 REVERTED: Final = frozenset({Revert.DONE, Revert.ALREADY_THERE})
 
@@ -108,6 +110,8 @@ class GitHubStation:
         answer = None if body is None else self._asks.get(frozenset(body))
         if answer is None:
             raise ValueError(NOT_ITS_ASK)
+        if call.may_delete and answer != self._delete:
+            raise ValueError(DELETES_NOTHING)
         return answer(call)
 
     def _head(self, call: ModuleCall) -> Reply:

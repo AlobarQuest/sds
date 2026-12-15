@@ -8,9 +8,10 @@ its own timeout; and the clock a launch's start is checked against. It keys it b
 Release, Make, and Watch and report ask it six things, each the landlord's: a deploy, a set, and a
 launch's start, run, network close, and removal. Which one a call is, its ask's keys say, and the
 call's own reader then reads it strictly (rule 30). A close and a remove both name only a launch,
-so the call tells them apart: a remove names that launch as what it deletes (rule 25), and a close
-names nothing to delete. A call to another module, an ask of no call's shape, one its reader
-refuses, and a launch ask that names anything else to delete are refused with `ValueError` before
+so the call tells them apart: a remove names that launch as what it acts on and deletes (rule 25),
+and a close names it as neither. A call to another module, an ask of no call's shape, one its
+reader refuses, a launch's call that's neither, and any other call that names something to delete
+are refused with `ValueError` before
 anything is sent, in words that don't repeat the ask; the station gives no reply, so the conveyor
 raises it, and it's never read as passed.
 
@@ -55,7 +56,10 @@ from sds.orchestrator.calls import Asked, ModuleCall, Reply
 
 NOT_ITS_ASK: Final = "the secret store station takes no ask of this shape"
 NAMES_NOTHING: Final = "a call to the landlord names nothing it may act on"
-NOT_ITS_LAUNCH: Final = "a launch's call names something other than its launch to delete"
+NOT_ITS_LAUNCH: Final = (
+    "a remove names its launch to act on and delete; a close names it for neither"
+)
+DELETES_NOTHING: Final = "only a launch's remove names something to delete"
 
 
 @runtime_checkable
@@ -120,6 +124,8 @@ class SecretStoreStation:
         answer = None if body is None else self._asks.get(frozenset(body))
         if answer is None:
             raise ValueError(NOT_ITS_ASK)
+        if call.may_delete and answer != self._close_or_remove:
+            raise ValueError(DELETES_NOTHING)
         return answer(call)
 
     def _deploy(self, call: ModuleCall) -> Reply:
@@ -157,19 +163,21 @@ class SecretStoreStation:
         return self._reply(data, call, answer.answer is Run.FINISHED)
 
     def _close_or_remove(self, call: ModuleCall) -> Reply:
-        """A remove when the call names what it deletes; otherwise a close."""
+        """A remove when the call names the launch to act on and delete, and a close when it names
+        the launch for neither; anything between is refused."""
         _check_names_what_it_acts_on(call)
-        if call.may_delete:
-            return self._remove(call)
+        # A close's ask and a remove's are the same shape: the launch's name alone.
         launch = launch_run_call.close_asked(call.ask)
+        named = launch in call.may_act_on
+        if call.may_delete == (launch,) and named:
+            return self._remove(call, launch)
+        if call.may_delete or named:
+            raise ValueError(NOT_ITS_LAUNCH)
         answer = self._landlord.close_network(launch)
         data = launch_run_call.close_reply(launch, answer)
         return self._reply(data, call, answer.answer is Close.CLOSED)
 
-    def _remove(self, call: ModuleCall) -> Reply:
-        launch = launch_call.remove_asked(call.ask)
-        if call.may_delete != (launch,) or launch not in call.may_act_on:
-            raise ValueError(NOT_ITS_LAUNCH)
+    def _remove(self, call: ModuleCall, launch: str) -> Reply:
         answer = self._landlord.remove_launch(launch)
         gone = answer.answer is Remove.REMOVED
         return Reply(
