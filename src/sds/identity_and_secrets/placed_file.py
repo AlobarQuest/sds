@@ -73,6 +73,9 @@ def _checked(descriptor: int) -> CredentialAnswer:
         # Not swallowed: bytes not of UTF-8 couldn't be checked; the error's text would
         # quote them.
         return _couldnt_check("isn't UTF-8")
+    if text != text.strip():
+        # Not trimmed: the file is exactly the value, so one with space around it isn't one.
+        return _couldnt_check("has space around its value")
     return CredentialAnswer(Read.THE_VALUE, SecretValue(text))
 
 
