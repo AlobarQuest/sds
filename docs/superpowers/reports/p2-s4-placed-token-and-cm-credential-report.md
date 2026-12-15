@@ -238,7 +238,8 @@ Tests were committed before the code they guard, in separate commits: `5bf1b87` 
   `tests: passed (17029 tests collected, 17029 passed …)`, `recorded failures: 0 failed`, and `all checks: passed`.
   - That's 42 more tests than the 16,987 expected at `8202bc9`.
   - The merge of `origin/main` before the push brought nothing in.
-  - The only commit after `4da1270` changes this report.
+  - The commits after `4da1270` change only this report and put back HQ's answered question file. No code or test
+    changed after it.
 - **Locally, on `8b4c070` (the report commit):** I ran
   `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_580 make check`. It ended `all checks: failed: types,
   tests`.
