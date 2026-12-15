@@ -6,18 +6,19 @@ The landlord runs a command only in a launch it created for the asking client, a
 shell (D-163). A launch has the internet for its install step only: the landlord then closes its
 network for good, before any code from the install, the member, or a model runs in it, and once
 closed a launch's network reaches nothing for the rest of its life (D-164). Close is one way: no ask
-opens a launch's network again. Of the landlord's five launch asks, reading a launch's changed
-files out is stated in `landlord_launch_read`.
+opens a launch's network again. Of the landlord's six launch asks, reading a launch's changed
+files out is stated in `landlord_launch_read`, and writing files into it in `landlord_launch_write`.
 
 - Run: one `POST` to `RUN_PATH` on the landlord's host, with the body `{"launch", "step",
   "command", "time_limit_s"}` and nothing else (`RunAsk`). The launch is the landlord's name for it
   (`RESOURCE_NAME`); a name of another shape is refused, `not_a_name`, before anything is sent. The
-  step is the command's number within that launch, a whole number from 1; the launch and step name
-  one run. The command is an argument list, never a shell line: 1 to `MOST_ARGUMENTS` strings, the
-  first not empty, none holding a NUL, each at most `LONGEST_ARGUMENT` characters. The time limit is
-  a whole number from 1 to `LONGEST_TIME_LIMIT_S`, and the landlord stops the command when it
-  passes. Any other value of another shape is the caller's mistake and raises `ValueError` before
-  anything is sent, in words that don't repeat it.
+  step is the command's number within that launch, a whole number from 1, from one sequence that a
+  run's steps share with a write's; the launch and step name one act, here a run. The command is an
+  argument list, never a shell line: 1 to `MOST_ARGUMENTS` strings, the first not empty, none
+  holding a NUL, each at most `LONGEST_ARGUMENT` characters. The time limit is a whole number from 1
+  to `LONGEST_TIME_LIMIT_S`, and the landlord stops the command when it passes. Any other value of
+  another shape is the caller's mistake and raises `ValueError` before anything is sent, in words
+  that don't repeat it.
 - The landlord runs a launch's step once. Asking again for the same launch and step answers that
   one run, running or finished, and never runs it a second time (rule 21).
 - `200`: finished. Exactly `{"launch", "step", "command", "exit_code", "output", "output_cut",
@@ -40,7 +41,7 @@ files out is stated in `landlord_launch_read`.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn, TypeGuard
+from typing import Final, NoReturn, Protocol, TypeGuard
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_launch import (
@@ -220,14 +221,29 @@ def is_an_output(output: object) -> bool:
     return size is not None and size <= MOST_OUTPUT_BYTES
 
 
-def is_the_run(given: Mapping[str, object], asked: RunAsk) -> bool:
-    """Whether `given` names the run `asked` names: its launch and step each equal, and of the same
+class Stepped(Protocol):
+    """What names one step of a launch, a run's or a write's: the launch, and the step within it."""
+
+    @property
+    def launch(self) -> str: ...
+
+    @property
+    def step(self) -> int: ...
+
+
+def the_same(given: Mapping[str, object], expected: Mapping[str, object]) -> bool:
+    """Whether `given` holds each of `expected`'s keys with a value equal to it and of the same
     kind, so a step given as `true` or `1.0` isn't step 1."""
-    expected = {LAUNCH_KEY: asked.launch, STEP_KEY: asked.step}
     return all(
         key in given and type(given[key]) is type(value) and given[key] == value
         for key, value in expected.items()
     )
+
+
+def is_the_run(given: Mapping[str, object], asked: Stepped) -> bool:
+    """Whether `given` names the step `asked` names, a run's or a write's: its launch and step each
+    equal, and of the same kind."""
+    return the_same(given, {LAUNCH_KEY: asked.launch, STEP_KEY: asked.step})
 
 
 def is_the_command(given: object, asked: RunAsk) -> bool:

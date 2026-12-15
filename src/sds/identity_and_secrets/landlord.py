@@ -9,8 +9,8 @@ guard, and is scrubbed from every reason (rule 23).
 What every ask shares, the name it's for and the landlord's one refusal, is stated in
 `landlord_replies`; the deploy ask's contract is in `landlord_deploy`, the set ask's in
 `landlord_set`, the launch's start and remove asks' in `landlord_launch`, its run and close asks'
-in `landlord_launch_run`, and its read-out ask's in `landlord_launch_read`. The landlord's contract
-for a short-lived GitHub token, stated here once:
+in `landlord_launch_run`, its read-out ask's in `landlord_launch_read`, and its write ask's in
+`landlord_launch_write`. The landlord's contract for a short-lived GitHub token, stated here once:
 
 - The ask: one `POST` to `GITHUB_TOKEN_PATH` on the landlord's host, with the body
   `{"resource": "<name>"}` and nothing else. The name is the landlord's for one of the client's
@@ -64,6 +64,7 @@ from sds.identity_and_secrets.landlord_launch_read import (
     READ_PATH,
     ReadAnswer,
     ReadOut,
+    Unwritable,
     couldnt_read,
     read_answer_from,
     read_permit_for,
@@ -84,6 +85,16 @@ from sds.identity_and_secrets.landlord_launch_run import (
     launch_body,
     run_answer_from,
     run_permit_for,
+)
+from sds.identity_and_secrets.landlord_launch_write import (
+    WRITE_PATH,
+    Write,
+    WriteAnswer,
+    WriteAsk,
+    checked_files,
+    couldnt_write,
+    write_answer_from,
+    write_permit_for,
 )
 from sds.identity_and_secrets.landlord_replies import (
     EXPIRES_AT,
@@ -119,7 +130,7 @@ from sds.identity_and_secrets.outbound import (
 )
 from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedCredential
 from sds.identity_and_secrets.values import SecretValue, scrub
-from sds.modules.github.branch_writer import Written
+from sds.modules.github.branch_writer import Change, Written
 
 # The names the asks share are at home in `landlord_replies`, and the placed source's contract in
 # `placed_file`; they're given here too, so a part that asks for a token imports the token ask's
@@ -232,6 +243,7 @@ class LandlordCaller:
         self._run_permit = run_permit_for(host)
         self._close_permit = close_permit_for(host)
         self._read_permit = read_permit_for(host)
+        self._write_permit = write_permit_for(host)
 
     def __repr__(self) -> str:
         return f"LandlordCaller({self._host})"
@@ -403,8 +415,29 @@ class LandlordCaller:
             answer = read_answer_from(reply.status, reply.body, launch)
         # The files are handed on to be written, so a read that holds the credential anywhere in a
         # path or a file's content is never given.
-        if _read_holds(credential, answer):
+        if _changes_hold(credential, [*(answer.files or ()), *(answer.unwritable or ())]):
             return couldnt_read("the landlord's files hold the landlord credential")
+        return replace(answer, reason=scrub(answer.reason, [credential]))
+
+    def write_files(self, *, launch: str, step: int, files: Sequence[Change]) -> WriteAnswer:
+        """Asks the landlord to write `files`, the round writer's changes, as step `step` of the
+        launch it names `launch`: all of them, or none. Asking again for the same launch and step
+        answers that one act and never does it again; the step is from the same sequence as the
+        launch's runs. Files that hold the landlord credential, in a path or a file's content, are
+        couldn't check, with nothing sent."""
+        asked = WriteAsk(launch=launch, step=step, files=checked_files(files))
+        if not is_a_name(launch):
+            return WriteAnswer(Write.REFUSED, refusal=Refusal.NOT_A_NAME)
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return couldnt_write(credential)
+        if _changes_hold(credential, asked.files):
+            return couldnt_write("the files asked to be written hold the landlord credential")
+        reply = self._send(WRITE_PATH, self._write_permit, credential, asked.body())
+        if isinstance(reply, str):
+            answer = couldnt_write(reply)
+        else:
+            answer = write_answer_from(reply.status, reply.body, asked)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def _send(
@@ -485,10 +518,9 @@ def _holds(credential: SecretValue, *texts: str) -> bool:
     return any(scrub(text, [credential]) != text for text in texts)
 
 
-def _read_holds(credential: SecretValue, answer: ReadAnswer) -> bool:
-    """Whether any path or file's content `answer` gives holds the credential, as UTF-8 bytes. A
-    symlink's target isn't looked at, since the answer never keeps it."""
-    changes = [*(answer.files or ()), *(answer.unwritable or ())]
+def _changes_hold(credential: SecretValue, changes: Sequence[Change | Unwritable]) -> bool:
+    """Whether any of `changes`' paths, or any file's content, holds the credential, as UTF-8
+    bytes. An unwritable path's target isn't looked at, since it's never kept."""
     held = credential.reveal().encode()
     return _holds(credential, *(change.path for change in changes)) or any(
         held in change.content for change in changes if isinstance(change, Written)
