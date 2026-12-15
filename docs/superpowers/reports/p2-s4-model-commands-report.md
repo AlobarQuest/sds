@@ -60,11 +60,22 @@ of the tree.
 - `/code-review` (medium, `origin/main...HEAD`): no correctness bugs. Two nits, both left as is: (1) `members_and_directives`
   now imports from `sds.modules` (the handoff asks for this import and says to stop only on a cycle; there is none); (2)
   `MakePart` builds an `AllowedCommands` only to validate it (the handoff asks to validate by calling item 2's function).
-- **`make check`**: see "Final check" below.
+- **`make check`**: see "Final check" below. My first local run, on `ee90ba9`, failed the words check ("operator", from
+  `from operator import setitem` in `test_rule_34.py`); `1046375` fixes it.
 
 ## Final check
 
-FINAL_CHECK
+- **CI, on `1046375`** (PR #221, run 49611637203): `all checks: passed`; `tests: passed (16939 tests collected, 16939
+  passed)`; recorded failures: 0 failed. That's 16,939 collected, up from 16,884 at `266eccc` (+55). The commit after
+  `1046375` changes only this report.
+- **Locally, on `1046375`**, with `SDS_TEST_DATABASE` naming `sds_test_hq_w_578`, which I created: lint, format, types, areas,
+  words, secrets, and pins passed; `tests: failed (16939 tests collected)`. The only failing test was
+  `tests/checks/test_make_check.py::test_the_clean_tree_is_passed`. It runs `make check` on a copy of the tree, and in that
+  copy `tests/instance/web/test_health.py::test_not_ready_when_no_migration_is_applied` read "couldn't check" instead of
+  "not ready". I ran it twice and got the same result both times. I believe it's this machine's PostgreSQL, not this change:
+  run alone, `tests/instance/web/test_health.py` fails the same way (4 failed, 1 error; the roles the tests create get
+  `fe_sendauth: no password supplied`) on an untouched `origin/main` checkout, as it does on this branch. This piece doesn't
+  touch the record, the instance, or the health route. CI, on a clean server, passed everything.
 
 ## Files changed
 
@@ -93,6 +104,8 @@ FINAL_CHECK
   footprint, a cycle follows and this check would have to move behind the footprint's reader instead.
 - The footprint's picks are validated against npm only, as the handoff says (npm is the only toolchain). When a second
   toolchain arrives, the footprint will need to say which module its picks come from.
+- Locally, the clean-tree test fails on this machine's PostgreSQL. It fails the same way on `origin/main` (see "Final
+  check"), so a local `all checks: passed` can't be shown here until the server's role authentication matches CI's. CI passed.
 - Earlier, I started one full `own_checks` run by mistake, before the test database existed; its answer is superseded by the
   final run above. I also wrote one `make check` log to `/tmp`, outside the worktree, and deleted it when I finished.
 
