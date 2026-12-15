@@ -68,6 +68,7 @@ def test_rule_26_the_caller_offers_only_the_ask(caller):
         "run_in_launch",
         "set_variable",
         "start_launch",
+        "write_files",
     ]
     assert [name for name in dir(LandlordCaller) if not name.startswith("_")] == [
         "close_network",
@@ -78,6 +79,7 @@ def test_rule_26_the_caller_offers_only_the_ask(caller):
         "run_in_launch",
         "set_variable",
         "start_launch",
+        "write_files",
     ]
 
 
