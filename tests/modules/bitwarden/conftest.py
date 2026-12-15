@@ -1,10 +1,12 @@
 """A fake Bitwarden SDK, and made-up clients, IDs, values, and a token. Nothing here is real.
 
-Every ID and the token are made when a test runs. The fake answers with the SDK's own reply
-classes, so a test's reply has the shape the real SDK gives.
+Every ID and the token are made when a test runs; the token has the BWS access token's shape, and
+the parts read it from a made-up placed source that counts its reads. The fake answers with the
+SDK's own reply classes, so a test's reply has the shape the real SDK gives.
 """
 
 import json
+import secrets
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,6 +31,7 @@ from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.store import BitwardenStore
 from sds.modules.bitwarden.temporary import BitwardenTemporarySecrets, temporary_key
 from sds.modules.bitwarden.writer import BitwardenWriter
+from tests.identity_and_secrets.placed_file.conftest import Source, source_of
 
 API = "https://api.made-up.example"
 IDENTITY = "https://identity.made-up.example"
@@ -38,6 +41,14 @@ WORK = "made-up rotation of the database password"
 
 def an_id() -> str:
     return str(uuid.uuid4())
+
+
+def a_token() -> SecretValue:
+    """A made-up token of the BWS access token's shape: "0.", a UUID, ".", a client secret, ":",
+    and a key."""
+    return SecretValue(
+        f"0.{uuid.uuid4()}.madeupsecret{secrets.token_hex(8)}:{secrets.token_hex(8)}"
+    )
 
 
 def not_found() -> Exception:
@@ -192,6 +203,7 @@ class Made:
     other_project_id: str
     ids: dict[str, str]
     token: SecretValue
+    source: Source
     sdk: FakeSdk
     built_for: list[tuple[str, str]] = field(default_factory=list)
 
@@ -206,7 +218,7 @@ class Made:
             "organization_id": self.organization_id,
             "project_id": self.project_id,
             "ids": self.ids,
-            "token": self.token,
+            "token": self.source,
             "api_url": API,
             "identity_url": IDENTITY,
             "sdk": self.factory,
@@ -222,7 +234,7 @@ class Made:
             "project_id": self.project_id,
             "ids": self.ids,
             "writable": {"database_password"},
-            "token": self.token,
+            "token": self.source,
             "api_url": API,
             "identity_url": IDENTITY,
             "sdk": self.factory,
@@ -238,7 +250,7 @@ class Made:
             "project_id": self.project_id,
             "ids": self.ids,
             "writable": {"database_password"},
-            "token": self.token,
+            "token": self.source,
             "api_url": API,
             "identity_url": IDENTITY,
             "sdk": self.factory,
@@ -289,12 +301,14 @@ class Made:
 
 @pytest.fixture
 def made() -> Made:
+    token = a_token()
     return Made(
         client=Client("made_up_client", "made-up identification"),
         organization_id=an_id(),
         project_id=an_id(),
         other_project_id=an_id(),
         ids={"database_password": an_id(), "api_key": an_id()},
-        token=SecretValue(f"made-up-bitwarden-token-{uuid.uuid4().hex}"),
+        token=token,
+        source=source_of(token),
         sdk=FakeSdk(),
     )
