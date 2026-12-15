@@ -3,8 +3,8 @@
 Takes in:
 The record, read through the instance's path for reading it, and a client's answer, with the
 client's signed login token. Its caller (`caller`) takes the instance's address, the outbound
-guard, and Change Manager's credential, good only at that instance; each call takes the person's
-login token. Its settings (`settings`) take the configuration file's path. Its sign-in
+guard, and where Change Manager's credential, good only at that instance, is placed, which it
+reads once at each call; each call takes the person's login token. Its settings (`settings`) take the configuration file's path. Its sign-in
 (`sign_in`) is built from those settings and the outbound guard (`sign_in_parts`), with the login
 service's two sign-in addresses, and keeps its pending sign-ins in memory (`pending_sign_ins`); its
 finish takes the login service's callback: the callback's state, the browser's state, and the
