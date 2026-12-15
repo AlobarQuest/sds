@@ -4,7 +4,9 @@
 Each `images/<name>/Dockerfile` is read. An image a `FROM` or a `COPY --from=` pulls must name a
 sha256 digest, `@sha256:` and 64 lowercase hex characters; a `FROM` or `--from` that names a stage
 the file has already named, a stage's number, or `scratch`, pulls nothing. A line that ends in a
-backslash goes on to the next. Each `.github/workflows/*.yml` or `*.yaml` is read a line at a time.
+backslash goes on to the next, and a comment line is dropped, as Docker drops it. Each
+`.github/workflows/*.yml` or `*.yaml` is read a line at a time, and a line that names `uses` in a
+form other than `uses: <action>`, such as a flow mapping, fails, so none is skipped.
 The action or reusable workflow each `uses:` names must be pinned by a full commit id, `@` and 40
 lowercase hex characters; an image that `docker://` names must be pinned by digest; and a path in
 this repository, `./`, is pinned by the commit it's in.
@@ -30,7 +32,11 @@ PINNED_IMAGE: Final = re.compile(rf"[^@\s]+{DIGEST}")
 PINNED_ACTION: Final = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 FROM: Final = re.compile(r"FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?", re.I)
 COPY_FROM: Final = re.compile(r"(?:COPY|ADD)\s.*?--from=(?P<image>\S+)", re.I)
-USES: Final = re.compile(r"\s*(?:-\s+)?uses:\s*(?P<quote>['\"]?)(?P<uses>[^'\"\s#]+)(?P=quote)")
+USES: Final = re.compile(
+    r"\s*(?:-\s+)?uses:\s*(?P<quote>['\"]?)(?P<uses>[^'\"\s#]+)(?P=quote)\s*(?:#.*)?"
+)
+# Any line that names `uses`, in any form: one `USES` doesn't read fails, so none is skipped.
+MENTIONS_USES: Final = re.compile(r"\buses\b['\"]?\s*:")
 
 
 def check_image_pins(root: Path) -> Found:
@@ -67,6 +73,9 @@ def _instructions(lines: list[str]) -> list[tuple[int, str]]:
     joined: list[tuple[int, str]] = []
     start, waiting = 0, ""
     for number, line in enumerate(lines, start=1):
+        if _is_a_comment(line):
+            # Docker drops a comment line, even inside an instruction, and its backslash with it.
+            continue
         if not waiting:
             start = number
         if line.rstrip().endswith("\\"):
@@ -100,13 +109,20 @@ def _dockerfile(lines: list[str], name: Path) -> tuple[int, list[str]]:
 def _workflow(lines: list[str], name: Path) -> tuple[int, list[str]]:
     count, problems = 0, []
     for number, line in enumerate(lines, start=1):
-        used = USES.match(line)
-        if used is None:
+        if _is_a_comment(line) or MENTIONS_USES.search(line) is None:
             continue
         count += 1
+        used = USES.fullmatch(line)
+        if used is None:
+            problems.append(f"{name} line {number} has a uses: the check can't read")
+            continue
         if not _pinned_use(used["uses"]):
             problems.append(f"{name} line {number} uses an action not pinned by commit or digest")
     return count, problems
+
+
+def _is_a_comment(line: str) -> bool:
+    return line.lstrip().startswith("#")
 
 
 def _pinned_use(uses: str) -> bool:
