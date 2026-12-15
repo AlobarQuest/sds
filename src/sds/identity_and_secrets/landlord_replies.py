@@ -72,8 +72,9 @@ class CredentialAnswer:
 
 
 class PlacedCredential(Protocol):
-    """Where the instance's landlord credential is placed, beside the Bitwarden token. What it
-    reads is the wiring's. Whatever isn't a `CredentialAnswer`, or raises, couldn't check."""
+    """Where the instance's landlord credential is placed, beside the Bitwarden token.
+    `PlacedFile` (`placed_file`) reads it; the wiring passes the path. Whatever isn't a
+    `CredentialAnswer`, or raises, couldn't check."""
 
     def read(self) -> object: ...
 
