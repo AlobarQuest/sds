@@ -63,6 +63,7 @@ def test_a_value_not_fully_of_the_shape_isnt_given(value):
 )
 def test_a_failed_read_gives_a_reason_that_names_the_value_and_never_holds_it(source, expected):
     reason = read_placed(source, NAMED, SHAPE)
+    assert isinstance(reason, str)
     assert reason == expected
     assert "mu_abcdef" not in reason
     assert "/made/up/path" not in reason
