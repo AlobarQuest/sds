@@ -14,6 +14,7 @@ from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY
 from sds.identity_and_secrets.placed_file import LARGEST_FILE, CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, HOST, reply
 from tests.identity_and_secrets.landlord.place.conftest import CONTAINER, SECRET_NAME, VALUE
 
@@ -136,3 +137,15 @@ def test_the_answer_reads_as_three_answers_not_as_true_or_false(place):
 
 def test_the_contracts_statuses_are_the_shared_ones():
     assert (PLACED_STATUS, REFUSED_STATUS) == (200, 403)
+
+
+@pytest.mark.parametrize(
+    "placed_file", [BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE]
+)
+def test_the_name_of_a_file_the_landlord_places_at_creation_is_refused_and_nothing_is_sent(
+    place, landlord, placed, placed_file
+):
+    with pytest.raises(ValueError):
+        place(name=placed_file.name)
+    assert landlord.sent == []
+    assert placed.reads == 0
