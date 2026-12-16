@@ -4,17 +4,18 @@ whole is couldn't check: the server answers 503 and refuses nothing on it."""
 import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
-from sds.landlord.clients import Client, ListError, Repository, read_clients
+from sds.landlord.clients import Client, ListError, Repository, Share, read_clients
 from tests.landlord.conftest import LIST
 
 
-def test_the_list_gives_each_clients_repositories_and_apps(tmp_path):
+def test_the_list_gives_each_clients_repositories_apps_and_share(tmp_path):
     path = tmp_path / "clients.toml"
     path.write_text(LIST)
     clients = read_clients(path)
     assert clients["client-a"] == Client(
         repositories={"a-web": Repository("made-up-owner/a-web", 101)},
         apps={"a-web-app": "appuuida1"},
+        share=Share(cpu_millicores=4000, memory_mib=8192),
     )
     assert set(clients) == {"client-a", "client-b"}
 
@@ -22,7 +23,7 @@ def test_the_list_gives_each_clients_repositories_and_apps(tmp_path):
 def test_a_client_with_nothing_listed_has_nothing(tmp_path):
     path = tmp_path / "clients.toml"
     path.write_text("[clients.client-a]\n")
-    assert read_clients(path)["client-a"] == Client(repositories={}, apps={})
+    assert read_clients(path)["client-a"] == Client(repositories={}, apps={}, share=None)
 
 
 @pytest.mark.parametrize(
@@ -44,6 +45,9 @@ def test_a_client_with_nothing_listed_has_nothing(tmp_path):
         "[clients.client-a.apps]\nweb = 'appuuida1'\n[clients.client-b.apps]\nweb = 'appuuidb1'\n",
         "[clients.client-a.apps]\nweb = 'appuuida1'\n"
         "[clients.client-a.repositories.web]\nrepository = 'o/n'\ninstallation = 1\n",
+        "[clients.client-a.share]\ncpu_millicores = 1000\n",
+        "[clients.client-a.share]\ncpu_millicores = 0\nmemory_mib = 1\n",
+        "[clients.client-a.share]\ncpu_millicores = '1'\nmemory_mib = 1\n",
     ],
 )
 def test_a_list_not_of_its_shape_or_naming_a_resource_twice_is_refused_whole(tmp_path, text):

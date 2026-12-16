@@ -2,13 +2,14 @@
 or of the wrong shape is refused, naming each bad setting and never its value."""
 
 import json
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 import pytest
 
 from sds.landlord.__main__ import main
 from sds.landlord.settings import SettingError, Settings, settings_from
-from tests.landlord.conftest import BUILT_FROM
+from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
 GOOD = {
     "SDS_LANDLORD_COMMIT": BUILT_FROM,
@@ -18,6 +19,12 @@ GOOD = {
     "SDS_LANDLORD_GITHUB_APP_KEY_FILE": "/made-up/app-key",
     "SDS_LANDLORD_COOLIFY_HOST": "coolify.example.test",
     "SDS_LANDLORD_COOLIFY_TOKEN_FILE": "/made-up/coolify-token",
+    "SDS_LANDLORD_DOCKER_SOCKET": "/made-up/docker.sock",
+    "SDS_LANDLORD_STATE": "/made-up/state",
+    "SDS_LANDLORD_LAUNCH_RANGE": "10.240.0.0/16",
+    "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
+    "SDS_LANDLORD_PROBE_PORT": "443",
+    "SDS_LANDLORD_PROBE_IMAGE": PROBE_IMAGE,
 }
 
 
@@ -32,6 +39,12 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         github_app_key=Path("/made-up/app-key"),
         coolify_host="coolify.example.test",
         coolify_token=Path("/made-up/coolify-token"),
+        docker_socket=Path("/made-up/docker.sock"),
+        state=Path("/made-up/state"),
+        launch_range=IPv4Network("10.240.0.0/16"),
+        server_address=IPv4Address("10.0.0.1"),
+        probe_port=443,
+        probe_image=PROBE_IMAGE,
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
 
@@ -49,6 +62,16 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         ("SDS_LANDLORD_COOLIFY_TOKEN_FILE", None),
         ("SDS_LANDLORD_PORT", "eighty"),
         ("SDS_LANDLORD_PORT", "70000"),
+        ("SDS_LANDLORD_DOCKER_SOCKET", "docker.sock"),
+        ("SDS_LANDLORD_STATE", None),
+        ("SDS_LANDLORD_LAUNCH_RANGE", "8.8.0.0/16"),
+        ("SDS_LANDLORD_LAUNCH_RANGE", "10.240.0.0/30"),
+        ("SDS_LANDLORD_LAUNCH_RANGE", "fd00::/64"),
+        ("SDS_LANDLORD_LAUNCH_RANGE", "ten"),
+        ("SDS_LANDLORD_SERVER_ADDRESS", "server.example.test"),
+        ("SDS_LANDLORD_SERVER_ADDRESS", "::1"),
+        ("SDS_LANDLORD_PROBE_PORT", "0"),
+        ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
     ],
 )
 def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):

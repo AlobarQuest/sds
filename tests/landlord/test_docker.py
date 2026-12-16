@@ -1,0 +1,149 @@
+"""The Docker adapter, over a real Unix socket against a fake of Docker's Engine API: each call's
+method and path, what it reads from Docker's reply, and Docker failing as `VendorFailed`, never
+holding Docker's text."""
+
+import base64
+import io
+import json
+import struct
+import tarfile
+
+import pytest
+
+from sds.landlord.docker import API, Docker
+from sds.landlord.vendors import PathKind, VendorFailed
+from tests.landlord.conftest import PINNED_IMAGE
+
+
+def frames(*parts):
+    return b"".join(struct.pack(">BxxxL", stream, len(data)) + data for stream, data in parts)
+
+
+def stat(mode):
+    return base64.b64encode(json.dumps({"name": "x", "mode": mode}).encode()).decode()
+
+
+def test_an_exec_gives_both_streams_end_and_its_exit_code(docker_api):
+    docker_api.replies += [
+        (201, b'{"Id": "abc123"}'),
+        (200, frames((1, b"out "), (2, b"err "), (1, b"end"))),
+        (200, b'{"ExitCode": 3, "Running": false}'),
+    ]
+    executed = Docker(docker_api.path).execute("launch-x", ["make", "test"], "/work", 30, 7)
+    assert (executed.exit_code, executed.output, executed.cut) == (3, b"err end", True)
+    created = json.loads(docker_api.asked[0][2])
+    assert created["Cmd"] == ["make", "test"] and created["WorkingDir"] == "/work"
+    assert [path for _, path, _ in docker_api.asked] == [
+        f"{API}/containers/launch-x/exec",
+        f"{API}/exec/abc123/start",
+        f"{API}/exec/abc123/json",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("mode", "kind"),
+    [
+        (0o644, PathKind.FILE),
+        ((1 << 31) | 0o755, PathKind.FOLDER),
+        ((1 << 27) | 0o777, PathKind.SYMLINK),
+        ((1 << 24), PathKind.OTHER),
+    ],
+)
+def test_a_paths_kind_is_read_from_dockers_stat_without_following_it(docker_api, mode, kind):
+    docker_api.replies.append((200, b"", [("X-Docker-Container-Path-Stat", stat(mode))]))
+    assert Docker(docker_api.path).kind("launch-x", "/work/a b") is kind
+    assert docker_api.asked[0][:2] == (
+        "HEAD",
+        f"{API}/containers/launch-x/archive?path=%2Fwork%2Fa+b",
+    )
+
+
+def test_nothing_at_a_path_is_none(docker_api):
+    docker_api.replies.append((404, b""))
+    assert Docker(docker_api.path).kind("launch-x", "/work/missing") is None
+
+
+def test_a_launch_that_isnt_there_is_none_and_one_that_is_gives_its_labels(docker_api):
+    inspected = {
+        "Name": "/launch-x",
+        "Config": {"Labels": {"sds.landlord": "launch"}},
+        "NetworkSettings": {"Networks": {"launch-x": {}}},
+    }
+    docker_api.replies += [(404, b"{}"), (200, json.dumps(inspected).encode())]
+    docker = Docker(docker_api.path)
+    assert docker.inspect("launch-x") is None
+    found = docker.inspect("launch-x")
+    assert (found.name, found.labels, found.networks) == (
+        "launch-x",
+        {"sds.landlord": "launch"},
+        ("launch-x",),
+    )
+
+
+def test_an_archive_is_put_owned_by_the_containers_user_and_read_back_as_a_stream(docker_api):
+    archived = io.BytesIO()
+    with tarfile.open(fileobj=archived, mode="w") as tar:
+        tar.addfile(tarfile.TarInfo("work"))
+    docker_api.replies += [(200, b""), (200, archived.getvalue())]
+    docker = Docker(docker_api.path)
+    docker.put_archive("launch-x", "/work", b"tar")
+    with docker.archive("launch-x", "/work") as stream:
+        assert stream.read() == archived.getvalue()
+    method, path, body = docker_api.asked[0]
+    assert (method, path, body) == (
+        "PUT",
+        f"{API}/containers/launch-x/archive?path=%2Fwork&copyUIDGID=1",
+        b"tar",
+    )
+
+
+def test_an_image_docker_lacks_is_pulled_by_its_digest(docker_api):
+    docker_api.replies += [(404, b"{}"), (200, b'{"status": "pulled"}'), (200, b"{}")]
+    Docker(docker_api.path).ensure_image(PINNED_IMAGE)
+    assert docker_api.asked[1][:2] == (
+        "POST",
+        f"{API}/images/create?fromImage="
+        + PINNED_IMAGE.replace("/", "%2F").replace(":", "%3A").replace("@", "%40"),
+    )
+
+
+def test_a_pull_that_leaves_no_image_is_couldnt_check(docker_api):
+    docker_api.replies += [(404, b"{}"), (200, b'{"error": "made-up"}'), (404, b"{}")]
+    with pytest.raises(VendorFailed):
+        Docker(docker_api.path).ensure_image(PINNED_IMAGE)
+
+
+def test_a_status_docker_shouldnt_give_is_vendor_failed_without_its_text(docker_api):
+    docker_api.replies.append((500, b'{"message": "made-up docker text"}'))
+    with pytest.raises(VendorFailed) as raised:
+        Docker(docker_api.path).start("launch-x")
+    assert str(raised.value) == "Docker answered 500 to POST /containers/launch-x/start"
+
+
+def test_no_socket_is_vendor_failed(tmp_path):
+    with pytest.raises(VendorFailed) as raised:
+        Docker(str(tmp_path / "missing.sock")).start("launch-x")
+    assert str(raised.value) == "Docker gave no answer: FileNotFoundError"
+
+
+def test_removing_what_isnt_there_is_done(docker_api):
+    docker_api.replies += [(404, b"{}"), (404, b"{}")]
+    docker = Docker(docker_api.path)
+    docker.remove_container("launch-x")
+    docker.remove_network("launch-x")
+    assert [m for m, _, _ in docker_api.asked] == ["DELETE", "DELETE"]
+
+
+def test_the_subnets_in_use_and_the_landlords_networks_are_listed(docker_api):
+    networks = [
+        {"Name": "bridge", "IPAM": {"Config": [{"Subnet": "172.17.0.0/16"}]}},
+        {"Name": "launch-x", "Labels": {"sds.landlord": "launch"}, "IPAM": {"Config": None}},
+    ]
+    docker_api.replies += [
+        (200, json.dumps(networks).encode()),
+        (200, json.dumps(networks[1:]).encode()),
+    ]
+    docker = Docker(docker_api.path)
+    assert docker.subnets() == {"172.17.0.0/16"}
+    [listed] = docker.networks("sds.landlord")
+    assert (listed.name, listed.labels) == ("launch-x", {"sds.landlord": "launch"})
