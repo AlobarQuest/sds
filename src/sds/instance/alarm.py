@@ -3,13 +3,14 @@
 The caller names the work. For each, the alarm asks the orchestrator's `past_limit`, and reads the
 step the caller gives, if any: a refused or stopped step is an alert, and so is a step that says the
 work came to the Warden, that it's stuck (D-127), that its change is held, rolled back or with
-nothing rolled back (rule 36, D-154 addition 3), or that it waits for the client's approval at
-Decide (rule 2). Each condition it finds is sent once, as a firing alert, through the caller's
-`SendsAlerts`. The key and the severity come from the caller, from the work and the condition, so a
-pass run again sends the same alerts, and alert-hub counts each as a repeat. Held work's key also
-takes the whole periods of the caller's period, the setting `RAISE_HELD_AGAIN_AFTER`, since its
-round's `Held`: within one period a pass sends the same alert, and after each period it's a new one,
-so held work is raised to the Warden again and never waits silently (rule 21).
+nothing rolled back (rule 36, D-154 addition 3), that it waits for the client's approval at Decide
+(rule 2), or that its proposal version expired there unanswered (rule 21). Each condition it finds
+is sent once, as a firing alert, through the caller's `SendsAlerts`. The key and the severity come
+from the caller, from the work and the condition, so a pass run again sends the same alerts, and
+alert-hub counts each as a repeat. Held work's key also takes the whole periods of the caller's
+period, the setting `RAISE_HELD_AGAIN_AFTER`, since its round's `Held`: within one period a pass
+sends the same alert, and after each period it's a new one, so held work is raised to the Warden
+again and never waits silently (rule 21).
 
 A launch Make left for the landlord's time limit (D-165) is raised from the record, not from the
 step: the work goes on, so the step that left it is soon not the latest. It's read from where the
@@ -21,7 +22,7 @@ The alarm reads the record and asks nothing else. It never steps the work, and i
 Warden's stop: an alarm reports and doesn't act. It adds nothing to the record.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
@@ -31,7 +32,7 @@ from sds.instance.held_reraise import check_period, periods_held
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
-from sds.orchestrator.entries import check_time
+from sds.orchestrator.entries import Entry, Expired, check_time
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 
@@ -44,6 +45,7 @@ class Condition(Enum):
     STUCK = "stuck"
     HELD = "held"
     WAITING_FOR_THE_CLIENT = "waiting for the client's approval"
+    EXPIRED = "expired unanswered"
     LAUNCH_LEFT = "a launch was left"
 
 
@@ -53,6 +55,7 @@ STEP_CONDITIONS: Final = {
     StepKind.CAME_TO_THE_WARDEN: Condition.CAME_TO_THE_WARDEN,
     StepKind.STUCK: Condition.STUCK,
     StepKind.CHANGE_HELD: Condition.HELD,
+    StepKind.EXPIRED: Condition.EXPIRED,
 }
 
 
@@ -191,7 +194,9 @@ class Alarm:
             found.append(_past_limit(past))
         if step is not None:
             condition = condition_of(step)
-            if condition is not None:
+            if condition is Condition.EXPIRED:
+                found.append(_expired(work, self._orchestrator.record.entries(work)))
+            elif condition is not None:
                 found.append(self._from_step(work, now, step, condition))
         return (*found, *self._launches_left(work))
 
@@ -308,6 +313,22 @@ def _stuck(work: str, place: Place) -> tuple[str, str]:
         raise StepNotInRecordError("the step says stuck, and the record doesn't")
     stage = place.stuck.stage.value
     return f"Work stuck at {stage}: {work}", f"{work} is {place.stuck.said}"
+
+
+def _expired(work: str, entries: Sequence[Entry]) -> Raised:
+    """The alert for work whose proposal version expired unanswered at Decide, from its latest
+    `Expired` entry: the version's number and nothing else from the record."""
+    expired = [entry for entry in entries if isinstance(entry, Expired)]
+    if not expired:
+        raise StepNotInRecordError("the step says expired, and the record doesn't")
+    number = expired[-1].number
+    return Raised(
+        work,
+        Condition.EXPIRED,
+        f"Work expired unanswered at Decide: {work}",
+        f"{work}'s proposal version {number} expired at Decide with no answer from the client, "
+        "so the work ends and nothing changes.",
+    )
 
 
 def _held(work: str, place: Place, now: datetime, every: timedelta) -> Raised:

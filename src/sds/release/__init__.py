@@ -8,18 +8,22 @@ Gives out: The candidate, live in production.
 member's footprint Release part on every step. For an app that deploys, before the write is first
 asked at its naming, `health_before` asks the health module whether the app answers its health
 check (D-154); passed and failed both go on. Then the stage asks the GitHub module to put this
-round's candidate on the member's default branch, for a branch that doesn't require a pull
-request. It reads the write's reply. When the module itself replied that it couldn't check, the
+round's candidate on the member's default branch: moved forward to the candidate, for a branch that
+doesn't require a pull request; merged from the round's branch through a pull request with a merge
+commit, for one that requires a pull request and refuses one that's behind it. It reads the write's
+reply. When the module itself replied that it couldn't check, the
 stage asks the write again, each try with a name of its own, up to `this_round.TRIES` tries in a
 round. A reply a person stood in for, a reply that can't be read, and the last try's couldn't check
 each raise an error by name, and are never asked again. GitHub's refusal because the default branch
 moved gives a failed line with the fact that says so, and the work goes round again at Make in the
 next round. GitHub's own refusal gives the work out as stuck (D-127), naming the call whose reply
-holds it. After done or already there, the merge landed, and the footprint Release part says what
-Release gives out: for an app that doesn't deploy, Release's done line names the candidate's
-commit. For an app that deploys, `deploy.after_the_merge` reads the head, sets each setting the
-candidate's statement names to its approved value and reads the head again (`sets`, D-160),
-deploys, and reads the commit the app runs. It gives the work out as stuck too, naming the call
+holds it, and so does a branch that requires a pull request and doesn't refuse one that's behind it,
+and a merge commit whose files aren't the candidate's (rule 27). After done, merged, or already
+there, the merge landed, and the footprint Release part says what Release gives out: for an app
+that doesn't deploy, Release's done line names the candidate's commit, or the merge commit. For an
+app that deploys, `deploy.after_the_merge` reads the head, sets each setting the candidate's
+statement names to its approved value and reads the head again (`sets`, D-160), deploys, and reads
+the commit the app runs. It gives the work out as stuck too, naming the call
 whose reply holds why, when the head moved past the merge (D-147), or the landlord refused a set
 or the deploy (D-143). A candidate refused as off its base raises an error by name. A candidate
 with no commit, a statement that names a database, and a setting for an app that doesn't deploy

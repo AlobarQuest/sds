@@ -4,7 +4,8 @@ The client answers a proposal version while the work stands at Decide with no li
 work they asked for, they may answer before Decide asks them. For work that came in because
 something happened, the module that reported the fact wrote the version, and the client may answer
 it only once the round the work came to Decide in holds Decide's call asking them to (HQ decision
-D-118). An answer is judged by the entries before it, so one kept before that call has no effect.
+D-118). An answer is judged by the entries before it, so one kept before that call has no effect,
+and so does one kept after the round's version expired unanswered (rule 21): it's no approval.
 A fact that this needs and that can't be read is couldn't check, never a refusal and never a pass.
 """
 
@@ -12,7 +13,7 @@ from collections.abc import Sequence
 from enum import Enum
 
 from sds.orchestrator.cancelling import CouldntRead
-from sds.orchestrator.entries import Answered, Called, Entry, Moved, Proposed
+from sds.orchestrator.entries import Answered, Called, Entry, Expired, Moved, Proposed
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 from sds.orchestrator.stages import Stage
@@ -22,6 +23,7 @@ class CantAnswer(Enum):
     NOT_ASKED = "Decide hasn't asked the client to answer"
     NOT_AT_DECIDE = "the work doesn't stand at Decide"
     DECIDED = "Decide already has its line"
+    EXPIRED = "the proposal version expired unanswered"
     FINISHED = "the work is finished"
     STOPPED = "the work is stopped"
     CANCELLED = "the work is cancelled"
@@ -55,9 +57,9 @@ def decide_round(entries: Sequence[Entry]) -> int | None:
 def refusal_to_answer(
     place: Place | None, entries: Sequence[Entry], round: int
 ) -> CantAnswer | None:
-    """None: the work stands at Decide in `round`, with no line there yet, and when it came in
-    because something happened, `entries` hold Decide's call to the client in `round`. So it may be
-    answered."""
+    """None: the work stands at Decide in `round`, with no line there yet and no expiry, and when it
+    came in because something happened, `entries` hold Decide's call to the client in `round`. So
+    it may be answered."""
     if place is None:
         return CantAnswer.NOT_AT_DECIDE
     if place.stopped is not None:
@@ -68,6 +70,8 @@ def refusal_to_answer(
         return CantAnswer.FINISHED
     if (place.stage, place.round) != (Stage.DECIDE, round):
         return CantAnswer.NOT_AT_DECIDE
+    if any(isinstance(entry, Expired) and entry.round == round for entry in entries):
+        return CantAnswer.EXPIRED
     if place.line is not None:
         return CantAnswer.DECIDED
     if place.door is not Door.SOMEONE_ASKED and not _asked(entries, round):

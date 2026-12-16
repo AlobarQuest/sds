@@ -3,9 +3,11 @@
 Release asks for the candidate's commit to be put onto the member's default branch, if the branch is
 still at the commit Verify saw, in a module call to `files_changed_call.MODULE`. A call's ask and a
 reply's data are text, so each is a JSON object. The ask holds the `candidate` and the `verified`
-commit, and nothing else: which repository is the station's. The reply holds the same two, the
-write's `answer` by its value, the `commit` the default branch holds for done and already there,
-and the case's value as `why` for refused. A refusal for GitHub's own reason also holds GitHub's
+commit, and nothing else: which repository is the station's, and so is the pull request's branch,
+the round's, for a default branch that requires one. The reply holds the same two, the write's
+`answer` by its value, the `commit` the default branch holds for done and already there, the merge
+commit for merged, with its `tree` and the `candidate_tree`, and the case's value as `why` for
+refused. A refusal for GitHub's own reason also holds GitHub's
 message as `githubs_reason`, when the writer kept one: 1 to 200 printable ASCII characters, which
 the writer keeps only when it doesn't hold the token. The same answer gives the same text.
 
@@ -24,7 +26,7 @@ from sds.checks.json_text import compact_text
 from sds.modules.github._call_json import case_in, commit_in, githubs_reason_in, json_object
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.repository import a_commit
-from sds.modules.github.write_answers import Put, PutAnswer, Why
+from sds.modules.github.write_answers import LANDED, Put, PutAnswer, Why
 
 WHAT: Final = "the write"
 ASKED: Final = "the candidate put on the default branch"
@@ -33,9 +35,10 @@ COULDNT_PUT: Final = "the GitHub module couldn't check the write"
 ASK_KEYS: Final = frozenset({"candidate", "verified"})
 REPLY_KEYS: Final = ASK_KEYS | {"answer"}
 WITH_COMMIT: Final = REPLY_KEYS | {"commit"}
+WITH_TREES: Final = WITH_COMMIT | {"tree", "candidate_tree"}
 WITH_WHY: Final = REPLY_KEYS | {"why"}
 WITH_GITHUBS_REASON: Final = WITH_WHY | {"githubs_reason"}
-HOLDS_A_COMMIT: Final = frozenset({Put.DONE, Put.ALREADY_THERE})
+HOLDS_A_COMMIT: Final = LANDED
 
 
 def ask(candidate: str, verified: str) -> str:
@@ -68,6 +71,9 @@ def reply(candidate: str, verified: str, answer: PutAnswer) -> str:
     }
     if answer.commit is not None:
         written["commit"] = answer.commit
+    if answer.tree is not None:
+        written["tree"] = answer.tree
+        written["candidate_tree"] = answer.candidate_tree
     if answer.why is not None:
         written["why"] = answer.why.value
     if answer.githubs_reason is not None:
@@ -90,6 +96,14 @@ def read_reply(text: object, candidate: str, verified: str) -> PutAnswer:
     named = (commit_in(body, "candidate", WHAT), commit_in(body, "verified", WHAT))
     if named != (candidate, verified):
         raise CouldntCheck("the reply is about a candidate or verified commit that isn't Release's")
+    if put is Put.MERGED:
+        return PutAnswer(
+            ASKED,
+            put,
+            commit_in(body, "commit", WHAT),
+            tree=commit_in(body, "tree", WHAT),
+            candidate_tree=commit_in(body, "candidate_tree", WHAT),
+        )
     if put in HOLDS_A_COMMIT:
         return PutAnswer(ASKED, put, commit_in(body, "commit", WHAT))
     if put is Put.REFUSED:
@@ -101,6 +115,8 @@ def read_reply(text: object, candidate: str, verified: str) -> PutAnswer:
 
 def _keys(put: Put) -> tuple[frozenset[str], ...]:
     """The key sets a reply with `put` may hold."""
+    if put is Put.MERGED:
+        return (WITH_TREES,)
     if put in HOLDS_A_COMMIT:
         return (WITH_COMMIT,)
     if put is Put.REFUSED:

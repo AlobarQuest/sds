@@ -17,6 +17,7 @@ BRANCH = "main"
 VERIFIED = "a" * 40
 CANDIDATE = "b" * 40
 ELSEWHERE = "c" * 40
+HEAD = "sds/0123456789abcdef0123/round-1"
 
 
 class Write:
@@ -27,8 +28,10 @@ class Write:
     VERIFIED = VERIFIED
     CANDIDATE = CANDIDATE
     ELSEWHERE = ELSEWHERE
+    HEAD = HEAD
     READ_REF = f"{REPO}/git/ref/heads/{BRANCH}"
     WRITE_REF = f"{REPO}/git/refs/heads/{BRANCH}"
+    BRANCH_RULE = f"{REPO}/branches/{BRANCH}"
 
     @staticmethod
     def ref(commit, branch=BRANCH, kind="commit"):
@@ -44,8 +47,10 @@ class Write:
         return Reply(status, json.dumps({"message": message}).encode())
 
     @classmethod
-    def on_default_branch(cls, github, branch=BRANCH):
+    def on_default_branch(cls, github, branch=BRANCH, protected=False):
+        """The repository names `branch` its default, which GitHub says is protected or not."""
         github.on(cls.REPO, {"full_name": "example-owner/example-app", "default_branch": branch})
+        github.on(f"{cls.REPO}/branches/{branch}", {"name": branch, "protected": protected})
 
     @classmethod
     def on_tip(cls, github, *commits):

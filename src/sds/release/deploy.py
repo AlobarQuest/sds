@@ -1,8 +1,10 @@
 """Release after the merge, for a member's app that deploys: read the head, set the statement's
 settings and read the head again, deploy, then read the commit the app runs.
 
-Every call uses one commit, the candidate's, the one Verify checked (rule 27), never the commit the
-write's reply names, which can be a later one. The stage gives back one call a run, in this order,
+Every call uses one commit, the one the write put live (`sds.release.merged`): the candidate's, the
+one Verify checked, or the merge commit whose files are the candidate's (rule 27), never the commit
+a done or already there reply names, which can be a later one. Below, "the candidate's commit" is
+that commit. The stage gives back one call a run, in this order,
 each call asked until its reply is in this round:
 
 1. The head read, to the GitHub module. A head that's the candidate's commit goes on to the sets,

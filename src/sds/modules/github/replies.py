@@ -35,17 +35,33 @@ NOT_FOUND: Final = 404
 
 def object_from(reply: Reply) -> dict[str, object]:
     """The JSON object in a 200 reply."""
-    if reply.status != 200:
-        if reply.status == NOT_FOUND:
-            raise CouldntCheck(
-                "GitHub answered 404, which it gives both for what's absent and for what the "
-                "token can't see"
-            )
-        raise CouldntCheck(f"GitHub answered {reply.status}")
+    _check_200(reply)
     body = _json_object_from(reply.body)
     if body is None:
         raise CouldntCheck("GitHub's reply isn't a JSON object")
     return body
+
+
+def list_from(reply: Reply) -> list[object]:
+    """The JSON list in a 200 reply. It's read as the one object `{"items": <body>}`, so the same
+    strict read `object_from` gives reads it: each key named once, and no constant JSON doesn't
+    have. A body that isn't one list reads as an object of other keys, or as none."""
+    _check_200(reply)
+    body = _json_object_from(b'{"items":' + reply.body + b"}")
+    if body is None or set(body) != {"items"}:
+        raise CouldntCheck("GitHub's reply isn't a JSON list")
+    return items(body, "items")
+
+
+def _check_200(reply: Reply) -> None:
+    if reply.status == 200:
+        return
+    if reply.status == NOT_FOUND:
+        raise CouldntCheck(
+            "GitHub answered 404, which it gives both for what's absent and for what the token "
+            "can't see"
+        )
+    raise CouldntCheck(f"GitHub answered {reply.status}")
 
 
 def githubs_reason(reply: Reply) -> str | None:
