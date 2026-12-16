@@ -25,6 +25,7 @@ from tests.landlord.conftest import (
     COMMIT,
     MEMBERS_FILES,
     PINNED_IMAGE,
+    FakeDocker,
     FakeHosting,
     FakeSender,
     FakeTokens,
@@ -104,8 +105,8 @@ def github_code_sender(files, sent):
 def test_rule_23_no_token_or_placed_value_reaches_a_launch_or_a_log_line(tmp_path, capfd):
     tokens, sent = FakeTokens(), []
     code = GitHubCode(tokens, outbound(github_code_sender(MEMBERS_FILES, sent)))
-    launches = fake_launches(tmp_path, code=code)
-    docker = launches.docker
+    docker = FakeDocker(tmp_path / "docker")
+    launches = fake_launches(tmp_path, docker=docker, code=code)
     with running_landlord(tmp_path, tokens, FakeHosting(), launches) as landlord:
         launch = started(landlord)
         landlord.ask(READ_PATH, {"launch": launch})

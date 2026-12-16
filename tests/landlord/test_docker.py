@@ -73,6 +73,7 @@ def test_a_launch_that_isnt_there_is_none_and_one_that_is_gives_its_labels(docke
     docker = Docker(docker_api.path)
     assert docker.inspect("launch-x") is None
     found = docker.inspect("launch-x")
+    assert found is not None
     assert (found.name, found.labels, found.networks) == (
         "launch-x",
         {"sds.landlord": "launch"},

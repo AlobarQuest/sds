@@ -71,6 +71,7 @@ def test_a_launch_is_started_written_run_closed_read_and_removed(landlord, docke
     answer = start_answer_from(status, body, asked, now)
     assert answer.answer is Start.STARTED
     launch = answer.launch
+    assert launch is not None
     assert (copy_of(docker, launch) / "src/app.py").read_bytes() == MEMBERS_FILES["src/app.py"][1]
     assert (copy_of(docker, launch) / "bin/run").stat().st_mode & 0o777 == 0o755
 
@@ -183,6 +184,7 @@ def test_the_end_of_a_long_output_is_kept_and_said_to_be_cut(landlord, docker):
     landlord.ask(RUN_PATH, ask.body())
     answer = run_answer_from(*until_done(landlord, RUN_PATH, ask.body()), ask)
     assert (answer.exit_code, answer.output_cut) == (1, True)
+    assert answer.output is not None
     assert answer.output.endswith("the end") and len(answer.output) == MOST_OUTPUT_BYTES
 
 
@@ -202,7 +204,8 @@ def test_a_write_through_a_symlink_or_onto_a_folder_is_refused_and_writes_nothin
 def test_a_written_file_is_a_regular_file_in_the_mode_asked(landlord, docker):
     launch = started(landlord)
     write = WriteAsk(launch, 1, (Written("bin/run", b"changed", "100644"),))
-    assert write_answer_from(*landlord.ask(WRITE_PATH, write.body()), write).answer is Write.WRITTEN
+    status, body = landlord.ask(WRITE_PATH, write.body())
+    assert write_answer_from(status, body, write).answer is Write.WRITTEN
     assert (copy_of(docker, launch) / "bin/run").stat().st_mode & 0o777 == 0o644
 
 
@@ -216,6 +219,7 @@ def test_the_read_gives_a_symlink_as_unwritable_and_a_mode_change(landlord, dock
     status, body = landlord.ask(READ_PATH, {"launch": launch})
     read = read_answer_from(status, body, launch)
     assert read.files == (Written("README.md", MEMBERS_FILES["README.md"][1], "100755"),)
+    assert read.unwritable is not None
     assert [(each.path, each.kind) for each in read.unwritable] == [("link", "a symlink")]
 
 

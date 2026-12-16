@@ -499,9 +499,11 @@ def docker(landlord):
 
 
 class _DockerApi(http.server.BaseHTTPRequestHandler):
+    api: "DockerApi"
+
     def _answer(self):
         length = int(self.headers.get("Content-Length") or 0)
-        api = self.server.api
+        api = self.api
         api.asked.append((self.command, self.path, self.rfile.read(length)))
         status, body, *headers = api.replies.pop(0)
         self.send_response(status)
@@ -540,8 +542,7 @@ class DockerApi:
 def docker_api():
     folder = tempfile.mkdtemp(dir="/tmp")
     api = DockerApi(f"{folder}/docker.sock")
-    server = _UnixServer(api.path, _DockerApi)
-    server.api = api
+    server = _UnixServer(api.path, type("Answering", (_DockerApi,), {"api": api}))
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
     try:
