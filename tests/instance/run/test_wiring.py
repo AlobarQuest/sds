@@ -11,7 +11,17 @@ from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.instance.run_settings import MODEL_ATTEMPTS, MODEL_COST, PASS_EVERY
+from sds.instance.run_settings import (
+    MODEL_ATTEMPTS,
+    MODEL_COST,
+    MODEL_TOKEN_LIMIT,
+    MODEL_WAY,
+    PASS_EVERY,
+)
+from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.instance.wiring import wire
+from sds.make.attempt import MODULE as MODEL_LOOP
+from sds.make.model_loop import ModelLoop
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health.call import MODULE as HEALTH
@@ -45,6 +55,7 @@ def test_it_registers_the_station_of_each_module_that_exists(wired):
         GITHUB,
         TOOLCHAIN,
         SECRET_STORE,
+        MODEL_LOOP,
     }
 
 
@@ -56,6 +67,23 @@ def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):
         assert orchestrator.limits.of(stage) == timedelta(seconds=settings.value_of(setting))
     assert wired.every == settings.value_of(PASS_EVERY)
     assert orchestrator.instance.kind is ActorKind.INSTANCE
+
+
+def test_the_model_station_is_makes_model_loop_over_the_adapter_given(wired, outside):
+    model = wired.orchestrator.stations.model
+    assert isinstance(model, ModelLoop)
+    assert _reaches(model, type(outside.model))
+
+
+def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
+    tmp_path, values, outside, clock
+):
+    path = tmp_path / "subscription.toml"
+    changed = values | {MODEL_WAY.name: '["wardens_subscription"]'}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in changed.items()))
+    settings = read_the_instances_settings(path)
+    wired = wire(settings, outside, clock=clock)
+    assert wired.orchestrator.budget.cost == settings.value_of(MODEL_TOKEN_LIMIT)
 
 
 def test_the_npm_reporter_is_joined(wired):

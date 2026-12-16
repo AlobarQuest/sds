@@ -2,6 +2,9 @@
 
 import uuid
 
+import pytest
+
+from sds.instance.run_settings import MODEL_INPUT_PRICE, MODEL_NAME, MODEL_SECRET, MODEL_WAY
 from sds.modules.bitwarden.settings import CLIENT_PROJECT, ORGANIZATION, SDS_PROJECT
 from sds.propose.size_limit import SIZE_LIMIT
 
@@ -33,3 +36,19 @@ def test_rule_20_a_bad_setting_stops_the_cross_setting_checks(refused):
     )
     assert len(problems) == 1
     assert problems[0].startswith(f"{SIZE_LIMIT.name}: ")
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        (MODEL_WAY, '["a_vendor_not_offered"]'),
+        (MODEL_WAY, "[]"),
+        (MODEL_WAY, '["client_key", "wardens_subscription"]'),
+        (MODEL_NAME, '"claude sonnet"'),
+        (MODEL_INPUT_PRICE, "0"),
+        (MODEL_SECRET, '"not-an-id"'),
+    ],
+)
+def test_rule_20_a_bad_model_setting_refuses_and_is_named(refused, setting, value):
+    (problem,) = refused(**{setting.name: value})
+    assert problem.startswith(f"{setting.name}: ")

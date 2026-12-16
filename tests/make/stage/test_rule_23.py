@@ -7,8 +7,8 @@ import pytest
 from sds.make.errors import (
     CouldntCheckError,
     NoMakePartError,
-    NotAnUpdateError,
     NotByTheModuleError,
+    NoVersionError,
 )
 from sds.modules.github import round_write_call
 from sds.orchestrator.actors import Actor, ActorKind
@@ -31,7 +31,6 @@ from tests.make.stage.conftest import (
     WRITE,
     WRITE_ANSWERS,
     AtMake,
-    approved_version,
     close_reply,
     finished,
     form_reply,
@@ -164,8 +163,7 @@ def test_rule_23_the_last_tries_error_holds_none_of_the_reply():
 
 
 def test_rule_23_a_refusal_holds_none_of_what_it_refused():
-    holds_none(str(AtMake(version=None).raised(NotAnUpdateError)))
-    holds_none(str(AtMake(version=approved_version(None)).raised(NotAnUpdateError)))
+    holds_none(str(AtMake(version=None).raised(NoVersionError)))
     holds_none(str(AtMake(part=None).raised(NoMakePartError)))
 
 

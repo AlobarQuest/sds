@@ -1,0 +1,35 @@
+"""Rule 13, Make for a change's model loop: a model never holds a secret. The credential the model
+station's adapter holds never reaches the conversation the model is sent, nor anything else it's
+told, even when the launch's output is all it's told."""
+
+from sds.checks.secret_shapes import kinds_in
+from sds.modules.model_station.contract import ModelAnswer, Said
+from tests.make.change.conftest import DONE, TEST, WRITE, ChangeFlow
+from tests.modules.model_station.conftest import key
+
+
+class HoldsAKey:
+    """An adapter that holds its credential, as the real ones do, and keeps what it's sent."""
+
+    def __init__(self, *texts):
+        self.key = key()
+        self.texts = list(texts)
+        self.sent = []
+
+    def send(self, conversation):
+        self.sent.append(conversation)
+        return ModelAnswer(Said.REPLIED, 1, text=self.texts.pop(0))
+
+
+def test_rule_13_the_model_is_never_sent_its_stations_credential_or_any_secret():
+    model = HoldsAKey(WRITE, TEST, DONE)
+    ChangeFlow(model).run_at_make()
+
+    said = [
+        text
+        for conversation in model.sent
+        for text in (conversation.system, *(turn.text for turn in conversation.turns))
+    ]
+    assert len(model.sent) == 3
+    assert all(model.key.reveal() not in text for text in said)
+    assert [kind for text in said for kind in kinds_in(text)] == []
