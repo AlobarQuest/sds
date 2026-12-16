@@ -40,7 +40,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
 from sds.landlord.launches import MEMBERS_COPY
 from sds.landlord.reaper import reap
 from sds.modules.github.branch_writer import Removed, Written
-from tests.landlord.conftest import MEMBERS_FILES, start_body, started, until_done
+from tests.landlord.conftest import MEMBERS_FILES, log_lines, start_body, started, until_done
 
 
 def run_body(launch, step, *command, time_limit_s=60):
@@ -316,3 +316,18 @@ def test_an_ended_launchs_steps_are_forgotten_and_its_record_is_the_landlords_al
     assert landlord.launches.journal.read(launch)["steps"] == {}
     record = tmp_path / "state" / f"{launch}.json"
     assert record.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_run_that_raises_is_logged_by_its_type_and_answered_as_stopped(landlord, docker, capsys):
+    def raising(root, arguments):
+        raise KeyError("zz-what-the-command-said")
+
+    docker.programs["raises"] = raising
+    launch = started(landlord)
+    ask = RunAsk(launch, 1, ("raises",), 60)
+    landlord.ask(RUN_PATH, ask.body())
+    status, _ = until_done(landlord, RUN_PATH, ask.body())
+    assert status == 503
+    [line] = [line for line in log_lines(capsys.readouterr()) if line["event"] == "a step raised"]
+    assert (line["launch"], line["step"], line["error"]) == (launch, 1, "KeyError")
+    assert "zz-what-the-command-said" not in json.dumps(line)
