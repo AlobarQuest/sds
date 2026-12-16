@@ -2,19 +2,33 @@
 its contract is a 400 and reaches no vendor; a vendor's reply not of its contract is couldn't
 check, which the landlord answers 503 with no detail, never as started, set, or a token."""
 
+import base64
 from datetime import UTC, datetime
 
 import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.identity_and_secrets.landlord_launch import REMOVE_PATH, START_PATH
+from sds.identity_and_secrets.landlord_launch_read import READ_PATH
+from sds.identity_and_secrets.landlord_launch_run import RUN_PATH
+from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
 from sds.identity_and_secrets.landlord_set import SET_PATH
 from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.clients import Repository
 from sds.landlord.coolify import Coolify
 from sds.landlord.github_app import PERMISSIONS, GitHubApp
 from sds.landlord.vendors import VendorFailed
-from tests.landlord.conftest import COMMIT, FakeSender, Placed, json_reply, made_up_token, outbound
+from tests.landlord.conftest import (
+    COMMIT,
+    FakeSender,
+    Placed,
+    json_reply,
+    made_up_token,
+    outbound,
+    start_body,
+    started,
+)
 from tests.landlord.test_coolify import HOST, PINNED, TOKEN
 from tests.landlord.test_github_app import github_reply
 
@@ -160,3 +174,37 @@ def test_rule_30_a_coolify_set_reply_not_of_its_contract_isnt_set(reply):
         Coolify(HOST, Placed(TOKEN), outbound(FakeSender(reply))).set_variable(
             "appuuida1", "MADE_UP", "v"
         )
+
+
+def run_body(launch, step, *command):
+    return {"launch": launch, "step": step, "command": list(command), "time_limit_s": 60}
+
+
+def test_rule_30_a_launch_ask_not_of_its_contract_is_400_and_reaches_no_launch(landlord):
+    launch = started(landlord)
+    for path, body in [
+        (START_PATH, start_body(image="registry.example.test/made-up/toolchain:latest")),
+        (START_PATH, start_body(round=0)),
+        (START_PATH, start_body(repository="Not-A-Name")),
+        (START_PATH, start_body() | {"client": "client-b"}),
+        (RUN_PATH, run_body(launch, 1, "")),
+        (RUN_PATH, run_body(launch, True, "say")),
+        (RUN_PATH, run_body("Not A Name", 1, "say")),
+        (WRITE_PATH, {"launch": launch, "step": 1, "files": []}),
+        (WRITE_PATH, {"launch": launch, "step": 1, "files": [{"path": "../x", "removed": True}]}),
+        (
+            WRITE_PATH,
+            {
+                "launch": launch,
+                "step": 1,
+                "files": [
+                    {"path": "x", "mode": "120000", "content": base64.b64encode(b"/").decode()}
+                ],
+            },
+        ),
+        (READ_PATH, {"launch": launch, "extra": 1}),
+        (REMOVE_PATH, {}),
+    ]:
+        assert landlord.ask(path, body) == (400, b""), (path, body)
+    assert landlord.launches.docker.executed == []
+    assert len(landlord.launches.docker.containers_) == 1
