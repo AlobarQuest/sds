@@ -139,7 +139,7 @@ each secret by name, reading ids and names only.
   - in `sds-landlord`, `landlord-coolify-token`: a dev Coolify API token with read, write, and
     deploy;
   - in `sds-devtest-sds`, `devtest-record-password` and `devtest-record-owner-password`: each 40
-    random letters and digits, nothing else, so S10's SQL needs no quoting; and
+    random letters and digits, nothing else, so psql's `\set` in S10 takes each whole; and
     `devtest-alert-hub-token`: an alert-hub token for `devtest`, with alert-hub's host;
   - in `sds-devtest-client`, `devtest-model-key`: the client's model key. The run's Update calls no
     model and `model_cost = 0` allows no spend, so a key with no credit does.
@@ -204,15 +204,28 @@ copy it to the landlord's volume as in S8.
 ```sh
 { bws secret get <owner password id> --output json --color no | jq -r '"\\set owner " + .value'
   bws secret get <record password id> --output json --color no | jq -r '"\\set running " + .value'
-  printf '%s\n' "CREATE ROLE sds_owner LOGIN PASSWORD :'owner';" \
-    "CREATE ROLE sds_running LOGIN PASSWORD :'running';" \
-    "CREATE DATABASE sds_record OWNER sds_owner;"; } \
-  | orb -m ubuntu sudo docker exec -i <database container> sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'
+  cat <<'SQL'
+SELECT 'CREATE ROLE sds_owner LOGIN PASSWORD ' || quote_literal(:'owner')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sds_owner') \gexec
+SELECT 'CREATE ROLE sds_running LOGIN PASSWORD ' || quote_literal(:'running')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sds_running') \gexec
+SELECT 'CREATE DATABASE sds_record OWNER sds_owner'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'sds_record') \gexec
+SQL
+} | orb -m ubuntu sudo docker exec -i <database container> sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'
 ```
 
-  A second run stops at a role that's there: check with `\du` before running again (rule 21).
-- Check: `vps_exec(instance="dev", command="sudo docker exec <database container> sh -c 'psql -U \"$POSTGRES_USER\" -d postgres -Atc \"select rolname from pg_roles where rolname like '\\''sds_%'\\''\"'")`
-  gives `sds_owner` and `sds_running`.
+  Each statement runs only when what it makes is missing, so a second run changes nothing (rule
+  21), and psql prints no statement it runs.
+- Check, the query on standard input:
+
+```sh
+printf '%s\n' "select rolname from pg_roles where rolname in ('sds_owner', 'sds_running') order by 1;" \
+  "select datname || ' ' || pg_get_userbyid(datdba) from pg_database where datname = 'sds_record';" \
+  | orb -m ubuntu sudo docker exec -i <database container> sh -c 'psql -U "$POSTGRES_USER" -d postgres -At'
+```
+
+  prints exactly `sds_owner`, `sds_running`, and `sds_record sds_owner`, one to a line.
 
 **S11. The migrations and grants, by hand (gap 4).** From the instance's image, on the instance
 network, as the record's owner, the password on standard input:

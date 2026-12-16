@@ -8,8 +8,9 @@
 #   bash networks.sh <client> <reserved range> <apps subnet> <instance subnet>
 #
 # It checks each network first. A network in place in its subnet is left as it is, and the proxy
-# joins it if it hasn't; a missing one is made. A network of that name in another subnet is failed
-# and left as it is: a person decides what to do with it.
+# joins it if it hasn't; a missing one is made. A network of that name with any other subnet, or
+# with a second one, is failed and left as it is, since an address outside the reserved range
+# escapes the firewall rule: a person decides what to do with it.
 #
 # Each line it prints is one JSON object. Exit 0 is passed, 1 failed, and 3 couldn't check, as
 # `make check` gives them.
