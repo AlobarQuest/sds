@@ -1,7 +1,8 @@
-# Owned by this repository. Builds the instance's and Change Manager's images (Infra Brain 1): on a
-# pull request, to prove they build; on a push to `main`, also pushed to GHCR, tagged by the full
-# commit id and never `latest` (Infra Brain 3), with each pushed image's digest in the job summary
-# (rule 33). The only credential is the job's own GITHUB_TOKEN, and only the push job can write.
+# Owned by this repository. Builds the instance's, Change Manager's, and the landlord's images
+# (Infra Brain 1): on a pull request, to prove they build; on a push to `main`, also pushed to GHCR,
+# tagged by the full commit id and never `latest` (Infra Brain 3), with each pushed image's digest
+# in the job summary (rule 33). The only credential is the job's own GITHUB_TOKEN, and only the push
+# job can write.
 name: Images
 
 on:
@@ -34,6 +35,8 @@ jobs:
             name: sds-instance
           - directory: change_manager
             name: sds-change-manager
+          - directory: landlord
+            name: sds-landlord
     env: &image
       IMAGE: ghcr.io/alobarquest/${{ matrix.name }}:${{ github.sha }}
       DOCKERFILE: images/${{ matrix.directory }}/Dockerfile

@@ -15,7 +15,7 @@ from sds.record.conformance import WORDS, are_same, check_points, refused, scree
 from sds.record.errors import UnknownKindError
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
-from sds.record.samples import about_member
+from sds.record.samples import about_member, reported_about
 from sds.record.secret_samples import SECRET_SAMPLES
 
 
@@ -48,7 +48,7 @@ def _each_comes_back(record: MemberRecord, member: MemberName) -> list[str]:
     for number, entry in enumerate(entries, start=1):
         record.add(entry)
         if not are_same(record.entries(member), entries[:number]):
-            return [f"{entry.fact}: what was added isn't what comes back, in its order"]
+            return [f"{entry.name}: what was added isn't what comes back, in its order"]
     return []
 
 
@@ -79,7 +79,7 @@ def _a_conflict_raises(record: MemberRecord, member: MemberName) -> list[str]:
     entries = about_member(member)
     for entry in entries:
         record.add(entry)
-    other = replace(entries[0], happened=WORDS)
+    other = replace(reported_about(member)[0], happened=WORDS)
     problems = refused(record, other, ConflictError, "a conflict")
     if not are_same(record.entries(member), entries):
         problems.append("a conflict changed what's kept")
@@ -87,14 +87,14 @@ def _a_conflict_raises(record: MemberRecord, member: MemberName) -> list[str]:
 
 
 def _an_unknown_kind_is_refused(record: MemberRecord, member: MemberName) -> list[str]:
-    first = about_member(member)[0]
+    first = reported_about(member)[0]
     unknown = _Unknown(member=member, fact=first.fact, happened=WORDS, by=first.by, at=first.at)
     return refused(record, unknown, UnknownKindError, "an unknown kind")
 
 
 def _a_secret_is_refused(record: MemberRecord, member: MemberName) -> list[str]:
     """A secret's shape of each kind, and one in each of an entry's texts, its member holding it."""
-    first = about_member(member)[0]
+    first = reported_about(member)[0]
     added = [
         (replace(first, fact=f"{first.fact}, {number}", happened=value), value)
         for number, (_, value) in enumerate(SECRET_SAMPLES)

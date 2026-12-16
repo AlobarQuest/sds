@@ -17,6 +17,7 @@ READS = {
     "lines_changed",
     "file_modes",
     "locked_version",
+    "locked_versions",
     "manifest_text",
     "pull_request",
     "workflow_runs",

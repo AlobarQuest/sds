@@ -92,6 +92,24 @@ class PostgresMemberRecord:
         )
 
 
+class PostgresMemberList:
+    """Meets `sds.record.member_record.MemberList`. It only reads."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def members(self, client: str) -> tuple[MemberName, ...]:
+        names = (
+            select(MEMBER_ENTRIES.c.member)
+            .where(MEMBER_ENTRIES.c.client == client)
+            .distinct()
+            .order_by(MEMBER_ENTRIES.c.member)
+        )
+        with self._engine.connect() as connection:
+            found = connection.execute(names).scalars()
+            return tuple(MemberName(client=client, name=name) for name in found)
+
+
 def _add[E: Entry | MemberEntry](
     engine: Engine,
     rows: Rows[Any, E],

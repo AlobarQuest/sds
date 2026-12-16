@@ -32,7 +32,9 @@ for an empty list of check runs; any other reply is couldn't check. The text is 
 never in its question or reason.
 
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
-GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check.
+GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check, and so is an
+entry that names another dependency, as an npm alias's does. Many dependencies' versions are read
+from one read of it.
 """
 
 import base64
@@ -307,17 +309,31 @@ class GitHubReader:
         asked = f"the version locked for {name} at {commit}"
 
         def read() -> GitHubAnswer[str]:
-            entries = _lock_entries(self._get(f"{CONTENTS}/{LOCK_FILE}", (("ref", commit),)))
-            key = DIRECT + name
-            if key not in entries:
+            version = _locked_in(self._lock_at(commit), name)
+            if version is None:
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            entry = entries[key]
-            if not isinstance(entry, dict):
-                raise CouldntCheck("the lock file's entry for the dependency isn't an object")
-            version = entry.get("version")
-            if not isinstance(version, str) or not version.strip():
-                raise CouldntCheck("the lock file's entry for the dependency has no version text")
             return GitHubAnswer(asked, Read.THE_ANSWER, version)
+
+        return self._answer(asked, read)
+
+    def locked_versions(self, commit: str, names: Iterable[str]) -> GitHubAnswer[dict[str, str]]:
+        """The version npm's lock file at the repository's root locks for each direct dependency
+        `names` names, at `commit`, from one read of the lock file, as `locked_version` reads each.
+        A name the lock file has no entry for is couldn't check: the versions are read whole."""
+        a_commit(commit)
+        asked_names = sorted({a_dependency_name(name) for name in _names_asked(names)})
+
+        asked = f"the versions locked for the direct dependencies at {commit}"
+
+        def read() -> GitHubAnswer[dict[str, str]]:
+            entries = self._lock_at(commit)
+            versions = {}
+            for name in asked_names:
+                version = _locked_in(entries, name)
+                if version is None:
+                    raise CouldntCheck("the lock file has no entry for a direct dependency")
+                versions[name] = version
+            return GitHubAnswer(asked, Read.THE_ANSWER, versions)
 
         return self._answer(asked, read)
 
@@ -512,6 +528,10 @@ class GitHubReader:
             )
         return files
 
+    def _lock_at(self, commit: str) -> dict[str, object]:
+        """What the lock file at the repository's root locks at `commit`, by install path."""
+        return _lock_entries(self._get(f"{CONTENTS}/{LOCK_FILE}", (("ref", commit),)))
+
     def _get(self, path: str, query: Sequence[tuple[str, str]]) -> dict[str, object]:
         """The JSON object at `path` under the repository, on the reader's permit."""
         return self._send_get(f"{self._repository.path}/{path}", query, self._permit)
@@ -610,6 +630,30 @@ def _modes(entries: list[object]) -> dict[str, str]:
             raise CouldntCheck("GitHub's tree lists a path twice")
         modes[path] = mode
     return modes
+
+
+def _names_asked(names: Iterable[str]) -> tuple[object, ...]:
+    """`names`, if they're a collection, not one text. Each is judged by the caller."""
+    if isinstance(names, str) or not isinstance(names, Iterable):
+        raise ValueError("names are a collection of names, not one text")
+    return tuple(names)
+
+
+def _locked_in(entries: dict[str, object], name: str) -> str | None:
+    """The version the lock file's entries lock at `name`'s install path, or None for no entry."""
+    key = DIRECT + name
+    if key not in entries:
+        return None
+    entry = entries[key]
+    if not isinstance(entry, dict):
+        raise CouldntCheck("the lock file's entry for the dependency isn't an object")
+    if entry.get("name", name) != name:
+        # npm writes an alias's real name here: its version is the other dependency's.
+        raise CouldntCheck("the lock file's entry for the dependency names another, as an alias")
+    version = entry.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise CouldntCheck("the lock file's entry for the dependency has no version text")
+    return version
 
 
 def _lock_entries(contents: dict[str, object]) -> dict[str, object]:

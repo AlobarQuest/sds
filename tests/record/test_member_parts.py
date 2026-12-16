@@ -1,0 +1,110 @@
+"""The entries that hold a member's parts: each is checked as it's made, comes back from its row as
+it was added, and gives out the part it holds."""
+
+from dataclasses import replace
+
+import pytest
+
+from sds.members_and_directives.footprint import Deploys, DoesntDeploy
+from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
+from sds.members_and_directives.people import Client, Member
+from sds.modules.github.repository import Repository
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.record.errors import UnreadableEntryError
+from sds.record.member_entries import MemberName
+from sds.record.member_parts import ONBOARDING, DirectiveSet, VersionLimitSet
+from sds.record.rows import MEMBER_ROWS, is_same_entry
+from sds.record.samples import CLIENT, NOON, WARDEN, onboarded
+
+MEMBER = MemberName(client="client-1", name="app-1")
+OF = Member("app-1", Client("client-1", "a passkey"))
+
+
+def test_onboarding_gives_out_its_footprint_and_repository():
+    entry = onboarded(MEMBER)
+    assert entry.name == ONBOARDING
+    assert entry.github() == Repository("example-owner", "example-app")
+    release = entry.release_part(OF)
+    assert type(release) is Deploys
+    assert (release.member, release.app, release.health_path) == (OF, "app-resource-1", "/health")
+    make = entry.make_part(OF)
+    assert (make.member, make.repository, make.commands) == (
+        OF,
+        "repository-resource-1",
+        ("test", "build"),
+    )
+
+
+def test_an_app_with_nowhere_to_be_found_doesnt_deploy():
+    assert replace(onboarded(MEMBER), deploys=None).release_part(OF) == DoesntDeploy(OF)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"owner": "not an owner"},
+        {"repository": ".."},
+        {"resource": " "},
+        {"npm": "yes"},
+        {"commands": ["test"]},
+        {"commands": ("deploy",)},
+        {"how": "by hand"},
+        {"deploys": {"app": "a"}},
+        {"by": CLIENT},
+        {"by": Actor(ActorKind.MODULE, "module-1")},
+    ],
+    ids=str,
+)
+def test_onboarding_refuses_a_footprint_that_fails_its_checks(wrong):
+    with pytest.raises(ValueError):
+        replace(onboarded(MEMBER), **wrong)
+
+
+@pytest.mark.parametrize("field", ["app", "running_commit_host", "health_path"])
+def test_onboarding_refuses_an_app_at_another_shape(field):
+    entry = onboarded(MEMBER)
+    assert entry.deploys is not None
+    with pytest.raises(ValueError):
+        replace(entry, deploys=replace(entry.deploys, **{field: "not a name or a host"}))
+
+
+def test_a_directive_is_for_a_declared_kind():
+    entry = DirectiveSet(member=MEMBER, kind=WITHIN_ITS_MAJOR_VERSION.name, by=CLIENT, at=NOON)
+    assert entry.name == WITHIN_ITS_MAJOR_VERSION.name
+    assert entry.directive(OF).kind == WITHIN_ITS_MAJOR_VERSION
+    with pytest.raises(ValueError):
+        replace(entry, kind="a kind nobody declared")
+
+
+def test_a_version_limit_is_below_a_release_version():
+    entry = VersionLimitSet(member=MEMBER, dependency="left-pad", below="2.0.0", by=CLIENT, at=NOON)
+    assert entry.name == "left-pad"
+    limit = entry.limit(OF)
+    assert (limit.member, limit.dependency, limit.below) == (OF, "left-pad", "2.0.0")
+    for wrong in ({"below": "2.x"}, {"dependency": " "}, {"by": WARDEN}):
+        with pytest.raises(ValueError):
+            replace(entry, **wrong)
+
+
+@pytest.mark.parametrize("deploys", ["deploys", None])
+def test_onboarding_comes_back_from_its_row(deploys):
+    entry = onboarded(MEMBER) if deploys else replace(onboarded(MEMBER), deploys=None)
+    row = MEMBER_ROWS.row_of(entry)
+    assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"how": "by mail"},
+        {"npm": "true"},
+        {"deploys": {"app": "app-resource-1"}},
+        {"commands": "test"},
+        {"extra": 1},
+    ],
+    ids=str,
+)
+def test_an_onboarding_row_of_another_shape_is_unreadable(body):
+    row = MEMBER_ROWS.row_of(onboarded(MEMBER))
+    with pytest.raises(UnreadableEntryError):
+        MEMBER_ROWS.entry_of(row | {"number": 1, "body": row["body"] | body})

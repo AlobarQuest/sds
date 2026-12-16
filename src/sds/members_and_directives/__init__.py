@@ -10,7 +10,11 @@ and, for an app that deploys, the landlord's name for the app and the host and p
 its running commit; a reader of a member's Release part takes in the member's name. A footprint's
 Make part takes in a member, the landlord's name for the member's repository, and, by name, the
 commands the member picks from those the npm toolchain module declares; a reader of a member's Make
-part takes in the member's name.
+part takes in the member's name. The readers on the record (`on_the_record`, `npm_on_the_record`)
+take in the member's record, the instance's client, and, for the npm members' locked versions, the
+secret store's GitHub tokens, the outbound guard, and a clock. The hand-add command
+(`onboard_by_hand`) takes in the instance's settings file, a footprint file (`onboarding_file`), and
+the name of the person adding it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -23,4 +27,9 @@ the footprint can't be read, including when none is kept. A footprint's Make par
 member's repository and its picks, in order, refusing a name of another shape and picks that aren't
 distinct names the npm module declares; its reader gives out the member and that part, or raises
 when the footprint can't be read, including when none is kept.
+The readers on the record give out the client's members, what's known of each, its version limits,
+its footprint's parts, its repository, the npm members, and each one's locked versions at its
+default branch, from the entries stored: none stored is none, and a record or reply that can't be
+read is couldn't check. The hand-add command adds onboarding's entry once, naming who added it, and
+refuses a footprint that fails its checks.
 """

@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 import sds
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import ConflictError
-from sds.record.samples import about_member, every_kind
+from sds.record.samples import about_member, every_kind, reported_about
 
 LISTED = text(
     "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'entries_by_kind_is_known'"
@@ -160,7 +160,7 @@ def test_rule_11_who_reported_each_fact_is_read_back(member_record, member):
 
 
 def test_rule_11_the_kept_reporter_is_the_first_to_report(member_record, member):
-    first = about_member(member)[0]
+    first = reported_about(member)[0]
     member_record.add(first)
     other = replace(first, by=replace(first.by, name="another module"))
     with pytest.raises(ConflictError, match="another Reported"):

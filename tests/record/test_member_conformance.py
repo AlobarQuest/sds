@@ -12,7 +12,7 @@ from sds.orchestrator.entries import ConflictError
 from sds.record.bodies import MEMBER_KINDS
 from sds.record.errors import SecretInEntryError
 from sds.record.member_conformance import check_member_record
-from sds.record.member_entries import MemberName
+from sds.record.member_entries import MemberName, Reported
 from tests.record.conftest import InMemoryMemberRecord
 
 MEMBER = MemberName(client="client-check", name="member-check")
@@ -75,12 +75,12 @@ class KeepsTheLaterTime(InMemoryMemberRecord):
 
 class TakesAConflictAsARepeat(InMemoryMemberRecord):
     def is_repeat(self, entry):
-        return any(type(kept) is type(entry) and kept.fact == entry.fact for kept in self.kept)
+        return any(type(kept) is type(entry) and kept.name == entry.name for kept in self.kept)
 
 
 class KeepsTheNewestAtAKey(InMemoryMemberRecord):
     def is_repeat(self, entry):
-        self.kept = [kept for kept in self.kept if kept.fact != entry.fact]
+        self.kept = [kept for kept in self.kept if kept.name != entry.name]
         return False
 
 
@@ -107,8 +107,12 @@ class SkipsTheScreen(InMemoryMemberRecord):
 
 
 class ScreensOnlyWhatHappened(InMemoryMemberRecord):
+    """A fact's other texts are passed over; the other kinds are screened whole."""
+
     def screen(self, entry):
-        super().screen(replace(entry, member=MEMBER, fact="f", by=replace(entry.by, name="b")))
+        if type(entry) is Reported:
+            entry = replace(entry, member=MEMBER, fact="f", by=replace(entry.by, name="b"))
+        super().screen(entry)
 
 
 class RepeatsTheSecret(InMemoryMemberRecord):

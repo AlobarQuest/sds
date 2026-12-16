@@ -132,8 +132,9 @@ branch forward to the commit Verify checked ("How Release merges"). Step S4 sets
 
 ## Its footprint
 
-Nothing stores a footprint yet (gap 5 in the runbook). When something does, the member's footprint
-holds these, in the shapes `src/sds/members_and_directives/footprint.py` gives:
+The footprint is in onboarding's entry in the member's record, which a person adds by hand until B7
+(`sds.members_and_directives.onboard_by_hand`; the runbook's S12). It holds these, in the shapes
+`src/sds/members_and_directives/footprint.py` gives:
 
 | Part | Field | Value |
 |---|---|---|
@@ -145,4 +146,21 @@ holds these, in the shapes `src/sds/members_and_directives/footprint.py` gives:
 | Make part, `MakePart` | `repository` | `devtest-member`, the landlord's name for its repository |
 | | `commands` | `("test",)`, the npm module's `npm test` (D-166) |
 
-Its toolchain is npm, and its version limits are none.
+Its toolchain is npm, and its version limits are none. Its GitHub repository is
+`AlobarQuest/sds-devtest-member`. As the file the command reads (`onboarding_file`), with S9's host:
+
+```toml
+member = "sds-devtest-member"
+owner = "AlobarQuest"
+repository = "sds-devtest-member"
+resource = "devtest-member"
+npm = true
+commands = ["test"]
+
+[deploys]
+app = "devtest-member-app"
+running_commit_host = "<the app's host, from S9>"
+running_commit_path = "/running-commit"
+health_host = "<the app's host, from S9>"
+health_path = "/health"
+```

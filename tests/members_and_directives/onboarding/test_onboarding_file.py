@@ -1,0 +1,62 @@
+"""Onboarding's entry from the footprint file: its keys, their types, and a footprint that does or
+doesn't deploy. A refusal never repeats a value."""
+
+import pytest
+
+from sds.members_and_directives.onboarding_file import OnboardingFileError, onboarding_from
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.record.member_entries import MemberName
+from sds.record.member_parts import AppAt, HowOnboarded
+from tests.members_and_directives.onboarding.conftest import FOOTPRINT, NOW
+
+BY = Actor(ActorKind.WARDEN, "Made-up Warden")
+NO_DEPLOY = FOOTPRINT.split("[deploys]")[0]
+
+
+def read(text):
+    return onboarding_from(text, "client-a", BY, NOW)
+
+
+def test_the_file_gives_onboardings_entry_for_the_clients_member():
+    entry = read(FOOTPRINT)
+    assert entry.member == MemberName(client="client-a", name="app-a")
+    assert (entry.by, entry.at, entry.how) == (BY, NOW, HowOnboarded.BY_HAND)
+    assert (entry.owner, entry.repository, entry.resource) == (
+        "example-owner",
+        "example-app",
+        "repository-resource-1",
+    )
+    assert (entry.npm, entry.commands) == (True, ("test", "build"))
+    assert entry.deploys == AppAt(
+        app="app-resource-1",
+        running_commit_host="app.example.test",
+        running_commit_path="/commit",
+        health_host="app.example.test",
+        health_path="/health",
+    )
+
+
+def test_no_deploys_table_doesnt_deploy_and_no_commands_are_none():
+    entry = read(NO_DEPLOY.replace('commands = ["test", "build"]\n', ""))
+    assert (entry.deploys, entry.commands) == (None, ())
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "made-up-text = [",
+        NO_DEPLOY + 'made-up-text = "x"\n',
+        NO_DEPLOY.replace('member = "app-a"\n', ""),
+        NO_DEPLOY.replace('"example-owner"', "7"),
+        NO_DEPLOY.replace("npm = true", 'npm = "made-up-text"'),
+        NO_DEPLOY.replace('["test", "build"]', '"made-up-text"'),
+        NO_DEPLOY + 'deploys = "made-up-text"\n',
+        FOOTPRINT.replace('health_path = "/health"\n', ""),
+        FOOTPRINT + 'made-up-text = "x"\n',
+        NO_DEPLOY.replace('member = "app-a"', 'member = " "'),
+    ],
+)
+def test_a_file_of_another_shape_is_refused_without_repeating_it(text):
+    with pytest.raises(OnboardingFileError) as refused:
+        read(text)
+    assert "made-up-text" not in str(refused.value)

@@ -14,7 +14,7 @@ from sds.record.bodies import MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, NotAddedError, UnknownKindError, UnreadableEntryError
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.rows import MEMBER_ROWS, is_same_entry
-from sds.record.samples import INSTANCE, MODULE, NOON, about_member
+from sds.record.samples import INSTANCE, MODULE, NOON, about_member, reported_about
 
 NUMBERS = range(len(about_member(MemberName("a", "b"))))
 
@@ -44,7 +44,7 @@ def test_a_member_has_two_names(client, name):
     ids=str,
 )
 def test_a_reported_fact_holds_each_of_its_parts(member, wrong):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     with pytest.raises(ValueError):
         replace(entry, **wrong)
 
@@ -82,14 +82,14 @@ def test_a_member_that_is_not_here_has_no_entries(member_record, member):
 def test_each_member_has_its_own_entries_and_numbers(database, member_record, member):
     others = (replace(member, name="member-2"), replace(member, client=f"{member.client}-other"))
     for name in (member, *others):
-        for entry in about_member(name)[:2]:
+        for entry in reported_about(name)[:2]:
             member_record.add(entry)
-        assert member_record.entries(name) == about_member(name)[:2]
+        assert member_record.entries(name) == reported_about(name)[:2]
         assert database.member_rows(name, "number") == [(1,), (2,)]
 
 
 def test_a_repeat_adds_nothing_and_keeps_the_first_time(member_record, member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     member_record.add(entry)
     member_record.add(replace(entry, at=entry.at + timedelta(hours=1)))
     (kept,) = member_record.entries(member)
@@ -100,7 +100,7 @@ def test_a_repeat_adds_nothing_and_keeps_the_first_time(member_record, member):
     "other", [{"happened": "a backup failed"}, {"by": INSTANCE}], ids=["happened", "by"]
 )
 def test_a_conflicting_entry_is_refused_by_name(member_record, member, other):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     member_record.add(entry)
     with pytest.raises(ConflictError, match=f"another Reported named {entry.fact}") as refused:
         member_record.add(replace(entry, **other))
@@ -110,7 +110,7 @@ def test_a_conflicting_entry_is_refused_by_name(member_record, member, other):
 
 def test_a_fact_that_recurs_is_a_new_name_each_time(member_record, member):
     """A nightly fact has a new name each night, so the second night isn't a conflict."""
-    first, second = about_member(member)[:2]
+    first, second = reported_about(member)[:2]
     assert first.happened == second.happened
     member_record.add(first)
     member_record.add(second)
@@ -128,7 +128,7 @@ class Bare(MemberEntry):
 
 
 def test_an_entry_of_an_unknown_kind_is_refused_by_name(member_record, member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     unknown = [
         AnotherReported(member=member, fact="f", happened="h", by=MODULE, at=NOON),
         Bare(member=member, by=MODULE, at=NOON),
@@ -144,7 +144,7 @@ def test_an_entry_of_an_unknown_kind_is_refused_by_name(member_record, member):
 
 def test_the_work_record_refuses_an_entry_about_a_member(record, member):
     with pytest.raises(UnknownKindError):
-        record.add(about_member(member)[0])
+        record.add(reported_about(member)[0])
 
 
 @pytest.mark.parametrize(
@@ -155,14 +155,14 @@ def test_the_work_record_refuses_an_entry_about_a_member(record, member):
     ],
 )
 def test_a_time_that_would_not_come_back_is_refused(member_record, member, at):
-    entry = replace(about_member(member)[0], at=at)
+    entry = replace(reported_about(member)[0], at=at)
     with pytest.raises(CantBeKeptError, match=f"{member.client}, {member.name}: Reported"):
         member_record.add(entry)
     assert member_record.entries(member) == ()
 
 
 def test_a_name_the_database_cannot_hold_is_refused_by_name(member_record, member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     with pytest.raises(NotAddedError, match="Reported, isn't known to be added"):
         member_record.add(replace(entry, fact="a\x00b"))
     assert member_record.entries(member) == ()
@@ -197,7 +197,7 @@ def test_a_row_that_cannot_be_read_whole_raises_and_is_not_left_out(
     assert "a-secret" not in str(refused.value)
     assert refused.value.__cause__ is None
     with pytest.raises(UnreadableEntryError):
-        member_record.add(about_member(member)[1])
+        member_record.add(reported_about(member)[1])
     assert len(database.member_rows(member)) == 1
 
 
@@ -226,7 +226,7 @@ def test_a_row_put_in_past_the_path_is_read_as_the_entry_it_holds(
 
 
 def test_a_row_is_what_the_entry_holds(member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     row = MEMBER_ROWS.row_of(entry)
     assert row == {
         "client": member.client,
@@ -242,7 +242,7 @@ def test_a_row_is_what_the_entry_holds(member):
 
 
 def test_the_same_entry_twice_at_once_gives_one(database, threads, held_member, member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     with held_member(member):
         for _ in range(2):
             threads.start(database.member_record().add, entry)
@@ -256,7 +256,7 @@ def test_the_same_entry_twice_at_once_gives_one(database, threads, held_member, 
 def test_different_entries_at_one_key_at_once_give_one_and_one_conflict(
     database, threads, held_member, member
 ):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     others = (entry, replace(entry, happened="another"))
     with held_member(member):
         for each in others:
@@ -272,7 +272,7 @@ def test_an_insert_past_the_path_waits_and_goes_last(
     database, threads, held_member, insert_member, member
 ):
     """The database gives the number, whoever adds and whatever number they ask for."""
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     database.member_record().add(entry)
 
     def past_the_path():
@@ -288,7 +288,7 @@ def test_an_insert_past_the_path_waits_and_goes_last(
 
 
 def test_a_later_commit_does_not_change_the_order(database, threads, insert_member, member):
-    entry = about_member(member)[0]
+    entry = reported_about(member)[0]
     with database.engine("running").begin() as connection:
         insert_member(connection, member)
         threads.start(database.member_record().add, entry)
@@ -314,13 +314,13 @@ def test_other_members_and_work_do_not_wait(database, threads, held_member, memb
                 ),
             )
         else:
-            threads.start(database.member_record().add, about_member(names[other])[0])
+            threads.start(database.member_record().add, reported_about(names[other])[0])
         threads.finish()
     assert threads.errors == []
 
 
 def test_a_row_with_a_kind_holds_its_kind_and_its_values_in_their_names_order(member):
-    entry = about_member(member)[-1]
+    entry = reported_about(member)[-1]
     body = MEMBER_ROWS.row_of(entry)["body"]
     assert body == {
         "happened": entry.happened,
@@ -330,7 +330,7 @@ def test_a_row_with_a_kind_holds_its_kind_and_its_values_in_their_names_order(me
 
 
 def test_a_fact_with_a_kind_is_the_same_entry_whatever_order_its_values_arrive_in(member):
-    entry = about_member(member)[-1]
+    entry = reported_about(member)[-1]
     assert replace(entry, values=entry.values[::-1]) == entry
     assert entry.values == tuple(sorted(entry.values))
 
@@ -352,4 +352,4 @@ def test_a_fact_with_a_kind_is_the_same_entry_whatever_order_its_values_arrive_i
 )
 def test_a_fact_with_a_kind_that_isnt_whole_is_refused(member, wrong, message):
     with pytest.raises(ValueError, match=message):
-        replace(about_member(member)[-1], **wrong)
+        replace(reported_about(member)[-1], **wrong)

@@ -16,9 +16,9 @@ call of 2026-12-16 asks.
 **The gaps.** The run can't pass all seven stages until each of these is closed. A step blocked by
 one names it.
 
-1. **The landlord has no image.** `images/` builds the instance and Change Manager only, and the
-   landlord runs as its own image (`src/sds/landlord/__init__.py`). Blocks S8. Its image, like the
-   others, needs `/run/sds` owned by its process user, for P1.
+1. **Closed (R6c): the landlord's image.** `images/landlord/Dockerfile`, built and pushed by the
+   images workflow, which gives its digest; `/run/sds` and `/var/lib/sds-landlord` are its process
+   user's.
 2. **The instance serves no web application.** `sds-instance` runs the runner alone
    (`src/sds/instance/run.py`), so nothing answers Change Manager's calls, and the instance has no
    health or running-commit address. R6a (W-600) owns the entry point. Blocks S13's reads, and S15's
@@ -26,9 +26,11 @@ one names it.
 3. **Nothing makes Change Manager's credential or holds its fingerprint in the instance.** B2
    (W-602) builds it. Blocks S13's credential.
 4. **No entry point applies the record's migrations and grants.** S11 runs them by hand.
-5. **The instance reads no members, footprints, directives, version limits, or npm members:**
-   `sds.instance.not_yet` answers couldn't check for each (R2). Intake has no member to report on,
-   so Update work can't start. Blocks S15.
+5. **The instance doesn't join the readers of members, footprints, directives, version limits, and
+   npm members** that read the member's record (`sds.members_and_directives.on_the_record` and
+   `npm_on_the_record`, R6c) until `sds.instance.wiring` does (R6a); until then `sds.instance.not_yet`
+   answers couldn't check for each. Intake has no member to report on, so Update work can't start.
+   Blocks S15.
 6. **The landlord's onboarding asks (B7)**: creating a member's app and database, the instance, and
    Change Manager, and placing the instance's Bitwarden token. S9 to S13 stand in for them.
 7. **The infraops tools for a Coolify destination, a volume, a bind mount, and a file mount aren't
@@ -170,7 +172,7 @@ for Change Manager's file. A bad setting raises, naming it (rule 20).
 **S7. The landlord's list.** Fill `clients.toml` with the installation id from W1 (the apps' uuids
 come in S9 and S13). It goes on the landlord's volume in S8.
 
-**S8. The landlord.** Blocked by gap 1: its image would be `ghcr.io/alobarquest/sds-landlord:<commit>`.
+**S8. The landlord.** Its image is `ghcr.io/alobarquest/sds-landlord:<commit>`.
 - `coolify_create_application_dockerimage(project="sds-landlord-dev", docker_registry_image_name="ghcr.io/alobarquest/sds-landlord", docker_registry_image_tag="<commit>", ports_exposes="8080", domains="https://landlord.<dev domain>", instance="dev")`;
   each variable in `landlord.environment.example.toml`, filled, by `coolify_create_app_env`; a volume
   at `/var/lib/sds-landlord`; and a bind mount of `/var/run/docker.sock`, where the process's user
@@ -272,6 +274,19 @@ orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/dev
   Why: the instance acts on nothing until S14 (rule 35).
 - Check: `vps_exec(instance="dev", command="sudo docker logs --tail 20 <instance container>")` holds
   `"the instance started"` and no `"refuses to start"`, and P1's check passes for each placed file.
+- A person stands in for onboarding: onboarding's entry for the test member, from the file in
+  [the test member's page](dev-test-member.md#its-footprint), added as the Warden by name (rule 11).
+  A second run by the same name adds nothing; by another name it's refused, and changes nothing.
+
+```sh
+orb -m ubuntu sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml
+orb -m ubuntu sudo docker exec <instance container> /app/.venv/bin/python -m sds.members_and_directives.onboard_by_hand \
+  --settings /etc/sds/settings.toml --footprint /tmp/footprint.toml --by "<the Warden's name>"
+```
+
+  Check: its last log line is `"onboarding's entry is on the record"`, and
+  `select kind, name, by_kind, by_name from record.member_entries` on the record gives `Onboarded`,
+  `onboarding`, `the Warden`, and that name.
 
 **S13. Change Manager.** A person stands in for onboarding's create-Change-Manager ask.
 `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", instance="dev")`,
