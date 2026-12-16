@@ -1,4 +1,4 @@
-"""D-161's firewall rule on the dev server: `deploy/dev/firewall.sh`, run against a fake iptables."""
+"""D-161's firewall rule on the dev server: `deploy/dev/firewall.sh`, against a fake iptables."""
 
 import pytest
 
