@@ -22,7 +22,7 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
 
 - **Rule 4: whole.** Proven by the existing first-move test plus the new Intake test.
 - **Rule 13: part recorded failing.** The Bitwarden module holding its token and the conveyor's refusal are proven. Make for a change's model (B1) isn't built: recorded with `step = 4`, `area = "Make"`.
-- **Rule 33: part recorded failing.** Python pins, image and action pins, and the start ask's digest are proven. The landlord's image (R3b) isn't built: recorded with `step = 4`, `area = "Identity and secrets"`.
+- **Rule 33: part recorded failing.** Python pins, image and action pins, and the start ask's digest are proven. The landlord's image (R3b) isn't built: recorded with `step = 4`, `area = "The landlord"`.
 - **Rule 37: part recorded failing.** The conveyor enforcing attempts and cost, the lift, the retry, and a rebuild are proven, and the settings exist. Make for a change's model calls under the budget (B1) aren't built: recorded with `step = 4`, `area = "Make"`.
 - **House rules 3 and 6: whole**, by the tests above.
 
@@ -42,7 +42,7 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
 ## Calls
 
 - Both house rule tests sit in `tests/watch_and_report/`: that stage carries the rollback, the hold, and the branch deletes. The tests reuse the orchestrator's `Watching` fixtures, as `test_rule_36.py` does.
-- Rule 33's test and entry sit in Identity and secrets, beside the start ask's part. "The landlord" isn't an area on `main` until #227 merges, and `tests/instance/` can't hold a recorded failure: its `web/conftest.py` loads the record's conftest by path, which the copy doesn't follow (`README.md` now says so).
+- Rule 33's test sits in Identity and secrets, beside the start ask's part, and its entry names "The landlord" (an area since #231), whose R3b fixes it. A test file under `tests/landlord/` was another worker's ground, and `tests/instance/` can't hold a recorded failure: its `web/conftest.py` loads the record's conftest by path, which the copy doesn't follow (`README.md` now says so).
 - The two Make-for-a-change tests sit in `tests/orchestrator/`, whose conftests stay inside the copy, and run Make's real stage. Their entries name Make, the area that fixes them.
 - For rules 4 and 13, the built parts no rule test covered got passing rule tests, not only a mention in the report. The handoff gives me those files.
 - Rule 13's failing test checks with the secret-shape screen (`kinds_in`), because no member secret reaches Make today.
