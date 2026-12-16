@@ -16,6 +16,7 @@ Outcome: done
   - A new answer, `Put.MERGED`, carries the merge commit, its tree, and the candidate's tree. Release is stuck when the two trees differ (`TREE_MISMATCH_LINE`). Otherwise its done line names the merge commit, and deploy, Watch and report's re-read, and rollback all use it.
 
 ## Checks
+- CI `make check` on PR #233: `all checks: passed`, with tests passed (18036 collected, 18033 passed).
 - `make check`, run locally:
   - lint, format, and types passed (1387 files);
   - tests: 17802 collected, 16623 passed;
