@@ -31,7 +31,8 @@ from sds.identity_and_secrets.store import (
 )
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.bitwarden.temporary import temporary_key
-from tests.modules.bitwarden.conftest import WORK, not_found
+from tests.fakes.bitwarden.conftest import not_found
+from tests.modules.bitwarden.conftest import WORK
 
 NAME = "database_password"
 NO_SECRET = "Bitwarden holds no secret with its ID that the token can read"

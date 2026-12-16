@@ -3,7 +3,11 @@ no Python file in another area imports an area kept apart.
 
 Two places outside the areas hold code that isn't SDS's own: an image's Dockerfile, in its own
 directory under `images/`, and a deploy kit's files, in its own directory under `deploy/`, such as
-the scripts that stand up the dev Coolify run. A deploy kit's tests sit in an area's tests."""
+the scripts that stand up the dev Coolify run. A deploy kit's tests sit in an area's tests.
+
+Two directories under `tests/` hold tests and test setup that span the areas: the end-to-end tests,
+which start every part, the landlord's too, and the fakes they share with an area's tests. They
+sit outside every area, and may import any."""
 
 import ast
 from pathlib import Path
@@ -21,6 +25,7 @@ STATEMENT_PARTS = ("Takes in:", "Gives out:")
 # Anything these don't name is code, so a kind of file nobody thought of is reported.
 NOT_CODE_SUFFIXES = frozenset({".md", ".toml", ".lock", ".yml"})
 NOT_CODE_AT_ROOT = frozenset({"Makefile", ".gitignore", ".python-version"})
+ACROSS_THE_AREAS = frozenset({"end_to_end", "fakes"})
 
 
 def check_areas(root: Path) -> Found:
@@ -47,6 +52,8 @@ def _in_an_area(root: Path, path: Path) -> bool:
         return len(path.parts) == 3
     if path == SOURCE / "__init__.py":
         return _is_only_a_docstring(root / path)
+    if _is_across_the_areas(path):
+        return True
     return _area_of(path) in {area.directory for area in AREAS}
 
 
@@ -75,10 +82,16 @@ def _imports_of_apart_areas(root: Path, code: list[Path]) -> list[str]:
     for area in (area for area in AREAS if area.apart):
         module = f"sds.{area.directory}"
         for path in code:
+            if _is_across_the_areas(path):
+                continue
             if path.suffix == ".py" and _area_of(path) not in {None, area.directory}:
                 if any(_is_within(name, module) for name in _imported(root, path)):
                     problems.append(f"{path} imports {area.name.lower()}, which no other area may")
     return problems
+
+
+def _is_across_the_areas(path: Path) -> bool:
+    return path.is_relative_to(TESTS) and _area_of(path) in ACROSS_THE_AREAS
 
 
 def _area_of(path: Path) -> str | None:

@@ -1,0 +1,178 @@
+"""A fake Docker, as the landlord's launches use it: each container's filesystem is a folder, and
+a command runs as a Python function. Nothing here reaches Docker."""
+
+import io
+import os
+import shutil
+import tarfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from sds.landlord.launch_network import REFUSED
+from sds.landlord.vendors import Container, Executed, NewContainer, PathKind, VendorFailed
+
+
+@dataclass
+class FakeContainer:
+    new: NewContainer
+    root: Path
+    networks: list[str]
+    started: bool = False
+
+
+def _timeout(docker, root, arguments):
+    """coreutils' `timeout -k <s> <limit>s <command>`: runs the command, as the fake runs it."""
+    _, _, _, *command = arguments
+    return docker.programs[command[0]](root, command[1:])
+
+
+def _id(docker, arguments):
+    """`id -u` or `id -g`: the container process's uid or gid."""
+    uid, gid = docker.process_user
+    return 0, f"{uid if arguments == ['-u'] else gid}\n".encode()
+
+
+def _remove(docker, root, arguments):
+    assert arguments[:2] == ["-f", "--"]
+    for path in arguments[2:]:
+        (root / path).unlink(missing_ok=True)
+    return 0, b""
+
+
+class FakeDocker:
+    """Docker, with each container's filesystem a folder under `root`. A command runs as one of
+    `programs`, by its first argument, given the folder it runs in and its other arguments. Each
+    method in `failing` raises `VendorFailed`; a probe exits `probe_exit`. `id` gives
+    `process_user`'s uid or gid."""
+
+    def __init__(self, root):
+        self.root = root
+        self.containers_: dict[str, FakeContainer] = {}
+        self.networks_: dict[str, tuple[str, dict]] = {}
+        self.failing: set[str] = set()
+        self.probe_exit = REFUSED
+        self.pulled: list[str] = []
+        self.created: list[tuple[str, NewContainer]] = []
+        self.executed: list[tuple[str, tuple[str, ...]]] = []
+        self.put: list[bytes] = []
+        self.kept_owners: list[bool] = []
+        self.archived = 0
+        self.process_user = (1000, 1001)
+        self.programs = {
+            "id": lambda root, arguments: _id(self, arguments),
+            "timeout": lambda root, arguments: _timeout(self, root, arguments),
+            "rm": lambda root, arguments: _remove(self, root, arguments),
+        }
+
+    def _fail(self, what):
+        if what in self.failing:
+            raise VendorFailed(f"Docker answered 500 to {what}")
+
+    def ensure_image(self, image):
+        self._fail("ensure_image")
+        self.pulled.append(image)
+
+    def create_network(self, name, subnet, labels):
+        self._fail("create_network")
+        if name in self.networks_:
+            raise VendorFailed("Docker answered 409 to POST /networks/create")
+        self.networks_[name] = (subnet, dict(labels))
+
+    def remove_network(self, name):
+        self._fail("remove_network")
+        self.networks_.pop(name, None)
+        for container in self.containers_.values():
+            if name in container.networks:
+                container.networks.remove(name)
+
+    def subnets(self):
+        return frozenset(subnet for subnet, _ in self.networks_.values())
+
+    def networks(self, label):
+        return [
+            Container(n, labels) for n, (_, labels) in self.networks_.items() if label in labels
+        ]
+
+    def create_container(self, name, new):
+        self._fail("create_container")
+        if name in self.containers_:
+            raise VendorFailed("Docker answered 409 to POST /containers/create")
+        if new.network not in self.networks_:
+            raise VendorFailed("Docker answered 404 to POST /containers/create")
+        root = self.root / name
+        (root / new.folder.lstrip("/")).mkdir(parents=True, exist_ok=True)
+        self.containers_[name] = FakeContainer(new, root, [new.network])
+        self.created.append((name, new))
+
+    def start(self, name):
+        self._fail("start")
+        self.containers_[name].started = True
+
+    def wait(self, name, timeout):
+        self._fail("wait")
+        return self.probe_exit
+
+    def _as_listed(self, name):
+        container = self.containers_[name]
+        networks = tuple(sorted(container.networks))
+        return Container(name, dict(container.new.labels), networks, container.started)
+
+    def inspect(self, name):
+        self._fail("inspect")
+        return self._as_listed(name) if name in self.containers_ else None
+
+    def containers(self, label):
+        return [self._as_listed(n) for n, c in self.containers_.items() if label in c.new.labels]
+
+    def running_named(self, prefix):
+        return [self._as_listed(n) for n in self.containers_ if n.startswith(prefix)]
+
+    def remove_container(self, name):
+        self._fail("remove_container")
+        container = self.containers_.pop(name, None)
+        if container is not None:
+            shutil.rmtree(container.root)
+
+    def disconnect(self, name, network):
+        self.containers_[name].networks.remove(network)
+
+    def put_archive(self, name, folder, archive, *, keep_owners=False):
+        self._fail("put_archive")
+        self.put.append(archive)
+        self.kept_owners.append(keep_owners)
+        into = self.containers_[name].root / folder.lstrip("/")
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            for member in tar.getmembers():
+                existing = into / member.name
+                if existing.exists() and not existing.is_dir():
+                    existing.chmod(0o600)
+                    existing.unlink()
+            tar.extractall(into, filter="tar")
+
+    @contextmanager
+    def archive(self, name, folder):
+        self._fail("archive")
+        self.archived += 1
+        archived = io.BytesIO()
+        path = self.containers_[name].root / folder.lstrip("/")
+        with tarfile.open(fileobj=archived, mode="w") as tar:
+            tar.add(path, arcname=path.name)
+        archived.seek(0)
+        yield archived
+
+    def kind(self, name, path):
+        self._fail("kind")
+        found = self.containers_[name].root / path.lstrip("/")
+        if not os.path.lexists(found):
+            return None
+        if found.is_symlink():
+            return PathKind.SYMLINK
+        return PathKind.FOLDER if found.is_dir() else PathKind.FILE
+
+    def execute(self, name, command, folder, timeout, cap):
+        self._fail("execute")
+        self.executed.append((name, tuple(command)))
+        root = self.containers_[name].root / folder.lstrip("/")
+        code, output = self.programs[command[0]](root, list(command[1:]))
+        return Executed(code, output[-cap:], len(output) > cap)
