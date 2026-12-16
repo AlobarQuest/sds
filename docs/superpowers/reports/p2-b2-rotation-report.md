@@ -11,7 +11,7 @@ Outcome: done
 - **Change Manager:** a work with no member is shown as "your instance of SDS". `the_instances_own_works(record, client)` gives out such works; `read_the_record` leaves them out.
 
 ## Checks
-- **`make check` (local): every check passes except tests, which are not green here.** 18434 collected, 17251 passed. The rest:
+- **`make check` (local): every check passes except tests, which are not green here.** 18437 collected, 17254 passed. The rest:
   - the database tests (`SDS_TEST_DATABASE` isn't set here; CI sets it);
   - the recorded landlord rule 33 failure;
   - `test_the_clean_tree_is_passed`, which runs `make check` on a copy and hits the same database tests.
