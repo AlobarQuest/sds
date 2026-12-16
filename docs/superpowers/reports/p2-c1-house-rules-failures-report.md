@@ -12,10 +12,11 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
   - A failed release that changed a setting is held with nothing rolled back.
 - `tests/watch_and_report/test_house_rule_6.py`: eight endings of failed work, each run to the end on the conveyor. After each one, the branches deleted are exactly the round branches SDS wrote, and nothing else was acted on (no merge, no deploy). The endings are: refused at Decide; a failed round followed by the client not accepting; a moved base (proposal out of date); the Warden's close at Make, Verify, or Release; the client's cancel at Make or Verify. One more test covers a round branch that someone else moved: it is left alone.
 - Rule 4: one new passing test in `tests/orchestrator/test_rule_4.py`. It runs Intake's real stage, and work whose record holds no first entry from a door never leaves Intake.
-- Rule 13: a new passing test in `tests/orchestrator/test_rule_13.py`: a call to a model that holds a secret's shape never reaches the model. A new failing test in `tests/make/stage/test_rule_13.py`: Make for a change asks a model, and nothing the model is given holds a secret's shape.
-- Rule 37: a new failing test in `tests/make/stage/test_rule_37.py`: Make for a change's calls to a model are each told the cost left and stop at the budget's number of attempts.
-- Rule 33: a new failing test in `tests/instance/test_rule_33.py`: `images/landlord/Dockerfile` exists, and the image pins check passes over it.
-- Three `[[failure]]` entries in `recorded_failures.toml`. One shared fixture, `making_a_change`, in `tests/make/stage/conftest.py`. No code under `src/` changed apart from the toml.
+- Rule 13: a new passing test in `tests/orchestrator/test_rule_13.py`: a call to a model that holds a secret's shape never reaches the model. A new failing test in `tests/orchestrator/make_for_a_change/test_rule_13.py`: Make for a change asks a model, and nothing the model is given holds a secret's shape.
+- Rule 37: a new failing test in `tests/orchestrator/make_for_a_change/test_rule_37.py`: Make for a change's calls to a model are each told the cost left and stop at the budget's number of attempts.
+- Rule 33: a new failing test in `tests/identity_and_secrets/landlord/image/test_rule_33.py`: `images/landlord/Dockerfile` exists, and the image pins check passes over it.
+- Three `[[failure]]` entries in `recorded_failures.toml`. One shared fixture, `making_a_change`, in `tests/orchestrator/make_for_a_change/conftest.py`. No code under `src/` changed apart from the toml.
+- A fix to the cut-down copy in `tests/checks/test_make_check.py`, plus one new proof of it, with `README.md` updated. The copy kept a listed test's area conftests but not the conftests those import from other areas. So a recorded failure in `instance`, `make`, or `orchestrator` couldn't be collected there, and `tests` answered failed in CI's first run. The list had no entries before this change, so the gap never showed. The copy now also keeps, until nothing more is added, each `conftest.py` above a kept file and each one a kept file imports.
 
 ## Verdicts
 
@@ -41,7 +42,8 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
 ## Calls
 
 - Both house rule tests sit in `tests/watch_and_report/`: that stage carries the rollback, the hold, and the branch deletes. The tests reuse the orchestrator's `Watching` fixtures, as `test_rule_36.py` does.
-- Rule 33's entry names "Identity and secrets": "The landlord" isn't an area on `main` until #227 merges. Rename it then.
+- Rule 33's test and entry sit in Identity and secrets, beside the start ask's part. "The landlord" isn't an area on `main` until #227 merges, and `tests/instance/` can't hold a recorded failure: its `web/conftest.py` loads the record's conftest by path, which the copy doesn't follow (`README.md` now says so).
+- The two Make-for-a-change tests sit in `tests/orchestrator/`, whose conftests stay inside the copy, and run Make's real stage. Their entries name Make, the area that fixes them.
 - For rules 4 and 13, the built parts no rule test covered got passing rule tests, not only a mention in the report. The handoff gives me those files.
 - Rule 13's failing test checks with the secret-shape screen (`kinds_in`), because no member secret reaches Make today.
 
