@@ -7,7 +7,7 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `POST` to one of the asks' paths (`asks`, `launch_asks`): the credential is checked first
   (`credentials`), and one it doesn't know is `401`; a hashes file that can't be read is `503`.
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
-  is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, which carries
+  is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.
 - Any other path is `404`, and another method on a known path `405`; a method it has no handler
   for is `501`, and a request it can't read `400`. Only the ask's own answers have a body: every

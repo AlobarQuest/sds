@@ -109,7 +109,8 @@ def remove_launch(launches: Launches, container: Container) -> None:
     started again."""
     launches.docker.remove_container(container.name)
     launches.docker.remove_network(container.name)
-    record = launches.journal.read(container.name) or new_record(container.labels[CLIENT_LABEL])
+    client = container.labels.get(CLIENT_LABEL, "")
+    record = launches.journal.read(container.name) or new_record(client)
     launches.journal.write(container.name, record | {ENDED: True})
 
 

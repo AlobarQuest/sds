@@ -49,5 +49,9 @@ def reap_every(launches: Launches, stop: threading.Event) -> None:
         except (VendorFailed, JournalError) as error:
             # Not swallowed: logged, and the next pass tries again.
             log("a pass of the reaper failed", reason=str(error))
+        except Exception as error:
+            # Not swallowed: logged by its type alone, since its text can quote Docker's reply, and
+            # the next pass tries again, so no error ends the time limit.
+            log("a pass of the reaper failed", error=type(error).__name__)
         if stop.wait(REAP_EVERY_S):
             return

@@ -8,8 +8,9 @@ the caller asks again later. A step the landlord was running when it restarted c
 so it's couldn't check each time it's asked.
 
 - A run is started on a thread of its own and answered `202`. Its command runs with no shell, in
-  the member's copy, under coreutils' `timeout`, so it's stopped when its time limit passes; the
-  landlord's own clock says whether it did, and a command stopped so has no exit code. Its output
+  the member's copy, under coreutils' `timeout`, so it's stopped when its time limit passes. It
+  timed out when `timeout` exits as it does once it stops a command and the limit has passed by
+  the landlord's own clock; a command stopped so has no exit code. Its output
   is the end of its two streams together, at most `MOST_OUTPUT_BYTES` as UTF-8.
 - A write checks each path in the container first: a path through a symlink, or there as anything
   but a regular file, is refused (409) and nothing is written. Then it puts every written file in
@@ -53,6 +54,8 @@ from sds.modules.github.branch_writer import Removed, Written, blob_id
 
 # The time `timeout` gives a command after its stop signal before it kills it.
 KILL_AFTER_S: Final = 5
+# What `timeout` exits with once it stops a command: its own code, or a killed one's.
+TIMED_OUT_CODES: Final = frozenset({124, 128 + 9})
 # How much longer than its time limit the landlord waits on a command's end.
 ALLOWANCE_S: Final = 30
 REMOVE_LIMIT_S: Final = 60
@@ -156,7 +159,8 @@ def _ran(launches: Launches, ask: RunAsk, network: Network) -> Answer:
         )
     except VendorFailed as error:
         return Answer(COULDNT_CHECK, resource=ask.launch, reason=str(error))
-    timed_out = time.monotonic() - began >= ask.time_limit_s
+    elapsed = time.monotonic() - began
+    timed_out = executed.exit_code in TIMED_OUT_CODES and elapsed >= ask.time_limit_s
     output, cut = output_text(executed.output, executed.cut)
     body = {
         LAUNCH_KEY: ask.launch,

@@ -48,10 +48,11 @@ PIECE: Final = 1024 * 1024
 
 @dataclass
 class _Held:
-    """What the launch's copy holds: each path's mode and blob id, each `.gitignore`'s text by its
-    folder, and each hard link's target."""
+    """What the launch's copy holds: each path's mode, blob id, and size, each `.gitignore`'s text
+    by its folder, and each hard link's target."""
 
     entries: dict[str, TreeEntry] = field(default_factory=dict)
+    sizes: dict[str, int] = field(default_factory=dict)
     gitignores: dict[str, str] = field(default_factory=dict)
     links: dict[str, str] = field(default_factory=dict)
 
@@ -83,12 +84,10 @@ def _changes(archive: Callable, launch: str, base: dict[str, TreeEntry]) -> Answ
         if (path in base and base[path] != entry) or (path not in base and not ignored(path))
     )
     removed = sorted(path for path in base if path not in held.entries)
-    fault = _fault([*changed, *removed])
+    fault = _fault([*changed, *removed], [held.sizes[path] for path in changed])
     if fault is not None:
         return couldnt_check(launch, fault)
     contents = _contents(archive, held, changed)
-    if sum(len(content) for content in contents.values()) > MOST_READ_BYTES:
-        return couldnt_check(launch, f"the changed files hold more than {MOST_READ_BYTES} bytes")
     files = [
         {PATH_KEY: path, MODE_KEY: held.entries[path].mode, CONTENT_KEY: _base64(contents[path])}
         for path in changed
@@ -96,9 +95,14 @@ def _changes(archive: Callable, launch: str, base: dict[str, TreeEntry]) -> Answ
     return Answer(READ_STATUS, {LAUNCH_KEY: launch, FILES_KEY: files}, launch)
 
 
-def _fault(paths: list[str]) -> str | None:
+def _fault(paths: list[str], sizes: list[int]) -> str | None:
+    """Why the changes can't be read out within the contract's caps, before any is read, or None."""
     if len(paths) > MOST_FILES:
         return f"the launch changed more than {MOST_FILES} files"
+    if any(size > MOST_FILE_BYTES for size in sizes):
+        return f"a changed file holds more than {MOST_FILE_BYTES} bytes"
+    if sum(sizes) > MOST_READ_BYTES:
+        return f"the changed files hold more than {MOST_READ_BYTES} bytes"
     if not all(is_a_writers_path(path) for path in paths):
         return "the launch changed a path the round writer doesn't take"
     return None
@@ -135,12 +139,15 @@ def _scan(archive: Callable) -> _Held:
                     held.entries[path] = TreeEntry(mode, blob_id(content))
                 else:
                     held.entries[path] = TreeEntry(mode, _streamed_blob_id(tar, member))
+                held.sizes[path] = member.size
             elif member.issym():
                 held.entries[path] = TreeEntry(SYMLINK_MODE, blob_id(_target(member)))
+                held.sizes[path] = len(_target(member))
             elif member.islnk():
                 target = _path(tarfile.TarInfo(member.linkname))
                 if target in held.entries:
                     held.entries[path] = held.entries[target]
+                    held.sizes[path] = held.sizes[target]
                     held.links[path] = target
     return held
 

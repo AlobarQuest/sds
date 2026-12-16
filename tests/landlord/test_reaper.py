@@ -1,12 +1,14 @@
 """The time limit (D-163): a launch past its expiry is removed, found by the landlord's own labels,
 even by a landlord started after it, and is gone from then on."""
 
+import threading
+
 from sds.identity_and_secrets.landlord_launch import START_PATH
 from sds.identity_and_secrets.landlord_launch_run import RUN_PATH
 from sds.landlord.launches import CLIENT_LABEL, EXPIRES_LABEL, KIND_LAUNCH, LABEL
-from sds.landlord.reaper import reap
+from sds.landlord.reaper import reap, reap_every
 from sds.landlord.vendors import NewContainer
-from tests.landlord.conftest import fake_launches, start_body, started
+from tests.landlord.conftest import fake_launches, log_lines, start_body, started
 
 
 def test_an_expired_launch_is_reaped_and_is_gone_from_then_on(landlord, docker):
@@ -72,3 +74,15 @@ def test_only_the_landlords_own_expired_containers_and_networks_are_reaped(landl
     assert sorted(reap(landlord.launches)) == ["a-probe-left", "left-behind"]
     assert set(docker.containers_) == {standing, "not-the-landlords"}
     assert set(docker.networks_) == {standing, "someone-elses", "someone-elses-app"}
+
+
+def test_an_error_in_a_pass_is_logged_and_never_ends_the_reaper(landlord, capfd):
+    def broken(label):
+        raise KeyError("made-up")
+
+    landlord.launches.docker.containers = broken
+    stop = threading.Event()
+    stop.set()
+    reap_every(landlord.launches, stop)
+    [line] = log_lines(capfd.readouterr())
+    assert (line["event"], line["error"]) == ("a pass of the reaper failed", "KeyError")

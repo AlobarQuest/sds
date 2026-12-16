@@ -56,11 +56,13 @@ class PathKind(Enum):
 
 @dataclass(frozen=True)
 class Container:
-    """A container as Docker gives it: its name, its labels, and the networks it's on."""
+    """A container as Docker gives it: its name, its labels, the networks it's on, and whether it
+    runs."""
 
     name: str
     labels: Mapping[str, str]
     networks: tuple[str, ...] = ()
+    running: bool = False
 
 
 @dataclass(frozen=True)

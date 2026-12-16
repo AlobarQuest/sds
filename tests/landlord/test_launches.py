@@ -14,6 +14,7 @@ from sds.identity_and_secrets.landlord_launch import (
     start_answer_from,
 )
 from sds.identity_and_secrets.landlord_launch_read import (
+    MOST_FILE_BYTES,
     READ_PATH,
     ReadOut,
     read_answer_from,
@@ -236,3 +237,32 @@ def test_a_start_a_restart_stopped_part_way_is_started_again(landlord, docker):
     status, body = landlord.ask(START_PATH, start_body())
     assert (status, json.loads(body)["launch"]) == (200, launch)
     assert launch in docker.containers_
+
+
+def test_a_launch_made_but_never_started_is_made_again_not_answered_started(landlord, docker):
+    docker.failing = {"start"}
+    landlord.ask(START_PATH, start_body())
+    docker.failing = set()
+    launch = started(landlord)
+    docker.containers_[launch].started = False
+    assert landlord.ask(START_PATH, start_body())[0] == 200
+    assert docker.containers_[launch].started is True
+    assert (copy_of(docker, launch) / "src/app.py").exists()
+
+
+def test_a_read_past_the_contracts_caps_is_couldnt_check_before_its_read(landlord, docker):
+    launch = started(landlord)
+    (copy_of(docker, launch) / "big.bin").write_bytes(b"x" * (MOST_FILE_BYTES + 1))
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+    assert docker.archived == 1
+
+
+def test_a_command_that_exits_as_timeout_would_within_its_limit_keeps_its_exit_code(
+    landlord, docker
+):
+    docker.programs["quick"] = lambda root, arguments: (124, b"")
+    launch = started(landlord)
+    ask = RunAsk(launch, 1, ("quick",), 60)
+    landlord.ask(RUN_PATH, ask.body())
+    answer = run_answer_from(*until_done(landlord, RUN_PATH, ask.body()), ask)
+    assert (answer.exit_code, answer.timed_out) == (124, False)

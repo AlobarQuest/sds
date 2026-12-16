@@ -31,6 +31,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.clients import Repository
 from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
+from sds.landlord.launch_network import REFUSED
 from sds.landlord.launches import Launches, LaunchSettings
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.vendors import (
@@ -324,11 +325,12 @@ class FakeDocker:
         self.containers_: dict[str, FakeContainer] = {}
         self.networks_: dict[str, tuple[str, dict]] = {}
         self.failing: set[str] = set()
-        self.probe_exit = 1
+        self.probe_exit = REFUSED
         self.pulled: list[str] = []
         self.created: list[tuple[str, NewContainer]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
         self.put: list[bytes] = []
+        self.archived = 0
         self.programs = {
             "timeout": lambda root, arguments: _timeout(self, root, arguments),
             "rm": lambda root, arguments: _remove(self, root, arguments),
@@ -384,7 +386,8 @@ class FakeDocker:
 
     def _as_listed(self, name):
         container = self.containers_[name]
-        return Container(name, dict(container.new.labels), tuple(sorted(container.networks)))
+        networks = tuple(sorted(container.networks))
+        return Container(name, dict(container.new.labels), networks, container.started)
 
     def inspect(self, name):
         self._fail("inspect")
@@ -420,6 +423,7 @@ class FakeDocker:
     @contextmanager
     def archive(self, name, folder):
         self._fail("archive")
+        self.archived += 1
         archived = io.BytesIO()
         path = self.containers_[name].root / folder.lstrip("/")
         with tarfile.open(fileobj=archived, mode="w") as tar:

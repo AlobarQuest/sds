@@ -25,19 +25,22 @@ PROBE_SECONDS: Final = 5
 PROBE_LIMIT: Final = timedelta(seconds=60)
 PROBE_CPU_MILLICORES: Final = 250
 PROBE_MEMORY_MIB: Final = 64
-# Exits 1 when the server refuses or doesn't answer, 0 when it connects, and 3 for anything else.
-PROBE: Final = """
+REFUSED: Final = 40
+CONNECTED: Final = 41
+# Exits `REFUSED` when the server refuses or doesn't answer, and `CONNECTED` when it connects. Any
+# other exit, such as Python's own for an error, couldn't check.
+PROBE: Final = f"""
 import errno, socket, sys
 try:
     socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=float(sys.argv[3])).close()
 except (ConnectionRefusedError, TimeoutError):
-    sys.exit(1)
+    sys.exit({REFUSED})
 except OSError as error:
-    sys.exit(1 if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EACCES) else 3)
-sys.exit(0)
+    if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EACCES):
+        sys.exit({REFUSED})
+    raise
+sys.exit({CONNECTED})
 """
-REFUSED: Final = 1
-CONNECTED: Final = 0
 
 
 def open_network(launches: Launches, name: str, labels: Mapping[str, str]) -> str | None:

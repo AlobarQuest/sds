@@ -63,23 +63,26 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
         container = launches.docker.inspect(launch)
         if container is not None and container.labels.get(CLIENT_LABEL) == client_name:
             expiry = expiry_of(container)
-            if expiry is not None and not is_expired(container, launches.now()):
+            if expiry is None or is_expired(container, launches.now()):
+                remove_launch(launches, container)
+            elif container.running:
                 return _started(launch, ask, expiry)
-            remove_launch(launches, container)
         record = launches.journal.read(launch)
         if record is not None and record.get(ENDED) is True:
             return Answer(ENDED_STATUS, ask.names(), launch)
-        over = _over_share(launches, client_name, client, ask)
-        if over is not None:
-            return couldnt_check(launch, over)
-        if record is not None:
-            # A start the landlord stopped part way, by a restart, may have left its container or
-            # its network; each is the launch's own, by its name.
-            log("removing what a start left part way", name=launch)
-            launches.docker.remove_container(launch)
-            launches.docker.remove_network(launch)
-        launches.journal.write(launch, new_record(client_name))
-        return _new(launches, launch, client_name, repository, ask)
+        # One client's starts take turns, so two at once can't each fit the share alone.
+        with launches.lock(f"client {client_name}"):
+            over = _over_share(launches, client_name, client, ask)
+            if over is not None:
+                return couldnt_check(launch, over)
+            if record is not None:
+                # A start the landlord stopped part way, by a restart, may have left its container
+                # or its network, not yet running; each is the launch's own, by its name.
+                log("removing what a start left part way", name=launch)
+                launches.docker.remove_container(launch)
+                launches.docker.remove_network(launch)
+            launches.journal.write(launch, new_record(client_name))
+            return _new(launches, launch, client_name, repository, ask)
 
 
 def _started(launch: str, ask: StartAsk, expiry: datetime) -> Answer:
@@ -102,11 +105,8 @@ def _over_share(launches: Launches, name: str, client: Client, ask: StartAsk) ->
     return None
 
 
-def _new(
-    launches: Launches, launch: str, client: str, repository: Repository, ask: StartAsk
-) -> Answer:
-    expiry = launches.now() + timedelta(seconds=ask.time_limit_s)
-    labels = {
+def _labels(client: str, ask: StartAsk, expiry: datetime) -> dict[str, str]:
+    return {
         LABEL: KIND_LAUNCH,
         CLIENT_LABEL: client,
         WORK_LABEL: ask.work,
@@ -118,17 +118,24 @@ def _new(
         MEMORY_LABEL: str(ask.memory_mib),
         EXPIRES_LABEL: expiry.isoformat(),
     }
-    docker = launches.docker
+
+
+def _new(
+    launches: Launches, launch: str, client: str, repository: Repository, ask: StartAsk
+) -> Answer:
+    docker, limit = launches.docker, timedelta(seconds=ask.time_limit_s)
     try:
         copy = members_copy(launches, repository, ask.commit)
         docker.ensure_image(ask.image)
-        unprobed = open_network(launches, launch, labels)
+        unprobed = open_network(launches, launch, _labels(client, ask, launches.now() + limit))
         if unprobed is not None:
             return couldnt_check(launch, unprobed)
+        # The time limit runs from here, once the slow steps are done.
+        expiry = launches.now() + limit
         new = NewContainer(
             image=ask.image,
             command=("sleep", str(ask.time_limit_s)),
-            labels=labels,
+            labels=_labels(client, ask, expiry),
             network=launch,
             cpu_millicores=ask.cpu_millicores,
             memory_mib=ask.memory_mib,
@@ -156,7 +163,8 @@ def members_copy(launches: Launches, repository: Repository, commit: str) -> byt
             member = tarfile.TarInfo(f"{folder}/{path}")
             content = contents[entry.blob]
             if entry.mode == SYMLINK_MODE:
-                member.type, member.linkname = tarfile.SYMTYPE, content.decode()
+                target = content.decode("utf-8", "surrogateescape")
+                member.type, member.linkname = tarfile.SYMTYPE, target
                 tar.addfile(member)
             else:
                 member.mode, member.size = (

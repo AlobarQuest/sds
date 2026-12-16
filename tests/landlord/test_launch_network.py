@@ -7,7 +7,7 @@ from ipaddress import IPv4Network
 import pytest
 
 from sds.identity_and_secrets.landlord_launch import START_PATH
-from sds.landlord.launch_network import free_subnet
+from sds.landlord.launch_network import CONNECTED, free_subnet
 from tests.landlord.conftest import log_lines, start_body
 
 
@@ -27,14 +27,14 @@ def test_the_probe_tries_the_servers_address_and_port_from_the_new_network(landl
 
 
 def test_a_server_the_probe_reaches_refuses_the_network(landlord, docker, capfd):
-    docker.probe_exit = 0
+    docker.probe_exit = CONNECTED
     assert landlord.ask(START_PATH, start_body()) == (503, b"")
     assert nothing_left(docker)
     [line] = log_lines(capfd.readouterr())
     assert "firewall rule is missing" in line["reason"]
 
 
-@pytest.mark.parametrize("exit_code", [2, 3, 137])
+@pytest.mark.parametrize("exit_code", [0, 1, 2, 137])
 def test_a_probe_that_couldnt_check_refuses_the_network(landlord, docker, exit_code):
     docker.probe_exit = exit_code
     assert landlord.ask(START_PATH, start_body()) == (503, b"")

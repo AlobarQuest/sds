@@ -30,6 +30,8 @@ GO_SYMLINK: Final = 1 << 27
 GO_TYPES: Final = GO_FOLDER | GO_SYMLINK | (1 << 26) | (1 << 25) | (1 << 24) | (1 << 21) | (1 << 19)
 NANO_PER_MILLICORE: Final = 1_000_000
 MIB: Final = 1024 * 1024
+# The most processes one container may run at once, so a command can't take the server's.
+MOST_PROCESSES: Final = 4096
 STAT_HEADER: Final = "X-Docker-Container-Path-Stat"
 # A frame of an exec's output: one byte for its stream, three empty, four for its length.
 FRAME: Final = struct.Struct(">BxxxL")
@@ -89,6 +91,7 @@ class Docker:
                 "MemorySwap": new.memory_mib * MIB,
                 "NetworkMode": new.network,
                 "SecurityOpt": ["no-new-privileges"],
+                "PidsLimit": MOST_PROCESSES,
             },
         }
         self._call("POST", "/containers/create?" + urlencode({"name": name}), body, (201,))
@@ -241,15 +244,16 @@ def _container(inspected: dict) -> Container:
     name = str(inspected.get("Name", "")).lstrip("/")
     labels = _labels((inspected.get("Config") or {}).get("Labels"))
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
-    return Container(name, labels, tuple(sorted(networks)))
+    running = (inspected.get("State") or {}).get("Running") is True
+    return Container(name, labels, tuple(sorted(networks)), running)
 
 
 def _listed(each: dict) -> Container:
     names = each.get("Names") or [""]
     networks = ((each.get("NetworkSettings") or {}).get("Networks")) or {}
-    return Container(
-        str(names[0]).lstrip("/"), _labels(each.get("Labels")), tuple(sorted(networks))
-    )
+    running = each.get("State") == "running"
+    name = str(names[0]).lstrip("/")
+    return Container(name, _labels(each.get("Labels")), tuple(sorted(networks)), running)
 
 
 def _kind(header: str | None) -> PathKind:
