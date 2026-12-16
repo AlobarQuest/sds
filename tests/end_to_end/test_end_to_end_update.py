@@ -30,6 +30,7 @@ from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from tests.end_to_end.conftest import APP, APP_UUID, LATEST, LOCKED_ENTRY, until
+from tests.fakes.hosting.conftest import HEALTH_PATH, VERSION_PATH
 from tests.identity_and_secrets.conftest import LOGIN
 
 ANSWER_FORM = re.compile(
@@ -94,6 +95,12 @@ def test_an_update_approved_in_change_manager_runs_through_all_seven_stages(star
     assert merged in lines[6].line
     assert running.coolify.deployed == [(APP_UUID, merged)]
     assert running.app.commit == merged
+    assert running.app.read == [
+        (HEALTH_PATH, made.candidate.base),
+        (VERSION_PATH, merged),
+        (VERSION_PATH, merged),
+        (HEALTH_PATH, merged),
+    ]
     lock = json.loads(repository.files_at(merged)[LOCK_FILE][1])
     assert lock[ENTRIES_KEY][LOCKED_ENTRY]["version"] == LATEST
     assert list(repository.branches) == [repository.default]

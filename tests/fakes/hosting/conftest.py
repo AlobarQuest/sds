@@ -23,13 +23,16 @@ def json_reply(status, body):
 @dataclass
 class App:
     """A member's app: it reports the commit it runs at `VERSION_PATH`, and answers its health
-    check at `HEALTH_PATH`."""
+    check at `HEALTH_PATH`. Each read is kept, as the path and the commit the app ran then."""
 
     commit: str
     healthy: bool = True
+    read: list[tuple[str, str]] = field(default_factory=list)
 
     def __call__(self, method, url, headers, body, timeout):
         path = urlsplit(url).path
+        if method == "GET" and path in (VERSION_PATH, HEALTH_PATH):
+            self.read.append((path, self.commit))
         if (method, path) == ("GET", VERSION_PATH):
             return json_reply(200, {COMMIT_FIELD: self.commit})
         if (method, path) == ("GET", HEALTH_PATH):
