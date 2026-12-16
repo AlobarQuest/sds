@@ -1,0 +1,118 @@
+"""The client's members and each member's parts, read from the member's record (D-102).
+
+`MembersOnTheRecord` is the one reader of what onboarding's entry and the client's entries hold.
+A member is one whose record holds onboarding's entry; its footprint, its repository, and whether
+it names npm are that entry's. Its directives and version limits are the entries the client set;
+none set is a read that passed and found none. A house rule covers what `HOUSE_RULE_KINDS` says it
+does, and none is turned off: nothing in the record turns one off yet.
+
+A record that can't be read, a member with no onboarding entry, and another client's member are
+each couldn't check: `Unread` where the contract gives one, or `MemberUnreadError`, and never an
+empty part. A reason names why by the error's type, never its text, which can hold what a row held.
+"""
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from sds.instance.member_stations import MemberRepository
+from sds.members_and_directives.coverage import Known, Unread
+from sds.members_and_directives.footprint import MakePart, ReleasePart
+from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS
+from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.members_and_directives.version_limits import VersionLimit
+from sds.record.member_entries import MemberEntry, MemberName
+from sds.record.member_parts import DirectiveSet, Onboarded, VersionLimitSet
+from sds.record.member_record import MemberList, MemberRecord
+
+
+class MemberUnreadError(LookupError):
+    """A member's part couldn't be read. The message says why and holds no row's text."""
+
+
+class MembersRecord(MemberRecord, MemberList, Protocol):
+    """The member's record, which also lists the client's members."""
+
+
+class MembersOnTheRecord:
+    """Meets the members' reader, `ReadsWhatsKnown`, `ReadsVersionLimits`, `ReadsReleaseParts`,
+    `ReadsMakeParts`, `ReadsRepositories`, and `NpmDependencies.npm_members`, for one client."""
+
+    def __init__(self, record: MembersRecord, client: Client) -> None:
+        self._record = record
+        self._client = client
+
+    def members(self) -> Portfolio | Unread:
+        try:
+            listed = self._listed()
+        except MemberUnreadError as error:
+            # Not swallowed: the members are unread, with its reason.
+            return Unread(str(error))
+        return Portfolio(self._client, (Member(name.name, self._client) for name, _ in listed))
+
+    def read(self, client: str, member: str) -> tuple[Member, Known] | Unread:
+        try:
+            if client != self._client.name:
+                raise MemberUnreadError("the member is another client's")
+            found, _, entries = self._onboarded(MemberName(client=client, name=member))
+            directives = tuple(e.directive(found) for e in entries if type(e) is DirectiveSet)
+        except (MemberUnreadError, ValueError) as error:
+            # Not swallowed: what's known is unread, with its reason. A directive the record holds
+            # for a kind no longer declared is a `ValueError`, named by its type.
+            return Unread(_why(error))
+        return found, Known(directives=directives, house_rule_kinds=HOUSE_RULE_KINDS, turned_off=())
+
+    def limits(self, member: MemberName) -> tuple[Member, tuple[VersionLimit, ...]]:
+        found, _, entries = self._onboarded(member)
+        return found, tuple(e.limit(found) for e in entries if type(e) is VersionLimitSet)
+
+    def release_part(self, member: MemberName) -> tuple[Member, ReleasePart]:
+        found, onboarded, _ = self._onboarded(member)
+        return found, onboarded.release_part(found)
+
+    def make_part(self, member: MemberName) -> tuple[Member, MakePart]:
+        found, onboarded, _ = self._onboarded(member)
+        return found, onboarded.make_part(found)
+
+    def repository_of(self, member: MemberName) -> MemberRepository:
+        _, onboarded, _ = self._onboarded(member)
+        return MemberRepository(onboarded.github(), onboarded.resource)
+
+    def npm_members(self) -> tuple[MemberName, ...]:
+        return tuple(name for name, onboarded in self._listed() if onboarded.npm)
+
+    def _listed(self) -> tuple[tuple[MemberName, Onboarded], ...]:
+        """Each of the client's members, by name, with onboarding's entry for it. A member the
+        record lists with no onboarding entry isn't one."""
+        try:
+            listed = self._record.members(self._client.name)
+        except Exception as error:
+            # Not swallowed: raised as unread, by its type; its text can hold a row's.
+            why = _why(error)
+            raise MemberUnreadError(f"the client's members couldn't be listed: {why}") from None
+        found = ((name, _onboarding_in(self._entries(name))) for name in listed)
+        return tuple((name, onboarded) for name, onboarded in found if onboarded is not None)
+
+    def _onboarded(self, member: MemberName) -> tuple[Member, Onboarded, Sequence[MemberEntry]]:
+        if member.client != self._client.name:
+            raise MemberUnreadError("the member is another client's")
+        entries = self._entries(member)
+        onboarded = _onboarding_in(entries)
+        if onboarded is None:
+            raise MemberUnreadError("the member's record holds no onboarding entry")
+        return Member(member.name, self._client), onboarded, entries
+
+    def _entries(self, member: MemberName) -> Sequence[MemberEntry]:
+        try:
+            return self._record.entries(member)
+        except Exception as error:
+            # Not swallowed: raised as unread, by its type; its text can hold a row's.
+            why = _why(error)
+            raise MemberUnreadError(f"the member's record couldn't be read: {why}") from None
+
+
+def _onboarding_in(entries: Sequence[MemberEntry]) -> Onboarded | None:
+    return next((entry for entry in entries if type(entry) is Onboarded), None)
+
+
+def _why(error: Exception) -> str:
+    return str(error) if type(error) is MemberUnreadError else type(error).__name__

@@ -7,7 +7,8 @@ a commit, as a module call's ask, and a GitHub reader for the member's repositor
 a model may run: a member's picks, by name, from those the module declares.
 Gives out: the form of the dependency's spec in the manifest, exact, `^`, or `~`; refused, by a
 named refusal, for a spec or manifest this module doesn't update; or couldn't check, for a manifest
-that isn't a JSON object of the shape npm reads. And the install command that updates the
+that isn't a JSON object of the shape npm reads. The names of the manifest's direct dependencies, or
+couldn't check, in the same way. And the install command that updates the
 dependency, as an argument list, never a shell line. For the spec form read: the form, the refusal,
 no manifest, or couldn't check, for npm's manifest at the repository's root at the commit, as a
 reply that never holds the manifest's text. For the commands a model may run: the allowed commands

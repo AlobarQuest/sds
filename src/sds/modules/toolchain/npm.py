@@ -1,5 +1,5 @@
-"""npm: which form a dependency's spec has in a member's manifest, and the one command that
-updates the dependency to its approved new version (D-125, D-164).
+"""npm: which form a dependency's spec has in a member's manifest, the dependencies the manifest
+names, and the one command that updates the dependency to its approved new version (D-125, D-164).
 
 The update is the install step and nothing else: one `npm install <name>@<new>` with install
 scripts off, writing the manifest and the lock file only, never `node_modules`. The approved change
@@ -92,6 +92,14 @@ def spec_form(manifest: object, name: object) -> SpecForm | Refusal:
     if holding == [PEER_SECTION]:
         return Refusal.ONLY_A_PEER
     return _form(sections[holding[0]][checked_name])
+
+
+def direct_dependencies(manifest: object) -> frozenset[str]:
+    """The name of each dependency in the manifest's dependency sections, which npm installs at the
+    top of `node_modules`. A manifest that isn't a JSON object of the shape npm reads raises
+    `CouldntCheckError`, with a fixed reason."""
+    parsed = _parsed(manifest)
+    return frozenset(name for section in SECTIONS for name in _section(parsed, section))
 
 
 def _parsed(manifest: object) -> dict[str, object]:

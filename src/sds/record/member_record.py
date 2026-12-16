@@ -1,4 +1,5 @@
-"""What the record gives for entries about a member. Intake's "something happened" door uses it."""
+"""What the record gives for entries about a member. Intake's "something happened" door uses it, and
+the readers of a member's parts list the client's members with `MemberList`."""
 
 from collections.abc import Sequence
 from typing import Protocol
@@ -22,4 +23,11 @@ class MemberRecord(Protocol):
         it, and nothing is added. That's checked before whether it's a repeat, so a repeat of a
         stored entry that holds one raises too.
         """
+        ...
+
+
+class MemberList(Protocol):
+    def members(self, client: str) -> tuple[MemberName, ...]:
+        """Each of the client's members the record holds an entry about, once, by name. None: an
+        empty one. It only reads."""
         ...

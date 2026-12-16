@@ -5,7 +5,8 @@
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from dataclasses import fields as dataclass_fields
 from datetime import datetime
 from typing import Any, TypedDict
 
@@ -55,6 +56,7 @@ from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMay
 from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import FieldError, Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
+from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
 
 
 class Common(TypedDict):
@@ -422,6 +424,10 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
 }
 
 
+def _no_member_body(entry: MemberEntry) -> dict[str, object]:
+    return {}
+
+
 def _reported_body(entry: Reported) -> dict[str, object]:
     """A fact with no kind holds what it held before facts had kinds, so a row kept then reads."""
     if entry.kind is None:
@@ -441,6 +447,54 @@ def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
     )
 
 
+def _onboarded_body(entry: Onboarded) -> dict[str, object]:
+    at = entry.deploys
+    return {
+        "how": entry.how.value,
+        "owner": entry.owner,
+        "repository": entry.repository,
+        "resource": entry.resource,
+        "npm": entry.npm,
+        "commands": list(entry.commands),
+        "deploys": None if at is None else asdict(at),
+    }
+
+
+def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    deploys = fields.fields_or_none("deploys")
+    at = None
+    if deploys is not None:
+        at = AppAt(**{each.name: deploys.text(each.name) for each in dataclass_fields(AppAt)})
+        deploys.end()
+    return Onboarded(
+        **common,
+        how=HowOnboarded(fields.text("how")),
+        owner=fields.text("owner"),
+        repository=fields.text("repository"),
+        resource=fields.text("resource"),
+        npm=fields.take("npm", bool),
+        commands=fields.texts("commands"),
+        deploys=at,
+    )
+
+
+def _directive_set(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    """Its kind of change is the row's name, so it has no body."""
+    return DirectiveSet(**common, kind=name)
+
+
+def _version_limit_set_body(entry: VersionLimitSet) -> dict[str, object]:
+    return {"below": entry.below}
+
+
+def _version_limit_set(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    """Its dependency is the row's name."""
+    return VersionLimitSet(**common, dependency=name, below=fields.text("below"))
+
+
 MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {
     Reported: Kind(_reported_body, _reported),
+    Onboarded: Kind(_onboarded_body, _onboarded),
+    DirectiveSet: Kind(_no_member_body, _directive_set),
+    VersionLimitSet: Kind(_version_limit_set_body, _version_limit_set),
 }
