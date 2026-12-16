@@ -28,8 +28,9 @@ Branch `hq/p2-c1-house-rules-failures`, with `origin/main` `130b124` merged in. 
 
 ## Checks
 
+- CI `make check` on `1f660f2`: `all checks: passed`, tests passed (17,975 collected, 17,972 passed), and `recorded failures: 3 failed` with each test and its fix listed (run 49684685841).
 - Ruff check and format: passed. Pyright, areas, words, secrets, secret files, pins, image pins, exception text: passed (`make check` run locally).
-- Tests: everything outside the database passed (15,836). Only the three recorded tests failed, each in its call, and `make check` printed `recorded failures: 3 failed` with each fix.
+- Locally, before the merge: everything outside the database passed (15,836). Only the three recorded tests failed, each in its call, and `make check` printed `recorded failures: 3 failed` with each fix.
 - 481 tests errored in setup locally because `SDS_TEST_DATABASE` isn't set and I have no Postgres credentials here. CI provides that database; it is the judge.
 - `code-standards risk`: high-risk, matched only by the path `tests/identity_and_secrets/` (secrets rule). `/code-review` (medium) gave three nits: one fixed, two explained under concerns.
 - `vendor-review` (Claude and Codex; agy off by configuration): Claude approved with no findings, and Codex kept two. Both were fair and are fixed. Rule 37's test was loose: it now requires exactly the budget's attempts and the stop. Rule 13's test read the ask's `repr`: it now reads the ask and what's passed with it. Neither could be reproduced as a failure, because Make for a change isn't built.
