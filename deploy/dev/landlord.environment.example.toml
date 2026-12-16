@@ -1,0 +1,20 @@
+# The landlord's settings for the dev run (`src/sds/landlord/settings.py`), each the name of an
+# environment variable on its Coolify application and its value. None is a secret: the GitHub App's
+# key and Coolify's token are files placed in its container (D-168), and these say where. Each <...>
+# value is a placeholder the session fills in from the runbook's steps.
+# `tests/landlord/dev_kit/test_settings_examples.py` reads this file with the landlord's own reader.
+
+SDS_LANDLORD_PORT = "8080"
+SDS_LANDLORD_COMMIT = "0000000000000000000000000000000000000000"
+SDS_LANDLORD_CLIENTS = "/var/lib/sds-landlord/clients.toml"
+SDS_LANDLORD_CREDENTIAL_HASHES = "/var/lib/sds-landlord/hashes.json"
+SDS_LANDLORD_GITHUB_APP_ID = "1"
+SDS_LANDLORD_GITHUB_APP_KEY_FILE = "/run/sds/github-app-key"
+SDS_LANDLORD_COOLIFY_HOST = "coolify.dev.example.test"
+SDS_LANDLORD_COOLIFY_TOKEN_FILE = "/run/sds/coolify-token"
+SDS_LANDLORD_DOCKER_SOCKET = "/var/run/docker.sock"
+SDS_LANDLORD_STATE = "/var/lib/sds-landlord/launches"
+SDS_LANDLORD_LAUNCH_RANGE = "10.240.0.0/16"
+SDS_LANDLORD_SERVER_ADDRESS = "192.0.2.10"
+SDS_LANDLORD_PROBE_PORT = "22"
+SDS_LANDLORD_PROBE_IMAGE = "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"

@@ -36,6 +36,8 @@ def test_a_tree_with_only_areas_is_passed(tree):
     write(tree, "Makefile")
     write(tree, ".venv/lib/tool.py")
     write(tree, "images/instance/Dockerfile", "FROM x\n")
+    write(tree, "deploy/dev/firewall.sh", "iptables\n")
+    write(tree, "deploy/dev/verify.py")
     assert answer(tree).answer is Answer.PASSED
 
 
@@ -59,6 +61,8 @@ def test_a_tree_with_only_areas_is_passed(tree):
         "images/Dockerfile",
         "images/instance/build.sh",
         "images/instance/deep/Dockerfile",
+        "deploy/firewall.sh",
+        "deploy/dev/deep/firewall.sh",
     ],
 )
 def test_a_file_outside_the_areas_is_failed_and_named(tree, path):
