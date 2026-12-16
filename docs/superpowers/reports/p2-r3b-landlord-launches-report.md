@@ -31,7 +31,7 @@ Outcome: done
 
 **Checks:**
 - `tests/landlord`: 318 collected, 318 passed, at c3309bc (merged with origin/main f3d247b).
-- `make check` (local): lint, format, types, words, and the other checks pass. `tests` fails locally only because there is no `SDS_TEST_DATABASE` (the record/DB tests), the same as on `main`; the 3 recorded failures listed are `main`'s (#232). CI has the database.
+- `make check` in CI on PR #234: **passed**. Locally: lint, format, types, words, and the other checks pass. `tests` fails locally only because there is no `SDS_TEST_DATABASE` (the record/DB tests), the same as on `main`; the 3 recorded failures listed are `main`'s (#232). CI has the database.
 - `/code-review` (high): 10 findings, all fixed.
 - `code-standards risk`: high-risk (secrets: place_secret).
 - `vendor-review`: Claude and Codex ran; agy is off by configuration. 6 findings: 5 fixed, each with a regression test, and 1 left (see concerns).
