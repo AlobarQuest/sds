@@ -41,7 +41,9 @@ def test_delete_names_the_temporary_it_deleted(rotating, world):
 def test_a_step_not_done_names_nothing_acted_on(rotating, world):
     temporary = made(world)
     world.vault.main.clear()
-    call = secret_store_call(ask(Step.SWITCH, SECRET, temporary, NEW.fingerprint), may_act_on=(SECRET,))
+    call = secret_store_call(
+        ask(Step.SWITCH, SECRET, temporary, NEW.fingerprint), may_act_on=(SECRET,)
+    )
 
     reply = rotating.call(_work(call))
 

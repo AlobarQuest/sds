@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.rotation_call import Outcome, Step, StepAnswer, ask, read_reply
 from sds.identity_and_secrets.rotation_call import asked as asked_step
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Outcome as StageOutcome
 from sds.orchestrator.entries import SecretToRotate
@@ -49,20 +50,25 @@ def the_rotation(given: Given) -> SecretToRotate | None:
 
 
 def asked(
-    given: Given, step: Step, secret: str, temporary: str | None = None
+    given: Given,
+    step: Step,
+    secret: str,
+    temporary: str | None = None,
+    new: Fingerprint | None = None,
 ) -> Returned | StepReply:
-    """The step's call, while it's to be asked, or its answer once the module gave one."""
+    """The step's call, while it's to be asked, or its answer once the module gave one. The switch
+    names the new value's fingerprint too."""
     name = after_retries(given, step.value)
     tried = tries(given, name)
     if tried.replied is None:
         assert tried.next_name is not None
-        return _call(tried.next_name, step, secret, temporary)
+        return _call(tried.next_name, step, secret, temporary, new)
     if not by_the_module(tried.replied):
         raise RotationStepError(given.work, step, "was answered by a person, not the module")
     answer = read_reply(step, secret, temporary, tried.replied.reply.data)
     again = tried.asked_again(answer.outcome is Outcome.COULDNT_CHECK)
     if again is not None:
-        return _call(again, step, secret, temporary)
+        return _call(again, step, secret, temporary, new)
     if answer.outcome is Outcome.COULDNT_CHECK:
         assert answer.why is not None
         said = f"couldn't check in any of its {TRIES} tries: {answer.why.value}"
@@ -83,7 +89,9 @@ def is_a_confirm(call: Call) -> bool:
     return step is Step.CONFIRM
 
 
-def _call(name: str, step: Step, secret: str, temporary: str | None) -> Returned:
+def _call(
+    name: str, step: Step, secret: str, temporary: str | None, new: Fingerprint | None
+) -> Returned:
     if step is Step.DELETE:
         assert temporary is not None
         acts_on, deletes = (temporary,), (temporary,)
@@ -91,7 +99,7 @@ def _call(name: str, step: Step, secret: str, temporary: str | None) -> Returned
         acts_on, deletes = ((), ()) if step is Step.CONFIRM else ((secret,), ())
     call = ModuleCall(
         name=name,
-        ask=ask(step, secret, temporary),
+        ask=ask(step, secret, temporary, new),
         module=MODULE,
         may_act_on=acts_on,
         may_delete=deletes,

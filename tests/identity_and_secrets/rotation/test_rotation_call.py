@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from sds.identity_and_secrets.values import fingerprint_of
 from sds.identity_and_secrets.rotation_call import (
     Outcome,
     Step,
@@ -17,6 +16,7 @@ from sds.identity_and_secrets.rotation_call import (
     read_reply,
     reply,
 )
+from sds.identity_and_secrets.values import fingerprint_of
 
 SECRET = "change_manager_credential"
 NEW = fingerprint_of("made-up-new-credential")

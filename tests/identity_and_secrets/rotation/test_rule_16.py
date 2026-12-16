@@ -7,7 +7,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.rotation_call import Outcome, Why
-from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made, switched
+from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, made, switched
 
 
 def test_rule_16_a_switch_passes_only_when_the_new_value_opens_and_the_old_is_refused(world):

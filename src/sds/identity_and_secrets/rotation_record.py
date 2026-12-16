@@ -1,6 +1,6 @@
-"""The temporary secret a rotation's work holds, read from its record: the one home of where its ID
-is kept (the Warden, 2026-12-03: in the work's record, not in settings). And whether the work's last
-switch left it unknown which value Change Manager holds.
+"""The temporary secret a rotation's work holds, and the new value's fingerprint, read from its
+record: the one home of where they're kept (the Warden, 2026-12-03: in the work's record, not in
+settings). And whether the work's last switch left it unknown which value Change Manager holds.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
@@ -9,7 +9,15 @@ may delete (rule 25) without importing a stage's code.
 from collections.abc import Sequence
 
 from sds.identity_and_secrets.landlord_replies import MODULE
-from sds.identity_and_secrets.rotation_call import Outcome, Step, ask, asked, read_reply
+from sds.identity_and_secrets.rotation_call import (
+    Outcome,
+    Step,
+    StepAnswer,
+    ask,
+    asked,
+    read_reply,
+)
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Called, Entry, Replied
@@ -19,7 +27,20 @@ from sds.orchestrator.stages import Stage
 
 def temporary_made(work: str, entries: Sequence[Entry]) -> str | None:
     """The temporary secret's ID that Make's latest done reply gave the work, or None when Make
-    made none. A reply a person gave never counts (rule 16)."""
+    made none."""
+    made = _made(work, entries)
+    return None if made is None else made.temporary
+
+
+def new_value_made(work: str, entries: Sequence[Entry]) -> Fingerprint | None:
+    """The new value's fingerprint that Make's latest done reply gave the work, or None when Make
+    made none."""
+    made = _made(work, entries)
+    return None if made is None else made.new
+
+
+def _made(work: str, entries: Sequence[Entry]) -> StepAnswer | None:
+    """Make's latest done answer for the work. A reply a person gave never counts (rule 16)."""
     rotation = rotation_of(work, entries)
     if rotation is None:
         return None
@@ -43,7 +64,7 @@ def temporary_made(work: str, entries: Sequence[Entry]) -> str | None:
             continue
         answer = read_reply(Step.MAKE, rotation.secret, None, entry.reply.data)
         if answer.outcome is Outcome.DONE:
-            found = answer.temporary
+            found = answer
     return found
 
 

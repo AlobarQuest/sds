@@ -5,17 +5,19 @@ It runs only on SDS's own check's acceptance in this round, after Verify's done 
 Make's candidate (rule 10, 27); otherwise it raises by name. It asks the secret store module to
 switch (`rotation_steps`): the module places the new value in Change Manager through the landlord,
 checks at once that Change Manager is healthy, that the new value opens the instance's paths, and
-that the old one is refused, and only then swaps the store's two values. Done gives the done line.
+that the old one is refused, and only then swaps the store's two values, so the secret holds the
+new value and the temporary secret the old. Done gives the done line.
 A check that didn't pass, or a place the landlord refused, gives a failed line with the fact that
 the old value is back, and the work goes round again under rule 37's budget (house rule 6). An old
-value that couldn't be put back gives the work out as stuck on that reply, so it comes to the
-Warden. Couldn't check is asked again, and never passed.
+value that couldn't be put back, or a store that no longer holds both values, gives the work out as
+stuck on that reply, so it comes to the Warden. Couldn't check is asked again, and never passed.
 """
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
-from sds.identity_and_secrets.rotation_call import Step
-from sds.identity_and_secrets.rotation_record import temporary_made
+from sds.identity_and_secrets.rotation_call import Step, Why
+from sds.identity_and_secrets.rotation_record import new_value_made, temporary_made
 from sds.identity_and_secrets.rotation_steps import asked
+from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator import this_round
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, SecretToRotate, StageLine
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
@@ -31,25 +33,25 @@ class NotReadyError(Exception):
 
 
 def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
-    temporary = _ready(given)
+    temporary, new = _ready(given)
     secret = rotation.secret
-    reply = asked(given, Step.SWITCH, secret, temporary)
+    reply = asked(given, Step.SWITCH, secret, temporary, new)
     if isinstance(reply, Returned):
         return reply
     answer = reply.answer
     if answer.outcome is StepOutcome.DONE:
         return Returned(
             Outcome.DONE,
-            f"Change Manager takes the new value of {secret}, which opens the instance's paths;"
-            " the old one is refused, and the temporary secret holds it",
+            f"Change Manager takes the new value of {secret}, which opens the instance's paths,"
+            " and the old one is refused; the secret holds the new value, and the temporary"
+            " secret holds the old one",
         )
     assert answer.why is not None
     if answer.outcome is StepOutcome.NOT_PUT_BACK:
-        return Returned(
-            Outcome.STUCK,
-            f"{answer.why.value}, and the old value couldn't be put back",
-            stuck_on=reply.call_name,
-        )
+        line = answer.why.value
+        if answer.why is not Why.A_VALUE_KEPT_NOWHERE:
+            line = f"{line}, and the old value couldn't be put back"
+        return Returned(Outcome.STUCK, line, stuck_on=reply.call_name)
     back = WhyReleaseFailed.THE_OLD_VALUE_IS_BACK
     return Returned(
         Outcome.FAILED,
@@ -58,9 +60,9 @@ def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     )
 
 
-def _ready(given: Given) -> str:
-    """The temporary secret's ID, once this round holds SDS's acceptance, Verify's done line, and
-    Make's candidate."""
+def _ready(given: Given) -> tuple[str, Fingerprint]:
+    """The temporary secret's ID and the new value's fingerprint, once this round holds SDS's
+    acceptance, Verify's done line, and Make's candidate."""
     here = [entry for entry in given.entries if entry.round == given.round]
     if not any(isinstance(entry, AcceptedByCheck) for entry in here):
         raise NotReadyError(given.work, "SDS's check hasn't accepted it in this round")
@@ -73,6 +75,7 @@ def _ready(given: Given) -> str:
     if not verified or this_round.candidate(given) is None:
         raise NotReadyError(given.work, "Verify's line isn't done, or Make made nothing")
     temporary = temporary_made(given.work, given.entries)
-    if temporary is None:
+    new = new_value_made(given.work, given.entries)
+    if temporary is None or new is None:
         raise NotReadyError(given.work, "Make's reply names no temporary secret")
-    return temporary
+    return temporary, new

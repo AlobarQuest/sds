@@ -9,7 +9,8 @@ Change Manager reads it at each call, so it rotates without a restart.
 Each step is one method, asked by one stage, and each can be asked again without harm (rule 21):
 
 - `make` (Make): generates the new value and holds it in the work's temporary secret, made or found
-  by the work and the secret's name. Nothing live changes. Done gives the temporary secret's ID.
+  by the work and the secret's name. Nothing live changes. Done gives the temporary secret's ID and
+  the new value's fingerprint, which the switch is asked with.
 - `check` (Verify): what can be checked beforehand. The store holds both values, and they differ;
   SDS can change the secret, by writing its own value back into it, which changes nothing; and the
   instance takes the new value beside the old one, which it lists both of from here until the
@@ -20,11 +21,22 @@ Each step is one method, asked by one stage, and each can be asked again without
   puts the old value back and is failed, naming which (house rule 6); couldn't check is never
   passed. Both are listed while the old value is placed again, and one that can't be put back
   leaves both listed, so Change Manager works with either, and gives `NOT_PUT_BACK`. Once the
-  checks pass, the secret takes the new value, which the temporary holds too: a switch asked again
-  after that finds the two equal and is done.
+  checks pass, Release swaps the two values (below), so the secret holds the new value and the
+  temporary the old.
 - `confirm` (Watch and report): Change Manager's health, read again after the set time.
 - `delete` (Watch and report): lists the secret's value alone on the instance's paths, then deletes
   the temporary secret. The call names it before (rule 25). A temporary already gone is done.
+
+The swap writes the secret first, then the temporary, and reads each back, so a write whose answer
+was lost still counts when it landed. A temporary that didn't take the old value is put back to the
+new one, and then the secret to the old, so a failed swap leaves the two as they stood, and couldn't
+check asks again. Written in this order, the new value, which is live, is never held in neither,
+and only failures in a row (the temporary's write, then putting the two back) leave the old value
+kept nowhere. The switch knows the new value by the fingerprint it's asked with, never by where
+it's held: the secret holding it means the swap's first write landed, and the temporary holding the
+other value then means the swap is done, so a switch asked again never switches back. A store that
+holds the new value in both, or in neither, gives `NOT_PUT_BACK` and places nothing, so it comes to
+the Warden.
 
 A secret's value goes from the store to what uses it: the landlord's place ask, the store's write,
 and the instance's listing, which holds fingerprints (rule 23). No answer, reason, or `repr` holds
@@ -54,8 +66,9 @@ from sds.identity_and_secrets.store import (
     read,
     read_temporary,
     write,
+    write_temporary,
 )
-from sds.identity_and_secrets.values import SecretValue
+from sds.identity_and_secrets.values import Fingerprint, SecretValue
 from sds.members_and_directives.people import Client
 from sds.modules.health.answers import HealthAnswer
 
@@ -104,9 +117,10 @@ class Rotation:
 
     def make(self, work: str, secret: str) -> StepAnswer:
         _check_rotated(secret)
-        answer = create_temporary(self._temporaries, self.client, work, secret, self._new_value())
+        value = self._new_value()
+        answer = create_temporary(self._temporaries, self.client, work, secret, value)
         if answer.answer is Create.CREATED:
-            return done(answer.secret_id)
+            return done(answer.secret_id, value.fingerprint)
         if answer.answer is Create.REFUSED:
             return not_done(Outcome.REFUSED, Why.STORE_REFUSED)
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
@@ -132,15 +146,20 @@ class Rotation:
                 return not_done(Outcome.FAILED, Why.CANT_TAKE_BOTH)
         return done()
 
-    def switch(self, work: str, secret: str, temporary: str) -> StepAnswer:
+    def switch(self, work: str, secret: str, temporary: str, made: Fingerprint) -> StepAnswer:
+        """`made` is the new value's fingerprint, from Make's reply."""
         values = self._both(work, secret, temporary)
         if isinstance(values, StepAnswer):
             return values
-        old, new = values
-        if old == new:
-            # The secret took the new value on an earlier ask: the switch is done.
-            self._accepted.relist([new.fingerprint])
+        main, held = values
+        if (main.fingerprint == made) is (held.fingerprint == made):
+            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+        if main.fingerprint == made:
+            # The swap was done on an earlier ask: the secret holds the new value, the temporary
+            # the old.
+            self._accepted.relist([main.fingerprint])
             return done()
+        old, new = main, held
         self._accepted.relist([old.fingerprint, new.fingerprint])
         placed = self._place(self._container, ROTATED[secret], new)
         if placed.answer is not Place.PLACED:
@@ -151,7 +170,7 @@ class Rotation:
         failed = self._checked_at_once(old, new)
         if failed is not None:
             return self._put_back(secret, old, new, failed)
-        return self._written(secret, new)
+        return self._swapped(work, secret, temporary, old, new)
 
     def confirm(self, secret: str) -> StepAnswer:
         _check_rotated(secret)
@@ -223,15 +242,35 @@ class Rotation:
         self._accepted.relist([old.fingerprint])
         return not_done(Outcome.FAILED, why)
 
-    def _written(self, secret: str, new: SecretValue) -> StepAnswer:
-        """The secret takes the new value. The temporary keeps it too, so a switch asked again
-        finds the two equal and is done: one that found the old value in the temporary would read
-        it as the new one and switch back. The new value is live and checked by now, so a write
-        that doesn't land leaves it live and asks again: a store that refuses is couldn't check
-        too, since putting the old value back would undo a switch that passed its checks."""
-        if write(self._writer, self.client, secret, new).answer is not Write.WRITTEN:
+    def _swapped(
+        self, work: str, secret: str, temporary: str, old: SecretValue, new: SecretValue
+    ) -> StepAnswer:
+        """The secret takes the new value, then the temporary the old. The new value is live and
+        checked by now, so a write that doesn't land leaves it live and asks again: a store that
+        refuses is couldn't check too, since putting the old value back in Change Manager would
+        undo a switch that passed its checks."""
+        if not self._holds(secret, new):
+            self._holds(secret, old)
             return not_done(Outcome.COULDNT_CHECK, Why.MAIN_NOT_WRITTEN)
+        if not self._held(work, secret, temporary, old):
+            # The temporary is put back first: the secret takes the old value again only once the
+            # temporary surely holds the new one, so the new value is never in neither.
+            if self._held(work, secret, temporary, new):
+                self._holds(secret, old)
+            return not_done(Outcome.COULDNT_CHECK, Why.TEMPORARY_NOT_WRITTEN)
         return done()
+
+    def _holds(self, secret: str, value: SecretValue) -> bool:
+        """Writes `value` into the secret: whether the store then holds it, read back."""
+        write(self._writer, self.client, secret, value)
+        read_back = read(self._store, self.client, secret)
+        return read_back.answer is Read.THE_VALUE and read_back.value == value
+
+    def _held(self, work: str, secret: str, temporary: str, value: SecretValue) -> bool:
+        """Writes `value` into the temporary secret: whether it then holds it, read back."""
+        write_temporary(self._temporaries, self.client, work, secret, temporary, value)
+        read_back = read_temporary(self._temporaries, self.client, work, secret, temporary)
+        return read_back.answer is TemporaryRead.THE_VALUE and read_back.value == value
 
 
 def _check_rotated(secret: str) -> None:

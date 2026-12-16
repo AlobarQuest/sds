@@ -69,7 +69,7 @@ from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
 from sds.identity_and_secrets.rotation import Rotation
-from sds.identity_and_secrets.rotation_call import MAKE_KEYS, STEP_KEYS, Outcome, Step
+from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, new_asked
 from sds.identity_and_secrets.rotation_call import asked as rotation_asked
 from sds.identity_and_secrets.rotation_call import reply as rotation_reply
 from sds.identity_and_secrets.values import SecretValue
@@ -163,7 +163,7 @@ class SecretStoreStation:
         if not isinstance(call, ModuleCall) or call.module != MODULE:
             raise ValueError("the secret store station takes only a call to its module")
         body = object_from(call.ask) if type(call.ask) is str else None
-        if body is not None and frozenset(body) in (MAKE_KEYS, STEP_KEYS):
+        if body is not None and frozenset(body) in ASK_KEYS:
             return self._rotate(asking.work, call)
         answer = None if body is None else self._asks.get(frozenset(body))
         if answer is None:
@@ -274,10 +274,13 @@ class SecretStoreStation:
             answer = rotation.make(work, secret)
         elif step is Step.CONFIRM:
             answer = rotation.confirm(secret)
+        elif step is Step.SWITCH:
+            assert temporary is not None
+            answer = rotation.switch(work, secret, temporary, new_asked(call.ask))
         else:
             assert temporary is not None
-            act = {Step.CHECK: rotation.check, Step.SWITCH: rotation.switch}
-            answer = act.get(step, rotation.delete)(work, secret, temporary)
+            act = rotation.check if step is Step.CHECK else rotation.delete
+            answer = act(work, secret, temporary)
         acted = answer.outcome is Outcome.DONE
         return Reply(
             by=self._actor,
