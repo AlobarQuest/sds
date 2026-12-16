@@ -181,7 +181,7 @@ class Rotation:
     def _both(
         self, work: str, secret: str, temporary: str
     ) -> tuple[SecretValue, SecretValue] | StepAnswer:
-        """The secret's value and its temporary's, or the answer when the store doesn't give both."""
+        """The secret's value and its temporary's, or the answer when the store gives less."""
         _check_rotated(secret)
         main = read(self._store, self.client, secret)
         if main.answer is Read.NOT_THERE:

@@ -4,7 +4,8 @@ Intake's line says which door the work came in by. Propose's "nothing was needed
 dependency update is past the client's version limit (D-137) or is held (D-156), says which, and the
 work ends. Propose's done line, when house rule 7's patch is past the client's version limit, says
 the client is told: the limit doesn't stop the patch, and the record tells the client it went past
-it (HQ's call, 2026-12-16). Decide's line, when it's done, says what approved the work: rule 31's
+it (HQ's call, 2026-12-16); for a rotation of an exposed secret, it says the client is told of the
+exposure (rule 24). Decide's line, when it's done, says what approved the work: rule 31's
 kind of approval. Make's "nothing was needed" line, when the install changed nothing and the
 dependency was already at the approved version, says so, and the work ends quietly at Make: Verify
 and Release each get a "nothing was needed" line, and there's no alert (D-165). Verify's line, when
@@ -12,7 +13,8 @@ it failed because the proposal is out of date, says so, and the work ends (D-124
 when it's done in a rebuilt round of asked-for work, says whether the change is the same as the
 round the client accepted, different, or couldn't be compared (D-136, D-139). Release's line, when
 it failed because the default branch moved after Verify, says so, and the work goes round again: a
-branch move doesn't end the work.
+branch move doesn't end the work. Release's line, when a rotation's check after the switch didn't
+pass and the old value is back, says so, and the work goes round again under rule 37's budget.
 """
 
 from collections.abc import Sequence
@@ -41,6 +43,7 @@ class WhyProposeEndsTheWork(Enum):
 
 class TheClientIsTold(Enum):
     PAST_THE_VERSION_LIMIT = "the patch is past the client's version limit"
+    THE_SECRET_IS_EXPOSED = "the secret is exposed, and it's rotated at once"
 
 
 class WhyTheWorkEnds(Enum):
@@ -59,6 +62,7 @@ class WhyMakeEndsTheWork(Enum):
 
 class WhyReleaseFailed(Enum):
     THE_DEFAULT_BRANCH_MOVED = "the default branch moved"
+    THE_OLD_VALUE_IS_BACK = "a check after the switch didn't pass, and the old value is back"
 
 
 type FactValue = (

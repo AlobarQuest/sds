@@ -48,4 +48,10 @@ new version isn't later than the old one, or the advisory's range still holds it
 dependency or no advisory is couldn't check. A vulnerable range, read in its narrow form or couldn't
 check, says whether it holds a version; the lowest fix is the lowest published release version later
 than the installed one and outside the range, or none.
+
+For a rotation of one of SDS's own secrets (`rotation`), the stage takes Make's candidate,
+the approved version, and the secret store module's reply to its check; it gives out failed when the
+candidate isn't the approved rotation of the secret, or the module finds the switch can't go ahead,
+naming why, and done when SDS can change the secret, the store holds both values, and the instance
+takes the new one beside the old. Couldn't check is asked again, and never passed.
 """

@@ -121,7 +121,7 @@ def work_page(work: Work) -> HTMLResponse:
     versions = "".join(_version(work, version) for version in work.versions)
     entries = "".join(f"<li>{_columns(entry)}</li>" for entry in work.entries)
     body = (
-        f"<p>{_e(work.client)}: {_e(work.member)}</p>"
+        f"<p>{_e(work.client)}: {_e(_member(work))}</p>"
         f"<h2>{text.WHERE_IT_STANDS}</h2>{_place(work.place)}"
         f"{_acceptance(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
@@ -142,7 +142,12 @@ def _work_item(work: Work) -> str:
     may_accept = work.place is not None and work.place.may_accept
     may_answer = any(version.may_answer for version in work.versions)
     waiting = f" {text.WAITING}" if may_accept or may_answer else ""
-    return f"{name}: {_e(work.member)}.{waiting}"
+    return f"{name}: {_e(_member(work))}.{waiting}"
+
+
+def _member(work: Work) -> str:
+    """The work's member, or, for the client's instance's own work, the instance."""
+    return text.THE_CLIENTS_INSTANCE if work.member is None else work.member
 
 
 def _place(place: Place | None) -> str:

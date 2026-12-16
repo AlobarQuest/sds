@@ -1,7 +1,9 @@
 """A proposal version: its stored content, and the fingerprint of that content.
 
 The content is the parts the model lists, and the work's kind of change, and nothing else. The one
-member is named by two texts, the client's name and the member's own, as a request holds them. The
+member is named by two texts, the client's name and the member's own, as a request holds them; a
+rotation of a secret SDS makes for itself names the client and no member, as JSON null, since the
+secret is the client's instance's (HQ's answer to B2, 2026-12-16). The
 kind is the name of a kind of change for work that came in because something happened, which the
 module that reported the fact writes, and none for a request: a model never says it (rule 22). It's
 always in the content, as JSON null when there's none, so the fingerprint covers it. The dependency
@@ -67,7 +69,7 @@ class ProposalVersion:
     what_would_change: str
     may_touch: WhatItMayTouch
     client: str
-    member: str
+    member: str | None
     what_the_client_sees: str
     breaks_asked_for: tuple[str, ...] = ()
     follow_ups: tuple[str, ...] = ()
@@ -77,8 +79,10 @@ class ProposalVersion:
     settings: tuple[SettingValue, ...] = ()
 
     def __post_init__(self) -> None:
-        for name in ("restatement", "what_would_change", "client", "member"):
+        for name in ("restatement", "what_would_change", "client"):
             check_text(getattr(self, name), _named(name))
+        if self.member is not None:
+            check_text(self.member, _named("member"))
         if type(self.may_touch) is not WhatItMayTouch:
             raise ValueError("what it may touch isn't its list")
         check_text(self.what_the_client_sees, _named("what_the_client_sees"))

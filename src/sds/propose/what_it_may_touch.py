@@ -15,6 +15,8 @@ class ItemKind(Enum):
     FILE_PATH = "a file path in the member"
     SETTING = "a named setting"
     DATABASE = "a database"
+    # Only the reporting module writes it, for a rotation; a request never touches one.
+    SECRET = "a secret SDS makes for itself"
 
 
 class EntryRefusedError(ValueError):

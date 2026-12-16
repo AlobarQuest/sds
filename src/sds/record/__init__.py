@@ -10,7 +10,8 @@ Gives out:
 Every entry about one piece of work, whole, in the order they were added, and every entry about one
 member, in the same way. Every work of one client, each whole, with where it stands and, for each
 proposal version, its content, its fingerprint, and whether the client may answer it now; unread,
-with the reason, when a work is about a member that isn't the client's. An entry that can't be kept
+with the reason, when a work is about a member that isn't the client's. A rotation's work is the
+client's instance's own, and is given out with the client and no member. An entry that can't be kept
 whole, that conflicts, or whose reply its call doesn't allow is refused by name. A row that can't be
 read whole raises by name. Whether the migrations keep every entry of a copy, whether a record meets
 the orchestrator's contract, and whether a record meets the contract for entries about a member,

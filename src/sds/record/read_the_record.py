@@ -1,18 +1,20 @@
 """The "read the record" path: every work of one client, as the record holds it.
 
 The client's members arrive as a `Portfolio`, as for the "add a request" path. A work's member and
-client are its first entry's: a `Requested` or a `Happened`. An instance holds one client's record,
-so a work about a member that isn't in the portfolio means the record or the portfolio is wrong
-(build quality 2): the whole read is unread, naming the case and how many such works, and never
-their names, members, or entries. One client never sees another's work. A work whose name holds a
-secret's shape is the same, so no name given out holds one (rule 23).
+client are its first entry's: a `Requested` or a `Happened`. A rotation's first entry, a
+`SecretToRotate`, names the client and no member: it's the client's instance's own work, which
+`the_instances_own_works` gives out and `read_the_record` leaves out. An instance holds one
+client's record, so a work about a member that isn't in the portfolio means the record or the
+portfolio is wrong (build quality 2): the whole read is unread, naming the case and how many such
+works, and never their names, members, or entries. One client never sees another's work. A work
+whose name holds a secret's shape is the same, so no name given out holds one (rule 23).
 
 Each work is given out whole: its name, its member, every entry in the order added, where it stands,
 and each proposal version with its number, its stored content, the fingerprint computed from it, and
 whether the client may answer it now (`sds.decide.answering`). A work that can't be read, or whose
-first entry isn't a request or a reported fact, is given out by its name as unread, with the reason
-by name and never its entries. An entry that holds a secret's shape makes its work unread, so no
-entry given out holds one (rule 23).
+first entry isn't a request, a reported fact, or a secret to rotate, is given out by its name as
+unread, with the reason by name and never its entries. An entry that holds a secret's shape makes
+its work unread, so no entry given out holds one (rule 23).
 
 Works come in the order their first entry was added, by its time, then by name; unread works come
 after them, by name. The read adds nothing to the record (rule 28).
@@ -29,7 +31,7 @@ from sds.intake.members import CantReadMembers, members_in
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry, Proposed
-from sds.orchestrator.place import Place, first_entry, where_it_stands
+from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
 from sds.record.secret_screen import screen
@@ -52,6 +54,18 @@ class ShownWork:
 
     work: str
     member: MemberName
+    entries: tuple[Entry, ...]
+    place: Place | None
+    versions: tuple[ShownVersion, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ShownInstancesWork:
+    """The client's instance's own work, which names the client and no member. `place` is None
+    when the work hasn't entered the flow."""
+
+    work: str
+    client: str
     entries: tuple[Entry, ...]
     place: Place | None
     versions: tuple[ShownVersion, ...]
@@ -81,15 +95,11 @@ def read_the_record(
     except CantReadMembers as error:
         # Not swallowed: the answer is unread, and its reason is the error's.
         return Unread(str(error))
-    try:
-        names = tuple(record.works())
-    except Exception as error:
-        # Not swallowed: the answer is unread, and it names the error. Not its text, which can
-        # repeat a row.
-        return Unread(f"the record's works can't be listed: {type(error).__name__}")
-    secret_names = sum(1 for name in names if kinds_in(name))
-    read = [_read(record, name) for name in names if not kinds_in(name)]
-    shown = [work for work in read if isinstance(work, tuple)]
+    every = _every_work(record)
+    if isinstance(every, Unread):
+        return every
+    secret_names, read = every
+    shown = [(at, work) for at, work in _shown_works(read) if type(work) is ShownWork]
     foreign = sum(1 for _, work in shown if work.member not in theirs)
     problems = [
         f"{count} {'work' if count == 1 else 'works'} {case}"
@@ -105,7 +115,43 @@ def read_the_record(
     return (*(work for _, work in sorted(shown, key=_order)), *unread)
 
 
-def _read(record: WorkList, work: str) -> tuple[datetime, ShownWork] | UnreadWork:
+def the_instances_own_works(record: WorkList) -> tuple[ShownInstancesWork, ...] | Unread:
+    """The client's instance's own works, in the order `read_the_record` gives works, or unread
+    with the reason. A work whose name holds a secret's shape makes the whole read unread, as
+    there; a work that can't be read is left to `read_the_record`, which names it."""
+    every = _every_work(record)
+    if isinstance(every, Unread):
+        return every
+    secret_names, read = every
+    if secret_names:
+        return Unread(
+            f"the record holds {secret_names} {'work' if secret_names == 1 else 'works'}"
+            " whose name holds a secret's shape"
+        )
+    own = [(at, work) for at, work in _shown_works(read) if type(work) is ShownInstancesWork]
+    return tuple(work for _, work in sorted(own, key=_order))
+
+
+type _Read = tuple[datetime, ShownWork | ShownInstancesWork] | UnreadWork
+
+
+def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
+    """How many works' names hold a secret's shape, and every other work, read."""
+    try:
+        names = tuple(record.works())
+    except Exception as error:
+        # Not swallowed: the answer is unread, and it names the error. Not its text, which can
+        # repeat a row.
+        return Unread(f"the record's works can't be listed: {type(error).__name__}")
+    secret_names = sum(1 for name in names if kinds_in(name))
+    return secret_names, [_read(record, name) for name in names if not kinds_in(name)]
+
+
+def _shown_works(read: list[_Read]) -> list[tuple[datetime, ShownWork | ShownInstancesWork]]:
+    return [work for work in read if isinstance(work, tuple)]
+
+
+def _read(record: WorkList, work: str) -> _Read:
     """The work, with when its first entry was added."""
     try:
         entries = tuple(record.entries(work))
@@ -116,17 +162,19 @@ def _read(record: WorkList, work: str) -> tuple[datetime, ShownWork] | UnreadWor
         # Not swallowed: the work is given out as unread, naming the error. Not its text, which can
         # repeat an entry.
         return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
+    versions = tuple(_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
     first = first_entry(work, entries)
-    if first is None:
-        return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
-    versions = (_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
-    return first.at, ShownWork(
-        work=work,
-        member=MemberName(client=first.client, name=first.member),
-        entries=entries,
-        place=place,
-        versions=tuple(versions),
-    )
+    if first is not None:
+        member = MemberName(client=first.client, name=first.member)
+        shown = ShownWork(work=work, member=member, entries=entries, place=place, versions=versions)
+        return first.at, shown
+    rotation = rotation_of(work, entries)
+    if rotation is not None:
+        own = ShownInstancesWork(
+            work=work, client=rotation.client, entries=entries, place=place, versions=versions
+        )
+        return rotation.at, own
+    return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
 
 
 def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -> ShownVersion:
@@ -138,7 +186,7 @@ def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -
     )
 
 
-def _order(shown: tuple[datetime, ShownWork]) -> tuple[datetime, str]:
+def _order(shown: tuple[datetime, ShownWork | ShownInstancesWork]) -> tuple[datetime, str]:
     """When its first entry was added, then its name."""
     at, work = shown
     return at, work.work

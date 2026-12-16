@@ -47,3 +47,8 @@ reason = "The Functional Source License's own text, which can't be reworded (FSL
 file = ".github/workflows/images.yml"
 phrase = "packages: write"
 reason = "GitHub names the permission that pushes an image to GHCR so; this is the one place it's written."
+
+[[exception]]
+file = "src/sds/modules/bitwarden/replies.py"
+phrase = "CHANGED_FIELD: Final = \"revision_date\""
+reason = "Bitwarden's SDK names the field that dates a secret's last change so; this is the one place the name is written."

@@ -62,7 +62,8 @@ WORK_FORM: Final[Form] = {
     PLACE: (dict, NoneType),
     VERSIONS: (list,),
 }
-MEMBER_FORM: Final[Form] = {CLIENT: (str,), NAME: (str,)}
+# A work's member: its name is null for the client's instance's own work, which names no member.
+MEMBER_FORM: Final[Form] = {CLIENT: (str,), NAME: (str, NoneType)}
 PLACE_FORM: Final[Form] = {
     STAGE: (str,),
     ROUND: (int,),
@@ -134,7 +135,7 @@ class Work:
 
     work: str
     client: str
-    member: str
+    member: str | None
     entries: tuple[Mapping[str, object], ...]
     place: Place | None
     versions: tuple[Version, ...]

@@ -1,5 +1,6 @@
-"""A rotation's steps as calls: what Make, Verify, Release, and Watch and report ask the secret store
-module, and what it replies (the Warden, 2026-12-03, "A rotation changes the credential in place").
+"""A rotation's steps as calls: what Make, Verify, Release, and Watch and report ask the secret
+store module, and what it replies (the Warden, 2026-12-03, "A rotation changes the credential in
+place").
 
 Each ask is one JSON object: `rotation`, the step by its value, and `secret`, the name of the secret
 SDS makes for itself that the work rotates; every step after Make's also names `temporary`, the
@@ -131,6 +132,7 @@ def asked(text: str) -> tuple[Step, str, str | None]:
     if step is None or not _is_asked(step, secret, temporary):
         raise ValueError("the ask isn't a rotation's step")
     assert isinstance(secret, str)
+    assert temporary is None or isinstance(temporary, str)
     return step, secret, temporary
 
 
@@ -156,8 +158,10 @@ def read_reply(step: Step, secret: str, temporary: str | None, data: str) -> Ste
         return unreadable
     why = named(Why, body.get(WHY))
     made = body.get(TEMPORARY) if step is Step.MAKE else None
+    if made is not None and not _is_an_id(made):
+        return unreadable
     try:
-        answer = StepAnswer(outcome, why, made)
+        answer = StepAnswer(outcome, why, made if isinstance(made, str) else None)
     except ValueError:
         # Not swallowed: a reply whose parts don't make an answer is couldn't check.
         return unreadable

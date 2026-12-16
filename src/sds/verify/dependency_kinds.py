@@ -1,4 +1,5 @@
-"""The check declared for each of SDS's kinds of change (D-122).
+"""The check declared for each of SDS's kinds of change on a dependency (D-122). A rotation's check
+is its secret store module's check step, in `sds.verify.rotation`.
 
 Each update's check compares the major numbers of the approved version's dependency: its old and
 its new version, as they were approved. House rule 7's patch checks that the approved new version
