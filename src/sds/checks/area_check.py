@@ -1,5 +1,9 @@
 """Check that every file of code sits in a named area, that each area has its statement, and that
-no Python file in another area imports an area kept apart."""
+no Python file in another area imports an area kept apart.
+
+Two places outside the areas hold code that isn't SDS's own: an image's Dockerfile, in its own
+directory under `images/`, and a deploy kit's files, in its own directory under `deploy/`, such as
+the scripts that stand up the dev Coolify run. A deploy kit's tests sit in an area's tests."""
 
 import ast
 from pathlib import Path
@@ -11,6 +15,7 @@ from sds.checks.tree import files_in
 
 SOURCE = Path("src/sds")
 TESTS = Path("tests")
+DEPLOY = Path("deploy")
 STATEMENT_PARTS = ("Takes in:", "Gives out:")
 
 # Anything these don't name is code, so a kind of file nobody thought of is reported.
@@ -34,9 +39,12 @@ def _is_code(path: Path) -> bool:
 
 
 def _in_an_area(root: Path, path: Path) -> bool:
-    """An image's Dockerfile sits in its own directory under `images/`."""
+    """An image's Dockerfile sits in its own directory under `images/`, and a deploy kit's files
+    in its own directory under `deploy/`."""
     if path.is_relative_to(IMAGES_DIRECTORY):
         return len(path.parts) == 3 and path.name == DOCKERFILE
+    if path.is_relative_to(DEPLOY):
+        return len(path.parts) == 3
     if path == SOURCE / "__init__.py":
         return _is_only_a_docstring(root / path)
     return _area_of(path) in {area.directory for area in AREAS}

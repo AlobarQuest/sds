@@ -1,0 +1,20 @@
+# The shape of verify.py's services file. Copy it outside the repository, give each host the
+# address Coolify serves it at on the dev server, and give each SDS service the commit the run
+# deployed. The member's commit changes when Release merges, so it has none.
+
+[services.landlord]
+host = "landlord.dev.example.test"
+commit_path = "/version"
+health_path = "/health"
+commit = "0000000000000000000000000000000000000000"
+
+[services.change-manager]
+host = "change-manager.dev.example.test"
+commit_path = "/version"
+health_path = "/health/live"
+commit = "0000000000000000000000000000000000000000"
+
+[services.member]
+host = "member.dev.example.test"
+commit_path = "/running-commit"
+health_path = "/health"
