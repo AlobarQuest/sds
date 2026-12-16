@@ -5,7 +5,8 @@ client will see are the declared text for the fact's kind of fact and the work's
 filled with the fact's values. What it may touch is listed from those values by the declared
 function. Its kind is the one the work's `Happened` names, never the rule's answer run again, so the
 work keeps the kind that started it. Its dependency is built from the three values the text names
-for it, and is none when the text names none (D-123).
+for it, and is none when the text names none (D-123). When the new version's value is
+`NO_NEW_VERSION`, no published version is the one to move to, and nothing is built (house rule 7).
 
 Where the record disagrees with itself or with the declarations, nothing is built: the answer is a
 reason by name, in fixed words that repeat no value and no filled text (rules 23 and 30).
@@ -18,7 +19,7 @@ from types import MappingProxyType
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.orchestrator.entries import Entry, Happened
-from sds.propose.dependency import Dependency
+from sds.propose.dependency import NO_NEW_VERSION, Dependency
 from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import WhatItMayTouch
@@ -37,6 +38,7 @@ class NotBuilt(Enum):
     MAY_TOUCH_REFUSED = "what it may touch, as listed from the fact's values, is refused"
     VERSION_REFUSED = "the filled text doesn't make a proposal version"
     DEPENDENCY_REFUSED = "the fact's values that the text names don't make a dependency"
+    NO_NEW_VERSION = "no published version fixes what the fact reports"
 
 
 def happened_of(entries: Sequence[Entry]) -> Happened | None:
@@ -137,6 +139,8 @@ def _dependency_of(
 ) -> Dependency | None | NotBuilt:
     if names is None:
         return None
+    if values.get(names.new) == NO_NEW_VERSION:
+        return NotBuilt.NO_NEW_VERSION
     try:
         return Dependency(name=values[names.name], old=values[names.old], new=values[names.new])
     except (KeyError, ValueError):

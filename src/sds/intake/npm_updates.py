@@ -1,12 +1,16 @@
-"""Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122).
+"""Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122), and a
+known vulnerability in one (house rule 7).
 
 For each member whose footprint names npm, it reads each direct dependency in the member's
 manifest with the version its lock file locks, and asks the npm registry module for the
 dependency's latest release. A release later than the locked version is reported, by the registry
 module, through the "something happened" door, as a fact of the kind `NPM_NEWER_VERSION`, whose
-rule says the kind of change from the two versions; a model never does. The same release and the
-same locked version make the same fact, so a report run again finds the work it started and starts
-no other (rule 21).
+rule says the kind of change from the two versions; a model never does. It also asks the module
+whether the registry's advisory data names a known vulnerability in the locked version. One that
+does is reported as a fact of the kind `NPM_KNOWN_VULNERABILITY`, naming the advisories, the range
+they make vulnerable, and the fix, or `NO_NEW_VERSION` when none is published; its rule gives a
+security patch. The same values make the same fact, so a report run again finds the work it started
+and starts no other (rule 21).
 
 What comes from the member's files is checked before it's used (rule 30): a name that isn't npm's,
 or a locked version that isn't SemVer's, is couldn't check for that dependency, and the registry
@@ -23,15 +27,17 @@ from datetime import datetime
 from typing import Final, Protocol
 
 from sds.intake.answers import IntakeAnswer, couldnt_check
-from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_NEWER_VERSION
+from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_KNOWN_VULNERABILITY, NPM_NEWER_VERSION
 from sds.intake.something_happened import ReportedFact, something_happened
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.github.reader import a_dependency_name
+from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.propose.dependency import NO_NEW_VERSION
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.verify.major_version import is_a_full_version, is_later
@@ -50,8 +56,10 @@ class NpmDependencies(Protocol):
         ...
 
 
-class ReadsLatest(Protocol):
+class ReadsTheRegistry(Protocol):
     def latest(self, name: str) -> LatestAnswer: ...
+
+    def vulnerability(self, name: str, installed: str) -> Vulnerability: ...
 
 
 @dataclass(frozen=True)
@@ -72,15 +80,15 @@ class NpmReporter:
     35)."""
 
     dependencies: NpmDependencies
-    registry: ReadsLatest
+    registry: ReadsTheRegistry
     record: MemberRecord
     works: Record
     members: Callable[[], object]
     stop: WardensStop
 
     def report(self, now: datetime) -> tuple[NpmReport, ...]:
-        """One report for each newer release and each read that couldn't check; none for a
-        dependency at its latest release."""
+        """One report for each newer release, each known vulnerability, and each read that
+        couldn't check; none for a dependency at its latest release with no known vulnerability."""
         try:
             npm_members = tuple(self.dependencies.npm_members())
             members = self.members()
@@ -107,22 +115,29 @@ class NpmReporter:
         for name, version in sorted(locked.items(), key=lambda pair: str(pair[0])):
             if not self._may_act():
                 break
-            report = self._dependency(member, name, version, members, now)
-            if report is not None:
-                reports.append(report)
+            reports += self._dependency(member, name, version, members, now)
         return reports
 
     def _dependency(
         self, member: MemberName, name: object, locked: object, members: object, now: datetime
-    ) -> NpmReport | None:
+    ) -> list[NpmReport]:
         try:
             name = a_dependency_name(name)
         except ValueError:
             # Not swallowed: couldn't check, in fixed words that don't repeat the name.
-            return NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))
+            return [NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))]
         if type(locked) is not str or not is_a_full_version(locked):
             reason = "the locked version isn't a full SemVer version"
-            return NpmReport(member, name, couldnt_check(reason))
+            return [NpmReport(member, name, couldnt_check(reason))]
+        reports = (
+            self._newer(member, name, locked, members, now),
+            self._vulnerable(member, name, locked, members, now),
+        )
+        return [report for report in reports if report is not None]
+
+    def _newer(
+        self, member: MemberName, name: str, locked: str, members: object, now: datetime
+    ) -> NpmReport | None:
         latest = self.registry.latest(name)
         if latest.answer is Latest.COULDNT_CHECK or latest.version is None:
             return NpmReport(member, name, couldnt_check(latest.reason))
@@ -137,10 +152,44 @@ class NpmReporter:
             kind=NPM_NEWER_VERSION.name,
             values=(("dependency", name), ("locked", locked), ("latest", latest.version)),
         )
+        return self._reported(fact, name, members)
+
+    def _vulnerable(
+        self, member: MemberName, name: str, installed: str, members: object, now: datetime
+    ) -> NpmReport | None:
+        found = self.registry.vulnerability(name, installed)
+        if found.answer is Vulnerable.COULDNT_CHECK:
+            return NpmReport(member, name, couldnt_check(found.reason))
+        if found.answer is not Vulnerable.VULNERABLE or not self._may_act():
+            return None
+        advisories = ", ".join(found.advisories)
+        fixed = found.fixed or NO_NEW_VERSION
+        fix = f"fixed in {fixed}" if found.fixed else "no fix published"
+        fact = ReportedFact(
+            member=member,
+            fact=f"npm {name} {installed} advisories {advisories}, {fix}",
+            happened=(
+                f"npm's advisory data names a known vulnerability in {name} {installed}: "
+                f"advisories {advisories}, vulnerable range {found.vulnerable}, {fix}"
+            ),
+            by=REPORTER,
+            at=now,
+            kind=NPM_KNOWN_VULNERABILITY.name,
+            values=(
+                ("dependency", name),
+                ("installed", installed),
+                ("advisories", advisories),
+                ("vulnerable", found.vulnerable),
+                ("fixed", fixed),
+            ),
+        )
+        return self._reported(fact, name, members)
+
+    def _reported(self, fact: ReportedFact, name: str, members: object) -> NpmReport:
         answer = something_happened(
             self.record, self.works, members, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
         )
-        return NpmReport(member, name, answer)
+        return NpmReport(fact.member, name, answer)
 
 
 def _couldnt(member: MemberName | None, name: str | None, what: str, error: Exception) -> NpmReport:
