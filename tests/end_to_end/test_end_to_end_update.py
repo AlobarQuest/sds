@@ -116,3 +116,4 @@ def test_a_refused_deploy_leaves_the_work_stuck_at_release_with_the_refusal(star
     assert [line.stage for line in running.entries(StageLine)] == list(Stage)[:5]
     assert running.coolify.deployed == []
     assert running.coolify.pinned == {}
+    assert running.router.unanswered == []

@@ -186,19 +186,19 @@ class Uvicorn:
     """An application served by uvicorn with `config`, on a localhost port, on a thread."""
 
     def __init__(self, config):
-        listening = socket.socket()
-        listening.bind(("127.0.0.1", 0))
-        self.port = listening.getsockname()[1]
+        self.listening = socket.socket()
+        self.listening.bind(("127.0.0.1", 0))
+        self.port = self.listening.getsockname()[1]
         self.server = uvicorn.Server(config)
         self.thread = threading.Thread(
-            target=self.server.run, kwargs={"sockets": [listening]}, daemon=True
+            target=self.server.run, kwargs={"sockets": [self.listening]}, daemon=True
         )
         self.thread.start()
-        until(lambda: self.server.started, "uvicorn to start")
 
     def stop(self):
         self.server.should_exit = True
         self.thread.join(timeout=10)
+        self.listening.close()
 
 
 def until(condition, what, seconds=LONGEST_WAIT):
@@ -531,14 +531,19 @@ def started_instance(stack, folder, router, settings, sdk):
     return wired, outside
 
 
-def instance_paths(settings, wired, outside, router, record, password, credential):
-    """The instance's paths, as the web application, built from its settings."""
+def running_engine(record, password):
+    """The record's database, opened as the running part."""
     address, database, role = record
     running = address.set(database=database, username=role, password=password)
+    return open_engine(running.render_as_string(hide_password=False))
+
+
+def instance_paths(settings, wired, outside, router, engine, credential):
+    """The instance's paths, as the web application, built from its settings."""
     keys = Outbound(router, sleep=time.sleep)
     return web_application(
         "1" * 40,
-        open_engine(running.render_as_string(hide_password=False)),
+        engine,
         wired.sender,
         ErrorSetup(),
         checker=login_token_checker(settings, keys),
@@ -599,8 +604,8 @@ def fakes(router, login_service):
 
 @pytest.fixture
 def start(tmp_path, values, login_service):
-    """Starts the three parts, the landlord listing the member's app unless `lists_the_app` is
-    false, and gives them as `Running`. Each is stopped after the test."""
+    """Starts the three parts, once in a test, the landlord listing the member's app unless
+    `lists_the_app` is false, and gives them as `Running`. Each is stopped after the test."""
     with ExitStack() as stack:
 
         def started(lists_the_app=True):
@@ -618,12 +623,16 @@ def start(tmp_path, values, login_service):
             sdk = made_up_bitwarden(settings, password)
             wired, outside = started_instance(stack, tmp_path, router, settings, sdk)
             credential = f"made-up-change-manager-{secrets.token_hex(16)}"
-            paths = instance_paths(settings, wired, outside, router, record, password, credential)
+            engine = running_engine(record, password)
+            stack.callback(engine.dispose)
+            paths = instance_paths(settings, wired, outside, router, engine, credential)
             instance = Uvicorn(uvicorn.Config(paths, log_config=None, access_log=False))
             stack.callback(instance.stop)
             router.hosts[INSTANCE] = Served(instance.port)
             change_manager = started_change_manager(tmp_path, router, credential)
             stack.callback(change_manager.stop)
+            for served in (instance, change_manager):
+                until(lambda served=served: served.server.started, "uvicorn to start")
             browser = Browser(change_manager.port, login)
             return Running(wired, browser, router, repository, coolify, app)
 
