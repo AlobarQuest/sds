@@ -23,7 +23,7 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
-from sds.orchestrator.stage_contract import Returned
+from sds.orchestrator.stage_contract import Returned, StageContract
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
@@ -196,6 +196,7 @@ class Flow:
         self.record = InMemoryRecord()
         self.stages = {stage: ScriptedStage(stage) for stage in Stage}
         self.watch_and_report: WatchAndReportStage | None = None
+        self.joined: dict[Stage, StageContract] = {}
         self.stop = ScriptedStop()
         self.person = ScriptedStation(self.client)
         self.model = ScriptedStation(self.model_actor)
@@ -217,7 +218,7 @@ class Flow:
         return Orchestrator(
             instance=self.instance,
             record=self.record,
-            stages={**self.stages, **joined},
+            stages={**self.stages, **self.joined, **joined},
             stations=Stations(person=self.person, model=self.model, modules=self.modules),
             stop=self.stop,
             budget=self.budget,

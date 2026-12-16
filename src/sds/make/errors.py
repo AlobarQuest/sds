@@ -1,14 +1,9 @@
 """What Make's stage raises in place of an outcome. Each error names the work and its case in fixed
-words, never a reply's text, the dependency, or the member's repository (rule 23).
+words, never a reply's text, the dependency, the change, or the member's repository (rule 23).
 
 The conveyor takes any raise from a stage as the stage's raise and adds nothing, so the work stays
 at Make, where its time limit raises it (rule 21).
 """
-
-from typing import Final
-
-NO_VERSION: Final = "no approved proposal version is stored"
-NO_DEPENDENCY: Final = "the approved proposal version names no dependency"
 
 
 class CouldntCheckError(Exception):
@@ -28,11 +23,11 @@ class NotByTheModuleError(Exception):
         )
 
 
-class NotAnUpdateError(Exception):
-    """The work isn't a dependency update, so it's Make for a change, which isn't built."""
+class NoVersionError(Exception):
+    """No approved proposal version is stored, so Make has nothing to make."""
 
-    def __init__(self, work: str, case: str) -> None:
-        super().__init__(f"{work}: Make for a change isn't built, and {case}")
+    def __init__(self, work: str) -> None:
+        super().__init__(f"{work}: no approved proposal version is stored")
 
 
 class NoMakePartError(Exception):

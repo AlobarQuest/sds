@@ -20,6 +20,11 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin sds 
  && chown sds:sds /run/sds \
  && chmod 0700 /run/sds
 COPY --from=build /app/.venv /app/.venv
+# Claude Code 2.1.348, linux-x64, for the Warden's subscription (D-170): pinned by version and by the
+# sha256 its release manifest gives, which the build checks (rule 33).
+ADD --checksum=sha256:4b9d91c439fe61367d06c797a894a59838b82b8b381425660361cf04cfcc5257 --chmod=0755 \
+    https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.348/linux-x64/claude \
+    /usr/local/bin/claude
 ARG COMMIT
 RUN printf '%s' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' \
  && printf '%s\n' "$COMMIT" > /opt/sds/commit

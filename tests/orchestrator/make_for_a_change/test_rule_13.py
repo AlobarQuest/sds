@@ -1,9 +1,7 @@
 """Rule 13, Make for a change's part: a model never holds a secret. Make for a change asks a model
 for the change, and no ask, nor anything passed with it, holds a secret's shape.
-
-Make for a change isn't built (B1), so this fails until it is: `recorded_failures.toml` lists it.
-B1's model station holds a vendor's credential (D-170); its test should also show the model is never
-given that credential.
+The model station's adapter, which holds the vendor's credential (D-170), never gives it to the
+model: `tests/make/change/test_rule_13.py` shows that.
 """
 
 from sds.checks.secret_shapes import kinds_in

@@ -112,6 +112,13 @@ class OneRepository:
         return MemberRepository(Repository(owner, name), RESOURCE_NAME)
 
 
+class NeverSent:
+    """A model adapter the tests' work never reaches."""
+
+    def send(self, conversation):
+        raise AssertionError("a model was sent a conversation")
+
+
 class Clock:
     def __init__(self):
         self.now = START
@@ -194,6 +201,7 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
         launch_image=IMAGE,
         landlord=landlord_caller,
         repositories=OneRepository(),
+        model=NeverSent(),
     )
 
 

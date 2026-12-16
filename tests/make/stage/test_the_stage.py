@@ -9,7 +9,7 @@ import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.make.errors import NoMakePartError, NotAnUpdateError
+from sds.make.errors import NoMakePartError, NoVersionError
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
@@ -103,11 +103,11 @@ def test_a_finished_install_with_exit_code_zero_goes_on_to_the_close(at_make):
 
 
 def test_no_approved_version_is_refused_by_name_with_no_call():
-    AtMake(version=None).raised(NotAnUpdateError)
+    AtMake(version=None).raised(NoVersionError)
 
 
-def test_a_version_with_no_dependency_is_refused_by_name_with_no_call():
-    AtMake(version=approved_version(dependency=None)).raised(NotAnUpdateError)
+def test_a_version_with_no_dependency_is_a_change_which_reads_the_head_first():
+    assert AtMake(version=approved_version(dependency=None)).call().name == HEAD_READ
 
 
 def test_no_make_part_is_refused_by_name_with_no_call():

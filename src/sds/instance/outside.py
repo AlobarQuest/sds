@@ -8,7 +8,8 @@ the store at each send. The Warden's stop is the file at the path given, read at
 landlord caller asks the landlord at the host its setting names, with the credential placed at the
 path given, read at each ask. The parts nothing stores yet, the members' repositories among them,
 are `not_yet`'s. Building them reaches nothing: the first connection, the first read, and the first
-send are each made when they're needed.
+send are each made when they're needed. The model station's adapter is the one the settings pick,
+reading the model's credential from the client's other project at each send.
 """
 
 from collections.abc import Callable
@@ -17,11 +18,14 @@ from pathlib import Path
 from sqlalchemy import URL, Engine, event
 
 from sds.identity_and_secrets.landlord import LandlordCaller
+from sds.identity_and_secrets.model_secret import ModelSecret
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.store import SecretStore
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     client_of,
+    client_store_for,
     password_into,
     store_for,
 )
@@ -34,11 +38,22 @@ from sds.instance.outside_settings import (
     RECORD_PORT,
     RECORD_ROLE,
 )
-from sds.instance.run_settings import READ_TIMEOUT
+from sds.instance.run_settings import (
+    CLIENT_KEY,
+    MODEL_INPUT_PRICE,
+    MODEL_NAME,
+    MODEL_OUTPUT_PRICE,
+    READ_TIMEOUT,
+    model_way,
+)
 from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
+from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.sdk import Sdk
+from sds.modules.model_station.anthropic_api import AnthropicApi, Prices
+from sds.modules.model_station.claude_subscription import ClaudeSubscription
+from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
 from sds.record.engine import open_engine
@@ -115,4 +130,22 @@ def outside_parts(
             timeout=timeout,
         ),
         repositories=not_yet,
+        model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
+
+
+# The seconds one send to a model may take: a reply that writes whole files takes minutes.
+MODEL_TIMEOUT = 600.0
+
+
+def model_for(
+    settings: Settings, store: SecretStore, client: Client, outbound: Outbound
+) -> TalksToAModel:
+    """The model station's adapter for the way the settings pick, reading the model's credential
+    from `store` at each send (D-170)."""
+    secret = ModelSecret(store, client)
+    model = settings.value_of(MODEL_NAME)
+    if model_way(settings) == CLIENT_KEY:
+        prices = Prices(settings.value_of(MODEL_INPUT_PRICE), settings.value_of(MODEL_OUTPUT_PRICE))
+        return AnthropicApi(model, prices, secret, outbound, timeout=MODEL_TIMEOUT)
+    return ClaudeSubscription(model, secret, timeout=MODEL_TIMEOUT)

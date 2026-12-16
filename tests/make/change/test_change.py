@@ -1,0 +1,160 @@
+"""Make for a change, through the real model loop, with a scripted model and the fake landlord and
+GitHub module."""
+
+from dataclasses import replace
+
+from sds.identity_and_secrets.landlord_launch_run import Network
+from sds.instance.run_settings import MODEL_ATTEMPTS
+from sds.make.attempt import Ended, read_ended
+from sds.make.change import NUMBERS_A_RETRY
+from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST
+from sds.orchestrator.budget import Budget
+from sds.orchestrator.calls import ModelCall
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Called, Made, Replied
+from sds.orchestrator.stages import Stage
+from tests.make.change.conftest import (
+    COMMIT,
+    DONE,
+    HEAD,
+    LIMIT,
+    PATH,
+    TEST,
+    WRITE,
+    ChangeFlow,
+    Model,
+    launch_of,
+)
+
+
+def model_replies(flow):
+    return [
+        read_ended(entry.reply.data)
+        for entry in flow.record.kept
+        if isinstance(entry, Replied) and entry.by == flow.model_actor
+    ]
+
+
+def told(model, send):
+    """What SDS last said to the model before its send numbered `send`, from 0."""
+    return model.sent[send].turns[-1].text
+
+
+def test_a_change_gets_the_rounds_commit_from_the_model_through_the_loop():
+    flow = ChangeFlow(Model(WRITE, TEST, DONE)).run_at_make()
+
+    [made] = [entry for entry in flow.record.kept if isinstance(entry, Made)]
+    assert (made.candidate.commit, made.candidate.base) == (COMMIT, HEAD)
+    assert flow.landlord.writes == [(launch_of(1), 1, (PATH,))]
+    assert flow.landlord.runs == [(launch_of(1), 2, ("npm", "test"))]
+    assert [asked.launch for asked in flow.github.writes] == [launch_of(1)]
+    assert flow.landlord.removed == [launch_of(1)]
+    assert flow.visits()[-1][0] is Stage.VERIFY
+
+
+def test_the_model_is_told_the_commands_output():
+    model = Model(WRITE, TEST, DONE)
+    flow = ChangeFlow(model)
+    flow.landlord.output = "zz-output-marker"
+    flow.run_at_make()
+
+    assert "zz-output-marker" in told(model, 2)
+
+
+def test_a_command_the_work_doesnt_allow_is_refused_and_never_reaches_the_landlord():
+    model = Model('{"action": "run", "command": ["npm", "run", "deploy"]}', WRITE, DONE)
+    flow = ChangeFlow(model).run_at_make()
+
+    assert flow.landlord.runs == []
+    assert told(model, 1) == NOT_ALLOWED
+
+
+def test_a_path_the_version_doesnt_name_is_refused_and_never_reaches_the_landlord():
+    off = WRITE.replace(PATH, "app/other.py")
+    model = Model(off, WRITE, DONE)
+    flow = ChangeFlow(model).run_at_make()
+
+    assert flow.landlord.writes == [(launch_of(1), 1, (PATH,))]
+    assert told(model, 1) == OFF_THE_LIST.format(path="app/other.py")
+
+
+def test_a_malformed_reply_ends_the_attempt_and_the_next_starts_in_a_new_launch():
+    model = Model("Here is my change: " + WRITE, WRITE, DONE)
+    flow = ChangeFlow(model).run_at_make()
+
+    assert model_replies(flow) == [Ended.MALFORMED, Ended.DONE]
+    assert flow.landlord.started == [1, 2]
+    assert flow.landlord.removed == [launch_of(1), launch_of(2)]
+    assert [asked.launch for asked in flow.github.writes] == [launch_of(2)]
+
+
+def test_done_with_nothing_written_makes_nothing_and_the_next_attempt_follows():
+    flow = ChangeFlow(Model(DONE, WRITE, DONE)).run_at_make()
+
+    assert [asked.launch for asked in flow.github.writes] == [launch_of(1), launch_of(2)]
+    assert flow.landlord.removed == [launch_of(1), launch_of(2)]
+    assert flow.visits()[-1][0] is Stage.VERIFY
+
+
+def test_a_command_run_with_the_network_open_ends_the_attempt():
+    model = Model(TEST, DONE)
+    flow = ChangeFlow(model)
+    run = flow.landlord.run_in_launch
+    flow.landlord.run_in_launch = lambda **named: replace(run(**named), network=Network.OPEN)
+    flow.run_at_make(steps=8)
+
+    assert len(model.sent) == 1
+    assert model_replies(flow)[0] is Ended.LAUNCH_ENDED
+
+
+def test_each_command_runs_with_the_installs_time_limit_after_the_network_is_closed():
+    flow = ChangeFlow(Model(TEST, DONE))
+    order = []
+    close, run = flow.landlord.close_network, flow.landlord.run_in_launch
+    flow.landlord.close_network = lambda launch: order.append("close") or close(launch)
+
+    def running(**named):
+        order.append(("run", named["time_limit_s"]))
+        return run(**named)
+
+    flow.landlord.run_in_launch = running
+    flow.run_at_make()
+
+    assert order[:2] == ["close", ("run", LIMIT)]
+
+
+def test_the_budget_stops_the_work_on_its_attempts():
+    flow = ChangeFlow(Model(*["not an action"] * 5))
+    flow.budget = Budget(attempts=2, cost=100)
+    flow.run_at_make()
+
+    assert flow.step().kind is StepKind.STOPPED
+    assert len(model_calls(flow)) == 2
+
+
+def test_the_budget_stops_the_work_on_its_cost():
+    model = Model(*[WRITE] * 10, cost=3)
+    flow = ChangeFlow(model)
+    flow.budget = Budget(attempts=4, cost=5)
+    flow.run_at_make()
+
+    # The attempt sends while cost is left: 3, then 6, past the cost of 5, so the conveyor stops
+    # the work for overspending, and asks no second attempt.
+    assert len(model.sent) == 2
+    assert model_replies(flow) == [Ended.NO_COST_LEFT]
+    assert flow.step().kind is StepKind.STOPPED
+    assert len(model_calls(flow)) == 1
+
+
+def model_calls(flow):
+    return [
+        entry
+        for entry in flow.record.kept
+        if isinstance(entry, Called) and isinstance(entry.call, ModelCall)
+    ]
+
+
+def test_a_retrys_launches_are_numbered_after_every_launch_the_round_before_can_start():
+    # The budget's last attempt, and the one after it that starts a launch before its model call
+    # is refused.
+    assert NUMBERS_A_RETRY >= MODEL_ATTEMPTS.highest + 1
