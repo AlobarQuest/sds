@@ -42,7 +42,15 @@ first.
   attempt after the budget's last one. Retries are now spaced by `MODEL_ATTEMPTS.highest + 1`.
 
 ## Checks
-- `make check` with `SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_599`: CHECK_RESULT
+- `make check` locally (`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_599`): passed for
+  lint, format, types (1436 files), areas, words, secrets, secret files, pins, image pins, and
+  exception text. Tests: failed, but only in tests that log in to PostgreSQL over TCP:
+  2352 × `fe_sendauth: no password supplied` at 127.0.0.1 (record, web, intake, decide,
+  `test_start`, and `test_make_check`'s clean-tree copy). This machine's PostgreSQL wants a password
+  there. No failure is outside those. CI's database runs them.
+- Make, the model station, and rules 13/37: `pytest tests/make tests/modules/model_station
+  tests/orchestrator/make_for_a_change` gives 424 passed. `recorded failures` lists only the
+  landlord's rule 33 entry, which belongs to another worker.
 - `code-standards risk`: high-risk (secrets: `instance_secrets.py`, `secret_store/station.py`,
   `model_secret.py`), so I ran both `vendor-review` and `/code-review`.
 
