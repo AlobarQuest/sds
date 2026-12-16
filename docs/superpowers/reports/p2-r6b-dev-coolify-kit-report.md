@@ -11,7 +11,7 @@ Outcome: done
 - `src/sds/checks/area_check.py` and `static_checks.py`: `deploy/<kit>/` counts as in an area, and its Python is linted and formatted. Tests first. `CLAUDE.md` and `README.md` say so.
 
 ## Checks
-- `make check` (local): lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text passed. Tests: 18,400 collected and 17,219 passed. Every one of the 49 new tests passed. The rest need `SDS_TEST_DATABASE`, which the local Postgres can't serve (as earlier reports found), and `test_the_clean_tree_is_passed` fails for the same reason; 1 recorded failure (rule 33, the landlord's image). CI is the proof: see the PR.
+- `make check` in CI (PR #238): `all checks: passed`. Tests: 18,400 collected, 18,399 passed; the one left is the recorded failure (rule 33, the landlord's image). Locally every check but tests passed. The local Postgres can't serve `SDS_TEST_DATABASE`'s tests, as earlier reports found, but all 49 new tests passed there too.
 - `shellcheck` on both scripts: clean. `code-standards risk`: `normal` (no vendor review). `/code-review` (medium): 4 nits. I fixed 2 (S10's check made exact and its SQL safe to rerun; `networks.sh` says why one subnet only). I left 2: a commit that can't be read is couldn't check by D-142, and a deploy kit ships in no instance, so the apart-areas rule needn't cover it.
 
 ## Concerns (gaps for HQ)
