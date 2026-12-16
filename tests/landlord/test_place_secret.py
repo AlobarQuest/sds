@@ -8,8 +8,8 @@ import tarfile
 import pytest
 
 from sds.identity_and_secrets.landlord_place import (
+    NEVER_PLACED,
     PLACE_PATH,
-    RESERVED_NAMES,
     Place,
     place_answer_from,
 )
@@ -120,7 +120,7 @@ def test_a_name_or_value_not_of_the_contracts_shape_is_400(landlord, docker, bod
     assert not (root / "run/sds").exists()
 
 
-@pytest.mark.parametrize("name", sorted(RESERVED_NAMES))
+@pytest.mark.parametrize("name", sorted(NEVER_PLACED))
 def test_a_name_the_instance_places_for_itself_is_refused(landlord, docker, name):
     root = app_container(docker)
     status, body = landlord.ask(PLACE_PATH, ask(name=name))

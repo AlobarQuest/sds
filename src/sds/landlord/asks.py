@@ -10,9 +10,10 @@ asks are in `launch_asks`.
   container as a read-only file (`place_secret`), and never echoed.
 
 A body not of its ask's contract is `400`. A name not on the asking client's own list, of the kind
-the ask needs, is the one refusal, `403` (rule 18). A list that can't be read, or a vendor that
-fails (`VendorFailed`), is `503`, never started, set, or a token. Asking again is safe (rule 21):
-each ask asks its vendor again for the same thing.
+the ask needs, with what the landlord created for it (`created`), is the one refusal, `403` (rule
+18). A list or a record that can't be read, or a vendor that fails (`VendorFailed`), is `503`, never
+started, set, or a token. Asking again is safe (rule 21): each ask asks its vendor again for the
+same thing.
 """
 
 from collections.abc import Callable
@@ -47,7 +48,9 @@ from sds.identity_and_secrets.landlord_set import (
     set_echo,
 )
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
-from sds.landlord.clients import Client, ListError, read_clients
+from sds.landlord.clients import NOBODYS, Client, ListError
+from sds.landlord.created import listed_clients
+from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
@@ -117,10 +120,9 @@ ASKS: Final = {
     PLACE_PATH: _Ask(
         frozenset({RESOURCE, NAME_KEY, VALUE_KEY}),
         is_placeable,
-        lambda landlord, client, ask: place(landlord.launches.docker, client, ask),
+        lambda landlord, client, ask: place(landlord.launches, client, ask),
     ),
 }
-NOBODYS: Final = Client(repositories={}, apps={})
 
 
 def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -133,9 +135,9 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
     if len(checked) != len(given) or not ask.shaped(checked):
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
-        clients = read_clients(landlord.clients)
+        clients = listed_clients(landlord.clients, landlord.launches.journal)
         return ask.act(landlord, clients.get(client, NOBODYS), checked)
-    except (ListError, VendorFailed) as error:
+    except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,
         # goes to the log line.
         return Answer(COULDNT_CHECK, resource=checked[RESOURCE], reason=str(error))

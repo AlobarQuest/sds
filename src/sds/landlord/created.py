@@ -1,0 +1,114 @@
+"""The resources the landlord created for each client (D-126), as its journal records them; the
+client's list with them; and the share of the server each client uses (D-155).
+
+What the onboarding asks create (`create_asks`) is on the asking client's list for its later asks,
+beside what the list file gives (`clients`): an app and a Change Manager among its apps, a database
+among its databases. A created resource's record is `{"client", "kind", "uuid", "cpu_millicores",
+"memory_mib"}`, its kind one of `KINDS`. Its uuid is null from just before the landlord asks
+Coolify until Coolify answers: a record left so is a create left unfinished, which Coolify may
+hold, so it's on no list and never asked for again; so is a record for a client the list file no
+longer gives. A record of another shape raises
+`JournalError`, and a name that the list file gives too raises `ListError`.
+
+The share a client uses is the limits of its standing launches and of every resource the landlord
+created for it, finished or not. An app listed by hand has no limits here, so it isn't counted.
+"""
+
+from collections.abc import Mapping
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Final
+
+from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
+from sds.identity_and_secrets.landlord_replies import is_a_name
+from sds.landlord.clients import Client, ListError, Share, read_clients
+from sds.landlord.journal import CLIENT, Journal, JournalError
+from sds.landlord.launches import (
+    CLIENT_LABEL,
+    CPU_LABEL,
+    KIND_LAUNCH,
+    LABEL,
+    MEMORY_LABEL,
+    Launches,
+)
+
+KIND: Final = "kind"
+UUID: Final = "uuid"
+APP: Final = "app"
+DATABASE: Final = "database"
+CHANGE_MANAGER: Final = "change-manager"
+KINDS: Final = frozenset({APP, DATABASE, CHANGE_MANAGER})
+RECORD_KEYS: Final = frozenset({CLIENT, KIND, UUID, CPU_KEY, MEMORY_KEY})
+
+type Created = Mapping[str, Mapping[str, Any]]
+
+
+def read_created(journal: Journal) -> Created:
+    """Each created resource's record, by the landlord's name for it, each of the record's shape."""
+    created = journal.read_created()
+    for name, record in created.items():
+        if not is_a_name(name) or not _is_a_record(record):
+            raise JournalError("a created resource's record isn't of its shape")
+    return created
+
+
+def created_record(
+    client: str, kind: str, uuid: str | None, cpu_millicores: int, memory_mib: int
+) -> dict[str, Any]:
+    return {
+        CLIENT: client,
+        KIND: kind,
+        UUID: uuid,
+        CPU_KEY: cpu_millicores,
+        MEMORY_KEY: memory_mib,
+    }
+
+
+def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
+    """Each client's resources, from the list file at `path` and each create `journal` records as
+    finished."""
+    clients = read_clients(path)
+    listed = {name for client in clients.values() for name in client.names()}
+    for name, record in read_created(journal).items():
+        if record[UUID] is None or record[CLIENT] not in clients:
+            # Unfinished, or for a client no longer listed: on no list, so no ask reaches it.
+            continue
+        if name in listed:
+            raise ListError("the list and the landlord's record name one resource twice")
+        clients[record[CLIENT]] = _with(clients[record[CLIENT]], name, record)
+    return clients
+
+
+def is_over_share(
+    launches: Launches, name: str, share: Share, cpu_millicores: int, memory_mib: int
+) -> bool:
+    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`."""
+    standing = [
+        each
+        for each in launches.docker.containers(LABEL)
+        if each.labels.get(CLIENT_LABEL) == name and each.labels.get(LABEL) == KIND_LAUNCH
+    ]
+    created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
+    cpu = sum(int(each.labels.get(CPU_LABEL, 0)) for each in standing)
+    memory = sum(int(each.labels.get(MEMORY_LABEL, 0)) for each in standing)
+    cpu += cpu_millicores + sum(record[CPU_KEY] for record in created)
+    memory += memory_mib + sum(record[MEMORY_KEY] for record in created)
+    return cpu > share.cpu_millicores or memory > share.memory_mib
+
+
+def _with(client: Client, name: str, record: Mapping[str, Any]) -> Client:
+    if record[KIND] == DATABASE:
+        return replace(client, databases={**client.databases, name: record[UUID]})
+    return replace(client, apps={**client.apps, name: record[UUID]})
+
+
+def _is_a_record(record: Mapping[str, Any]) -> bool:
+    uuid = record.get(UUID)
+    return (
+        set(record) == RECORD_KEYS
+        and is_a_name(record[CLIENT])
+        and isinstance(record[KIND], str)
+        and record[KIND] in KINDS
+        and (uuid is None or is_a_name(uuid))
+        and all(type(record[key]) is int and record[key] >= 1 for key in (CPU_KEY, MEMORY_KEY))
+    )

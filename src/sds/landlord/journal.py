@@ -1,12 +1,18 @@
-"""The landlord's own record of each launch it started, one JSON file for each in its state folder,
-so a launch's steps and its end outlive a restart: a step is done once, and an ended launch is never
-started again (rule 21). It holds no secret: names, statuses, and the replies sent, a run's output
-among them, from a launch that holds no secret (D-155). Each file is for the landlord's user alone,
-and an ended launch's steps are forgotten.
+"""The landlord's own record of each launch it started and each resource it created, one JSON file
+for each in its state folder, so each outlives a restart: a launch's step is done once, and an ended
+launch is never started again (rule 21). It holds no secret: names, statuses, uuids, limits, and the
+replies sent, a run's output among them, from a launch that holds no secret (D-155). Each file is
+for the landlord's user alone, and an ended launch's steps are forgotten.
 
-A record is `{"client", "work", "round", "number", "ended", "steps"}`, its steps each step's number
-as text to the status and body of its one answer. A record that can't be read or written raises
-`JournalError`, which the asks answer as couldn't check.
+A launch's record is `{"client", "work", "round", "number", "ended", "steps"}`, its steps each
+step's number as text to the status and body of its one answer.
+
+A created resource's record is in `created/`, named by the landlord's name for it, as `created`
+states it: written once before Coolify is asked, and again with the uuid Coolify gave, so a create
+asked again is never a second resource (rule 21).
+
+A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
+check.
 """
 
 import json
@@ -23,6 +29,7 @@ STEPS: Final = "steps"
 STATUS: Final = "status"
 BODY: Final = "body"
 REASON: Final = "reason"
+CREATED: Final = "created"
 
 
 class JournalError(Exception):
@@ -53,15 +60,54 @@ class Journal:
 
     def write(self, launch: str, record: dict[str, Any]) -> None:
         """Replaces the launch's record whole, so a reader sees the old one or the new one."""
-        path = self._folder / f"{launch}.json"
-        written = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
+        _replace(self._folder / f"{launch}.json", record, "a launch's record")
+
+    def read_created(self) -> dict[str, dict[str, Any]]:
+        """Each created resource's record, by the landlord's name for it."""
+        records = {}
         try:
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-            with os.fdopen(os.open(written, flags, 0o600), "w") as file:
-                file.write(json.dumps(record))
-            os.replace(written, path)
+            # `iterdir`, not `glob`, which passes over a folder it can't list as if it were empty.
+            paths = sorted((self._folder / CREATED).iterdir())
+        except FileNotFoundError:
+            # Not swallowed: no folder is a landlord that has created nothing yet.
+            return records
         except OSError as error:
-            written.unlink(missing_ok=True)
             raise JournalError(
-                f"a launch's record can't be written: {type(error).__name__}"
+                f"the created resources' records can't be listed: {type(error).__name__}"
             ) from None
+        try:
+            for path in (each for each in paths if each.suffix == ".json"):
+                record = object_from(path.read_text())
+                if record is None:
+                    raise JournalError("a created resource's record isn't one JSON object")
+                records[path.stem] = record
+        except (OSError, UnicodeDecodeError) as error:
+            raise JournalError(
+                f"a created resource's record can't be read: {type(error).__name__}"
+            ) from None
+        return records
+
+    def write_created(self, name: str, record: dict[str, Any]) -> None:
+        """Replaces the created resource's record whole."""
+        folder = self._folder / CREATED
+        try:
+            folder.mkdir(mode=0o700, exist_ok=True)
+        except OSError as error:
+            raise JournalError(
+                f"a created resource's record can't be written: {type(error).__name__}"
+            ) from None
+        _replace(folder / f"{name}.json", record, "a created resource's record")
+
+
+def _replace(path: Path, record: dict[str, Any], what: str) -> None:
+    """Replaces the file at `path` whole, for the landlord's user alone, so a reader sees the old
+    one or the new one."""
+    written = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        with os.fdopen(os.open(written, flags, 0o600), "w") as file:
+            file.write(json.dumps(record))
+        os.replace(written, path)
+    except OSError as error:
+        written.unlink(missing_ok=True)
+        raise JournalError(f"{what} can't be written: {type(error).__name__}") from None

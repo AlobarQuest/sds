@@ -4,9 +4,12 @@ process's user, and never in an image, a build argument, or the process's enviro
 
 The container is the one running container of an app on the asking client's list: Coolify names
 an app's container by its uuid and a suffix, and a preview's with `-pr-`, which isn't the app. A
-name the instance places for itself when the landlord creates it (`RESERVED_NAMES`) is refused on
-the landlord's own knowledge (rules 18, 35), so no ask replaces one. The value goes only into the
-file: no answer, reason, or log line holds it (rule 23).
+name the landlord never places by this ask (`NEVER_PLACED`) is refused on the landlord's own
+knowledge (rules 18, 35), so no ask replaces one. A name placed once (`PLACED_ONCE`, the instance's
+Bitwarden token) is placed where no file of its name is: where its file holds the same value it's
+placed again without a write, and where it holds another, or the path isn't a file, it's refused or
+couldn't check. The value goes only into the file: no answer, reason, or log line holds it (rule
+23).
 
 The folder and the file are owned by the container process's user: its uid and gid, as `id` run
 in the container gives them (an exec runs as the container's configured user, a name or none
@@ -14,17 +17,24 @@ resolved there), set on the archive's entries. A user that can't be resolved is 
 and nothing is placed.
 """
 
+import hmac
 import io
 import tarfile
 from typing import Final
 
-from sds.identity_and_secrets.landlord_place import LONGEST_SECRET_NAME, RESERVED_NAMES, SECRET_NAME
+from sds.identity_and_secrets.landlord_place import (
+    LONGEST_SECRET_NAME,
+    NEVER_PLACED,
+    PLACED_ONCE,
+    SECRET_NAME,
+)
 from sds.identity_and_secrets.landlord_replies import RESOURCE
 from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY, is_a_value
 from sds.identity_and_secrets.placed_file import LARGEST_FILE
 from sds.landlord.answers import Answer, refused
 from sds.landlord.clients import Client
-from sds.landlord.vendors import Docker, VendorFailed
+from sds.landlord.launches import Launches
+from sds.landlord.vendors import Docker, PathKind, VendorFailed
 
 PLACED_FOLDER: Final = "/run/sds"
 PREVIEW: Final = "-pr-"
@@ -47,19 +57,48 @@ def is_placeable(ask: dict[str, str]) -> bool:
     )
 
 
-def place(docker: Docker, client: Client, ask: dict[str, str]) -> Answer:
+def place(launches: Launches, client: Client, ask: dict[str, str]) -> Answer:
     resource, name = ask[RESOURCE], ask[NAME_KEY]
     app = client.apps.get(resource)
-    if app is None or name in RESERVED_NAMES:
+    if app is None or name in NEVER_PLACED:
         return refused(resource)
+    docker = launches.docker
     found = [each for each in docker.running_named(f"{app}-") if PREVIEW not in each.name]
     if len(found) != 1:
         raise VendorFailed(f"the app has {len(found)} running containers, not one")
     container = found[0].name
+    # One container's places take turns, so a name placed once is checked and written as one.
+    with launches.lock(f"place {container}"):
+        return _place(docker, container, resource, name, ask[VALUE_KEY])
+
+
+def _place(docker: Docker, container: str, resource: str, name: str, value: str) -> Answer:
+    placed = Answer(200, {RESOURCE: resource, NAME_KEY: name}, resource)
+    if name in PLACED_ONCE:
+        held = _held(docker, container, f"{PLACED_FOLDER}/{name}")
+        if held is not None:
+            same = hmac.compare_digest(held, value.encode())
+            return placed if same else refused(resource)
     owner = (_process_id(docker, container, "-u"), _process_id(docker, container, "-g"))
-    archive = _archive(name, ask[VALUE_KEY].encode(), owner)
+    archive = _archive(name, value.encode(), owner)
     docker.put_archive(container, PLACED_FOLDER.rsplit("/", 1)[0], archive, keep_owners=True)
-    return Answer(200, {RESOURCE: resource, NAME_KEY: name}, resource)
+    return placed
+
+
+def _held(docker: Docker, container: str, path: str) -> bytes | None:
+    """What the file at `path` in the container holds, or None when nothing is there."""
+    kind = docker.kind(container, path)
+    if kind is None:
+        return None
+    if kind is not PathKind.FILE:
+        raise VendorFailed("the placed path is there and isn't a file")
+    with docker.archive(container, path) as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
+        for member in tar:
+            if member.isfile() and member.size <= LARGEST_FILE:
+                read = tar.extractfile(member)
+                if read is not None:
+                    return read.read()
+    raise VendorFailed("the placed file couldn't be read back")
 
 
 def _process_id(docker: Docker, container: str, which: str) -> int:

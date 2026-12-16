@@ -4,8 +4,9 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `GET /health`: `200` `{"status": "live"}`.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
-- `POST` to one of the asks' paths (`asks`, `launch_asks`): the credential is checked first
-  (`credentials`), and one it doesn't know is `401`; a hashes file that can't be read is `503`.
+- `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`): the credential is
+  checked first (`credentials`), and one it doesn't know is `401`; a hashes file that can't be
+  read is `503`.
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
   is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.
@@ -20,6 +21,7 @@ answers is `500`, logged by its type alone. No line holds a header, a body, or a
 
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
@@ -28,6 +30,7 @@ from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer
 from sds.landlord.asks import ASKS, Landlord, answer_ask
+from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
@@ -44,6 +47,7 @@ READ_TIMEOUT: Final = 30
 HEALTH: Final = "/health"
 VERSION: Final = "/version"
 DIGITS: Final = frozenset("0123456789")
+ASK_PATHS: Final = frozenset({*ASKS, *LAUNCH_ASKS, *CREATE_ASKS})
 
 
 @dataclass(frozen=True)
@@ -72,7 +76,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         fields: dict[str, object] = {"method": self.command}
-        if self.path in ASKS or self.path in LAUNCH_ASKS or self.path in (HEALTH, VERSION):
+        if self.path in ASK_PATHS or self.path in (HEALTH, VERSION):
             fields["path"] = self.path
         try:
             answer = self._answer(fields)
@@ -99,7 +103,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.path == HEALTH:
                 return Answer(200, {"status": "live"})
             return Answer(200, {COMMIT_FIELD: served.built_from})
-        if self.path not in ASKS and self.path not in LAUNCH_ASKS:
+        if self.path not in ASK_PATHS:
             return Answer(404)
         if self.command != "POST":
             return Answer(405)
@@ -115,9 +119,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = self._body(LARGEST_WRITE_BODY if self.path == WRITE_PATH else LARGEST_BODY)
         if isinstance(body, Answer):
             return body
-        if self.path in LAUNCH_ASKS:
-            return answer_launch_ask(served.landlord, self.path, client, body)
-        return answer_ask(served.landlord, self.path, client, body)
+        return _answerer(self.path)(served.landlord, self.path, client, body)
 
     def _body(self, largest: int) -> bytes | Answer:
         lengths = self.headers.get_all("Content-Length") or []
@@ -156,6 +158,15 @@ class _Handler(BaseHTTPRequestHandler):
     def log_error(self, format: str, *args: object) -> None:
         # Its text can quote the request line, which can hold anything, so only the event goes.
         log("request refused before it was read")
+
+
+def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:
+    """What answers an ask at `path`, one of `ASK_PATHS`."""
+    if path in LAUNCH_ASKS:
+        return answer_launch_ask
+    if path in CREATE_ASKS:
+        return answer_create_ask
+    return answer_ask
 
 
 def landlord_server(

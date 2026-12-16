@@ -3,7 +3,8 @@ landlord's one refusal, how an expiry is read, and how the placed landlord crede
 ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
 `landlord_deploy`, the set's in `landlord_set`, the launch's start and remove in
 `landlord_launch`, its run and close in `landlord_launch_run`, its read-out in
-`landlord_launch_read`, and its write in `landlord_launch_write`.
+`landlord_launch_read`, its write in `landlord_launch_write`, and the creates' in
+`landlord_create_reply` and the three `landlord_create_*` files it names.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as
@@ -14,6 +15,11 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
   anything is sent.
 - `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
+  A create alone may also refuse with `{"refused": "over_share"}`: what it asks would take the
+  client past its share of the server (`landlord_create_reply`).
+- Sending: each ask is one `POST` of its JSON body through the outbound guard, with a permit for
+  its own path alone (`post_permit`), the credential only in the Authorization header
+  (`send_ask`).
 - An expiry: ISO 8601 with a zone, sent as `EXPIRES_AT` (`zoned_time` reads it).
 - The landlord credential: the landlord generates it while it creates the instance (D-126), in one
   shape, `LANDLORD_CREDENTIAL`: `sdsl_` and 43 characters of base64url (32 random bytes, without
@@ -23,7 +29,9 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
   is sent.
 """
 
+import json
 import re
+from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Final
@@ -31,6 +39,7 @@ from typing import Final
 from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.named import named
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Refused, Reply
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.identity_and_secrets.values import SecretValue
 
@@ -47,6 +56,7 @@ HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlor
 class Refusal(Enum):
     NOT_ON_THE_LIST = "not_on_the_list"
     NOT_A_NAME = "not_a_name"
+    OVER_SHARE = "over_share"
 
 
 def is_a_name(resource: object) -> bool:
@@ -79,3 +89,43 @@ def zoned_time(text: object) -> datetime | None:
         # Not swallowed: text that isn't a time is couldn't check, which the caller gives.
         return None
     return parsed if parsed.utcoffset() is not None else None
+
+
+def post_permit(host: str, path: str) -> Permit:
+    """A permit for one `POST` to `path` on `host`, and nothing else."""
+
+    def permit(method: str, asked_host: str, asked_path: str) -> bool:
+        return (method, asked_host, asked_path) == ("POST", host, path)
+
+    return permit
+
+
+def send_ask(
+    outbound: Outbound,
+    host: str,
+    path: str,
+    permit: Permit,
+    credential: SecretValue,
+    body: Mapping[str, object],
+    timeout: float,
+) -> Reply | str:
+    """The landlord's reply to one `POST` of `body` to `path`, or the reason there's none to
+    check."""
+    try:
+        return outbound.send(
+            "POST",
+            host,
+            path,
+            query=(),
+            headers=HEADERS,
+            permit=permit,
+            credential=credential,
+            body=json.dumps(body).encode(),
+            timeout=timeout,
+        )
+    except (Refused, ValueError) as refusal:
+        # Not swallowed: the guard refused before sending, so nothing was checked.
+        return f"the guard refused the ask: {refusal}"
+    except NoAnswer as failure:
+        # Not swallowed: no answer is couldn't check, with the guard's reason.
+        return f"the landlord gave no answer: {failure}"
