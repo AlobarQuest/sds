@@ -26,6 +26,8 @@ reason. It also gives out a check of whether a path meets that contract, in one 
 Its stage gives one line, done, saying the door the work came in by. Its npm reporter, given each
 npm member's dependencies and locked versions, a registry reader, and the record, reports each
 newer release through the "something happened" door, as the kind of fact `NPM_NEWER_VERSION`, and
-gives Intake's answer for each, or couldn't check for a read that failed. The proposal texts for the
+each known vulnerability the registry's advisory data names in a locked version, as the kind of
+fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch, and gives Intake's answer for
+each, or couldn't check for a read that failed. The proposal texts for the
 work it starts are `npm_texts.NPM_TEXTS`.
 """

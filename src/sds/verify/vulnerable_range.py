@@ -3,8 +3,8 @@
 which finds the fix with it.
 
 The range comes from the registry, from outside SDS (rule 30), so only a narrow form of npm's range
-is read: comparator sets joined by ` || `, each one or more comparators split by one space, each an
-operator (`<`, `<=`, `>`, `>=`, `=`, or none, which is `=`) and a full SemVer version; or `*`
+is read: comparator sets joined by ` || `, each one or more comparators split by one space, each a
+comparison (`<`, `<=`, `>`, `>=`, `=`, or none, which is `=`) and a full SemVer version; or `*`
 alone, every version. Anything else, such as `^1.2.0` or `1.x`, is couldn't check, in fixed words
 that never repeat the text. A version is in the range when it meets every comparator of one set, by
 SemVer's precedence (`major_version`). npm leaves a pre-release out of a set unless a comparator in
@@ -35,7 +35,7 @@ type _Set = tuple[tuple[str, str], ...]
 
 @dataclass(frozen=True)
 class VulnerableRange:
-    """Its comparator sets, each a tuple of an operator and a version. `read_range` makes one."""
+    """Its comparator sets, each a tuple of a comparison and a version. `read_range` makes one."""
 
     sets: tuple[_Set, ...]
 
@@ -44,7 +44,7 @@ class VulnerableRange:
         if not is_a_full_version(version):
             raise CouldntCheckError("the version to compare with the range isn't a full version")
         return any(
-            all(_HOLDS[operator](version, bound) for operator, bound in each) for each in self.sets
+            all(_HOLDS[compare](version, bound) for compare, bound in each) for each in self.sets
         )
 
 
