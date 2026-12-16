@@ -34,10 +34,11 @@ from sds.propose.what_it_may_touch import (
 FLAG: Final = "comes_to_the_warden"
 # What the caller gives, from the work's request, and never the draft.
 FROM_THE_CALLER: Final = ("client", "member")
-# What no draft holds and no caller gives: a model never says the work's kind of change or the
-# dependency it moves (rule 22). Nor does it write a setting's value: who may write one for a
-# client's request isn't settled. So every version a draft makes holds none of the three.
-NEVER_FROM_A_MODEL: Final = ("kind", "dependency", "settings")
+# What no draft holds and no caller gives: a model never says the work's kind of change, the
+# dependency it moves, or the advisory a patch fixes (rule 22). Nor does it write a setting's value:
+# who may write one for a client's request isn't settled. So every version a draft makes holds none
+# of the four.
+NEVER_FROM_A_MODEL: Final = ("kind", "dependency", "advisory", "settings")
 DRAFT_PARTS: Final = frozenset(PARTS) - set(FROM_THE_CALLER) - set(NEVER_FROM_A_MODEL)
 
 

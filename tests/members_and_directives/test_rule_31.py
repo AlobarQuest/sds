@@ -9,6 +9,7 @@ import pytest
 
 from sds.members_and_directives.coverage import Coverage, WhatCovers, what_covers
 from sds.members_and_directives.house_rules import HOUSE_RULES
+from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS, SECURITY_PATCH
 
 
 def test_rule_31_a_directive_that_covers_is_named(member, routine_update, nothing_known, directive):
@@ -21,6 +22,14 @@ def test_rule_31_a_house_rule_that_covers_is_named_by_its_number(member, restart
     answer = what_covers(member, restart, replace(nothing_known, house_rule_kinds=kinds))
     assert answer.by == (HOUSE_RULES[3],)
     assert HOUSE_RULES[3].number == 4
+
+
+def test_rule_31_a_security_patch_is_covered_by_house_rule_7_named_and_no_directive(
+    member, nothing_known
+):
+    known = replace(nothing_known, house_rule_kinds=HOUSE_RULE_KINDS)
+    assert what_covers(member, SECURITY_PATCH, known).by == (HOUSE_RULES[6],)
+    assert HOUSE_RULES[6].number == 7
 
 
 def test_rule_31_everything_that_covers_is_named_directives_first(

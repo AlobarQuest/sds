@@ -7,6 +7,7 @@ import pytest
 
 from sds.intake.npm_updates import NpmReporter
 from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.modules.npm_registry.advisories import NO_ADVISORY
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
 from sds.orchestrator.stop import Switch
 from sds.record.member_entries import MemberName
@@ -38,11 +39,16 @@ class MadeUpDependencies:
 
 
 class MadeUpRegistry:
-    """Gives each dependency's latest version from `versions`; couldn't check for one not there."""
+    """Gives each dependency's latest version from `versions`; couldn't check for one not there.
+    Gives each dependency's known vulnerability from `vulnerabilities`; none for one not there."""
 
     def __init__(self):
         self.versions = {"left-pad": "1.3.0"}
+        self.vulnerabilities = {}
         self.asked = []
+
+    def vulnerability(self, name, installed):
+        return self.vulnerabilities.get(name, NO_ADVISORY)
 
     def latest(self, name):
         self.asked.append(name)

@@ -1,4 +1,5 @@
-"""The npm registry reader: one GET for a dependency's latest version (rules 25, 26, and 30).
+"""The npm registry reader: one GET for a dependency's latest version, and the read of a known
+vulnerability in one installed version, which `advisories` holds (rules 25, 26, and 30).
 
 It reads `https://registry.npmjs.org/<name>/latest`, the manifest the registry tags as latest,
 through the outbound guard, with a permit for that GET on that host and path alone. The registry
@@ -16,12 +17,14 @@ from enum import Enum
 from typing import Final, NoReturn
 
 from sds.checks.json_object import object_from
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused, get_permit_for, seconds
+from sds.checks.json_text import compact_text
+from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused, Reply, seconds
 from sds.modules.github.reader import a_dependency_name
-from sds.verify.major_version import is_a_release_version
+from sds.modules.npm_registry.advisories import Vulnerability, read_vulnerability
+from sds.verify.major_version import is_a_full_version, is_a_release_version
 
 HOST: Final = "registry.npmjs.org"
-HEADERS: Final = {"Accept": "application/json", "User-Agent": "sds-npm-registry-reader/1"}
+USER_AGENT: Final = "sds-npm-registry-reader/1"
 
 
 class Latest(Enum):
@@ -61,26 +64,48 @@ class NpmRegistryReader:
     def latest(self, name: str) -> LatestAnswer:
         """`name`'s latest release version. A name that isn't in npm's form is refused with
         `ValueError` before anything is sent."""
-        path = f"/{a_dependency_name(name)}/latest"
-        try:
-            reply = self._outbound.send(
-                "GET",
-                HOST,
-                path,
-                query=(),
-                headers=HEADERS,
-                permit=get_permit_for(HOST, path),
-                credential=None,
-                body=None,
-                timeout=self._timeout,
-            )
-        except (Refused, NoAnswer) as failure:
-            # Not swallowed: couldn't check, with the guard's reason, which names an error's type
-            # and never its text.
-            return _couldnt_check(f"the registry couldn't be read: {failure}")
+        reply = self._send("GET", f"/{a_dependency_name(name)}/latest", None, "application/json")
+        if isinstance(reply, str):
+            return _couldnt_check(f"the registry couldn't be read: {reply}")
         if reply.status != 200:
             return _couldnt_check(f"the registry answered {reply.status}")
         return _version_in(object_from(reply.body), name)
+
+    def vulnerability(self, name: str, installed: str) -> Vulnerability:
+        """Whether the registry's advisory data names a known vulnerability in `installed`, and its
+        fix. A name that isn't in npm's form, or a version that isn't a full SemVer version, is
+        refused with `ValueError` before anything is sent."""
+        name = a_dependency_name(name)
+        if not is_a_full_version(installed):
+            raise ValueError("the installed version isn't a full SemVer version")
+        body = compact_text({name: [installed]}).encode()
+        return read_vulnerability(self._send, name, installed, body)
+
+    def _send(self, method: str, path: str, body: bytes | None, accept: str) -> Reply | str:
+        """The reply, or couldn't check's reason: the guard's, which names an error's type and
+        never its text. The permit is for this method, on this host and path alone."""
+
+        def permit(asked_method: str, asked_host: str, asked_path: str) -> bool:
+            return (asked_method, asked_host, asked_path) == (method, HOST, path)
+
+        headers = {"Accept": accept, "User-Agent": USER_AGENT}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        try:
+            return self._outbound.send(
+                method,
+                HOST,
+                path,
+                query=(),
+                headers=headers,
+                permit=permit,
+                credential=None,
+                body=body,
+                timeout=self._timeout,
+            )
+        except (Refused, NoAnswer) as failure:
+            # Not swallowed: the caller gives couldn't check, with this reason.
+            return str(failure)
 
 
 def _version_in(body: dict[str, object] | None, name: str) -> LatestAnswer:

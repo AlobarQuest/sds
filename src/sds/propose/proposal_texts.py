@@ -12,7 +12,10 @@ and a place that names more than a value, such as `${values.x}`, is refused when
 
 For a dependency update, the text can also declare which three of the fact's values hold the
 dependency's name, its old version, and its new version, so the version holds them (D-123). By
-default it declares none, and the version holds no dependency.
+default it declares none, and the version holds no dependency. For house rule 7's patch, it can also
+declare which two values hold the advisories' ids, written as one text split by `IDS_SPLIT`, and
+the range they make vulnerable, so the version holds the advisory (house rule 7). By default it
+declares none.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -24,6 +27,7 @@ from sds.propose.what_it_may_touch import ItemKind
 
 type MayTouch = Callable[[Mapping[str, str]], tuple[tuple[ItemKind, str], ...]]
 TEXTS = ("restatement", "what_would_change", "what_the_client_sees")
+IDS_SPLIT = ", "
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,6 +46,20 @@ class DependencyValues:
             raise ValueError("a dependency's values: the declaration names one value twice")
 
 
+@dataclass(frozen=True, kw_only=True)
+class AdvisoryValues:
+    """The names of the two of a fact's values that hold an advisory's ids and its range."""
+
+    ids: str
+    vulnerable: str
+
+    def __post_init__(self) -> None:
+        for which in ("ids", "vulnerable"):
+            require_a_name(f"an advisory's {which} value", getattr(self, which))
+        if self.ids == self.vulnerable:
+            raise ValueError("an advisory's values: the declaration names one value twice")
+
+
 @dataclass(frozen=True)
 class ProposalText:
     """`fact` names a kind of fact, and `change` a kind of change. `may_touch` reads the fact's
@@ -55,6 +73,7 @@ class ProposalText:
     what_the_client_sees: str
     may_touch: MayTouch = field(compare=False, repr=False)
     dependency: DependencyValues | None = None
+    advisory: AdvisoryValues | None = None
 
     def __post_init__(self) -> None:
         require_a_name("a proposal text's kind of fact", self.fact)
@@ -71,6 +90,8 @@ class ProposalText:
             raise ValueError("a proposal text has a function for what it may touch")
         if self.dependency is not None and type(self.dependency) is not DependencyValues:
             raise ValueError("a proposal text's dependency isn't a declaration of its values")
+        if self.advisory is not None and type(self.advisory) is not AdvisoryValues:
+            raise ValueError("a proposal text's advisory isn't a declaration of its values")
 
     def filled(self, values: Mapping[str, str]) -> dict[str, str]:
         """Each text, with the values in its places. A place with no value raises `KeyError`."""

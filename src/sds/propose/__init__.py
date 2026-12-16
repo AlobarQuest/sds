@@ -35,14 +35,17 @@ For work a fact started, `from_a_fact` builds the version, which the orchestrato
 stage runs, by the module that reported the fact: the declared text for the fact's kind of fact and
 the work's kind of change, filled with the fact's values by `string.Template`, what it may touch
 listed from the values by the declared function, the kind the work's `Happened` names, and the
-dependency from the three values the text names for it, when it names them. No model is asked and
-no size check counts it. Where the record disagrees with itself or the declarations, it gives a
+dependency from the three values the text names for it, when it names them, and the advisory from
+the two it names for that, for house rule 7's patch. When the new version's value says no version
+is published, nothing is built, and the reason says so. No model is asked and no size check counts
+it. Where the record disagrees with itself or the declarations, it gives a
 reason by name in fixed words, which repeats no value or filled text. Run on such work with no
 version stored, the stage raises an error that says the orchestrator writes it first.
 
 It holds a proposal version, the content that the client approves, and that content's fingerprint;
-the stage, its draft call, and the size check's name; the draft reader; the dependency's type; the
-proposal texts' type and the builder of a fact's version; and the size limit's declaration. No
-proposal text for a real kind of fact is declared. No instance's declarations hold the size limit
+the stage, its draft call, and the size check's name; the draft reader; the dependency's and the
+advisory's types; the proposal texts' type and the builder of a fact's version; and the size
+limit's declaration. The proposal texts for npm's kinds of fact are Intake's (`npm_texts`). No
+instance's declarations hold the size limit
 yet: the orchestrator's caller gives its value.
 """

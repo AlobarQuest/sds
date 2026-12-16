@@ -36,6 +36,7 @@ _LABELS: Final = {
     "follow_ups": "Follow-ups",
     "kind": "Kind of change",
     "dependency": "Dependency",
+    "advisory": "Advisory it fixes",
     "settings": "Settings it sets",
 }
 PART_LABELS: Final = MappingProxyType({part: _LABELS[part] for part in PARTS})

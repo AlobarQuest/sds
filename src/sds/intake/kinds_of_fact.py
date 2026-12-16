@@ -9,6 +9,11 @@ taken as none.
 
 `KINDS_OF_FACT` declares SDS's kinds. `NPM_NEWER_VERSION` is a newer release of a member's npm
 dependency than its lock file locks: its rule compares the two versions' major numbers (D-122).
+`NPM_KNOWN_VULNERABILITY` is a known vulnerability in a member's npm dependency, from the registry's
+advisory data: the installed version, the advisories' ids, the range they make vulnerable, and the
+lowest published version outside it, or `NO_NEW_VERSION` when none is. Its rule gives a security
+patch, which house rule 7 covers, when the range holds the installed version and the fix is outside
+it, and none when the range doesn't hold it (house rule 7).
 """
 
 from collections.abc import Callable, Mapping
@@ -18,10 +23,13 @@ from types import MappingProxyType
 from sds.members_and_directives.declared import Declared, require_a_name
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.kinds_of_change import (
+    SECURITY_PATCH,
     TO_A_NEW_MAJOR_VERSION,
     WITHIN_ITS_MAJOR_VERSION,
 )
-from sds.verify.major_version import is_later, release_numbers
+from sds.propose.dependency import NO_NEW_VERSION
+from sds.verify.major_version import is_a_full_version, is_later, release_numbers
+from sds.verify.vulnerable_range import read_range
 
 type Values = tuple[tuple[str, str], ...]
 type Rule = Callable[[Mapping[str, str]], KindOfChange | None]
@@ -90,7 +98,25 @@ def _newer_release(values: Mapping[str, str]) -> KindOfChange | None:
     return WITHIN_ITS_MAJOR_VERSION if same else TO_A_NEW_MAJOR_VERSION
 
 
+def _known_vulnerability(values: Mapping[str, str]) -> KindOfChange | None:
+    """A security patch when the range holds the installed version; None when it doesn't. A range
+    or a version that can't be read, or a fix the range holds, raises, which the caller takes as
+    can't tell."""
+    vulnerable = read_range(values["vulnerable"])
+    fixed = values["fixed"]
+    if fixed != NO_NEW_VERSION and (not is_a_full_version(fixed) or vulnerable.holds(fixed)):
+        raise ValueError("the fix isn't a version outside the vulnerable range")
+    return SECURITY_PATCH if vulnerable.holds(values["installed"]) else None
+
+
 NPM_NEWER_VERSION = KindOfFact(
     "a newer release of an npm dependency", ("dependency", "locked", "latest"), _newer_release
 )
-KINDS_OF_FACT: Declared[KindOfFact] = Declared("kind of fact", [NPM_NEWER_VERSION])
+NPM_KNOWN_VULNERABILITY = KindOfFact(
+    "a known vulnerability in an npm dependency",
+    ("dependency", "installed", "advisories", "vulnerable", "fixed"),
+    _known_vulnerability,
+)
+KINDS_OF_FACT: Declared[KindOfFact] = Declared(
+    "kind of fact", [NPM_NEWER_VERSION, NPM_KNOWN_VULNERABILITY]
+)

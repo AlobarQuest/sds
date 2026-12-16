@@ -23,6 +23,7 @@ from sds.record.samples import (
     VERSION_2,
     VERSION_WITH_A_DEPENDENCY,
     VERSION_WITH_A_KIND,
+    VERSION_WITH_AN_ADVISORY,
     WARDEN,
 )
 from tests.orchestrator.conftest import InMemoryRecord
@@ -257,4 +258,39 @@ def test_a_row_whose_dependency_cant_be_read_isnt_read_and_isnt_repeated(work, b
     message = str(refused.value)
     assert "dependency" in message
     for value in ("dep-zq31", "zq", "7.31.4", "8.0.0", "pinned", "newer"):
+        assert value not in message
+
+
+def test_a_version_with_an_advisory_comes_back_as_kept(either, work):
+    entry = _proposed(work, by=MODULE, version=VERSION_WITH_AN_ADVISORY)
+    either.add(entry)
+    [read] = either.entries(work)
+    assert read == entry
+    assert fingerprint(read.version) == fingerprint(VERSION_WITH_AN_ADVISORY)
+
+
+ADVISED = {"ids": ["zq-41", "zq-42"], "vulnerable": "<8.0.0-zq"}
+
+
+@pytest.mark.parametrize(
+    "advisory",
+    [
+        "zq-41",
+        {"ids": ["zq-41"]},
+        ADVISED | {"pinned": "zq-41"},
+        ADVISED | {"ids": "zq-41"},
+        ADVISED | {"ids": []},
+        ADVISED | {"ids": ["zq-41", "zq-41"]},
+        ADVISED | {"vulnerable": "^8.0.0-zq"},
+    ],
+    ids=["text", "a key less", "a key more", "ids as text", "no ids", "an id twice", "a range"],
+)
+def test_a_row_whose_advisory_cant_be_read_isnt_read_and_isnt_repeated(work, advisory):
+    row = row_of(_proposed(work, by=MODULE, version=VERSION_WITH_AN_ADVISORY))
+    body = VERSION_WITH_AN_ADVISORY.content() | {"advisory": advisory}
+    with pytest.raises(UnreadableEntryError) as refused:
+        entry_of(row | {"body": body, "number": 1})
+    message = str(refused.value)
+    assert "advisory" in message
+    for value in ("zq", "8.0.0", "pinned"):
         assert value not in message
