@@ -126,7 +126,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 
 | Setting | Dev value | What it says |
 |---|---|---|
-| `change_manager_address` | `"https://change-manager.dev.example.test"` | Its own address, where Alobar ID sends the person back: step S12 gives it |
+| `change_manager_address` | `"https://change-manager.dev.example.test/signed-in"` | Its sign-in callback, where Alobar ID sends the person back; its path is none of Change Manager's own: step S12 gives the host |
 | `login_service_authorization` | `"https://id.example.test/authorize"` | Where Alobar ID signs a person in: step W5 gives it |
 | `login_service_token` | `"https://id.example.test/api/oidc/token"` | Where Alobar ID exchanges the one-use code: step W5 gives it |
 | `instance_address` | `"https://instance.dev.example.test"` | The instance's host alone, through the proxy (gap 2) |
