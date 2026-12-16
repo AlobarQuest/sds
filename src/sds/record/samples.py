@@ -42,6 +42,7 @@ from sds.orchestrator.entries import (
     WhyLeft,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion, fingerprint
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
@@ -94,6 +95,10 @@ VERSION_WITH_A_KIND = replace(VERSION_2, kind="kind-made-up")
 # A module's, for a dependency update. The dependency's name and versions are made up.
 VERSION_WITH_A_DEPENDENCY = replace(
     VERSION_WITH_A_KIND, dependency=Dependency(name="dep-zq31", old="7.31.4-zq", new="8.0.0-zq")
+)
+# A module's, for house rule 7's patch. The ids and the range are made up.
+VERSION_WITH_AN_ADVISORY = replace(
+    VERSION_WITH_A_DEPENDENCY, advisory=Advisory(ids=("zq-41", "zq-42"), vulnerable="<8.0.0-zq")
 )
 
 # A statement only, so that each of its texts is screened. A commit and its base are 40 hex

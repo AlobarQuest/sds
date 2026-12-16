@@ -7,6 +7,8 @@ function. Its kind is the one the work's `Happened` names, never the rule's answ
 work keeps the kind that started it. Its dependency is built from the three values the text names
 for it, and is none when the text names none (D-123). When the new version's value is
 `NO_NEW_VERSION`, no published version is the one to move to, and nothing is built (house rule 7).
+Its advisory is built from the two values the text names for it, and is none when the text names
+none.
 
 Where the record disagrees with itself or with the declarations, nothing is built: the answer is a
 reason by name, in fixed words that repeat no value and no filled text (rules 23 and 30).
@@ -19,8 +21,15 @@ from types import MappingProxyType
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.orchestrator.entries import Entry, Happened
+from sds.propose.advisory import Advisory
 from sds.propose.dependency import NO_NEW_VERSION, Dependency
-from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
+from sds.propose.proposal_texts import (
+    IDS_SPLIT,
+    AdvisoryValues,
+    DependencyValues,
+    ProposalText,
+    ProposalTexts,
+)
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import WhatItMayTouch
 from sds.record.member_entries import MemberEntry, MemberName, Reported
@@ -39,6 +48,7 @@ class NotBuilt(Enum):
     VERSION_REFUSED = "the filled text doesn't make a proposal version"
     DEPENDENCY_REFUSED = "the fact's values that the text names don't make a dependency"
     NO_NEW_VERSION = "no published version fixes what the fact reports"
+    ADVISORY_REFUSED = "the fact's values that the text names don't make an advisory"
 
 
 def happened_of(entries: Sequence[Entry]) -> Happened | None:
@@ -118,6 +128,9 @@ def _filled(happened: Happened, report: Reported, text: ProposalText) -> Proposa
     dependency = _dependency_of(text.dependency, values)
     if isinstance(dependency, NotBuilt):
         return dependency
+    advisory = _advisory_of(text.advisory, values)
+    if isinstance(advisory, NotBuilt):
+        return advisory
     try:
         return ProposalVersion(
             restatement=filled["restatement"],
@@ -128,6 +141,7 @@ def _filled(happened: Happened, report: Reported, text: ProposalText) -> Proposa
             member=happened.member,
             kind=happened.kind,
             dependency=dependency,
+            advisory=advisory,
         )
     except ValueError:
         # Not swallowed: the answer is a reason by name, holding none of the filled text.
@@ -147,3 +161,16 @@ def _dependency_of(
         # Not swallowed: the answer is a reason by name. A missing value's error repeats its name,
         # and nothing here repeats a value.
         return NotBuilt.DEPENDENCY_REFUSED
+
+
+def _advisory_of(
+    names: AdvisoryValues | None, values: Mapping[str, str]
+) -> Advisory | None | NotBuilt:
+    if names is None:
+        return None
+    try:
+        ids = tuple(values[names.ids].split(IDS_SPLIT))
+        return Advisory(ids=ids, vulnerable=values[names.vulnerable])
+    except (KeyError, ValueError):
+        # Not swallowed: the answer is a reason by name. Nothing here repeats a value.
+        return NotBuilt.ADVISORY_REFUSED

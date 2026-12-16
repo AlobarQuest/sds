@@ -16,7 +16,12 @@ from sds.members_and_directives.kinds_of_change import (
     WITHIN_ITS_MAJOR_VERSION,
 )
 from sds.modules.github.reader import LOCK_FILE, MANIFEST
-from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalTexts
+from sds.propose.proposal_texts import (
+    AdvisoryValues,
+    DependencyValues,
+    ProposalText,
+    ProposalTexts,
+)
 from sds.propose.what_it_may_touch import ItemKind
 
 FILES: Final = (MANIFEST, LOCK_FILE)
@@ -57,6 +62,7 @@ SECURITY_PATCH_TEXT: Final = ProposalText(
     ),
     may_touch=_the_manifest_and_lock,
     dependency=DependencyValues(name="dependency", old="installed", new="fixed"),
+    advisory=AdvisoryValues(ids="advisories", vulnerable="vulnerable"),
 )
 
 NPM_TEXTS: Final = ProposalTexts(

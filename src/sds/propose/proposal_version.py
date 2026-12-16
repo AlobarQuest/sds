@@ -8,7 +8,10 @@ always in the content, as JSON null when there's none, so the fingerprint covers
 is the one a dependency update moves: its name, its old version, and its new version, as one object
 with those three keys in that order. The module that reported the fact writes it, and a model never
 does (rule 22). It's always in the content too, as JSON null when there's none, so the fingerprint
-covers it as it covers the kind. The settings are the new value of each named setting the work
+covers it as it covers the kind. The advisory is the one house rule 7's patch fixes: its
+ids and the range they make vulnerable, as one object with those two keys in that order. The module
+that reported the fact writes it too, a model never does, and it's in the content as JSON null when
+there's none. The settings are the new value of each named setting the work
 changes, as a list of objects with two keys, the name and the value, in that order (D-160). Each
 name is on what it may touch as a setting; a setting on that list need not have a value here. The
 list is always in the content, empty when there's none, in the order given, so the client approves
@@ -28,6 +31,7 @@ from typing import Final
 
 from sds.checks.json_text import compact_text
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
+from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch, check_text
@@ -43,6 +47,7 @@ PARTS: Final = (
     "follow_ups",
     "kind",
     "dependency",
+    "advisory",
     "settings",
 )
 # The most the encoding holds, in bytes. A model writes it, so its size is held to one that's known:
@@ -68,6 +73,7 @@ class ProposalVersion:
     follow_ups: tuple[str, ...] = ()
     kind: str | None = None
     dependency: Dependency | None = None
+    advisory: Advisory | None = None
     settings: tuple[SettingValue, ...] = ()
 
     def __post_init__(self) -> None:
@@ -82,6 +88,8 @@ class ProposalVersion:
             check_text(self.kind, _named("kind"))
         if self.dependency is not None and type(self.dependency) is not Dependency:
             raise ValueError("a proposal version's dependency isn't its value")
+        if self.advisory is not None and type(self.advisory) is not Advisory:
+            raise ValueError("a proposal version's advisory isn't its value")
         _check_settings(self.settings, self.may_touch)
         if len(self.encoding().encode()) > CONTENT_BYTES:
             raise ValueError(f"a proposal version's content is over {CONTENT_BYTES} bytes")
@@ -99,6 +107,7 @@ class ProposalVersion:
             "follow_ups": list(self.follow_ups),
             "kind": self.kind,
             "dependency": None if self.dependency is None else self.dependency.content(),
+            "advisory": None if self.advisory is None else self.advisory.content(),
             "settings": [setting.content() for setting in self.settings],
         }
 

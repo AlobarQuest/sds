@@ -47,6 +47,7 @@ from sds.orchestrator.entries import (
     stop_number,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.setting_value import SettingValue
@@ -221,6 +222,7 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
         follow_ups=fields.texts("follow_ups"),
         kind=fields.text_or_none("kind"),
         dependency=_dependency(fields),
+        advisory=_advisory(fields),
         settings=fields.each("settings", _setting),
     )
     return Proposed(**common, number=int(name), version=version)
@@ -238,6 +240,20 @@ def _dependency(fields: Fields) -> Dependency | None:
     except ValueError as error:
         raise FieldError(f"its dependency: {error}") from None
     return dependency
+
+
+def _advisory(fields: Fields) -> Advisory | None:
+    """Null, or exactly its ids and its range. Its own refusal names the part and repeats nothing,
+    so the row says it."""
+    held = fields.fields_or_none("advisory")
+    if held is None:
+        return None
+    try:
+        advisory = Advisory(ids=held.texts("ids"), vulnerable=held.text("vulnerable"))
+        held.end()
+    except ValueError as error:
+        raise FieldError(f"its advisory: {error}") from None
+    return advisory
 
 
 def _setting(value: object) -> SettingValue:

@@ -38,6 +38,7 @@ from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.propose.dependency import NO_NEW_VERSION
+from sds.propose.proposal_texts import IDS_SPLIT
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.verify.major_version import is_a_full_version, is_later
@@ -161,7 +162,7 @@ class NpmReporter:
             return NpmReport(member, name, couldnt_check(found.reason))
         if found.answer is not Vulnerable.VULNERABLE or not self._may_act():
             return None
-        advisories = ", ".join(found.advisories)
+        advisories = IDS_SPLIT.join(found.advisories)
         fixed = found.fixed or NO_NEW_VERSION
         fix = f"fixed in {fixed}" if found.fixed else "no fix published"
         fact = ReportedFact(

@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from sds.identity_and_secrets.values import Fingerprint
+from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import PARTS, ProposalVersion, encoding_of, fingerprint
 from sds.propose.setting_value import SettingValue
@@ -15,6 +16,7 @@ from sds.record.samples import VERSION
 
 OTHER_LIST = WhatItMayTouch(((ItemKind.DATABASE, "another"),))
 DEPENDENCY = Dependency(name="dep-zq31", old="7.31.4-zq", new="8.0.0")
+ADVISORY = Advisory(ids=("1096302",), vulnerable="<8.0.0")
 
 
 def test_the_encoding_is_the_one_stated():
@@ -30,7 +32,7 @@ def test_the_encoding_is_the_one_stated():
         '"may_touch":[["a file path in the member","a/b.py"],["a named setting","S"]],'
         '"client":"a client: \\"é\\"","member":"member-1, \U0001f600",'
         '"what_the_client_sees":"an invoices page","breaks_asked_for":[],"follow_ups":["f"],'
-        '"kind":null,"dependency":null,"settings":[]}'
+        '"kind":null,"dependency":null,"advisory":null,"settings":[]}'
     )
 
 
@@ -38,7 +40,7 @@ def test_a_kind_is_encoded_as_its_name():
     assert (
         replace(VERSION, kind="kind-made-up")
         .encoding()
-        .endswith(',"kind":"kind-made-up","dependency":null,"settings":[]}')
+        .endswith(',"kind":"kind-made-up","dependency":null,"advisory":null,"settings":[]}')
     )
 
 
@@ -80,6 +82,7 @@ CHANGED = {
     "follow_ups": ("another follow-up",),
     "kind": "kind-made-up",
     "dependency": DEPENDENCY,
+    "advisory": ADVISORY,
     "settings": (SettingValue(name="PAGE_SIZE", value="50"),),
 }
 
@@ -125,16 +128,24 @@ def test_a_part_moved_into_another_changes_the_fingerprint():
     assert fingerprint(one) != fingerprint(other)
 
 
-def test_a_dependency_is_encoded_before_the_settings_as_its_name_and_versions_in_that_order():
+def test_a_dependency_is_encoded_before_the_advisory_as_its_name_and_versions_in_that_order():
     assert (
         replace(VERSION, dependency=DEPENDENCY)
         .encoding()
         .endswith(
             ',"kind":null,"dependency":{"name":"dep-zq31","old":"7.31.4-zq","new":"8.0.0"},'
-            '"settings":[]}'
+            '"advisory":null,"settings":[]}'
         )
     )
-    assert PARTS[-2:] == ("dependency", "settings")
+    assert PARTS[-3:] == ("dependency", "advisory", "settings")
+
+
+def test_an_advisory_is_encoded_before_the_settings_as_its_ids_and_range_in_that_order():
+    assert (
+        replace(VERSION, advisory=ADVISORY)
+        .encoding()
+        .endswith(',"advisory":{"ids":["1096302"],"vulnerable":"<8.0.0"},"settings":[]}')
+    )
 
 
 @pytest.mark.parametrize(
@@ -157,7 +168,8 @@ def test_a_dependency_and_none_differ():
 
 
 def test_a_fixed_version_s_fingerprint_never_moves():
-    """Pinned when the settings joined the content (D-160): the record names such fingerprints."""
+    """Pinned when the settings joined the content (D-160), and again when the advisory joined it
+    (house rule 7, HQ's call of 2026-12-16): the record names such fingerprints."""
     version = ProposalVersion(
         restatement="Add a café page",
         what_would_change="a page ☕",
@@ -171,8 +183,9 @@ def test_a_fixed_version_s_fingerprint_never_moves():
         follow_ups=("a second page",),
         kind="kind-made-up",
         dependency=DEPENDENCY,
+        advisory=ADVISORY,
         settings=(SettingValue(name="PAGE_SIZE", value="50 ☕"),),
     )
     assert fingerprint(version) == Fingerprint(
-        "175cbba9492f3cc8f611379a4162b6e43e5985660f834bf657c032066e7fa468"
+        "7018f7998b31b479da21a26a42e71072511d76282f82ddcf25f85e93c422a35e"
     )
