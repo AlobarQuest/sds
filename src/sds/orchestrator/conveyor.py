@@ -127,6 +127,7 @@ from sds.checks.result import Answer
 from sds.checks.run_check import CouldntCheckError, run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.decide.expiry import check_reminder, what_the_wait_calls_for
+from sds.identity_and_secrets.rotation_steps import is_a_confirm
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.footprint import (
@@ -158,10 +159,12 @@ from sds.orchestrator.entries import (
     Outcome,
     Proposed,
     Replied,
+    SecretToRotate,
     StageLine,
     Stopped,
     Stuck,
     WhyLeft,
+    WhyRotate,
     check_time,
 )
 from sds.orchestrator.held_updates import HeldUpdate, ReadsHeldUpdates, holds
@@ -188,6 +191,7 @@ from sds.orchestrator.place import (
     accepted_round,
     asks_the_client_at_decide,
     first_entry,
+    rotation_of,
     where_it_stands,
 )
 from sds.orchestrator.record import Record
@@ -206,6 +210,7 @@ from sds.propose.dependency import Dependency
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
 from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
 from sds.propose.proposal_texts import ProposalTexts
+from sds.propose.rotation import version_for_a_rotation
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
@@ -401,6 +406,9 @@ class Orchestrator:
     def _write_or_run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
         """At Propose, write the version of work a fact started, or read the model's draft, before
         the stage runs. Otherwise, run the stage."""
+        rotation = _rotation_to_propose(place, entries)
+        if rotation is not None:
+            return self._propose_a_rotation(place, rotation, now)
         happened = _fact_to_propose(place, entries)
         if happened is not None:
             return self._propose_from_a_fact(place, happened, now)
@@ -630,7 +638,9 @@ class Orchestrator:
         """Whether the call is Watch and report's running-commit read, before the wait from the
         work's arrival there is over. The health read comes only after that read, so it doesn't
         wait, and the read after the revert's deploy comes later still, so the wait is over."""
-        if place.stage is not Stage.WATCH_AND_REPORT or not is_a_read(call):
+        if place.stage is not Stage.WATCH_AND_REPORT:
+            return False
+        if not (is_a_read(call) or is_a_confirm(call)):
             return False
         return now < place.arrived_at + timedelta(seconds=self.wait)
 
@@ -837,7 +847,24 @@ class Orchestrator:
         )
         stops = self._keep(place, proposed, "the proposal version", now)
         if stops is None and told:
-            return self._told_at_propose(place, now)
+            return self._told_at_propose(place, now, TheClientIsTold.PAST_THE_VERSION_LIMIT)
+        return stops or Step(StepKind.RAN)
+
+    def _propose_a_rotation(self, place: Place, rotation: SecretToRotate, now: datetime) -> Step:
+        """Write the proposal version of a rotation, by the module that reported the fact. For an
+        exposed secret, Propose's done line tells the client (rule 24)."""
+        proposed = Proposed(
+            work=place.work,
+            stage=place.stage,
+            round=place.round,
+            by=rotation.by,
+            at=now,
+            number=1,
+            version=version_for_a_rotation(rotation),
+        )
+        stops = self._keep(place, proposed, "the proposal version", now)
+        if stops is None and rotation.why is WhyRotate.EXPOSED:
+            return self._told_at_propose(place, now, TheClientIsTold.THE_SECRET_IS_EXPOSED)
         return stops or Step(StepKind.RAN)
 
     def _why_propose_ends_it(
@@ -954,11 +981,10 @@ class Orchestrator:
         stops = self._keep(place, line, "the line from Propose", now)
         return stops or Step(StepKind.RAN)
 
-    def _told_at_propose(self, place: Place, now: datetime) -> Step:
-        """Propose's done line for house rule 7's patch past the client's version limit: the patch
-        goes on, and the line tells the client it went past the limit. Change Manager shows the
-        line; nothing is sent, since alert setup isn't settled."""
-        told = TheClientIsTold.PAST_THE_VERSION_LIMIT
+    def _told_at_propose(self, place: Place, now: datetime, told: TheClientIsTold) -> Step:
+        """Propose's done line that tells the client something: house rule 7's patch went past the
+        client's version limit, and the patch goes on; or a rotated secret was exposed (rule 24).
+        Change Manager shows the line; nothing is sent, since alert setup isn't settled."""
         returned = Returned(
             Outcome.DONE,
             f"proposal version 1 is in the record; {told.value}, and the client is told",
@@ -1079,6 +1105,14 @@ def _fact_to_propose(place: Place, entries: Sequence[Entry]) -> Happened | None:
     if place.stage is not Stage.PROPOSE or place.proposed is not None:
         return None
     return happened_of(entries)
+
+
+def _rotation_to_propose(place: Place, entries: Sequence[Entry]) -> SecretToRotate | None:
+    """The work's `SecretToRotate`, while a rotation's work is at Propose and its round holds no
+    version."""
+    if place.stage is not Stage.PROPOSE or place.proposed is not None:
+        return None
+    return rotation_of(place.work, entries)
 
 
 def _draft_to_read(place: Place, entries: Sequence[Entry]) -> Replied | None:

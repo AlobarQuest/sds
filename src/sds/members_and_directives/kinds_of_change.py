@@ -2,12 +2,17 @@
 
 The two dependency updates are in the Update service. `SECURITY_PATCH` is the kind house rule 7
 covers: a dependency moved to the lowest published version outside a known vulnerability's range.
-Each kind has its own check at Verify, which code declares there. Every other part imports these
+`ROTATION` is the kind house rules 1 and 2 cover: a secret SDS makes for itself, changed in place,
+whether it's exposed or past its rotation age. Each kind has its own check at Verify, which code
+declares there. Every other part imports these
 kinds from here and never writes their names again.
 
 `HOUSE_RULE_KINDS` gives, for each house rule's number, the kinds of change it covers, as what's
 known of a member gives them to `coverage.what_covers`: house rule 7 covers `SECURITY_PATCH` for
-every member, whatever the client's directives, and no other house rule covers a kind yet.
+every member, whatever the client's directives; house rules 1 and 2 cover `ROTATION`; and no other
+house rule covers a kind yet. `house_rules_covering` gives the house rules that cover a kind for the
+client's instance, which has no member, no directive, and no house rule turned off: a rotation's
+work names no member (HQ's answer to B2, 2026-12-16).
 """
 
 from types import MappingProxyType
@@ -15,16 +20,27 @@ from typing import Final
 
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import KindOfChange
-from sds.members_and_directives.house_rules import HOUSE_RULES
+from sds.members_and_directives.house_rules import HOUSE_RULES, HouseRule
 
 WITHIN_ITS_MAJOR_VERSION: Final = KindOfChange("a dependency update within its major version")
 TO_A_NEW_MAJOR_VERSION: Final = KindOfChange("a dependency update to a new major version")
 SECURITY_PATCH: Final = KindOfChange("a security patch")
+ROTATION: Final = KindOfChange("a rotation of a secret SDS makes for itself")
 
 KINDS_OF_CHANGE: Final = Declared(
-    "kind of change", [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH]
+    "kind of change", [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH, ROTATION]
 )
 
+_COVERED: Final = {
+    1: frozenset({ROTATION}),
+    2: frozenset({ROTATION}),
+    7: frozenset({SECURITY_PATCH}),
+}
 HOUSE_RULE_KINDS: Final = MappingProxyType(
-    {rule.number: frozenset({SECURITY_PATCH} if rule.number == 7 else ()) for rule in HOUSE_RULES}
+    {rule.number: _COVERED.get(rule.number, frozenset()) for rule in HOUSE_RULES}
 )
+
+
+def house_rules_covering(kind: KindOfChange) -> tuple[HouseRule, ...]:
+    """The house rules that cover `kind` for the client's instance, in their order."""
+    return tuple(rule for rule in HOUSE_RULES if kind in HOUSE_RULE_KINDS[rule.number])

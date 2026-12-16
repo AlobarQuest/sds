@@ -91,7 +91,7 @@ from sds.orchestrator.kind_of_work import (
     RebuiltChange,
     WhyTheWorkEnds,
 )
-from sds.orchestrator.place import Place, branch_moved
+from sds.orchestrator.place import Place, branch_moved, old_value_back
 from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
 # The stages after each one that can end the work and before Watch and report. Each gets a "nothing
@@ -268,7 +268,8 @@ def _the_same_change(place: Place) -> bool:
 def _after_a_failure(place: Place, budget: Budget) -> Next:
     """A failed round is an entry at Make and at Verify. A Verify line that says the proposal is
     out of date ends the work, whatever the budget says (D-124). A Release line that says the
-    default branch moved starts a rebuilt round, whatever the budget says."""
+    default branch moved starts a rebuilt round, whatever the budget says. A Release line that says
+    a rotation's old value is back starts the next round, under the budget."""
     if place.stage is Stage.MAKE:
         return _next_round(place, budget, (Stage.VERIFY,))
     if place.stage is Stage.VERIFY and _out_of_date(place):
@@ -277,6 +278,8 @@ def _after_a_failure(place: Place, budget: Budget) -> Next:
         return _next_round(place, budget, ())
     if place.stage is Stage.RELEASE and branch_moved(place.line):
         return MoveTo(Stage.MAKE, place.round + 1)
+    if place.stage is Stage.RELEASE and old_value_back(place.line):
+        return _next_round(place, budget, ())
     raise UnstatedCaseError(f"{place.stage.value} failed")
 
 

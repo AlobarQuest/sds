@@ -151,4 +151,4 @@ def test_the_check_takes_one_fingerprint_or_an_old_and_a_new_one(listed):
 
 def test_the_check_names_no_actor():
     check = ChangeManagerCredential([fingerprint_of("made-up-credential")])
-    assert [name for name in dir(check) if not name.startswith("_")] == ["opens"]
+    assert [name for name in dir(check) if not name.startswith("_")] == ["opens", "relist"]

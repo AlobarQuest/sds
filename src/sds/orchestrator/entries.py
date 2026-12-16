@@ -143,6 +143,51 @@ class Happened(Entry):
         return self.work
 
 
+class WhyRotate(Enum):
+    EXPOSED = "the secret is exposed"
+    PAST_ITS_AGE = "the secret is past its rotation age"
+
+
+@dataclass(frozen=True, kw_only=True)
+class SecretToRotate(Entry):
+    """A secret SDS makes for itself, to be rotated, at Intake: the work it starts, through the
+    "something happened" door (house rules 1 and 2).
+
+    It's the reported fact itself, held as the work's own first entry: the secret is the client's
+    instance's, not a member's, so it names the client and no member, and no member's record holds
+    it (HQ's answer to B2, 2026-12-16). It's by the module that reported it. It names the secret by
+    the store's name, why it's rotated, the fact's own name, and the kind of change. Its name is its
+    work's, and it approves nothing.
+    """
+
+    by_whom = frozenset({ActorKind.MODULE})
+
+    client: str
+    secret: str
+    why: WhyRotate
+    fact: str
+    kind: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.stage, self.round) != (Stage.INTAKE, 1):
+            raise ValueError("a secret to rotate starts its work, so it's at Intake, round 1")
+        if type(self.why) is not WhyRotate:
+            raise ValueError("a secret to rotate says why, as a `WhyRotate`")
+        for what, name in (
+            ("a client", self.client),
+            ("its secret", self.secret),
+            ("its fact", self.fact),
+            ("its kind of change", self.kind),
+        ):
+            if type(name) is not str or not name.strip():
+                raise ValueError(f"the work a secret to rotate starts names {what}")
+
+    @property
+    def name(self) -> str:
+        return self.work
+
+
 @dataclass(frozen=True, kw_only=True)
 class Proposed(Entry):
     """One proposal version, at Propose.

@@ -11,11 +11,13 @@ version, and the version holds the work's kind of change. The stage reads what's
 version's member through its reader, and asks what covers that kind. Covered, it's done, with a line
 that names the version, its fingerprint, and each directive's kind and house rule's number that
 covers; the approval is a house rule's when any house rule covers, since house rule 7 applies
-whether or not the client has a directive, and a directive's otherwise. Not covered, it asks the
-client, as for a request. Once the client has answered after that call, their answer decides, as for
-a request, and what covers isn't read again: a directive that covers by then neither overrides
-their refusal nor stands in for their approval. An answer with no call before it is an error by
-name; the "add an answer" path never adds one.
+whether or not the client has a directive, and a directive's otherwise. A version that names no
+member is the client's instance's own work, a rotation (HQ's answer to B2, 2026-12-16): no member's
+directives are read, and the house rules that cover its kind approve it (house rules 1 and 2). Not
+covered, it asks the client, as for a request. Once the client has answered after that call, their
+answer decides, as for a request, and what covers isn't read again: a directive that covers by then
+neither overrides their refusal nor stands in for their approval. An answer with no call before it
+is an error by name; the "add an answer" path never adds one.
 
 It reads only the record and, for work that came in because something happened, its reader. The
 client's answer is an `Answered` entry, added by the "add an answer" path, and it's the approval:
@@ -43,6 +45,7 @@ from sds.decide.whats_known import NothingStored, ReadsWhatsKnown
 from sds.members_and_directives.coverage import Coverage, Known, Unread, what_covers
 from sds.members_and_directives.directives import Directive, KindOfChange
 from sds.members_and_directives.house_rules import HouseRule
+from sds.members_and_directives.kinds_of_change import house_rules_covering
 from sds.members_and_directives.people import Member
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall
@@ -135,7 +138,11 @@ class DecideStage:
         kind = next((each for each in self.kinds if each.name == stored.version.kind), None)
         if kind is None:
             raise UndeclaredKindError(given.work, stored)
-        member, known = self._whats_known(given, stored)
+        if stored.version.member is None:
+            # The client's instance's own work, which names no member: only a house rule covers it.
+            rules = house_rules_covering(kind)
+            return _covered(stored, rules) if rules else _call_the_client(given, stored)
+        member, known = self._whats_known(given, stored, stored.version.member)
         covers = what_covers(member, kind, known)
         if covers.answer is Coverage.COULDNT_CHECK:
             raise CouldntCheckError(given.work, covers.reason)
@@ -143,9 +150,9 @@ class DecideStage:
             return _call_the_client(given, stored)
         return _covered(stored, covers.by)
 
-    def _whats_known(self, given: Given, stored: Proposed) -> tuple[Member, Known]:
+    def _whats_known(self, given: Given, stored: Proposed, name: str) -> tuple[Member, Known]:
         """What the reader gives back for the version's member, checked before it's used."""
-        names = (stored.version.client, stored.version.member)
+        names = (stored.version.client, name)
         match self.reads.read(*names):
             case Unread(reason=reason):
                 raise CouldntCheckError(given.work, f"what's known of the member: {reason}")

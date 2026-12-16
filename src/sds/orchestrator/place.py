@@ -30,6 +30,7 @@ from sds.orchestrator.entries import (
     Replied,
     Requested,
     Retried,
+    SecretToRotate,
     StageLine,
     Stopped,
     Stuck,
@@ -267,6 +268,22 @@ def branch_moved(line: StageLine | None) -> bool:
     if line.outcome not in WHY_RELEASE_FAILED.only_when:
         return False
     return WHY_RELEASE_FAILED.read(line.facts) is WhyReleaseFailed.THE_DEFAULT_BRANCH_MOVED
+
+
+def old_value_back(line: StageLine | None) -> bool:
+    """Whether the line is Release's, failed, and says a rotation's old value is back."""
+    if line is None or line.stage is not WHY_RELEASE_FAILED.stage:
+        return False
+    if line.outcome not in WHY_RELEASE_FAILED.only_when:
+        return False
+    return WHY_RELEASE_FAILED.read(line.facts) is WhyReleaseFailed.THE_OLD_VALUE_IS_BACK
+
+
+def rotation_of(work: str, entries: Sequence[Entry]) -> SecretToRotate | None:
+    """The work's `SecretToRotate`, when one, and only one, of `entries` is its own: a rotation's
+    work, which names no member, so `first_entry` gives none for it."""
+    found = [entry for entry in entries if type(entry) is SecretToRotate and entry.work == work]
+    return found[0] if len(found) == 1 else None
 
 
 def _rebuilt_rounds(entries: Sequence[Entry]) -> tuple[int, ...]:

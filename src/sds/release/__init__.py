@@ -39,4 +39,11 @@ check before the merge, read from the record; Watch and report's health read aft
 reads it when that read fails. `asking` is how each of Release's calls is asked and its reply read.
 `not_deployed` and `settings_not_deployed` read, for a close at Release, whether the write merged
 and which settings were set, with no deploy after them.
+
+For a rotation of one of SDS's own secrets (`rotation`), with SDS's check's acceptance in this
+round, the stage asks the secret store module to switch: the new value is placed in Change Manager
+and checked at once (rule 16), healthy, opening the instance's paths, with the old one refused, and
+only then swapped into the secret. A check that didn't pass, or a refused place, gives a failed line
+that says the old value is back, and the work goes round again under rule 37's budget; an old value
+that couldn't be put back gives the work out as stuck.
 """
