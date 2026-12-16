@@ -31,7 +31,7 @@ from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import INSTANCE_ADDRESS, read_change_managers_settings
 from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
-from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.build_commit import COMMIT_FILE, read_commit
 from sds.instance.json_logs import configure_logging, server_log_config
@@ -52,8 +52,13 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     commit_file: Path = COMMIT_FILE,
+    credential_file: Path = CREDENTIAL_FILE,
+    sender: Sender | None = None,
     serve: Callable[[FastAPI], object] | None = None,
 ) -> int:
+    """`commit_file` and `credential_file` are where the image and the landlord place the build's
+    commit and Change Manager's credential, and `sender` is the HTTPS sender under the outbound
+    guard; each is given in place of the production one only by a test."""
     parser = argparse.ArgumentParser(
         prog="sds-change-manager", description="Run a client's Change Manager."
     )
@@ -65,7 +70,9 @@ def main(
         LOG.error("Change Manager's build has no commit")
         return REFUSES_TO_START
     try:
-        application = _application(read_change_managers_settings(arguments.settings), commit)
+        settings = read_change_managers_settings(arguments.settings)
+        outbound = Outbound(sender or HttpsSender(no_redirect_opener()), sleep=time.sleep)
+        application = _application(settings, commit, outbound, PlacedFile(credential_file))
     except SettingsRefusedError as refusal:
         LOG.error(
             "Change Manager refuses to start on its settings", problems=list(refusal.problems)
@@ -81,17 +88,18 @@ def main(
     return 0
 
 
-def _application(settings: Settings, commit: str) -> FastAPI:
+def _application(
+    settings: Settings, commit: str, outbound: Outbound, credential: PlacedFile
+) -> FastAPI:
     host, path = host_and_path(settings.value_of(INSTANCE_ADDRESS))
     if path not in ("", "/"):
         raise SettingsRefusedError((f"{INSTANCE_ADDRESS.name}: {NOT_A_HOST_ALONE}",))
-    outbound = Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep)
     return change_manager_application(
         commit,
         sign_in_parts=sign_in_parts(settings, outbound),
         pending=PendingSignIns(time.monotonic),
         sessions=Sessions(time.time),
-        caller=Caller(host, outbound, PlacedFile(CREDENTIAL_FILE)),
+        caller=Caller(host, outbound, credential),
     )
 
 
