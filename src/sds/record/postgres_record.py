@@ -69,7 +69,7 @@ class PostgresWorkList:
 
 
 class PostgresMemberRecord:
-    """Meets `sds.record.member_record.MemberRecord` and `MemberList`."""
+    """Meets `sds.record.member_record.MemberRecord`."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -77,17 +77,6 @@ class PostgresMemberRecord:
     def entries(self, member: MemberName) -> tuple[MemberEntry, ...]:
         with self._engine.connect() as connection:
             return member_entries_of(connection, member)
-
-    def members(self, client: str) -> tuple[MemberName, ...]:
-        names = (
-            select(MEMBER_ENTRIES.c.member)
-            .where(MEMBER_ENTRIES.c.client == client)
-            .distinct()
-            .order_by(MEMBER_ENTRIES.c.member)
-        )
-        with self._engine.connect() as connection:
-            found = connection.execute(names).scalars()
-            return tuple(MemberName(client=client, name=name) for name in found)
 
     def add(self, entry: MemberEntry) -> None:
         def check(connection: Connection) -> bool:
@@ -101,6 +90,24 @@ class PostgresMemberRecord:
             lambda: lock_on_member(entry.member),
             check,
         )
+
+
+class PostgresMemberList:
+    """Meets `sds.record.member_record.MemberList`. It only reads."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def members(self, client: str) -> tuple[MemberName, ...]:
+        names = (
+            select(MEMBER_ENTRIES.c.member)
+            .where(MEMBER_ENTRIES.c.client == client)
+            .distinct()
+            .order_by(MEMBER_ENTRIES.c.member)
+        )
+        with self._engine.connect() as connection:
+            found = connection.execute(names).scalars()
+            return tuple(MemberName(client=client, name=name) for name in found)
 
 
 def _add[E: Entry | MemberEntry](

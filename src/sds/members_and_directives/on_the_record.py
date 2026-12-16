@@ -12,7 +12,6 @@ empty part. A reason names why by the error's type, never its text, which can ho
 """
 
 from collections.abc import Sequence
-from typing import Protocol
 
 from sds.instance.member_stations import MemberRepository
 from sds.members_and_directives.coverage import Known, Unread
@@ -29,16 +28,13 @@ class MemberUnreadError(LookupError):
     """A member's part couldn't be read. The message says why and holds no row's text."""
 
 
-class MembersRecord(MemberRecord, MemberList, Protocol):
-    """The member's record, which also lists the client's members."""
-
-
 class MembersOnTheRecord:
     """Meets the members' reader, `ReadsWhatsKnown`, `ReadsVersionLimits`, `ReadsReleaseParts`,
     `ReadsMakeParts`, `ReadsRepositories`, and `NpmDependencies.npm_members`, for one client."""
 
-    def __init__(self, record: MembersRecord, client: Client) -> None:
+    def __init__(self, record: MemberRecord, listed: MemberList, client: Client) -> None:
         self._record = record
+        self._listed_by = listed
         self._client = client
 
     def members(self) -> Portfolio | Unread:
@@ -84,7 +80,7 @@ class MembersOnTheRecord:
         """Each of the client's members, by name, with onboarding's entry for it. A member the
         record lists with no onboarding entry isn't one."""
         try:
-            listed = self._record.members(self._client.name)
+            listed = self._listed_by.members(self._client.name)
         except Exception as error:
             # Not swallowed: raised as unread, by its type; its text can hold a row's.
             why = _why(error)
