@@ -13,8 +13,10 @@ the code here. Pending work is in `PROJECT.md`.
 
 ## How this repository works
 
-- Every file of code sits in `src/sds/<area>/` or `tests/<area>/`. The areas check refuses anything
-  else. Put a `conftest.py` in an area's test directory, not at the root of `tests/`.
+- Every file of code sits in `src/sds/<area>/` or `tests/<area>/`, apart from an image's Dockerfile in
+  `images/<name>/` and a deploy kit's files in `deploy/<kit>/`, whose tests sit in an area's tests. The
+  areas check refuses anything else. Put a `conftest.py` in an area's test directory, not at the root
+  of `tests/`.
 - Every Python file under `tests/` holds tests, except `conftest.py` and `__init__.py`. A file that
   pytest collects nothing from gives couldn't check.
 - `pyproject.toml` names `sds` and `tests` as first-party for Ruff's import order. Without that, Ruff

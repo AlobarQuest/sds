@@ -47,3 +47,13 @@ reason = "The Functional Source License's own text, which can't be reworded (FSL
 file = ".github/workflows/images.yml"
 phrase = "packages: write"
 reason = "GitHub names the permission that pushes an image to GHCR so; this is the one place it's written."
+
+[[exception]]
+file = "docs/operations/dev-test-member.md"
+phrase = "npm's manifest, `package.json`:"
+reason = "npm names its manifest so, and the test member's spec gives the file by its name."
+
+[[exception]]
+file = "docs/operations/dev-test-member.md"
+phrase = "JSON.stringify({ revision: commit })"
+reason = "The model names the running-commit reply's field so (D-142), and the test member's app writes it."
