@@ -56,8 +56,9 @@ MESSAGE: Final = "SDS's change for {work}, round {round}"
 MODEL_LINE: Final = "the model is asked to make the change in the launch"
 READ_LINE: Final = "Make's model loop is asked how the model's attempt ended"
 # No two launches of a round share a number: each of the Warden's retries numbers its attempts
-# after every attempt the budget allows before it.
-NUMBERS_A_RETRY: Final = MODEL_ATTEMPTS.highest
+# after every attempt the budget allows before it, and the one after those, which starts a launch
+# before the budget refuses its model call.
+NUMBERS_A_RETRY: Final = MODEL_ATTEMPTS.highest + 1
 
 
 class Changing(Launching, Protocol):

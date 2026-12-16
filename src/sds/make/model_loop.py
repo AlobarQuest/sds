@@ -17,7 +17,7 @@ rule 30), until the model says it's done or the attempt ends:
   for the commands this work allows (rule 34); otherwise the landlord runs it, as the next step,
   in the launch whose network is closed (D-164), and its exit code and the end of its output, at
   most `MOST_OUTPUT_TO_THE_MODEL` characters, go back to the model, or `SECRET_IN_OUTPUT` in its
-  place when that end holds a secret's shape (rule 13);
+  place when the whole output holds a secret's shape (rule 13);
 - a landlord's answer that isn't written, finished with the network closed, or a path refused ends
   it;
 - before each send, the cost the conveyor said is left is compared with what this attempt spent,
@@ -225,9 +225,7 @@ class _Attempt:
             return None
         output = answer.output or ""
         cut = CUT if answer.output_cut or len(output) > MOST_OUTPUT_TO_THE_MODEL else ""
-        output = output[-MOST_OUTPUT_TO_THE_MODEL:]
-        if kinds_in(output):
-            output = SECRET_IN_OUTPUT
+        output = SECRET_IN_OUTPUT if kinds_in(output) else output[-MOST_OUTPUT_TO_THE_MODEL:]
         if answer.timed_out:
             return TIMED_OUT.format(cut=cut, output=output)
         return FINISHED.format(code=answer.exit_code, cut=cut, output=output)
