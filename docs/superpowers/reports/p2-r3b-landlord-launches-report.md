@@ -97,6 +97,6 @@ HQ's review of `51ac52d` found that a placed secret was owned by root. The tar e
 - The id must be ASCII digits from a clean exit with uncut output, and at most 2³²−2. (2³²−1 is chown's "no change" value.) Anything else answers 503 (couldn't check), and nothing is placed.
 - `docker.put_archive(..., keep_owners=True)` leaves out `copyUIDGID`, so Docker keeps the archive's owners.
 - Tests: the placed folder and file are owned by the process user, and `id` runs once with `-u` and once with `-g`. There are nine unresolved cases: a non-zero exit, a name, a negative number, empty output, a value over the bound, 2³²−1, cut output, and a gid that fails after a good uid. Each one answers 503 and places nothing.
-- `tests/landlord`: 328 passed. CI: see the fix-1b report.
+- `tests/landlord`: 328 passed. CI on #237: `make check` passed.
 - The new PR replaces #234 and carries HQ's round-0 follow-ups: the repeat start that ignores changed image, commit, or limits; the probe timeout; and `_new`'s unguarded cleanup.
 - An image with no `id` program (distroless, scratch) can't take a placed secret. Such a place answers 503, never 200, as HQ asked.

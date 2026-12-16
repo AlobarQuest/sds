@@ -11,7 +11,7 @@ W-598 continues W-595, who stopped on the usage limit before writing a report. I
 
 **Checks**
 - `tests/landlord`: 328 passed. Ruff check and format pass.
-- `make check`, locally: lint, format, types, areas, words, secrets, secret files, pins, image pins, and exception text all pass. `tests` fails only on the 1178 PostgreSQL tests, which error because `SDS_TEST_DATABASE` isn't set (there's no local database), and on `test_the_clean_tree_is_passed`, which fails for the same reason. The 3 failures in `main`'s recorded-failures list (rules 33, 13, 37) are expected. CI has the database; its result is in the PR.
+- `make check`, locally: lint, format, types, areas, words, secrets, secret files, pins, image pins, and exception text all pass. `tests` fails only on the 1178 PostgreSQL tests, which error because `SDS_TEST_DATABASE` isn't set (there's no local database), and on `test_the_clean_tree_is_passed`, which fails for the same reason. The 3 failures in `main`'s recorded-failures list (rules 33, 13, 37) are expected. CI on #237: `make check` **passed** (12m31s), and both image builds passed.
 - `code-standards risk`: high-risk (secrets: `place_secret.py` and its test).
 - `/code-review` (medium) on the round's diff found 4 issues:
   - The uid 2³²−1 nit is fixed.
