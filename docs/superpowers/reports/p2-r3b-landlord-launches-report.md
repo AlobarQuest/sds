@@ -88,3 +88,15 @@ Outcome: done
 - Infra Brain 9: R6 is told to pin a `python:3.12-slim` probe image.
 - Infra Brain 211: the PR targets `main`.
 - Roads (lint, ci-gate, testing): `make check` gates, and the tests are behavioural.
+
+## Fix round 1
+
+HQ's review of `51ac52d` found that a placed secret was owned by root. The tar entries had no uid or gid, so an app running as a non-root user got EACCES on a file the landlord had answered 200 for. Started by W-595 and finished by W-598.
+
+- `place_secret.py`: before placing, the landlord runs `id -u` and `id -g` in the app's container. It uses exec with no shell, as the container's configured user, with a 10 s limit and 64 bytes of output. Both tar entries get that uid and gid.
+- The id must be ASCII digits from a clean exit with uncut output, and at most 2³²−2. (2³²−1 is chown's "no change" value.) Anything else answers 503 (couldn't check), and nothing is placed.
+- `docker.put_archive(..., keep_owners=True)` leaves out `copyUIDGID`, so Docker keeps the archive's owners.
+- Tests: the placed folder and file are owned by the process user, and `id` runs once with `-u` and once with `-g`. There are nine unresolved cases: a non-zero exit, a name, a negative number, empty output, a value over the bound, 2³²−1, cut output, and a gid that fails after a good uid. Each one answers 503 and places nothing.
+- `tests/landlord`: 328 passed. CI: see the fix-1b report.
+- The new PR replaces #234 and carries HQ's round-0 follow-ups: the repeat start that ignores changed image, commit, or limits; the probe timeout; and `_new`'s unguarded cleanup.
+- An image with no `id` program (distroless, scratch) can't take a placed secret. Such a place answers 503, never 200, as HQ asked.
