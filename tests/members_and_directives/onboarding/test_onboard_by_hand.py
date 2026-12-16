@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from sds.members_and_directives.onboard_by_hand import NOT_ADDED, ON_THE_RECORD, REFUSED
+from sds.members_and_directives.onboard_by_hand import NOT_ADDED, ON_THE_RECORD, REFUSED, main
 from sds.record.member_entries import MemberName
 from tests.members_and_directives.onboarding.conftest import FOOTPRINT
 from tests.record.conftest import InMemoryMemberRecord
@@ -37,6 +37,23 @@ def test_an_entry_that_differs_from_the_one_kept_is_refused_and_changes_nothing(
 def test_a_record_that_cant_be_added_to_is_not_added_and_its_text_isnt_logged(run, capsys):
     assert run(adds_to=Unreachable()) == NOT_ADDED
     assert "made-up-row-text" not in capsys.readouterr().out
+
+
+def test_the_same_footprint_added_by_another_person_is_refused_and_changes_nothing(run, record):
+    assert run() == ON_THE_RECORD
+    kept = record.entries(MEMBER)
+    assert run(by="Another Made-up Warden") == REFUSED
+    assert record.entries(MEMBER) == kept
+
+
+def test_a_footprint_file_that_cant_be_read_is_refused_naming_the_file(
+    tmp_path, settings_file, record, capsys
+):
+    argv = ["--settings", str(settings_file), "--footprint", str(tmp_path / "none.toml")]
+    code = main([*argv, "--by", "Made-up Warden"], member_record_of=lambda settings: record)
+    assert code == REFUSED
+    assert last_line(capsys)["reason"] == "the footprint file can't be read: FileNotFoundError"
+    assert record.kept == []
 
 
 @pytest.mark.parametrize("by", ["", "  "])

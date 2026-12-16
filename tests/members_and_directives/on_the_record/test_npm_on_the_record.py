@@ -84,6 +84,7 @@ def test_no_token_raises_before_anything_is_sent(npm, onboard, github, tokens):
         "manifest of another shape",
         "a dependency not locked",
         "a lock file of another shape",
+        "a dependency's name that isn't npm's",
     ],
 )
 def test_what_arrives_unchecked_is_couldnt_check(npm, onboard, github, broken):
@@ -101,6 +102,9 @@ def test_what_arrives_unchecked_is_couldnt_check(npm, onboard, github, broken):
         Made.on_lock(github, Made.COMMIT, Made.contents(Made.lock({})))
     if broken == "a lock file of another shape":
         Made.on_lock(github, Made.COMMIT, Made.contents(b"made-up-text"))
+    if broken == "a dependency's name that isn't npm's":
+        manifest = Made.manifest_contents('{"dependencies": {"made-up-text !": "1.0.0"}}')
+        Made.on_manifest(github, Made.COMMIT, manifest)
     with pytest.raises(LockedVersionsUnreadError) as raised:
         npm.locked_versions(MEMBER)
     assert "made-up-text" not in str(raised.value)
