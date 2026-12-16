@@ -72,8 +72,8 @@ def unresolved_gid(root, arguments):
         lambda root, arguments: (0, b"app\n"),
         lambda root, arguments: (0, b"-1\n"),
         lambda root, arguments: (0, b""),
-        lambda root, arguments: (0, b"4294967296\n"),
-        lambda root, arguments: (0, b"1" * 65),
+        lambda root, arguments: (0, b"4294967295\n"),
+        lambda root, arguments: (0, b" " * 64 + b"1000\n"),
         unresolved_gid,
     ],
 )
