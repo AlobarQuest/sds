@@ -12,8 +12,10 @@ What arrives is checked before the record sees it (rule 30): it's a `RotationFac
 a time with a zone, its secret one SDS rotates (`ROTATED`), and its client and fact's name text the
 record can keep. A secret that already has a rotation open, one that isn't finished, closed, or
 cancelled, finds that work and starts no second one, so two rotations never switch one secret at
-once: stopped or stuck work is open, and the Warden is raised to it already. No answer repeats what
-the fact held.
+once: stopped or stuck work is open, and the Warden is raised to it already. An exposure that finds
+a rotation for the secret's age open is couldn't check instead: that work may have switched to the
+value that's exposed, and its client isn't told of an exposure (rule 24), so the exposure is
+reported again once it ends. No answer repeats what the fact held.
 """
 
 import json
@@ -90,8 +92,16 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         # Not swallowed: the answer is couldn't check, naming the error's type. Not its text,
         # which can repeat an entry.
         return couldnt_check(f"the record's works couldn't be read: {type(error).__name__}")
+    if open_work is not None and (first.why, open_work.why) == (
+        WhyRotate.EXPOSED,
+        WhyRotate.PAST_ITS_AGE,
+    ):
+        return couldnt_check(
+            "a rotation of the secret past its age is open, and may have switched to the value that"
+            " is exposed: the exposure is reported again once that work ends"
+        )
     if open_work is not None:
-        return started(open_work)
+        return started(open_work.work)
     try:
         works.add(first)
     except Exception as error:
@@ -140,9 +150,9 @@ def _first(reported: RotationFact) -> SecretToRotate | IntakeAnswer:
     return first if refusal is None else refusal
 
 
-def _open_rotation(works: RotationWorks, first: SecretToRotate) -> str | None:
-    """The work that rotates the same secret and isn't finished, closed, or cancelled: this fact's
-    own work, already started, or another. None when there's none."""
+def _open_rotation(works: RotationWorks, first: SecretToRotate) -> SecretToRotate | None:
+    """The first entry of the work that rotates the same secret and isn't finished, closed, or
+    cancelled: this fact's own work, already started, or another. None when there's none."""
     for work in tuple(works.works()):
         if not work.startswith(FACTS_WORK):
             continue
@@ -152,5 +162,5 @@ def _open_rotation(works: RotationWorks, first: SecretToRotate) -> str | None:
             continue
         place = where_it_stands(work, entries)
         if place is None or not (place.finished or place.ended is not None):
-            return work
+            return rotating
     return None

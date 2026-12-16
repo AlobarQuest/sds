@@ -18,10 +18,10 @@ Each step is one method, asked by one stage, and each can be asked again without
   Change Manager is healthy, that the new value opens the instance's paths, and, once the instance
   lists the new value alone, that the old one is refused. Any check that fails or couldn't check
   puts the old value back and is failed, naming which (house rule 6); couldn't check is never
-  passed. An old value that can't be put back leaves both listed, so Change Manager works with
-  either, and gives `NOT_PUT_BACK`. Once the checks pass, the two values swap: the secret holds the
-  new one, then the temporary the old. A switch asked again after the secret took the new value
-  finds the two equal and is done.
+  passed. Both are listed while the old value is placed again, and one that can't be put back
+  leaves both listed, so Change Manager works with either, and gives `NOT_PUT_BACK`. Once the
+  checks pass, the secret takes the new value, which the temporary holds too: a switch asked again
+  after that finds the two equal and is done.
 - `confirm` (Watch and report): Change Manager's health, read again after the set time.
 - `delete` (Watch and report): lists the secret's value alone on the instance's paths, then deletes
   the temporary secret. The call names it before (rule 25). A temporary already gone is done.
@@ -35,7 +35,7 @@ import secrets
 from collections.abc import Callable
 from typing import Final
 
-from sds.change_manager.run import CREDENTIAL_FILE
+from sds.change_manager.places import CREDENTIAL_FILE
 from sds.checks.result import Answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
@@ -54,7 +54,6 @@ from sds.identity_and_secrets.store import (
     read,
     read_temporary,
     write,
-    write_temporary,
 )
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
@@ -153,7 +152,7 @@ class Rotation:
         failed = self._checked_at_once(old, new)
         if failed is not None:
             return self._put_back(secret, old, new, failed)
-        return self._swapped(work, secret, temporary, old, new)
+        return self._written(secret, new)
 
     def confirm(self, secret: str) -> StepAnswer:
         _check_rotated(secret)
@@ -218,25 +217,21 @@ class Rotation:
     def _put_back(self, secret: str, old: SecretValue, new: SecretValue, why: Why) -> StepAnswer:
         """The old value placed again and listed alone: failed, naming `why`. When it can't be
         placed, both stay listed, so Change Manager works with whichever it holds."""
+        self._accepted.relist([old.fingerprint, new.fingerprint])
         placed = self._place(self._container, ROTATED[secret], old)
         if placed.answer is not Place.PLACED:
-            self._accepted.relist([old.fingerprint, new.fingerprint])
             return not_done(Outcome.NOT_PUT_BACK, why)
         self._accepted.relist([old.fingerprint])
         return not_done(Outcome.FAILED, why)
 
-    def _swapped(
-        self, work: str, secret: str, temporary: str, old: SecretValue, new: SecretValue
-    ) -> StepAnswer:
-        """The secret takes the new value, then the temporary the old one. The new value is live
-        and checked by now, so a write that doesn't land leaves it live and asks again: a store
-        that refuses is couldn't check too, since putting the old value back would undo a switch
-        that passed its checks."""
+    def _written(self, secret: str, new: SecretValue) -> StepAnswer:
+        """The secret takes the new value. The temporary keeps it too, so a switch asked again
+        finds the two equal and is done: one that found the old value in the temporary would read
+        it as the new one and switch back. The new value is live and checked by now, so a write
+        that doesn't land leaves it live and asks again: a store that refuses is couldn't check
+        too, since putting the old value back would undo a switch that passed its checks."""
         if write(self._writer, self.client, secret, new).answer is not Write.WRITTEN:
             return not_done(Outcome.COULDNT_CHECK, Why.MAIN_NOT_WRITTEN)
-        kept = write_temporary(self._temporaries, self.client, work, secret, temporary, old)
-        if kept.answer is not Write.WRITTEN:
-            return not_done(Outcome.COULDNT_CHECK, Why.TEMPORARY_NOT_WRITTEN)
         return done()
 
 

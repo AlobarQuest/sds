@@ -69,7 +69,6 @@ class Why(Enum):
     OLD_OPENS = "the old value still opens the instance's paths"
     PATHS_COULDNT_CHECK = "whether a value opens the instance's paths couldn't be checked"
     MAIN_NOT_WRITTEN = "the store didn't take the new value into the secret"
-    TEMPORARY_NOT_WRITTEN = "the store didn't take the old value into the temporary secret"
     UNREADABLE = "the module's reply isn't the rotation's"
 
 

@@ -1,5 +1,6 @@
 """The temporary secret a rotation's work holds, read from its record: the one home of where its ID
-is kept (the Warden, 2026-12-03: in the work's record, not in settings).
+is kept (the Warden, 2026-12-03: in the work's record, not in settings). And whether the work's last
+switch left it unknown which value Change Manager holds.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
@@ -8,7 +9,7 @@ may delete (rule 25) without importing a stage's code.
 from collections.abc import Sequence
 
 from sds.identity_and_secrets.landlord_replies import MODULE
-from sds.identity_and_secrets.rotation_call import Outcome, Step, ask, read_reply
+from sds.identity_and_secrets.rotation_call import Outcome, Step, ask, asked, read_reply
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Called, Entry, Replied
@@ -44,3 +45,42 @@ def temporary_made(work: str, entries: Sequence[Entry]) -> str | None:
         if answer.outcome is Outcome.DONE:
             found = answer.temporary
     return found
+
+
+def switch_left_unsure(work: str, entries: Sequence[Entry]) -> bool:
+    """Whether the work's last switch call has no reply from the module itself, or a reply other
+    than done or failed: the value Change Manager holds may then be the new one while the secret
+    holds the old, so the temporary secret is the only other copy of what Change Manager holds."""
+    switches = [
+        entry
+        for entry in entries
+        if isinstance(entry, Called)
+        and (entry.work, entry.stage) == (work, Stage.RELEASE)
+        and isinstance(entry.call, ModuleCall)
+        and entry.call.module == MODULE
+        and _step_of(entry.call.ask) is Step.SWITCH
+    ]
+    if not switches:
+        return False
+    last = switches[-1]
+    assert isinstance(last.call, ModuleCall)
+    step, secret, temporary = asked(last.call.ask)
+    replies = [
+        read_reply(step, secret, temporary, entry.reply.data).outcome
+        for entry in entries
+        if isinstance(entry, Replied)
+        and (entry.work, entry.stage, entry.round) == (work, Stage.RELEASE, last.round)
+        and entry.call_name == last.call.name
+        and entry.stood_in_for is None
+        and entry.by.kind is ActorKind.MODULE
+    ]
+    return not replies or replies[-1] not in (Outcome.DONE, Outcome.FAILED)
+
+
+def _step_of(text: str) -> Step | None:
+    try:
+        step, _, _ = asked(text)
+    except ValueError:
+        # Not swallowed: an ask of another shape isn't a rotation's step.
+        return None
+    return step
