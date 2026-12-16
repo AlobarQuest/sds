@@ -66,7 +66,17 @@ class Journal:
         """Each created resource's record, by the landlord's name for it."""
         records = {}
         try:
-            for path in sorted((self._folder / CREATED).glob("*.json")):
+            # `iterdir`, not `glob`, which passes over a folder it can't list as if it were empty.
+            paths = sorted((self._folder / CREATED).iterdir())
+        except FileNotFoundError:
+            # Not swallowed: no folder is a landlord that has created nothing yet.
+            return records
+        except OSError as error:
+            raise JournalError(
+                f"the created resources' records can't be listed: {type(error).__name__}"
+            ) from None
+        try:
+            for path in (each for each in paths if each.suffix == ".json"):
                 record = object_from(path.read_text())
                 if record is None:
                     raise JournalError("a created resource's record isn't one JSON object")

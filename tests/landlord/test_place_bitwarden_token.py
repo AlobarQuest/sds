@@ -5,6 +5,8 @@ refusal, so no ask replaces a placed token."""
 
 import json
 import stat
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from sds.identity_and_secrets.landlord_place import PLACE_PATH
 from sds.instance.places import BITWARDEN_TOKEN_FILE
@@ -51,3 +53,22 @@ def test_a_bitwarden_token_path_that_isnt_a_file_is_couldnt_check(landlord, dock
     (root / str(BITWARDEN_TOKEN_FILE).lstrip("/")).mkdir(parents=True)
     assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
     assert docker.put == []
+
+
+def test_two_tokens_placed_at_once_place_one_and_refuse_the_other(landlord, docker):
+    root = app_container(docker)
+    kind = docker.kind
+
+    def slowly(name, path):
+        found = kind(name, path)
+        time.sleep(0.2)
+        return found
+
+    docker.kind = slowly
+    values = [TOKEN, "made-up-bitwarden-" + made_up_token()]
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(pool.map(lambda value: landlord.ask(PLACE_PATH, ask(value))[0], values))
+    assert sorted(statuses) == [200, 403]
+    placed = (root / str(BITWARDEN_TOKEN_FILE).lstrip("/")).read_text()
+    assert placed == values[statuses.index(200)]
+    assert len(docker.put) == 1

@@ -147,3 +147,14 @@ def test_an_app_ask_not_of_the_contracts_shape_is_400(creating, body):
 )
 def test_a_database_or_change_manager_ask_not_of_the_contracts_shape_is_400(creating, path, body):
     assert creating.ask(path, body) == (400, b"")
+
+
+def test_a_created_folder_that_cant_be_listed_is_couldnt_check(creating, tmp_path):
+    creating.ask(ASKS["app"][0], app_body())
+    folder = tmp_path / "state" / "created"
+    folder.chmod(0)
+    try:
+        assert creating.ask(ASKS["database"][0], database_body()) == (503, b"")
+        assert creating.ask(DEPLOY_PATH, {"resource": "a-web-app", "commit": COMMIT})[0] == 503
+    finally:
+        folder.chmod(0o700)

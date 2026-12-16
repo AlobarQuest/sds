@@ -120,7 +120,7 @@ ASKS: Final = {
     PLACE_PATH: _Ask(
         frozenset({RESOURCE, NAME_KEY, VALUE_KEY}),
         is_placeable,
-        lambda landlord, client, ask: place(landlord.launches.docker, client, ask),
+        lambda landlord, client, ask: place(landlord.launches, client, ask),
     ),
 }
 

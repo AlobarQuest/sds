@@ -14,12 +14,15 @@ app the list file gives by hand is held as an app or a Change Manager. A name an
 or the client holds as another kind, a network other than the one the
 kind goes on, or a repository not on the client's list, is the one refusal; limits that would take
 the client past its share (`created`) are refused as over its share. A client with no share or no
-hosting listed creates nothing, couldn't check. One client's creates and launch starts take turns,
-so two can't each fit the share alone.
+hosting listed creates nothing, couldn't check. Every client's creates take turns, so a free name
+is taken once; and one client's creates and launch starts take turns, so two can't each fit the
+share alone.
 
 The journal records each create just before Coolify is asked, and again with the uuid Coolify gave
 (`created`). A create left unfinished, by a failure or a restart, is couldn't check each time it's
-asked again, since Coolify may hold it: the Warden looks. A body not of its ask's contract is
+asked again, since Coolify may hold it: the Warden looks in Coolify, removes any resource of that
+name, and then removes the record's file, `created/<name>.json`, which frees the name and the
+share it held. A body not of its ask's contract is
 `400`; a list, a record, or a vendor that fails is `503`, with the reason logged.
 """
 
@@ -65,6 +68,7 @@ from sds.landlord.created import (
 from sds.landlord.journal import JournalError
 from sds.landlord.vendors import NewResource, VendorFailed
 
+CREATES_LOCK: Final = "creates"
 UNFINISHED: Final = "a create of this name was left unfinished: Coolify may hold it"
 
 
@@ -91,8 +95,9 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
     if not all(is_a_name(name) for name in ask.names()):
         return Answer(MALFORMED)
     try:
-        # One client's creates and starts take turns, as `launch_start`'s do.
-        with landlord.launches.lock(f"client {client}"):
+        # Every client's creates take turns, so two clients can't each take one free name; and one
+        # client's creates and starts take turns, as `launch_start`'s do, for its share.
+        with landlord.launches.lock(CREATES_LOCK), landlord.launches.lock(f"client {client}"):
             return _create(landlord, client, create, ask)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,

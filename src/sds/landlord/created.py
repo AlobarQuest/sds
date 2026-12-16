@@ -6,7 +6,8 @@ beside what the list file gives (`clients`): an app and a Change Manager among i
 among its databases. A created resource's record is `{"client", "kind", "uuid", "cpu_millicores",
 "memory_mib"}`, its kind one of `KINDS`. Its uuid is null from just before the landlord asks
 Coolify until Coolify answers: a record left so is a create left unfinished, which Coolify may
-hold, so it's on no list and never asked for again. A record of another shape raises
+hold, so it's on no list and never asked for again; so is a record for a client the list file no
+longer gives. A record of another shape raises
 `JournalError`, and a name that the list file gives too raises `ListError`.
 
 The share a client uses is the limits of its standing launches and of every resource the landlord
@@ -20,7 +21,7 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
-from sds.landlord.clients import NOBODYS, Client, ListError, Share, read_clients
+from sds.landlord.clients import Client, ListError, Share, read_clients
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -69,11 +70,12 @@ def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
     clients = read_clients(path)
     listed = {name for client in clients.values() for name in client.names()}
     for name, record in read_created(journal).items():
-        if record[UUID] is None:
+        if record[UUID] is None or record[CLIENT] not in clients:
+            # Unfinished, or for a client no longer listed: on no list, so no ask reaches it.
             continue
         if name in listed:
             raise ListError("the list and the landlord's record name one resource twice")
-        clients[record[CLIENT]] = _with(clients.get(record[CLIENT], NOBODYS), name, record)
+        clients[record[CLIENT]] = _with(clients[record[CLIENT]], name, record)
     return clients
 
 
