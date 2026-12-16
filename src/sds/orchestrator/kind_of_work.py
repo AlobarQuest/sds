@@ -1,16 +1,18 @@
 """The facts the conveyor reads from stage lines: the one home of their names and values.
 
 Intake's line says which door the work came in by. Propose's "nothing was needed" line, when the
-dependency update is past the client's version limit (D-137) or is held (D-156), says which, and
-the work ends. Decide's line, when it's done, says what approved the work: rule 31's kind of
-approval. Make's "nothing was needed" line, when the install changed nothing and the dependency was
-already at the approved version, says so, and the work ends quietly at Make: Verify and Release
-each get a "nothing was needed" line, and there's no alert (D-165). Verify's line, when it failed
-because the proposal is out of date, says so, and the work ends (D-124). Verify's line, when it's
-done in a rebuilt round of asked-for work, says whether the change is the same as the round the
-client accepted, different, or couldn't be compared (D-136, D-139). Release's line, when it failed
-because the default branch moved after Verify, says so, and the work goes round again: a branch
-move doesn't end the work.
+dependency update is past the client's version limit (D-137) or is held (D-156), says which, and the
+work ends. Propose's done line, when house rule 7's patch is past the client's version limit, says
+the client is told: the limit doesn't stop the patch, and the record tells the client it went past
+it (HQ's call, 2026-12-16). Decide's line, when it's done, says what approved the work: rule 31's
+kind of approval. Make's "nothing was needed" line, when the install changed nothing and the
+dependency was already at the approved version, says so, and the work ends quietly at Make: Verify
+and Release each get a "nothing was needed" line, and there's no alert (D-165). Verify's line, when
+it failed because the proposal is out of date, says so, and the work ends (D-124). Verify's line,
+when it's done in a rebuilt round of asked-for work, says whether the change is the same as the
+round the client accepted, different, or couldn't be compared (D-136, D-139). Release's line, when
+it failed because the default branch moved after Verify, says so, and the work goes round again: a
+branch move doesn't end the work.
 """
 
 from collections.abc import Sequence
@@ -37,6 +39,10 @@ class WhyProposeEndsTheWork(Enum):
     THE_UPDATE_IS_HELD = "the update is held"
 
 
+class TheClientIsTold(Enum):
+    PAST_THE_VERSION_LIMIT = "the patch is past the client's version limit"
+
+
 class WhyTheWorkEnds(Enum):
     THE_PROPOSAL_IS_OUT_OF_DATE = "the proposal is out of date"
 
@@ -59,6 +65,7 @@ type FactValue = (
     Door
     | Approval
     | WhyProposeEndsTheWork
+    | TheClientIsTold
     | WhyMakeEndsTheWork
     | WhyTheWorkEnds
     | RebuiltChange
@@ -68,6 +75,7 @@ type FactValues = (
     type[Door]
     | type[Approval]
     | type[WhyProposeEndsTheWork]
+    | type[TheClientIsTold]
     | type[WhyMakeEndsTheWork]
     | type[WhyTheWorkEnds]
     | type[RebuiltChange]
@@ -141,6 +149,9 @@ WHY_PROPOSE_ENDS_THE_WORK = KindFact(
     WhyProposeEndsTheWork,
     frozenset({Outcome.NOTHING_NEEDED}),
 )
+THE_CLIENT_IS_TOLD = KindFact(
+    "the client is told", Stage.PROPOSE, TheClientIsTold, frozenset({Outcome.DONE})
+)
 WHY_MAKE_ENDS_THE_WORK = KindFact(
     "why Make ends the work",
     Stage.MAKE,
@@ -158,6 +169,7 @@ KIND_FACTS = (
     DOOR,
     APPROVED_BY,
     WHY_PROPOSE_ENDS_THE_WORK,
+    THE_CLIENT_IS_TOLD,
     WHY_MAKE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
     REBUILT_CHANGE,

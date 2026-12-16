@@ -28,14 +28,22 @@ from sds.members_and_directives.kinds_of_change import (
     WITHIN_ITS_MAJOR_VERSION,
 )
 from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.members_and_directives.version_limits import VersionLimit
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.npm_registry.advisories import NO_ADVISORY, Vulnerability
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome, Proposed, StageLine, Stopped
-from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
-from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
+from sds.orchestrator.held_updates import HeldUpdate, HeldUpdatesOnTheRecord
+from sds.orchestrator.kind_of_work import (
+    APPROVED_BY,
+    THE_CLIENT_IS_TOLD,
+    WHY_PROPOSE_ENDS_THE_WORK,
+    Approval,
+    TheClientIsTold,
+    WhyProposeEndsTheWork,
+)
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
 from sds.propose.dependency import Dependency
@@ -99,7 +107,7 @@ class HouseRule7Flow(Flow):
     """The conveyor with the real Intake, Propose, and Decide stages, and the work the npm reporter
     started from the made-up registry's known vulnerability."""
 
-    def __init__(self, known, limits=(), registry=None):
+    def __init__(self, known, limits=(), registry=None, held=None):
         super().__init__()
         self.record = InMemoryWorkList()
         self.member_record = InMemoryMemberRecord()
@@ -115,6 +123,7 @@ class HouseRule7Flow(Flow):
         assert report.answer.taken is Taken.STORED
         self.work = report.answer.work
         self.version_limits = Limits(limits)
+        self.held = held
         self.decide = DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=Reads(known))
 
     @property
@@ -132,7 +141,7 @@ class HouseRule7Flow(Flow):
             facts=KINDS_OF_FACT,
             texts=NPM_TEXTS,
             version_limits=self.version_limits,
-            held_updates=HeldUpdatesOnTheRecord(self.record),
+            held_updates=HeldUpdatesOnTheRecord(self.record) if self.held is None else self.held,
         )
 
     def of(self, kind):
@@ -240,3 +249,43 @@ def test_house_rule_7_a_candidate_still_in_the_vulnerable_range_fails_verify():
     kind = check_kind(in_range, Candidate(commit="a" * 40, base="b" * 40), KIND_CHECKS)
     assert type(kind) is Result
     assert kind.answer is Answer.FAILED
+
+
+def below(version):
+    return VersionLimit(member=MEMBER, dependency="lodash", below=version)
+
+
+def test_house_rule_7_a_version_limit_doesnt_stop_the_patch_and_the_record_tells_the_client():
+    flow = HouseRule7Flow(known_with(), limits=(below("4.17.21"),))
+    line = flow.line_at(Stage.PROPOSE)
+    assert line.outcome is Outcome.DONE
+    told = TheClientIsTold.PAST_THE_VERSION_LIMIT
+    assert THE_CLIENT_IS_TOLD.read(line.facts) is told
+    assert "the client is told" in line.line
+    assert [proposed.number for proposed in flow.of(Proposed)] == [1]
+    assert APPROVED_BY.read(flow.line_at(Stage.DECIDE).facts) is Approval.A_HOUSE_RULE
+
+
+def test_house_rule_7_a_limit_the_patch_isnt_past_tells_the_client_nothing():
+    flow = HouseRule7Flow(known_with(), limits=(below("5.0.0"),))
+    assert flow.line_at(Stage.PROPOSE).facts == ()
+
+
+class Holds:
+    """A standing hold on this work's own update of lodash to 4.17.21."""
+
+    def __init__(self, flow):
+        self.flow = flow
+
+    def held_updates(self, member):
+        return (HeldUpdate(work=self.flow.work, round=1, dependency="lodash", new="4.17.21"),)
+
+
+def test_house_rule_7_a_hold_on_that_dependency_and_version_still_stops_the_patch():
+    flow = HouseRule7Flow(known_with(), limits=(below("4.17.21"),))
+    flow.held = Holds(flow)
+    line = flow.line_at(Stage.PROPOSE)
+    assert line.outcome is Outcome.NOTHING_NEEDED
+    held = WhyProposeEndsTheWork.THE_UPDATE_IS_HELD
+    assert WHY_PROPOSE_ENDS_THE_WORK.read(line.facts) is held
+    assert flow.of(Proposed) == []

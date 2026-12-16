@@ -137,6 +137,7 @@ from sds.members_and_directives.footprint import (
     ReadsReleaseParts,
     ReleasePart,
 )
+from sds.members_and_directives.kinds_of_change import SECURITY_PATCH
 from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
@@ -164,7 +165,12 @@ from sds.orchestrator.entries import (
     check_time,
 )
 from sds.orchestrator.held_updates import HeldUpdate, ReadsHeldUpdates, holds
-from sds.orchestrator.kind_of_work import WHY_PROPOSE_ENDS_THE_WORK, WhyProposeEndsTheWork
+from sds.orchestrator.kind_of_work import (
+    THE_CLIENT_IS_TOLD,
+    WHY_PROPOSE_ENDS_THE_WORK,
+    TheClientIsTold,
+    WhyProposeEndsTheWork,
+)
 from sds.orchestrator.limits import PastLimit, TimeLimits
 from sds.orchestrator.next_move import (
     THE_CLIENT_CANCELLED,
@@ -807,8 +813,15 @@ class Orchestrator:
         if isinstance(version, NotBuilt):
             reason = f"the proposal version from the fact isn't written: {version.value}"
             return self._stop(place, reason, now)
+        told = False
         if version.dependency is not None:
-            why = self._why_propose_ends_it(happened, version.dependency)
+            patch = version.kind == SECURITY_PATCH.name
+            if patch:
+                past = self._past_a_version_limit(happened, version.dependency)
+                if isinstance(past, Step):
+                    return past
+                told = past
+            why = self._why_propose_ends_it(happened, version.dependency, limits_stop=not patch)
             if isinstance(why, Step):
                 return why
             if why is not None:
@@ -823,19 +836,21 @@ class Orchestrator:
             version=version,
         )
         stops = self._keep(place, proposed, "the proposal version", now)
+        if stops is None and told:
+            return self._told_at_propose(place, now)
         return stops or Step(StepKind.RAN)
 
     def _why_propose_ends_it(
-        self, happened: Happened, dependency: Dependency
+        self, happened: Happened, dependency: Dependency, *, limits_stop: bool
     ) -> WhyProposeEndsTheWork | Step | None:
         """Why Propose ends work that updates `dependency`, the refused step when that couldn't be
         checked, or None when the work goes on. The version limit is checked first, and the holds
-        only when it doesn't stop the work, so the line names one reason."""
-        checks = (
-            (self._past_a_version_limit, WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT),
-            (self._the_update_is_held, WhyProposeEndsTheWork.THE_UPDATE_IS_HELD),
-        )
-        for check, why in checks:
+        only when it doesn't stop the work, so the line names one reason. For house rule 7's
+        patch, `limits_stop` is False: a version limit doesn't stop it, and a hold still does (HQ's
+        call, 2026-12-16)."""
+        limit = (self._past_a_version_limit, WhyProposeEndsTheWork.THE_CLIENTS_VERSION_LIMIT)
+        held = (self._the_update_is_held, WhyProposeEndsTheWork.THE_UPDATE_IS_HELD)
+        for check, why in (limit, held) if limits_stop else (held,):
             answer = check(happened, dependency)
             if isinstance(answer, Step):
                 return answer
@@ -934,6 +949,20 @@ class Orchestrator:
         `next_move`'s."""
         returned = Returned(
             Outcome.NOTHING_NEEDED, why.value, facts=(WHY_PROPOSE_ENDS_THE_WORK.said(why),)
+        )
+        line = self._line(place, place.stage, returned, now)
+        stops = self._keep(place, line, "the line from Propose", now)
+        return stops or Step(StepKind.RAN)
+
+    def _told_at_propose(self, place: Place, now: datetime) -> Step:
+        """Propose's done line for house rule 7's patch past the client's version limit: the patch
+        goes on, and the line tells the client it went past the limit. Change Manager shows the
+        line; nothing is sent, since alert setup isn't settled."""
+        told = TheClientIsTold.PAST_THE_VERSION_LIMIT
+        returned = Returned(
+            Outcome.DONE,
+            f"proposal version 1 is in the record; {told.value}, and the client is told",
+            facts=(THE_CLIENT_IS_TOLD.said(told),),
         )
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, "the line from Propose", now)
