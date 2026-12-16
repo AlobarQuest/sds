@@ -1,7 +1,7 @@
-"""The Coolify adapter: deploy one application at one commit, and set one variable on one
-application, through Coolify's API with its token, read where it's placed at each ask (D-168's
-shape, `placed_file`). Each ask reaches the one application named (rule 25), and each reply is
-checked before use (rule 30).
+"""The Coolify adapter: deploy one application at one commit, set one variable on one application,
+and create one application or database, through Coolify's API with its token, read where it's placed
+at each ask (D-168's shape, `placed_file`). Each ask reaches the one application named (rule 25),
+and each reply is checked before use (rule 30).
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
@@ -11,6 +11,15 @@ checked before use (rule 30).
 - A set creates the variable or updates it (`PATCH /api/v1/applications/{uuid}/envs/bulk` with the
   one variable, answered `201` with a list that holds it), so asking again is safe and the last
   set stands (rule 21).
+- A create posts one new resource in the client's project, environment, server, and destination,
+  under the landlord's name for it, with its CPU and memory limits, and gives back the uuid Coolify
+  answers with: an application built from a repository through Coolify's GitHub App
+  (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
+  deploy pins its commit; a Postgres database (`POST /api/v1/databases/postgresql`, answered
+  `200`), started; and an application from an image, its digest given as the image's tag
+  (`POST /api/v1/applications/dockerimage`, answered `201`), started. These endpoints are
+  Coolify's documented API, not yet run against the dev Coolify. Coolify's POST isn't safe to send
+  twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -24,12 +33,14 @@ from typing import Final
 from sds.checks.json_object import list_from, object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
-from sds.landlord.vendors import VendorFailed
+from sds.landlord.clients import APP_ID
+from sds.landlord.vendors import NewResource, VendorFailed
 
 TIMEOUT: Final = 30.0
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord/1"}
 APPLICATIONS: Final = "/api/v1/applications"
 DEPLOY: Final = "/api/v1/deploy"
+DATABASES: Final = "/api/v1/databases"
 
 
 class Coolify:
@@ -72,6 +83,40 @@ class Coolify:
         ):
             raise VendorFailed("Coolify didn't set the variable")
 
+    def create_app(
+        self, new: NewResource, github_app: str, repository: str, branch: str, port: int
+    ) -> str:
+        built = {
+            "github_app_uuid": github_app,
+            "git_repository": repository,
+            "git_branch": branch,
+            "build_pack": "dockerfile",
+            "ports_exposes": str(port),
+            "instant_deploy": False,
+        }
+        return self._create(f"{APPLICATIONS}/private-github-app", _placed(new) | built, 201)
+
+    def create_database(self, new: NewResource, image: str) -> str:
+        database = {"image": image, "is_public": False, "instant_deploy": True}
+        return self._create(f"{DATABASES}/postgresql", _placed(new) | database, 200)
+
+    def create_image_app(self, new: NewResource, image: str, port: int) -> str:
+        name, digest = image.split("@")
+        pulled = {
+            "docker_registry_image_name": name,
+            "docker_registry_image_tag": digest,
+            "ports_exposes": str(port),
+            "instant_deploy": True,
+        }
+        return self._create(f"{APPLICATIONS}/dockerimage", _placed(new) | pulled, 201)
+
+    def _create(self, path: str, body: dict[str, object], expected: int) -> str:
+        given = object_from(self._send("POST", path, body, expected)) or {}
+        uuid = given.get("uuid")
+        if not isinstance(uuid, str) or APP_ID.fullmatch(uuid) is None:
+            raise VendorFailed("Coolify's reply doesn't give the new resource's uuid")
+        return uuid
+
     def _send(
         self,
         method: str,
@@ -102,6 +147,20 @@ class Coolify:
         if reply.status != expected:
             raise VendorFailed(f"Coolify answered {reply.status}, not {expected}")
         return reply.body
+
+
+def _placed(new: NewResource) -> dict[str, object]:
+    """Where a new resource goes, and its name and limits, in Coolify's keys: its CPUs as a number
+    of cores and its memory in MiB."""
+    return {
+        "name": new.name,
+        "project_uuid": new.project,
+        "environment_name": new.environment,
+        "server_uuid": new.server,
+        "destination_uuid": new.destination,
+        "limits_cpus": f"{new.cpu_millicores / 1000:g}",
+        "limits_memory": f"{new.memory_mib}m",
+    }
 
 
 def _is_a_deployment_of(deployment: object, app: str) -> bool:

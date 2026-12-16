@@ -89,4 +89,3 @@ def test_an_answer_is_compared_with_is_never_read_as_true(creates, landlord):
         bool(answer)
     with pytest.raises(TypeError):
         bool(answer.answer)
-

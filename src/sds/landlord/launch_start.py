@@ -3,8 +3,8 @@
 The repository must be on the asking client's list, or the start is the one refusal (rule 18). A
 start that stands answers that launch again; one that has ended, by a remove or its time limit, is
 gone (410), and never started again (rule 21). A new start must fit the client's share (D-155): the
-limits of the client's standing launches and the new one's, together, within the share the list
-gives. One that would pass it, or a client with no share listed, is couldn't check, with the reason
+new one's limits, with what the client already uses (`created`), within the share the list gives.
+One that would pass it, or a client with no share listed, is couldn't check, with the reason
 logged.
 
 A new launch is a container from the image, pinned by its digest (rule 33), with no secret and
@@ -27,6 +27,7 @@ from sds.identity_and_secrets.landlord_launch import (
 from sds.identity_and_secrets.landlord_replies import EXPIRES_AT
 from sds.landlord.answers import Answer, couldnt_check, refused
 from sds.landlord.clients import Client, Repository
+from sds.landlord.created import is_over_share
 from sds.landlord.journal import ENDED
 from sds.landlord.launch_network import open_network
 from sds.landlord.launches import (
@@ -99,14 +100,7 @@ def _started(launch: str, ask: StartAsk, expiry: datetime) -> Answer:
 def _over_share(launches: Launches, name: str, client: Client, ask: StartAsk) -> str | None:
     if client.share is None:
         return "the client's list gives it no share of the server"
-    standing = [
-        each
-        for each in launches.docker.containers(LABEL)
-        if each.labels.get(CLIENT_LABEL) == name and each.labels.get(LABEL) == KIND_LAUNCH
-    ]
-    cpu = ask.cpu_millicores + sum(int(each.labels.get(CPU_LABEL, 0)) for each in standing)
-    memory = ask.memory_mib + sum(int(each.labels.get(MEMORY_LABEL, 0)) for each in standing)
-    if cpu > client.share.cpu_millicores or memory > client.share.memory_mib:
+    if is_over_share(launches, name, client.share, ask.cpu_millicores, ask.memory_mib):
         return "the start would pass the client's share of the server"
     return None
 

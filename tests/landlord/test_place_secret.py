@@ -8,8 +8,8 @@ import tarfile
 import pytest
 
 from sds.identity_and_secrets.landlord_place import (
-    PLACE_PATH,
     NEVER_PLACED,
+    PLACE_PATH,
     Place,
     place_answer_from,
 )

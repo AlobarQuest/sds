@@ -1,0 +1,170 @@
+"""The three onboarding asks (D-126, D-155), each checked against its contract before use (rule
+30), the instance's caller's contract being the authority (`landlord_create_reply` and the three
+files it names):
+
+- A member's app, from a repository on the client's list, on the client's apps network.
+- A member's database, Postgres from the image the ask pins by its digest, on the apps network.
+- The client's Change Manager, from the image the client's list pins by its digest (rule 33), on
+  the client's instance network.
+
+Each is for the asking client alone, on the landlord's own knowledge (rule 18). A name the client
+already holds as the same kind answers that resource, and nothing second is created (rule 21). A
+name another client holds, or the client holds as another kind, a network other than the one the
+kind goes on, or a repository not on the client's list, is the one refusal; limits that would take
+the client past its share (`created`) are refused as over its share. A client with no share or no
+hosting listed creates nothing, couldn't check. One client's creates and launch starts take turns,
+so two can't each fit the share alone.
+
+The journal records each create just before Coolify is asked, and again with the uuid Coolify gave
+(`created`). A create left unfinished, by a failure or a restart, is couldn't check each time it's
+asked again, since Coolify may hold it: the Warden looks. A body not of its ask's contract is
+`400`; a list, a record, or a vendor that fails is `503`, with the reason logged.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Final
+
+from sds.checks.json_object import object_from
+from sds.identity_and_secrets.landlord_create_app import APP_KEYS, CREATE_APP_PATH, AppAsk
+from sds.identity_and_secrets.landlord_create_change_manager import (
+    CHANGE_MANAGER_KEYS,
+    CREATE_CHANGE_MANAGER_PATH,
+    ChangeManagerAsk,
+)
+from sds.identity_and_secrets.landlord_create_database import (
+    CREATE_DATABASE_PATH,
+    DATABASE_KEYS,
+    DatabaseAsk,
+)
+from sds.identity_and_secrets.landlord_create_reply import CREATED_STATUS, CreateAsk
+from sds.identity_and_secrets.landlord_replies import (
+    REFUSED_KEY,
+    REFUSED_STATUS,
+    RESOURCE,
+    Refusal,
+    is_a_name,
+)
+from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
+from sds.landlord.asks import Landlord
+from sds.landlord.clients import NOBODYS, Client, Hosting, ListError
+from sds.landlord.created import (
+    APP,
+    CHANGE_MANAGER,
+    CLIENT,
+    DATABASE,
+    UUID,
+    created_record,
+    is_over_share,
+    listed_clients,
+    read_created,
+)
+from sds.landlord.journal import JournalError
+from sds.landlord.vendors import NewResource, VendorFailed
+
+UNFINISHED: Final = "a create of this name was left unfinished: Coolify may hold it"
+
+
+@dataclass(frozen=True)
+class _Create:
+    keys: frozenset[str]
+    parse: Callable[..., CreateAsk]
+    kind: str
+    make: Callable[[Landlord, Client, Hosting, NewResource, Any], str]
+
+
+def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
+    """The answer to `client`'s create ask at `path`, one of `CREATE_ASKS`, with `body`."""
+    create = CREATE_ASKS[path]
+    given = object_from(body)
+    if given is None or set(given) != create.keys:
+        return Answer(MALFORMED)
+    try:
+        ask = create.parse(**given)
+    except ValueError:
+        # Not swallowed: a value the contract refuses is the caller's mistake, a 400. The error's
+        # text can repeat the value, so it isn't kept.
+        return Answer(MALFORMED)
+    if not all(is_a_name(name) for name in ask.names()):
+        return Answer(MALFORMED)
+    try:
+        # One client's creates and starts take turns, as `launch_start`'s do.
+        with landlord.launches.lock(f"client {client}"):
+            return _create(landlord, client, create, ask)
+    except (ListError, JournalError, VendorFailed) as error:
+        # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,
+        # goes to the log line.
+        return couldnt_check(ask.resource, str(error))
+
+
+def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
+    journal, resource = landlord.launches.journal, ask.resource
+    record = read_created(journal).get(resource)
+    if record is not None and record[CLIENT] == name and record[UUID] is None:
+        return couldnt_check(resource, UNFINISHED)
+    clients = listed_clients(landlord.clients, journal)
+    client = clients.get(name, NOBODYS)
+    held = client.databases if create.kind == DATABASE else client.apps
+    if resource in held:
+        return Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
+    if record is not None or any(resource in each.names() for each in clients.values()):
+        return refused(resource)
+    hosting = client.hosting
+    if client.share is None or hosting is None:
+        return couldnt_check(resource, "the client's list gives it no share or no hosting")
+    network, destination = _network(hosting, create.kind)
+    if ask.network != network:
+        return refused(resource)
+    if isinstance(ask, AppAsk) and ask.repository not in client.repositories:
+        return refused(resource)
+    if is_over_share(landlord.launches, name, client.share, ask.cpu_millicores, ask.memory_mib):
+        return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.OVER_SHARE.value}, resource)
+    new = NewResource(
+        name=resource,
+        project=hosting.project,
+        environment=hosting.environment,
+        server=hosting.server,
+        destination=destination,
+        cpu_millicores=ask.cpu_millicores,
+        memory_mib=ask.memory_mib,
+    )
+    limits = (ask.cpu_millicores, ask.memory_mib)
+    journal.write_created(resource, created_record(name, create.kind, None, *limits))
+    uuid = create.make(landlord, client, hosting, new, ask)
+    journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
+    return Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
+
+
+def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
+    """The network the kind goes on, by name, and its Coolify destination's uuid."""
+    if kind == CHANGE_MANAGER:
+        return hosting.instance_network, hosting.instance_destination
+    return hosting.apps_network, hosting.apps_destination
+
+
+def _app(
+    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: AppAsk
+) -> str:
+    repository = client.repositories[ask.repository].full_name
+    return landlord.hosting.create_app(new, hosting.github_app, repository, ask.branch, ask.port)
+
+
+def _database(
+    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: DatabaseAsk
+) -> str:
+    return landlord.hosting.create_database(new, ask.image)
+
+
+def _change_manager(
+    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: ChangeManagerAsk
+) -> str:
+    return landlord.hosting.create_image_app(new, hosting.change_manager_image, ask.port)
+
+
+CREATE_ASKS: Final = {
+    CREATE_APP_PATH: _Create(APP_KEYS, AppAsk, APP, _app),
+    CREATE_DATABASE_PATH: _Create(DATABASE_KEYS, DatabaseAsk, DATABASE, _database),
+    CREATE_CHANGE_MANAGER_PATH: _Create(
+        CHANGE_MANAGER_KEYS, ChangeManagerAsk, CHANGE_MANAGER, _change_manager
+    ),
+}

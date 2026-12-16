@@ -1,7 +1,7 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
-`github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify
-for a deploy and a set (`Hosting`, which `coolify` gives), and Docker for a launch and a placed
-secret (`Docker`, which `docker` gives). Tests give fakes of each.
+`github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
+a deploy, a set, and a create (`Hosting`, which `coolify` gives), and Docker for a launch and a
+placed secret (`Docker`, which `docker` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -36,6 +36,20 @@ class TokenIssuer(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class NewResource:
+    """Where a new resource goes in Coolify, by the uuids of its project, server, and destination
+    and its environment's name, with the landlord's name for it and its limits."""
+
+    name: str
+    project: str
+    environment: str
+    server: str
+    destination: str
+    cpu_millicores: int
+    memory_mib: int
+
+
 class Hosting(Protocol):
     def deploy(self, app: str, commit: str) -> None:
         """Starts a deploy of the application `app` at `commit`, or raises `VendorFailed`."""
@@ -44,6 +58,23 @@ class Hosting(Protocol):
     def set_variable(self, app: str, name: str, value: str) -> None:
         """Sets the variable `name` of the application `app` to `value`, or raises
         `VendorFailed`."""
+        ...
+
+    def create_app(
+        self, new: NewResource, github_app: str, repository: str, branch: str, port: int
+    ) -> str:
+        """Creates an application built from `repository` (`owner/name`) at `branch`, reached
+        through the GitHub App Coolify knows as `github_app`, serving on `port`, not yet deployed;
+        its uuid, or `VendorFailed`."""
+        ...
+
+    def create_database(self, new: NewResource, image: str) -> str:
+        """Creates and starts a Postgres database from `image`; its uuid, or `VendorFailed`."""
+        ...
+
+    def create_image_app(self, new: NewResource, image: str, port: int) -> str:
+        """Creates and starts an application from `image`, pinned by its digest, serving on
+        `port`; its uuid, or `VendorFailed`."""
         ...
 
 

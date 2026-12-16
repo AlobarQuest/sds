@@ -247,8 +247,8 @@ def test_each_answer_has_its_one_shape():
     )
 
 
-def test_the_refusals_are_the_contracts_two():
-    assert {refusal.value for refusal in Refusal} == {"not_on_the_list", "not_a_name"}
+def test_the_refusals_are_the_contracts_three():
+    assert {refusal.value for refusal in Refusal} == {"not_on_the_list", "not_a_name", "over_share"}
 
 
 def test_the_request_body_is_json_with_the_one_key(ask, landlord):

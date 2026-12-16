@@ -1,5 +1,7 @@
 """The create asks' callers, over the stand-in landlord, and one made-up ask of each kind."""
 
+from typing import Any
+
 import pytest
 
 from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH, AppAsk
@@ -14,8 +16,8 @@ from tests.identity_and_secrets.landlord.conftest import HOST, TIMEOUT
 IMAGE = "registry.example.test/made-up/postgres@sha256:" + "12" * 32
 
 
-def app_ask(**changed: object) -> AppAsk:
-    given: dict = {
+def app_ask(**changed: Any) -> AppAsk:
+    given: dict[str, Any] = {
         "resource": "a-new-app",
         "repository": "a-web",
         "branch": "main",
@@ -27,8 +29,8 @@ def app_ask(**changed: object) -> AppAsk:
     return AppAsk(**(given | changed))
 
 
-def database_ask(**changed: object) -> DatabaseAsk:
-    given: dict = {
+def database_ask(**changed: Any) -> DatabaseAsk:
+    given: dict[str, Any] = {
         "resource": "a-new-database",
         "image": IMAGE,
         "network": "client-a-apps",
@@ -38,8 +40,8 @@ def database_ask(**changed: object) -> DatabaseAsk:
     return DatabaseAsk(**(given | changed))
 
 
-def change_manager_ask(**changed: object) -> ChangeManagerAsk:
-    given: dict = {
+def change_manager_ask(**changed: Any) -> ChangeManagerAsk:
+    given: dict[str, Any] = {
         "resource": "a-change-manager",
         "network": "client-a-instance",
         "port": 8000,

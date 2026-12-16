@@ -47,7 +47,9 @@ from sds.identity_and_secrets.landlord_set import (
     set_echo,
 )
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
-from sds.landlord.clients import Client, ListError, read_clients
+from sds.landlord.clients import NOBODYS, Client, ListError
+from sds.landlord.created import listed_clients
+from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
@@ -120,7 +122,6 @@ ASKS: Final = {
         lambda landlord, client, ask: place(landlord.launches.docker, client, ask),
     ),
 }
-NOBODYS: Final = Client(repositories={}, apps={})
 
 
 def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -133,9 +134,9 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
     if len(checked) != len(given) or not ask.shaped(checked):
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
-        clients = read_clients(landlord.clients)
+        clients = listed_clients(landlord.clients, landlord.launches.journal)
         return ask.act(landlord, clients.get(client, NOBODYS), checked)
-    except (ListError, VendorFailed) as error:
+    except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,
         # goes to the log line.
         return Answer(COULDNT_CHECK, resource=checked[RESOURCE], reason=str(error))

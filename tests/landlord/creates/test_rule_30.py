@@ -8,7 +8,7 @@ import pytest
 from sds.identity_and_secrets.outbound import NoAnswer, Reply
 from sds.landlord.vendors import VendorFailed
 from tests.landlord.conftest import FakeSender, json_reply
-from tests.landlord.creates.conftest import POSTGRES_IMAGE, ASKS
+from tests.landlord.creates.conftest import ASKS, POSTGRES_IMAGE
 from tests.landlord.creates.test_coolify_creates import NEW
 from tests.landlord.test_coolify import coolify
 

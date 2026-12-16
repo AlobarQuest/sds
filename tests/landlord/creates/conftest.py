@@ -71,7 +71,7 @@ class CreatingHosting(FakeHosting):
 @pytest.fixture
 def creating(tmp_path):
     with running_landlord(tmp_path, FakeTokens(), CreatingHosting()) as running:
-        running.paths["clients"].write_text(HOSTED_LIST)
+        (tmp_path / "clients.toml").write_text(HOSTED_LIST)
         yield running
 
 

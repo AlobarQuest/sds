@@ -8,27 +8,51 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
   `owner/name`, and the GitHub App's `installation` id that reaches it.
 - `[clients.<client>.apps]`: each name as a key, and the Coolify application's uuid it stands for.
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
-  `memory_mib`, each a positive whole number. A client with no share listed starts no launch.
+  `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
+  creates nothing.
+- `[clients.<client>.hosting]`: where the onboarding asks create the client's resources in
+  Coolify (`HOSTING_KEYS`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches
+  its repositories through (`github_app`), its `environment`'s name, its two networks (D-155) by
+  name, `apps_network` and `instance_network`, each with its Coolify destination's uuid
+  (`apps_destination`, `instance_destination`), and the Change Manager image to create for it,
+  pinned by its digest (`change_manager_image`, rule 33). A client with no hosting listed creates
+  nothing.
 
-A name stands for one resource: a name listed twice, for one client or two, makes the list
-unreadable. A list it can't read whole raises `ListError`, naming what's wrong.
+The resources the landlord created for a client are in its journal, not here (`created`). A name
+stands for one resource: a name listed twice, for one client or two, a network's among them, makes
+the list unreadable. A list it can't read whole raises `ListError`, naming what's wrong.
 """
 
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
+from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 
 REPOSITORY_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # A Coolify application's uuid, which Coolify makes of lowercase letters and digits.
 APP_ID: Final = RESOURCE_NAME
-CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share"})
+CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share", "hosting"})
 REPOSITORY_KEYS: Final = frozenset({"repository", "installation"})
 SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
+IMAGE_KEY: Final = "change_manager_image"
+HOSTING_KEYS: Final = frozenset(
+    {
+        "project",
+        "environment",
+        "server",
+        "github_app",
+        "apps_network",
+        "apps_destination",
+        "instance_network",
+        "instance_destination",
+        IMAGE_KEY,
+    }
+)
 
 
 class ListError(Exception):
@@ -52,10 +76,43 @@ class Share:
 
 
 @dataclass(frozen=True)
+class Hosting:
+    """Where the client's new resources go in Coolify, as its list gives it."""
+
+    project: str
+    environment: str
+    server: str
+    github_app: str
+    apps_network: str
+    apps_destination: str
+    instance_network: str
+    instance_destination: str
+    change_manager_image: str
+
+    def networks(self) -> tuple[str, str]:
+        return (self.apps_network, self.instance_network)
+
+
+@dataclass(frozen=True)
 class Client:
+    """The client's resources by name: its repositories, its apps (each a Coolify application's
+    uuid), its databases (each a Coolify database's uuid), its share, and its hosting."""
+
     repositories: Mapping[str, Repository]
     apps: Mapping[str, str]
     share: Share | None = None
+    hosting: Hosting | None = None
+    databases: Mapping[str, str] = field(default_factory=dict)
+
+    def names(self) -> tuple[str, ...]:
+        """Every name the client holds, its resources' and its networks', each as often as it's
+        given."""
+        networks = () if self.hosting is None else self.hosting.networks()
+        return (*self.repositories, *self.apps, *self.databases, *networks)
+
+
+# A client with nothing on the list: every name it asks for is refused.
+NOBODYS: Final = Client(repositories={}, apps={})
 
 
 def read_clients(path: Path) -> dict[str, Client]:
@@ -69,7 +126,7 @@ def read_clients(path: Path) -> dict[str, Client]:
     clients = {
         _name(client, "a client"): _client(each) for client, each in listed["clients"].items()
     }
-    names = [name for c in clients.values() for name in [*c.repositories, *c.apps]]
+    names = [name for client in clients.values() for name in client.names()]
     if len(names) != len(set(names)):
         raise ListError("the list names one resource twice")
     return clients
@@ -92,7 +149,24 @@ def _client(listed: object) -> Client:
         repositories={_name(n, "a repository"): _repository(r) for n, r in repositories.items()},
         apps={_name(n, "an app"): _app(app) for n, app in apps.items()},
         share=_share(listed["share"]) if "share" in listed else None,
+        hosting=_hosting(listed["hosting"]) if "hosting" in listed else None,
     )
+
+
+def _hosting(listed: object) -> Hosting:
+    if not isinstance(listed, dict) or set(listed) != HOSTING_KEYS:
+        raise ListError("a hosting gives each of its keys, and nothing else")
+    image = listed[IMAGE_KEY]
+    if not is_a_pinned_image(image):
+        raise ListError("a hosting's Change Manager image is pinned by its digest")
+    named = {
+        key: _name(value, "a hosting's uuid or network")
+        for key, value in listed.items()
+        if key != IMAGE_KEY
+    }
+    if named["apps_network"] == named["instance_network"]:
+        raise ListError("a client's apps network and instance network are two networks")
+    return Hosting(**named, change_manager_image=image)
 
 
 def _share(listed: object) -> Share:

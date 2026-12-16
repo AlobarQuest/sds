@@ -26,7 +26,6 @@ in `landlord_launch_run`, its read-out ask's in `landlord_launch_read`, its writ
   reaches a reason.
 """
 
-import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -118,6 +117,7 @@ from sds.identity_and_secrets.landlord_replies import (
     is_a_name,
     is_the_refusal,
     read_credential,
+    send_ask,
     zoned_time,
 )
 from sds.identity_and_secrets.landlord_set import (
@@ -132,10 +132,8 @@ from sds.identity_and_secrets.landlord_set import (
 )
 from sds.identity_and_secrets.outbound import (
     HOST,
-    NoAnswer,
     Outbound,
     Permit,
-    Refused,
     Reply,
     seconds,
 )
@@ -476,24 +474,7 @@ class LandlordCaller:
         self, path: str, permit: Permit, credential: SecretValue, body: Mapping[str, object]
     ) -> Reply | str:
         """The landlord's reply to one POST, or the reason there's none to check."""
-        try:
-            return self._outbound.send(
-                "POST",
-                self._host,
-                path,
-                query=(),
-                headers=HEADERS,
-                permit=permit,
-                credential=credential,
-                body=json.dumps(body).encode(),
-                timeout=self._timeout,
-            )
-        except (Refused, ValueError) as refusal:
-            # Not swallowed: the guard refused before sending, so nothing was checked.
-            return f"the guard refused the ask: {refusal}"
-        except NoAnswer as failure:
-            # Not swallowed: no answer is couldn't check, with the guard's reason.
-            return f"the landlord gave no answer: {failure}"
+        return send_ask(self._outbound, self._host, path, permit, credential, body, self._timeout)
 
 
 def _token_answer(reply: Reply, expected: str, now: datetime) -> GitHubTokenAnswer:
