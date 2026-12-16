@@ -2,7 +2,7 @@ Outcome: done
 
 # C1 part 2: house rules 3 and 6 held by named tests; the failing-test list made honest
 
-Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up to date). 17,670 tests collected.
+Branch `hq/p2-c1-house-rules-failures`, with `origin/main` `130b124` merged in. 17,975 tests collected.
 
 ## What I built
 
@@ -13,7 +13,7 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
 - `tests/watch_and_report/test_house_rule_6.py`: eight endings of failed work, each run to the end on the conveyor. After each one, the branches deleted are exactly the round branches SDS wrote, and nothing else was acted on (no merge, no deploy). The endings are: refused at Decide; a failed round followed by the client not accepting; a moved base (proposal out of date); the Warden's close at Make, Verify, or Release; the client's cancel at Make or Verify. One more test covers a round branch that someone else moved: it is left alone.
 - Rule 4: one new passing test in `tests/orchestrator/test_rule_4.py`. It runs Intake's real stage, and work whose record holds no first entry from a door never leaves Intake.
 - Rule 13: a new passing test in `tests/orchestrator/test_rule_13.py`: a call to a model that holds a secret's shape never reaches the model. A new failing test in `tests/orchestrator/make_for_a_change/test_rule_13.py`: Make for a change asks a model, and nothing the model is given holds a secret's shape.
-- Rule 37: a new failing test in `tests/orchestrator/make_for_a_change/test_rule_37.py`: Make for a change's calls to a model are each told the cost left and stop at the budget's number of attempts.
+- Rule 37: a new failing test in `tests/orchestrator/make_for_a_change/test_rule_37.py`: when the model never finishes the change, Make asks exactly the budget's attempts, each told the cost left (100, then 99), and the work then stops with no further ask.
 - Rule 33: a new failing test in `tests/identity_and_secrets/landlord/image/test_rule_33.py`: `images/landlord/Dockerfile` exists, and the image pins check passes over it.
 - Three `[[failure]]` entries in `recorded_failures.toml`. One shared fixture, `making_a_change`, in `tests/orchestrator/make_for_a_change/conftest.py`. No code under `src/` changed apart from the toml.
 - A fix to the cut-down copy in `tests/checks/test_make_check.py`, plus one new proof of it, with `README.md` updated. The copy kept a listed test's area conftests but not the conftests those import from other areas. So a recorded failure in `instance`, `make`, or `orchestrator` couldn't be collected there, and `tests` answered failed in CI's first run. The list had no entries before this change, so the gap never showed. The copy now also keeps, until nothing more is added, each `conftest.py` above a kept file and each one a kept file imports.
@@ -31,11 +31,12 @@ Branch `hq/p2-c1-house-rules-failures`, on `origin/main` `b0cc73e` (merged, up t
 - Ruff check and format: passed. Pyright, areas, words, secrets, secret files, pins, image pins, exception text: passed (`make check` run locally).
 - Tests: everything outside the database passed (15,836). Only the three recorded tests failed, each in its call, and `make check` printed `recorded failures: 3 failed` with each fix.
 - 481 tests errored in setup locally because `SDS_TEST_DATABASE` isn't set and I have no Postgres credentials here. CI provides that database; it is the judge.
-- `code-standards risk`: normal. `/code-review` (medium): three nits. I fixed one (rule 37's test now checks the cost left falls by each reply) and left two, explained under concerns.
+- `code-standards risk`: high-risk, matched only by the path `tests/identity_and_secrets/` (secrets rule). `/code-review` (medium) gave three nits: one fixed, two explained under concerns.
+- `vendor-review` (Claude and Codex; agy off by configuration): Claude approved with no findings, and Codex kept two. Both were fair and are fixed. Rule 37's test was loose: it now requires exactly the budget's attempts and the stop. Rule 13's test read the ask's `repr`: it now reads the ask and what's passed with it. Neither could be reproduced as a failure, because Make for a change isn't built.
 
 ## Concerns
 
-- Rule 13's and 37's Make tests fail now because Make raises `NotAnUpdateError`, not on their own assertions. B1's worker should confirm each test then fails or passes on what it asserts, and may need to adapt the fixture's stations to B1's model station contract.
+- Rule 13's and 37's Make tests fail now because Make raises `NotAnUpdateError`, not on their own assertions. B1's worker should confirm each test then fails or passes on what it asserts, and may need to adapt the fixture's stations to B1's model station contract. Rule 13's test needs one more check from B1: that the model is never given the vendor credential its model station holds (D-170). Codex's review raised this, and no secret reaches Make today.
 - Rule 33 also needs the landlord's server to start a launch only by digest (R3b). I didn't write that test: its interface doesn't exist, and `src/sds/landlord/` is another worker's. Its docstring also says "what makes a version reviewed" isn't held. The handoff doesn't name that gap.
 - Once `images/landlord` exists, rule 33's new test overlaps the image pins test (review nit). I kept it because the existence check is the part that fails today.
 
