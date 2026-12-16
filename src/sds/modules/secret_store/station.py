@@ -23,9 +23,10 @@ contract answers the same deploy, set, and start again without a second act, ans
 launch's step for each ask, keeps a closed network closed, and answers already gone for a launch
 removed. A reply never holds a set's value, a couldn't check's reason, or the credential (rule 23).
 
-The station also asks the landlord three things for another part, each with no module call: a
+The station also asks the landlord five things for another part, each with no module call: a
 GitHub token for the GitHub and toolchain modules' `RepositoryToken`, a launch's files read out for
-the GitHub module's round write, and a secret value placed in one of the client's containers. So
+the GitHub module's round write, a model's edits written into a launch and an allowed command run
+in it for Make's model loop (D-169), and a secret value placed in one of the client's containers. So
 it's the only station handed the landlord caller (rule 26; D-130): another module's station is
 handed this station, asks it for what it needs, and gets back only that answer. A place has no
 module call, since a call's ask goes into the record and a secret never does (rule 23).
@@ -33,7 +34,7 @@ module call, since a call's ask goes into the record and a secret never does (ru
 The Bitwarden adapter isn't asked here: no stage asks the secret store module anything it answers.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
 from typing import Final, Protocol, runtime_checkable
@@ -58,10 +59,12 @@ from sds.identity_and_secrets.landlord_launch_run import (
     Run,
     RunAnswer,
 )
+from sds.identity_and_secrets.landlord_launch_write import WriteAnswer
 from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
 from sds.identity_and_secrets.values import SecretValue
+from sds.modules.github.branch_writer import Change
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 
@@ -108,6 +111,8 @@ class LandlordAsks(Protocol):
 
     def read_out(self, launch: str) -> ReadAnswer: ...
 
+    def write_files(self, *, launch: str, step: int, files: Sequence[Change]) -> WriteAnswer: ...
+
     def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer: ...
 
 
@@ -152,6 +157,20 @@ class SecretStoreStation:
     def read_out(self, launch: str) -> ReadAnswer:
         """The changed files of the launch the landlord names `launch`."""
         return self._landlord.read_out(launch)
+
+    def write_files(self, *, launch: str, step: int, files: tuple[Change, ...]) -> WriteAnswer:
+        """Write a model's checked edits into the launch the landlord names `launch`, as its step
+        `step` (D-169)."""
+        return self._landlord.write_files(launch=launch, step=step, files=files)
+
+    def run_in_launch(
+        self, *, launch: str, step: int, command: tuple[str, ...], time_limit_s: int
+    ) -> RunAnswer:
+        """Run a command the model station allowed in the launch the landlord names `launch`, as
+        its step `step` (D-163)."""
+        return self._landlord.run_in_launch(
+            launch=launch, step=step, command=command, time_limit_s=time_limit_s
+        )
 
     def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer:
         """Place `value` as the secret `name` in the client's container the landlord names

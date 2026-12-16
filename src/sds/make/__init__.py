@@ -2,7 +2,10 @@
 
 Takes in: For a dependency update, the approved proposal version's dependency, the member's
 footprint Make part, and the default branch's head, read at Make in each round, a round rebuilt
-because the default branch moved included. Make for a change isn't built.
+because the default branch moved included. For a change, the approved proposal version's content
+(what it restates, what would change, and the file paths it may touch), the commands the member's
+footprint Make part picks, and the head; and a model, through the model loop (`model_loop`), held
+to rule 37's budget.
 
 Gives out: A candidate that isn't live (`candidate.Candidate`): its commit and the base it's built
 on, its statement of each act Release will do that isn't a file, or both. The module that made it
@@ -18,4 +21,9 @@ same way, and Make's "nothing was needed" line says the dependency was already a
 version, which ends the work with no alert about the ending; a launch left is raised as above. Work
 Make can't finish, such an install at a head whose lock file doesn't hold that version included, is
 given out as stuck at Make (`stuck`).
+
+For a change (`change`), each attempt runs the model loop in a launch of its own; when the model
+says it's done, the GitHub module writes the round's commit from that launch, and the candidate,
+the launch's removal, and the done line follow as for a dependency update. An attempt that made
+nothing has its launch removed, and the next attempt follows, until the budget stops the work.
 """

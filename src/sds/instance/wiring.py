@@ -7,6 +7,9 @@ as `Outside`: the record, the client's members and what's known of them, the War
 person who stands in for a module that isn't joined, the alert sender, the outbound guard, the
 landlord caller, and the members' repositories.
 
+The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
+replying as the model the settings name; the budget's cost is counted as that adapter counts it.
+
 `module_stations` is the one place a module's station is registered, keyed by its module's name.
 A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
 store station is handed the landlord caller (D-130, rule 26): the GitHub and toolchain stations are
@@ -14,6 +17,7 @@ handed the secret store station, and ask it for a GitHub token, or a launch's fi
 get back only that. They're built for each call's member (`sds.instance.member_stations`).
 """
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -30,21 +34,25 @@ from sds.instance.member_stations import EachMembersStation, ReadsRepositories
 from sds.instance.run_settings import (
     INSTANCE_NAME,
     MODEL_ATTEMPTS,
-    MODEL_COST,
+    MODEL_NAME,
     PASS_EVERY,
     READ_TIMEOUT,
+    budget_cost,
 )
 from sds.instance.settings import Settings
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_texts import NPM_TEXTS
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
 from sds.intake.stage import IntakeStage
+from sds.make.attempt import MODULE as MODEL_LOOP
+from sds.make.attempt_read import AttemptReadStation
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
     LAUNCH_MEMORY,
     LAUNCH_TIME_LIMIT,
 )
+from sds.make.model_loop import ModelLoop
 from sds.make.stage import MakeStage
 from sds.members_and_directives.footprint import ReadsMakeParts, ReadsReleaseParts
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
@@ -54,6 +62,7 @@ from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.github.station import GitHubStation
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.health.station import HealthStation
+from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.npm_registry.reader import NpmRegistryReader
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.running_commit.station import RunningCommitStation
@@ -96,7 +105,8 @@ class Outside:
     `Portfolio` or `Unread`. `person` is the station a person answers at, which stands in for a
     module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
-    handed; `repositories` gives each member's GitHub repository and the landlord's name for it."""
+    handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
+    `model` is the model station's adapter the settings pick, which alone holds its credential."""
 
     record: RecordOfWork
     member_record: MemberRecord
@@ -113,6 +123,7 @@ class Outside:
     launch_image: str
     landlord: LandlordAsks
     repositories: ReadsRepositories
+    model: TalksToAModel
 
 
 @dataclass(frozen=True)
@@ -134,19 +145,25 @@ def wire(settings: Settings, outside: Outside, *, clock: Callable[[], datetime])
     GitHub token's expiry are checked against. A value a part refuses raises, naming it."""
     name = settings.value_of(INSTANCE_NAME)
     timeout = settings.value_of(READ_TIMEOUT)
+    secret_store = SecretStoreStation(
+        Actor(ActorKind.MODULE, SECRET_STORE), outside.landlord, clock=clock
+    )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
         record=outside.record,
         stages=stages(settings, outside),
         stations=Stations(
             person=outside.person,
-            model=None,
-            modules=module_stations(outside, clock=clock, timeout=timeout),
+            model=ModelLoop(
+                Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME)),
+                outside.model,
+                secret_store,
+                sleep=time.sleep,
+            ),
+            modules=module_stations(outside, secret_store, clock=clock, timeout=timeout),
         ),
         stop=outside.stop,
-        budget=Budget(
-            attempts=settings.value_of(MODEL_ATTEMPTS), cost=settings.value_of(MODEL_COST)
-        ),
+        budget=Budget(attempts=settings.value_of(MODEL_ATTEMPTS), cost=budget_cost(settings)),
         limits=TimeLimits(
             {
                 stage: timedelta(seconds=settings.value_of(setting))
@@ -214,13 +231,14 @@ def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
 
 
 def module_stations(
-    outside: Outside, *, clock: Callable[[], datetime], timeout: float
+    outside: Outside,
+    secret_store: SecretStoreStation,
+    *,
+    clock: Callable[[], datetime],
+    timeout: float,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name."""
     outbound = outside.outbound
-    secret_store = SecretStoreStation(
-        Actor(ActorKind.MODULE, SECRET_STORE), outside.landlord, clock=clock
-    )
 
     def github(token: RepositoryToken) -> Station:
         actor = Actor(ActorKind.MODULE, GITHUB)
@@ -242,4 +260,5 @@ def module_stations(
         GITHUB: each_members(github),
         TOOLCHAIN: each_members(toolchain),
         SECRET_STORE: secret_store,
+        MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
     }

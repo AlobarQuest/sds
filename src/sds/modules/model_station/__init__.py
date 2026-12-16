@@ -1,10 +1,15 @@
-"""The model station's check of the commands a model asks to run (D-163, rule 34).
+"""The model station: Make's one way to a model (D-163, D-170; rules 13, 30, 34).
 
-Takes in: the commands a work allows, as `allowed_commands.AllowedCommands`, and one command a model
-asked for, as the model sent it.
-Gives out: allowed, with the command as a tuple of text; refused, in fixed words; or couldn't check,
-in fixed words, for a command that isn't the landlord contract's shape. No answer repeats any
-argument of the command asked for.
+Takes in: a conversation (`contract.Conversation`); and, for its check of a command a model asked to
+run, the commands a work allows, as `allowed_commands.AllowedCommands`, and the command as the model
+sent it.
+Gives out: the model's reply and its cost, or couldn't check, from the adapter the instance's
+setting picks: `anthropic_api.AnthropicApi` on a client's own key, or
+`claude_subscription.ClaudeSubscription` on the Warden's subscription. Each adapter reads its
+credential from the store at each send and alone holds it. The command check gives allowed, with the
+command as a tuple of text; refused; or couldn't check, for a command that isn't the landlord
+contract's shape; no answer repeats any argument of the command asked for.
 
-Called by: not yet; Make for Change.
+Called by: Make for a change's model loop (`sds.make.model_loop`), which the wiring builds over the
+adapter.
 """

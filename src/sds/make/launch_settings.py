@@ -50,7 +50,8 @@ LAUNCH_TIME_LIMIT: Final = WholeNumber(
 INSTALL_TIME_LIMIT: Final = WholeNumber(
     name="make_install_time_limit",
     meaning=(
-        "The seconds Make's install may run in its launch. It's below the launch's time limit."
+        "The seconds Make's install, or a command a model runs, may run in its launch. It's below"
+        " the launch's time limit."
     ),
     lowest=1,
     highest=LONGEST_TIME_LIMIT_S,
