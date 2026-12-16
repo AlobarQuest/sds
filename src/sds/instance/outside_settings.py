@@ -1,11 +1,13 @@
-"""The settings that say where the instance's record and alert-hub are, and which client it serves
-(rules 14, 20, and 32; D-104, D-130).
+"""The settings that say where the instance's record, alert-hub, and the landlord are, and which
+client it serves (rules 14, 20, and 32; D-104, D-130).
 
 A secret holds only its value. So the record's host, port, database, and role are settings, and
 its password is a secret, named by its Bitwarden ID; alert-hub's host is a setting, and its token
 a secret, named the same way. Both secrets are in SDS's own project for the client, which the
-Bitwarden adapter's settings name. None has a default (rule 20). `check_the_alert_hub_host` runs at
-the instance's start: alert-hub's host must be a lowercase DNS name, as the outbound guard takes it.
+Bitwarden adapter's settings name. The landlord's host is a setting, and its credential is placed
+in the container (D-168), never a setting. None has a default (rule 20). `check_the_hosts` runs at
+the instance's start: alert-hub's host and the landlord's must each be a lowercase DNS name, as the
+outbound guard takes it.
 """
 
 from typing import Final
@@ -54,6 +56,11 @@ ALERT_HUB_TOKEN_SECRET: Final = BitwardenId(
     name="alert_hub_token_secret",
     meaning="The Bitwarden ID of the secret that holds the instance's alert-hub token.",
 )
+LANDLORD_HOST: Final = BoundedName(
+    name="landlord_host",
+    meaning="The host of the landlord, which the secret store module asks for the hosting's acts.",
+    longest=253,
+)
 
 OUTSIDE_SETTINGS: Final = (
     CLIENT_NAME,
@@ -64,10 +71,16 @@ OUTSIDE_SETTINGS: Final = (
     RECORD_PASSWORD_SECRET,
     ALERT_HUB_HOST,
     ALERT_HUB_TOKEN_SECRET,
+    LANDLORD_HOST,
 )
 
 
-def check_the_alert_hub_host(settings: Settings) -> None:
-    """Refuse an alert-hub host that isn't a lowercase DNS name, naming the setting."""
-    if HOST.fullmatch(settings.value_of(ALERT_HUB_HOST)) is None:
-        raise SettingsRefusedError((f"{ALERT_HUB_HOST.name}: it isn't a lowercase DNS name",))
+def check_the_hosts(settings: Settings) -> None:
+    """Refuse alert-hub's or the landlord's host when it isn't a lowercase DNS name, naming each."""
+    problems = tuple(
+        f"{setting.name}: it isn't a lowercase DNS name"
+        for setting in (ALERT_HUB_HOST, LANDLORD_HOST)
+        if HOST.fullmatch(settings.value_of(setting)) is None
+    )
+    if problems:
+        raise SettingsRefusedError(problems)

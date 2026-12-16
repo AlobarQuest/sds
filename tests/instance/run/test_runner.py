@@ -7,7 +7,8 @@ import threading
 
 from structlog.testing import capture_logs
 
-from sds.instance.run import Runner, until_sigterm
+from sds.instance.run import until_sigterm
+from sds.instance.runner import Runner
 from sds.orchestrator.entries import Called, Happened, Moved, Proposed, StageLine
 from sds.orchestrator.stages import Stage
 

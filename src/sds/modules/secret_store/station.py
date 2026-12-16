@@ -23,6 +23,13 @@ contract answers the same deploy, set, and start again without a second act, ans
 launch's step for each ask, keeps a closed network closed, and answers already gone for a launch
 removed. A reply never holds a set's value, a couldn't check's reason, or the credential (rule 23).
 
+The station also asks the landlord three things for another part, each with no module call: a
+GitHub token for the GitHub and toolchain modules' `RepositoryToken`, a launch's files read out for
+the GitHub module's round write, and a secret value placed in one of the client's containers. So
+it's the only station handed the landlord caller (rule 26; D-130): another module's station is
+handed this station, asks it for what it needs, and gets back only that answer. A place has no
+module call, since a call's ask goes into the record and a secret never does (rule 23).
+
 The Bitwarden adapter isn't asked here: no stage asks the secret store module anything it answers.
 """
 
@@ -33,6 +40,7 @@ from typing import Final, Protocol, runtime_checkable
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets import deploy_call, launch_call, launch_run_call, set_call
+from sds.identity_and_secrets.landlord import GitHubTokenAnswer
 from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_launch import (
     LAUNCH_KEY,
@@ -42,6 +50,7 @@ from sds.identity_and_secrets.landlord_launch import (
     Start,
     StartAnswer,
 )
+from sds.identity_and_secrets.landlord_launch_read import ReadAnswer
 from sds.identity_and_secrets.landlord_launch_run import (
     RUN_KEYS,
     Close,
@@ -49,8 +58,10 @@ from sds.identity_and_secrets.landlord_launch_run import (
     Run,
     RunAnswer,
 )
+from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
+from sds.identity_and_secrets.values import SecretValue
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 
@@ -93,6 +104,12 @@ class LandlordAsks(Protocol):
 
     def remove_launch(self, launch: str) -> RemoveAnswer: ...
 
+    def github_token(self, resource: str, expected: str, now: datetime) -> GitHubTokenAnswer: ...
+
+    def read_out(self, launch: str) -> ReadAnswer: ...
+
+    def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer: ...
+
 
 class SecretStoreStation:
     def __init__(
@@ -127,6 +144,19 @@ class SecretStoreStation:
         if call.may_delete and answer != self._close_or_remove:
             raise ValueError(DELETES_NOTHING)
         return answer(call)
+
+    def github_token(self, resource: str, expected: str, now: datetime) -> GitHubTokenAnswer:
+        """A short-lived GitHub token for the repository the landlord names `resource`."""
+        return self._landlord.github_token(resource, expected, now)
+
+    def read_out(self, launch: str) -> ReadAnswer:
+        """The changed files of the launch the landlord names `launch`."""
+        return self._landlord.read_out(launch)
+
+    def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer:
+        """Place `value` as the secret `name` in the client's container the landlord names
+        `container`. The answer never holds the value."""
+        return self._landlord.place_secret(container, name, value)
 
     def _deploy(self, call: ModuleCall) -> Reply:
         resource, commit = deploy_call.asked(call.ask)

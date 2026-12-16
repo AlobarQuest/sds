@@ -6,7 +6,7 @@ from structlog.testing import capture_logs
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import TokenAtEachSend, client_of
-from sds.instance.run import Runner
+from sds.instance.runner import Runner
 from sds.instance.wiring import wire
 from sds.modules.alert_hub.alert import Alert
 from tests.instance.conftest import HOST, MADE_UP_TOKEN
@@ -42,7 +42,7 @@ def test_rule_23_no_secret_reaches_a_log_line(settings, bitwarden, hub, outside,
     outside.npm.raises = OSError(MADE_UP_PASSWORD)
     sender = sending(settings, bitwarden, hub)
     with capture_logs() as logs:
-        Runner(wire(settings, changed(outside, sender=sender)), clock).one_pass()
+        Runner(wire(settings, changed(outside, sender=sender), clock=clock), clock).one_pass()
     assert hub.sent != []
     assert MADE_UP_TOKEN not in str(logs)
     assert MADE_UP_PASSWORD not in str(logs)

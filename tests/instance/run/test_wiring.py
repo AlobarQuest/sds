@@ -1,13 +1,35 @@
 """The wiring: an instance built from its checked settings and its outside parts."""
 
+import functools
+import inspect
+import types
 from datetime import timedelta
 
+import pytest
+
+from sds.identity_and_secrets import deploy_call
+from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.run_settings import MODEL_ATTEMPTS, MODEL_COST, PASS_EVERY
+from sds.modules.github import head_call
+from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
-from sds.orchestrator.actors import ActorKind
+from sds.modules.secret_store.station import SecretStoreStation
+from sds.modules.toolchain import spec_form_call
+from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.calls import Asked, ModuleCall
+from sds.orchestrator.entries import Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
+from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
+from tests.instance.run.conftest import START
+from tests.intake.npm.conftest import CLIENT, MEMBER
+
+WORK = "work-a"
+GITHUB_HOST = "api.github.com"
 
 
 def test_it_joins_a_stage_for_each_of_the_seven(wired):
@@ -16,8 +38,14 @@ def test_it_joins_a_stage_for_each_of_the_seven(wired):
     assert all(stage.stage is name for name, stage in stages.items())
 
 
-def test_it_registers_the_stations_that_exist_as_modules(wired):
-    assert set(wired.orchestrator.stations.modules) == {HEALTH, RUNNING_COMMIT}
+def test_it_registers_the_station_of_each_module_that_exists(wired):
+    assert set(wired.orchestrator.stations.modules) == {
+        HEALTH,
+        RUNNING_COMMIT,
+        GITHUB,
+        TOOLCHAIN,
+        SECRET_STORE,
+    }
 
 
 def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):
@@ -32,3 +60,115 @@ def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):
 
 def test_the_npm_reporter_is_joined(wired):
     assert len(wired.reporters) == 1
+
+
+def _requested(record):
+    record.add(
+        Requested(
+            work=WORK,
+            stage=Stage.INTAKE,
+            round=1,
+            by=Actor(ActorKind.PERSON_AT_THE_CLIENT, "person-a"),
+            at=START,
+            text="Update left-pad.",
+            client=CLIENT.name,
+            member=MEMBER.name,
+        )
+    )
+
+
+def _reach(wired, stage, module, ask, may_act_on=()):
+    call = ModuleCall(name="call-1", ask=ask, module=module, may_act_on=may_act_on)
+    station = wired.orchestrator.stations.taking(call, None)
+    return station.call(Asked(work=WORK, stage=stage, round=1, call=call))
+
+
+@pytest.mark.parametrize(
+    ("stage", "module", "ask"),
+    [
+        (Stage.MAKE, GITHUB, head_call.ask_no_commit()),
+        (Stage.RELEASE, GITHUB, head_call.ask(MERGED)),
+        (Stage.MAKE, TOOLCHAIN, spec_form_call.ask("left-pad", MERGED)),
+    ],
+)
+def test_make_and_release_reach_the_github_and_toolchain_stations_with_the_landlords_token(
+    wired, record, registry, landlord, clock, stage, module, ask
+):
+    _requested(record)
+    # The stand-in landlord's tokens expire an hour after its own time.
+    clock.now = NOW
+    reply = _reach(wired, stage, module, ask)
+    assert reply.by == Actor(ActorKind.MODULE, module)
+    assert [sent.path for sent in landlord.sent] == [GITHUB_TOKEN_PATH]
+    [to_github] = [sent for sent in registry.sent if GITHUB_HOST in sent.url]
+    assert to_github.headers["Authorization"].startswith("Bearer made-up-github-token")
+
+
+def test_release_reaches_the_secret_store_station_and_the_landlord(wired, record, landlord):
+    _requested(record)
+    reply = _reach(
+        wired,
+        Stage.RELEASE,
+        SECRET_STORE,
+        deploy_call.ask(RESOURCE_NAME, MERGED),
+        may_act_on=(MEMBER.name,),
+    )
+    assert reply.acted_on == (MEMBER.name,)
+    assert [sent.path for sent in landlord.sent] == [DEPLOY_PATH]
+
+
+def test_a_work_whose_members_repository_cant_be_read_raises_and_sends_nothing(
+    wired, record, registry, landlord
+):
+    record.add(
+        Requested(
+            work=WORK,
+            stage=Stage.INTAKE,
+            round=1,
+            by=Actor(ActorKind.PERSON_AT_THE_CLIENT, "person-a"),
+            at=START,
+            text="Update left-pad.",
+            client=CLIENT.name,
+            member="another-member",
+        )
+    )
+    with pytest.raises(LookupError):
+        _reach(wired, Stage.MAKE, GITHUB, head_call.ask_no_commit())
+    assert landlord.sent == []
+    assert registry.sent == []
+
+
+def _reaches(start, kind):
+    """Whether `kind` can be reached from `start` through attributes, containers, bound methods,
+    partials, and closures, without passing through the secret store station."""
+    seen, waiting = set(), [start]
+    while waiting:
+        held = waiting.pop()
+        if id(held) in seen or isinstance(held, (str, bytes, int, float, type(None))):
+            continue
+        seen.add(id(held))
+        if isinstance(held, kind):
+            return True
+        if isinstance(held, SecretStoreStation) or isinstance(held, type):
+            continue
+        if isinstance(held, types.MethodType):
+            waiting.append(held.__self__)
+        elif isinstance(held, types.FunctionType):
+            waiting.extend(inspect.getclosurevars(held).nonlocals.values())
+        elif isinstance(held, functools.partial):
+            waiting.extend([held.func, *held.args, *held.keywords.values()])
+        elif isinstance(held, dict):
+            waiting.extend([*held.keys(), *held.values()])
+        elif isinstance(held, (list, tuple, set, frozenset)):
+            waiting.extend(held)
+        elif hasattr(held, "__dict__"):
+            waiting.extend(vars(held).values())
+    return False
+
+
+def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, record, landlord):
+    modules = wired.orchestrator.stations.modules
+    assert _reaches(vars(modules[SECRET_STORE]), LandlordCaller)
+    for module, station in modules.items():
+        if module != SECRET_STORE:
+            assert not _reaches(station, LandlordCaller), module

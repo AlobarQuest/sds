@@ -2,12 +2,13 @@
 
 A placed source (`PlacedCredential`) is named only by the parts that read a placed value: the
 landlord caller in `identity_and_secrets/`; the Bitwarden adapter in `modules/bitwarden/`, which is
-part of the secret store module too (D-130), for the Bitwarden token; and Change Manager in
-`change_manager/`, for its own credential. No other part names one, so no other part can read a
-placed value. Which source holds the landlord credential is the wiring's, which passes its path.
-Another part may hold a built caller and ask it for a GitHub token, and gets back only the answer:
-neither the caller nor its answer offers a public attribute or method that gives the credential's
-value.
+part of the secret store module too (D-130), for the Bitwarden token; Change Manager in
+`change_manager/`, for its own credential; and the landlord in `landlord/`, which runs outside
+every instance, for its GitHub App key and Coolify token. No other part names one, so no other
+part can read a placed value. Which source holds the landlord credential is the wiring's, which
+passes its path. Another part may hold a built caller and ask it for a GitHub token, and gets back
+only the answer: neither the caller nor its answer offers a public attribute or method that gives
+the credential's value.
 """
 
 import ast
@@ -19,7 +20,7 @@ from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL
 
 SOURCE = Path(sds.__file__ or "").parent
-HOMES = ("identity_and_secrets/", "modules/bitwarden/", "change_manager/")
+HOMES = ("identity_and_secrets/", "modules/bitwarden/", "change_manager/", "landlord/")
 SOURCE_NAME = "PlacedCredential"
 
 
@@ -63,6 +64,7 @@ def test_rule_26_the_caller_offers_only_the_ask(caller):
         "close_network",
         "deploy",
         "github_token",
+        "place_secret",
         "read_out",
         "remove_launch",
         "run_in_launch",
@@ -74,6 +76,7 @@ def test_rule_26_the_caller_offers_only_the_ask(caller):
         "close_network",
         "deploy",
         "github_token",
+        "place_secret",
         "read_out",
         "remove_launch",
         "run_in_launch",

@@ -2,9 +2,8 @@
 
 It's the official Node.js 22 LTS image, `node:22-bookworm-slim`, pinned by the digest of its
 manifest list (an OCI image index) as Docker Hub gave it on 2026-12-15; its linux/amd64 manifest is
-`sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce`. Its one home is to be
-the npm toolchain module (`sds.modules.toolchain`); it's here until that module's station is
-joined, and moves there then.
+`sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce`. Its one home is the npm
+toolchain module, which owns its ecosystem's launch; the instance's outside parts read it here.
 """
 
 from typing import Final

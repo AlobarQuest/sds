@@ -1,6 +1,6 @@
 """The outside parts nothing stores or answers yet, each a named later piece: the client's members
 and their footprints, what's known of each (directives and house rules), their version limits, the
-npm members and their locked versions, and the person's station.
+npm members and their locked versions, each member's GitHub repository, and the person's station.
 
 Each reader answers couldn't check, as `Unread` or by raising `NotStoredYetError`, never "none":
 a part that isn't stored is never read as empty. Work that needs one waits, and the runner raises
@@ -25,7 +25,7 @@ class NotStoredYetError(LookupError):
 
 class NotStoredYet:
     """Meets the members' reader, `ReadsWhatsKnown`, `ReadsVersionLimits`, `ReadsReleaseParts`,
-    `ReadsMakeParts`, and `NpmDependencies`, each answering couldn't check."""
+    `ReadsMakeParts`, `NpmDependencies`, and `ReadsRepositories`, each answering couldn't check."""
 
     def members(self) -> Unread:
         return Unread(f"the client's members: {NOT_STORED}")
@@ -47,6 +47,9 @@ class NotStoredYet:
 
     def locked_versions(self, member: MemberName) -> Mapping[str, str]:
         raise NotStoredYetError(f"the member's locked versions: {NOT_STORED}")
+
+    def repository_of(self, member: MemberName) -> NoReturn:
+        raise NotStoredYetError(f"the member's repository: {NOT_STORED}")
 
 
 class NoReplyYet:

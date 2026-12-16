@@ -23,9 +23,11 @@ loop checks the edits before they're written (rule 30).
   any path but a regular file. Any other value is the caller's mistake and raises `ValueError`
   before anything is sent, in words that never repeat a path or a file's content.
 - The landlord writes only into a launch it created for the asking client. It writes all of an
-  ask's files or none: each written file a regular file in the mode asked, and a removed path that
-  isn't there already removed. It refuses a path outside the member's copy, a path through a
-  symlink, or a path that's there as anything but a regular file, such as a folder or a symlink.
+  ask's files or none: each written file a regular file in the mode asked, `100644` as `0644`
+  (read and write for its owner, read for the rest) and `100755` as `0755` (the same, and run by
+  all), whatever mode the path had before; and a removed path that isn't there already removed. It
+  refuses a path outside the member's copy, a path through a symlink, or a path that's there as
+  anything but a regular file, such as a folder or a symlink.
   Writing runs no code, so the launch's network may be open or closed. It does each step once:
   asking again for the same launch and step answers that one act and never does it again, so a
   later write can't be undone by an earlier one asked again (rule 21).
@@ -34,7 +36,8 @@ loop checks the edits before they're written (rule 30).
   blob the git blob id of the content written (`blob_id`), or `{"path", "removed": true}` for a
   path removed. Each path, kind, and blob is the one asked, so the landlord never echoes content;
   a reply that differs is couldn't check, since the landlord did something else under that step
-  (rule 30).
+  (rule 30). The reply names no mode, since a blob id covers only the content: a file written is in
+  the mode asked by the contract, and a read-out of the launch gives its mode again.
 - `202`: a step is still running in the launch, and the landlord writes only when none is; this
   step wasn't done. Exactly the launch and step asked; the caller asks again later.
 - `409`: path refused. The landlord refused a path, as above, and wrote nothing. Exactly the launch
