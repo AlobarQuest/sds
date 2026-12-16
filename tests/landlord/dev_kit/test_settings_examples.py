@@ -4,12 +4,17 @@ declares, with the example's value."""
 
 import re
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS, read_change_managers_settings
+from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.identity_and_secrets.outbound import Outbound
+from sds.instance.outside import outside_parts
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS, read_the_instances_settings
+from sds.instance.wiring import wire
 from sds.landlord.clients import read_clients
 from sds.landlord.settings import READERS, settings_from
 from tests.landlord.dev_kit.conftest import KIT
@@ -32,14 +37,33 @@ def _table():
     return rows
 
 
-def test_the_instances_example_is_read_whole_by_the_instances_reader():
+def _nowhere():
+    """An outbound guard whose sender never answers: building a part sends nothing."""
+
+    def send(*arguments):
+        raise AssertionError("building a part sent a request")
+
+    return Outbound(send, sleep=lambda _: None)
+
+
+def test_the_instances_example_is_read_whole_and_wires_as_its_start_wires_it(tmp_path):
     settings = read_the_instances_settings(KIT / "instance.settings.example.toml")
     assert set(settings.names) == {setting.name for setting in THE_INSTANCES_SETTINGS}
+    outside = outside_parts(
+        settings,
+        token_file=tmp_path / "token",
+        sdk=lambda *arguments: pytest.fail("building a part logged in"),
+        outbound=_nowhere(),
+        stop_file=tmp_path / "stop",
+        landlord_credential_file=tmp_path / "credential",
+    )
+    wire(settings, outside, clock=lambda: datetime.now(UTC))
 
 
-def test_change_managers_example_is_read_whole_by_its_reader():
+def test_change_managers_example_is_read_whole_and_builds_its_sign_in():
     settings = read_change_managers_settings(KIT / "change_manager.settings.example.toml")
     assert set(settings.names) == {setting.name for setting in CHANGE_MANAGER_SETTINGS}
+    sign_in_parts(settings, _nowhere())
 
 
 def test_the_landlords_example_is_read_whole_by_its_reader():
