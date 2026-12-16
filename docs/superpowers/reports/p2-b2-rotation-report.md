@@ -11,11 +11,7 @@ Outcome: done
 - **Change Manager:** a work with no member is shown as "your instance of SDS". `the_instances_own_works(record, client)` gives out such works; `read_the_record` leaves them out.
 
 ## Checks
-- **`make check` (local): every check passes except tests, which are not green here.** 18437 collected, 17254 passed. The rest:
-  - the database tests (`SDS_TEST_DATABASE` isn't set here; CI sets it);
-  - the recorded landlord rule 33 failure;
-  - `test_the_clean_tree_is_passed`, which runs `make check` on a copy and hits the same database tests.
-  - **The handoff's "`make check` green" rests on CI.**
+- **`make check` in CI (PR #239): `all checks: passed`. 18437 tests collected, 18436 passed;** the one that didn't is the landlord rule 33 failure already listed in `recorded_failures.toml`. Locally every check passes except the database tests, because `SDS_TEST_DATABASE` isn't set here.
 - **Rotation tests:** 50 in `identity_and_secrets/rotation`, 58 in `secret_store`, 23 in `members_and_directives/rotation`, 5 for the ages. All pass.
 - **`/code-review` (high):**
   - Fixed: a retried switch could switch back; a delete after an unsure switch could lock Change Manager out.
