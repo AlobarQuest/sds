@@ -185,3 +185,21 @@ def test_python_that_cant_be_read_is_couldnt_check_and_named(tree):
     result = answer(tree)
     assert result.answer is Answer.COULDNT_CHECK
     assert "src/sds/release/part.py" in result.reason
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["tests/end_to_end/test_part.py", "tests/fakes/conftest.py", "tests/fakes/deep/conftest.py"],
+)
+def test_the_end_to_end_tests_and_the_shared_fakes_may_start_the_landlord(tree, path):
+    write(tree, path, "from sds.landlord.server import landlord_server\n")
+    assert answer(tree).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    "path", ["src/sds/end_to_end/part.py", "src/sds/fakes/part.py", "tests/end_to_end.py"]
+)
+def test_the_tests_across_the_areas_are_only_under_tests(tree, path):
+    write(tree, path)
+    assert answer(tree).answer is Answer.FAILED
+    assert path in answer(tree).reason
