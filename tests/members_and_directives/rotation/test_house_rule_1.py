@@ -109,3 +109,12 @@ def test_house_rule_1_the_same_fact_again_starts_no_second_work(flow):
 
     assert first.taken is again.taken is Taken.STORED
     assert first.work == again.work
+
+
+def test_house_rule_1_a_second_exposure_during_an_open_rotation_is_reported_again(flow):
+    first = flow.report(WhyRotate.EXPOSED, fact="found in a made-up log")
+    second = flow.report(WhyRotate.EXPOSED, fact="found in another made-up log")
+
+    assert second.taken is Taken.COULDNT_CHECK
+    assert "reported again" in second.reason
+    assert flow.record.works() == (first.work,)

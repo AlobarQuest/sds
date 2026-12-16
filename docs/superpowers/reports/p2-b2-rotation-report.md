@@ -32,6 +32,7 @@ Outcome: done
 
 ## Concerns
 - **Verify resets the age the lane reads.** Verify writes the old value back into the secret, which moves Bitwarden's date of last change. A rotation that fails at Release then hides that secret from the lane for one full rotation age.
+- **Concurrent reports (Codex, high).** Intake checks for an open rotation and then adds the work in two steps. Two reports in different threads could start two rotations of one secret. This needs a per-secret claim at the record level.
 - **A past-age work that ended blocks its own fact.** The same fact gets the same work name, so every later lane run is refused until the Warden acts.
 - **Edited rule tests:**
   - rule 11 (the entry-kind count);
@@ -46,12 +47,12 @@ Outcome: done
   - Build `Rotation(client, store, writer, temporaries=BitwardenTemporarySecrets, place=station.place_secret, container=<CM's container>, accepted=<the shared ChangeManagerCredential>, opens=<probe of the paths>, health=<CM health reader>)`, and pass it as `rotation=` to `SecretStoreStation`.
   - Run `RotationLane(client, works=record, ages=BitwardenAges(...), stop, by=<store module actor>, rotation_age=<setting>)` every `LANE_EVERY`.
   - At start, list the main secret's fingerprint, plus the temporary secret of any open rotation.
-  - In `/record`, add `the_instances_own_works(record)` with `MEMBER: {CLIENT: work.client, NAME: None}`.
+  - In `/record`, add `the_instances_own_works(record, client)` with `MEMBER: {CLIENT: work.client, NAME: None}`.
 
 ## Calls
 - **The switch writes only the main secret,** so the temporary secret ends up holding the new value too, not the old one. The handoff's swap could switch back on a retry. The end state is the same (main holds the new value, temporary deleted), and the old value isn't kept anywhere.
 - **Watch keeps the temporary secret** when the last switch didn't say whether the old value is back. Its line says so, and the work isn't marked stuck, because the stage contract only allows stuck on a reply in the same round.
-- **An exposure that finds an open past-age rotation is answered "couldn't check"** and is reported again once that work ends. The open work may already have switched to the exposed value.
+- **An exposure that finds another open rotation of the secret is answered "couldn't check"** and is reported again once that work ends. The open work may already have switched to the exposed value. The same fact sent again finds its own work.
 - **One kind of change for both rules,** and Decide's line names the rule. The lane's interval and the age are settings. CM's wording is "your instance of SDS".
 
 ## Rules followed

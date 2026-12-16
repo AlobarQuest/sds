@@ -13,9 +13,9 @@ a time with a zone, its secret one SDS rotates (`ROTATED`), and its client and f
 record can keep. A secret that already has a rotation open, one that isn't finished, closed, or
 cancelled, finds that work and starts no second one, so two rotations never switch one secret at
 once: stopped or stuck work is open, and the Warden is raised to it already. An exposure that finds
-a rotation for the secret's age open is couldn't check instead: that work may have switched to the
-value that's exposed, and its client isn't told of an exposure (rule 24), so the exposure is
-reported again once it ends. No answer repeats what the fact held.
+another work's rotation open is couldn't check instead: that work may have switched to the value
+that's exposed, and its client isn't told of this exposure (rule 24), so the exposure is reported
+again once it ends. No answer repeats what the fact held.
 """
 
 import json
@@ -92,13 +92,10 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         # Not swallowed: the answer is couldn't check, naming the error's type. Not its text,
         # which can repeat an entry.
         return couldnt_check(f"the record's works couldn't be read: {type(error).__name__}")
-    if open_work is not None and (first.why, open_work.why) == (
-        WhyRotate.EXPOSED,
-        WhyRotate.PAST_ITS_AGE,
-    ):
+    if open_work is not None and first.why is WhyRotate.EXPOSED and open_work.work != first.work:
         return couldnt_check(
-            "a rotation of the secret past its age is open, and may have switched to the value that"
-            " is exposed: the exposure is reported again once that work ends"
+            "another rotation of the secret is open, and may have switched to the value that is"
+            " exposed: the exposure is reported again once that work ends"
         )
     if open_work is not None:
         return started(open_work.work)

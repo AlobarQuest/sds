@@ -115,10 +115,13 @@ def read_the_record(
     return (*(work for _, work in sorted(shown, key=_order)), *unread)
 
 
-def the_instances_own_works(record: WorkList) -> tuple[ShownInstancesWork, ...] | Unread:
-    """The client's instance's own works, in the order `read_the_record` gives works, or unread
-    with the reason. A work whose name holds a secret's shape makes the whole read unread, as
-    there; a work that can't be read is left to `read_the_record`, which names it."""
+def the_instances_own_works(
+    record: WorkList, client: str
+) -> tuple[ShownInstancesWork, ...] | Unread:
+    """`client`'s instance's own works, in the order `read_the_record` gives works, or unread with
+    the reason. A work whose name holds a secret's shape, or that names another client, makes the
+    whole read unread, as there; a work that can't be read is left to `read_the_record`, which
+    names it."""
     every = _every_work(record)
     if isinstance(every, Unread):
         return every
@@ -129,6 +132,9 @@ def the_instances_own_works(record: WorkList) -> tuple[ShownInstancesWork, ...] 
             " whose name holds a secret's shape"
         )
     own = [(at, work) for at, work in _shown_works(read) if type(work) is ShownInstancesWork]
+    if foreign := sum(1 for _, work in own if work.client != client):
+        works = "work" if foreign == 1 else "works"
+        return Unread(f"the record holds {foreign} {works} of another client")
     return tuple(work for _, work in sorted(own, key=_order))
 
 

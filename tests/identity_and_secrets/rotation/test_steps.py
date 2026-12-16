@@ -194,3 +194,17 @@ def test_no_answer_holds_a_value(world):
 
     for answer in answers:
         assert NEW.reveal() not in repr(answer) and OLD.reveal() not in repr(answer)
+
+
+def test_a_refused_place_after_a_switch_that_didnt_write_the_secret_puts_the_old_value_back(world):
+    temporary = made(world)
+    world.vault.fail.add("write")
+    world.rotation.switch(WORK, SECRET, temporary)
+    world.vault.fail.clear()
+    world.change_manager.refuse.add(NEW.reveal())
+
+    answer = world.rotation.switch(WORK, SECRET, temporary)
+
+    assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_REFUSED)
+    assert world.change_manager.placed == OLD
+    assert world.instance.accepted.opens(OLD) and not world.instance.accepted.opens(NEW)

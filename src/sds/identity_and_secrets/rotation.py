@@ -143,12 +143,11 @@ class Rotation:
             return done()
         self._accepted.relist([old.fingerprint, new.fingerprint])
         placed = self._place(self._container, ROTATED[secret], new)
-        if placed.answer is Place.REFUSED:
-            # Nothing was placed: only the listing is put back.
-            self._accepted.relist([old.fingerprint])
-            return not_done(Outcome.FAILED, Why.PLACE_REFUSED)
         if placed.answer is not Place.PLACED:
-            return self._put_back(secret, old, new, Why.PLACE_COULDNT_CHECK)
+            # A refused place placed nothing now, but an earlier ask may have placed the new value
+            # and not written the secret, so the old value is placed again either way.
+            why = Why.PLACE_REFUSED if placed.answer is Place.REFUSED else Why.PLACE_COULDNT_CHECK
+            return self._put_back(secret, old, new, why)
         failed = self._checked_at_once(old, new)
         if failed is not None:
             return self._put_back(secret, old, new, failed)

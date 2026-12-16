@@ -1,6 +1,7 @@
 """A rotation's work, as the record gives it out: the client's instance's own work, naming the
 client and no member. It's never read as a member's work, nor given out as unread."""
 
+from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.people import Member, Portfolio
 from sds.orchestrator.entries import SecretToRotate
 from sds.orchestrator.stages import Stage
@@ -11,7 +12,7 @@ def test_a_rotation_is_given_out_as_the_instances_own_work(exposed):
     client = exposed.world.vault.client
     exposed.run()
 
-    read = the_instances_own_works(exposed.record)
+    read = the_instances_own_works(exposed.record, client.name)
     assert isinstance(read, tuple)
     [own] = read
 
@@ -28,3 +29,10 @@ def test_a_rotation_is_left_out_of_the_members_works(exposed):
     portfolio = Portfolio(client, [Member("member-1", client)])
 
     assert read_the_record(exposed.record, portfolio) == ()
+
+
+def test_a_rotation_of_another_client_makes_the_read_unread(exposed):
+    read = the_instances_own_works(exposed.record, "another client")
+
+    assert type(read) is Unread
+    assert "1 work of another client" in read.reason
