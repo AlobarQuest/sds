@@ -22,7 +22,10 @@ def problems(stage, outcome, *facts):
 
 def test_the_facts_name_and_value_are_the_models_words():
     assert MOVED == ("why Release failed", "the default branch moved")
-    assert [member.value for member in WhyReleaseFailed] == ["the default branch moved"]
+    assert [member.value for member in WhyReleaseFailed] == [
+        "the default branch moved",
+        "a check after the switch didn't pass, and the old value is back",
+    ]
     assert WHY_RELEASE_FAILED in KIND_FACTS
     assert "the default branch moved" not in {member.value for member in WhyTheWorkEnds}
 

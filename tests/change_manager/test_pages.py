@@ -18,6 +18,7 @@ from sds.change_manager.page_text import (
     CANT_ANSWER_OTHERWISE,
     CANT_ANSWER_TEXT,
     PART_LABELS,
+    THE_CLIENTS_INSTANCE,
     UNREAD_OTHERWISE,
     UNREAD_TEXT,
 )
@@ -474,3 +475,15 @@ def test_a_value_utf_8_cant_hold_is_shown_replaced_and_its_work_has_no_link(
     assert page.status_code == 200
     assert "made-up-?-value" in Page(page.text).text
     assert link_to("made-up-\udc00-work") is None
+
+
+def test_the_instances_own_work_is_labelled_as_the_clients_instance(
+    change_manager, instance, read_body, session
+):
+    read_body[wire.WORKS][0][wire.MEMBER][wire.NAME] = None
+    instance.replies(200, read_body)
+    home = Page(got(change_manager, HOME_PATH, session).text).text
+    page = Page(got(change_manager, work_path(), session).text).text
+    assert THE_CLIENTS_INSTANCE in home
+    assert THE_CLIENTS_INSTANCE in page
+    assert "None" not in page

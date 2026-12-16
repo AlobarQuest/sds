@@ -1,0 +1,129 @@
+"""House rule 2, end to end: a secret SDS makes for itself is rotated on a schedule. The lane
+reports each one past its rotation age, a setting with a declared default; the work is approved
+under the house rule and rotated in place. A secret not past its age starts nothing, and an age
+that couldn't be read is couldn't check, never fine."""
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+import pytest
+
+from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
+from sds.intake.answers import Taken
+from sds.intake.rotation_lane import ROTATION_AGE, RotationLane, check_rotation_age
+from sds.members_and_directives.people import Client
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import SecretToRotate, WhyRotate
+from sds.orchestrator.kind_of_work import APPROVED_BY, THE_CLIENT_IS_TOLD, Approval
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
+from tests.identity_and_secrets.rotation.conftest import NEW, SECRET
+from tests.members_and_directives.rotation.conftest import NOW, STORE_MODULE
+
+
+@dataclass
+class Ages:
+    client: Client
+    answer: ChangedAnswer
+
+    def changed_at(self, name):
+        return self.answer
+
+
+class Stop:
+    def __init__(self, switch=Switch.CLEAR):
+        self.switch = switch
+
+    def ask(self, stage):
+        return self.switch
+
+
+def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE):
+    client = flow.world.vault.client
+    return RotationLane(
+        client=client,
+        works=flow.record,
+        ages=Ages(client, changed),
+        stop=Stop(stop),
+        by=STORE_MODULE,
+        rotation_age=age,
+    )
+
+
+def answered(report):
+    assert report.answer is not None
+    return report.answer
+
+
+def changed(days_ago):
+    return ChangedAnswer(SECRET, Changed.AT, at=NOW - timedelta(days=days_ago))
+
+
+def test_house_rule_2_a_secret_past_its_rotation_age_is_rotated(flow):
+    [report] = lane(flow, changed(91)).report(NOW)
+    flow.work = answered(report).work
+
+    assert flow.run().kind is StepKind.FINISHED
+
+    [first] = flow.of(SecretToRotate)
+    assert first.why is WhyRotate.PAST_ITS_AGE
+    decide = flow.line_at(Stage.DECIDE)
+    assert APPROVED_BY.read(decide.facts) is Approval.A_HOUSE_RULE
+    assert "house rule 2" in decide.line
+    assert THE_CLIENT_IS_TOLD.read(flow.line_at(Stage.PROPOSE).facts) is None
+    assert flow.world.vault.main[SECRET] == NEW
+
+
+def test_house_rule_2_a_secret_within_its_age_starts_nothing(flow):
+    [report] = lane(flow, changed(89)).report(NOW)
+
+    assert report.answer is None
+    assert flow.record.works() == ()
+
+
+def test_house_rule_2_the_age_is_a_setting(flow):
+    [report] = lane(flow, changed(31), age=timedelta(days=30)).report(NOW)
+
+    assert answered(report).taken is Taken.STORED
+    assert ROTATION_AGE == timedelta(days=90)
+    with pytest.raises(ValueError, match="positive"):
+        check_rotation_age(timedelta(0))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ChangedAnswer(SECRET, Changed.COULDNT_CHECK, reason="the made-up store failed"),
+        ChangedAnswer(SECRET, Changed.NOT_THERE),
+        "not an answer",
+    ],
+)
+def test_house_rule_2_an_age_that_couldnt_be_read_is_couldnt_check(flow, answer):
+    [report] = lane(flow, answer).report(NOW)
+
+    assert answered(report).taken is Taken.COULDNT_CHECK
+    assert flow.record.works() == ()
+
+
+def test_house_rule_2_the_wardens_stop_stops_the_lane(flow):
+    [report] = lane(flow, changed(91), stop=Switch.STOPPED).report(NOW)
+
+    assert answered(report).taken is Taken.COULDNT_CHECK
+    assert flow.record.works() == ()
+
+
+def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
+    [first] = lane(flow, changed(91)).report(NOW)
+    [again] = lane(flow, changed(91)).report(NOW + timedelta(hours=1))
+
+    assert answered(first).work == answered(again).work
+    assert len(flow.record.works()) == 1
+
+
+def test_house_rule_2_an_exposure_during_an_open_rotation_finds_that_work(flow):
+    [scheduled] = lane(flow, changed(91)).report(NOW)
+
+    exposed = flow.report(WhyRotate.EXPOSED)
+
+    assert exposed.work == answered(scheduled).work
+    assert len(flow.record.works()) == 1
