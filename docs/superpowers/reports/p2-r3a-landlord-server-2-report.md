@@ -31,7 +31,8 @@ with current `main` and supersedes #227. W-584's report follows below, unchanged
     this machine's Postgres trusts only `devon` over TCP, and the tests log in as roles they make without a password.
     The last failure is `test_make_check`, which expects `tests` to pass and fails because of those.
   - Every test in `tests/landlord` (188) and `tests/checks` passed.
-- CI is the full run; its result is on the PR.
+- CI `make check` on the merge (run 49678502963): **all checks: passed**, with 17,855 tests collected and 17,855
+  passed. Both image builds passed.
 
 ## Concerns (this piece)
 - I didn't change the shared Postgres's authentication to get the database tests passing locally. I left local test
