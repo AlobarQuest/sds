@@ -24,11 +24,14 @@ health module whether the app answers its health check (D-154). Passed and faile
 the write; a failed read isn't a failed round and adds no line or fact. An app that doesn't deploy
 has no read.
 
-For a member whose default branch doesn't require a pull request, Release moves the branch forward
-to the candidate's commit. Until this round's reply is in the record, the stage gives back one call
-to the GitHub module: put the candidate's commit on the default branch while it's at the candidate's
-base, the commit Verify saw. It may act on the work's member and delete nothing (rule 25). A reply
-from another round never answers it. The stage reads the latest try's reply in this round
+Until this round's reply is in the record, the stage gives back one call to the GitHub module: put
+the candidate's commit on the default branch while it's at the candidate's base, the commit Verify
+saw. It may act on the work's member and delete nothing (rule 25). The module reads the default
+branch's rule. For a branch that doesn't require a pull request, it moves the branch forward to the
+candidate's commit. For one that requires a pull request and refuses one that's behind it, it merges
+the round's branch through a pull request, with a merge commit, and replies merged. For one that
+requires a pull request and doesn't refuse one that's behind it, it merges nothing and refuses. A
+reply from another round never answers it. The stage reads the latest try's reply in this round
 (`this_round.tries`).
 
 The reply is read only when the module itself replied: SDS doesn't take a person's word that a merge
@@ -39,18 +42,23 @@ up to `this_round.TRIES` tries (rule 21). That's safe because the module answers
 a merge that landed. After the last try's couldn't check, it raises `CouldntCheckError` by name. A
 reply a person gave, one that can't be read, and every other answer are never asked again.
 
-After done or already there, this round's write landed (`merged_in_this_round`), and what Release
-gives out is the footprint Release part's (D-134). For an app that doesn't deploy, Release's done
-line names the candidate's commit, the one Verify checked (rule 27), never the commit the reply
-names, which can be a later one. For an app that deploys, `sds.release.deploy` reads the head,
-sets the statement's settings and reads the head again when there are any, deploys, and reads the
-commit the app runs, each with the candidate's commit, and gives the done line only once the app
-reports it running.
+After done, merged, or already there, this round's write landed (`merged_in_this_round`), and what
+Release gives out is the footprint Release part's (D-134), with the commit the write put live
+(`sds.release.merged`): the candidate's commit, the one Verify checked (rule 27), never the commit
+a done or already there reply names, which can be a later one; or, merged, the merge commit, once
+its tree is the candidate's tree, so the files put live are the ones Verify checked (rule 27). A
+merge commit whose tree isn't the candidate's gives the work out as stuck, and nothing is said to be
+live. For an app that doesn't deploy, Release's done line names that commit. For an app that
+deploys, `sds.release.deploy` reads the head, sets the statement's settings and reads the head
+again when there are any, deploys, and reads the commit the app runs, each with that commit, and
+gives the done line only once the app reports it running.
 
-GitHub's refusal because the default branch moved gives a failed line, with the fact that says so,
-and no call: the work goes round again at Make. GitHub's own refusal gives the work out as stuck
-(D-127), naming the call whose reply holds the refusal, so the work stops at Release and comes to
-the Warden. After the Warden's retry, the call's name is `PUT` followed by the retry's number
+GitHub's refusal because the default branch moved, or the pull request was behind it or its head
+moved, gives a failed line, with the fact that says so, and no call: the work goes round again at
+Make. GitHub's own refusal gives the work out as stuck (D-127), naming the call whose reply holds
+the refusal, so the work stops at Release and comes to the Warden; so does the refusal of a branch
+that requires a pull request without refusing one that's behind it, which the member's onboarding
+requires. After the Warden's retry, the call's name is `PUT` followed by the retry's number
 (`this_round.after_retries`), so the reply to the refused call isn't read again, and each retry has
 `this_round.TRIES` tries of its own. Each error names the work and its case, and nothing Release
 gives back holds the reply's text, its reason, or GitHub's words (rule 23).
@@ -114,6 +122,14 @@ NO_MEMBER: Final = "the work names no member"
 DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
 MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
+NO_BEHIND_RULE_LINE: Final = (
+    "the default branch requires a pull request and doesn't refuse one that's behind it, so "
+    "nothing was merged and the work is stuck at Release"
+)
+TREE_MISMATCH_LINE: Final = (
+    "the merge commit's files aren't the candidate's, so nothing is live and the work is stuck at "
+    "Release"
+)
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
 
@@ -332,11 +348,12 @@ def _read(given: Given, replied: Replied, member: str, commit: str, base: str) -
 
 
 def _after_the_write(given: Given, write: _Write, replied: Replied, answer: PutAnswer) -> Returned:
-    """A moved default branch gives a failed line with the fact that says so. GitHub's own refusal
-    gives the work out as stuck, on the reply's own call name: after an asked-again try, that's the
-    later try's. A candidate refused as off its base, and the last try's couldn't check, raise by
-    name. The answers left, done and already there, are a merge that landed, and give what the
-    footprint's Release part calls for."""
+    """A moved default branch gives a failed line with the fact that says so. GitHub's own refusal,
+    the refusal of a branch with no rule against a pull request that's behind it, and a merge commit
+    whose tree isn't the candidate's give the work out as stuck, on the reply's own call name: after
+    an asked-again try, that's the later try's. A candidate refused as off its base, and the last
+    try's couldn't check, raise by name. The answers left, done, merged, and already there, are a
+    merge that landed, and give what the footprint's Release part calls for."""
     if answer.why is Why.CANDIDATE:
         raise BrokenGuaranteeError(given.work, OFF_ITS_BASE)
     if answer.why is Why.BRANCH_MOVED:
@@ -344,9 +361,15 @@ def _after_the_write(given: Given, write: _Write, replied: Replied, answer: PutA
         return Returned(Outcome.FAILED, MOVED_LINE, facts=(moved,))
     if answer.why is Why.GITHUB:
         return Returned(Outcome.STUCK, STUCK_LINE, stuck_on=replied.call_name)
+    if answer.why is Why.NO_BEHIND_RULE:
+        return Returned(Outcome.STUCK, NO_BEHIND_RULE_LINE, stuck_on=replied.call_name)
     if answer.answer is Put.COULDNT_CHECK:
         raise CouldntCheckError(given.work, TRIES_USED)
-    return _after_the_merge(given, write)
+    if answer.answer is Put.MERGED and answer.tree != answer.candidate_tree:
+        return Returned(Outcome.STUCK, TREE_MISMATCH_LINE, stuck_on=replied.call_name)
+    commit = answer.commit if answer.answer is Put.MERGED else write.commit
+    assert commit is not None
+    return _after_the_merge(given, write, commit)
 
 
 def _the_part(given: Given) -> ReleasePart:
@@ -356,11 +379,13 @@ def _the_part(given: Given) -> ReleasePart:
     return part
 
 
-def _after_the_merge(given: Given, write: _Write) -> Returned:
-    """The commit named is the candidate's, the one Verify checked (rule 27). The reply's commit
-    can be a later one on the default branch, so it's never the one named."""
+def _after_the_merge(given: Given, write: _Write, commit: str) -> Returned:
+    """`commit` is what the write put live: the candidate's, the one Verify checked, or the merge
+    commit whose files are the candidate's (rule 27). A done or already there reply's commit can be
+    a later one on the default branch, so it's never the one named."""
     part = _the_part(given)
     _check_an_app(given, part, write.settings)
     if isinstance(part, DoesntDeploy):
-        return Returned(Outcome.DONE, f"the candidate's commit {write.commit} {DOESNT_DEPLOY}")
-    return deploy.after_the_merge(given, part, write.member, write.commit, write.settings)
+        named = "candidate's commit" if commit == write.commit else "merge commit"
+        return Returned(Outcome.DONE, f"the {named} {commit} {DOESNT_DEPLOY}")
+    return deploy.after_the_merge(given, part, write.member, commit, write.settings)

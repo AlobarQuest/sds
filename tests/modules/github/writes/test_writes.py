@@ -12,7 +12,7 @@ COMMIT = "a" * 40
 def test_a_refusal_at_the_verified_commit_is_githubs(writer, github, write, status):
     write.ready(github)
     write.on_write(github, write.refused(status, "Protected branch update failed"))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert answer.why is Why.GITHUB
     assert answer.reason == f"GitHub answered {status}: Protected branch update failed"
@@ -24,7 +24,7 @@ def test_a_refusal_whose_branch_cant_be_read_after_is_still_githubs(writer, gith
     write.ready(github)
     github.on(write.READ_REF, write.ref(write.VERIFIED), Reply(404, b"{}"))
     write.on_write(github, write.refused(422))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert answer.why is Why.GITHUB
     assert "couldn't be checked" in answer.reason
@@ -35,7 +35,7 @@ def test_a_refusal_with_the_branch_moved_holds_no_githubs_reason(writer, github,
     write.ready(github, write.ELSEWHERE)
     write.on_ancestry(github, write.CANDIDATE, write.ELSEWHERE, is_ancestor=False)
     write.on_write(github, write.refused(422))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.why is Why.BRANCH_MOVED
     assert "Update is not a fast forward" in answer.reason
     assert answer.githubs_reason is None
@@ -44,7 +44,7 @@ def test_a_refusal_with_the_branch_moved_holds_no_githubs_reason(writer, github,
 def test_a_github_answer_with_no_message_holds_no_githubs_reason(writer, github, write):
     write.ready(github)
     write.on_write(github, Reply(422, b"{}"))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert (answer.why, answer.reason) == (Why.GITHUB, "GitHub answered 422")
     assert answer.githubs_reason is None
 
@@ -53,7 +53,7 @@ def test_a_refusal_with_the_branch_past_the_candidate_is_already_there(writer, g
     write.ready(github, write.ELSEWHERE)
     write.on_ancestry(github, write.CANDIDATE, write.ELSEWHERE, is_ancestor=True)
     write.on_write(github, write.refused(422))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.ALREADY_THERE
     assert answer.commit == write.ELSEWHERE
 
@@ -61,7 +61,7 @@ def test_a_refusal_with_the_branch_past_the_candidate_is_already_there(writer, g
 def test_a_refusal_with_a_deeply_nested_body_is_still_refused(writer, github, write):
     write.ready(github)
     write.on_write(github, Reply(422, b"[" * 100_000 + b"]" * 100_000))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert answer.reason == "GitHub answered 422"
     assert answer.githubs_reason is None
@@ -70,7 +70,7 @@ def test_a_refusal_with_a_deeply_nested_body_is_still_refused(writer, github, wr
 def test_a_refusal_with_the_branch_at_the_candidate_is_already_there(writer, github, write):
     write.ready(github, write.CANDIDATE)
     write.on_write(github, write.refused(422))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.ALREADY_THERE
     assert answer.commit == write.CANDIDATE
 
@@ -78,7 +78,7 @@ def test_a_refusal_with_the_branch_at_the_candidate_is_already_there(writer, git
 def test_a_redirect_on_the_write_is_settled_by_reading(writer, github, write):
     write.ready(github, write.CANDIDATE)
     write.on_write(github, Reply(307, b""))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.DONE
     assert len(write.writes(github)) == 1
 
@@ -86,15 +86,19 @@ def test_a_redirect_on_the_write_is_settled_by_reading(writer, github, write):
 def test_a_branch_at_the_candidate_is_already_there_with_no_comparison(writer, github, write):
     write.on_default_branch(github)
     write.on_tip(github, write.CANDIDATE)
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.ALREADY_THERE
-    assert write.methods(github) == [("GET", write.REPO), ("GET", write.READ_REF)]
+    assert write.methods(github) == [
+        ("GET", write.REPO),
+        ("GET", write.BRANCH_RULE),
+        ("GET", write.READ_REF),
+    ]
 
 
 def test_the_write_sends_json_and_names_the_writer(writer, github, write):
     write.ready(github)
     write.on_write(github, write.ref(write.CANDIDATE))
-    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     [sent] = write.writes(github)
     assert sent.headers["Content-Type"] == "application/json"
     assert sent.headers["User-Agent"] == "sds-github-writer/1"

@@ -20,6 +20,7 @@ from sds.modules.github import (
 )
 from sds.modules.github.answers import Read
 from sds.modules.github.branch_delete_answers import BranchDelete
+from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.github.revert_answers import Revert
@@ -145,6 +146,24 @@ def test_the_put_is_done_and_acts_on_the_member(station, github):
     assert (answer.answer, answer.commit) == (Put.DONE, Write.CANDIDATE)
     assert (reply.acted_on, reply.deleted) == ((MEMBER,), ())
     assert reply_problem(asked, reply) is None
+
+
+def test_a_put_for_a_branch_that_requires_a_pull_request_opens_it_from_the_rounds_branch(
+    station, github
+):
+    """The station names the round's branch from the call's work and round."""
+    Write.on_default_branch(github, protected=True)
+    protection = {
+        "required_status_checks": {"strict": True, "contexts": []},
+        "required_pull_request_reviews": {},
+    }
+    github.on(f"{Write.REPO}/branches/{Write.BRANCH}/protection", protection)
+    Write.on_tip(github, Write.VERIFIED)
+    Write.on_ancestry(github, Write.CANDIDATE, Write.VERIFIED, is_ancestor=False)
+    Write.on_ancestry(github, Write.VERIFIED, Write.CANDIDATE, is_ancestor=True)
+    station.call(writing(put_call.ask(Write.CANDIDATE, Write.VERIFIED)))
+    [listed] = [sent for sent in github.sent if sent.path == f"{Write.REPO}/pulls"]
+    assert listed.query["head"] == f"example-owner:{round_branch('work-1', 1)}"
 
 
 def test_the_rollback_is_done_and_acts_on_the_member(station, github):

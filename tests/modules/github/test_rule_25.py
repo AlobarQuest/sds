@@ -23,6 +23,9 @@ READS = {
     "required_checks",
     "default_branch",
     "default_branch_head",
+    "branch_rule",
+    "pull_requests",
+    "tree",
 }
 
 
@@ -44,6 +47,9 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
     reader.pull_request(7)
     reader.workflow_runs(made.COMMIT, page_limit=2)
     reader.required_checks("main")
+    reader.branch_rule("main")
+    reader.pull_requests("sds/round", "main")
+    reader.tree(made.COMMIT)
     assert len(github.sent) >= 5
     for sent in github.sent:
         assert sent.method == "GET"

@@ -24,6 +24,7 @@ from sds.orchestrator.entries import (
     Cancelled,
     Closed,
     Entry,
+    Expired,
     Happened,
     Held,
     LaunchLeft,
@@ -33,6 +34,7 @@ from sds.orchestrator.entries import (
     NotAccepted,
     Outcome,
     Proposed,
+    Reminded,
     Replied,
     Requested,
     Retried,
@@ -295,6 +297,20 @@ def _answered(common: Common, name: str, fields: Fields) -> Entry:
     )
 
 
+def _reminded(common: Common, name: str, fields: Fields) -> Entry:
+    """Its number is the entry's name, so it has no body."""
+    return Reminded(**common, number=int(name))
+
+
+def _expired_body(entry: Expired) -> dict[str, object]:
+    """Its number is the entry's name."""
+    return {"fingerprint": entry.fingerprint.sha256}
+
+
+def _expired(common: Common, name: str, fields: Fields) -> Entry:
+    return Expired(**common, number=int(name), fingerprint=Fingerprint(fields.text("fingerprint")))
+
+
 def _stopped_body(entry: Stopped) -> dict[str, object]:
     return {"reason": entry.reason}
 
@@ -371,6 +387,8 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Replied: Kind(_replied_body, _replied),
     Proposed: Kind(_proposed_body, _proposed),
     Answered: Kind(_answered_body, _answered),
+    Reminded: Kind(_no_body, _reminded),
+    Expired: Kind(_expired_body, _expired),
     Made: Kind(_made_body, _made),
     Accepted: Kind(_no_body, _accepted),
     NotAccepted: Kind(_not_accepted_body, _not_accepted),

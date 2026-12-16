@@ -64,7 +64,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.conveyor import Orchestrator
 from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
-from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
+from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTING_OF
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_contract import StageContract
@@ -155,6 +155,7 @@ def wire(settings: Settings, outside: Outside, *, clock: Callable[[], datetime])
         ),
         size_limit=settings.value_of(SIZE_LIMIT),
         wait=settings.value_of(WAIT),
+        decide_reminder_after=timedelta(seconds=settings.value_of(DECIDE_REMINDER_AFTER)),
         members=outside.member_record,
         facts=KINDS_OF_FACT,
         texts=NPM_TEXTS,

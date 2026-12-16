@@ -20,7 +20,9 @@ sent (rule 25). Any other call that names something to delete is refused too, si
 nothing. A write's reply names the member as acted on only when the write holds, done or already
 there; the delete's names the branch as acted on and deleted only when it's deleted. Asking again is
 safe (rule 21), since each writer checks before it writes: the put lands only while the default
-branch is at the verified commit, and finds the candidate already there; the rollback writes only
+branch is at the verified commit, and finds the candidate already there, or, for a default branch
+that requires a pull request, the round's branch's pull request merged (`round_branch` names it from
+the call's work and round); the rollback writes only
 while the head is the merged commit, and finds its revert already there; the delete deletes only at
 SDS's commit, and finds the branch already gone; and a round written again is already there.
 """
@@ -47,7 +49,7 @@ from sds.modules.github import (
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import GitHubBranchDeleter, asked_to_delete
-from sds.modules.github.branch_writer import GitHubBranchWriter
+from sds.modules.github.branch_writer import GitHubBranchWriter, round_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.member_checks_call import MemberChecks
 from sds.modules.github.reader import GitHubReader
@@ -93,7 +95,7 @@ class GitHubStation:
         self._repository = repository
         self._read_out = read_out
         self._timeout = seconds(timeout)
-        self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
+        self._asks: Mapping[frozenset[str], Callable[..., Reply]] = {
             frozenset(): self._head,
             head_call.ASK_KEYS: self._head,
             files_changed_call.ASK_KEYS: self._files,
@@ -118,6 +120,8 @@ class GitHubStation:
             raise ValueError(NOT_ITS_ASK)
         if call.may_delete and answer != self._delete:
             raise ValueError(DELETES_NOTHING)
+        if answer == self._put:
+            return self._put(call, round_branch(asking.work, asking.round))
         return answer(call)
 
     def _head(self, call: ModuleCall) -> Reply:
@@ -175,7 +179,8 @@ class GitHubStation:
             differ = scripts_call.read(reader, base, commit)
         return self._reply(scripts_call.reply(base, commit, differ))
 
-    def _put(self, call: ModuleCall) -> Reply:
+    def _put(self, call: ModuleCall, head: str) -> Reply:
+        """The put, with `head` the round's branch, which a pull request is from."""
         candidate, verified = put_call.asked(call.ask)
         self._check_names_the_member(call)
         token = self._repository.token()
@@ -183,7 +188,7 @@ class GitHubStation:
             answer = PutAnswer(put_call.ASKED, Put.COULDNT_CHECK, reason=NO_TOKEN)
         else:
             writer = self._built(GitHubWriter, token)
-            answer = writer.put_on_default_branch(candidate, verified)
+            answer = writer.put_on_default_branch(candidate, verified, head)
         acted = answer.answer in put_call.HOLDS_A_COMMIT
         return self._reply(put_call.reply(candidate, verified, answer), acted)
 
