@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from sds.identity_and_secrets.values import fingerprint_of
 from sds.identity_and_secrets.rotation_call import (
     Outcome,
     Step,
@@ -11,25 +12,43 @@ from sds.identity_and_secrets.rotation_call import (
     ask,
     asked,
     done,
+    new_asked,
     not_done,
     read_reply,
     reply,
 )
 
 SECRET = "change_manager_credential"
+NEW = fingerprint_of("made-up-new-credential")
 
 
 def test_an_ask_reads_back_as_what_it_names():
     assert asked(ask(Step.MAKE, SECRET)) == (Step.MAKE, SECRET, None)
-    assert asked(ask(Step.SWITCH, SECRET, "an-id")) == (Step.SWITCH, SECRET, "an-id")
+    switch = ask(Step.SWITCH, SECRET, "an-id", NEW)
+    assert asked(switch) == (Step.SWITCH, SECRET, "an-id")
+    assert new_asked(switch) == NEW
 
 
 @pytest.mark.parametrize(
-    ("step", "temporary"), [(Step.MAKE, "an-id"), (Step.CHECK, None), (Step.DELETE, " ")]
+    ("step", "temporary", "new"),
+    [
+        (Step.MAKE, "an-id", None),
+        (Step.CHECK, None, None),
+        (Step.DELETE, " ", None),
+        (Step.SWITCH, "an-id", None),
+        (Step.CHECK, "an-id", NEW),
+    ],
 )
-def test_an_ask_names_a_temporary_after_make_and_only_then(step, temporary):
+def test_an_ask_names_a_temporary_after_make_and_the_new_value_at_the_switch_alone(
+    step, temporary, new
+):
     with pytest.raises(ValueError, match="temporary"):
-        ask(step, SECRET, temporary)
+        ask(step, SECRET, temporary, new)
+
+
+def test_only_a_switchs_ask_names_the_new_value():
+    with pytest.raises(ValueError, match="rotation's step"):
+        new_asked(ask(Step.CHECK, SECRET, "an-id"))
 
 
 @pytest.mark.parametrize(
@@ -44,7 +63,7 @@ def test_an_ask_of_another_shape_is_refused_without_repeating_it(text):
 @pytest.mark.parametrize(
     ("step", "temporary", "answer"),
     [
-        (Step.MAKE, None, done("an-id")),
+        (Step.MAKE, None, done("an-id", NEW)),
         (Step.MAKE, None, not_done(Outcome.REFUSED, Why.STORE_REFUSED)),
         (Step.SWITCH, "an-id", done()),
         (Step.SWITCH, "an-id", not_done(Outcome.NOT_PUT_BACK, Why.NOT_HEALTHY)),
@@ -59,7 +78,7 @@ def test_a_reply_reads_back_as_its_answer(step, temporary, answer):
     ("step", "temporary", "text"),
     [
         (Step.MAKE, None, "not json"),
-        (Step.MAKE, None, reply(Step.MAKE, "another_secret", None, done("an-id"))),
+        (Step.MAKE, None, reply(Step.MAKE, "another_secret", None, done("an-id", NEW))),
         (Step.CHECK, "an-id", reply(Step.CHECK, SECRET, "another-id", done())),
         (Step.CHECK, "an-id", reply(Step.SWITCH, SECRET, "an-id", done())),
         (
@@ -71,6 +90,19 @@ def test_a_reply_reads_back_as_its_answer(step, temporary, answer):
             Step.MAKE,
             None,
             json.dumps({"rotation": Step.MAKE.value, "secret": SECRET, "outcome": "done"}),
+        ),
+        (
+            Step.MAKE,
+            None,
+            json.dumps(
+                {
+                    "rotation": Step.MAKE.value,
+                    "secret": SECRET,
+                    "outcome": "done",
+                    "temporary": "an-id",
+                    "new": "not a fingerprint",
+                }
+            ),
         ),
         (
             Step.CONFIRM,

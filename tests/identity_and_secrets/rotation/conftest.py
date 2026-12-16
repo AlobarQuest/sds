@@ -13,6 +13,7 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.identity_and_secrets.rotation import CHANGE_MANAGER_CREDENTIAL, Rotation
+from sds.identity_and_secrets.rotation_call import StepAnswer
 from sds.identity_and_secrets.store import (
     Create,
     CreateAnswer,
@@ -39,13 +40,15 @@ SECRET = CHANGE_MANAGER_CREDENTIAL
 @dataclass
 class Vault:
     """SDS's own project for the client: each main secret by name, and each temporary by ID.
-    `refuse` and `fail` name the operations it refuses, or couldn't check."""
+    `refuse` and `fail` name the operations it refuses, or couldn't check; `lose` names the writes
+    that land but answer couldn't check, as a reply lost on the way back does."""
 
     client: Client
     main: dict[str, SecretValue] = field(default_factory=dict)
     temporaries: dict[str, tuple[str, str, SecretValue]] = field(default_factory=dict)
     refuse: set[str] = field(default_factory=set)
     fail: set[str] = field(default_factory=set)
+    lose: set[str] = field(default_factory=set)
     asked: list[str] = field(default_factory=list)
 
     def look_up(self, name: str) -> object:
@@ -63,7 +66,7 @@ class Vault:
         if "write" in self.fail:
             return WriteAnswer(name, Write.COULDNT_CHECK, reason="the made-up store failed")
         self.main[name] = value
-        return WriteAnswer(name, Write.WRITTEN)
+        return self._written(name, "write")
 
     def create_temporary(self, work: str, name: str, value: SecretValue) -> object:
         self.asked.append("create")
@@ -92,6 +95,11 @@ class Vault:
         if "write temporary" in self.fail:
             return WriteAnswer(name, Write.COULDNT_CHECK, reason="the made-up store failed")
         self.temporaries[secret_id] = (work, name, value)
+        return self._written(name, "write temporary")
+
+    def _written(self, name: str, operation: str) -> WriteAnswer:
+        if operation in self.lose:
+            return WriteAnswer(name, Write.COULDNT_CHECK, reason="the made-up reply was lost")
         return WriteAnswer(name, Write.WRITTEN)
 
     def delete_temporary(self, work: str, name: str, secret_id: str) -> object:
@@ -180,4 +188,10 @@ def made(world: World) -> str:
     """Make's step: the new value in a temporary secret. Gives its ID."""
     answer = world.rotation.make(WORK, SECRET)
     assert answer.temporary is not None
+    assert answer.new == NEW.fingerprint
     return answer.temporary
+
+
+def switched(world: World, temporary: str) -> StepAnswer:
+    """Release's step, for the new value Make made."""
+    return world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint)

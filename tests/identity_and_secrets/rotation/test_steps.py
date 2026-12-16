@@ -5,7 +5,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.rotation_call import Outcome, Why
-from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made
+from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made, switched
 
 
 def test_make_holds_the_new_value_in_a_temporary_secret_and_changes_nothing_live(world):
@@ -86,7 +86,7 @@ def test_a_refused_place_fails_and_changes_nothing(world):
     temporary = made(world)
     world.change_manager.refuse.add(NEW.reveal())
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_REFUSED)
     assert world.change_manager.placed == OLD
@@ -98,7 +98,7 @@ def test_a_place_that_couldnt_check_puts_the_old_value_back(world):
     temporary = made(world)
     world.change_manager.fail.add(NEW.reveal())
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_COULDNT_CHECK)
     assert world.change_manager.places == [NEW, OLD]
@@ -109,35 +109,85 @@ def test_a_store_that_couldnt_be_read_switches_nothing(world):
     temporary = made(world)
     world.vault.fail.add("read")
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
     assert world.change_manager.places == []
 
 
-def test_a_secret_that_didnt_take_the_new_value_is_asked_again_and_then_done(world):
+def held(world, temporary):
+    """The main secret's value and the temporary secret's."""
+    return world.vault.main[SECRET], world.vault.temporaries[temporary][2]
+
+
+def test_a_switch_swaps_the_two_values(world):
+    temporary = made(world)
+
+    answer = switched(world, temporary)
+
+    assert answer.outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
+
+
+def test_a_secret_that_didnt_take_the_new_value_is_asked_again_and_then_swapped(world):
     temporary = made(world)
     world.vault.fail.add("write")
 
-    first = world.rotation.switch(WORK, SECRET, temporary)
-    world.vault.fail.clear()
-    again = world.rotation.switch(WORK, SECRET, temporary)
-
+    first = switched(world, temporary)
     assert (first.outcome, first.why) == (Outcome.COULDNT_CHECK, Why.MAIN_NOT_WRITTEN)
-    assert again.outcome is Outcome.DONE
-    assert world.vault.main[SECRET] == NEW
-    assert world.vault.temporaries[temporary][2] == NEW
+    assert held(world, temporary) == (OLD, NEW)
+    world.vault.fail.clear()
+
+    assert switched(world, temporary).outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
+    assert OLD not in world.change_manager.places
 
 
-def test_a_switch_asked_again_after_it_was_done_is_done(world):
+def test_a_temporary_that_didnt_take_the_old_value_puts_the_secret_back_and_is_asked_again(world):
     temporary = made(world)
-    world.rotation.switch(WORK, SECRET, temporary)
+    world.vault.fail.add("write temporary")
 
-    again = world.rotation.switch(WORK, SECRET, temporary)
+    first = switched(world, temporary)
+    assert (first.outcome, first.why) == (Outcome.COULDNT_CHECK, Why.TEMPORARY_NOT_WRITTEN)
+    assert held(world, temporary) == (OLD, NEW)
+    world.vault.fail.clear()
+
+    assert switched(world, temporary).outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
+    assert OLD not in world.change_manager.places
+
+
+@pytest.mark.parametrize("lost", ["write", "write temporary"])
+def test_a_write_that_landed_but_couldnt_check_is_read_back_and_the_swap_goes_on(world, lost):
+    temporary = made(world)
+    world.vault.lose.add(lost)
+
+    assert switched(world, temporary).outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
+
+
+def test_a_switch_asked_again_after_the_swap_is_done_and_never_switches_back(world):
+    temporary = made(world)
+    switched(world, temporary)
+
+    again = switched(world, temporary)
 
     assert again.outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
     assert world.change_manager.places == [NEW]
     assert world.instance.accepted.opens(NEW) and not world.instance.accepted.opens(OLD)
+
+
+@pytest.mark.parametrize("values", [(NEW, NEW), (OLD, OLD)])
+def test_a_store_that_doesnt_hold_both_values_is_not_put_back_and_places_nothing(world, values):
+    temporary = made(world)
+    world.vault.main[SECRET] = values[0]
+    world.vault.temporaries[temporary] = (WORK, SECRET, values[1])
+
+    answer = switched(world, temporary)
+
+    assert (answer.outcome, answer.why) == (Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+    assert world.change_manager.places == []
 
 
 @pytest.mark.parametrize(
@@ -188,7 +238,7 @@ def test_no_answer_holds_a_value(world):
     temporary = made(world)
     answers = [
         world.rotation.check(WORK, SECRET, temporary),
-        world.rotation.switch(WORK, SECRET, temporary),
+        switched(world, temporary),
         world.rotation.delete(WORK, SECRET, temporary),
     ]
 
@@ -199,11 +249,11 @@ def test_no_answer_holds_a_value(world):
 def test_a_refused_place_after_a_switch_that_didnt_write_the_secret_puts_the_old_value_back(world):
     temporary = made(world)
     world.vault.fail.add("write")
-    world.rotation.switch(WORK, SECRET, temporary)
+    switched(world, temporary)
     world.vault.fail.clear()
     world.change_manager.refuse.add(NEW.reveal())
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_REFUSED)
     assert world.change_manager.placed == OLD

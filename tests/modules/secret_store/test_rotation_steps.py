@@ -5,7 +5,7 @@ import pytest
 
 from sds.identity_and_secrets.rotation_call import Outcome, Step, ask, read_reply
 from sds.modules.secret_store.station import SecretStoreStation
-from tests.identity_and_secrets.rotation.conftest import SECRET, WORK, made
+from tests.identity_and_secrets.rotation.conftest import NEW, SECRET, WORK, made
 from tests.identity_and_secrets.rotation.conftest import client as client
 from tests.identity_and_secrets.rotation.conftest import world as world
 from tests.modules.secret_store.conftest import ACTOR, NOW, secret_store_call
@@ -22,6 +22,7 @@ def test_make_acts_on_the_secret_and_replies_with_the_temporary(rotating, world)
     answer = read_reply(Step.MAKE, SECRET, None, reply.data)
     assert answer.outcome is Outcome.DONE
     assert answer.temporary in world.vault.temporaries
+    assert answer.new == NEW.fingerprint
     assert (reply.acted_on, reply.deleted) == ((SECRET,), ())
 
 
@@ -40,7 +41,7 @@ def test_delete_names_the_temporary_it_deleted(rotating, world):
 def test_a_step_not_done_names_nothing_acted_on(rotating, world):
     temporary = made(world)
     world.vault.main.clear()
-    call = secret_store_call(ask(Step.SWITCH, SECRET, temporary), may_act_on=(SECRET,))
+    call = secret_store_call(ask(Step.SWITCH, SECRET, temporary, NEW.fingerprint), may_act_on=(SECRET,))
 
     reply = rotating.call(_work(call))
 
@@ -60,8 +61,9 @@ def test_a_step_not_done_names_nothing_acted_on(rotating, world):
 def test_a_call_that_doesnt_name_what_its_step_acts_on_is_refused(
     rotating, world, step, may_act_on, may_delete
 ):
+    new = NEW.fingerprint if step is Step.SWITCH else None
     call = secret_store_call(
-        ask(step, SECRET, "temporary-1"), may_act_on=may_act_on, may_delete=may_delete
+        ask(step, SECRET, "temporary-1", new), may_act_on=may_act_on, may_delete=may_delete
     )
 
     with pytest.raises(ValueError, match="rotation's step"):

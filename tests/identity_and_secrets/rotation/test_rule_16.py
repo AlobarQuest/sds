@@ -7,27 +7,27 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.rotation_call import Outcome, Why
-from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made
+from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made, switched
 
 
 def test_rule_16_a_switch_passes_only_when_the_new_value_opens_and_the_old_is_refused(world):
     temporary = made(world)
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert answer.outcome is Outcome.DONE
     assert world.change_manager.placed == NEW
     assert world.instance.opens(NEW) is Answer.PASSED
     assert world.instance.opens(OLD) is Answer.FAILED
     assert world.vault.main[SECRET] == NEW
-    assert world.vault.temporaries[temporary][2] == NEW
+    assert world.vault.temporaries[temporary][2] == OLD
 
 
 def test_rule_16_an_old_value_that_still_opens_the_paths_fails_and_is_put_back(world):
     temporary = made(world)
     world.instance.broken = Answer.PASSED
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.OLD_OPENS)
     assert world.change_manager.placed == OLD
@@ -40,7 +40,7 @@ def test_rule_16_a_new_value_that_doesnt_open_the_paths_fails_and_is_put_back(wo
     temporary = made(world)
     world.instance.broken = Answer.FAILED
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NEW_REFUSED)
     assert world.change_manager.placed == OLD
@@ -51,7 +51,7 @@ def test_rule_16_change_manager_not_healthy_fails_and_is_put_back(world):
     temporary = made(world)
     world.change_manager.healthy = Answer.FAILED
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NOT_HEALTHY)
     assert world.change_manager.placed == OLD
@@ -67,7 +67,7 @@ def test_rule_16_couldnt_check_is_never_passed(world, where):
     else:
         world.instance.broken = Answer.COULDNT_CHECK
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert answer.outcome is Outcome.FAILED
     assert answer.why in (Why.HEALTH_COULDNT_CHECK, Why.PATHS_COULDNT_CHECK)
@@ -80,7 +80,7 @@ def test_rule_16_an_old_value_that_cant_be_put_back_is_said_so(world):
     world.change_manager.healthy = Answer.FAILED
     world.change_manager.refuse.add(OLD.reveal())
 
-    answer = world.rotation.switch(WORK, SECRET, temporary)
+    answer = switched(world, temporary)
 
     assert (answer.outcome, answer.why) == (Outcome.NOT_PUT_BACK, Why.NOT_HEALTHY)
     assert world.instance.accepted.opens(OLD) and world.instance.accepted.opens(NEW)

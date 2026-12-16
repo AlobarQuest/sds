@@ -37,6 +37,18 @@ def test_house_rule_1_an_exposed_secret_is_rotated_in_place(exposed):
     assert exposed.of(AcceptedByCheck)
 
 
+def test_house_rule_1_release_swaps_the_two_values_and_its_done_line_says_so(exposed):
+    world = exposed.world
+
+    exposed.run_to(Stage.WATCH_AND_REPORT)
+
+    release = exposed.line_at(Stage.RELEASE)
+    assert release.outcome is Outcome.DONE
+    assert "the temporary secret holds the old one" in release.line
+    [(_, _, held)] = world.vault.temporaries.values()
+    assert (world.vault.main[SECRET], held) == (NEW, OLD)
+
+
 def test_house_rule_1_decide_approves_it_as_the_house_rules_and_the_client_is_told(exposed):
     exposed.run()
 
