@@ -132,7 +132,10 @@ class Docker:
     def put_archive(
         self, name: str, folder: str, archive: bytes, *, keep_owners: bool = False
     ) -> None:
-        query = urlencode({"path": folder} | ({} if keep_owners else {"copyUIDGID": "1"}))
+        asked = {"path": folder}
+        if not keep_owners:
+            asked["copyUIDGID"] = "1"
+        query = urlencode(asked)
         path = f"/containers/{quote(name)}/archive?{query}"
         self._call("PUT", path, archive, (200,), content_type="application/x-tar")
 

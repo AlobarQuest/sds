@@ -60,13 +60,26 @@ def test_the_placed_folder_and_file_are_owned_by_the_containers_process_user(lan
     ]
 
 
-@pytest.mark.parametrize("output", [None, b"app\n", b"-1\n", b""])
-def test_a_process_user_that_cant_be_resolved_is_couldnt_check(landlord, docker, output):
+def unresolved_gid(root, arguments):
+    return (0, b"1000\n") if arguments == ["-u"] else (1, b"")
+
+
+@pytest.mark.parametrize(
+    "id_program",
+    [
+        lambda root, arguments: (1, b"id: no such user\n"),
+        lambda root, arguments: (1, b"1000\n"),
+        lambda root, arguments: (0, b"app\n"),
+        lambda root, arguments: (0, b"-1\n"),
+        lambda root, arguments: (0, b""),
+        lambda root, arguments: (0, b"4294967296\n"),
+        lambda root, arguments: (0, b"1" * 65),
+        unresolved_gid,
+    ],
+)
+def test_a_process_user_that_cant_be_resolved_is_couldnt_check(landlord, docker, id_program):
     root = app_container(docker)
-    if output is None:
-        docker.process_user = None
-    else:
-        docker.programs["id"] = lambda root, arguments: (0, output)
+    docker.programs["id"] = id_program
     assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
     assert docker.put == []
     assert not (root / "run/sds").exists()

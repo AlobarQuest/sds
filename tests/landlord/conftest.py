@@ -310,8 +310,6 @@ def _timeout(docker, root, arguments):
 
 def _id(docker, arguments):
     """`id -u` or `id -g`: the container process's uid or gid."""
-    if docker.process_user is None:
-        return 1, b"id: cannot find name for user ID\n"
     uid, gid = docker.process_user
     return 0, f"{uid if arguments == ['-u'] else gid}\n".encode()
 
@@ -327,7 +325,7 @@ class FakeDocker:
     """Docker, with each container's filesystem a folder under `root`. A command runs as one of
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
     method in `failing` raises `VendorFailed`; a probe exits `probe_exit`. `id` gives
-    `process_user`'s uid or gid, or fails when it's None."""
+    `process_user`'s uid or gid."""
 
     def __init__(self, root):
         self.root = root
@@ -341,7 +339,7 @@ class FakeDocker:
         self.put: list[bytes] = []
         self.kept_owners: list[bool] = []
         self.archived = 0
-        self.process_user: tuple[int, int] | None = (1000, 1001)
+        self.process_user = (1000, 1001)
         self.programs = {
             "id": lambda root, arguments: _id(self, arguments),
             "timeout": lambda root, arguments: _timeout(self, root, arguments),

@@ -31,6 +31,8 @@ PREVIEW: Final = "-pr-"
 # What `id` may take and write when it resolves the process's user.
 ID_TIMEOUT: Final = 10.0
 ID_CAP: Final = 64
+# A uid or gid is an unsigned 32-bit number.
+LARGEST_ID: Final = 2**32 - 1
 
 
 def is_placeable(ask: dict[str, str]) -> bool:
@@ -64,7 +66,7 @@ def _process_id(docker: Docker, container: str, which: str) -> int:
     """The process user's uid (`-u`) or gid (`-g`), as `id` in the container gives it."""
     executed = docker.execute(container, ("id", which), "/", ID_TIMEOUT, ID_CAP)
     given = executed.output.strip()
-    if executed.exit_code != 0 or executed.cut or not given.isdigit():
+    if executed.exit_code != 0 or executed.cut or not given.isdigit() or int(given) > LARGEST_ID:
         raise VendorFailed("the container's process user couldn't be resolved")
     return int(given)
 
