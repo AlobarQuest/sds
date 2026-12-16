@@ -1,0 +1,149 @@
+"""The landlord's onboarding asks: create a member's app, its database, and the client's Change
+Manager, each on the asking client's own network, within its share, recorded against the client in
+the landlord's journal, and then on the client's list for the later asks."""
+
+import json
+
+import pytest
+
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.vendors import NewResource
+from tests.landlord.conftest import COMMIT, log_lines
+from tests.landlord.creates.conftest import (
+    ASKS,
+    CHANGE_MANAGER_IMAGE,
+    POSTGRES_IMAGE,
+    app_body,
+    change_manager_body,
+    database_body,
+)
+
+
+def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network(creating):
+    status, body = creating.ask(ASKS["app"][0], app_body())
+    assert (status, json.loads(body)) == (200, {"resource": "a-new-app"})
+    [created] = creating.hosting.created
+    assert created.kind == "app"
+    assert created.new == NewResource(
+        name="a-new-app",
+        project="projecta",
+        environment="production",
+        server="serverone",
+        destination="destinationa1",
+        cpu_millicores=500,
+        memory_mib=256,
+    )
+    assert created.given == ("githubappone", "made-up-owner/a-web", "main", 3000)
+
+
+def test_a_database_is_created_from_the_pinned_image_on_the_apps_network(creating):
+    status, body = creating.ask(ASKS["database"][0], database_body())
+    assert (status, json.loads(body)) == (200, {"resource": "a-new-database"})
+    [created] = creating.hosting.created
+    assert (created.kind, created.new.destination, created.given) == (
+        "database",
+        "destinationa1",
+        (POSTGRES_IMAGE,),
+    )
+
+
+def test_change_manager_is_created_from_the_listed_image_on_the_instance_network(creating):
+    status, body = creating.ask(ASKS["change manager"][0], change_manager_body())
+    assert (status, json.loads(body)) == (200, {"resource": "a-change-manager"})
+    [created] = creating.hosting.created
+    assert (created.kind, created.new.destination, created.given) == (
+        "image-app",
+        "destinationa2",
+        (CHANGE_MANAGER_IMAGE, 8000),
+    )
+
+
+def test_a_created_app_is_on_the_clients_list_for_the_later_asks(creating):
+    creating.ask(ASKS["app"][0], app_body())
+    deploy = {"resource": "a-new-app", "commit": COMMIT}
+    assert creating.ask(DEPLOY_PATH, deploy)[0] == 202
+    assert creating.hosting.deployed == [("madeapp1", COMMIT)]
+    assert creating.ask(DEPLOY_PATH, deploy, client="client-b")[0] == 403
+
+
+def test_a_name_not_created_is_still_refused_for_a_later_ask(creating):
+    creating.ask(ASKS["app"][0], app_body())
+    assert creating.ask(DEPLOY_PATH, {"resource": "never-created", "commit": COMMIT})[0] == 403
+
+
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_the_journal_records_each_create(creating, kind):
+    path, body = ASKS[kind]
+    creating.ask(path, body())
+    [recorded] = (creating.launches.journal.read_created()).values()
+    assert recorded["client"] == "client-a"
+    assert recorded["uuid"] == creating.hosting.created[0].uuid
+    assert (recorded["cpu_millicores"], recorded["memory_mib"]) == (
+        body()["cpu_millicores"],
+        body()["memory_mib"],
+    )
+
+
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_a_create_past_the_clients_share_is_refused_and_creates_nothing(creating, kind):
+    path, body = ASKS[kind]
+    status, reply = creating.ask(path, body(cpu_millicores=4001))
+    assert (status, json.loads(reply)) == (403, {"refused": "over_share"})
+    assert creating.hosting.created == []
+
+
+def test_created_resources_count_against_the_share(creating):
+    assert creating.ask(ASKS["app"][0], app_body(memory_mib=8000))[0] == 200
+    status, reply = creating.ask(ASKS["database"][0], database_body(memory_mib=193))
+    assert (status, json.loads(reply)) == (403, {"refused": "over_share"})
+
+
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_a_client_with_no_hosting_listed_creates_nothing(creating, kind):
+    text = creating.paths["clients"].read_text()
+    creating.paths["clients"].write_text(text.split("[clients.client-a.hosting]")[0])
+    path, body = ASKS[kind]
+    assert creating.ask(path, body()) == (503, b"")
+    assert creating.hosting.created == []
+
+
+def test_a_create_coolify_fails_is_couldnt_check_and_then_held_for_the_warden(creating, capfd):
+    creating.hosting.failing_creates = True
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    creating.hosting.failing_creates = False
+    capfd.readouterr()
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.hosting.created == []
+    [line] = log_lines(capfd.readouterr())
+    assert line["reason"] == "a create of this name was left unfinished: Coolify may hold it"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        app_body(port=0),
+        app_body(port=65536),
+        app_body(branch="-main"),
+        app_body(branch="a..b"),
+        app_body(cpu_millicores=0),
+        app_body(memory_mib="256"),
+        app_body(resource="Not-A-Name"),
+        app_body(repository="made-up-owner/a-web"),
+        {key: value for key, value in app_body().items() if key != "branch"},
+        app_body(extra=1),
+    ],
+)
+def test_an_app_ask_not_of_the_contracts_shape_is_400(creating, body):
+    assert creating.ask(ASKS["app"][0], body) == (400, b"")
+    assert creating.hosting.created == []
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        (ASKS["database"][0], database_body(image="registry.example.test/made-up/postgres:17")),
+        (ASKS["change manager"][0], change_manager_body(port=True)),
+    ],
+)
+def test_a_database_or_change_manager_ask_not_of_the_contracts_shape_is_400(creating, path, body):
+    assert creating.ask(path, body) == (400, b"")
