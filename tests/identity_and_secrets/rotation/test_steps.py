@@ -126,13 +126,12 @@ def test_a_secret_that_didnt_take_the_new_value_is_asked_again_and_then_done(wor
     assert (first.outcome, first.why) == (Outcome.COULDNT_CHECK, Why.MAIN_NOT_WRITTEN)
     assert again.outcome is Outcome.DONE
     assert world.vault.main[SECRET] == NEW
-    assert world.vault.temporaries[temporary][2] == OLD
+    assert world.vault.temporaries[temporary][2] == NEW
 
 
 def test_a_switch_asked_again_after_it_was_done_is_done(world):
     temporary = made(world)
     world.rotation.switch(WORK, SECRET, temporary)
-    world.vault.temporaries[temporary] = (WORK, SECRET, NEW)
 
     again = world.rotation.switch(WORK, SECRET, temporary)
 

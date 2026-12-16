@@ -11,7 +11,9 @@ def test_a_rotation_is_given_out_as_the_instances_own_work(exposed):
     client = exposed.world.vault.client
     exposed.run()
 
-    [own] = the_instances_own_works(exposed.record)
+    read = the_instances_own_works(exposed.record)
+    assert isinstance(read, tuple)
+    [own] = read
 
     assert type(own) is ShownInstancesWork
     assert (own.work, own.client) == (exposed.work, client.name)

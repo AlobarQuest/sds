@@ -20,7 +20,7 @@ def test_rule_16_a_switch_passes_only_when_the_new_value_opens_and_the_old_is_re
     assert world.instance.opens(NEW) is Answer.PASSED
     assert world.instance.opens(OLD) is Answer.FAILED
     assert world.vault.main[SECRET] == NEW
-    assert world.vault.temporaries[temporary][2] == OLD
+    assert world.vault.temporaries[temporary][2] == NEW
 
 
 def test_rule_16_an_old_value_that_still_opens_the_paths_fails_and_is_put_back(world):

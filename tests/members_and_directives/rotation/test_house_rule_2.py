@@ -120,10 +120,11 @@ def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
     assert len(flow.record.works()) == 1
 
 
-def test_house_rule_2_an_exposure_during_an_open_rotation_finds_that_work(flow):
+def test_house_rule_2_an_exposure_during_an_open_rotation_for_its_age_is_reported_again(flow):
     [scheduled] = lane(flow, changed(91)).report(NOW)
 
     exposed = flow.report(WhyRotate.EXPOSED)
 
-    assert exposed.work == answered(scheduled).work
-    assert len(flow.record.works()) == 1
+    assert exposed.taken is Taken.COULDNT_CHECK
+    assert "reported again" in exposed.reason
+    assert flow.record.works() == (answered(scheduled).work,)
