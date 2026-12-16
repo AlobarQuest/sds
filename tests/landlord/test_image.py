@@ -1,6 +1,6 @@
-"""The landlord's image, as its Dockerfile says it: it runs the landlord's entry point as a user that
-isn't root, gives the build's commit to the setting that reads it, takes no build argument but the
-commit, exposes the port it listens on by default, and is built and pushed with the others."""
+"""The landlord's image, as its Dockerfile says it: it runs the landlord's entry point as a user
+that isn't root, gives the build's commit to the setting that reads it, takes no build argument but
+the commit, exposes the port it listens on by default, and is built and pushed with the others."""
 
 import re
 from pathlib import Path
@@ -45,3 +45,11 @@ def test_it_exposes_the_port_it_listens_on_by_default():
 def test_the_images_workflow_builds_and_pushes_it():
     workflow = (ROOT / ".github" / "workflows" / "images.yml").read_text()
     assert re.search(r"- directory: landlord\n\s+name: sds-landlord\n", workflow)
+
+
+def test_its_user_owns_where_its_secrets_are_placed_and_where_its_state_is():
+    text = final_stage()
+    for directory in ("/run/sds", "/var/lib/sds-landlord"):
+        assert re.search(rf"mkdir -p [^\n]*{directory}\b", text)
+        assert re.search(rf"chown sds:sds [^\n]*{directory}\b", text)
+        assert re.search(rf"chmod 0700 [^\n]*{directory}\b", text)
