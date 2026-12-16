@@ -39,7 +39,11 @@ this tree. Each copy leaves out that one file, and is a git repository of one co
 secrets check has a history to read. One proof runs it over the whole copy. The others
 run it in a copy that also leaves out the areas' tests, `tests/checks/` among them. That copy keeps
 each file that the list of word exceptions or of recorded failures names, and the few test files
-that a proof relies on, so the proofs' time doesn't grow with the tests. A proof whose `types`
+that a proof relies on, so the proofs' time doesn't grow with the tests. It also keeps each
+`conftest.py` in those files' areas, each one above a kept file, and each one a kept file imports,
+so a listed test's fixtures are there. A `conftest.py` that loads another by its path, as
+`tests/instance/web/conftest.py` does, isn't followed: a listed test in that area can't run in the
+copy. A proof whose `types`
 answer doesn't depend on real pyright may put a stand-in that passes every file at the copy's
 `.venv/bin/pyright`; every other proof, and the clean tree's, runs real pyright.
 

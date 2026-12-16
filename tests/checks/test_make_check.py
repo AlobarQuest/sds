@@ -6,8 +6,9 @@ without end.
 Only the clean tree's proof runs `make check` over a whole copy. Every other proof runs it in a
 cut-down copy, which also leaves out the areas' test files, `tests/checks/` among them. A cut-down
 copy keeps each file that an entry on the list of word exceptions or the list of recorded failures
-names, the files in `KEPT` that a proof relies on, and every file in their areas that isn't a test
-file, such as a `conftest.py`, so that each entry still names something that runs. The proofs'
+names, the files in `KEPT` that a proof relies on, every file in their areas that isn't a test
+file, such as a `conftest.py`, and, in turn, each `conftest.py` above a kept file and each one a
+kept file imports, so that each entry still names something that runs. The proofs'
 time then doesn't grow with the tests, and the clean tree's proof still finds a failure that only
 those tests show.
 
@@ -19,6 +20,7 @@ A proof whose `types` answer doesn't depend on real pyright may take `stand_in_c
 instead of `copy`. Real pyright is the default.
 """
 
+import ast
 import os
 import re
 import shutil
@@ -123,28 +125,87 @@ def is_a_test_file(path):
     return path.suffix == ".py" and path.name not in NOT_TEST_FILES
 
 
-def is_cut(name, named):
-    """Whether a cut-down copy leaves out this file or directory of the archive. In an area that
-    holds a named file, it keeps the named files and everything that isn't a test file."""
+def kept_in_the_tests(texts, named):
+    """The files below `tests/<area>/` that a cut-down copy keeps: the named files, every file in
+    their areas that isn't a test file, and, until nothing more is added, each `conftest.py` above
+    a kept file and each file that isn't a test file that a kept file imports from `tests`.
+    `texts` holds each file of the archive below `tests/` with its bytes."""
+    kept = {path for path in texts if is_in_an_areas_tests(path) and path in named}
+    kept |= {
+        path
+        for path in texts
+        if is_in_an_areas_tests(path)
+        and not is_a_test_file(path)
+        and any(file.parts[:2] == path.parts[:2] for file in named)
+    }
+    waiting = list(kept)
+    while waiting:
+        path = waiting.pop()
+        found = set(conftests_above(path, texts))
+        if path.suffix == ".py":
+            found |= {file for file in imported(texts[path], texts) if not is_a_test_file(file)}
+        for file in found - kept:
+            kept.add(file)
+            waiting.append(file)
+    return kept
+
+
+def conftests_above(path, texts):
+    for parent in path.parents:
+        conftest = parent / "conftest.py"
+        if conftest in texts and conftest != path:
+            yield conftest
+
+
+def imported(text, texts):
+    """The files of `texts` that the imports from `tests` in the Python source `text` name, as a
+    module or as a name in one."""
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("tests"):
+            modules = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+        elif isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names if alias.name.startswith("tests")]
+        else:
+            continue
+        for module in modules:
+            stem = PurePosixPath(*module.split("."))
+            for file in (stem.with_suffix(".py"), stem / "__init__.py"):
+                if file in texts:
+                    yield file
+
+
+def is_cut(name, kept):
+    """Whether a cut-down copy leaves out this file or directory of the archive: one below
+    `tests/<area>/` that isn't kept and holds nothing kept."""
     path = PurePosixPath(name)
     if not is_in_an_areas_tests(path):
         return False
-    if any(file.is_relative_to(path) for file in named):
-        return False
-    if any(file.parts[:2] == path.parts[:2] for file in named):
-        return is_a_test_file(path)
-    return True
+    return not any(file.is_relative_to(path) for file in kept)
 
 
 def cut_down(archive, named, cut):
-    """Write to `cut` the archive without the areas' tests. It has to hold a test file."""
+    """Write to `cut` the archive without the areas' tests, but for what `kept_in_the_tests`
+    keeps. It has to hold a test file."""
     with tarfile.open(archive) as whole, tarfile.open(cut, "w") as part:
-        for member in whole.getmembers():
-            if not is_cut(member.name, named):
+        members = whole.getmembers()
+        texts = {
+            PurePosixPath(member.name): read_member(whole, member)
+            for member in members
+            if member.isfile() and member.name.startswith("tests/")
+        }
+        kept = kept_in_the_tests(texts, named)
+        for member in members:
+            if not is_cut(member.name, kept):
                 part.addfile(member, whole.extractfile(member) if member.isfile() else None)
     tests = [path for path in files_in_archive(cut) if path.parts[0] == "tests"]
     assert [path for path in tests if is_a_test_file(path)], f"{cut} holds no test file"
     return cut
+
+
+def read_member(archive, member):
+    file = archive.extractfile(member)
+    assert file is not None, member.name
+    return file.read()
 
 
 def files_in_archive(archive):
@@ -585,7 +646,34 @@ def test_a_cut_down_copy_keeps_a_file_that_a_list_names_and_its_areas_other_file
     assert [p for p in area if p != named and is_a_test_file(p)]
     kept = files_in_archive(cut_down(archive, {named}, tmp_path / "cut.tar"))
     in_tests = {path for path in kept if is_in_an_areas_tests(path)}
-    assert in_tests == {named} | {p for p in area if not is_a_test_file(p)}
+    assert in_tests >= {named} | {p for p in area if not is_a_test_file(p)}
+    assert [p for p in in_tests if is_a_test_file(p)] == [named]
+
+
+def test_a_cut_down_copy_keeps_what_a_kept_file_imports_and_each_conftest_above_it():
+    texts = {
+        PurePosixPath(name): text
+        for name, text in {
+            "tests/a/test_x.py": b"from tests.b.inner.conftest import helper\n",
+            "tests/a/conftest.py": b"from tests.b.test_y import thing\n",
+            "tests/b/inner/conftest.py": b"from tests.c.conftest import shared\n",
+            "tests/b/conftest.py": b"",
+            "tests/b/test_y.py": b"",
+            "tests/c/conftest.py": b"",
+            "tests/c/deeper/conftest.py": b"",
+            "tests/d/conftest.py": b"",
+        }.items()
+    }
+
+    kept = kept_in_the_tests(texts, {PurePosixPath("tests/a/test_x.py")})
+
+    assert {path.as_posix() for path in kept} == {
+        "tests/a/test_x.py",
+        "tests/a/conftest.py",
+        "tests/b/inner/conftest.py",
+        "tests/b/conftest.py",
+        "tests/c/conftest.py",
+    }
 
 
 # A rule's test that can't pass yet (D-92). The proofs put it in another area of the copy.

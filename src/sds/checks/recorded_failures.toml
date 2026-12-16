@@ -5,3 +5,18 @@
 # finding = "<the finding's id>"
 #
 # A Phase 2 step fixes it in place of a finding: step = <number>, and area = "<the area's name>".
+
+[[failure]]
+test = "tests/orchestrator/make_for_a_change/test_rule_13.py::test_rule_13_make_for_a_change_gives_its_model_no_secret"
+step = 4
+area = "Make"
+
+[[failure]]
+test = "tests/orchestrator/make_for_a_change/test_rule_37.py::test_rule_37_make_for_a_changes_model_calls_are_held_to_the_budget"
+step = 4
+area = "Make"
+
+[[failure]]
+test = "tests/identity_and_secrets/landlord/image/test_rule_33.py::test_rule_33_the_landlords_image_is_built_from_images_pinned_by_digest"
+step = 4
+area = "The landlord"
