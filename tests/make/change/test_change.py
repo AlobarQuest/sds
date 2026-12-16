@@ -4,7 +4,9 @@ GitHub module."""
 from dataclasses import replace
 
 from sds.identity_and_secrets.landlord_launch_run import Network
+from sds.instance.run_settings import MODEL_ATTEMPTS
 from sds.make.attempt import Ended, read_ended
+from sds.make.change import NUMBERS_A_RETRY
 from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
@@ -150,3 +152,9 @@ def model_calls(flow):
         for entry in flow.record.kept
         if isinstance(entry, Called) and isinstance(entry.call, ModelCall)
     ]
+
+
+def test_a_retrys_launches_are_numbered_after_every_launch_the_round_before_can_start():
+    # The budget's last attempt, and the one after it that starts a launch before its model call
+    # is refused.
+    assert NUMBERS_A_RETRY >= MODEL_ATTEMPTS.highest + 1
