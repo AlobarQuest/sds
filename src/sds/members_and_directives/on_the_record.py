@@ -8,7 +8,9 @@ does, and none is turned off: nothing in the record turns one off yet.
 
 A record that can't be read, a member with no onboarding entry, and another client's member are
 each couldn't check: `Unread` where the contract gives one, or `MemberUnreadError`, and never an
-empty part. A reason names why by the error's type, never its text, which can hold what a row held.
+empty part. The members are read whole, as `Unread` says a part is: one member whose record can't
+be read makes the list unread, never a shorter one. A reason names why by the error's type, never
+its text, which can hold what a row held.
 """
 
 from collections.abc import Sequence

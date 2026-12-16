@@ -276,7 +276,7 @@ orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/dev
   `"the instance started"` and no `"refuses to start"`, and P1's check passes for each placed file.
 - A person stands in for onboarding: onboarding's entry for the test member, from the file in
   [the test member's page](dev-test-member.md#its-footprint), added as the Warden by name (rule 11).
-  A second run adds nothing.
+  A second run by the same name adds nothing; by another name it's refused, and changes nothing.
 
 ```sh
 orb -m ubuntu sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml

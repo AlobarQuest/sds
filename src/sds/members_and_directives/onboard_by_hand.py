@@ -7,8 +7,9 @@ Run in the instance's container, as the instance's user:
 
 It reads the instance's settings for its client and its record, reads onboarding's entry from the
 footprint file (`onboarding_file`), and adds it through the member's record's one path, as done by
-hand by the Warden named `--by`. The same entry added again adds nothing, so a second run does no
-harm; an entry that differs from the one kept is refused as a conflict, and nothing changes.
+hand by the Warden named `--by`. The same entry added again, by the same name, adds nothing, so a
+second run does no harm; an entry that differs from the one kept, or the same footprint by another
+name, is refused as a conflict, and nothing changes: the entry names who did it (rule 11).
 
 Each outcome is one JSON log line, which never repeats the file's text or a setting's value. It
 exits 0 when the entry is on the record, 2 when it's refused, and 1 when the record couldn't be
@@ -72,15 +73,20 @@ def main(
     configure_logging()
     try:
         settings = read_the_instances_settings(arguments.settings)
+        text = arguments.footprint.read_text()
         by = Actor(ActorKind.WARDEN, arguments.by)
-        entry = onboarding_from(
-            arguments.footprint.read_text(), settings.value_of(CLIENT_NAME), by, now()
-        )
+        entry = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())
     except SettingsRefusedError as refusal:
         LOG.error("onboarding's entry is refused: the settings", problems=list(refusal.problems))
         return REFUSED
-    except (OnboardingFileError, OSError, UnicodeError, ValueError) as error:
-        # Not swallowed: refused, logged by the file's own words or the error's type alone.
+    except (OSError, UnicodeError) as error:
+        # Not swallowed: refused, logged by the error's type alone.
+        why = f"the footprint file can't be read: {type(error).__name__}"
+        LOG.error("onboarding's entry is refused", reason=why)
+        return REFUSED
+    except ValueError as error:
+        # Not swallowed: refused, logged by the file's own words, which repeat no value, or by the
+        # error's type alone.
         why = str(error) if type(error) is OnboardingFileError else type(error).__name__
         LOG.error("onboarding's entry is refused", reason=why)
         return REFUSED
