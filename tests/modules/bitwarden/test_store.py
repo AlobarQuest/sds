@@ -9,7 +9,7 @@ from bitwarden_sdk import ResponseForSecretResponse
 
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.identity_and_secrets.values import SecretValue
-from tests.modules.bitwarden.conftest import FakeSdk
+from tests.fakes.bitwarden.conftest import FakeSdk
 
 MADE_UP_ID = "4e7a1c9b-2f3d-4a5e-8b6c-0d1e2f3a4b5c"
 
