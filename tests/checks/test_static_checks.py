@@ -43,3 +43,15 @@ def test_ruff_with_no_files_is_couldnt_check(stub, check):
 def test_types_with_no_files_is_couldnt_check(stub):
     root = stub("pyright", 0, '{"generalDiagnostics": [], "summary": {"filesAnalyzed": 0}}')
     assert run_check("a", lambda: check_types(root)).answer is Answer.COULDNT_CHECK
+
+
+@pytest.mark.parametrize("check", [check_lint, check_format])
+def test_ruff_is_given_a_deploy_kits_python(stub, check):
+    root = stub("ruff", 0, "[]")
+    # A ruff that reports only when it isn't given the kit's file.
+    (root / ".venv" / "bin" / "ruff").write_text(
+        '#!/bin/sh\ncase "$*" in *deploy/dev/tool.py*) echo "[]"; exit 0;; esac\nexit 2\n'
+    )
+    (root / "deploy" / "dev").mkdir(parents=True)
+    (root / "deploy" / "dev" / "tool.py").touch()
+    assert run_check("a", lambda: check(root)).answer is Answer.PASSED
