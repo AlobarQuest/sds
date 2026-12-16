@@ -1,4 +1,4 @@
-"""The manifest's direct dependencies: each name in its dependency sections, and none of its peers."""
+"""The manifest's direct dependencies: each name in its dependency sections, and no peer's."""
 
 import json
 

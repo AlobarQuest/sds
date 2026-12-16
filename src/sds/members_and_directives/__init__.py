@@ -28,8 +28,8 @@ member's repository and its picks, in order, refusing a name of another shape an
 distinct names the npm module declares; its reader gives out the member and that part, or raises
 when the footprint can't be read, including when none is kept.
 The readers on the record give out the client's members, what's known of each, its version limits,
-its footprint's parts, its repository, the npm members, and each one's locked versions at its default
-branch, from the entries stored: none stored is none, and a record or reply that can't be read is
-couldn't check. The hand-add command adds onboarding's entry once, naming who added it, and refuses
-a footprint that fails its checks.
+its footprint's parts, its repository, the npm members, and each one's locked versions at its
+default branch, from the entries stored: none stored is none, and a record or reply that can't be
+read is couldn't check. The hand-add command adds onboarding's entry once, naming who added it, and
+refuses a footprint that fails its checks.
 """

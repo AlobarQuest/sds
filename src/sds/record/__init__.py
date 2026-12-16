@@ -4,18 +4,19 @@ Takes in:
 One entry at a time about one piece of work, of a kind that the orchestrator states, from whoever
 acted. One entry at a time about one member that isn't tied to one piece of work, from whoever
 acted: a reported fact; onboarding's entry, with the member's footprint and repository, from the
-Warden by hand until B7; and a directive or a version limit, from a person at the client. A client's members, as a portfolio. The database's address. From a
-release of SDS, a copy of a record's database.
+Warden by hand until B7; and a directive or a version limit, from a person at the client. A client's
+members, as a portfolio. The database's address. From a release of SDS, a copy of a record's
+database.
 
 Gives out:
 Every entry about one piece of work, whole, in the order they were added, and every entry about one
 member, in the same way. Each of a client's members it holds an entry about. Onboarding's entry, a
 directive's, and a version limit's each give out the part they hold, and refuse, as they're made,
-one that fails that part's checks or is from an actor that can't set it. Every work of one client, each whole, with where it stands and, for each
-proposal version, its content, its fingerprint, and whether the client may answer it now; unread,
-with the reason, when a work is about a member that isn't the client's. An entry that can't be kept
-whole, that conflicts, or whose reply its call doesn't allow is refused by name. A row that can't be
-read whole raises by name. Whether the migrations keep every entry of a copy, whether a record meets
-the orchestrator's contract, and whether a record meets the contract for entries about a member,
-each in one of three answers.
+one that fails that part's checks or is from an actor that can't set it. Every work of one client,
+each whole, with where it stands and, for each proposal version, its content, its fingerprint, and
+whether the client may answer it now; unread, with the reason, when a work is about a member that
+isn't the client's. An entry that can't be kept whole, that conflicts, or whose reply its call
+doesn't allow is refused by name. A row that can't be read whole raises by name. Whether the
+migrations keep every entry of a copy, whether a record meets the orchestrator's contract, and
+whether a record meets the contract for entries about a member, each in one of three answers.
 """

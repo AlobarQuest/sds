@@ -2,7 +2,9 @@
 #   docker build --build-arg COMMIT=<full commit id> -f images/landlord/Dockerfile .
 # Nothing secret goes in a layer or a build argument: the landlord reads its settings from its
 # environment, and the GitHub App's key and Coolify's token from the files those settings name,
-# placed when its container is created, with Docker's socket mounted in.
+# placed under /run/sds after its container is created, with Docker's socket mounted in. Its list,
+# hashes, and launches' record are on a volume at /var/lib/sds-landlord, which starts owned by its
+# user when the volume is new.
 
 # python 3.12.16-slim-trixie
 FROM python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
@@ -16,7 +18,10 @@ RUN uv sync --frozen --no-dev --no-editable
 
 # python 3.12.16-slim-trixie
 FROM python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin sds
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin sds \
+ && mkdir -p /run/sds /var/lib/sds-landlord \
+ && chown sds:sds /run/sds /var/lib/sds-landlord \
+ && chmod 0700 /run/sds /var/lib/sds-landlord
 COPY --from=build /app/.venv /app/.venv
 ARG COMMIT
 RUN printf '%s' "$COMMIT" | grep -Eqx '[0-9a-f]{40}'
