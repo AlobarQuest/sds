@@ -50,7 +50,7 @@ def onboard(record):
 
 @pytest.fixture
 def reads(record):
-    return MembersOnTheRecord(record, CLIENT)
+    return MembersOnTheRecord(record, record, CLIENT)
 
 
 @pytest.fixture

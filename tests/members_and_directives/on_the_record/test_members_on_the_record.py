@@ -33,7 +33,8 @@ def a_limit(member=MEMBER, dependency="left-pad"):
 
 
 def unreadable(**lists):
-    return MembersOnTheRecord(UnreadableRecord(**lists), CLIENT)
+    record = UnreadableRecord(**lists)
+    return MembersOnTheRecord(record, record, CLIENT)
 
 
 # The client's members
