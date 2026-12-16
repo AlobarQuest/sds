@@ -18,8 +18,9 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Final
 
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, NAME_KEYS
+from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, refused
-from sds.landlord.journal import CLIENT, ENDED, STEPS, Journal
+from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, Journal
 from sds.landlord.vendors import Container, Docker, MembersCode
 
 LABEL: Final = "sds.landlord"
@@ -94,24 +95,26 @@ def owned(launches: Launches, client: str, launch: str) -> Container | Answer:
     expired one is removed for first, and the one refusal for any other name. The caller holds
     the launch's lock."""
     container = launches.docker.inspect(launch)
-    if container is not None and _is_a_launch_of(container, client):
-        if not is_expired(container, launches.now()):
+    record = launches.journal.read(launch)
+    if container is not None and is_a_launch_of(container, client):
+        ended = record is not None and record.get(ENDED) is True
+        if not ended and not is_expired(container, launches.now()):
             return container
         remove_launch(launches, container)
-    record = launches.journal.read(launch)
     if record is not None and record.get(CLIENT) == client:
         return Answer(ENDED_STATUS, {LAUNCH_KEY: launch}, launch)
     return refused(launch)
 
 
 def remove_launch(launches: Launches, container: Container) -> None:
-    """Removes a launch's container and its network, and records it as ended, so it's never
-    started again."""
-    launches.docker.remove_container(container.name)
-    launches.docker.remove_network(container.name)
+    """Records a launch as ended, so it's never started again, and then removes its container and
+    its network; a removal that fails part way is finished by asking again or by the reaper. An
+    ended launch's steps are forgotten, since it answers only gone from then on."""
     client = container.labels.get(CLIENT_LABEL, "")
     record = launches.journal.read(container.name) or new_record(client)
-    launches.journal.write(container.name, record | {ENDED: True})
+    launches.journal.write(container.name, record | {ENDED: True, STEPS: {}})
+    launches.docker.remove_container(container.name)
+    launches.docker.remove_network(container.name)
 
 
 def new_record(client: str) -> dict[str, object]:
@@ -119,6 +122,17 @@ def new_record(client: str) -> dict[str, object]:
     return {CLIENT: client, ENDED: False, STEPS: {}}
 
 
-def _is_a_launch_of(container: Container, client: str) -> bool:
+def is_a_launch_of(container: Container, client: str) -> bool:
     labels = container.labels
     return labels.get(LABEL) == KIND_LAUNCH and labels.get(CLIENT_LABEL) == client
+
+
+def lost_step(launches: Launches, launch: str) -> bool:
+    """Whether the launch's record holds a step marked as running that this process doesn't run:
+    one the landlord was doing when it restarted, which may still run in the launch."""
+    record = launches.journal.read(launch) or {}
+    running = launches.running.get(launch)
+    return any(
+        kept.get(STATUS) == RUNNING_STATUS and step != str(running)
+        for step, kept in record.get(STEPS, {}).items()
+    )

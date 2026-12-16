@@ -3,6 +3,7 @@ reply read by the instance's own caller's contract: start, write, run, close, re
 
 import json
 import threading
+from dataclasses import replace
 
 from sds.identity_and_secrets.landlord_launch import (
     REMOVE_PATH,
@@ -37,6 +38,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
     write_answer_from,
 )
 from sds.landlord.launches import MEMBERS_COPY
+from sds.landlord.reaper import reap
 from sds.modules.github.branch_writer import Removed, Written
 from tests.landlord.conftest import MEMBERS_FILES, start_body, started, until_done
 
@@ -266,3 +268,51 @@ def test_a_command_that_exits_as_timeout_would_within_its_limit_keeps_its_exit_c
     landlord.ask(RUN_PATH, ask.body())
     answer = run_answer_from(*until_done(landlord, RUN_PATH, ask.body()), ask)
     assert (answer.exit_code, answer.timed_out) == (124, False)
+
+
+def test_a_container_of_the_launchs_name_not_the_clients_is_never_touched(landlord, docker):
+    launch = started(landlord)
+    docker.containers_[launch].new = replace(
+        docker.containers_[launch].new, labels={"sds.landlord": "launch"}
+    )
+    assert landlord.ask(START_PATH, start_body()) == (503, b"")
+    assert launch in docker.containers_ and launch in docker.networks_
+
+
+def test_a_launch_ended_while_its_removal_failed_part_way_is_gone_and_removed_again(
+    landlord, docker
+):
+    launch = started(landlord)
+    docker.failing = {"remove_network"}
+    assert landlord.ask(REMOVE_PATH, {"launch": launch}) == (503, b"")
+    docker.failing = set()
+    assert landlord.ask(RUN_PATH, run_body(launch, 1, "say"))[0] == 410
+    assert landlord.ask(START_PATH, start_body())[0] == 410
+    assert launch not in docker.containers_
+    landlord.launches.now.move(601)
+    assert reap(landlord.launches) == [launch]
+    assert launch not in docker.networks_
+
+
+def test_after_a_restart_lost_a_running_step_no_later_step_or_read_runs(landlord, docker):
+    launch = started(landlord)
+    journal = landlord.launches.journal
+    lost = {"1": {"status": 202, "body": {"launch": launch, "step": 1}}}
+    journal.write(launch, journal.read(launch) | {"steps": lost})
+    assert landlord.ask(RUN_PATH, run_body(launch, 2, "say")) == (503, b"")
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+    assert docker.executed == []
+
+
+def test_an_ended_launchs_steps_are_forgotten_and_its_record_is_the_landlords_alone(
+    landlord, tmp_path
+):
+    docker = landlord.launches.docker
+    docker.programs["say"] = say
+    launch = started(landlord)
+    landlord.ask(RUN_PATH, run_body(launch, 1, "say", "output"))
+    until_done(landlord, RUN_PATH, run_body(launch, 1, "say", "output"))
+    landlord.ask(REMOVE_PATH, {"launch": launch})
+    assert landlord.launches.journal.read(launch)["steps"] == {}
+    record = tmp_path / "state" / f"{launch}.json"
+    assert record.stat().st_mode & 0o777 == 0o600

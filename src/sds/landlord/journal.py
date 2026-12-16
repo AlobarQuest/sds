@@ -1,7 +1,8 @@
 """The landlord's own record of each launch it started, one JSON file for each in its state folder,
 so a launch's steps and its end outlive a restart: a step is done once, and an ended launch is never
-started again (rule 21). It holds no secret: names, statuses, and the replies sent, which never hold
-a file's content or a secret.
+started again (rule 21). It holds no secret: names, statuses, and the replies sent, a run's output
+among them, from a launch that holds no secret (D-155). Each file is for the landlord's user alone,
+and an ended launch's steps are forgotten.
 
 A record is `{"client", "work", "round", "number", "ended", "steps"}`, its steps each step's number
 as text to the status and body of its one answer. A record that can't be read or written raises
@@ -55,7 +56,9 @@ class Journal:
         path = self._folder / f"{launch}.json"
         written = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
         try:
-            written.write_text(json.dumps(record))
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with os.fdopen(os.open(written, flags, 0o600), "w") as file:
+                file.write(json.dumps(record))
             os.replace(written, path)
         except OSError as error:
             written.unlink(missing_ok=True)

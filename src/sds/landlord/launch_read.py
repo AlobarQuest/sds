@@ -36,7 +36,14 @@ from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, couldnt_check
 from sds.landlord.clients import Client
 from sds.landlord.ignored import GITIGNORE, Ignored
-from sds.landlord.launches import COMMIT_LABEL, MEMBERS_COPY, REPOSITORY_LABEL, Launches, owned
+from sds.landlord.launches import (
+    COMMIT_LABEL,
+    MEMBERS_COPY,
+    REPOSITORY_LABEL,
+    Launches,
+    lost_step,
+    owned,
+)
 from sds.landlord.members_code import SYMLINK_MODE
 from sds.landlord.vendors import TreeEntry, VendorFailed
 from sds.modules.github.branch_writer import blob_id
@@ -64,6 +71,10 @@ def read_out(launches: Launches, name: str, client: Client, launch: str) -> Answ
             return found
         if launch in launches.running:
             return Answer(RUNNING_STATUS, {LAUNCH_KEY: launch}, launch)
+        if lost_step(launches, launch):
+            return couldnt_check(
+                launch, "a step the landlord was doing when it restarted may still run"
+            )
         repository = client.repositories.get(found.labels.get(REPOSITORY_LABEL, ""))
         if repository is None:
             return couldnt_check(launch, "the launch's repository is no longer on the list")

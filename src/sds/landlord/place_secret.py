@@ -45,18 +45,19 @@ def place(docker: Docker, client: Client, ask: dict[str, str]) -> Answer:
     found = [each for each in docker.running_named(f"{app}-") if PREVIEW not in each.name]
     if len(found) != 1:
         raise VendorFailed(f"the app has {len(found)} running containers, not one")
-    docker.put_archive(found[0].name, "/", _archive(name, ask[VALUE_KEY].encode()))
+    docker.put_archive(
+        found[0].name, PLACED_FOLDER.rsplit("/", 1)[0], _archive(name, ask[VALUE_KEY].encode())
+    )
     return Answer(200, {RESOURCE: resource, NAME_KEY: name}, resource)
 
 
 def _archive(name: str, value: bytes) -> bytes:
     archived = io.BytesIO()
-    folder = PLACED_FOLDER.lstrip("/")
+    folder = PLACED_FOLDER.rsplit("/", 1)[1]
     with tarfile.open(fileobj=archived, mode="w", format=tarfile.PAX_FORMAT) as tar:
-        for part in ("run", folder):
-            entry = tarfile.TarInfo(part)
-            entry.type, entry.mode = tarfile.DIRTYPE, 0o755 if part == "run" else 0o700
-            tar.addfile(entry)
+        entry = tarfile.TarInfo(folder)
+        entry.type, entry.mode = tarfile.DIRTYPE, 0o700
+        tar.addfile(entry)
         placed = tarfile.TarInfo(f"{folder}/{name}")
         placed.mode, placed.size = 0o400, len(value)
         tar.addfile(placed, io.BytesIO(value))

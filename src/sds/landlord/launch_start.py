@@ -44,6 +44,7 @@ from sds.landlord.launches import (
     WORK_LABEL,
     Launches,
     expiry_of,
+    is_a_launch_of,
     is_expired,
     launch_name,
     new_record,
@@ -61,14 +62,19 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
     launch = launch_name(client_name, ask.names())
     with launches.lock(launch):
         container = launches.docker.inspect(launch)
-        if container is not None and container.labels.get(CLIENT_LABEL) == client_name:
-            expiry = expiry_of(container)
-            if expiry is None or is_expired(container, launches.now()):
-                remove_launch(launches, container)
-            elif container.running:
-                return _started(launch, ask, expiry)
+        if container is not None and not is_a_launch_of(container, client_name):
+            # Never the landlord's for this client, so nothing here touches it.
+            return couldnt_check(launch, "a container that isn't this client's launch has its name")
         record = launches.journal.read(launch)
-        if record is not None and record.get(ENDED) is True:
+        ended = record is not None and record.get(ENDED) is True
+        if container is not None:
+            expiry = expiry_of(container)
+            if ended or expiry is None or is_expired(container, launches.now()):
+                remove_launch(launches, container)
+                return Answer(ENDED_STATUS, ask.names(), launch)
+            if container.running:
+                return _started(launch, ask, expiry)
+        if ended:
             return Answer(ENDED_STATUS, ask.names(), launch)
         # One client's starts take turns, so two at once can't each fit the share alone.
         with launches.lock(f"client {client_name}"):
