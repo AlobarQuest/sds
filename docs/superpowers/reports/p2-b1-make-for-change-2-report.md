@@ -42,6 +42,8 @@ first.
   attempt after the budget's last one. Retries are now spaced by `MODEL_ATTEMPTS.highest + 1`.
 
 ## Checks
+- **CI on PR #236: `make check` passed** (9m27s, database tests included), and the `sds-instance`
+  image built, which verifies the `claude` CLI's sha256.
 - `make check` locally (`SDS_TEST_DATABASE=postgresql://localhost/sds_test_hq_w_599`): passed for
   lint, format, types (1436 files), areas, words, secrets, secret files, pins, image pins, and
   exception text. Tests: failed, but only in tests that log in to PostgreSQL over TCP:
@@ -67,7 +69,7 @@ first.
   `src/sds/modules/secret_store/station.py` (passes the write and run asks on to the landlord). The
   areas are the same ones the handoff names. `tests/orchestrator/conftest.py` got the `joined` hook.
 - Not covered by the handoff's standards: the CLI's download URL and checksum come from Anthropic's
-  release manifest. No build ran here, so the checksum is checked only at image build.
+  release manifest. CI's image build checked the checksum.
 
 ## My calls
 - Rule 37's cost is in cents on the client's key and in tokens on the subscription. `budget_cost`
