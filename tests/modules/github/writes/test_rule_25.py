@@ -72,7 +72,7 @@ def test_rule_25_the_write_goes_only_to_its_repositorys_default_branch(writer, g
     write.on_ancestry(github, write.CANDIDATE, write.VERIFIED, is_ancestor=False)
     write.on_ancestry(github, write.VERIFIED, write.CANDIDATE, is_ancestor=True)
     github.on(f"{write.REPO}/git/refs/heads/trunk", write.ref(write.CANDIDATE, branch="trunk"))
-    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     [sent] = write.writes(github)
     assert (sent.method, sent.path) == ("PATCH", f"{write.REPO}/git/refs/heads/trunk")
     for method, path in write.methods(github):
@@ -82,9 +82,9 @@ def test_rule_25_the_write_goes_only_to_its_repositorys_default_branch(writer, g
 @pytest.mark.parametrize("commit", ["../refs", "B" * 40, "b" * 39, "b" * 41, "main", ""])
 def test_rule_25_a_commit_of_the_wrong_shape_sends_nothing(writer, github, write, commit):
     with pytest.raises(ValueError):
-        writer.put_on_default_branch(commit, write.VERIFIED)
+        writer.put_on_default_branch(commit, write.VERIFIED, write.HEAD)
     with pytest.raises(ValueError):
-        writer.put_on_default_branch(write.CANDIDATE, commit)
+        writer.put_on_default_branch(write.CANDIDATE, commit, write.HEAD)
     assert github.sent == []
 
 

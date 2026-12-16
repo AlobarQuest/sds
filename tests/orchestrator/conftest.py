@@ -205,6 +205,7 @@ class Flow:
         self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
         self.size_limit = 3
         self.wait = 0
+        self.decide_reminder_after = None
         self.now = START
         self.make_parts: ReadsMakeParts | None = MakeParts()
 
@@ -224,6 +225,7 @@ class Flow:
             size_limit=self.size_limit,
             wait=self.wait,
             make_parts=self.make_parts,
+            decide_reminder_after=self.decide_reminder_after,
         )
 
     def step(self):

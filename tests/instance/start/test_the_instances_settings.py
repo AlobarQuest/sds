@@ -15,14 +15,14 @@ from sds.instance.run_settings import RUN_SETTINGS
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
-from sds.orchestrator.limit_settings import TIME_LIMIT_SETTINGS
+from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTINGS
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
 
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_thirty_nine(read):
+def test_good_settings_read_and_name_all_forty(read):
     settings = read()
     expected = tuple(
         s.name
@@ -34,12 +34,13 @@ def test_good_settings_read_and_name_all_thirty_nine(read):
             *BITWARDEN_SETTINGS,
             *LAUNCH_SETTINGS,
             *TIME_LIMIT_SETTINGS,
+            DECIDE_REMINDER_AFTER,
             *RUN_SETTINGS,
             *OUTSIDE_SETTINGS,
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 39
+    assert len(settings.names) == 40
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(WAIT) == 600
     assert settings.value_of(RAISE_HELD_AGAIN_AFTER) == 3600
@@ -54,6 +55,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         *BITWARDEN_SETTINGS,
         *LAUNCH_SETTINGS,
         *TIME_LIMIT_SETTINGS,
+        DECIDE_REMINDER_AFTER,
         *RUN_SETTINGS,
         *OUTSIDE_SETTINGS,
     )

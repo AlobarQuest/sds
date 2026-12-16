@@ -24,6 +24,11 @@ from the stored version. A reply to the stage's call is never an approval. The c
 the call (`sds.orchestrator.place`), so the next step runs the stage again; for a request, an answer
 kept before the stage first runs means no call is made.
 
+The conveyor reminds the client, and expires the version once the wait passes Decide's time limit
+(`sds.decide.expiry`, rule 21). An expiry that comes before any answer in the round gives Decide's
+"nothing was needed" line, naming the version and its fingerprint, and the work ends as a refusal
+ends it (D-119). An answer kept after it has no effect (`sds.decide.answering`).
+
 For a version its door doesn't allow, a kind SDS's code doesn't declare, and an answer that isn't
 the stored version's, the stage raises an error by name in place of an outcome, and adds no line. So
 does a fact it needs that can't be read: that's couldn't check, never "not covered". No error or
@@ -41,7 +46,7 @@ from sds.members_and_directives.house_rules import HouseRule
 from sds.members_and_directives.people import Member
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import PersonCall
-from sds.orchestrator.entries import Answer, Answered, Outcome, Proposed
+from sds.orchestrator.entries import Answer, Answered, Expired, Outcome, Proposed
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import proposed_here, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
@@ -91,10 +96,10 @@ class AnsweredWithNoCallError(Exception):
 
 
 class NotTheStoredVersionError(Exception):
-    """The answer's fingerprint isn't the one computed from the stored version."""
+    """The answer's or the expiry's fingerprint isn't the one computed from the stored version."""
 
-    def __init__(self, work: str, number: int) -> None:
-        super().__init__(f"{work}: the answer's fingerprint isn't proposal version {number}'s")
+    def __init__(self, work: str, number: int, what: str = "answer") -> None:
+        super().__init__(f"{work}: the {what}'s fingerprint isn't proposal version {number}'s")
 
 
 class ReplyIsNotAnApprovalError(Exception):
@@ -116,6 +121,9 @@ class DecideStage:
     def run(self, given: Given) -> Returned:
         door = _door(given)
         stored = _stored_version(given, door)
+        expired = _expired_before_an_answer(given, stored)
+        if expired is not None:
+            return expired
         answer = _answer_to(given, stored)
         if answer is not None:
             return _judged(given, stored, answer)
@@ -199,6 +207,29 @@ def _judged(given: Given, stored: Proposed, answer: Answered) -> Returned:
         Outcome.DONE,
         f"the client approved proposal version {stored.number}",
         facts=(APPROVED_BY.said(Approval.THE_CLIENT),),
+    )
+
+
+def _expired_before_an_answer(given: Given, stored: Proposed) -> Returned | None:
+    """Decide's "nothing was needed" line, naming the version and its fingerprint, when the round's
+    first expiry or answer, in the record's order, is the version's expiry (rule 21): the work ends
+    as a refusal ends it (D-119). None when an answer comes first, or nothing has expired."""
+    first = next(
+        (
+            entry
+            for entry in given.entries
+            if isinstance(entry, (Answered, Expired)) and entry.round == given.round
+        ),
+        None,
+    )
+    if not isinstance(first, Expired):
+        return None
+    computed = fingerprint(stored.version)
+    if (first.number, first.fingerprint) != (stored.number, computed):
+        raise NotTheStoredVersionError(given.work, stored.number, "expiry")
+    return Returned(
+        Outcome.NOTHING_NEEDED,
+        f"proposal version {stored.number} ({computed}) expired unanswered",
     )
 
 

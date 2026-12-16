@@ -4,7 +4,7 @@ reply holds the refusal: the first try's, or a later try's after the module coul
 from sds.modules.github.write_answers import Why
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import try_name
-from sds.release.stage import PUT
+from sds.release.stage import NO_BEHIND_RULE_LINE, PUT
 from tests.release.conftest import ANSWERS, AtRelease, put_reply
 
 REFUSED = put_reply(ANSWERS[f"refused: {Why.GITHUB.name}"])
@@ -25,3 +25,14 @@ def test_a_later_tries_refusal_names_the_later_call():
 def test_the_same_given_gives_the_same_stuck():
     at = AtRelease().reply(REFUSED)
     assert at.run() == at.run()
+
+
+def test_a_branch_with_no_rule_against_a_pull_request_behind_it_gives_stuck():
+    refused = put_reply(ANSWERS[f"refused: {Why.NO_BEHIND_RULE.name}"])
+    returned = AtRelease().reply(refused).run()
+    assert (returned.outcome, returned.stuck_on, returned.line) == (
+        Outcome.STUCK,
+        PUT,
+        NO_BEHIND_RULE_LINE,
+    )
+    assert (returned.call, returned.names, returned.facts) == (None, (), ())

@@ -45,6 +45,7 @@ CANT_ANSWER_TEXT: Final = MappingProxyType(
         "NOT_ASKED": "SDS hasn't asked you to answer this version.",
         "NOT_AT_DECIDE": "This work isn't waiting for a decision.",
         "DECIDED": "This work has its decision already.",
+        "EXPIRED": "This version wasn't answered in time, so it expired and the work ended.",
         "FINISHED": "This work is finished.",
         "STOPPED": "This work is stopped.",
         "CANCELLED": "This work is cancelled.",

@@ -47,6 +47,14 @@ from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github._call_json import json_object
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
+from sds.modules.github.branch_rule import (
+    NO_RULE,
+    BranchRule,
+    Listed,
+    is_protected,
+    listed,
+    rule_of,
+)
 from sds.modules.github.default_branch import (
     HEAD_ASKED,
     HOLDS_THE_TOKEN,
@@ -352,6 +360,56 @@ class GitHubReader:
             merge = replies.commit(body, "merge_commit_sha") if merged else None
             value = PullRequest(number, state, merged, head, merge)
             return GitHubAnswer(asked, Read.THE_ANSWER, value)
+
+        return self._answer(asked, read)
+
+    def branch_rule(self, branch: str) -> GitHubAnswer[BranchRule]:
+        """Whether `branch` requires a pull request, and refuses one that's behind it
+        (`branch_rule`). Never not there: a protected branch whose protection can't be read is
+        couldn't check, never "no rule"."""
+        a_branch(branch)
+        asked = f"the rule on {branch}"
+
+        def read() -> GitHubAnswer[BranchRule]:
+            path = f"branches/{quote(branch, safe='')}"
+            if not is_protected(self._get(path, ())):
+                return GitHubAnswer(asked, Read.THE_ANSWER, NO_RULE)
+            rule = rule_of(self._get(f"{path}/protection", ()))
+            return GitHubAnswer(asked, Read.THE_ANSWER, rule)
+
+        return self._answer(asked, read)
+
+    def pull_requests(self, head: str, base: str) -> GitHubAnswer[tuple[Listed, ...]]:
+        """Every pull request, in any state, from this repository's branch `head` into `base`, on
+        GitHub's first page of them. An empty list is the answer, not not there: the round's
+        branch has none yet."""
+        a_branch(head)
+        a_branch(base)
+        asked = f"the pull requests from {head} into {base}"
+
+        def read() -> GitHubAnswer[tuple[Listed, ...]]:
+            query = (
+                ("head", f"{self._repository.owner}:{head}"),
+                ("base", base),
+                ("state", "all"),
+                ("per_page", str(PAGE_SIZE)),
+            )
+            sent = self._send(f"{self._repository.path}/pulls", query, self._permit)
+            found = replies.list_from(sent)
+            if len(found) >= PAGE_SIZE:
+                raise CouldntCheck("GitHub lists a page of pull requests, and may leave some out")
+            pulls = tuple(listed(item, head, base) for item in found)
+            return GitHubAnswer(asked, Read.THE_ANSWER, pulls)
+
+        return self._answer(asked, read)
+
+    def tree(self, commit: str) -> GitHubAnswer[str]:
+        """The sha of `commit`'s tree. Never not there."""
+        a_commit(commit)
+        asked = f"the tree of {commit}"
+
+        def read() -> GitHubAnswer[str]:
+            return GitHubAnswer(asked, Read.THE_ANSWER, self._tree_of(commit))
 
         return self._answer(asked, read)
 

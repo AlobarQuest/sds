@@ -24,7 +24,7 @@ REPOSITORIES = [
 @pytest.mark.parametrize("body", REPOSITORIES)
 def test_rule_30_a_default_branch_of_the_wrong_shape_is_couldnt_check(writer, github, write, body):
     github.on(write.REPO, body)
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert write.writes(github) == []
     assert all(path == write.REPO for _, path in write.methods(github))
@@ -49,7 +49,7 @@ def test_rule_30_a_ref_of_the_wrong_shape_is_couldnt_check(writer, github, write
     write.ready(github)
     github.on(write.READ_REF, refs(write)[index])
     write.on_write(github, write.ref(write.CANDIDATE))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert write.writes(github) == []
 
@@ -60,7 +60,7 @@ def test_rule_30_a_written_ref_of_the_wrong_shape_is_settled_by_reading(
 ):
     write.ready(github)
     write.on_write(github, refs(write)[index])
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert len(write.writes(github)) == 1
 
@@ -71,7 +71,7 @@ def test_rule_30_a_written_ref_of_the_wrong_shape_is_settled_by_reading(
 def test_rule_30_a_written_reply_that_isnt_json_is_never_done(writer, github, write, reply):
     write.ready(github)
     write.on_write(github, reply)
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert len(write.writes(github)) == 1
 
@@ -81,7 +81,7 @@ def test_rule_30_a_read_before_the_write_that_fails_is_couldnt_check(writer, git
     write.ready(github)
     github.on(write.READ_REF, Reply(status, b"{}"))
     write.on_write(github, write.ref(write.CANDIDATE))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert write.writes(github) == []
 
@@ -91,7 +91,7 @@ def test_rule_30_ancestry_that_cant_be_read_is_couldnt_check(writer, github, wri
     write.on_tip(github, write.VERIFIED)
     write.on_ancestry(github, write.CANDIDATE, write.VERIFIED, is_ancestor=False)
     write.on_write(github, write.ref(write.CANDIDATE))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert write.writes(github) == []
 
@@ -105,7 +105,7 @@ def test_rule_30_githubs_reason_is_repeated_only_when_its_short_plain_text(
 ):
     write.ready(github)
     write.on_write(github, Reply(422, json.dumps({"message": message}).encode()))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert "422" in answer.reason
     assert "forged" not in answer.reason
@@ -117,7 +117,7 @@ def test_rule_30_githubs_reason_is_repeated_only_when_its_short_plain_text(
 def test_rule_30_githubs_short_plain_reason_is_given(writer, github, write):
     write.ready(github)
     write.on_write(github, write.refused(422, "Protected branch update failed"))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert "Protected branch update failed" in answer.reason
     assert answer.githubs_reason == "Protected branch update failed"
@@ -136,7 +136,7 @@ def test_rule_30_a_refusal_body_that_isnt_one_json_object_gives_no_githubs_reaso
 ):
     write.ready(github)
     write.on_write(github, Reply(422, body))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert answer.reason == "GitHub answered 422"
     assert answer.githubs_reason is None

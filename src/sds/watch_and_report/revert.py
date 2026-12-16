@@ -6,8 +6,10 @@ statement, the stage asks for the rollback when the app passed its health read b
 merge (`sds.release.failing_before`), or when that couldn't be checked and the Warden has retried
 the health read; `health_after.FailedHealth.rolls_back` is the one home of that. The stage asks the
 GitHub module's revert writer to roll the default branch back: one revert commit on the merged
-commit whose files are those of the commit before the merge. Both commits are this round's
-candidate's, its commit and its base (`read_again.merged_candidate`). The writer, never a model,
+commit whose files are those of the commit before the merge. The merged commit is the one Release's
+write put on the default branch (`read_again.merged_commit_of`): the candidate's commit, or the
+merge commit of its pull request, whose first parent is the candidate's base. The commit before the
+merge is the candidate's base (`read_again.merged_candidate`). The writer, never a model,
 writes it, and refuses with no write when the default branch moved off the merged commit, or the
 merged commit's first parent isn't the commit before the merge. The call may
 act on the work's member alone and delete nothing (rule 25).
@@ -48,7 +50,7 @@ from sds.orchestrator.place import first_entry
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES, chain_after_retries, try_name
 from sds.watch_and_report.calls import Answered, Ask, CouldntCheckError, ReadReply, answered
-from sds.watch_and_report.read_again import merged_candidate
+from sds.watch_and_report.read_again import merged_candidate, merged_commit_of
 from sds.watch_and_report.revert_deploy import (
     REVERT_DEPLOY,
     REVERT_HEAD,
@@ -123,8 +125,8 @@ def _written(given: Given, revert: str, member: str) -> Returned | Answered[Reve
 
 def _rollback(given: Given) -> Rollback:
     candidate = merged_candidate(given)
-    assert candidate.commit is not None and candidate.base is not None
-    return Rollback(given.work, candidate.commit, candidate.base)
+    assert candidate.base is not None
+    return Rollback(given.work, merged_commit_of(given), candidate.base)
 
 
 def _member(given: Given) -> str:
