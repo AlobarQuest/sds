@@ -1,0 +1,66 @@
+"""The landlord's settings, read from its environment once at start. A start with a setting missing
+or of the wrong shape is refused, naming each bad setting and never its value."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from sds.landlord.__main__ import main
+from sds.landlord.settings import SettingError, Settings, settings_from
+from tests.landlord.conftest import BUILT_FROM
+
+GOOD = {
+    "SDS_LANDLORD_COMMIT": BUILT_FROM,
+    "SDS_LANDLORD_CLIENTS": "/made-up/clients.toml",
+    "SDS_LANDLORD_CREDENTIAL_HASHES": "/made-up/hashes.json",
+    "SDS_LANDLORD_GITHUB_APP_ID": "12345",
+    "SDS_LANDLORD_GITHUB_APP_KEY_FILE": "/made-up/app-key",
+    "SDS_LANDLORD_COOLIFY_HOST": "coolify.example.test",
+    "SDS_LANDLORD_COOLIFY_TOKEN_FILE": "/made-up/coolify-token",
+}
+
+
+def test_good_settings_are_read_and_the_port_has_a_default():
+    settings = settings_from(GOOD)
+    assert settings == Settings(
+        port=8080,
+        commit=BUILT_FROM,
+        clients=Path("/made-up/clients.toml"),
+        hashes=Path("/made-up/hashes.json"),
+        github_app_id="12345",
+        github_app_key=Path("/made-up/app-key"),
+        coolify_host="coolify.example.test",
+        coolify_token=Path("/made-up/coolify-token"),
+    )
+    assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("SDS_LANDLORD_COMMIT", BUILT_FROM[:7]),
+        ("SDS_LANDLORD_COMMIT", None),
+        ("SDS_LANDLORD_CLIENTS", "relative.toml"),
+        ("SDS_LANDLORD_CREDENTIAL_HASHES", None),
+        ("SDS_LANDLORD_GITHUB_APP_ID", "app"),
+        ("SDS_LANDLORD_GITHUB_APP_KEY_FILE", ""),
+        ("SDS_LANDLORD_COOLIFY_HOST", "https://coolify.example.test"),
+        ("SDS_LANDLORD_COOLIFY_TOKEN_FILE", None),
+        ("SDS_LANDLORD_PORT", "eighty"),
+        ("SDS_LANDLORD_PORT", "70000"),
+    ],
+)
+def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):
+    given = {k: v for k, v in (GOOD | {name: value}).items() if v is not None}
+    with pytest.raises(SettingError) as raised:
+        settings_from(given)
+    assert raised.value.settings == (name,)
+
+
+def test_a_start_with_bad_settings_is_refused_naming_them_and_never_their_values(capfd):
+    secret_looking = "made-up-value-that-isnt-a-port"
+    assert main(GOOD | {"SDS_LANDLORD_PORT": secret_looking}) == 2
+    out = capfd.readouterr().out
+    assert json.loads(out)["settings"] == ["SDS_LANDLORD_PORT"]
+    assert secret_looking not in out
