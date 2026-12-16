@@ -1,0 +1,282 @@
+"""The Docker adapter: Docker's Engine API, version `API`, over the Unix socket whose path is a
+setting, with the standard library alone. Docker access is the hosting credential, so only the
+landlord holds it (rule 18).
+
+Each call checks Docker's status before using its reply (rule 30). Anything else raises
+`VendorFailed`, naming the call and Docker's status, never Docker's text, which can quote what was
+sent.
+"""
+
+import base64
+import http.client
+import json
+import struct
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from typing import IO, Final
+from urllib.parse import quote, urlencode
+
+from sds.checks.json_object import list_from, object_from
+from sds.landlord.unix_http import UnixConnection
+from sds.landlord.vendors import Container, Executed, NewContainer, PathKind, VendorFailed
+
+API: Final = "/v1.44"
+TIMEOUT: Final = 60.0
+# How long a pull may take before it's given up.
+PULL_TIMEOUT: Final = 600.0
+# Go's `os.FileMode` type bits, as Docker's path stat gives them.
+GO_FOLDER: Final = 1 << 31
+GO_SYMLINK: Final = 1 << 27
+GO_TYPES: Final = GO_FOLDER | GO_SYMLINK | (1 << 26) | (1 << 25) | (1 << 24) | (1 << 21) | (1 << 19)
+NANO_PER_MILLICORE: Final = 1_000_000
+MIB: Final = 1024 * 1024
+STAT_HEADER: Final = "X-Docker-Container-Path-Stat"
+# A frame of an exec's output: one byte for its stream, three empty, four for its length.
+FRAME: Final = struct.Struct(">BxxxL")
+type Body = Mapping[str, object] | None
+
+
+class Docker:
+    def __init__(self, socket_path: str) -> None:
+        self._socket = socket_path
+
+    def __repr__(self) -> str:
+        return f"Docker({self._socket})"
+
+    def ensure_image(self, image: str) -> None:
+        if self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200, 404))[0] == 200:
+            return
+        self._call("POST", "/images/create?" + urlencode({"fromImage": image}), None, (200,))
+        self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200,))
+
+    def create_network(self, name: str, subnet: str, labels: Mapping[str, str]) -> None:
+        body = {
+            "Name": name,
+            "Driver": "bridge",
+            "Labels": dict(labels),
+            "IPAM": {"Config": [{"Subnet": subnet}]},
+        }
+        self._call("POST", "/networks/create", body, (201,))
+
+    def remove_network(self, name: str) -> None:
+        self._call("DELETE", f"/networks/{quote(name)}", None, (204, 404))
+
+    def subnets(self) -> frozenset[str]:
+        _, body = self._call("GET", "/networks", None, (200,))
+        return frozenset(
+            config["Subnet"]
+            for network in _list(body)
+            for config in ((network.get("IPAM") or {}).get("Config") or [])
+            if isinstance(config, dict) and isinstance(config.get("Subnet"), str)
+        )
+
+    def networks(self, label: str) -> list[Container]:
+        query = urlencode({"filters": json.dumps({"label": [label]})})
+        _, body = self._call("GET", f"/networks?{query}", None, (200,))
+        return [Container(each["Name"], each.get("Labels") or {}) for each in _list(body)]
+
+    def create_container(self, name: str, new: NewContainer) -> None:
+        body = {
+            "Image": new.image,
+            "Entrypoint": list(new.command[:1]),
+            "Cmd": list(new.command[1:]),
+            "Env": [],
+            "Labels": dict(new.labels),
+            "WorkingDir": new.folder,
+            "HostConfig": {
+                "NanoCpus": new.cpu_millicores * NANO_PER_MILLICORE,
+                "Memory": new.memory_mib * MIB,
+                "MemorySwap": new.memory_mib * MIB,
+                "NetworkMode": new.network,
+                "SecurityOpt": ["no-new-privileges"],
+            },
+        }
+        self._call("POST", "/containers/create?" + urlencode({"name": name}), body, (201,))
+
+    def start(self, name: str) -> None:
+        self._call("POST", f"/containers/{quote(name)}/start", None, (204, 304))
+
+    def wait(self, name: str, timeout: float) -> int:
+        _, body = self._call("POST", f"/containers/{quote(name)}/wait", None, (200,), timeout)
+        code = (object_from(body) or {}).get("StatusCode")
+        if type(code) is not int:
+            raise VendorFailed("Docker's wait gave no exit code")
+        return code
+
+    def inspect(self, name: str) -> Container | None:
+        status, body = self._call("GET", f"/containers/{quote(name)}/json", None, (200, 404))
+        return _container(object_from(body) or {}) if status == 200 else None
+
+    def containers(self, label: str) -> list[Container]:
+        query = urlencode({"all": "1", "filters": json.dumps({"label": [label]})})
+        _, body = self._call("GET", f"/containers/json?{query}", None, (200,))
+        return [_listed(each) for each in _list(body)]
+
+    def running_named(self, prefix: str) -> list[Container]:
+        query = urlencode({"filters": json.dumps({"name": [prefix]})})
+        _, body = self._call("GET", f"/containers/json?{query}", None, (200,))
+        found = [_listed(each) for each in _list(body)]
+        return [each for each in found if each.name.startswith(prefix)]
+
+    def remove_container(self, name: str) -> None:
+        path = f"/containers/{quote(name)}?force=1&v=1"
+        self._call("DELETE", path, None, (204, 404))
+
+    def disconnect(self, name: str, network: str) -> None:
+        body = {"Container": name, "Force": True}
+        self._call("POST", f"/networks/{quote(network)}/disconnect", body, (200, 404))
+
+    def put_archive(self, name: str, folder: str, archive: bytes) -> None:
+        query = urlencode({"path": folder, "copyUIDGID": "1"})
+        path = f"/containers/{quote(name)}/archive?{query}"
+        self._call("PUT", path, archive, (200,), content_type="application/x-tar")
+
+    @contextmanager
+    def archive(self, name: str, folder: str) -> Iterator[IO[bytes]]:
+        query = urlencode({"path": folder})
+        with self._streamed("GET", f"/containers/{quote(name)}/archive?{query}", None) as reply:
+            yield reply
+
+    def kind(self, name: str, path: str) -> PathKind | None:
+        query = urlencode({"path": path})
+        connection = UnixConnection(self._socket, TIMEOUT)
+        try:
+            connection.request("HEAD", f"{API}/containers/{quote(name)}/archive?{query}")
+            reply = connection.getresponse()
+            reply.read()
+        except (OSError, http.client.HTTPException) as error:
+            raise VendorFailed(f"Docker gave no answer: {type(error).__name__}") from None
+        finally:
+            connection.close()
+        if reply.status == 404:
+            return None
+        if reply.status != 200:
+            raise VendorFailed(f"Docker answered {reply.status} to a path's stat")
+        return _kind(reply.getheader(STAT_HEADER))
+
+    def execute(
+        self, name: str, command: Sequence[str], folder: str, timeout: float, cap: int
+    ) -> Executed:
+        made = {"Cmd": list(command), "AttachStdout": True, "AttachStderr": True}
+        made["WorkingDir"] = folder
+        _, body = self._call("POST", f"/containers/{quote(name)}/exec", made, (201,))
+        exec_id = (object_from(body) or {}).get("Id")
+        if not isinstance(exec_id, str) or not exec_id.isalnum():
+            raise VendorFailed("Docker's exec gave no id")
+        started = {"Detach": False, "Tty": False}
+        with self._streamed("POST", f"/exec/{exec_id}/start", started, timeout) as reply:
+            output, cut = _tail(reply, cap)
+        _, body = self._call("GET", f"/exec/{exec_id}/json", None, (200,))
+        code = (object_from(body) or {}).get("ExitCode")
+        if type(code) is not int:
+            raise VendorFailed("Docker's exec gave no exit code")
+        return Executed(code, output, cut)
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        body: Body | bytes,
+        expected: tuple[int, ...],
+        timeout: float = TIMEOUT,
+        *,
+        content_type: str = "application/json",
+    ) -> tuple[int, bytes]:
+        """Docker's status and body, when the status is one of `expected`."""
+        timeout = PULL_TIMEOUT if path.startswith("/images/create") else timeout
+        sent = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
+        headers = {"Content-Type": content_type} if sent is not None else {}
+        connection = UnixConnection(self._socket, timeout)
+        try:
+            connection.request(method, API + path, body=sent, headers=headers)
+            reply = connection.getresponse()
+            read = reply.read()
+        except (OSError, http.client.HTTPException) as error:
+            raise VendorFailed(f"Docker gave no answer: {type(error).__name__}") from None
+        finally:
+            connection.close()
+        if reply.status not in expected:
+            raise VendorFailed(f"Docker answered {reply.status} to {method} {_what(path)}")
+        return reply.status, read
+
+    @contextmanager
+    def _streamed(
+        self, method: str, path: str, body: Body, timeout: float = TIMEOUT
+    ) -> Iterator[IO[bytes]]:
+        connection = UnixConnection(self._socket, timeout)
+        try:
+            sent = None if body is None else json.dumps(body).encode()
+            headers = {"Content-Type": "application/json"} if sent is not None else {}
+            connection.request(method, API + path, body=sent, headers=headers)
+            reply = connection.getresponse()
+            if reply.status != 200:
+                raise VendorFailed(f"Docker answered {reply.status} to {method} {_what(path)}")
+            yield reply
+        except (OSError, http.client.HTTPException) as error:
+            raise VendorFailed(f"Docker gave no answer: {type(error).__name__}") from None
+        finally:
+            connection.close()
+
+
+def _what(path: str) -> str:
+    """The call's path without its query, which can hold a path in a container."""
+    return path.split("?", 1)[0]
+
+
+def _list(body: bytes) -> list[dict]:
+    listed = list_from(body)
+    objects = [each for each in listed or [] if isinstance(each, dict)]
+    if listed is None or len(objects) != len(listed):
+        raise VendorFailed("Docker's list isn't a list of objects")
+    return objects
+
+
+def _labels(given: object) -> dict[str, str]:
+    if not isinstance(given, dict):
+        return {}
+    return {key: value for key, value in given.items() if isinstance(value, str)}
+
+
+def _container(inspected: dict) -> Container:
+    name = str(inspected.get("Name", "")).lstrip("/")
+    labels = _labels((inspected.get("Config") or {}).get("Labels"))
+    networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
+    return Container(name, labels, tuple(sorted(networks)))
+
+
+def _listed(each: dict) -> Container:
+    names = each.get("Names") or [""]
+    networks = ((each.get("NetworkSettings") or {}).get("Networks")) or {}
+    return Container(
+        str(names[0]).lstrip("/"), _labels(each.get("Labels")), tuple(sorted(networks))
+    )
+
+
+def _kind(header: str | None) -> PathKind:
+    try:
+        stat = object_from(base64.b64decode(header or "", validate=True))
+    except ValueError:
+        # Not swallowed: a stat Docker didn't give is couldn't check, raised here.
+        stat = None
+    mode = (stat or {}).get("mode")
+    if type(mode) is not int:
+        raise VendorFailed("Docker's path stat gave no mode")
+    if mode & GO_SYMLINK:
+        return PathKind.SYMLINK
+    if mode & GO_FOLDER:
+        return PathKind.FOLDER
+    return PathKind.OTHER if mode & GO_TYPES else PathKind.FILE
+
+
+def _tail(reply: IO[bytes], cap: int) -> tuple[bytes, bool]:
+    """The end of an exec's two streams together, at most `cap` bytes, and whether there was
+    more."""
+    kept, cut = b"", False
+    while header := reply.read(FRAME.size):
+        if len(header) != FRAME.size:
+            raise VendorFailed("Docker's exec output ended inside a frame")
+        _, size = FRAME.unpack(header)
+        kept += reply.read(size)
+        if len(kept) > cap:
+            kept, cut = kept[-cap:], True
+    return kept, cut

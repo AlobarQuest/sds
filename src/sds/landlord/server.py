@@ -4,10 +4,11 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `GET /health`: `200` `{"status": "live"}`.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
-- `POST` to one of the asks' paths (`asks`): the credential is checked first (`credentials`), and
-  one it doesn't know is `401`; a hashes file that can't be read is `503`. The body is then read:
-  a length not given plainly as `Content-Length`, or a `Transfer-Encoding`, is `400`, and a length
-  past `LARGEST_BODY` is `413`, unread.
+- `POST` to one of the asks' paths (`asks`, `launch_asks`): the credential is checked first
+  (`credentials`), and one it doesn't know is `401`; a hashes file that can't be read is `503`.
+  The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
+  is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, which carries
+  files, past `LARGEST_WRITE_BODY`.
 - Any other path is `404`, and another method on a known path `405`; a method it has no handler
   for is `501`, and a request it can't read `400`. Only the ask's own answers have a body: every
   other answer has none, so it tells a caller nothing.
@@ -23,14 +24,21 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
 
-from sds.landlord.asks import ASKS, COULDNT_CHECK, MALFORMED, Answer, Landlord, answer_ask
+from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
+from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
+from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer
+from sds.landlord.asks import ASKS, Landlord, answer_ask
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
+from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
 __all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
 
 LARGEST_BODY: Final = 64 * 1024
+# The write's files as base64, which gives 4 characters for each 3 bytes, and each entry's path and
+# keys within the cap on any other body.
+LARGEST_WRITE_BODY: Final = -(-MOST_READ_BYTES // 3) * 4 + MOST_FILES * LARGEST_BODY // 16
 # How long a connection may take to send its request, in seconds.
 READ_TIMEOUT: Final = 30
 HEALTH: Final = "/health"
@@ -64,7 +72,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         fields: dict[str, object] = {"method": self.command}
-        if self.path in ASKS or self.path in (HEALTH, VERSION):
+        if self.path in ASKS or self.path in LAUNCH_ASKS or self.path in (HEALTH, VERSION):
             fields["path"] = self.path
         try:
             answer = self._answer(fields)
@@ -91,7 +99,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.path == HEALTH:
                 return Answer(200, {"status": "live"})
             return Answer(200, {COMMIT_FIELD: served.built_from})
-        if self.path not in ASKS:
+        if self.path not in ASKS and self.path not in LAUNCH_ASKS:
             return Answer(404)
         if self.command != "POST":
             return Answer(405)
@@ -104,17 +112,19 @@ class _Handler(BaseHTTPRequestHandler):
         if client is None:
             return Answer(401)
         fields["client"] = client
-        body = self._body()
+        body = self._body(LARGEST_WRITE_BODY if self.path == WRITE_PATH else LARGEST_BODY)
         if isinstance(body, Answer):
             return body
+        if self.path in LAUNCH_ASKS:
+            return answer_launch_ask(served.landlord, self.path, client, body)
         return answer_ask(served.landlord, self.path, client, body)
 
-    def _body(self) -> bytes | Answer:
+    def _body(self, largest: int) -> bytes | Answer:
         lengths = self.headers.get_all("Content-Length") or []
         length = lengths[0] if len(lengths) == 1 else ""
         if "Transfer-Encoding" in self.headers or not length or not set(length) <= DIGITS:
             return Answer(MALFORMED)
-        if len(length) > len(str(LARGEST_BODY)) or int(length) > LARGEST_BODY:
+        if len(length) > len(str(largest)) or int(length) > largest:
             return Answer(413)
         body = self.rfile.read(int(length))
         return body if len(body) == int(length) else Answer(MALFORMED)

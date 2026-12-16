@@ -10,6 +10,13 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_GITHUB_APP_KEY_FILE`: where the App's private key is placed.
 - `SDS_LANDLORD_COOLIFY_HOST`: Coolify's host, reached over https.
 - `SDS_LANDLORD_COOLIFY_TOKEN_FILE`: where Coolify's API token is placed.
+- `SDS_LANDLORD_DOCKER_SOCKET`: the Unix socket of Docker's Engine API, mounted into its container.
+- `SDS_LANDLORD_STATE`: the folder of its record of each launch (`journal`), which outlives it.
+- `SDS_LANDLORD_LAUNCH_RANGE`: the reserved client range, a private IPv4 network of at least
+  `SUBNET_PREFIX` bits' hosts, that each launch's network is cut from (D-161).
+- `SDS_LANDLORD_SERVER_ADDRESS`: the server's own IPv4 address, which the firewall's probe tries.
+- `SDS_LANDLORD_PROBE_PORT`: a port at that address that answers when the firewall lets it.
+- `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
 
 A path is absolute. A setting missing or of the wrong shape raises `SettingError`, which names
 each one and never its value.
@@ -18,11 +25,14 @@ each one and never its value.
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 from pathlib import Path
 from typing import Final
 
 from sds.checks.word_list import COMMIT
+from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.outbound import HOST
+from sds.landlord.launch_network import SUBNET_PREFIX
 
 DEFAULT_PORT: Final = 8080
 APP_ID: Final = re.compile(r"[1-9][0-9]*")
@@ -46,6 +56,12 @@ class Settings:
     github_app_key: Path
     coolify_host: str
     coolify_token: Path
+    docker_socket: Path
+    state: Path
+    launch_range: IPv4Network
+    server_address: IPv4Address
+    probe_port: int
+    probe_image: str
 
 
 def _matching(pattern: re.Pattern[str]) -> Callable[[str], str | None]:
@@ -54,6 +70,30 @@ def _matching(pattern: re.Pattern[str]) -> Callable[[str], str | None]:
 
 def _absolute(given: str) -> Path | None:
     return Path(given) if given and Path(given).is_absolute() else None
+
+
+def _range(given: str) -> IPv4Network | None:
+    try:
+        network = ip_network(given)
+    except ValueError:
+        # Not swallowed: a range of another shape is a bad setting, which None says.
+        return None
+    if not isinstance(network, IPv4Network) or not network.is_private:
+        return None
+    return network if network.prefixlen <= SUBNET_PREFIX else None
+
+
+def _address(given: str) -> IPv4Address | None:
+    try:
+        address = ip_address(given)
+    except ValueError:
+        # Not swallowed: an address of another shape is a bad setting, which None says.
+        return None
+    return address if isinstance(address, IPv4Address) else None
+
+
+def _pinned(given: str) -> str | None:
+    return given if is_a_pinned_image(given) else None
 
 
 def _port(given: str) -> int | None:
@@ -69,6 +109,12 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "github_app_key": ("SDS_LANDLORD_GITHUB_APP_KEY_FILE", _absolute),
     "coolify_host": ("SDS_LANDLORD_COOLIFY_HOST", _matching(HOST)),
     "coolify_token": ("SDS_LANDLORD_COOLIFY_TOKEN_FILE", _absolute),
+    "docker_socket": ("SDS_LANDLORD_DOCKER_SOCKET", _absolute),
+    "state": ("SDS_LANDLORD_STATE", _absolute),
+    "launch_range": ("SDS_LANDLORD_LAUNCH_RANGE", _range),
+    "server_address": ("SDS_LANDLORD_SERVER_ADDRESS", _address),
+    "probe_port": ("SDS_LANDLORD_PROBE_PORT", _port),
+    "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
 }
 DEFAULTS: Final = {"SDS_LANDLORD_PORT": str(DEFAULT_PORT)}
 

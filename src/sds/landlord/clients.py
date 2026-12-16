@@ -7,6 +7,8 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.repositories.<name>]`: the repository the name stands for, `repository`, as
   `owner/name`, and the GitHub App's `installation` id that reaches it.
 - `[clients.<client>.apps]`: each name as a key, and the Coolify application's uuid it stands for.
+- `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
+  `memory_mib`, each a positive whole number. A client with no share listed starts no launch.
 
 A name stands for one resource: a name listed twice, for one client or two, makes the list
 unreadable. A list it can't read whole raises `ListError`, naming what's wrong.
@@ -24,8 +26,9 @@ from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 REPOSITORY_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # A Coolify application's uuid, which Coolify makes of lowercase letters and digits.
 APP_ID: Final = RESOURCE_NAME
-CLIENT_KEYS: Final = frozenset({"repositories", "apps"})
+CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share"})
 REPOSITORY_KEYS: Final = frozenset({"repository", "installation"})
+SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
 
 
 class ListError(Exception):
@@ -43,9 +46,16 @@ class Repository:
 
 
 @dataclass(frozen=True)
+class Share:
+    cpu_millicores: int
+    memory_mib: int
+
+
+@dataclass(frozen=True)
 class Client:
     repositories: Mapping[str, Repository]
     apps: Mapping[str, str]
+    share: Share | None = None
 
 
 def read_clients(path: Path) -> dict[str, Client]:
@@ -73,7 +83,7 @@ def _name(name: object, what: str) -> str:
 
 def _client(listed: object) -> Client:
     if not isinstance(listed, dict) or not set(listed) <= CLIENT_KEYS:
-        raise ListError("a client lists repositories and apps, and nothing else")
+        raise ListError("a client lists repositories, apps, and a share, and nothing else")
     repositories = listed.get("repositories", {})
     apps = listed.get("apps", {})
     if not isinstance(repositories, dict) or not isinstance(apps, dict):
@@ -81,7 +91,16 @@ def _client(listed: object) -> Client:
     return Client(
         repositories={_name(n, "a repository"): _repository(r) for n, r in repositories.items()},
         apps={_name(n, "an app"): _app(app) for n, app in apps.items()},
+        share=_share(listed["share"]) if "share" in listed else None,
     )
+
+
+def _share(listed: object) -> Share:
+    if not isinstance(listed, dict) or set(listed) != SHARE_KEYS:
+        raise ListError("a share gives cpu_millicores and memory_mib, and nothing else")
+    if any(type(value) is not int or value < 1 for value in listed.values()):
+        raise ListError("a share's limits are positive whole numbers")
+    return Share(listed["cpu_millicores"], listed["memory_mib"])
 
 
 def _repository(listed: object) -> Repository:

@@ -1,15 +1,19 @@
-"""The two small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`,
-which `github_app` gives), and Coolify for a deploy and a set (`Hosting`, which `coolify` gives).
-Tests give fakes of each.
+"""The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
+`github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify
+for a deploy and a set (`Hosting`, which `coolify` gives), and Docker for a launch and a placed
+secret (`Docker`, which `docker` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
 wrong and never holds a secret or the vendor's text.
 """
 
+from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from enum import Enum
+from typing import IO, Protocol
 
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.clients import Repository
@@ -40,4 +44,133 @@ class Hosting(Protocol):
     def set_variable(self, app: str, name: str, value: str) -> None:
         """Sets the variable `name` of the application `app` to `value`, or raises
         `VendorFailed`."""
+        ...
+
+
+class PathKind(Enum):
+    FILE = "a regular file"
+    FOLDER = "a folder"
+    SYMLINK = "a symlink"
+    OTHER = "another kind of path"
+
+
+@dataclass(frozen=True)
+class Container:
+    """A container as Docker gives it: its name, its labels, and the networks it's on."""
+
+    name: str
+    labels: Mapping[str, str]
+    networks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class NewContainer:
+    """What a container is created with. Its environment is the image's alone: the landlord adds
+    nothing to it, so no secret is ever in it (D-155)."""
+
+    image: str
+    command: tuple[str, ...]
+    labels: Mapping[str, str]
+    network: str
+    cpu_millicores: int
+    memory_mib: int
+    folder: str
+
+
+@dataclass(frozen=True)
+class Executed:
+    """A command's exit code and the end of what it wrote, at most the cap asked, and whether
+    there was more."""
+
+    exit_code: int
+    output: bytes
+    cut: bool
+
+
+class Docker(Protocol):
+    """Docker's Engine API, as the launch asks need it. Each method raises `VendorFailed` when
+    Docker fails or answers outside what it states; a name that isn't there is stated per method."""
+
+    def ensure_image(self, image: str) -> None:
+        """Pulls `image`, pinned by its digest, unless Docker has it."""
+        ...
+
+    def create_network(self, name: str, subnet: str, labels: Mapping[str, str]) -> None: ...
+
+    def remove_network(self, name: str) -> None:
+        """Removes the network; one that isn't there is already removed."""
+        ...
+
+    def subnets(self) -> frozenset[str]:
+        """Every subnet any of Docker's networks uses."""
+        ...
+
+    def networks(self, label: str) -> list[Container]:
+        """Each network that has the label `label`, as a name and its labels."""
+        ...
+
+    def create_container(self, name: str, new: NewContainer) -> None: ...
+
+    def start(self, name: str) -> None: ...
+
+    def wait(self, name: str, timeout: float) -> int:
+        """The exit code of the container once it stops, or `VendorFailed` past `timeout`."""
+        ...
+
+    def inspect(self, name: str) -> Container | None:
+        """The container named `name`, or None when there's none."""
+        ...
+
+    def containers(self, label: str) -> list[Container]:
+        """Each container, running or not, that has the label `label`."""
+        ...
+
+    def running_named(self, prefix: str) -> list[Container]:
+        """Each running container whose name starts with `prefix`."""
+        ...
+
+    def remove_container(self, name: str) -> None:
+        """Removes the container and its volumes; one that isn't there is already removed."""
+        ...
+
+    def disconnect(self, name: str, network: str) -> None: ...
+
+    def put_archive(self, name: str, folder: str, archive: bytes) -> None:
+        """Unpacks the tar `archive` into `folder` in the container, its files owned by the
+        container's user."""
+        ...
+
+    def archive(self, name: str, folder: str) -> AbstractContextManager[IO[bytes]]:
+        """A tar stream of `folder` in the container, its entries under the folder's own name."""
+        ...
+
+    def kind(self, name: str, path: str) -> PathKind | None:
+        """What `path` is in the container, not following a symlink at its end, or None when
+        nothing is there."""
+        ...
+
+    def execute(
+        self, name: str, command: Sequence[str], folder: str, timeout: float, cap: int
+    ) -> Executed:
+        """Runs `command`, an argument list with no shell, in `folder` in the container."""
+        ...
+
+
+@dataclass(frozen=True)
+class TreeEntry:
+    """One path a commit holds, with git's mode and blob id."""
+
+    mode: str
+    blob: str
+
+
+class MembersCode(Protocol):
+    """A member's code at one commit, from GitHub with a token for the one repository."""
+
+    def tree(self, repository: Repository, commit: str) -> dict[str, TreeEntry]:
+        """Each file and symlink the commit holds, by its path."""
+        ...
+
+    def contents(self, repository: Repository, blobs: Sequence[str]) -> dict[str, bytes]:
+        """Each blob's content, by its id."""
         ...
