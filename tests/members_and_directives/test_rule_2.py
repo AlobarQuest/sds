@@ -7,6 +7,7 @@ import pytest
 from sds.members_and_directives.coverage import Coverage, Known, Unread, what_covers
 from sds.members_and_directives.grants import Grant
 from sds.members_and_directives.house_rules import HOUSE_RULES, TurnedOff
+from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS, SECURITY_PATCH
 
 ALL_READ = {rule.number: frozenset() for rule in HOUSE_RULES}
 
@@ -35,6 +36,22 @@ def test_rule_2_a_house_rule_turned_off_covers_nothing(member, restart, nothing_
         turned_off=(TurnedOff(member, number),),
     )
     assert what_covers(member, restart, known).answer is Coverage.NOT_COVERED
+
+
+@pytest.mark.parametrize("directives", ["none", "only for another kind"])
+def test_rule_2_house_rule_7_covers_a_security_patch_whatever_the_directives(
+    member, nothing_known, directive, directives
+):
+    given = () if directives == "none" else (directive,)
+    known = replace(nothing_known, directives=given, house_rule_kinds=HOUSE_RULE_KINDS)
+    answer = what_covers(member, SECURITY_PATCH, known)
+    assert answer.answer is Coverage.COVERED
+    assert answer.by == (HOUSE_RULES[6],)
+
+
+def test_rule_2_house_rule_7_cant_be_turned_off(member):
+    with pytest.raises(ValueError, match="can't be turned off"):
+        TurnedOff(member, 7)
 
 
 def test_rule_2_a_grant_is_not_a_directive(member, routine_update, nothing_known, features):

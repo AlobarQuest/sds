@@ -1,6 +1,6 @@
 """A vulnerable range, as npm's advisory data gives it, and whether a version is in it (house rule
-7). Verify's kind check for house rule 7's patch reads it, and so does the npm registry module, which
-finds the fix with it.
+7). Verify's kind check for house rule 7's patch reads it, and so does the npm registry module,
+which finds the fix with it.
 
 The range comes from the registry, from outside SDS (rule 30), so only a narrow form of npm's range
 is read: comparator sets joined by ` || `, each one or more comparators split by one space, each an
@@ -67,9 +67,7 @@ def _set(text: str) -> _Set:
     return tuple(comparators)
 
 
-def lowest_fix(
-    installed: str, published: Iterable[str], vulnerable: VulnerableRange
-) -> str | None:
+def lowest_fix(installed: str, published: Iterable[str], vulnerable: VulnerableRange) -> str | None:
     """The lowest published release version later than `installed` and outside the range, across a
     major version if that's the only fix; None when none is. A published version that isn't a
     release version, such as a pre-release, is never the fix."""

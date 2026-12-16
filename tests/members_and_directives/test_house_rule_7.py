@@ -1,0 +1,203 @@
+"""House rule 7, end to end: a known vulnerability in a member's npm dependency, reported from the
+registry's advisory data, starts a security patch; Propose's version is the module's; Decide
+approves it under house rule 7, a machine's approval, whatever the client's directives (rules 2 and
+31). With no fix published, Propose writes no version, and its stop is raised to the Warden."""
+
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+from sds.decide.stage import DecideStage
+from sds.instance.alarm import Condition, condition_of
+from sds.intake.answers import Taken
+from sds.intake.kinds_of_fact import KINDS_OF_FACT
+from sds.intake.npm_texts import NPM_TEXTS
+from sds.intake.npm_updates import NpmReporter
+from sds.intake.stage import IntakeStage
+from sds.members_and_directives.coverage import Known
+from sds.members_and_directives.declared import Declared
+from sds.members_and_directives.directives import Directive
+from sds.members_and_directives.kinds_of_change import (
+    HOUSE_RULE_KINDS,
+    KINDS_OF_CHANGE,
+    SECURITY_PATCH,
+    WITHIN_ITS_MAJOR_VERSION,
+)
+from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.modules.npm_registry.advisories import NO_ADVISORY, Vulnerability
+from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.conveyor import StepKind
+from sds.orchestrator.entries import Outcome, Proposed, StageLine, Stopped
+from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
+from sds.orchestrator.kind_of_work import APPROVED_BY, Approval
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
+from sds.propose.dependency import Dependency
+from sds.propose.from_a_fact import NotBuilt
+from sds.propose.stage import ProposeStage
+from sds.record.member_entries import MemberName
+from tests.orchestrator.conftest import Flow, InMemoryRecord
+from tests.orchestrator.held_updates.conftest import InMemoryWorkList
+from tests.record.conftest import InMemoryMemberRecord
+
+NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
+CLIENT = Client(name="client-a", identification="a passkey")
+MEMBER = Member(name="member-a", client=CLIENT)
+
+
+class OneDependency:
+    def npm_members(self):
+        return (MemberName.of(MEMBER),)
+
+    def locked_versions(self, member):
+        return {"lodash": "4.17.20"}
+
+
+class Registry:
+    """At its latest release, with one known vulnerability whose fix is 4.17.21."""
+
+    def latest(self, name):
+        return LatestAnswer(Latest.THE_VERSION, "4.17.20")
+
+    def vulnerability(self, name, installed):
+        return Vulnerability.of(("1096302",), "<4.17.21", "4.17.21")
+
+
+class Clear:
+    def ask(self, stage):
+        return Switch.CLEAR
+
+
+class Reads:
+    def __init__(self, known):
+        self.known = known
+
+    def read(self, client, member):
+        return MEMBER, self.known
+
+
+class Limits:
+    """The member's version limits."""
+
+    def __init__(self, kept):
+        self.kept = tuple(kept)
+
+    def limits(self, member):
+        return MEMBER, self.kept
+
+
+class HouseRule7Flow(Flow):
+    """The conveyor with the real Intake, Propose, and Decide stages, and the work the npm reporter
+    started from the made-up registry's known vulnerability."""
+
+    def __init__(self, known, limits=(), registry=None):
+        super().__init__()
+        self.record = InMemoryWorkList()
+        self.member_record = InMemoryMemberRecord()
+        reporter = NpmReporter(
+            dependencies=OneDependency(),
+            registry=registry or Registry(),
+            record=self.member_record,
+            works=self.record,
+            members=lambda: Portfolio(CLIENT, [MEMBER]),
+            stop=Clear(),
+        )
+        [report] = reporter.report(NOW)
+        assert report.answer.taken is Taken.STORED
+        self.work = report.answer.work
+        self.version_limits = Limits(limits)
+        self.decide = DecideStage(kinds=frozenset(KINDS_OF_CHANGE), reads=Reads(known))
+
+    @property
+    def orchestrator(self):
+        plain = super().orchestrator
+        return replace(
+            plain,
+            stages={
+                **plain.stages,
+                Stage.INTAKE: IntakeStage(),
+                Stage.PROPOSE: ProposeStage(),
+                Stage.DECIDE: self.decide,
+            },
+            members=self.member_record,
+            facts=KINDS_OF_FACT,
+            texts=NPM_TEXTS,
+            version_limits=self.version_limits,
+            held_updates=HeldUpdatesOnTheRecord(self.record),
+        )
+
+    def of(self, kind):
+        return [entry for entry in self.record.entries(self.work) if type(entry) is kind]
+
+    def line_at(self, stage):
+        """The stage's line, once the work has run through it."""
+        for _ in range(20):
+            lines = [entry for entry in self.of(StageLine) if entry.stage is stage]
+            if lines:
+                return lines[-1]
+            self.step()
+        raise AssertionError(f"no line at {stage.value}")
+
+
+def known_with(directives=()):
+    return Known(directives=tuple(directives), house_rule_kinds=HOUSE_RULE_KINDS, turned_off=())
+
+
+def test_house_rule_7_a_known_vulnerability_proposes_its_patch_by_the_module():
+    flow = HouseRule7Flow(known_with())
+    assert flow.line_at(Stage.PROPOSE).outcome is Outcome.DONE
+    [proposed] = flow.of(Proposed)
+    assert proposed.by.kind is ActorKind.MODULE
+    assert proposed.version.kind == SECURITY_PATCH.name
+    assert proposed.version.dependency == Dependency(name="lodash", old="4.17.20", new="4.17.21")
+    assert "1096302" in proposed.version.restatement
+
+
+@pytest.mark.parametrize("directives", ["none", "only for an update"])
+def test_house_rule_7_decide_approves_the_patch_whatever_the_clients_directives(directives):
+    given = (
+        ()
+        if directives == "none"
+        else (Directive(MEMBER, WITHIN_ITS_MAJOR_VERSION.name, Declared("kind", KINDS_OF_CHANGE)),)
+    )
+    flow = HouseRule7Flow(known_with(given))
+    line = flow.line_at(Stage.DECIDE)
+    assert line.outcome is Outcome.DONE
+    assert line.facts == (APPROVED_BY.said(Approval.A_HOUSE_RULE),)
+    assert "house rule 7" in line.line
+    assert flow.person.placed == []
+
+
+def test_house_rule_7_no_known_vulnerability_starts_no_patch():
+    class Safe(Registry):
+        def vulnerability(self, name, installed):
+            return NO_ADVISORY
+
+    works = InMemoryRecord()
+    reporter = NpmReporter(
+        dependencies=OneDependency(),
+        registry=Safe(),
+        record=InMemoryMemberRecord(),
+        works=works,
+        members=lambda: Portfolio(CLIENT, [MEMBER]),
+        stop=Clear(),
+    )
+    assert reporter.report(NOW) == ()
+    assert works.kept == []
+
+
+def test_house_rule_7_with_no_fix_published_propose_writes_nothing_and_its_stop_says_so():
+    class NoFix(Registry):
+        def vulnerability(self, name, installed):
+            return Vulnerability.of(("1096302",), "*", None)
+
+    flow = HouseRule7Flow(known_with(), registry=NoFix())
+    steps = [flow.step() for _ in range(4)]
+    assert flow.of(Proposed) == []
+    [stopped] = flow.of(Stopped)
+    assert stopped.stage is Stage.PROPOSE
+    assert NotBuilt.NO_NEW_VERSION.value in stopped.reason
+    [stop] = [step for step in steps if step.kind is StepKind.STOPPED]
+    assert condition_of(stop) is Condition.STOPPED

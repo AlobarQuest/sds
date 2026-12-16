@@ -6,6 +6,7 @@ from sds.intake.kinds_of_fact import NPM_KNOWN_VULNERABILITY
 from sds.members_and_directives.kinds_of_change import SECURITY_PATCH
 from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
 from sds.orchestrator.actors import ActorKind
+from sds.orchestrator.stop import Switch
 from sds.propose.dependency import NO_NEW_VERSION
 from sds.record.member_entries import Reported
 from tests.intake.npm.conftest import NAMED, NOW
@@ -66,4 +67,21 @@ def test_an_advisory_read_that_couldnt_check_is_couldnt_check_and_starts_nothing
     [answer] = reporter.report(NOW)
     assert answer.answer.taken is Taken.COULDNT_CHECK
     assert answer.answer.reason == "the registry's advisories answered 500"
+    assert works.kept == []
+
+
+def test_a_stop_after_the_latest_read_reads_no_advisory(reporter, registry, works):
+    class StopsOnSecondAsk:
+        def __init__(self):
+            self.asked = 0
+
+        def ask(self, stage):
+            self.asked += 1
+            return Switch.CLEAR if self.asked == 1 else Switch.STOPPED
+
+    asked = []
+    registry.vulnerability = lambda name, installed: asked.append(name) or FIXED
+    reporter.stop = StopsOnSecondAsk()
+    assert reporter.report(NOW) == ()
+    assert asked == []
     assert works.kept == []

@@ -1,5 +1,5 @@
-"""Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122), and a
-known vulnerability in one (house rule 7).
+"""Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122),
+and a known vulnerability in one (house rule 7).
 
 For each member whose footprint names npm, it reads each direct dependency in the member's
 manifest with the version its lock file locks, and asks the npm registry module for the
@@ -75,9 +75,9 @@ class NpmReport:
 @dataclass(kw_only=True)
 class NpmReporter:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
-    `stop` is the Warden's stop, asked at Intake before each dependency is read and again before
-    each fact is reported: anything but clear ends the report, and admits no further fact (rule
-    35)."""
+    `stop` is the Warden's stop, asked at Intake before each dependency is read, before its
+    advisories are read, and again before each fact is reported: anything but clear ends the
+    report, and admits no further fact (rule 35)."""
 
     dependencies: NpmDependencies
     registry: ReadsTheRegistry
@@ -129,10 +129,9 @@ class NpmReporter:
         if type(locked) is not str or not is_a_full_version(locked):
             reason = "the locked version isn't a full SemVer version"
             return [NpmReport(member, name, couldnt_check(reason))]
-        reports = (
-            self._newer(member, name, locked, members, now),
-            self._vulnerable(member, name, locked, members, now),
-        )
+        reports = [self._newer(member, name, locked, members, now)]
+        if self._may_act():
+            reports.append(self._vulnerable(member, name, locked, members, now))
         return [report for report in reports if report is not None]
 
     def _newer(

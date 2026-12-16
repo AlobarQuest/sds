@@ -31,7 +31,8 @@ def test_the_three_kinds_have_their_names():
 
 def test_one_declared_list_holds_the_three_and_nothing_else():
     assert type(KINDS_OF_CHANGE) is Declared
-    assert list(KINDS_OF_CHANGE) == [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH]
+    declared = [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH]
+    assert list(KINDS_OF_CHANGE) == declared
     for name in NAMES:
         assert KINDS_OF_CHANGE.named(name).name == name
 

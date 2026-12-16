@@ -1,7 +1,7 @@
 """The proposal texts for work a newer npm release or a known vulnerability starts, which the
 reporting module declares (D-120, D-123): one for each kind of change their rules give. For an
 update, the dependency, its locked version, and its latest are the fact's values, and the version
-holds them as its dependency. For a security patch (house rule 7), the dependency, its installed
+holds them as its dependency. For house rule 7's patch, the dependency, its installed
 version, and its fix are, and the restatement names the advisories. Either may touch npm's manifest
 and its lock file, at the member's repository's root.
 """
@@ -52,8 +52,8 @@ SECURITY_PATCH_TEXT: Final = ProposalText(
         "published version outside the vulnerable range $vulnerable."
     ),
     what_the_client_sees=(
-        "House rule 7 applies this patch whatever your directives. If $fixed is a new major version "
-        "of $dependency, it can change how it behaves."
+        "House rule 7 applies this patch whatever your directives. If $fixed is a new major "
+        "version of $dependency, it can change how it behaves."
     ),
     may_touch=_the_manifest_and_lock,
     dependency=DependencyValues(name="dependency", old="installed", new="fixed"),

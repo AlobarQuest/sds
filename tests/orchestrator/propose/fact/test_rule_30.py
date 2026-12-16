@@ -12,6 +12,7 @@ from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.people import Member
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Proposed, Stopped
+from sds.propose.dependency import NO_NEW_VERSION
 from sds.propose.from_a_fact import NotBuilt
 from sds.propose.proposal_texts import DependencyValues, ProposalTexts
 from sds.propose.proposal_version import CONTENT_BYTES
@@ -24,6 +25,7 @@ from tests.orchestrator.propose.fact.conftest import (
     KIND_OF_FACT,
     MEMBER,
     NAME,
+    OLD,
     TEXT,
     THE_MEMBER,
     LimitsReader,
@@ -70,6 +72,8 @@ CASES = {
     NotBuilt.DEPENDENCY_REFUSED: the_texts(
         dependency=DependencyValues(name="library", old="version", new="release")
     ),
+    # No published version to move to, as for a known vulnerability with no fix (house rule 7).
+    NotBuilt.NO_NEW_VERSION: lambda flow: with_dependency(flow, values=(NAME, OLD, NO_NEW_VERSION)),
 }
 
 

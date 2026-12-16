@@ -31,7 +31,7 @@ def reader(registry):
     return NpmRegistryReader(Outbound(registry, sleep=lambda seconds: None), timeout=TIMEOUT)
 
 
-def advisories(*found: dict[str, object], name: str = "left-pad") -> Reply:
+def advisories(*found: object, name: str = "left-pad") -> Reply:
     """The registry's bulk advisory reply: each advisory found for the asked version of `name`."""
     return Reply(200, json.dumps({name: list(found)} if found else {}).encode())
 
