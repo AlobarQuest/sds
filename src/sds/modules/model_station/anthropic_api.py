@@ -8,11 +8,11 @@ send (`sds.identity_and_secrets.model_secret.ModelSecret`); and the outbound gua
 in its own header, as the guard's second secret, which the guard refuses to find in the body.
 
 The reply is read strictly (rule 30): status 200, a JSON object whose `content` holds at least one
-text block, and whose `usage` counts its tokens as whole numbers. The reply's text is the text
-blocks joined. Its cost is every token the usage counts, input, output, and cache, at its price,
-rounded up to a whole cent, so a send is never counted as free. Anything else is couldn't check, in
-fixed words: no reason repeats the vendor's text, the model's, or the key. With no key, nothing is
-sent.
+text block, and whose `usage` counts its input and output tokens as whole numbers. The reply's
+text is the text blocks joined. Its cost is every token the usage counts, input, output, and
+cache, at its price, rounded up to a whole cent, so a send is never counted as free. Anything else
+is couldn't check, in fixed words: no reason repeats the vendor's text, the model's, or the key.
+With no key, nothing is sent.
 """
 
 import json
@@ -159,6 +159,8 @@ def answer_from(status: int, body: bytes, prices: Prices) -> ModelAnswer:
 def _cost(parsed: object, prices: Prices) -> int | None:
     usage = parsed.get("usage") if type(parsed) is dict else None
     if type(usage) is not dict:
+        return None
+    if INPUT_USAGE[0] not in usage:
         return None
     output = whole_number(usage.get(OUTPUT_USAGE))
     inputs = [whole_number(usage.get(name, 0)) for name in INPUT_USAGE]

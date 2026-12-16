@@ -21,7 +21,8 @@ compares the work's model calls and cost with the budget, and past either it sto
 Make and it's raised to the Warden (D-150). Each model call is told the cost left, which the loop
 holds itself to before each send. So Make asks attempts until one is made, or the budget stops the
 work. A launch left after an attempt that made nothing is said by the done line, if one comes;
-otherwise the landlord's time limit removes it.
+otherwise the landlord's time limit removes it. So does the launch the attempt after the budget's
+last one starts, since the budget refuses only that attempt's model call, after its start.
 
 Each answer that gives the work out as stuck is a dependency update's (`launch_calls`, `stuck`).
 After the Warden's retry, every call is asked again under a name that counts the retries, from the

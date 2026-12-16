@@ -13,8 +13,9 @@ which is also its home, so it reads no settings or memory file, and it's removed
 The token goes only in the child's environment, as `TOKEN_VARIABLE`, never in its arguments, a log,
 or a reason (rule 23); the environment holds nothing else of the instance's. The result is read
 strictly (rule 30): exit code 0, and one JSON object, a success that isn't an error, with the
-result's text and usage counting its tokens as whole numbers. Its cost is every token the usage
-counts. Anything else is couldn't check, in fixed words that never repeat what the CLI wrote.
+result's text and usage counting its input and output tokens as whole numbers. Its cost is every
+token the usage counts. Anything else is couldn't check, in fixed words that never repeat what the
+CLI wrote.
 """
 
 import json
@@ -59,6 +60,8 @@ USAGE: Final = (
     "cache_creation_input_tokens",
     "cache_read_input_tokens",
 )
+# The counts a usage must hold; the cache's may be left out.
+COUNTED: Final = USAGE[:2]
 SAID_BY: Final = {Speaker.SDS: "SDS", Speaker.MODEL: "You"}
 
 NO_TOKEN: Final = "the subscription's token couldn't be read from the store"
@@ -178,6 +181,8 @@ def answer_from(ran: Ran) -> ModelAnswer:
 def _cost(parsed: object) -> int | None:
     usage = parsed.get("usage") if type(parsed) is dict else None
     if type(usage) is not dict:
+        return None
+    if any(name not in usage for name in COUNTED):
         return None
     counts = [whole_number(usage.get(name, 0)) for name in USAGE]
     if any(count is None for count in counts):

@@ -16,8 +16,10 @@ rule 30), until the model says it's done or the attempt ends:
 - a run is refused, with nothing asked of the landlord, unless the model station's check passes it
   for the commands this work allows (rule 34); otherwise the landlord runs it, as the next step,
   in the launch whose network is closed (D-164), and its exit code and the end of its output, at
-  most `MOST_OUTPUT_TO_THE_MODEL` characters, go back to the model;
-- a landlord's answer that isn't written, finished, or a path refused ends it;
+  most `MOST_OUTPUT_TO_THE_MODEL` characters, go back to the model, or `SECRET_IN_OUTPUT` in its
+  place when that end holds a secret's shape (rule 13);
+- a landlord's answer that isn't written, finished with the network closed, or a path refused ends
+  it;
 - before each send, the cost the conveyor said is left is compared with what this attempt spent,
   and none left ends it; so does the last of `MOST_TURNS` turns (rule 37).
 
@@ -36,7 +38,8 @@ from typing import Final, Protocol
 import structlog
 
 from sds.checks.result import Answer
-from sds.identity_and_secrets.landlord_launch_run import Run, RunAnswer
+from sds.checks.secret_shapes import kinds_in
+from sds.identity_and_secrets.landlord_launch_run import Network, Run, RunAnswer
 from sds.identity_and_secrets.landlord_launch_write import Write, WriteAnswer
 from sds.make.attempt import AttemptAsk, Ended, attempt_asked, ended_reply
 from sds.make.model_actions import Done, RunCommand, WriteFiles, action_from
@@ -82,6 +85,7 @@ NOT_ALLOWED: Final = "That command wasn't run: it isn't one this work allows."
 FINISHED: Final = "The command ended with exit code {code}. {cut}Its output:\n{output}"
 TIMED_OUT: Final = "The command ran past its time limit and was stopped. {cut}Its output:\n{output}"
 CUT: Final = "Its output is cut to its end. "
+SECRET_IN_OUTPUT: Final = "Its output isn't shown: it holds what looks like a secret."
 
 
 class LaunchActs(Protocol):
@@ -217,11 +221,13 @@ class _Attempt:
             ),
             lambda answer: answer.answer is Run.RUNNING,
         )
-        if answer.answer is not Run.FINISHED:
+        if answer.answer is not Run.FINISHED or answer.network is not Network.CLOSED:
             return None
         output = answer.output or ""
         cut = CUT if answer.output_cut or len(output) > MOST_OUTPUT_TO_THE_MODEL else ""
         output = output[-MOST_OUTPUT_TO_THE_MODEL:]
+        if kinds_in(output):
+            output = SECRET_IN_OUTPUT
         if answer.timed_out:
             return TIMED_OUT.format(cut=cut, output=output)
         return FINISHED.format(code=answer.exit_code, cut=cut, output=output)
