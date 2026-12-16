@@ -31,8 +31,8 @@ PREVIEW: Final = "-pr-"
 # What `id` may take and write when it resolves the process's user.
 ID_TIMEOUT: Final = 10.0
 ID_CAP: Final = 64
-# A uid or gid is an unsigned 32-bit number.
-LARGEST_ID: Final = 2**32 - 1
+# A uid or gid is an unsigned 32-bit number; the largest, (uid_t)-1, means "no change" to chown.
+LARGEST_ID: Final = 2**32 - 2
 
 
 def is_placeable(ask: dict[str, str]) -> bool:
