@@ -1,7 +1,9 @@
 """Placing one secret (D-168): the value as a read-only file at `/run/sds/<name>` in the one running
 container of an app on the asking client's list, readable only by its user, and never echoed."""
 
+import io
 import stat
+import tarfile
 
 import pytest
 
@@ -42,6 +44,32 @@ def test_a_value_is_placed_read_only_for_the_owner_and_never_echoed(landlord, do
     assert stat.S_IMODE(placed.stat().st_mode) == 0o400
     assert stat.S_IMODE((root / "run/sds").stat().st_mode) == 0o700
     assert stat.S_IMODE((root / "run").stat().st_mode) == run_mode
+
+
+def test_the_placed_folder_and_file_are_owned_by_the_containers_process_user(landlord, docker):
+    app_container(docker)
+    docker.process_user = (1000, 1001)
+    assert landlord.ask(PLACE_PATH, ask())[0] == 200
+    assert docker.kept_owners == [True]
+    with tarfile.open(fileobj=io.BytesIO(docker.put[0])) as tar:
+        owners = {member.name: (member.uid, member.gid) for member in tar.getmembers()}
+    assert owners == {"sds": (1000, 1001), "sds/change-manager-credential": (1000, 1001)}
+    assert docker.executed == [
+        ("appuuida1-123456789012", ("id", "-u")),
+        ("appuuida1-123456789012", ("id", "-g")),
+    ]
+
+
+@pytest.mark.parametrize("output", [None, b"app\n", b"-1\n", b""])
+def test_a_process_user_that_cant_be_resolved_is_couldnt_check(landlord, docker, output):
+    root = app_container(docker)
+    if output is None:
+        docker.process_user = None
+    else:
+        docker.programs["id"] = lambda root, arguments: (0, output)
+    assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
+    assert docker.put == []
+    assert not (root / "run/sds").exists()
 
 
 def test_placing_again_replaces_the_value(landlord, docker):

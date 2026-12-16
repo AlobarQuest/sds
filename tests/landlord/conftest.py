@@ -308,6 +308,14 @@ def _timeout(docker, root, arguments):
     return docker.programs[command[0]](root, command[1:])
 
 
+def _id(docker, arguments):
+    """`id -u` or `id -g`: the container process's uid or gid."""
+    if docker.process_user is None:
+        return 1, b"id: cannot find name for user ID\n"
+    uid, gid = docker.process_user
+    return 0, f"{uid if arguments == ['-u'] else gid}\n".encode()
+
+
 def _remove(docker, root, arguments):
     assert arguments[:2] == ["-f", "--"]
     for path in arguments[2:]:
@@ -318,7 +326,8 @@ def _remove(docker, root, arguments):
 class FakeDocker:
     """Docker, with each container's filesystem a folder under `root`. A command runs as one of
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
-    method in `failing` raises `VendorFailed`; a probe exits `probe_exit`."""
+    method in `failing` raises `VendorFailed`; a probe exits `probe_exit`. `id` gives
+    `process_user`'s uid or gid, or fails when it's None."""
 
     def __init__(self, root):
         self.root = root
@@ -330,8 +339,11 @@ class FakeDocker:
         self.created: list[tuple[str, NewContainer]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
         self.put: list[bytes] = []
+        self.kept_owners: list[bool] = []
         self.archived = 0
+        self.process_user: tuple[int, int] | None = (1000, 1001)
         self.programs = {
+            "id": lambda root, arguments: _id(self, arguments),
             "timeout": lambda root, arguments: _timeout(self, root, arguments),
             "rm": lambda root, arguments: _remove(self, root, arguments),
         }
@@ -408,9 +420,10 @@ class FakeDocker:
     def disconnect(self, name, network):
         self.containers_[name].networks.remove(network)
 
-    def put_archive(self, name, folder, archive):
+    def put_archive(self, name, folder, archive, *, keep_owners=False):
         self._fail("put_archive")
         self.put.append(archive)
+        self.kept_owners.append(keep_owners)
         into = self.containers_[name].root / folder.lstrip("/")
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             for member in tar.getmembers():

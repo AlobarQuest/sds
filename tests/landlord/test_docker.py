@@ -98,6 +98,13 @@ def test_an_archive_is_put_owned_by_the_containers_user_and_read_back_as_a_strea
     )
 
 
+def test_an_archive_put_keeping_its_owners_doesnt_ask_docker_to_change_them(docker_api):
+    docker_api.replies.append((200, b""))
+    Docker(docker_api.path).put_archive("app-x", "/run", b"tar", keep_owners=True)
+    method, path, body = docker_api.asked[0]
+    assert (method, path, body) == ("PUT", f"{API}/containers/app-x/archive?path=%2Frun", b"tar")
+
+
 def test_an_image_docker_lacks_is_pulled_by_its_digest(docker_api):
     docker_api.replies += [(404, b"{}"), (200, b'{"status": "pulled"}'), (200, b"{}")]
     Docker(docker_api.path).ensure_image(PINNED_IMAGE)
