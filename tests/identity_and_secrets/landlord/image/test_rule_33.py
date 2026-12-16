@@ -1,9 +1,6 @@
 """Rule 33, the landlord's image's part: everything an instance runs is pinned. The landlord starts
 every launch an instance runs, so its own image is built only from images pinned by digest, as the
-image pins check reads them.
-
-The landlord's image isn't built (R3b), so this fails until it is, and `recorded_failures.toml`
-lists it.
+image pins check reads them. The images workflow pushes it and gives its digest (R6c).
 """
 
 from pathlib import Path

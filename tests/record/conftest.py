@@ -355,7 +355,8 @@ def held_member(database):
 
 
 class InMemoryMemberRecord:
-    """Meets the member record's contract in memory, refusing what `PostgresMemberRecord` refuses.
+    """Meets the member record's contract, and `MemberList`'s, in memory, refusing what
+    `PostgresMemberRecord` refuses.
 
     The broken records in `tests/record/test_member_conformance.py` each change one part of it.
     """
@@ -365,6 +366,10 @@ class InMemoryMemberRecord:
 
     def entries(self, member):
         return tuple(entry for entry in self.kept if entry.member == member)
+
+    def members(self, client):
+        names = sorted({entry.member.name for entry in self.kept if entry.member.client == client})
+        return tuple(MemberName(client=client, name=name) for name in names)
 
     def add(self, entry):
         self.check_kind(entry)

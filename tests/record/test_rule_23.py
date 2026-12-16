@@ -28,19 +28,34 @@ from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
+from sds.record.member_entries import Reported
+from sds.record.member_parts import ONBOARDING, HowOnboarded, VersionLimitSet
 from sds.record.rows import MEMBER_ROWS, row_of
-from sds.record.samples import INSTANCE, NOON, about_member, every_kind
+from sds.record.samples import INSTANCE, NOON, about_member, every_kind, reported_about
 from sds.record.secret_samples import SECRET_SAMPLES
 from sds.record.secret_screen import texts_in
 from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
 
 # What a row holds that no entry's text gives: names of kinds, and the values of enumerations.
-FIXED = {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)} | {
-    member.value
-    for enumeration in (Stage, Outcome, ActorKind, ItemKind, CaseForTheWarden, Answer, WhyLeft)
-    for member in enumeration
-}
+FIXED = (
+    {ONBOARDING}
+    | {kind.__name__ for kind in (*KINDS, *MEMBER_KINDS, PersonCall, ModelCall, ModuleCall)}
+    | {
+        member.value
+        for enumeration in (
+            Stage,
+            Outcome,
+            ActorKind,
+            ItemKind,
+            CaseForTheWarden,
+            Answer,
+            WhyLeft,
+            HowOnboarded,
+        )
+        for member in enumeration
+    }
+)
 SHAPES = range(len(SECRET_SAMPLES))
 
 
@@ -155,6 +170,16 @@ def _checked_when_made(entry, text):
     return isinstance(entry, Held) and text == entry.commit
 
 
+def _checked_when_made_about_member(entry, text):
+    """Whether the entry itself refuses any other text in place of `text`: a member's part is
+    checked as it's made, all but its member's names, its actor's, and a version limit's
+    dependency, which is any name."""
+    if type(entry) is Reported:
+        return False
+    free = (entry.member.client, entry.member.name, entry.by.name)
+    return text not in free and not (type(entry) is VersionLimitSet and text == entry.dependency)
+
+
 def test_rule_23_an_entry_with_no_secret_is_added(either, work):
     entries = every_kind(work)
     for entry in entries:
@@ -241,7 +266,7 @@ def test_rule_23_every_string_a_member_row_holds_is_one_these_tests_put_a_secret
         row = MEMBER_ROWS.row_of(entry)
         given = {*texts_of(entry), row["zone"], *keys_of(row)}
         free = set(texts_in(row)) - given - FIXED
-        assert free == set(), entry.fact
+        assert free == set(), entry.name
 
 
 @pytest.mark.parametrize("shape", SHAPES, ids=shape_id)
@@ -251,17 +276,17 @@ def test_rule_23_a_secret_in_any_string_of_an_entry_about_a_member_is_refused(
     kind, value = SECRET_SAMPLES[shape]
     for entry in about_member(member):
         for text in dict.fromkeys(texts_of(entry)):
-            if _checked_when_made(entry, text):
+            if _checked_when_made_about_member(entry, text):
                 with pytest.raises(ValueError):
                     holding(entry, text, f"{text} {value}")
                 continue
             held = holding(entry, text, f"{text} {value}")
-            where = f"{entry.fact}, after {text!r}"
+            where = f"{entry.name}, after {text!r}"
             refused = refusal_of(either_about_members, held)
             assert refused is not None, f"{where}: it isn't refused"
             repeats = value in refused
             assert not repeats, f"{where}: its refusal repeats the secret"
-            assert refused == f"Reported holds a secret's shape: {kind}", where
+            assert refused == f"{type(entry).__name__} holds a secret's shape: {kind}", where
             kept = any(either_about_members.entries(name) for name in (member, held.member))
             assert not kept, f"{where}: something was added"
 
@@ -280,7 +305,7 @@ def test_rule_23_an_entry_about_a_member_that_cant_be_a_row_doesnt_repeat_its_se
     _, value = SECRET_SAMPLES[shape]
     held = replace(member, client=f"{member.client} {value} and-what-follows-it")
     at = datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=1)))
-    entry = replace(about_member(held)[0], at=at)
+    entry = replace(reported_about(held)[0], at=at)
     with pytest.raises(CantBeKeptError) as refused:
         either_about_members.add(entry)
     repeats = member.client in str(refused.value) or "what-follows" in str(refused.value)

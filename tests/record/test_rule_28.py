@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 import sds.record.postgres_record
 from sds.orchestrator.entries import ConflictError, Entry, Stopped
 from sds.record.member_entries import MemberEntry
-from sds.record.samples import about_member, every_kind
+from sds.record.samples import about_member, every_kind, reported_about
 
 CHANGES = (
     "UPDATE record.entries SET by_name = 'x' WHERE work = :work",
@@ -163,7 +163,8 @@ def test_rule_28_a_conflict_about_a_member_changes_nothing(member_record, member
 
 def test_rule_28_a_correction_about_a_member_is_a_new_entry(member_record, member):
     entries = add_about(member_record, member)
-    correction = replace(entries[0], fact=f"{entries[0].fact}, corrected", happened="a correction")
+    first = reported_about(member)[0]
+    correction = replace(first, fact=f"{first.fact}, corrected", happened="a correction")
     member_record.add(correction)
     assert member_record.entries(member) == (*entries, correction)
 

@@ -1,0 +1,24 @@
+"""Rule 30: what a person types is checked before it's used. A footprint file that fails its checks
+is refused, and nothing is added."""
+
+import pytest
+
+from sds.members_and_directives.onboard_by_hand import REFUSED
+from tests.members_and_directives.onboarding.conftest import FOOTPRINT
+
+WRONG = {
+    "an owner that isn't GitHub's": FOOTPRINT.replace('"example-owner"', '"not an owner"'),
+    "a command npm doesn't declare": FOOTPRINT.replace('"build"', '"deploy"'),
+    "a health host that isn't a host": FOOTPRINT.replace(
+        'health_host = "app.example.test"', 'health_host = "made-up-text/x"'
+    ),
+}
+
+
+@pytest.mark.parametrize("footprint", WRONG.values(), ids=WRONG.keys())
+def test_rule_30_a_footprint_that_fails_its_checks_is_refused_and_adds_nothing(
+    run, record, footprint, capsys
+):
+    assert run(footprint) == REFUSED
+    assert record.kept == []
+    assert "made-up-text" not in capsys.readouterr().out
