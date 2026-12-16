@@ -137,9 +137,11 @@ class Docker(Protocol):
 
     def disconnect(self, name: str, network: str) -> None: ...
 
-    def put_archive(self, name: str, folder: str, archive: bytes) -> None:
+    def put_archive(
+        self, name: str, folder: str, archive: bytes, *, keep_owners: bool = False
+    ) -> None:
         """Unpacks the tar `archive` into `folder` in the container, its files owned by the
-        container's user."""
+        container's user, or by the uid and gid each entry gives when `keep_owners`."""
         ...
 
     def archive(self, name: str, folder: str) -> AbstractContextManager[IO[bytes]]:

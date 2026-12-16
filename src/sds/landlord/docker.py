@@ -129,8 +129,10 @@ class Docker:
         body = {"Container": name, "Force": True}
         self._call("POST", f"/networks/{quote(network)}/disconnect", body, (200, 404))
 
-    def put_archive(self, name: str, folder: str, archive: bytes) -> None:
-        query = urlencode({"path": folder, "copyUIDGID": "1"})
+    def put_archive(
+        self, name: str, folder: str, archive: bytes, *, keep_owners: bool = False
+    ) -> None:
+        query = urlencode({"path": folder} | ({} if keep_owners else {"copyUIDGID": "1"}))
         path = f"/containers/{quote(name)}/archive?{query}"
         self._call("PUT", path, archive, (200,), content_type="application/x-tar")
 
