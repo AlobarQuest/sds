@@ -34,6 +34,7 @@ W-594. Branch `hq/p2-b4-house-rule-7`, merged with `origin/main` at `18d8b0f` (B
 
 ## Checks
 
+- **Continuation (W-597):** fast-forwarded to `c77a95a` and changed no code. Local `make check` matched W-594's result: every check passed except tests. The test failures were the 3 recorded ones and the tests that need `SDS_TEST_DATABASE`. CI's `make check` passed on PR #235.
 - **Local `make check`:** lint, format, types, areas, words, secrets, secret files, pins, image pins and exception text all passed.
   - Tests: 18,155 collected and 16,972 passed. The failures are the 3 recorded ones plus tests needing `SDS_TEST_DATABASE`; the local Postgres can't serve them, as earlier reports found. CI is the proof (see the PR).
 - **`tests/members_and_directives/test_house_rule_7.py`:** 10 tests, end to end through the real conveyor to Decide's approval and Verify's kind check. Covered: no fix, a version limit, a limit not passed, and a hold.
