@@ -9,7 +9,7 @@ This PR replaces #240. It merges `origin/hq/p2-r6a-end-to-end-test` (head `47b5d
 `tests/end_to_end/test_end_to_end_update.py` starts the instance, the landlord (with the reaper) and Change Manager. Each serves HTTP on localhost, and one router stands in for their HTTPS sender. One npm Update (left-pad 1.3.0 to 1.3.1) runs through all seven stages: approval at Change Manager through the fake login, Make through the landlord's launch asks, Release by pull request and a Coolify deploy, and Watch reading the merged commit. The test asserts every done line, the approval's login and fingerprint, the merged commit, the deploy, the app's reads in order, and that no fake got a request it didn't know. On the failure path, the landlord refuses an app that isn't on its list (403): the work is stuck at Release with the refusal in the record, and nothing is deployed. The new stateful GitHub, Coolify and app fakes are in `tests/fakes/`, and the shared fakes moved there too. W-600 also fixed two things: a launch's run that raised is now logged by its type, and the areas check now lets `tests/end_to_end/` and `tests/fakes/` sit outside the areas. #240 reported these gaps:
 - Nothing serves the instance's paths (B2, W-602's). HQ should schedule this before R6's run.
 - Parts that `not_yet` doesn't store stop production work (B7).
-#240's full report is `docs/superpowers/reports/` in its own branch, and in #240.
+#240's full report is `docs/superpowers/reports/p2-r6a-end-to-end-test-report.md`, carried here by the merge.
 
 ## The merge
 
@@ -29,7 +29,7 @@ The only conflict was the module docstring of `src/sds/checks/area_check.py`. I 
 ## My calls
 
 - I didn't rerun the reviews: the merge adds only docstring text, and #240's reviews cover the rest.
-- I wrote the test database as a throwaway cluster on port 55605, as W-600 did, and removed it after the run.
+- I ran the tests on a throwaway PostgreSQL cluster on port 55605, as W-600 did, and removed it after the run.
 
 ## Rules followed
 
