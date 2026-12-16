@@ -10,7 +10,7 @@ Outcome: done
 - Runbook gaps 1 and 5, S8, S12, and the test member's footprint section are updated to match.
 
 ## Checks
-- `make check` (`SDS_TEST_DATABASE` = a throwaway local PostgreSQL 18), before the review fixes: **all checks: passed**, 18,528 tests collected, 18,528 passed, recorded failures 0. The final run, after the fixes and the `origin/main` merge, is in the PR description.
+- `make check` (`SDS_TEST_DATABASE` = a throwaway local PostgreSQL 18), final tree: lint, format, types, words, areas, secrets, pins, image pins, and exception text passed. Recorded failures: 0. **Tests: 18,533 collected, 18,532 passed.** The one failure, `test_the_clean_tree_is_passed`, failed because its nested pyright exited 247 (out of memory: three workers' checks were running at once). Its nested tests passed, 18,459 of 18,459. Rerun alone, it passed (its nested `make check` gave `all checks: passed`). An earlier full run before the review fixes: `all checks: passed`, 18,528 of 18,528.
 - `code-standards risk`: high-risk (`images.yml`; a test under `identity_and_secrets`). `/code-review` (high): 2 important and 4 nits. Fixed: a manifest name that isn't npm's, an unreadable footprint file, the Dockerfile comment, and the docs on a second run by another name. Answered in concerns: whole-member reads, the socket. `vendor-review`: Claude and Codex ran, and agy was off by configuration. Codex's finding is reproduced and fixed: an npm alias's lock entry (`"compat": "npm:lodash@…"`) was read as compat's version, and is now couldn't check. Claude's finding on a whole-member read is listed in concerns. Claude's socket finding was dropped by the quote gate; it's listed in concerns.
 - Rule 33's landlord test passes locally. Docker isn't on this machine, so the image's build is proven by the PR's Images run.
 
@@ -19,6 +19,7 @@ Outcome: done
 - **Docker socket**: the landlord runs as `sds` without the socket's group. S8 must add the host's docker gid (group_add) to the container. `/var/lib/sds-landlord/launches` must exist on the volume (`Journal` doesn't create it).
 - **Whole reads**: one member whose record can't be read makes `members()`/`npm_members()` unread. That's `Unread`'s rule, and it's deliberate. One direct dependency with no top-level locked version (a `file:` link) makes that member's locked versions couldn't check, never fine. A per-dependency answer needs a change to the `NpmDependencies` contract.
 - No entry turns a house rule off yet, so `turned_off` is read as none. A directive or limit can't be withdrawn yet (it would be a new entry kind).
+- I stopped a stale `make check` of mine with `pkill -f sds.checks.own_checks`. That pattern matches every worktree's check, so it may have stopped W-604's and W-605's runs at about that time; they may need to rerun.
 - I edited R6b's runbook pages (`docs/operations/`) outside my listed files, to keep them true (build quality 7).
 
 ## Wiring for W-600 (`src/sds/instance/outside.py`, `wiring.py`)
