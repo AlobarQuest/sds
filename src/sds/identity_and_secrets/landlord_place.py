@@ -2,23 +2,22 @@
 stated here once. What every ask shares, the name and the one refusal, is in `landlord_replies`;
 the body's `name` and `value` keys are the set ask's, in `landlord_set`.
 
-- The ask: one `POST` to `PLACE_PATH` on the landlord's host, with the body
-  `{"resource": "<container>", "name": "<secret>", "value": "<value>"}` and nothing else. The
-  container is the landlord's name for one of the client's containers. The secret's name fixes the
-  file's path in that container: the landlord places the value, as a read-only file only the
-  process's user can read, at `/run/sds/<name>`, the folder `sds.instance.places` reads from. So the
-  name is `SECRET_NAME`, lowercase letters, digits, and hyphens, starting with a letter, at most
-  `LONGEST_SECRET_NAME` characters, and never a path. The instance's caller never asks with the
-  name of a file the landlord places when it creates the instance (`RESERVED_NAMES`: its Bitwarden
-  token, its landlord credential, and the Warden's stop). The landlord refuses two of them always
+- The ask: one `POST` to `PLACE_PATH` on the landlord's host, with the body `{"resource":
+  "<container>", "name": "<secret>", "value": "<value>"}` and nothing else. The container is the
+  landlord's name for one of the client's containers. The secret's name fixes the file's path in
+  that container: the landlord places the value, as a read-only file only the process's user can
+  read, at `/run/sds/<name>`, the folder `sds.instance.places` reads from. So the name is
+  `SECRET_NAME`, lowercase letters, digits, and hyphens, starting with a letter, at most
+  `LONGEST_SECRET_NAME` characters, and never a path. The instance's caller never asks with the name
+  of a file the landlord places when it creates the instance (`RESERVED_NAMES`: its Bitwarden token,
+  its landlord credential, and the Warden's stop). The landlord refuses two of them always
   (`NEVER_PLACED`), so no place ask can replace one (rules 18, 35). The Bitwarden token is placed
   through this ask by the process that creates the instance (`PLACED_ONCE`): only where none is
   placed yet, and placed again for the same value, so a retry is safe (rule 21); another value is
-  the one refusal, so no ask replaces it. The value is
-  a `SecretValue` whose UTF-8 is at most `LARGEST_FILE` bytes, the most a placed file's reader
-  reads. A secret's name or a value of
-  another shape is the caller's mistake and raises `ValueError` before anything is sent, in words
-  that hold neither. A value that holds the landlord credential couldn't check, and nothing is sent.
+  the one refusal, so no ask replaces it. The value is a `SecretValue` whose UTF-8 is at most
+  `LARGEST_FILE` bytes, the most a placed file's reader reads. A secret's name or a value of another
+  shape is the caller's mistake and raises `ValueError` before anything is sent, in words that hold
+  neither. A value that holds the landlord credential couldn't check, and nothing is sent.
 - `200`: placed. Exactly `{"resource", "name"}`, each equal to what was asked. The landlord never
   echoes the value.
 - `403`: the landlord's one refusal, as for every ask.

@@ -27,6 +27,7 @@ apps_destination = "destination{letter}1"
 instance_network = "{client}-instance"
 instance_destination = "destination{letter}2"
 change_manager_image = "{CHANGE_MANAGER_IMAGE}"
+database_image = "{POSTGRES_IMAGE}"
 """
 
 
@@ -91,7 +92,6 @@ def app_body(**changed: object) -> dict[str, object]:
 def database_body(**changed: object) -> dict[str, object]:
     return {
         "resource": "a-new-database",
-        "image": POSTGRES_IMAGE,
         "network": "client-a-apps",
         "cpu_millicores": 500,
         "memory_mib": 512,

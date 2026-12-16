@@ -3,13 +3,15 @@
 files it names):
 
 - A member's app, from a repository on the client's list, on the client's apps network.
-- A member's database, Postgres from the image the ask pins by its digest, on the apps network.
-- The client's Change Manager, from the image the client's list pins by its digest (rule 33), on
-  the client's instance network.
+- A member's database, Postgres from the image the client's list pins by its digest (rule 33), on
+  the apps network.
+- The client's Change Manager, from the image the client's list pins by its digest, on the
+  client's instance network.
 
 Each is for the asking client alone, on the landlord's own knowledge (rule 18). A name the client
-already holds as the same kind answers that resource, and nothing second is created (rule 21). A
-name another client holds, or the client holds as another kind, a network other than the one the
+already holds as the same kind answers that resource, and nothing second is created (rule 21); an
+app the list file gives by hand is held as an app or a Change Manager. A name another client holds,
+or the client holds as another kind, a network other than the one the
 kind goes on, or a repository not on the client's list, is the one refusal; limits that would take
 the client past its share (`created`) are refused as over its share. A client with no share or no
 hosting listed creates nothing, couldn't check. One client's creates and launch starts take turns,
@@ -53,6 +55,7 @@ from sds.landlord.created import (
     CHANGE_MANAGER,
     CLIENT,
     DATABASE,
+    KIND,
     UUID,
     created_record,
     is_over_share,
@@ -99,14 +102,17 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
 
 def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     journal, resource = landlord.launches.journal, ask.resource
+    created = Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
     record = read_created(journal).get(resource)
-    if record is not None and record[CLIENT] == name and record[UUID] is None:
-        return couldnt_check(resource, UNFINISHED)
+    if record is not None and record[CLIENT] == name:
+        if record[UUID] is None:
+            return couldnt_check(resource, UNFINISHED)
+        return created if record[KIND] == create.kind else refused(resource)
     clients = listed_clients(landlord.clients, journal)
     client = clients.get(name, NOBODYS)
-    held = client.databases if create.kind == DATABASE else client.apps
-    if resource in held:
-        return Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
+    if create.kind != DATABASE and resource in client.apps:
+        # An app listed by hand, which the list doesn't give a kind: an app or a Change Manager.
+        return created
     if record is not None or any(resource in each.names() for each in clients.values()):
         return refused(resource)
     hosting = client.hosting
@@ -132,7 +138,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     journal.write_created(resource, created_record(name, create.kind, None, *limits))
     uuid = create.make(landlord, client, hosting, new, ask)
     journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
-    return Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
+    return created
 
 
 def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
@@ -152,7 +158,7 @@ def _app(
 def _database(
     landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: DatabaseAsk
 ) -> str:
-    return landlord.hosting.create_database(new, ask.image)
+    return landlord.hosting.create_database(new, hosting.database_image)
 
 
 def _change_manager(

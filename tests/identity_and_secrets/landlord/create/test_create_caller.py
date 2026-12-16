@@ -6,7 +6,7 @@ import pytest
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.identity_and_secrets.landlord_replies import Refusal
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, HOST, reply
-from tests.identity_and_secrets.landlord.create.conftest import KINDS, app_ask, database_ask
+from tests.identity_and_secrets.landlord.create.conftest import KINDS, app_ask
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
@@ -65,12 +65,6 @@ def test_a_value_not_of_the_contracts_shape_raises_before_anything_is_sent(landl
     with pytest.raises(ValueError):
         app_ask(**changed)
     assert landlord.sent == []
-
-
-@pytest.mark.parametrize("image", ["postgres:17", "postgres", "made-up/postgres:latest"])
-def test_a_database_image_not_pinned_by_its_digest_raises(image):
-    with pytest.raises(ValueError):
-        database_ask(image=image)
 
 
 def test_a_credential_that_cant_be_read_is_couldnt_check_and_sends_nothing(

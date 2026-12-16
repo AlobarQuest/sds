@@ -13,8 +13,6 @@ from sds.identity_and_secrets.landlord_create_change_manager import (
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH, DatabaseAsk
 from tests.identity_and_secrets.landlord.conftest import HOST, TIMEOUT
 
-IMAGE = "registry.example.test/made-up/postgres@sha256:" + "12" * 32
-
 
 def app_ask(**changed: Any) -> AppAsk:
     given: dict[str, Any] = {
@@ -32,7 +30,6 @@ def app_ask(**changed: Any) -> AppAsk:
 def database_ask(**changed: Any) -> DatabaseAsk:
     given: dict[str, Any] = {
         "resource": "a-new-database",
-        "image": IMAGE,
         "network": "client-a-apps",
         "cpu_millicores": 500,
         "memory_mib": 512,

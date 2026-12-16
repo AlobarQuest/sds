@@ -105,6 +105,7 @@ def _is_a_record(record: Mapping[str, Any]) -> bool:
     return (
         set(record) == RECORD_KEYS
         and is_a_name(record[CLIENT])
+        and isinstance(record[KIND], str)
         and record[KIND] in KINDS
         and (uuid is None or is_a_name(uuid))
         and all(type(record[key]) is int and record[key] >= 1 for key in (CPU_KEY, MEMORY_KEY))

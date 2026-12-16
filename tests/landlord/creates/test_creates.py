@@ -36,7 +36,7 @@ def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network
     assert created.given == ("githubappone", "made-up-owner/a-web", "main", 3000)
 
 
-def test_a_database_is_created_from_the_pinned_image_on_the_apps_network(creating):
+def test_a_database_is_created_from_the_listed_image_on_the_apps_network(creating):
     status, body = creating.ask(ASKS["database"][0], database_body())
     assert (status, json.loads(body)) == (200, {"resource": "a-new-database"})
     [created] = creating.hosting.created
@@ -141,7 +141,7 @@ def test_an_app_ask_not_of_the_contracts_shape_is_400(creating, body):
 @pytest.mark.parametrize(
     "path, body",
     [
-        (ASKS["database"][0], database_body(image="registry.example.test/made-up/postgres:17")),
+        (ASKS["database"][0], database_body(image=POSTGRES_IMAGE)),
         (ASKS["change manager"][0], change_manager_body(port=True)),
     ],
 )

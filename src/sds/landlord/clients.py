@@ -10,13 +10,13 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
   `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
   creates nothing.
-- `[clients.<client>.hosting]`: where the onboarding asks create the client's resources in
-  Coolify (`HOSTING_KEYS`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches
-  its repositories through (`github_app`), its `environment`'s name, its two networks (D-155) by
-  name, `apps_network` and `instance_network`, each with its Coolify destination's uuid
-  (`apps_destination`, `instance_destination`), and the Change Manager image to create for it,
-  pinned by its digest (`change_manager_image`, rule 33). A client with no hosting listed creates
-  nothing.
+- `[clients.<client>.hosting]`: where the onboarding asks create the client's resources in Coolify
+  (`HOSTING_KEYS`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches its
+  repositories through (`github_app`), its `environment`'s name, its two networks (D-155) by name,
+  `apps_network` and `instance_network`, each with its Coolify destination's uuid
+  (`apps_destination`, `instance_destination`), and the Change Manager and Postgres images to create
+  for it, each pinned by its digest (`change_manager_image`, `database_image`, rule 33). A client
+  with no hosting listed creates nothing.
 
 The resources the landlord created for a client are in its journal, not here (`created`). A name
 stands for one resource: a name listed twice, for one client or two, a network's among them, makes
@@ -39,7 +39,7 @@ APP_ID: Final = RESOURCE_NAME
 CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share", "hosting"})
 REPOSITORY_KEYS: Final = frozenset({"repository", "installation"})
 SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
-IMAGE_KEY: Final = "change_manager_image"
+IMAGE_KEYS: Final = frozenset({"change_manager_image", "database_image"})
 HOSTING_KEYS: Final = frozenset(
     {
         "project",
@@ -50,7 +50,7 @@ HOSTING_KEYS: Final = frozenset(
         "apps_destination",
         "instance_network",
         "instance_destination",
-        IMAGE_KEY,
+        *IMAGE_KEYS,
     }
 )
 
@@ -88,6 +88,7 @@ class Hosting:
     instance_network: str
     instance_destination: str
     change_manager_image: str
+    database_image: str
 
     def networks(self) -> tuple[str, str]:
         return (self.apps_network, self.instance_network)
@@ -156,17 +157,17 @@ def _client(listed: object) -> Client:
 def _hosting(listed: object) -> Hosting:
     if not isinstance(listed, dict) or set(listed) != HOSTING_KEYS:
         raise ListError("a hosting gives each of its keys, and nothing else")
-    image = listed[IMAGE_KEY]
-    if not is_a_pinned_image(image):
-        raise ListError("a hosting's Change Manager image is pinned by its digest")
+    images = {key: listed[key] for key in IMAGE_KEYS}
+    if not all(is_a_pinned_image(image) for image in images.values()):
+        raise ListError("a hosting's images are each pinned by its digest")
     named = {
         key: _name(value, "a hosting's uuid or network")
         for key, value in listed.items()
-        if key != IMAGE_KEY
+        if key not in IMAGE_KEYS
     }
     if named["apps_network"] == named["instance_network"]:
         raise ListError("a client's apps network and instance network are two networks")
-    return Hosting(**named, change_manager_image=image)
+    return Hosting(**named, **images)
 
 
 def _share(listed: object) -> Share:
