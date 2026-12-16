@@ -1,0 +1,67 @@
+# The test client's instance settings for the dev run, read at /etc/sds/settings.toml (the
+# instance's image says where). Each value here is the dev run's own. Each <...> host and each
+# Bitwarden ID is a placeholder the session fills in from the runbook's steps: an ID here is a
+# made-up UUID, never a real one. `tests/landlord/dev_kit/test_settings_examples.py` reads this file
+# with the instance's own reader, so every name and shape matches the code.
+
+# Propose, Watch and report, and holds.
+proposal_size_limit = 200
+watch_and_report_wait = 60
+raise_held_again_after = 86400
+
+# The login service, Alobar ID (D-106, D-128): its issuer, its keys, and the audiences and logins
+# the Warden sets up there.
+login_service = "https://id.example.test"
+login_service_published_keys = "https://id.example.test/.well-known/jwks.json"
+change_manager = "sds-devtest-change-manager"
+login = "devtest-person"
+wardens_view = "sds-wardens-view"
+wardens_login = "warden"
+
+# Bitwarden (D-104): the Warden's organization and the test client's two projects.
+bitwarden_organization = "00000000-0000-4000-8000-000000000001"
+bitwarden_sds_project = "00000000-0000-4000-8000-000000000002"
+bitwarden_client_project = "00000000-0000-4000-8000-000000000003"
+bitwarden_api_server = "https://api.bitwarden.com"
+bitwarden_identity_server = "https://identity.bitwarden.com"
+
+# Make's launches (D-155, D-163).
+make_launch_cpu_millicores = 1000
+make_launch_memory_mib = 1024
+make_launch_time_limit = 1800
+make_install_time_limit = 600
+
+# Each stage's time limit (rule 21), and Decide's reminder.
+intake_time_limit = 3600
+propose_time_limit = 3600
+decide_time_limit = 86400
+make_time_limit = 3600
+verify_time_limit = 3600
+release_time_limit = 3600
+watch_and_report_time_limit = 3600
+decide_reminder_after = 43200
+
+# The runner, and the model (D-170, rule 37). Update work calls no model, and a cost of zero allows
+# no model spend.
+instance_name = "devtest-instance"
+pass_every = 30
+model_attempts = 1
+model_cost = 0
+model_way = ["client_key"]
+model_name = "claude-sonnet-5-5"
+model_input_price = 300
+model_output_price = 1500
+model_token_limit = 0
+model_secret = "00000000-0000-4000-8000-000000000004"
+read_timeout = 10
+
+# Where the record, alert-hub, and the landlord are, and which client this is.
+client_name = "devtest"
+record_host = "devtest-record"
+record_port = 5432
+record_database = "sds_record"
+record_role = "sds_running"
+record_password_secret = "00000000-0000-4000-8000-000000000005"
+alert_hub_host = "alert-hub.example.test"
+alert_hub_token_secret = "00000000-0000-4000-8000-000000000006"
+landlord_host = "landlord.dev.example.test"
