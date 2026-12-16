@@ -5,6 +5,7 @@ import secrets
 
 import pytest
 
+from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.put_call import ASKED, COULDNT_PUT, ask, asked, read_reply, reply
 from sds.modules.github.write_answers import Put, PutAnswer, Why
 from tests.modules.github.put.conftest import ANSWERS, CANDIDATE, GITHUBS, OTHER, VERIFIED
@@ -115,3 +116,17 @@ def test_a_reply_holds_only_a_writes_answer(answer):
 def test_a_reply_names_only_commits():
     with pytest.raises(ValueError):
         reply("main", VERIFIED, ANSWERS["done"])
+
+
+@pytest.mark.parametrize("left_out", ["tree", "candidate_tree"])
+def test_a_merged_reply_without_both_trees_is_couldnt_check(left_out):
+    merged = PutAnswer(ASKED, Put.MERGED, OTHER, tree=CANDIDATE, candidate_tree=VERIFIED)
+    written = json.loads(reply(CANDIDATE, VERIFIED, merged))
+    del written[left_out]
+    with pytest.raises(CouldntCheck):
+        read_reply(json.dumps(written), CANDIDATE, VERIFIED)
+
+
+def test_only_merged_holds_the_trees():
+    with pytest.raises(ValueError, match="trees"):
+        PutAnswer(ASKED, Put.DONE, OTHER, tree=CANDIDATE, candidate_tree=CANDIDATE)

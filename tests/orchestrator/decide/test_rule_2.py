@@ -10,7 +10,7 @@ from sds.orchestrator.stages import Stage
 def test_rule_2_every_step_while_the_client_hasnt_answered_waits_and_is_an_alert(flow, deciding):
     deciding.to_decide()
     assert flow.step().kind is StepKind.RAN
-    for minutes in (1, 30, 300):
+    for minutes in (1, 30, 60):
         flow.now = flow.start + timedelta(minutes=minutes)
         step = flow.step()
         assert (step.kind, step.alert) == (StepKind.WAITING, True)

@@ -18,6 +18,7 @@ ANSWERS = {
     "done": PutAnswer(ASKED, Put.DONE, CANDIDATE),
     "done at a later tip": PutAnswer(ASKED, Put.DONE, TIP),
     "already there": PutAnswer(ASKED, Put.ALREADY_THERE, TIP),
+    "merged": PutAnswer(ASKED, Put.MERGED, TIP, tree=OTHER, candidate_tree=OTHER),
     **{
         f"refused: {why.name}": PutAnswer(ASKED, Put.REFUSED, why=why, reason=f"{MARKER} {why}")
         for why in Why

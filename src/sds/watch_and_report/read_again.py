@@ -1,14 +1,15 @@
 """The running commit, read again, for an app Release deployed (D-149).
 
-Release deployed the app when `sds.release.deployed.deployed_in_round` says so for this round;
-only then is there a read here (`reads_again`), and only for work that hasn't ended: the Warden's
-close, or the client's cancel, is the stage's account, so it reads nothing again (D-152). The read
-waits the set time (`wait`), which the conveyor keeps: it doesn't place the read's call before the
-wait is over (`is_a_read`). The merged commit is the one Release's done line names, this round's
-candidate's commit, read from the record. The read is asked at the address the footprint's Release
-part keeps, which the conveyor passes in; with none passed in, or one for an app that doesn't
-deploy, it raises an error by name (`deploys`). Once the read passes, the stage asks the health
-read (`health_after`), which has no wait of its own.
+Release deployed the app when `sds.release.deployed.deployed_in_round` says so for this round; only
+then is there a read here (`reads_again`), and only for work that hasn't ended: the Warden's close,
+or the client's cancel, is the stage's account, so it reads nothing again (D-152). The read waits
+the set time (`wait`), which the conveyor keeps: it doesn't place the read's call before the wait is
+over (`is_a_read`). The merged commit is the one Release's done line names, the commit Release's
+write put on the default branch in this round, read from the record (`sds.release.merged`): the
+candidate's commit, or the merge commit of its pull request. The read is asked at the address the
+footprint's Release part keeps, which the conveyor passes in; with none passed in, or one for an app
+that doesn't deploy, it raises an error by name (`deploys`). Once the read passes, the stage asks
+the health read (`health_after`), which has no wait of its own.
 
 The merged commit gives its part of the done line. Another commit gives a new read under the next
 read's name, with tries of its own, so the work stays at Watch and report. The reply is read only
@@ -28,6 +29,7 @@ from sds.orchestrator.entries import Made
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES
 from sds.release.deployed import deployed_in_round
+from sds.release.merged import merge_commit
 from sds.watch_and_report.calls import (
     Ask,
     CouldntCheckError,
@@ -48,7 +50,7 @@ def read_again(given: Given) -> Returned | str | None:
     merged commit, and then the done line's part that says so."""
     if not reads_again(given):
         return None
-    commit = merged_candidate(given).commit
+    commit = merged_commit_of(given)
     part = deploys(given)
     number = 1
     while True:
@@ -78,6 +80,15 @@ def is_a_read(call: Call) -> bool:
     """Whether the call is one of this stage's reads of the running commit, of the merged commit
     or of the revert (`revert_deploy`): its only calls to the running-commit module."""
     return isinstance(call, ModuleCall) and call.module == running_commit.MODULE
+
+
+def merged_commit_of(given: Given) -> str:
+    """The commit Release's write put on the default branch in this round: the merge commit of its
+    pull request (`sds.release.merged`), or otherwise the candidate's commit. With no candidate that
+    holds a commit, an error by name."""
+    commit = merged_candidate(given).commit
+    assert commit is not None
+    return merge_commit(given.entries, given.work, given.round) or commit
 
 
 def merged_candidate(given: Given) -> Candidate:

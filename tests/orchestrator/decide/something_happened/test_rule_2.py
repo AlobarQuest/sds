@@ -20,7 +20,7 @@ def test_rule_2_nothing_covering_the_kind_calls_the_client_and_each_wait_alerts(
         name=APPROVAL_CALL, ask=called.call.ask, of=ActorKind.PERSON_AT_THE_CLIENT
     )
     assert "proposal version 1" in called.call.ask
-    for minutes in (1, 30, 300):
+    for minutes in (1, 30, 60):
         flow.now = flow.start + timedelta(minutes=minutes)
         step = flow.step()
         assert (step.kind, step.alert) == (StepKind.WAITING, True)

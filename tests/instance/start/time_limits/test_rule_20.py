@@ -4,11 +4,18 @@ refuses, naming it; a wait not below Watch and report's time limit refuses, nami
 import pytest
 
 from sds.make.launch_settings import INSTALL_TIME_LIMIT
-from sds.orchestrator.limit_settings import SEVEN_DAYS, TIME_LIMIT_SETTING_OF, TIME_LIMIT_SETTINGS
+from sds.orchestrator.limit_settings import (
+    DECIDE_REMINDER_AFTER,
+    REMINDER_NOT_BELOW,
+    SEVEN_DAYS,
+    TIME_LIMIT_SETTING_OF,
+    TIME_LIMIT_SETTINGS,
+)
 from sds.orchestrator.stages import Stage
 from sds.watch_and_report.wait import WAIT
 
 WATCH_AND_REPORTS = TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT]
+DECIDES = TIME_LIMIT_SETTING_OF[Stage.DECIDE]
 
 # Distinctive, so a test can show a refusal doesn't repeat it.
 MARKER = 7_291_473
@@ -46,10 +53,16 @@ def test_rule_20_a_time_limit_that_isnt_allowed_refuses_and_is_named(refused, se
 
 @pytest.mark.parametrize("setting", TIME_LIMIT_SETTINGS, ids=lambda s: s.name)
 @pytest.mark.parametrize("value", [1, SEVEN_DAYS])
-def test_rule_20_a_time_limit_at_its_ends_reads(read, setting, value):
+def test_rule_20_a_time_limit_at_its_ends_reads(read, refused, setting, value):
     changes = {setting.name: str(value)}
     if setting is WATCH_AND_REPORTS:
         changes[WAIT.name] = "0"
+    if setting is DECIDES:
+        changes[DECIDE_REMINDER_AFTER.name] = "1"
+    if setting is DECIDES and value == 1:
+        # No reminder, at its lowest of 1, is below a limit of 1.
+        assert refused(**changes) == (REMINDER_NOT_BELOW,)
+        return
     assert read(**changes).value_of(setting) == value
 
 
@@ -81,3 +94,22 @@ def test_rule_20_a_bad_watch_and_report_limit_stops_the_wait_check(refused):
     problems = refused(**{WATCH_AND_REPORTS.name: "0", WAIT.name: "600"})
     assert problems == (problems[0],)
     assert problems[0].startswith(f"{WATCH_AND_REPORTS.name}: ")
+
+
+def test_rule_20_a_missing_reminder_at_decide_refuses_and_is_named(refused):
+    assert refused(**{DECIDE_REMINDER_AFTER.name: None}) == (
+        f"{DECIDE_REMINDER_AFTER.name}: it's missing",
+    )
+
+
+@pytest.mark.parametrize("reminder", [7_291, 7_292])
+def test_rule_20_a_reminder_not_below_decides_limit_refuses_and_names_both(refused, reminder):
+    (problem,) = refused(**{DECIDES.name: "7291", DECIDE_REMINDER_AFTER.name: str(reminder)})
+    assert problem == REMINDER_NOT_BELOW
+    assert problem.startswith(f"{DECIDE_REMINDER_AFTER.name}: ") and DECIDES.name in problem
+    assert "7291" not in problem
+
+
+def test_rule_20_a_reminder_just_below_decides_limit_reads(read):
+    settings = read(**{DECIDES.name: "7291", DECIDE_REMINDER_AFTER.name: "7290"})
+    assert settings.value_of(DECIDE_REMINDER_AFTER) == 7_290

@@ -13,6 +13,7 @@ from tests.modules.github.put.conftest import ANSWERS, CANDIDATE, MARKER, VERIFI
 KEYS = {
     Put.DONE: {"candidate", "verified", "answer", "commit"},
     Put.ALREADY_THERE: {"candidate", "verified", "answer", "commit"},
+    Put.MERGED: {"candidate", "verified", "answer", "commit", "tree", "candidate_tree"},
     Put.REFUSED: {"candidate", "verified", "answer", "why"},
     Put.COULDNT_CHECK: {"candidate", "verified", "answer"},
 }

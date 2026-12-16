@@ -18,4 +18,10 @@ the version, its fingerprint, and what covers, and says the approval is a house 
 directive's. When nothing covers, it asks the client, and the wait is an alert; the client may
 answer such work only once Decide has asked them, and their answer then gives out Decide's line as
 for work they asked for. When what's known can't be read, it gives out couldn't check.
+
+Work left unanswered is reminded and expires (rule 21): past the instance's reminder time, the
+record gets one reminder of the version, which Change Manager shows; past Decide's time limit, the
+version expires, the Warden gets an alert, and Decide gives out its "nothing was needed" line, which
+names the version and its fingerprint, so the work ends as a refusal ends it. An answer after the
+expiry is refused, and is never an approval.
 """

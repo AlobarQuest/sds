@@ -65,5 +65,6 @@ def test_rule_2_the_existing_conditions_are_unchanged():
         StepKind.CAME_TO_THE_WARDEN: "came to the Warden",
         StepKind.STUCK: "stuck",
         StepKind.CHANGE_HELD: "held",
+        StepKind.EXPIRED: "expired unanswered",
     }
     assert Condition.PAST_LIMIT.value == "past its limit"

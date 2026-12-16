@@ -17,6 +17,7 @@ from sds.orchestrator.entries import (
     Cancelled,
     Closed,
     Entry,
+    Expired,
     Happened,
     Held,
     LaunchLeft,
@@ -529,10 +530,11 @@ def _approved_by(entries: Sequence[Entry]) -> Approval | None:
 
 def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | None:
     """A call with no reply of its name. A call to a person at the client at Decide is answered
-    by the client's answer in its round too, whatever the call's name."""
+    by the client's answer in its round too, whatever the call's name, and ended by the version's
+    expiry there (rule 21)."""
     here = [entry for entry in entries if (entry.stage, entry.round) == (stage, round)]
     answered = {entry.name for entry in here if isinstance(entry, Replied)}
-    client_answered = any(isinstance(entry, Answered) for entry in here)
+    client_answered = any(isinstance(entry, (Answered, Expired)) for entry in here)
     for entry in here:
         if not isinstance(entry, Called) or entry.name in answered:
             continue

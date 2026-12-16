@@ -222,6 +222,58 @@ class Answered(Entry):
         return str(self.number)
 
 
+@dataclass(frozen=True, kw_only=True)
+class Reminded(Entry):
+    """The client is reminded to answer proposal version `number`, which Decide asked them to
+    answer, once the wait at Decide passes the instance's reminder time (rule 21). It's the
+    instance's (rule 11). Nothing is sent: Change Manager shows it from the record. Its name is the
+    version's number, so a version has one reminder, and a step run again adds nothing."""
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    number: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_at_decide(self, self.number)
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Expired(Entry):
+    """Proposal version `number`, which Decide asked the client to answer, wasn't answered within
+    Decide's time limit (rule 21). The work ends as a refusal ends it (D-119), and no answer after
+    it is an approval (rules 7 and 31). It's the instance's (rule 11).
+
+    `fingerprint` is that version's, computed from the stored version. Its name is the version's
+    number, so a version expires once."""
+
+    by_whom = frozenset({ActorKind.INSTANCE})
+
+    number: int
+    fingerprint: Fingerprint
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_at_decide(self, self.number)
+        if type(self.fingerprint) is not Fingerprint:
+            raise ValueError("an expiry holds the fingerprint of the version that expired")
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
+
+
+def _check_at_decide(entry: Entry, number: object) -> None:
+    if entry.stage is not Stage.DECIDE:
+        raise ValueError(f"{type(entry).__name__} is at Decide")
+    if type(number) is not int or number < 1:
+        raise ValueError("a proposal version's number is a whole number from 1")
+
+
 # What Make made is under this one name, so a round has one, and a retry finds the one kept.
 MADE: Final = "candidate"
 

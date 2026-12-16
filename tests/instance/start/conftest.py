@@ -44,7 +44,11 @@ from sds.modules.bitwarden.settings import (
     ORGANIZATION,
     SDS_PROJECT,
 )
-from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF, TIME_LIMIT_SETTINGS
+from sds.orchestrator.limit_settings import (
+    DECIDE_REMINDER_AFTER,
+    TIME_LIMIT_SETTING_OF,
+    TIME_LIMIT_SETTINGS,
+)
 from sds.orchestrator.stages import Stage
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
@@ -74,6 +78,7 @@ def values():
         LAUNCH_TIME_LIMIT.name: "1800",
         INSTALL_TIME_LIMIT.name: "600",
         **{setting.name: "3600" for setting in TIME_LIMIT_SETTINGS},
+        DECIDE_REMINDER_AFTER.name: "1800",
         INSTANCE_NAME.name: '"made-up-instance"',
         PASS_EVERY.name: "60",
         MODEL_ATTEMPTS.name: "3",

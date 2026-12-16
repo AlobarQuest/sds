@@ -126,6 +126,7 @@ from enum import Enum
 from sds.checks.result import Answer
 from sds.checks.run_check import CouldntCheckError, run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
+from sds.decide.expiry import check_reminder, what_the_wait_calls_for
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.footprint import (
@@ -147,6 +148,7 @@ from sds.orchestrator.entries import (
     Called,
     CameToTheWarden,
     Entry,
+    Expired,
     Happened,
     Held,
     LaunchLeft,
@@ -232,6 +234,7 @@ class StepKind(Enum):
     CAME_TO_THE_WARDEN = "the work came to the Warden"
     STUCK = "the work is stuck"
     CHANGE_HELD = "the change is held"
+    EXPIRED = "the proposal version expired unanswered"
     HELD = "the Warden's stop holds the work"
     REFUSED = "what happens next is refused"
     STOPPED = "the work is stopped"
@@ -261,6 +264,7 @@ class Step:
             StepKind.CAME_TO_THE_WARDEN,
             StepKind.STUCK,
             StepKind.CHANGE_HELD,
+            StepKind.EXPIRED,
         )
         return self.kind in alerts or self.waits_for_the_client
 
@@ -288,6 +292,10 @@ class Orchestrator:
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
+
+    `decide_reminder_after` is the value of the reminder at Decide, the caller's to read. It must
+    be below Decide's time limit. With none, the client's wait at Decide is never reminded, and it
+    still expires at Decide's time limit.
     """
 
     instance: Actor
@@ -306,6 +314,7 @@ class Orchestrator:
     held_updates: ReadsHeldUpdates | None = None
     release_parts: ReadsReleaseParts | None = None
     make_parts: ReadsMakeParts | None = None
+    decide_reminder_after: timedelta | None = None
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -318,6 +327,8 @@ class Orchestrator:
             raise ValueError("the orchestrator needs its limits")
         check_size_limit(self.size_limit)
         check_wait(self.wait, self.limits.of(Stage.WATCH_AND_REPORT))
+        if self.decide_reminder_after is not None:
+            check_reminder(self.decide_reminder_after, self.limits)
         for name, stage in self.stages.items():
             if stage.stage is not name:
                 raise ValueError(f"the stage joined as {name.value} says it's another")
@@ -352,8 +363,34 @@ class Orchestrator:
         if place.line is not None:
             return self._go_on(place, place.line, entries, now)
         if place.unanswered is not None and not _ended_read(place, place.unanswered):
-            return self._ask(place, place.unanswered, entries, now)
+            late = self._unanswered_at_decide(place, entries, now)
+            return late or self._ask(place, place.unanswered, entries, now)
         return self._write_or_run(place, entries, now)
+
+    def _unanswered_at_decide(
+        self, place: Place, entries: Sequence[Entry], now: datetime
+    ) -> Step | None:
+        """The client's wait at Decide past the reminder time adds the version's `Reminded`, and
+        still waits for the client; past Decide's time limit it adds the version's `Expired`, an
+        alert, and the next step runs Decide, whose line ends the work (rule 21). None while the
+        wait calls for neither (`sds.decide.expiry`)."""
+        late = what_the_wait_calls_for(
+            place,
+            entries,
+            now,
+            remind_after=self.decide_reminder_after,
+            limits=self.limits,
+            by=self.instance,
+        )
+        if late is None:
+            return None
+        stops = self._keep(place, late, f"the {type(late).__name__.lower()} entry at Decide", now)
+        if stops is not None:
+            return stops
+        if isinstance(late, Expired):
+            return Step(StepKind.EXPIRED, f"proposal version {late.number} expired unanswered")
+        reminded = f"the client is reminded to answer proposal version {late.number}"
+        return Step(StepKind.WAITING, reminded, waits_for_the_client=True)
 
     def _write_or_run(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
         """At Propose, write the version of work a fact started, or read the model's draft, before

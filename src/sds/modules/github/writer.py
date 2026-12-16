@@ -1,5 +1,12 @@
 """The GitHub writer: one write, a candidate commit put onto one repository's default branch.
 
+First it reads the default branch's rule (`GitHubReader.branch_rule`): a rule that can't be read is
+couldn't check. A branch that requires a pull request and doesn't refuse one that's behind it is
+refused, with nothing sent that changes anything: a merge there could land a change Verify never
+saw. A branch that requires one, and refuses one that's behind, takes the candidate through a pull
+request from the round's branch (`pull_request_write`). A branch that requires none takes it as
+follows.
+
 The write is GitHub's "Update a reference" (`PATCH /repos/{owner}/{repo}/git/refs/heads/{branch}`)
 with `sha` the candidate and `force` false, so GitHub takes it only as a fast-forward. What lands
 is the candidate commit itself, the one Verify checked, matched by its SHA (rule 27); no merge or
@@ -16,18 +23,21 @@ The token goes only into the Authorization header, and is scrubbed from every re
 """
 
 import json
+from functools import partial
 from typing import Final
 
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Reply, seconds
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck, Read
+from sds.modules.github.branch_rule import BranchRule
 from sds.modules.github.default_branch import (
     HOLDS_THE_TOKEN,
     a_default_branch,
     default_branch_text,
     ref_commit,
 )
+from sds.modules.github.pull_request_write import PullRequestWrite
 from sds.modules.github.reader import HEADERS, GitHubReader
 from sds.modules.github.repository import (
     API_HOST,
@@ -36,7 +46,7 @@ from sds.modules.github.repository import (
     a_commit,
     permit_for_the_repository,
 )
-from sds.modules.github.write_answers import Put, PutAnswer, Why
+from sds.modules.github.write_answers import Put, PutAnswer, Why, refused
 
 WRITER_HEADERS: Final = {**HEADERS, "User-Agent": "sds-github-writer/1"}
 WRITE_HEADERS: Final = {**WRITER_HEADERS, "Content-Type": "application/json"}
@@ -76,25 +86,34 @@ class GitHubWriter:
     def __repr__(self) -> str:
         return f"GitHubWriter({self._repository.owner}/{self._repository.name})"
 
-    def put_on_default_branch(self, candidate: str, verified: str) -> PutAnswer:
+    def put_on_default_branch(self, candidate: str, verified: str, head: str) -> PutAnswer:
         """Put `candidate`, the commit Verify checked, onto the default branch, if the branch is
-        still at `verified`, the commit Verify saw there, and `candidate` is built on it.
+        still at `verified`, the commit Verify saw there, and `candidate` is built on it. `head` is
+        the round's branch, which holds the candidate, for a branch that requires a pull request.
 
         Already there: the branch holds the candidate, as its commit or an ancestor of it.
         """
         a_commit(candidate)
         a_commit(verified)
+        a_branch(head)
         asked = f"put {candidate} on the default branch at {verified}"
         try:
-            return self._put(asked, candidate, verified)
+            return self._put(asked, candidate, verified, head)
         except CouldntCheck as gap:
             # Not swallowed: a write whose outcome can't be told gives couldn't check, the
             # fourth answer, with the reason.
             return PutAnswer(asked, Put.COULDNT_CHECK, reason=self._scrubbed(str(gap)))
 
-    def _put(self, asked: str, candidate: str, verified: str) -> PutAnswer:
+    def _put(self, asked: str, candidate: str, verified: str, head: str) -> PutAnswer:
         branch = self._default_branch()
         permit = permit_for_write(self._repository, branch)
+        rule = self._rule(branch)
+        if rule.pull_request and not rule.behind_refused:
+            return self._refused(asked, Why.NO_BEHIND_RULE, Why.NO_BEHIND_RULE.value)
+        if rule.pull_request:
+            through = PullRequestWrite(self._repository, self._token, self._reader, self._send)
+            read_tip = partial(self._tip, branch, permit)
+            return through.merge(asked, branch, head, candidate, verified, read_tip)
         tip = self._tip(branch, permit)
         if self._holds(tip, candidate):
             return PutAnswer(asked, Put.ALREADY_THERE, tip)
@@ -171,18 +190,7 @@ class GitHubWriter:
         return self._refused(asked, Why.GITHUB, said, message)
 
     def _refused(self, asked: str, why: Why, reason: str, message: str | None = None) -> PutAnswer:
-        """A refusal. GitHub's `message`, if any, is given as GitHub's reason only when the token
-        scrubbed from it changes nothing."""
-        githubs_reason = (
-            message if message is not None and self._scrubbed(message) == message else None
-        )
-        return PutAnswer(
-            asked,
-            Put.REFUSED,
-            why=why,
-            reason=self._scrubbed(reason),
-            githubs_reason=githubs_reason,
-        )
+        return refused(asked, why, reason, self._token, message)
 
     def _default_branch(self) -> str:
         own = self._repository.path
@@ -190,6 +198,12 @@ class GitHubWriter:
         if self._scrubbed(branch) != branch:
             raise CouldntCheck(HOLDS_THE_TOKEN)
         return a_default_branch(branch)
+
+    def _rule(self, branch: str) -> BranchRule:
+        read = self._reader.branch_rule(branch)
+        if read.answer is not Read.THE_ANSWER or read.value is None:
+            raise CouldntCheck(read.reason or f"the branch's rule gave {read.answer.value}")
+        return read.value
 
     def _tip(self, branch: str, permit: Permit) -> str:
         body = self._read(f"{self._repository.path}/git/ref/heads/{branch}", permit)

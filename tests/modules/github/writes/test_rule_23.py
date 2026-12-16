@@ -16,7 +16,7 @@ from sds.modules.github.writer import GitHubWriter
 def test_rule_23_the_token_goes_only_in_the_authorization_header(writer, github, write, made):
     write.ready(github)
     write.on_write(github, write.ref(write.CANDIDATE))
-    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert write.writes(github)
     for sent in github.sent:
         assert made.TOKEN not in sent.url
@@ -37,7 +37,7 @@ def test_rule_23_a_refusal_that_echoes_the_token_never_repeats_it(
 ):
     write.ready(github)
     write.on_write(github, write.refused(status, f"bad credentials: {made.TOKEN}"))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.REFUSED
     assert made.TOKEN not in answer.reason
     assert made.TOKEN not in repr(answer)
@@ -53,7 +53,7 @@ def test_rule_23_githubs_reason_that_echoes_the_token_is_given_as_none(
     if not branch_read:
         github.on(write.READ_REF, write.ref(write.VERIFIED), Reply(404, b"{}"))
     write.on_write(github, write.refused(422, message))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert (answer.answer, answer.why) == (Put.REFUSED, Why.GITHUB)
     assert answer.githubs_reason is None
     assert made.TOKEN not in repr(answer)
@@ -62,7 +62,7 @@ def test_rule_23_githubs_reason_that_echoes_the_token_is_given_as_none(
 def test_rule_23_an_echoed_token_never_reaches_a_couldnt_check(writer, github, write, made):
     echoed = json.dumps({"default_branch": made.TOKEN}).encode()
     github.on(write.REPO, Reply(200, echoed))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert made.TOKEN not in answer.reason
     assert write.writes(github) == []
@@ -73,7 +73,7 @@ def test_rule_23_a_sender_error_holding_the_token_never_reaches_the_answer(
 ):
     write.ready(github)
     writer = writer_failing_writes(OSError(f"refused for {made.TOKEN}"))
-    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED)
+    answer = writer.put_on_default_branch(write.CANDIDATE, write.VERIFIED, write.HEAD)
     assert answer.answer is Put.COULDNT_CHECK
     assert made.TOKEN not in answer.reason
     assert made.TOKEN not in repr(answer)
@@ -91,7 +91,7 @@ def test_rule_23_a_token_given_as_a_commit_is_refused_without_repeating_it(
 ):
     for commits in [(made.TOKEN, write.VERIFIED), (write.CANDIDATE, made.TOKEN)]:
         with pytest.raises(ValueError) as refused:
-            writer.put_on_default_branch(*commits)
+            writer.put_on_default_branch(*commits, write.HEAD)
         assert made.TOKEN not in str(refused.value)
         assert made.TOKEN not in repr(refused.value)
     assert github.sent == []

@@ -3,7 +3,10 @@
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs. Its
 `manifest_text` reads npm's manifest at the repository's root at a commit, as its text, for the
 toolchain module's spec form read.
-The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch.
+The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch,
+once it has read the branch's rule (`branch_rule`, read by the reader): moved forward to it, or,
+for a branch that requires a pull request and refuses one that's behind it, merged from the round's
+branch through a pull request with a merge commit (`pull_request_write`).
 `branch_writer.GitHubBranchWriter` writes a round's changed, added, and removed files as one
 commit on the round's new branch, named by `branch_writer.round_branch`. `branch_answers` holds
 its answers. `round_write` is the round's write from a launch, the one call that drives it: it asks

@@ -15,7 +15,7 @@ def test_rule_21_waiting_for_the_client_adds_no_line_and_asks_again_safely(flow,
     deciding.to_decide()
     assert flow.step().kind is StepKind.RAN
     whole = list(flow.record.kept)
-    for minutes in (1, 30, 300):
+    for minutes in (1, 30, 60):
         flow.now = flow.start + timedelta(minutes=minutes)
         step = flow.step()
         assert step.kind is StepKind.WAITING
@@ -82,3 +82,10 @@ def test_rule_21_each_step_after_a_refusal_run_again_later_adds_nothing(
         flow.now = flow.start + timedelta(minutes=length + 1)
         assert flow.run().kind is StepKind.FINISHED
         assert flow.record.kept == whole
+
+
+@pytest.mark.parametrize("reminder", [timedelta(hours=1), timedelta(hours=2), timedelta(0)])
+def test_rule_21_an_orchestrator_with_a_reminder_not_below_decides_limit_is_refused(flow, reminder):
+    flow.decide_reminder_after = reminder
+    with pytest.raises(ValueError, match="reminder at Decide"):
+        flow.orchestrator
