@@ -10,9 +10,10 @@ asks are in `launch_asks`.
   container as a read-only file (`place_secret`), and never echoed.
 
 A body not of its ask's contract is `400`. A name not on the asking client's own list, of the kind
-the ask needs, is the one refusal, `403` (rule 18). A list that can't be read, or a vendor that
-fails (`VendorFailed`), is `503`, never started, set, or a token. Asking again is safe (rule 21):
-each ask asks its vendor again for the same thing.
+the ask needs, with what the landlord created for it (`created`), is the one refusal, `403` (rule
+18). A list or a record that can't be read, or a vendor that fails (`VendorFailed`), is `503`, never
+started, set, or a token. Asking again is safe (rule 21): each ask asks its vendor again for the
+same thing.
 """
 
 from collections.abc import Callable
