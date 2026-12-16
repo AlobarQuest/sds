@@ -1,6 +1,9 @@
 """Make for a change, through the real model loop, with a scripted model and the fake landlord and
 GitHub module."""
 
+from dataclasses import replace
+
+from sds.identity_and_secrets.landlord_launch_run import Network
 from sds.make.attempt import Ended, read_ended
 from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST
 from sds.orchestrator.budget import Budget
@@ -89,6 +92,17 @@ def test_done_with_nothing_written_makes_nothing_and_the_next_attempt_follows():
     assert [asked.launch for asked in flow.github.writes] == [launch_of(1), launch_of(2)]
     assert flow.landlord.removed == [launch_of(1), launch_of(2)]
     assert flow.visits()[-1][0] is Stage.VERIFY
+
+
+def test_a_command_run_with_the_network_open_ends_the_attempt():
+    model = Model(TEST, DONE)
+    flow = ChangeFlow(model)
+    run = flow.landlord.run_in_launch
+    flow.landlord.run_in_launch = lambda **named: replace(run(**named), network=Network.OPEN)
+    flow.run_at_make(steps=8)
+
+    assert len(model.sent) == 1
+    assert model_replies(flow)[0] is Ended.LAUNCH_ENDED
 
 
 def test_each_command_runs_with_the_installs_time_limit_after_the_network_is_closed():

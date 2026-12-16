@@ -41,6 +41,11 @@ def test_the_cost_is_every_token_at_its_price_rounded_up_to_a_cent():
     [
         (200, {"content": [], "usage": COUNTED}, NO_TEXT),
         (200, {"content": [{"type": "text", "text": "x"}]}, NO_USAGE),
+        (
+            200,
+            {"content": [{"type": "text", "text": "x"}], "usage": {"output_tokens": 9}},
+            NO_USAGE,
+        ),
         (529, {"error": "zz-vendor-words", "usage": COUNTED}, "Anthropic's API answered 529"),
     ],
 )

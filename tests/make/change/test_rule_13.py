@@ -3,8 +3,10 @@ station's adapter holds never reaches the conversation the model is sent, nor an
 told, even when the launch's output is all it's told."""
 
 from sds.checks.secret_shapes import kinds_in
+from sds.make.model_loop import SECRET_IN_OUTPUT
 from sds.modules.model_station.contract import ModelAnswer, Said
-from tests.make.change.conftest import DONE, TEST, WRITE, ChangeFlow
+from sds.record.secret_samples import SECRET_SAMPLES
+from tests.make.change.conftest import DONE, TEST, WRITE, ChangeFlow, Model
 from tests.modules.model_station.conftest import key
 
 
@@ -33,3 +35,14 @@ def test_rule_13_the_model_is_never_sent_its_stations_credential_or_any_secret()
     assert len(model.sent) == 3
     assert all(model.key.reveal() not in text for text in said)
     assert [kind for text in said for kind in kinds_in(text)] == []
+
+
+def test_rule_13_a_commands_output_that_holds_a_secrets_shape_is_never_told_to_the_model():
+    model = Model(TEST, DONE)
+    flow = ChangeFlow(model)
+    flow.landlord.output = "\n".join(sample for _, sample in SECRET_SAMPLES)
+    flow.run_at_make()
+
+    told = model.sent[1].turns[-1].text
+    assert SECRET_IN_OUTPUT in told
+    assert kinds_in(told) == []

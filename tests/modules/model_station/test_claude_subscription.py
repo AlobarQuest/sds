@@ -9,11 +9,12 @@ from sds.modules.model_station.claude_subscription import (
     CLI,
     FAILED,
     NO_TOKEN,
+    NO_USAGE,
     NOT_A_RESULT,
     Ran,
 )
 from sds.modules.model_station.contract import Said
-from tests.modules.model_station.conftest import CONVERSATION, MODEL, Cli, subscription
+from tests.modules.model_station.conftest import CONVERSATION, MODEL, RESULT, Cli, subscription
 
 AN_ERROR = {"type": "result", "is_error": True, "usage": {"input_tokens": 1, "output_tokens": 1}}
 
@@ -41,7 +42,15 @@ def test_the_cli_runs_in_an_empty_folder_that_is_removed_after():
 
 @pytest.mark.parametrize(
     ("ran", "reason"),
-    [(Ran(1, b"zz-cli-words"), FAILED), (Ran(0, json.dumps(AN_ERROR).encode()), NOT_A_RESULT)],
+    [
+        (Ran(1, b"zz-cli-words"), FAILED),
+        (Ran(0, json.dumps(AN_ERROR).encode()), NOT_A_RESULT),
+        (Ran(0, json.dumps({**json.loads(RESULT), "usage": {}}).encode()), NO_USAGE),
+        (
+            Ran(0, json.dumps({**json.loads(RESULT), "usage": {"output_tokens": 9}}).encode()),
+            NO_USAGE,
+        ),
+    ],
 )
 def test_a_run_of_any_other_shape_is_couldnt_check_in_fixed_words(ran, reason):
     answer = subscription(Cli(ran)).send(CONVERSATION)
