@@ -144,6 +144,11 @@ def _run(launches: Launches, ask: RunAsk, network: Network) -> None:
     answer = Answer(COULDNT_CHECK, resource=ask.launch, reason=STOPPED)
     try:
         answer = _ran(launches, ask, network)
+    except Exception as error:
+        # Not swallowed: the step's thread has no caller to raise to, so the error is logged, by
+        # its type alone, since its text can quote the command's output, and the step is answered
+        # as stopped, which names this line.
+        log("a step raised", launch=ask.launch, step=ask.step, error=type(error).__name__)
     finally:
         _finish(launches, ask.launch, ask.step, answer)
 
