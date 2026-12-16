@@ -33,8 +33,8 @@ never in its question or reason.
 
 A dependency's locked version is read from npm's lock file at the repository's root, whole, from
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check, and so is an
-entry that names another package, as an alias's does. Many dependencies' versions are read from one
-read of it.
+entry that names another dependency, as an npm alias's does. Many dependencies' versions are read
+from one read of it.
 """
 
 import base64
@@ -648,8 +648,8 @@ def _locked_in(entries: dict[str, object], name: str) -> str | None:
     if not isinstance(entry, dict):
         raise CouldntCheck("the lock file's entry for the dependency isn't an object")
     if entry.get("name", name) != name:
-        # npm writes an alias's real package name here: its version isn't the dependency's.
-        raise CouldntCheck("the lock file's entry for the dependency is another package, an alias")
+        # npm writes an alias's real name here: its version is the other dependency's.
+        raise CouldntCheck("the lock file's entry for the dependency names another, as an alias")
     version = entry.get("version")
     if not isinstance(version, str) or not version.strip():
         raise CouldntCheck("the lock file's entry for the dependency has no version text")
