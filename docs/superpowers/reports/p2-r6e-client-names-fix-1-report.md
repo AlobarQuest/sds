@@ -28,7 +28,7 @@ Outcome: done
     - an unreadable address gives 503 and creates nothing.
   - `test_settings.py`: the setting's shapes, and the proxy's default.
 - `pytest tests/landlord tests/end_to_end` (local DB `sds_test_hq_w_620`): all passed (642 landlord, 2 end-to-end).
-- `make check` locally: lint, format, and types passed. Areas, words, secrets, secret files, pins, image pins, and exception text passed (run one by one through `own_checks`). Locally, the whole `make check` run was stopped by SIGTERM (exit 144) during tests, twice. So the full test suite ran detached: 17,991 passed. 19 failed and 1,190 errored, all in `tests/record` and `tests/instance` (the migrate and health tests). Each is the local Postgres refusing a password login (`fe_sendauth: no password supplied`), the same failure earlier reports record. None is in `tests/landlord`. CI is the authority.
+- `make check` locally: lint, format, and types passed. Areas, words, secrets, secret files, pins, image pins, and exception text passed (run one by one through `own_checks`). Locally, the whole `make check` run was stopped by SIGTERM (exit 144) during tests, twice. So the full test suite ran detached: 17,991 passed. 19 failed and 1,190 errored, all in `tests/record` and `tests/instance` (the migrate and health tests). Each is the local Postgres refusing a password login (`fe_sendauth: no password supplied`), the same failure earlier reports record. None is in `tests/landlord`. CI's `make check` on #256 passed (12m9s), as did the three image builds.
 - `code-standards risk`: `normal`. `/code-review` (low): no findings.
 
 ## Concerns
