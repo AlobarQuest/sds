@@ -87,5 +87,5 @@ The secret inventory (`inventory`) is the one list of the instance's secrets: ea
 kind, whether the store reads it by name or the landlord places it, the modules that use it, and
 where its value is placed, never a value. Code that asks the store for a secret takes its name from
 there. `secret_ids` takes the instance's settings' map of secret names to Bitwarden IDs and gives
-passed, failed naming each name missing or not listed, or couldn't check when the map can't be
-read."""
+passed; failed, naming each name missing, not listed, or whose ID isn't a UUID; or couldn't check
+when the map can't be read."""

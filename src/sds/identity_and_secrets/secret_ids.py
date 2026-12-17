@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.identity_and_secrets.inventory import INVENTORY, Reached
+from sds.identity_and_secrets.uuids import UUID_HEX
 from sds.instance.setting_names import is_a_name
 
 CHECK = "secret IDs"
@@ -20,20 +21,26 @@ def check_secret_ids(ids: object) -> Result:
 
 
 def _found(ids: object) -> Found:
-    given = _names_in(ids)
+    given = _ids_in(ids)
     needed = {secret.name for secret in INVENTORY if secret.reached is Reached.BY_NAME}
-    missing = [
-        f"{name}: the settings give no Bitwarden ID for it" for name in sorted(needed - given)
+    shapes = [
+        f"{name}: its Bitwarden ID isn't a UUID"
+        for name in sorted(needed & given.keys())
+        if UUID_HEX.fullmatch(given[name]) is None
     ]
-    unknown = sorted(given - needed)
+    missing = [
+        f"{name}: the settings give no Bitwarden ID for it"
+        for name in sorted(needed - given.keys())
+    ]
+    unknown = sorted(given.keys() - needed)
     unlisted = [f"{name}: the inventory doesn't list it" for name in unknown if is_a_name(name)]
     if not all(is_a_name(name) for name in unknown):
         unlisted.append("a key that isn't a secret's name")
     things = "secrets the inventory needs a Bitwarden ID for"
-    return Found(len(needed), things, tuple(missing + unlisted))
+    return Found(len(needed), things, tuple(missing + shapes + unlisted))
 
 
-def _names_in(ids: object) -> set[str]:
+def _ids_in(ids: object) -> dict[str, str]:
     if not isinstance(ids, Mapping):
         raise CouldntCheckError(f"{UNREADABLE}: it isn't a map")
     try:
@@ -44,4 +51,4 @@ def _names_in(ids: object) -> set[str]:
         raise CouldntCheckError(f"{UNREADABLE}: {type(error).__name__}") from error
     if not all(isinstance(name, str) and isinstance(each, str) for name, each in items):
         raise CouldntCheckError(f"{UNREADABLE}: a name or an ID isn't text")
-    return {name for name, _ in items}
+    return dict(items)

@@ -2,9 +2,10 @@
 every entry in the inventory is used.
 
 An ask is a call of one of the store's ways in by name (`read`, `write`, the four for a rotation's
-temporary secret) or of `changed_at`, imported from where each is declared. Its name is followed
-through the module's constants and the constants it imports from `sds`, to text. A name that a
-function takes from its caller isn't followed: the check notes where. A secret the store reads by
+temporary secret) or of `changed_at`, imported in any scope from where each is declared, or called
+on its module. Its name is followed through the module's constants and the constants it imports
+from `sds`, to text. A name that its function binds, such as a parameter, isn't followed: the check
+notes where. A secret the store reads by
 name is used when an ask gives its name; one the landlord places is used when a module other than
 the inventory imports a constant that is where it's placed. Each module an entry says uses it must
 be there. A name that may be a value is never repeated: each secret's shape is replaced by its kind.
@@ -34,6 +35,7 @@ ASKS = {
     ("sds.identity_and_secrets.secret_ages", "changed_at"): 2,
 }
 NAME = "name"
+ASKING_MODULES = frozenset(module for module, _ in ASKS)
 
 
 @dataclass(frozen=True)
@@ -128,19 +130,77 @@ def _bindings(tree: ast.Module) -> dict[str, ast.expr | tuple[str, str]]:
 
 
 def _asks(module: _Module) -> Iterator[tuple[int, ast.expr | None]]:
-    """Each ask's line and the expression that gives its name, or None when it gives none."""
-    positions = {
-        local: ASKS[bound]
-        for local, bound in module.bound.items()
-        if isinstance(bound, tuple) and bound in ASKS
-    }
-    for node in ast.walk(module.tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            position = positions.get(node.func.id)
-            if position is not None:
-                named = [keyword.value for keyword in node.keywords if keyword.arg == NAME]
-                given = node.args[position] if len(node.args) > position else None
-                yield node.lineno, given if given is not None else next(iter(named), None)
+    """Each ask's line and the expression that gives its name, or None when it gives none or the
+    name is one its function binds, such as a parameter."""
+    functions, modules = _asking_names(module.tree)
+    for bound, call in _calls(module.tree, frozenset()):
+        position = _position(call.func, functions, modules)
+        if position is None:
+            continue
+        named = [keyword.value for keyword in call.keywords if keyword.arg == NAME]
+        given = call.args[position] if len(call.args) > position else next(iter(named), None)
+        yield call.lineno, None if isinstance(given, ast.Name) and given.id in bound else given
+
+
+def _asking_names(tree: ast.Module) -> tuple[dict[str, int], dict[str, str]]:
+    """The names, in any scope, that the asking functions and their modules are imported as."""
+    functions: dict[str, int] = {}
+    modules: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                local = alias.asname or alias.name
+                if (node.module, alias.name) in ASKS:
+                    functions[local] = ASKS[(node.module, alias.name)]
+                if f"{node.module}.{alias.name}" in ASKING_MODULES:
+                    modules[local] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in ASKING_MODULES:
+                    modules[alias.asname or alias.name] = alias.name
+    return functions, modules
+
+
+def _position(func: ast.expr, functions: dict[str, int], modules: dict[str, str]) -> int | None:
+    if isinstance(func, ast.Name):
+        return functions.get(func.id)
+    if isinstance(func, ast.Attribute):
+        dotted = _dotted(func.value)
+        module = modules.get(dotted or "", dotted if dotted in ASKING_MODULES else None)
+        return ASKS.get((module or "", func.attr))
+    return None
+
+
+def _dotted(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        outer = _dotted(node.value)
+        return f"{outer}.{node.attr}" if outer is not None else None
+    return None
+
+
+def _calls(node: ast.AST, bound: frozenset[str]) -> Iterator[tuple[frozenset[str], ast.Call]]:
+    """Each call under `node`, with the names its enclosing functions bind."""
+    for child in ast.iter_child_nodes(node):
+        inner = bound
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            inner = bound | _bound_in(child)
+        elif isinstance(child, ast.Call):
+            yield bound, child
+        yield from _calls(child, inner)
+
+
+def _bound_in(function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> frozenset[str]:
+    arguments = function.args
+    every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+    every += [each for each in (arguments.vararg, arguments.kwarg) if each is not None]
+    stored = (
+        node.id
+        for node in ast.walk(function)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    )
+    return frozenset({argument.arg for argument in every} | set(stored))
 
 
 def _text(
