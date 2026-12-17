@@ -1,15 +1,18 @@
 """A landlord that creates, served as `tests.landlord.conftest` serves one, with a fake hosting
 that creates and a list that gives each client its hosting. Nothing here is real."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from ipaddress import IPv4Address
 
 import pytest
 
 from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH
 from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANGE_MANAGER_PATH
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
-from sds.landlord.vendors import NewResource, VendorFailed
-from tests.landlord.conftest import LIST, FakeHosting, FakeTokens, running_landlord
+from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
+from tests.fakes.docker.conftest import FakeDocker
+from tests.landlord.conftest import LIST, PROXY, FakeHosting, FakeTokens, running_landlord
 
 CHANGE_MANAGER_IMAGE = "registry.example.test/made-up/change-manager@sha256:" + "ef" * 32
 POSTGRES_IMAGE = "registry.example.test/made-up/postgres@sha256:" + "12" * 32
@@ -31,6 +34,11 @@ database_image = "{POSTGRES_IMAGE}"
 """
 
 
+# The proxy's address on each client's two networks, as the fake Docker gives it.
+APPS_PROXY = IPv4Address("10.240.250.2")
+INSTANCE_PROXY = IPv4Address("10.240.251.2")
+B_APPS_PROXY = IPv4Address("10.240.252.2")
+B_INSTANCE_PROXY = IPv4Address("10.240.253.2")
 HOSTED_LIST = LIST + hosting_table("client-a", "a") + hosting_table("client-b", "b")
 
 
@@ -58,21 +66,36 @@ class CreatingHosting(FakeHosting):
         return uuid
 
     def create_app(
-        self, new: NewResource, github_app: str, repository: str, branch: str, port: int
+        self,
+        new: NewResource,
+        github_app: str,
+        repository: str,
+        branch: str,
+        port: int,
+        hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create("app", new, github_app, repository, branch, port)
+        return self._create("app", new, github_app, repository, branch, port, tuple(hosts))
 
     def create_database(self, new: NewResource, image: str) -> str:
         return self._create("database", new, image)
 
-    def create_image_app(self, new: NewResource, image: str, port: int) -> str:
-        return self._create("image-app", new, image, port)
+    def create_image_app(
+        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+    ) -> str:
+        return self._create("image-app", new, image, port, tuple(hosts))
 
 
 @pytest.fixture
 def creating(tmp_path):
     with running_landlord(tmp_path, FakeTokens(), CreatingHosting()) as running:
         (tmp_path / "clients.toml").write_text(HOSTED_LIST)
+        docker = running.launches.docker
+        assert isinstance(docker, FakeDocker)
+        addresses = docker.addresses_
+        addresses[("client-a-apps", PROXY)] = APPS_PROXY
+        addresses[("client-a-instance", PROXY)] = INSTANCE_PROXY
+        addresses[("client-b-apps", PROXY)] = B_APPS_PROXY
+        addresses[("client-b-instance", PROXY)] = B_INSTANCE_PROXY
         yield running
 
 

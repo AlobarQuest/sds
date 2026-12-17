@@ -37,11 +37,15 @@ one names it.
 7. **The infraops tools for a Coolify destination, a volume, a bind mount, and a file mount aren't
    confirmed.** This repository holds no copy of infraops' tool list. S0 lists it; for each tool it
    lacks, the Warden stands in through Coolify's UI (W6), and the by-hand log says so.
-8. **A client network can't reach a `*.dev.alobar.net` host by its name.** The name resolves to the
-   server's address, and D-161's rule refuses the client range's new connections to it (S3's
-   check), so the instance's calls to the landlord, Change Manager, and the member's app through
-   the proxy are refused. The proxy is on each client network (S3), at its own address there.
-   Blocks S13's reads and S15 until a client network's names resolve to the proxy's address on it.
+8. **Closed (R6e): a client network reaches a `*.dev.alobar.net` host by its name.** The name
+   resolves to the server's address, which D-161's rule refuses from the client range (S3's
+   check), so a client's container resolves each name it calls to the proxy's address on its own
+   network instead, by a host entry. The landlord gives each app and Change Manager it creates one
+   entry for each name its network calls, by `SDS_LANDLORD_CLIENT_NAMES`, at the proxy's address
+   it reads from Docker at the create (`src/sds/landlord/client_names.py`), through Coolify's
+   `custom_docker_run_options`. A container on the apps network gets only its client's apps'
+   names, never the landlord's, the instance's, or Change Manager's (rule 19, D-155). Until B7, H1
+   gives S9, S12, and S13 the same entries by hand. The firewall rule stays whole.
 
 **Where commands run.** A read on the dev server is `vps_exec(instance="dev", command="...")`. A
 command fed a secret or a script on its standard input runs on the Mac mini, where the dev server is
@@ -62,6 +66,40 @@ bws secret get <secret id> --output json --color no | jq -j .value \
 Check: `vps_exec(instance="dev", command="sudo docker exec <container> stat -c '%a %U %s' /run/sds/<name>")`
 gives `400`, the process's user, and a size above 0. A file in a container is gone when Coolify
 makes a new container, so P1 runs again after each redeploy of that service.
+
+**Host entries by hand (H1).** Until B7, a session gives each container it creates on a client
+network the entries the landlord would (gap 8), by the network it joins, from
+`SDS_LANDLORD_CLIENT_NAMES` for `devtest`:
+- On `sds-devtest-apps` (the member's app, S9): the client's `apps` names alone,
+  `member.dev.alobar.net`. Never the landlord's, the instance's, or Change Manager's name: a
+  member's app can't reach its instance (rule 19).
+- On `sds-devtest-instance` (the instance, S12, and Change Manager, S13): the landlord's name and
+  the client's `instance` and `apps` names, `landlord.dev.alobar.net`, `instance.dev.alobar.net`,
+  `change-manager.dev.alobar.net`, and `member.dev.alobar.net`.
+
+The steps:
+- Read the proxy's address on each network:
+  `vps_exec(instance="dev", command="sudo docker inspect coolify-proxy --format '{{range $n, $e := .NetworkSettings.Networks}}{{$n}} {{$e.IPAddress}} {{end}}'")`
+  gives each network with its address. Never guess one: no address for the network means S3
+  hasn't run since the proxy's last restart.
+- On the create, set `custom_docker_run_options` to one `--add-host <name>:<address>` for each of
+  that network's names, separated by spaces, at the proxy's address on that network, such as
+  `"--add-host member.dev.alobar.net:10.240.250.2"` for `sds-devtest-apps`, and
+  `"--add-host landlord.dev.alobar.net:10.240.251.2 --add-host instance.dev.alobar.net:10.240.251.2 --add-host change-manager.dev.alobar.net:10.240.251.2 --add-host member.dev.alobar.net:10.240.251.2"`
+  for `sds-devtest-instance`. Coolify gives the container these as `extra_hosts`. When infraops'
+  create tool doesn't take `custom_docker_run_options` (S0), the Warden enters the same text in the
+  application's "Custom Docker Options" in Coolify's UI before its first deploy (W6), and the
+  by-hand log says so.
+- Check, with the proxy's address on `sds-devtest-instance`: a container there reaches the
+  landlord by its name through the proxy:
+  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-instance --add-host landlord.dev.alobar.net:<proxy address> docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import urllib.request; print(urllib.request.urlopen('https://landlord.dev.alobar.net/health', timeout=10).read().decode())\"")`
+  prints `{"status": "live"}`, once S8 has run; and S3's check of the server's own address still
+  gives `exit 0` (refused).
+- Check, once S9 has run: the member's app holds no entry but its apps' names:
+  `vps_exec(instance="dev", command="sudo docker inspect <member app container> --format '{{.HostConfig.ExtraHosts}}'")`
+  lists `member.dev.alobar.net` alone.
+- A restart of the proxy can give it a new address on a network when S3 runs again: run the first
+  read again, and where an address changed, set each container's options again and redeploy it.
 
 ## The session's part, before the Warden
 
@@ -219,7 +257,7 @@ come in S9 and S13). It goes on the landlord's volume in S8.
   holds `"started"` with that commit, and no `"start refused"`.
 
 **S9. The member's app.** A person stands in for B7's create-an-app ask.
-`coolify_create_application_public(project="sds-devtest", git_repository="https://github.com/AlobarQuest/sds-devtest-member", git_branch="main", build_pack="dockerfile", ports_exposes="3000", domains="https://member.<dev domain>", destination_uuid="<sds-devtest-apps destination>", limits_cpus="0.5", limits_memory="256m", instance="dev")`,
+`coolify_create_application_public(project="sds-devtest", git_repository="https://github.com/AlobarQuest/sds-devtest-member", git_branch="main", build_pack="dockerfile", ports_exposes="3000", domains="https://member.<dev domain>", destination_uuid="<sds-devtest-apps destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-apps>", instance="dev")`,
 then `coolify_deploy(uuid="<app uuid>", instance="dev")`. Why: Release deploys it through the
 landlord, by the name `devtest-member-app`. Check: `verify.py` with the member's entry gives
 `passed`, and its commit is `git ls-remote https://github.com/AlobarQuest/sds-devtest-member main`'s.
@@ -285,7 +323,7 @@ closed). Check:
 gives `0002_member_entries`.
 
 **S12. The instance.** A person stands in for the landlord's create-the-instance ask.
-- `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-instance", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://instance.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="1", limits_memory="1024m", instance="dev")`,
+- `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-instance", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://instance.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="1", limits_memory="1024m", custom_docker_run_options="<H1's entries for sds-devtest-instance>", instance="dev")`,
   with S11's `settings.toml` as a file mount at `/etc/sds/settings.toml`. The domain is the host
   Change Manager's `instance_address` names; the instance serves its paths and health there.
 - Deploy it. P1 for `devtest-bitwarden-token` to `bitwarden-token`.
@@ -326,13 +364,16 @@ orb -m local-dev-ops-vm sudo docker exec <instance container> /app/.venv/bin/pyt
   `onboarding`, `the Warden`, and that name.
 
 **S13. Change Manager.** A person stands in for onboarding's create-Change-Manager ask.
-`coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", instance="dev")`,
+`coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-instance>", instance="dev")`,
 with `settings.toml` from `change_manager.settings.example.toml` as a file mount at
 `/etc/sds/settings.toml`, then deploy. Put its uuid in `clients.toml` as `devtest-change-manager`.
 P1 for `devtest-change-manager-credential` to `change-manager-credential` in Change Manager's
 container: the same value the instance holds the fingerprint of. A person stands in for the
 landlord's place-one-secret ask until B7, and for making the credential until B2 (gap 3). Check:
-`verify.py` with Change Manager's entry and its commit gives `passed`.
+`verify.py` with Change Manager's entry and its commit gives `passed`, and H1's check, run in
+Change Manager's container, reaches `https://instance.<dev domain>/health/live`:
+`vps_exec(instance="dev", command="sudo docker exec <change manager container> python3 -c \"import urllib.request; print(urllib.request.urlopen('https://instance.dev.alobar.net/health/live', timeout=10).status)\"")`
+prints `200`.
 
 **S14. Let the instance act.** Only when the gate says go:
 `printf 'clear\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
@@ -356,9 +397,9 @@ The gate's report holds one row for each step a person stood in for:
 
 | Step | Done by | What it stood in for | What replaces it |
 |---|---|---|---|
-| S9 | The session | The landlord's create-an-app ask | B7 |
-| S10, S12 | The session | The landlord's create-the-instance ask, its database and token | B7 |
-| S13 | The session | Onboarding's create-Change-Manager ask, and placing its credential | B7, and B2 for making the credential (gap 3) |
+| S9 | The session | The landlord's create-an-app ask, with H1's host entries | B7 (the landlord gives the entries, R6e) |
+| S10, S12 | The session | The landlord's create-the-instance ask, its database and token, and H1's host entries | B7 |
+| S13 | The session | Onboarding's create-Change-Manager ask, with H1's host entries, and placing its credential | B7 (the landlord gives the entries, R6e), and B2 for making the credential (gap 3) |
 | W6 | The Warden | infraops tools that aren't there (gap 7) | infraops' tools |
 
 ## Undoing it

@@ -24,6 +24,7 @@ from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.client_names import ClientHosts, ClientNames
 from sds.landlord.clients import Repository
 from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
@@ -42,6 +43,22 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 BUILT_FROM = "89abcdef0123456789abcdef0123456789abcdef"
 EXPIRES = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
+# The names each client's containers call, by the network their hosts are on, and the proxy's
+# container, all made up.
+CLIENT_NAMES = ClientNames(
+    landlord="landlord.example.test",
+    clients={
+        "client-a": ClientHosts(
+            instance=("instance-a.example.test", "change-manager-a.example.test"),
+            apps=("web-a.example.test",),
+        ),
+        "client-b": ClientHosts(
+            instance=("instance-b.example.test", "change-manager-b.example.test"),
+            apps=("web-b.example.test",),
+        ),
+    },
+)
+PROXY = "made-up-proxy"
 
 LIST = """
 [clients.client-a.repositories.a-web]
@@ -192,6 +209,8 @@ def running_landlord(
         hosting=hosting,
         launches=launches,
         logs_caps=logs_caps,
+        client_names=CLIENT_NAMES,
+        proxy=PROXY,
         backups=backups,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)

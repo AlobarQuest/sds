@@ -23,8 +23,13 @@ The journal records each create just before Coolify is asked, and again with the
 (`created`). A create left unfinished, by a failure or a restart, is couldn't check each time it's
 asked again, since Coolify may hold it: the Warden looks in Coolify, removes any resource of that
 name, and then removes the record's file, `created/<name>.json`, which frees the name and the
-share it held. A body not of its ask's contract is
-`400`; a list, a record, or a vendor that fails is `503`, with the reason logged.
+share it held. A body not of its ask's contract is `400`; a list, a record, or a vendor that fails
+is `503`, with the reason logged.
+
+An app gets one host entry for each name its client's apps network calls, and a Change Manager one
+for each its client's instance network calls, at the proxy's address on that network, read from
+Docker (`client_names`); an address Docker doesn't give is couldn't check, before anything is
+recorded or created. A database calls no name and gets none.
 """
 
 from collections.abc import Callable
@@ -53,6 +58,7 @@ from sds.identity_and_secrets.landlord_replies import (
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
+from sds.landlord.client_names import ClientNames, host_entries
 from sds.landlord.clients import Client, Hosting, ListError
 from sds.landlord.created import (
     APP,
@@ -67,10 +73,11 @@ from sds.landlord.created import (
     read_created,
 )
 from sds.landlord.journal import JournalError
-from sds.landlord.vendors import NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
 
 CREATES_LOCK: Final = "creates"
 UNFINISHED: Final = "a create of this name was left unfinished: Coolify may hold it"
+type _Hosts = tuple[HostEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -78,7 +85,7 @@ class _Create:
     keys: frozenset[str]
     parse: Callable[..., CreateAsk]
     kind: str
-    make: Callable[[Landlord, Client, Hosting, NewResource, Any], str]
+    make: Callable[[Landlord, Client, Hosting, NewResource, Any, _Hosts], str]
 
 
 def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -142,9 +149,12 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         cpu_millicores=ask.cpu_millicores,
         memory_mib=ask.memory_mib,
     )
+    # Read before the record, so an address Docker doesn't give creates nothing.
+    called = _called(landlord.client_names, name, create.kind)
+    hosts = host_entries(landlord.launches.docker, landlord.proxy, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     journal.write_created(resource, created_record(name, create.kind, None, *limits))
-    uuid = create.make(landlord, client, hosting, new, ask)
+    uuid = create.make(landlord, client, hosting, new, ask, hosts)
     journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
 
@@ -156,23 +166,49 @@ def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
     return hosting.apps_network, hosting.apps_destination
 
 
+def _called(names: ClientNames, client: str, kind: str) -> tuple[str, ...]:
+    """The names a container of the kind calls, by the network it goes on; a database none."""
+    if kind == DATABASE:
+        return ()
+    if kind == CHANGE_MANAGER:
+        return names.on_instance_network(client)
+    return names.on_apps_network(client)
+
+
 def _app(
-    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: AppAsk
+    landlord: Landlord,
+    client: Client,
+    hosting: Hosting,
+    new: NewResource,
+    ask: AppAsk,
+    hosts: _Hosts,
 ) -> str:
     repository = client.repositories[ask.repository].full_name
-    return landlord.hosting.create_app(new, hosting.github_app, repository, ask.branch, ask.port)
+    return landlord.hosting.create_app(
+        new, hosting.github_app, repository, ask.branch, ask.port, hosts
+    )
 
 
 def _database(
-    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: DatabaseAsk
+    landlord: Landlord,
+    client: Client,
+    hosting: Hosting,
+    new: NewResource,
+    ask: DatabaseAsk,
+    hosts: _Hosts,
 ) -> str:
     return landlord.hosting.create_database(new, hosting.database_image)
 
 
 def _change_manager(
-    landlord: Landlord, client: Client, hosting: Hosting, new: NewResource, ask: ChangeManagerAsk
+    landlord: Landlord,
+    client: Client,
+    hosting: Hosting,
+    new: NewResource,
+    ask: ChangeManagerAsk,
+    hosts: _Hosts,
 ) -> str:
-    return landlord.hosting.create_image_app(new, hosting.change_manager_image, ask.port)
+    return landlord.hosting.create_image_app(new, hosting.change_manager_image, ask.port, hosts)
 
 
 CREATE_ASKS: Final = {

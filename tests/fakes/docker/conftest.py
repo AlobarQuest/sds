@@ -7,6 +7,7 @@ import shutil
 import tarfile
 from contextlib import contextmanager
 from dataclasses import dataclass
+from ipaddress import IPv4Address
 from pathlib import Path
 
 from sds.landlord.launch_network import REFUSED
@@ -57,6 +58,8 @@ class FakeDocker:
         self.root = root
         self.containers_: dict[str, FakeContainer] = {}
         self.networks_: dict[str, tuple[str, dict]] = {}
+        # Each address a container outside the launches has, by its network and its name.
+        self.addresses_: dict[tuple[str, str], IPv4Address] = {}
         self.failing: set[str] = set()
         self.probe_exit = REFUSED
         self.pulled: list[str] = []
@@ -128,6 +131,10 @@ class FakeDocker:
     def inspect(self, name):
         self._fail("inspect")
         return self._as_listed(name) if name in self.containers_ else None
+
+    def address_on(self, name, network):
+        self._fail("address_on")
+        return self.addresses_.get((network, name))
 
     def containers(self, label):
         return [self._as_listed(n) for n, c in self.containers_.items() if label in c.new.labels]

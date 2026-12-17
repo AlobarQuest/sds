@@ -81,6 +81,8 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         hosting=Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound),
         launches=launches,
         logs_caps=settings.logs_caps,
+        client_names=settings.client_names,
+        proxy=settings.proxy,
         backups=None
         if backups is None or settings.r2_host is None
         else Backups(

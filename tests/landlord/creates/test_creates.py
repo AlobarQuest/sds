@@ -33,7 +33,7 @@ def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network
         cpu_millicores=500,
         memory_mib=256,
     )
-    assert created.given == ("githubappone", "made-up-owner/a-web", "main", 3000)
+    assert created.given[:-1] == ("githubappone", "made-up-owner/a-web", "main", 3000)
 
 
 def test_a_database_is_created_from_the_listed_image_on_the_apps_network(creating):
@@ -51,7 +51,7 @@ def test_change_manager_is_created_from_the_listed_image_on_the_instance_network
     status, body = creating.ask(ASKS["change manager"][0], change_manager_body())
     assert (status, json.loads(body)) == (200, {"resource": "a-change-manager"})
     [created] = creating.hosting.created
-    assert (created.kind, created.new.destination, created.given) == (
+    assert (created.kind, created.new.destination, created.given[:-1]) == (
         "image-app",
         "destinationa2",
         (CHANGE_MANAGER_IMAGE, 8000),

@@ -7,6 +7,7 @@ import io
 import json
 import struct
 import tarfile
+from ipaddress import IPv4Address
 
 import pytest
 
@@ -79,6 +80,18 @@ def test_a_launch_that_isnt_there_is_none_and_one_that_is_gives_its_labels(docke
         {"sds.landlord": "launch"},
         ("launch-x",),
     )
+
+
+def test_a_containers_address_is_read_on_the_one_network_named(docker_api):
+    networks = {"client-a-apps": {"IPAddress": "10.240.250.2"}, "other": {"IPAddress": ""}}
+    inspected = json.dumps({"NetworkSettings": {"Networks": networks}}).encode()
+    docker_api.replies += [(200, inspected), (200, inspected), (200, inspected), (404, b"{}")]
+    docker = Docker(docker_api.path)
+    assert docker.address_on("coolify-proxy", "client-a-apps") == IPv4Address("10.240.250.2")
+    assert docker.address_on("coolify-proxy", "other") is None
+    assert docker.address_on("coolify-proxy", "client-b-apps") is None
+    assert docker.address_on("coolify-proxy", "client-a-apps") is None
+    assert docker_api.asked[0][:2] == ("GET", f"{API}/containers/coolify-proxy/json")
 
 
 def test_an_archive_is_put_owned_by_the_containers_user_and_read_back_as_a_stream(docker_api):

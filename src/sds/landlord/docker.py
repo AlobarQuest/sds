@@ -14,6 +14,7 @@ import struct
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from ipaddress import IPv4Address, ip_address
 from typing import IO, Final
 from urllib.parse import quote, urlencode
 
@@ -119,6 +120,15 @@ class Docker:
     def inspect(self, name: str) -> Container | None:
         status, body = self._call("GET", f"/containers/{quote(name)}/json", None, (200, 404))
         return _container(object_from(body) or {}) if status == 200 else None
+
+    def address_on(self, name: str, network: str) -> IPv4Address | None:
+        status, body = self._call("GET", f"/containers/{quote(name)}/json", None, (200, 404))
+        if status != 200:
+            return None
+        settings = (object_from(body) or {}).get("NetworkSettings")
+        networks = settings.get("Networks") if isinstance(settings, dict) else None
+        on = networks.get(network) if isinstance(networks, dict) else None
+        return _ipv4(on.get("IPAddress") if isinstance(on, dict) else None)
 
     def containers(self, label: str) -> list[Container]:
         query = urlencode({"all": "1", "filters": json.dumps({"label": [label]})})
@@ -276,6 +286,17 @@ def _container(inspected: dict) -> Container:
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
     running = (inspected.get("State") or {}).get("Running") is True
     return Container(name, labels, tuple(sorted(networks)), running)
+
+
+def _ipv4(given: object) -> IPv4Address | None:
+    if not isinstance(given, str):
+        return None
+    try:
+        address = ip_address(given)
+    except ValueError:
+        # Not swallowed: an address Docker doesn't give as one is no address, which None says.
+        return None
+    return address if isinstance(address, IPv4Address) else None
 
 
 def _listed(each: dict) -> Container:
