@@ -8,15 +8,18 @@ due time has come since its last run, and otherwise once `CHECK_EVERY` has passe
 the client's members and the record of work, then, for each member house rule 5 isn't turned off
 for (`off`, a setting), asks the Warden's stop at Intake (rule 35), and:
 
-- Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21): the
-  member's last good backup, the time Release finished one, or, with none yet, the start of its
-  first backup's work, is older than a day and `grace` (a setting).
+- Reads the member's footprint's databases.
+- Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a
+  member whose footprint names a database: its last good backup, or, with none yet, its first
+  backup, is older than a day and `grace` (a setting). A backup is as old as its work: it started
+  when the backup was due, and no dump Release gets for it, even one a later retry gives again, is
+  older, so `grace` covers the time a night's backup takes.
 - Starts nothing while one of the member's backups is open, at any stage, so a member has one open
   backup at a time, nor when one was started at or after the due time, so a run again, or after the
   instance restarts, starts no second one.
-- Otherwise reads the member's footprint's databases. With none, it reports a fact with no kind, in
-  the member's record, that nothing was backed up and why, once for each due time, and starts no
-  work. With some, it reports the fact `BACKUP_DUE`, naming them, which starts the backup's work.
+- Otherwise, for a member with no database, it reports a fact with no kind, in the member's
+  record, that nothing was backed up and why, once for each due time, and starts no work; for one
+  with some, it reports the fact `BACKUP_DUE`, naming them, which starts the backup's work.
 
 A run that can't read the members, the record of work, or a member's footprint reports couldn't
 check, which the runner raises as an alert; a later run, once `CHECK_EVERY` has passed, tries
@@ -79,7 +82,7 @@ class BackupMissed:
 @dataclass(frozen=True)
 class _Standing:
     """What the record holds of one member's backups: whether one is open, when the latest started,
-    when the first started, and when Release last finished one."""
+    when the first started, and when the latest that Release finished started."""
 
     open: bool = False
     latest: datetime | None = None
@@ -140,20 +143,18 @@ class BackupLane:
     def _member(
         self, member: MemberName, listed: object, standing: _Standing, due: datetime, now: datetime
     ) -> list[BackupReport | BackupMissed]:
-        reports: list[BackupReport | BackupMissed] = []
-        since = standing.last_good or standing.first
-        if since is not None and now - since > A_DAY + self.grace:
-            reports.append(BackupMissed(member, since))
-        if standing.open or (standing.latest is not None and standing.latest >= due):
-            return reports
         try:
             _, databases = self.databases.databases(member)
             told = not databases.names and self._told(member, due)
         except Exception as error:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
-            return [*reports, BackupReport(member, couldnt_check(why))]
-        if told:
+            return [BackupReport(member, couldnt_check(why))]
+        reports: list[BackupReport | BackupMissed] = []
+        since = standing.last_good or standing.first
+        if databases.names and since is not None and now - since > A_DAY + self.grace:
+            reports.append(BackupMissed(member, since))
+        if told or standing.open or (standing.latest is not None and standing.latest >= due):
             return reports
         answer = self._send(member, listed, databases.names, due, now)
         return [*reports, BackupReport(member, answer)]
@@ -220,15 +221,14 @@ def _nothing_fact(due: datetime) -> str:
 def _with(was: _Standing, work: str, started: datetime, entries: Sequence[Entry]) -> _Standing:
     place = where_it_stands(work, entries)
     is_open = place is None or not (place.finished or place.ended is not None)
-    released = [
-        entry.at
-        for entry in entries
-        if isinstance(entry, StageLine)
+    released = any(
+        isinstance(entry, StageLine)
         and (entry.stage, entry.outcome) == (Stage.RELEASE, Outcome.DONE)
-    ]
+        for entry in entries
+    )
     return _Standing(
         open=was.open or is_open,
         latest=max(filter(None, (was.latest, started))),
         first=min(filter(None, (was.first, started))),
-        last_good=max(filter(None, (was.last_good, *released)), default=None),
+        last_good=max(filter(None, (was.last_good, started if released else None)), default=None),
     )
