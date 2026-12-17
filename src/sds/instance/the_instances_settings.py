@@ -3,7 +3,7 @@
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, Watch and report's wait, how long a held change waits before it's raised again, the
 six login settings, the Bitwarden adapter's five, Make's four launch settings, each stage's time
-limit, the reminder at Decide, the runner's eleven, and the nine that say where the record,
+limit, the reminder at Decide, the runner's eleven, and the eleven that say where the record,
 alert-hub, and the landlord are. Change Manager's own settings aren't in it; Change Manager reads
 them with its own reader.
 

@@ -32,11 +32,11 @@ from typing import Final, Protocol
 import structlog
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from sds.instance.alarm import SendsAlerts
 from sds.instance.web.server_error_answer import ServerError, ServerErrorAnswer
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send as Sent
 from sds.modules.alert_hub.answers import SendAnswer
-from sds.modules.alert_hub.sender import AlertSender
 
 ALERT_THREADS: Final = 2
 
@@ -58,7 +58,7 @@ class ServerErrorSetup(Protocol):
 class ServerErrorAlarm:
     """The server error's answer, with an alert sent for each error once the answer is sent."""
 
-    def __init__(self, app: ASGIApp, sender: AlertSender, setup: ServerErrorSetup) -> None:
+    def __init__(self, app: ASGIApp, sender: SendsAlerts, setup: ServerErrorSetup) -> None:
         self._answer = ServerErrorAnswer(app, after=self._alert_apart)
         self._sender = sender
         self._setup = setup

@@ -3,12 +3,15 @@
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator
 from the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm and the
 npm reporter. What the instance reaches outside itself, and what needs a secret to reach, comes in
-as `Outside`: the record, the client's members and what's known of them, the Warden's stop, the
-person who stands in for a module that isn't joined, the alert sender, the outbound guard, the
-landlord caller, and the members' repositories.
+as `Outside`: the record, and its database opened as the running part, the client's members and
+what's known of them, the Warden's stop, the person who stands in for a module that isn't joined,
+the alert sender, the outbound guard, the landlord caller, and the members' repositories.
 
 The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
 replying as the model the settings name; the budget's cost is counted as that adapter counts it.
+
+`Wired` holds Change Manager's credential, the one object the web application checks a call
+against, so a rotation can relist that same object.
 
 `module_stations` is the one place a module's station is registered, keyed by its module's name.
 A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
@@ -23,8 +26,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, cast
 
+from sqlalchemy import Engine
+
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.alarm import Alarm, SendsAlerts
@@ -101,14 +107,16 @@ class Reporter(Protocol):
 
 @dataclass(frozen=True, kw_only=True)
 class Outside:
-    """What the instance reaches outside itself. `members` gives the client's members, a
-    `Portfolio` or `Unread`. `person` is the station a person answers at, which stands in for a
+    """What the instance reaches outside itself. `engine` opens the record's database as the
+    running part, which health reads. `members` gives the client's members, a `Portfolio` or
+    `Unread`. `person` is the station a person answers at, which stands in for a
     module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
     `model` is the model station's adapter the settings pick, which alone holds its credential."""
 
     record: RecordOfWork
+    engine: Engine
     member_record: MemberRecord
     members: Callable[[], object]
     stop: WardensStop
@@ -128,7 +136,8 @@ class Outside:
 
 @dataclass(frozen=True)
 class Wired:
-    """`every` is the seconds the runner waits between passes; `instance` is the instance's name."""
+    """`every` is the seconds the runner waits between passes; `instance` is the instance's name;
+    `credential` is Change Manager's, which the web application checks each call against."""
 
     orchestrator: Orchestrator
     alarm: Alarm
@@ -138,11 +147,19 @@ class Wired:
     sender: SendsAlerts
     instance: str
     every: int
+    credential: ChangeManagerCredential
 
 
-def wire(settings: Settings, outside: Outside, *, clock: Callable[[], datetime]) -> Wired:
+def wire(
+    settings: Settings,
+    outside: Outside,
+    *,
+    clock: Callable[[], datetime],
+    credential: ChangeManagerCredential,
+) -> Wired:
     """The instance's parts. `clock` gives the time, with a zone, which a launch's start and a
-    GitHub token's expiry are checked against. A value a part refuses raises, naming it."""
+    GitHub token's expiry are checked against; `credential` is Change Manager's, read at the start.
+    A value a part refuses raises, naming it."""
     name = settings.value_of(INSTANCE_NAME)
     timeout = settings.value_of(READ_TIMEOUT)
     secret_store = SecretStoreStation(
@@ -204,6 +221,7 @@ def wire(settings: Settings, outside: Outside, *, clock: Callable[[], datetime])
         sender=outside.sender,
         instance=name,
         every=settings.value_of(PASS_EVERY),
+        credential=credential,
     )
 
 

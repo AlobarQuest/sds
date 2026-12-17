@@ -26,6 +26,7 @@ from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.instance.alarm import SendsAlerts
 from sds.instance.web.client_paths import ReadsAndAdds, client_paths
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.every_application import TELEMETRY_OFF
@@ -35,14 +36,13 @@ from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
 from sds.instance.web.wardens_paths import wardens_paths
 from sds.instance.web.wardens_read import wardens_read
 from sds.intake.keeping import ChecksALogin
-from sds.modules.alert_hub.sender import AlertSender
 from sds.orchestrator.limits import TimeLimits
 
 
 def web_application(
     build: str | None,
     engine: Engine,
-    sender: AlertSender,
+    sender: SendsAlerts,
     setup: ServerErrorSetup,
     *,
     checker: ChecksALogin,

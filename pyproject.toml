@@ -24,6 +24,7 @@ dependencies = [
 [project.scripts]
 sds-change-manager = "sds.change_manager.run:main"
 sds-instance = "sds.instance.run:main"
+sds-migrate-record = "sds.instance.migrate_record:main"
 
 [dependency-groups]
 dev = [

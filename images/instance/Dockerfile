@@ -2,6 +2,7 @@
 #   docker build --build-arg COMMIT=<full commit id> -f images/instance/Dockerfile .
 # Nothing secret goes in a layer or a build argument (D-168): the landlord places the settings file
 # at /etc/sds/settings.toml, and each secret file under /run/sds, when it creates the container.
+# The same image runs `sds-migrate-record` once, as its entry point, to apply the record's migrations.
 
 # python 3.12.16-slim-trixie
 FROM python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
@@ -29,4 +30,5 @@ ARG COMMIT
 RUN printf '%s' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' \
  && printf '%s\n' "$COMMIT" > /opt/sds/commit
 USER sds
+EXPOSE 8000
 ENTRYPOINT ["/app/.venv/bin/sds-instance", "--settings", "/etc/sds/settings.toml"]
