@@ -1,6 +1,6 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, and a create (`Hosting`, which `coolify` gives), and Docker for a launch and a
+a deploy, a set, a create, a restart, and a read of logs (`Hosting`, which `coolify` gives), and Docker for a launch and a
 placed secret (`Docker`, which `docker` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
@@ -75,6 +75,18 @@ class Hosting(Protocol):
     def create_image_app(self, new: NewResource, image: str, port: int) -> str:
         """Creates and starts an application from `image`, pinned by its digest, serving on
         `port`; its uuid, or `VendorFailed`."""
+        ...
+
+    def restart(self, app: str) -> None:
+        """Restarts the application `app`, or raises `VendorFailed`."""
+        ...
+
+    def app_logs(self, app: str, lines: int) -> str:
+        """The last `lines` of the application `app`'s container's logs, or `VendorFailed`."""
+        ...
+
+    def database_logs(self, database: str, lines: int) -> str:
+        """The last `lines` of the database `database`'s container's logs, or `VendorFailed`."""
         ...
 
 

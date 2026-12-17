@@ -8,8 +8,8 @@ files it names):
 - The client's Change Manager, from the image the client's list pins by its digest, on the
   client's instance network.
 
-Each is for the asking client alone, on the landlord's own knowledge (rule 18). A name the client
-already holds as the same kind answers that resource, and nothing second is created (rule 21); an
+Each is for the asking client alone, on the landlord's own knowledge (rule 18): a client the list
+no longer gives is refused, even a create it asked before. A name the client already holds as the same kind answers that resource, and nothing second is created (rule 21); an
 app the list file gives by hand is held as an app or a Change Manager. A name another client holds,
 or the client holds as another kind, a network other than the one the
 kind goes on, or a repository not on the client's list, is the one refusal; limits that would take
@@ -52,7 +52,7 @@ from sds.identity_and_secrets.landlord_replies import (
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
-from sds.landlord.clients import NOBODYS, Client, Hosting, ListError
+from sds.landlord.clients import Client, Hosting, ListError
 from sds.landlord.created import (
     APP,
     CHANGE_MANAGER,
@@ -108,13 +108,15 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
 def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     journal, resource = landlord.launches.journal, ask.resource
     created = Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
+    clients = listed_clients(landlord.clients, journal)
+    if name not in clients:
+        return refused(resource)
+    client = clients[name]
     record = read_created(journal).get(resource)
     if record is not None and record[CLIENT] == name:
         if record[UUID] is None:
             return couldnt_check(resource, UNFINISHED)
         return created if record[KIND] == create.kind else refused(resource)
-    clients = listed_clients(landlord.clients, journal)
-    client = clients.get(name, NOBODYS)
     if create.kind != DATABASE and resource in client.apps:
         # An app listed by hand, which the list doesn't give a kind: an app or a Change Manager.
         return created

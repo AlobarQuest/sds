@@ -3,8 +3,9 @@ landlord's one refusal, how an expiry is read, and how the placed landlord crede
 ask's own contract is in its own file: the GitHub token's in `landlord`, the deploy's in
 `landlord_deploy`, the set's in `landlord_set`, the launch's start and remove in
 `landlord_launch`, its run and close in `landlord_launch_run`, its read-out in
-`landlord_launch_read`, its write in `landlord_launch_write`, and the creates' in
-`landlord_create_reply` and the three `landlord_create_*` files it names.
+`landlord_launch_read`, its write in `landlord_launch_write`, the creates' in
+`landlord_create_reply` and the three `landlord_create_*` files it names, the restart's in
+`landlord_restart`, and the logs' in `landlord_logs`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as
@@ -39,9 +40,17 @@ from typing import Final
 from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
 from sds.identity_and_secrets.named import named
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Permit, Refused, Reply
+from sds.identity_and_secrets.outbound import (
+    HOST,
+    NoAnswer,
+    Outbound,
+    Permit,
+    Refused,
+    Reply,
+    seconds,
+)
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
-from sds.identity_and_secrets.values import SecretValue
+from sds.identity_and_secrets.values import SecretValue, scrub
 
 MODULE: Final = "secret-store"
 RESOURCE: Final = "resource"
@@ -129,3 +138,37 @@ def send_ask(
     except NoAnswer as failure:
         # Not swallowed: no answer is couldn't check, with the guard's reason.
         return f"the landlord gave no answer: {failure}"
+
+
+class Asker:
+    """Sends the landlord's asks for a caller. The credential is read from where it's placed at
+    each ask, and no copy is kept; it goes only into the Authorization header, through the
+    outbound guard with a permit for the ask's own path alone, and is scrubbed from every reason
+    (rule 23). The guard never sends a POST twice; asking again is the caller's choice."""
+
+    def __init__(
+        self, host: str, credential: PlacedCredential, outbound: Outbound, *, timeout: float
+    ) -> None:
+        if not isinstance(host, str) or HOST.fullmatch(host) is None:
+            raise ValueError("a host is a lowercase DNS name, with no port")
+        if not callable(getattr(credential, "read", None)):
+            raise ValueError("an asker takes where its credential is placed, as a source")
+        if not isinstance(outbound, Outbound):
+            raise ValueError("an asker sends through the outbound guard")
+        self._host = host
+        self._credential = credential
+        self._outbound = outbound
+        self._timeout = seconds(timeout)
+
+    def __repr__(self) -> str:
+        return f"Asker({self._host})"
+
+    def ask(self, path: str, body: Mapping[str, object]) -> Reply | str:
+        """The landlord's reply to one `POST` of `body` to `path`, or the reason there's none to
+        check, which never holds the credential."""
+        credential = read_credential(self._credential)
+        if isinstance(credential, str):
+            return credential
+        permit = post_permit(self._host, path)
+        reply = send_ask(self._outbound, self._host, path, permit, credential, body, self._timeout)
+        return scrub(reply, [credential]) if isinstance(reply, str) else reply

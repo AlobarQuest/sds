@@ -4,7 +4,7 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `GET /health`: `200` `{"status": "live"}`.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
-- `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`): the credential is
+- `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`): the credential is
   checked first (`credentials`), and one it doesn't know is `401`; a hashes file that can't be
   read is `503`.
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
@@ -32,6 +32,7 @@ from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer
 from sds.landlord.asks import ASKS, Landlord, answer_ask
 from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
+from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
 from sds.modules.running_commit.replies import COMMIT_FIELD
@@ -47,7 +48,7 @@ READ_TIMEOUT: Final = 30
 HEALTH: Final = "/health"
 VERSION: Final = "/version"
 DIGITS: Final = frozenset("0123456789")
-ASK_PATHS: Final = frozenset({*ASKS, *LAUNCH_ASKS, *CREATE_ASKS})
+ASK_PATHS: Final = frozenset({*ASKS, *LAUNCH_ASKS, *CREATE_ASKS, *HOSTING_ASKS})
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,8 @@ def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:
         return answer_launch_ask
     if path in CREATE_ASKS:
         return answer_create_ask
+    if path in HOSTING_ASKS:
+        return answer_hosting_ask
     return answer_ask
 
 

@@ -1,5 +1,5 @@
-"""The landlord's own record of each launch it started and each resource it created, one JSON file
-for each in its state folder, so each outlives a restart: a launch's step is done once, and an ended
+"""The landlord's own record of each launch it started, each resource it created, and each app it
+restarted, one JSON file for each in its state folder, so each outlives a restart: a launch's step is done once, and an ended
 launch is never started again (rule 21). It holds no secret: names, statuses, uuids, limits, and the
 replies sent, a run's output among them, from a launch that holds no secret (D-155). Each file is
 for the landlord's user alone, and an ended launch's steps are forgotten.
@@ -10,6 +10,11 @@ step's number as text to the status and body of its one answer.
 A created resource's record is in `created/`, named by the landlord's name for it, as `created`
 states it: written once before Coolify is asked, and again with the uuid Coolify gave, so a create
 asked again is never a second resource (rule 21).
+
+A restart's record is in `restarts/`, named by the client and the ask id, `<client>.<ask id>`
+(each a lowercase DNS label, so neither holds a dot): `{"resource"}`, the app the hosting
+restarted for that ask, written once the hosting started it, so an ask asked again with that id
+is never a second restart (rule 21).
 
 A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
 check.
@@ -30,6 +35,8 @@ STATUS: Final = "status"
 BODY: Final = "body"
 REASON: Final = "reason"
 CREATED: Final = "created"
+RESTARTS: Final = "restarts"
+RESOURCE: Final = "resource"
 
 
 class JournalError(Exception):
@@ -89,14 +96,36 @@ class Journal:
 
     def write_created(self, name: str, record: dict[str, Any]) -> None:
         """Replaces the created resource's record whole."""
-        folder = self._folder / CREATED
+        self._write_in(CREATED, name, record, "a created resource's record")
+
+    def read_restart(self, client: str, ask_id: str) -> str | None:
+        """The app the hosting restarted for `client`'s ask `ask_id`, or None when it restarted
+        none."""
+        path = self._folder / RESTARTS / f"{client}.{ask_id}.json"
+        try:
+            text = path.read_text()
+        except FileNotFoundError:
+            # Not swallowed: no record is an ask that restarted nothing yet, which None says.
+            return None
+        except (OSError, UnicodeDecodeError) as error:
+            raise JournalError(f"a restart's record can't be read: {type(error).__name__}") from None
+        record = object_from(text)
+        if record is None or set(record) != {RESOURCE} or not isinstance(record[RESOURCE], str):
+            raise JournalError("a restart's record isn't one JSON object with its app")
+        return record[RESOURCE]
+
+    def write_restart(self, client: str, ask_id: str, resource: str) -> None:
+        """Records that the hosting restarted `resource` for `client`'s ask `ask_id`."""
+        record = {RESOURCE: resource}
+        self._write_in(RESTARTS, f"{client}.{ask_id}", record, "a restart's record")
+
+    def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
+        folder = self._folder / folder_name
         try:
             folder.mkdir(mode=0o700, exist_ok=True)
         except OSError as error:
-            raise JournalError(
-                f"a created resource's record can't be written: {type(error).__name__}"
-            ) from None
-        _replace(folder / f"{name}.json", record, "a created resource's record")
+            raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
+        _replace(folder / f"{name}.json", record, what)
 
 
 def _replace(path: Path, record: dict[str, Any], what: str) -> None:

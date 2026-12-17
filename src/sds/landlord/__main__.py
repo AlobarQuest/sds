@@ -75,6 +75,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         tokens=tokens,
         hosting=Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound),
         launches=launches,
+        logs_caps=settings.logs_caps,
     )
 
 
