@@ -15,7 +15,8 @@ this round, through `sds.release.asking`:
    line. Failed asks a new read under the next read's name, with tries of its own, so the work stays
    at Release and past Release's time limit it's an alert. Each read after the first waits the set
    time after the reply before it (`read_waits_from`), which the conveyor holds, so a restarting
-   app isn't read without a pause.
+   app isn't read without a pause. After `MOST_READS` reads that each failed, the work is given out
+   as stuck on the last one, so the Warden decides, and the record stops growing.
 
 Each reply is read only when the module itself gave it (rule 16), and strictly: one about another
 app, ask id, host, or path is couldn't check, raised by name (rule 30). The restart's started acted
@@ -52,6 +53,12 @@ RESTART_WHAT: Final = "the restart"
 READ_WHAT: Final = "the health read after the restart"
 
 REFUSED_LINE: Final = "the landlord refused the restart, so the work is stuck at Release"
+# The reads after the restart before the work is stuck at Release.
+MOST_READS: Final = 10
+STILL_DOWN_LINE: Final = (
+    f"the app failed its health check in each of {MOST_READS} reads after the restart, so the work"
+    " is stuck at Release"
+)
 RESTART_TRIES_USED: Final = (
     f"the secret store module couldn't check the restart in any of its {TRIES} tries"
 )
@@ -79,8 +86,7 @@ def release_a_restart(given: Given, restart: Happened) -> Returned:
     replied, answer = started
     if answer is Restart.REFUSED:
         return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=replied.call_name)
-    number = 1
-    while True:
+    for number in range(1, MOST_READS + 1):
         read = asked(
             given, _health(given, part, number), lambda data: _read_health(given, data, part)
         )
@@ -91,7 +97,7 @@ def release_a_restart(given: Given, restart: Happened) -> Returned:
                 Outcome.DONE,
                 f"the app {part.app} was restarted, and it answers its health check",
             )
-        number += 1
+    return Returned(Outcome.STUCK, STILL_DOWN_LINE, stuck_on=read[0].call_name)
 
 
 def read_waits_from(given: Given, call: Call) -> datetime | None:

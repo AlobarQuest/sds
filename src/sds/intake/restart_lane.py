@@ -13,9 +13,10 @@ couldn't check, which the runner raises as an alert (rule 21).
 An app that's down isn't reported when it's down by design (HQ's call, 2026-12-17): house rule 4 is
 turned off for its member (`off`, a setting), or its member has work, of any kind, standing at
 Release or at Watch and report, since a deploy or a rollback is SDS's own plan (D-154 covers a
-failed release). Nor is it reported while a restart of it is open, at any stage, so one app has one
-open restart at a time. When `attempts` restarts of it started within `window` before the run, the
-lane starts no new one and reports that it's past the limit, which the runner raises as an alert.
+failed release). Zero `attempts` starts no restart, and reads nothing. Nor is it reported while a
+restart of it is open, at any stage, so one app has one open restart at a time. When `attempts`
+restarts of it started within `window` before the run, the lane starts no new one and reports that
+it's past the limit, which the runner raises as an alert.
 
 The fact's name holds the app and the time of the run, so a later run that finds the app down again
 after its restart ended starts a new work. What arrives from the footprint and the members' list is
@@ -125,7 +126,7 @@ class RestartLane:
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
                 break
-            if member.name not in self.off:
+            if member.name not in self.off and self.attempts:
                 reports += self._member(member, listed, standing.get(member, _Standing()), now)
         return tuple(reports)
 
@@ -140,7 +141,13 @@ class RestartLane:
         if not isinstance(part, Deploys):
             self._unsure_since.pop(member, None)
             return ()
-        health = self._read(part)
+        try:
+            health = self._read(part)
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type.
+            return self._unsure(
+                member, f"the health of the app {part.app}: {type(error).__name__}", now
+            )
         if health is not Answer.FAILED:
             if health is Answer.PASSED:
                 self._unsure_since.pop(member, None)
@@ -163,9 +170,13 @@ class RestartLane:
             kind=APP_DOWN.name,
             values=(("app", part.app),),
         )
-        answer = something_happened(
-            self.record, self.works, listed, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
-        )
+        try:
+            answer = something_happened(
+                self.record, self.works, listed, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
+            )
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type.
+            answer = couldnt_check(f"the door raised {type(error).__name__}")
         return (RestartReport(member, answer),)
 
     def _read(self, part: Deploys) -> Answer:
