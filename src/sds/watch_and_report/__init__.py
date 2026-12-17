@@ -52,4 +52,8 @@ For a rotation of one of SDS's own secrets (`rotation`): once the conveyor's wai
 the secret store module reads Change Manager's health again, and then deletes the temporary secret,
 named first (rule 25). Not healthy, or a refused delete, gives the work out as stuck; ended work, or
 work whose switch didn't happen in the round, deletes the temporary secret with no health read.
+
+For a restart of a member's app (`restart`, house rule 4): once the conveyor's wait has passed,
+the health module reads the app again. Passed ends the work; failed raises by name, so the work
+waits and is alerted. Ended work, or work Release didn't restart in the round, reads nothing.
 """

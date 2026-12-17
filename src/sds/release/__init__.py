@@ -46,4 +46,10 @@ and checked at once (rule 16), healthy, opening the instance's paths, with the o
 only then swapped into the secret. A check that didn't pass, or a refused place, gives a failed line
 that says the old value is back, and the work goes round again under rule 37's budget; an old value
 that couldn't be put back gives the work out as stuck.
+
+For a restart of a member's app (`restart`, house rule 4), with SDS's check's acceptance in this
+round, the stage asks the secret store module to restart the app the approved version names, with
+the work's ask id, so asking again restarts it once (rule 21); a refusal gives the work out as
+stuck. Then it reads the app's health until it passes, each read after the first waiting the set
+time after the one before; past Release's time limit the work is an alert.
 """

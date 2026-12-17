@@ -5,7 +5,8 @@ the settings `read_the_instances_settings` gave (rule 20), and joins the work al
 reporter, and house rule 4's lane (`restart_lane`). What the instance reaches outside itself, and
 what needs a secret to reach, comes in as `Outside`: the record, the client's members and what's
 known of them, the Warden's stop, the person who stands in for a module that isn't joined, the alert
-sender, the outbound guard, the landlord caller, and the members' repositories.
+sender, the outbound guard, the landlord caller and its restart caller, and the members'
+repositories.
 
 The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
 replying as the model the settings name; the budget's cost is counted as that adapter counts it.
