@@ -1,11 +1,12 @@
 """The wiring: one instance's parts, built from its checked settings and its outside parts.
 
-`wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator
-from the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm and the
-npm reporter. What the instance reaches outside itself, and what needs a secret to reach, comes in
-as `Outside`: the record, and its database opened as the running part, the client's members and
-what's known of them, the Warden's stop, the person who stands in for a module that isn't joined,
-the alert sender, the outbound guard, the landlord caller, and the members' repositories.
+`wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
+the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
+reporter, and house rule 4's lane (`restart_lane`). What the instance reaches outside itself, and
+what needs a secret to reach, comes in as `Outside`: the record, and its database opened as the
+running part, the client's members and what's known of them, the Warden's stop, the person who
+stands in for a module that isn't joined, the alert sender, the outbound guard, the landlord caller
+and its restart caller, and the members' repositories.
 
 The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
 replying as the model the settings name; the budget's cost is counted as that adapter counts it.
@@ -47,8 +48,15 @@ from sds.instance.run_settings import (
 )
 from sds.instance.settings import Settings
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
-from sds.intake.npm_texts import NPM_TEXTS
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
+from sds.intake.restart_lane import RestartLane, RestartReport
+from sds.intake.restart_settings import (
+    HOUSE_RULE_4_OFF,
+    RESTART_ATTEMPTS,
+    RESTART_LANE_EVERY,
+    RESTART_WINDOW,
+)
+from sds.intake.restart_texts import FACT_TEXTS
 from sds.intake.stage import IntakeStage
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.attempt_read import AttemptReadStation
@@ -66,13 +74,15 @@ from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.github.station import GitHubStation
+from sds.modules.health.answers import HealthAnswer
 from sds.modules.health.call import MODULE as HEALTH
+from sds.modules.health.reader import HealthReader
 from sds.modules.health.station import HealthStation
 from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.npm_registry.reader import NpmRegistryReader
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.running_commit.station import RunningCommitStation
-from sds.modules.secret_store.station import LandlordAsks, SecretStoreStation
+from sds.modules.secret_store.station import LandlordAsks, RestartsApps, SecretStoreStation
 from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
 from sds.modules.toolchain.station import ToolchainStation
 from sds.orchestrator.actors import Actor, ActorKind
@@ -102,7 +112,7 @@ class RecordOfWork(Record, WorkList, Protocol):
 
 
 class Reporter(Protocol):
-    def report(self, now: datetime) -> Sequence[NpmReport]: ...
+    def report(self, now: datetime) -> Sequence[NpmReport | RestartReport]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,7 +123,8 @@ class Outside:
     module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
-    `model` is the model station's adapter the settings pick, which alone holds its credential."""
+    `model` is the model station's adapter the settings pick, which alone holds its credential.
+    `restarts` is the landlord's restart caller, which only the secret store station is handed."""
 
     record: RecordOfWork
     engine: Engine
@@ -130,6 +141,7 @@ class Outside:
     make_parts: ReadsMakeParts
     launch_image: str
     landlord: LandlordAsks
+    restarts: RestartsApps
     repositories: ReadsRepositories
     model: TalksToAModel
 
@@ -163,7 +175,10 @@ def wire(
     name = settings.value_of(INSTANCE_NAME)
     timeout = settings.value_of(READ_TIMEOUT)
     secret_store = SecretStoreStation(
-        Actor(ActorKind.MODULE, SECRET_STORE), outside.landlord, clock=clock
+        Actor(ActorKind.MODULE, SECRET_STORE),
+        outside.landlord,
+        clock=clock,
+        restarts=outside.restarts,
     )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
@@ -192,7 +207,7 @@ def wire(
         decide_reminder_after=timedelta(seconds=settings.value_of(DECIDE_REMINDER_AFTER)),
         members=outside.member_record,
         facts=KINDS_OF_FACT,
-        texts=NPM_TEXTS,
+        texts=FACT_TEXTS,
         version_limits=outside.version_limits,
         held_updates=HeldUpdatesOnTheRecord(outside.record),
         release_parts=outside.release_parts,
@@ -215,13 +230,37 @@ def wire(
     return Wired(
         orchestrator=orchestrator,
         alarm=alarm,
-        reporters=(npm,),
+        reporters=(npm, restart_lane(settings, outside, timeout)),
         works=outside.record,
         stop=outside.stop,
         sender=outside.sender,
         instance=name,
         every=settings.value_of(PASS_EVERY),
         credential=credential,
+    )
+
+
+def restart_lane(settings: Settings, outside: Outside, timeout: float) -> RestartLane:
+    """House rule 4's lane, from its settings. Its reads of an app's health are the health
+    module's, and an app that's couldn't check is raised past Intake's time limit."""
+
+    def health(host: str, path: str) -> HealthAnswer:
+        return HealthReader(host, path, outside.outbound, timeout=timeout).read()
+
+    return RestartLane(
+        members=outside.members,
+        parts=outside.release_parts,
+        health=health,
+        record=outside.member_record,
+        works=outside.record,
+        stop=outside.stop,
+        off=settings.value_of(HOUSE_RULE_4_OFF),
+        every=timedelta(seconds=settings.value_of(RESTART_LANE_EVERY)),
+        attempts=settings.value_of(RESTART_ATTEMPTS),
+        window=timedelta(seconds=settings.value_of(RESTART_WINDOW)),
+        couldnt_check_after=timedelta(
+            seconds=settings.value_of(TIME_LIMIT_SETTING_OF[Stage.INTAKE])
+        ),
     )
 
 

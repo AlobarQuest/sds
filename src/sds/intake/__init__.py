@@ -41,4 +41,12 @@ Warden's stop, reports each secret past its age through that door, and gives Int
 each, none for a secret within its age, or couldn't check for a read that failed. The rotation age
 and how often the lane runs are settings whose defaults the lane declares. The stage's line for a
 rotation names its secret.
+
+Its restart lane (`restart_lane`, house rule 4), given the client's members, their footprints'
+Release parts, a health reader, and the Warden's stop, reads each deployed app's health address on a
+timer, and reports an app that fails every try through the "something happened" door, as the kind of
+fact `APP_DOWN`, whose rule gives a restart. It gives Intake's answer for each, none for an app
+that's up or down by design, couldn't check once a read has failed to check for longer than Intake's
+time limit, and, with no answer, an app whose restarts are past their limit. House rule 4's settings
+are `restart_settings`; the proposal texts for every fact are `restart_texts.FACT_TEXTS`.
 """

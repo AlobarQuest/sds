@@ -291,6 +291,41 @@ class BoundedName(Setting[str]):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Names(Setting[frozenset[str]]):
+    """Some names, each as a `BoundedName` holds one, such as the client's members that a house
+    rule is turned off for. A file says so with a list, which is empty for none. Each name it holds
+    narrows: it turns something off, and never on."""
+
+    longest: int
+
+    def _declaration_problem(self) -> str | None:
+        if type(self.longest) is not int or not 1 <= self.longest <= LONGEST_NAME:
+            return f"it doesn't say its longest, as a whole number from 1 to {LONGEST_NAME}"
+        return None
+
+    def typed(self, value: object) -> frozenset[str]:
+        if type(value) is not list or not all(type(name) is str for name in value):
+            raise WrongTypeError("it isn't a list of names as text")
+        names = frozenset(value)
+        if len(names) != len(value):
+            raise WrongTypeError("it isn't a list that has each name once")
+        return names
+
+    def allows(self, value: frozenset[str]) -> bool:
+        return all(
+            len(name) <= self.longest and _NAME.fullmatch(name) is not None and not kinds_in(name)
+            for name in value
+        )
+
+    @property
+    def limit(self) -> str:
+        return (
+            f"none or more names, each from 1 to {self.longest} of {NAME_CHARACTERS}, with no"
+            " secret's shape"
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class BitwardenId(Setting[str]):
     """One Bitwarden ID, such as an organization's or a project's: a UUID in lowercase hex."""
 
@@ -324,5 +359,6 @@ KINDS = (
     SecretName,
     HttpsAddress,
     BoundedName,
+    Names,
     BitwardenId,
 )

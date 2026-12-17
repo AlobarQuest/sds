@@ -17,6 +17,8 @@ class ItemKind(Enum):
     DATABASE = "a database"
     # Only the reporting module writes it, for a rotation; a request never touches one.
     SECRET = "a secret SDS makes for itself"
+    # Only the reporting module writes it, for a restart: the landlord's name for the member's app.
+    APP = "a member's app"
 
 
 class EntryRefusedError(ValueError):

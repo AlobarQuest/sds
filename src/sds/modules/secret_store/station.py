@@ -31,6 +31,12 @@ it's the only station handed the landlord caller (rule 26; D-130): another modul
 handed this station, asks it for what it needs, and gets back only that answer. A place has no
 module call, since a call's ask goes into the record and a secret never does (rule 23).
 
+Release also asks it to restart one of the member's apps (`restart_call`, house rule 4), when the
+wiring joins the landlord's restart caller (`landlord_restart.RestartCaller`). The call names the
+work's member as what it may act on, as a deploy does, and its reply names it only when the restart
+started. Asking again with the same ask id restarts nothing more (rule 21). With no restart caller
+joined, a restart's ask is refused with `ValueError`, as any ask it takes no shape of.
+
 Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
 the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds
 the client's store at Bitwarden and the landlord's place ask. A step that acts names the secret it
@@ -45,7 +51,13 @@ from datetime import datetime
 from typing import Final, Protocol, runtime_checkable
 
 from sds.checks.json_object import object_from
-from sds.identity_and_secrets import deploy_call, launch_call, launch_run_call, set_call
+from sds.identity_and_secrets import (
+    deploy_call,
+    launch_call,
+    launch_run_call,
+    restart_call,
+    set_call,
+)
 from sds.identity_and_secrets.landlord import GitHubTokenAnswer
 from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_launch import (
@@ -67,6 +79,7 @@ from sds.identity_and_secrets.landlord_launch_run import (
 from sds.identity_and_secrets.landlord_launch_write import WriteAnswer
 from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
+from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
 from sds.identity_and_secrets.rotation import Rotation
 from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, new_asked
@@ -84,6 +97,7 @@ NOT_ITS_LAUNCH: Final = (
 )
 DELETES_NOTHING: Final = "only a launch's remove names something to delete"
 NO_ROTATION: Final = "the secret store station has no rotation joined"
+NO_RESTARTS: Final = "the secret store station has no restart caller joined"
 NOT_THE_ROTATIONS: Final = (
     "a rotation's step names its secret to act on, the delete its temporary secret to act on and"
     " delete, and the confirm nothing"
@@ -130,6 +144,12 @@ class LandlordAsks(Protocol):
     def place_secret(self, container: str, name: str, value: SecretValue) -> PlaceAnswer: ...
 
 
+class RestartsApps(Protocol):
+    """What the station needs of the landlord's restart caller."""
+
+    def restart(self, resource: str, ask_id: str) -> RestartAnswer: ...
+
+
 class SecretStoreStation:
     def __init__(
         self,
@@ -138,6 +158,7 @@ class SecretStoreStation:
         *,
         clock: Callable[[], datetime],
         rotation: Rotation | None = None,
+        restarts: RestartsApps | None = None,
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODULE:
             raise ValueError("the secret store station replies as a module")
@@ -149,9 +170,11 @@ class SecretStoreStation:
         self._landlord = landlord
         self._clock = clock
         self._rotation = rotation
+        self._restarts = restarts
         self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
             deploy_call.ASK_KEYS: self._deploy,
             set_call.ASK_KEYS: self._set,
+            restart_call.ASK_KEYS: self._restart,
             START_KEYS: self._start,
             RUN_KEYS: self._run,
             frozenset({LAUNCH_KEY}): self._close_or_remove,
@@ -213,6 +236,15 @@ class SecretStoreStation:
         return self._reply(
             set_call.reply(resource, name, answer), call, answer.answer is SetVariable.SET
         )
+
+    def _restart(self, call: ModuleCall) -> Reply:
+        resource, ask_id = restart_call.asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        if self._restarts is None:
+            raise ValueError(NO_RESTARTS)
+        answer = self._restarts.restart(resource, ask_id)
+        data = restart_call.reply(resource, ask_id, answer)
+        return self._reply(data, call, answer.answer is Restart.STARTED)
 
     def _start(self, call: ModuleCall) -> Reply:
         asked = launch_call.start_asked(call.ask)

@@ -39,6 +39,12 @@ from sds.instance.run_settings import (
 )
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.intake.restart_settings import (
+    HOUSE_RULE_4_OFF,
+    RESTART_ATTEMPTS,
+    RESTART_LANE_EVERY,
+    RESTART_WINDOW,
+)
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
@@ -98,6 +104,10 @@ def values():
         MODEL_TOKEN_LIMIT.name: "3000000",
         MODEL_SECRET.name: f'"{uuid.uuid4()}"',
         READ_TIMEOUT.name: "10",
+        HOUSE_RULE_4_OFF.name: "[]",
+        RESTART_LANE_EVERY.name: "300",
+        RESTART_ATTEMPTS.name: "3",
+        RESTART_WINDOW.name: "3600",
         CLIENT_NAME.name: '"client-a"',
         RECORD_HOST.name: '"localhost"',
         RECORD_PORT.name: "5432",
