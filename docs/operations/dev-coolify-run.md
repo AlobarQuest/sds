@@ -39,7 +39,7 @@ one names it.
 
 **Where commands run.** A read on the dev server is `vps_exec(instance="dev", command="...")`. A
 command fed a secret or a script on its standard input runs on the Mac mini, where the dev server is
-the OrbStack machine `ubuntu`: `orb -m ubuntu sudo ...`, since `vps_exec` takes no input. Coolify
+the OrbStack machine `local-dev-ops-vm`: `orb -m local-dev-ops-vm sudo ...`, since `vps_exec` takes no input. Coolify
 changes only through the infraops tool server, with `instance="dev"` (a workshop tool; SDS never
 calls it). Bitwarden is read as SDS HQ's account, as sds-hq's page on HQ's own identity, in its `docs/operations/`, says.
 
@@ -49,7 +49,7 @@ log, or the transcript (rule 23):
 
 ```sh
 bws secret get <secret id> --output json --color no | jq -j .value \
-  | orb -m ubuntu sudo docker exec -i -u 0 <container> sh -c \
+  | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <container> sh -c \
     'umask 077 && cat > /run/sds/<name> && chown "$(stat -c %u:%g /run/sds)" /run/sds/<name> && chmod 0400 /run/sds/<name>'
 ```
 
@@ -74,7 +74,7 @@ bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in t
   through FORWARD, which the firewall rule doesn't touch, so the probe would connect and the
   landlord would refuse every launch. If 22 has no host process, pick another port that has one.
 - The reserved range is free:
-  `vps_exec(instance="dev", command="docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'")`
+  `vps_exec(instance="dev", command="sudo docker network inspect $(sudo docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'")`
   lists no subnet inside `10.240.0.0/16`, and `ip -4 route` none either.
 - Coolify's API is at an https host with no port, as the landlord's outbound guard sends:
   `vps_exec(instance="dev", command="curl -sS -o /dev/null -w '%{http_code}' https://<coolify host>/api/health")`
@@ -86,7 +86,7 @@ bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in t
   A refusal means W4 is needed.
 
 **S2. The firewall rule (D-161).**
-`orb -m ubuntu sudo bash -s -- 10.240.0.0/16 < deploy/dev/firewall.sh`. Why: the landlord refuses
+`orb -m local-dev-ops-vm sudo bash -s -- 10.240.0.0/16 < deploy/dev/firewall.sh`. Why: the landlord refuses
 to make a client network when the server's address is reachable from one. It checks first and
 prints each change as a JSON line; it ends `"answer": "passed"` and exits 0. Check:
 `vps_exec(instance="dev", command="sudo iptables -w -S INPUT 1")` prints the rule with
@@ -94,7 +94,7 @@ prints each change as a JSON line; it ends `"answer": "passed"` and exits 0. Che
 probe refuses every launch until then).
 
 **S3. The test client's two networks (D-155).**
-`orb -m ubuntu sudo bash -s -- devtest 10.240.0.0/16 10.240.250.0/24 10.240.251.0/24 < deploy/dev/networks.sh`.
+`orb -m local-dev-ops-vm sudo bash -s -- devtest 10.240.0.0/16 10.240.250.0/24 10.240.251.0/24 < deploy/dev/networks.sh`.
 Why: the apps network and the instance network, each in the reserved range, with the proxy on both.
 It ends `"answer": "passed"`. Check:
 `vps_exec(instance="dev", command="sudo docker network inspect sds-devtest-apps sds-devtest-instance --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}} {{range .Containers}}{{.Name}} {{end}}'")`
@@ -181,7 +181,7 @@ come in S9 and S13). It goes on the landlord's volume in S8.
 - `coolify_deploy(uuid="<landlord uuid>", instance="dev")`. It starts with no list and no hashes,
   which it reads only at an ask.
 - Put `clients.toml` on the volume:
-  `orb -m ubuntu sudo docker exec -i <landlord container> sh -c 'cat > /var/lib/sds-landlord/clients.toml' < clients.toml`.
+  `orb -m local-dev-ops-vm sudo docker exec -i <landlord container> sh -c 'cat > /var/lib/sds-landlord/clients.toml' < clients.toml`.
 - P1 for `landlord-github-app-key` to `github-app-key`, and `landlord-coolify-token` to
   `coolify-token`. Each is read at each ask, so neither needs a restart.
 - Check: `.venv/bin/python deploy/dev/verify.py <services file>` with the landlord's entry and its
@@ -214,7 +214,7 @@ SELECT 'CREATE ROLE sds_running LOGIN PASSWORD ' || quote_literal(:'running')
 SELECT 'CREATE DATABASE sds_record OWNER sds_owner'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'sds_record') \gexec
 SQL
-} | orb -m ubuntu sudo docker exec -i <database container> sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'
+} | orb -m local-dev-ops-vm sudo docker exec -i <database container> sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'
 ```
 
   Each statement runs only when what it makes is missing, so a second run changes nothing (rule
@@ -224,7 +224,7 @@ SQL
 ```sh
 printf '%s\n' "select rolname from pg_roles where rolname in ('sds_owner', 'sds_running') order by 1;" \
   "select datname || ' ' || pg_get_userbyid(datdba) from pg_database where datname = 'sds_record';" \
-  | orb -m ubuntu sudo docker exec -i <database container> sh -c 'psql -U "$POSTGRES_USER" -d postgres -At'
+  | orb -m local-dev-ops-vm sudo docker exec -i <database container> sh -c 'psql -U "$POSTGRES_USER" -d postgres -At'
 ```
 
   prints exactly `sds_owner`, `sds_running`, and `sds_record sds_owner`, one to a line.
@@ -234,7 +234,7 @@ network, as the record's owner, the password on standard input:
 
 ```sh
 bws secret get <owner password id> --output json --color no | jq -j .value \
-  | orb -m ubuntu sudo docker run --rm -i --network sds-devtest-instance \
+  | orb -m local-dev-ops-vm sudo docker run --rm -i --network sds-devtest-instance \
     --entrypoint /app/.venv/bin/python ghcr.io/alobarquest/sds-instance:<commit> -c '
 import sys
 from sqlalchemy import URL
@@ -262,15 +262,15 @@ gives `0002_member_entries`.
 - The landlord credential (D-126), made in the landlord's container and moved from file to file:
 
 ```sh
-orb -m ubuntu sudo docker exec <landlord container> /app/.venv/bin/python -m sds.landlord.issue_credential \
+orb -m local-dev-ops-vm sudo docker exec <landlord container> /app/.venv/bin/python -m sds.landlord.issue_credential \
   --hashes /var/lib/sds-landlord/hashes.json --client devtest --to /var/lib/sds-landlord/devtest-credential
-orb -m ubuntu sudo docker exec <landlord container> cat /var/lib/sds-landlord/devtest-credential \
-  | orb -m ubuntu sudo docker exec -i -u 0 <instance container> sh -c \
+orb -m local-dev-ops-vm sudo docker exec <landlord container> cat /var/lib/sds-landlord/devtest-credential \
+  | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c \
     'umask 077 && cat > /run/sds/landlord-credential && chown "$(stat -c %u:%g /run/sds)" /run/sds/landlord-credential && chmod 0400 /run/sds/landlord-credential'
-orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/devtest-credential
+orb -m local-dev-ops-vm sudo docker exec <landlord container> rm /var/lib/sds-landlord/devtest-credential
 ```
 
-- The Warden's stop, held: `printf 'stop\n' | orb -m ubuntu sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop && chown "$(stat -c %u:%g /run/sds)" /run/sds/wardens-stop'`.
+- The Warden's stop, held: `printf 'stop\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop && chown "$(stat -c %u:%g /run/sds)" /run/sds/wardens-stop'`.
   Why: the instance acts on nothing until S14 (rule 35).
 - Check: `vps_exec(instance="dev", command="sudo docker logs --tail 20 <instance container>")` holds
   `"the instance started"` and no `"refuses to start"`, and P1's check passes for each placed file.
@@ -279,8 +279,8 @@ orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/dev
   A second run by the same name adds nothing; by another name it's refused, and changes nothing.
 
 ```sh
-orb -m ubuntu sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml
-orb -m ubuntu sudo docker exec <instance container> /app/.venv/bin/python -m sds.members_and_directives.onboard_by_hand \
+orb -m local-dev-ops-vm sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml
+orb -m local-dev-ops-vm sudo docker exec <instance container> /app/.venv/bin/python -m sds.members_and_directives.onboard_by_hand \
   --settings /etc/sds/settings.toml --footprint /tmp/footprint.toml --by "<the Warden's name>"
 ```
 
@@ -296,7 +296,7 @@ Its credential is blocked by gap 3. Check: `verify.py` with Change Manager's ent
 gives `passed`.
 
 **S14. Let the instance act.** Only when the gate says go:
-`printf 'clear\n' | orb -m ubuntu sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
+`printf 'clear\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
 Check: the next pass's log lines show the reporters ran.
 
 **S15. One Update work through the seven stages.** Blocked by gaps 2, 3, and 5. The npm reporter
@@ -325,6 +325,6 @@ The gate's report holds one row for each step a person stood in for:
 ## Undoing it
 
 In reverse: delete the three Coolify applications, the database, and the two projects through
-infraops; `orb -m ubuntu sudo docker network rm sds-devtest-apps sds-devtest-instance`;
-`orb -m ubuntu sudo iptables -w -D INPUT -s 10.240.0.0/16 -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m comment --comment sds-d161 -j REJECT`;
+infraops; `orb -m local-dev-ops-vm sudo docker network rm sds-devtest-apps sds-devtest-instance`;
+`orb -m local-dev-ops-vm sudo iptables -w -D INPUT -s 10.240.0.0/16 -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m comment --comment sds-d161 -j REJECT`;
 and ask the Warden to delete the App, the machine account, and the secrets.
