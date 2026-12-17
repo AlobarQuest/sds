@@ -70,3 +70,10 @@ def test_a_hosting_that_fails_is_couldnt_check_with_its_reason_logged(hosted, ca
     [line] = [each for each in log_lines(capsys.readouterr()) if each.get("path") == path]
     assert line["reason"]
     assert line["resource"] == "a-web-app"
+
+
+def test_blank_lines_at_the_end_never_cut_the_logs_to_nothing(hosted):
+    hosted.hosting.logs = "x" * 100 + "end\n\n"
+    logs = json.loads(hosted.ask(LOGS_PATH, logs_body(lines=3))[1])["logs"]
+    assert logs.endswith("end")
+    assert len(logs.encode()) <= CAPS.most_bytes
