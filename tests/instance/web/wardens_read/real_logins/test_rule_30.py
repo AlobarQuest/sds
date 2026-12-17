@@ -14,7 +14,7 @@ from tests.instance.web.wardens_read.conftest import COULDNT_CHECK, LOGIN_REFUSE
 
 
 def wardens_claims(login_service, **changed):
-    return login_service.claims(aud=WARDENS_AUDIENCE, sub=THE_WARDENS_LOGIN, **changed)
+    return login_service.claims(**({"aud": WARDENS_AUDIENCE, "sub": THE_WARDENS_LOGIN} | changed))
 
 
 @pytest.fixture
@@ -27,9 +27,7 @@ def refused_tokens(login_service):
         "another audience": login_service.token(
             wardens_claims(login_service, aud="made-up-another-audience")
         ),
-        "unsigned": by_hand(
-            {"alg": "none", "kid": RSA_KEY_ID}, wardens_claims(login_service), b""
-        ),
+        "unsigned": by_hand({"alg": "none", "kid": RSA_KEY_ID}, wardens_claims(login_service), b""),
     }
 
 

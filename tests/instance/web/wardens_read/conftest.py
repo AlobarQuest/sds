@@ -11,12 +11,15 @@ one.
 import secrets
 
 import pytest
+from fastapi.testclient import TestClient
 
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance.web.application import web_application
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.stages import Stage
 from tests.decide.conftest import proposed, requested
+from tests.instance.web.conftest import BUILD
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.reading.conftest import PORTFOLIO
 
@@ -127,3 +130,14 @@ def read(client, headers):
         return client.get(path, headers=headers() if sent_headers is None else sent_headers)
 
     return get
+
+
+@pytest.fixture
+def application_with(sender, error_setup, unused_engine, path_inputs):
+    """A test client for an application with any of the paths' inputs changed."""
+
+    def client_for(**changes):
+        inputs = path_inputs | changes
+        return TestClient(web_application(BUILD, unused_engine, sender, error_setup, **inputs))
+
+    return client_for

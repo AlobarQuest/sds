@@ -8,13 +8,13 @@ import pytest
 from tests.instance.web.wardens_read.conftest import WARDENS_RECORD
 
 
-@pytest.mark.parametrize("credential", [None, "", "made-up-wrong-credential"])
+@pytest.mark.parametrize("sent", [None, "", "made-up-wrong-credential"])
 def test_rule_26_the_wardens_read_is_opened_only_by_change_managers_credential(
-    read, headers, at_decide, record, wardens_checker, credential
+    read, headers, at_decide, record, wardens_checker, sent
 ):
     at_decide("work-a")
     reads = record.reads
-    response = read(sent_headers=headers(credential=credential))
+    response = read(sent_headers=headers(credential=sent))
     assert response.status_code == 403
     assert wardens_checker.asked == []
     assert record.reads == reads

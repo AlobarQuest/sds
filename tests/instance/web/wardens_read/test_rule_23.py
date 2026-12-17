@@ -26,7 +26,8 @@ def cases(read, headers, application_with, credential_text, wardens_token):
 
 
 @pytest.mark.parametrize(
-    "case", ["a read", "a wrong credential", "couldn't check the token", "the credential as the token"]
+    "case",
+    ["a read", "a wrong credential", "couldn't check the token", "the credential as the token"],
 )
 def test_rule_23_neither_secret_reaches_a_reply_or_a_log_line(
     cases, at_decide, capsys, caplog, credential_text, wardens_token, case
