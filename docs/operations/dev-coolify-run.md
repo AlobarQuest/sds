@@ -36,6 +36,11 @@ one names it.
 7. **The infraops tools for a Coolify destination, a volume, a bind mount, and a file mount aren't
    confirmed.** This repository holds no copy of infraops' tool list. S0 lists it; for each tool it
    lacks, the Warden stands in through Coolify's UI (W6), and the by-hand log says so.
+8. **A client network can't reach a `*.dev.alobar.net` host by its name.** The name resolves to the
+   server's address, and D-161's rule refuses the client range's new connections to it (S3's
+   check), so the instance's calls to the landlord, Change Manager, and the member's app through
+   the proxy are refused. The proxy is on each client network (S3), at its own address there.
+   Blocks S13's reads and S15 until a client network's names resolve to the proxy's address on it.
 
 **Where commands run.** A read on the dev server is `vps_exec(instance="dev", command="...")`. A
 command fed a secret or a script on its standard input runs on the Mac mini, where the dev server is
@@ -86,7 +91,19 @@ bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in t
   the Mac, renews the cert and writes both files; its Healthchecks check `dev-coolify-cert` fails
   when the served cert has under 14 days left, and this check then gives `000`.
 - The wildcard domain dev Coolify gives apps, from `coolify_get_server(uuid="<server uuid>", instance="dev")`.
-  Each `*.dev.example.test` in the examples becomes a host under it.
+  Each `*.dev.example.test` in the examples becomes a host under it. On the dev server it's
+  `https://dev.alobar.net`:
+  - Cloudflare holds `*.dev.alobar.net`, a DNS-only A record to the server's address.
+  - The Warden's router drops a public name that answers a private address, so Tailscale's DNS
+    sends `dev.alobar.net` to `1.1.1.1`. The Mac and the server both resolve through it.
+  - The proxy's `letsencrypt-dns` resolver gets a wildcard cert for `dev.alobar.net` and
+    `*.dev.alobar.net` by DNS challenge. Coolify's labels ask for an HTTP challenge, which can't
+    pass for a private address, so `/data/coolify/proxy/dynamic/dev-alobar-net-wildcard.yml` makes
+    that cert the default, and the proxy serves it for every host under the domain.
+  - The resolver reads Cloudflare's token from `/data/coolify/proxy/cloudflare-dns-token` (root,
+    `600`), through `CF_DNS_API_TOKEN_FILE`. The token is `dev-traefik-cloudflare-dns-token` in
+    `sds-landlord`, limited to the `alobar.net` zone's DNS.
+  - The resolver's lines are in the proxy's saved configuration in Coolify, so a restart keeps them.
 - The images pull: `vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-instance:<commit>")`,
   where `<commit>` is `main`'s head that the image workflow pushed (its job summary gives the digest).
   A refusal means W4 is needed.
@@ -108,6 +125,7 @@ gives each subnet with `coolify-proxy`. Then check that the rule refuses a clien
 landlord's probe will:
 `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); sys.exit(0 if s.connect_ex(('<server address>', 22)) else 1)\"; echo exit $?")`
 gives `exit 0` (refused). `exit 1` means the server answered: stop, the rule isn't working.
+A new proxy container leaves both networks, so run S3 again after every restart of the proxy.
 
 **S4. The test member.** In a new scratch folder outside every repository, write the files in
 [its spec](dev-test-member.md), then:
