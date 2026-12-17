@@ -50,6 +50,7 @@ from typing import Final
 from sds.change_manager.places import CREDENTIAL_FILE
 from sds.checks.result import Answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.rotation_call import Outcome, StepAnswer, Why, done, not_done
 from sds.identity_and_secrets.store import (
@@ -72,8 +73,6 @@ from sds.identity_and_secrets.values import Fingerprint, SecretValue
 from sds.members_and_directives.people import Client
 from sds.modules.health.answers import HealthAnswer
 
-# The store's name for Change Manager's credential, in SDS's own project for the client.
-CHANGE_MANAGER_CREDENTIAL: Final = "change_manager_credential"
 # Each secret SDS rotates, by the store's name, with the name its placed file has (D-168).
 ROTATED: Final = {CHANGE_MANAGER_CREDENTIAL: CREDENTIAL_FILE.name}
 # The new value's randomness, in bytes, before it's written as URL-safe text.

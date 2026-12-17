@@ -8,8 +8,10 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.login_tokens import CheckerRefusedError, LoginTokenChecker, Part
 from sds.identity_and_secrets.outbound import without_dot_segments
+from sds.identity_and_secrets.secret_ids import check_secret_ids
 from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN
 
@@ -110,3 +112,10 @@ def test_rule_32_an_address_with_an_empty_port_refuses_by_the_port(outbound, par
     named = Part(part.replace("_", " "))
     assert refusal.value.part is named
     assert str(refusal.value) == f"the {named.value} is an https:// address, with no user or port"
+
+
+@pytest.mark.parametrize("given", [None, ["record_password"], {1: "an ID"}, {"a_name": 1}])
+def test_rule_32_a_map_of_secret_ids_that_cant_be_read_is_never_passed(given):
+    checked = check_secret_ids(given)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason.startswith("the settings' map of secret IDs couldn't be read")
