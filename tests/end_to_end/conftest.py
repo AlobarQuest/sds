@@ -8,11 +8,12 @@ each serving HTTP on a localhost port of its own, with fakes for everything outs
   and served by its own server, with the reaper running.
 - The instance's settings are read from a configuration file by its start's reader. Its outside
   parts are built by its start's `outside_parts`, from the placed Bitwarden token, the placed
-  landlord credential, and the Warden's stop file (D-168); the parts nothing stores yet
-  (`sds.instance.not_yet`) are given here: one client, one npm member and its locked version, what's
-  known of it, its footprint, and its repository. It's wired by `wire`, and its runner's loop runs
-  on a thread. Its paths are the web application its start's `instance_application` builds from
-  that wiring, served by uvicorn.
+  landlord credential, and the Warden's stop file (D-168), and they read the client's members and
+  each one's parts from the record: the one npm member is onboarded there from its footprint file,
+  as the Warden onboards it by hand, and its locked version is read from its repository at GitHub.
+  Only the model is given here, which an update never calls. It's wired by `wire`, and its runner's
+  loop runs on a thread. Its paths are the web application its start's `instance_application`
+  builds from that wiring, served by uvicorn.
 - Change Manager is started by its entry point's `main`, from a configuration file, the build's
   commit, and its placed credential, and served by uvicorn with its own server configuration.
 
@@ -26,7 +27,6 @@ and answers in its pages, as a browser does. Every secret is made when the tests
 
 import http.client
 import json
-import os
 import secrets
 import socket
 import threading
@@ -54,7 +54,6 @@ from sds.identity_and_secrets.login_settings import (
 )
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import fingerprint_of
-from sds.instance.member_stations import MemberRepository
 from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
@@ -78,19 +77,13 @@ from sds.landlord.credentials import hash_of
 from sds.landlord.reaper import reap_every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import settings_from
-from sds.members_and_directives.coverage import Known
-from sds.members_and_directives.footprint import Deploys, MakePart
-from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS
-from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.members_and_directives.onboarding_file import onboarding_from
+from sds.members_and_directives.people import Client, Member
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, MANIFEST
-from sds.modules.github.repository import Repository as GitHubRepository
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.modules.toolchain.npm import LOCK_ONLY
-from sds.record.access import let_read_and_add
-from sds.record.engine import open_engine
-from sds.record.member_entries import MemberName
-from sds.record.migrate import migrate
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.watch_and_report.wait import WAIT
 from tests.change_manager.conftest import (
     CHANGE_MANAGER_ADDRESS_VALUE,
@@ -113,7 +106,7 @@ from tests.identity_and_secrets.conftest import (
 )
 from tests.identity_and_secrets.conftest import LOGIN as THE_CLIENTS_LOGIN
 from tests.instance.start.conftest import values
-from tests.record.conftest import Server, read_test_address
+from tests.record.conftest import started_record
 
 __all__ = ["login_service", "values"]
 
@@ -309,41 +302,15 @@ class Browser:
         return self.request("POST", path, urlencode(fields).encode(), form)
 
 
-class Members:
-    """The parts nothing stores yet, for one client with one npm member: its locked version,
-    no directive or house rule that covers an update, no version limit, its footprint, and its
-    repository."""
-
-    def members(self):
-        return Portfolio(CLIENT, [MEMBER])
-
-    def npm_members(self):
-        return (MemberName.of(MEMBER),)
-
-    def locked_versions(self, member):
-        return {DEPENDENCY: LOCKED}
-
-    def read(self, client, member):
-        return MEMBER, Known(directives=(), house_rule_kinds=HOUSE_RULE_KINDS, turned_off=())
-
-    def limits(self, member):
-        return MEMBER, ()
-
-    def release_part(self, member):
-        return MEMBER, Deploys(
-            member=MEMBER,
-            app=APP,
-            running_commit_host=APP_HOST,
-            running_commit_path=VERSION_PATH,
-            health_host=APP_HOST,
-            health_path=HEALTH_PATH,
-        )
-
-    def make_part(self, member):
-        return MEMBER, MakePart(MEMBER, REPOSITORY)
-
-    def repository_of(self, member):
-        return MemberRepository(GitHubRepository(OWNER, NAME), REPOSITORY)
+def onboarding_file():
+    """The member's footprint file, as the Warden writes it to onboard the member by hand: an npm
+    member whose app deploys, with no database."""
+    return (
+        f'member = "{MEMBER.name}"\nowner = "{OWNER}"\nrepository = "{NAME}"\n'
+        f'resource = "{REPOSITORY}"\nnpm = true\n\n[deploys]\napp = "{APP}"\n'
+        f'running_commit_host = "{APP_HOST}"\nrunning_commit_path = "{VERSION_PATH}"\n'
+        f'health_host = "{APP_HOST}"\nhealth_path = "{HEALTH_PATH}"\n'
+    )
 
 
 class NeverSent:
@@ -386,24 +353,6 @@ def write_placed(path, text):
 def configuration(path, lines):
     path.write_text("".join(f"{name} = {value}\n" for name, value in lines.items()))
     return path
-
-
-def started_record(stack, password):
-    """A migrated record of its own, whose running role signs in with `password`: its server's
-    address, its database, and the running role's name."""
-    server = Server(read_test_address(os.environ))
-    stack.callback(server.drop_everything)
-    server.make_roles()
-    for role in (server.owner, server.running):
-        server.run(f"ALTER ROLE {role} PASSWORD '{password}'")
-    database = server.make_database()
-    owner = server.url.set(database=database.name, username=server.owner, password=password)
-    engine = open_engine(owner.render_as_string(hide_password=False))
-    migrate(engine)
-    with engine.begin() as connection:
-        let_read_and_add(connection, server.running)
-    engine.dispose()
-    return server.url, database.name, server.running
 
 
 def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
@@ -499,7 +448,7 @@ def made_up_bitwarden(settings, password):
 
 def started_instance(stack, folder, router, settings, sdk, credential):
     """The instance wired with Change Manager's `credential` and its runner's loop running, as its
-    start does, with the parts nothing stores yet given, and its paths, built by its start's
+    start does, with the member onboarded on its record, and its paths, built by its start's
     `instance_application` from that wiring. The landlord's credential is placed in `folder`
     beforehand."""
     token_file, stop_file = folder / "bitwarden-token", folder / "wardens-stop"
@@ -513,18 +462,9 @@ def started_instance(stack, folder, router, settings, sdk, credential):
         stop_file=stop_file,
         landlord_credential_file=folder / "landlord-credential",
     )
-    members = Members()
-    outside = replace(
-        outside,
-        members=members.members,
-        npm=members,
-        whats_known=members,
-        version_limits=members,
-        release_parts=members,
-        make_parts=members,
-        repositories=members,
-        model=NeverSent(),
-    )
+    warden = Actor(ActorKind.WARDEN, "the Warden")
+    outside.member_record.add(onboarding_from(onboarding_file(), CLIENT.name, warden, now()))
+    outside = replace(outside, model=NeverSent())
     assert outside.launch_image == NPM_LAUNCH_IMAGE
     listed = ChangeManagerCredential([fingerprint_of(credential)])
     wired = wire(settings, outside, clock=now, credential=listed)

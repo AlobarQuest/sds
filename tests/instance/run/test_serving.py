@@ -17,9 +17,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 from structlog.testing import capture_logs
 
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.build_commit import COMMIT_FIELD
-from sds.instance.instance_secrets import CHANGE_MANAGER_CREDENTIAL
 from sds.instance.outside_settings import (
     CHANGE_MANAGER_CREDENTIAL_SECRET,
     RECORD_DATABASE,
