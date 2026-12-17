@@ -1,6 +1,7 @@
 """Rule 21: any ask can be made a second time without doing harm. Each of the three asks named by a
 resource, asked again, gives the same answer, and asks the vendor for the same thing again. A
-launch's start answers the same launch again, and each of its steps is done once."""
+launch's start answers the same launch again, and each of its steps is done once; a start asked
+again for a launch whose container stopped after a step keeps its record and rebuilds nothing."""
 
 import json
 
@@ -101,3 +102,29 @@ def test_rule_21_a_close_and_a_remove_asked_again_are_closed_and_gone(landlord):
     assert landlord.ask(CLOSE_PATH, {"launch": launch})[0] == 200
     assert landlord.ask(REMOVE_PATH, {"launch": launch})[0] == 200
     assert landlord.ask(REMOVE_PATH, {"launch": launch})[0] == 410
+
+
+def test_rule_21_a_start_asked_again_after_its_container_stopped_keeps_its_steps(landlord):
+    docker = landlord.launches.docker
+    launch = started(landlord)
+    write = WriteAsk(launch, 1, (Written("a.txt", b"first", "100644"),))
+    assert landlord.ask(WRITE_PATH, write.body())[0] == 200
+    kept = landlord.launches.journal.read(launch)
+    docker.containers_[launch].started = False
+    assert landlord.ask(START_PATH, start_body()) == (503, b"")
+    assert landlord.ask(START_PATH, start_body()) == (503, b"")
+    assert landlord.launches.journal.read(launch) == kept
+    assert (docker.containers_[launch].root / "work/a.txt").read_bytes() == b"first"
+    assert len(docker.created) == 3
+
+
+def test_rule_21_a_start_asked_again_after_its_container_went_keeps_its_steps(landlord):
+    docker = landlord.launches.docker
+    launch = started(landlord)
+    write = WriteAsk(launch, 1, (Written("a.txt", b"first", "100644"),))
+    assert landlord.ask(WRITE_PATH, write.body())[0] == 200
+    kept = landlord.launches.journal.read(launch)
+    docker.remove_container(launch)
+    assert landlord.ask(START_PATH, start_body()) == (503, b"")
+    assert landlord.launches.journal.read(launch) == kept
+    assert launch not in docker.containers_

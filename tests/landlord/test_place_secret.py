@@ -13,8 +13,9 @@ from sds.identity_and_secrets.landlord_place import (
     Place,
     place_answer_from,
 )
+from sds.landlord.place_secret import NO_ID
 from sds.landlord.vendors import NewContainer
-from tests.landlord.conftest import PINNED_IMAGE, made_up_token
+from tests.landlord.conftest import PINNED_IMAGE, log_lines, made_up_token
 
 VALUE = "made-up-value-" + made_up_token()
 
@@ -83,6 +84,20 @@ def test_a_process_user_that_cant_be_resolved_is_couldnt_check(landlord, docker,
     assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
     assert docker.put == []
     assert not (root / "run/sds").exists()
+
+
+@pytest.mark.parametrize("code", [126, 127])
+def test_an_image_with_no_id_program_is_answered_so_and_places_nothing(
+    landlord, docker, capfd, code
+):
+    root = app_container(docker)
+    docker.programs["id"] = lambda root, arguments: (code, b"made-up: id: not found\n")
+    assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
+    [line] = log_lines(capfd.readouterr())
+    assert line["reason"] == NO_ID
+    assert docker.put == []
+    assert not (root / "run/sds").exists()
+    assert [command for _, command in docker.executed] == [("id", "-u")]
 
 
 def test_placing_again_replaces_the_value(landlord, docker):

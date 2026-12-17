@@ -88,6 +88,37 @@ def test_keys_are_read_from_the_list_for_the_prefix_asked(credential):
     assert dict(parse_qsl(url.query))["list-type"] == "2"
 
 
+def a_page(keys, next_token=None):
+    """One page of a `ListBucketResult` with `keys`, truncated when `next_token` is given."""
+    contents = b"".join(b"<Contents><Key>" + key.encode() + b"</Key></Contents>" for key in keys)
+    more = (
+        b"<IsTruncated>true</IsTruncated><NextContinuationToken>"
+        + next_token.encode()
+        + b"</NextContinuationToken>"
+        if next_token
+        else b"<IsTruncated>false</IsTruncated>"
+    )
+    return Reply(
+        200,
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        + more
+        + contents
+        + b"</ListBucketResult>",
+    )
+
+
+def test_keys_are_read_through_every_page_of_the_list(credential):
+    sender = FakeSender(
+        a_page(["a-database/one.dump"], "made-up/token+1"),
+        a_page(["a-database/two.dump"], "made-up-token-2"),
+        a_page(["a-database/three.dump"]),
+    )
+    keys = r2(sender).keys("sds-client-a", credential, "a-database/")
+    assert keys == ["a-database/one.dump", "a-database/two.dump", "a-database/three.dump"]
+    tokens = [dict(parse_qsl(urlsplit(sent.url).query)).get("continuation-token") for sent in sender.sent]
+    assert tokens == [None, "made-up/token+1", "made-up-token-2"]
+
+
 def test_a_delete_reaches_the_one_key(credential):
     sender = FakeSender(Reply(204, b""))
     r2(sender).delete("sds-client-a", credential, KEY)

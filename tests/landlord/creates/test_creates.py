@@ -107,15 +107,27 @@ def test_a_client_with_no_hosting_listed_creates_nothing(creating, kind):
     assert creating.hosting.created == []
 
 
-def test_a_create_coolify_fails_is_couldnt_check_and_then_held_for_the_warden(creating, capfd):
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_a_create_coolify_refuses_outright_frees_its_name_and_share(creating, kind):
+    path, body = ASKS[kind]
+    creating.hosting.refusing_creates = True
+    assert creating.ask(path, body(memory_mib=8192)) == (503, b"")
+    assert creating.launches.journal.read_created() == {}
+    creating.hosting.refusing_creates = False
+    assert creating.ask(path, body(memory_mib=8192))[0] == 200
+    assert len(creating.hosting.created) == 1
+
+
+def test_a_create_whose_end_is_unknown_holds_its_name_and_share_until_asked_again(
+    creating, capfd
+):
     creating.hosting.failing_creates = True
-    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.ask(ASKS["app"][0], app_body(memory_mib=8000)) == (503, b"")
     creating.hosting.failing_creates = False
-    capfd.readouterr()
-    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
-    assert creating.hosting.created == []
-    [line] = log_lines(capfd.readouterr())
-    assert line["reason"] == "a create of this name was left unfinished: Coolify may hold it"
+    status, reply = creating.ask(ASKS["database"][0], database_body(memory_mib=193))
+    assert (status, json.loads(reply)) == (403, {"refused": "over_share"})
+    assert creating.ask(ASKS["app"][0], app_body(memory_mib=8000))[0] == 200
+    assert len(creating.hosting.created) == 1
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,7 @@ from ipaddress import IPv4Address
 
 import pytest
 
-from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
 from tests.landlord.conftest import FakeSender, json_reply
 from tests.landlord.creates.conftest import CHANGE_MANAGER_IMAGE, POSTGRES_IMAGE
 from tests.landlord.test_coolify import HOST, TOKEN, coolify
@@ -102,3 +102,48 @@ def test_a_token_not_placed_creates_nothing_and_sends_nothing():
     with pytest.raises(VendorFailed):
         coolify(sender, token=None).create_database(NEW, POSTGRES_IMAGE)
     assert sender.sent == []
+
+
+@pytest.mark.parametrize(("find", "path"), [("app_named", "applications"), ("database_named", "databases")])
+def test_a_resource_is_found_by_its_name_alone(find, path):
+    listed = [{"uuid": "otheruuid1", "name": "another"}, {"uuid": "madeapp1", "name": "a-new-app"}]
+    sender = FakeSender(json_reply(200, listed))
+    assert getattr(coolify(sender), find)("a-new-app") == "madeapp1"
+    [sent] = sender.sent
+    assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/{path}")
+
+
+@pytest.mark.parametrize("find", ["app_named", "database_named"])
+def test_a_name_coolify_doesnt_hold_is_none(find):
+    sender = FakeSender(json_reply(200, [{"uuid": "otheruuid1", "name": "another"}]))
+    assert getattr(coolify(sender), find)("a-new-app") is None
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        [{"uuid": "madeapp1", "name": "a-new-app"}, {"uuid": "madeapp2", "name": "a-new-app"}],
+        [{"uuid": "Not A Uuid", "name": "a-new-app"}],
+        [{"name": "a-new-app"}],
+        {"data": []},
+        ["a-new-app"],
+    ],
+)
+def test_a_list_not_of_coolifys_contract_finds_nothing(listed):
+    with pytest.raises(VendorFailed):
+        coolify(FakeSender(json_reply(200, listed))).app_named("a-new-app")
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
+def test_a_create_coolify_refuses_outright_made_nothing(status):
+    sender = FakeSender(json_reply(status, {"message": "made-up"}))
+    with pytest.raises(NothingMade):
+        coolify(sender).create_database(NEW, POSTGRES_IMAGE)
+
+
+@pytest.mark.parametrize("status", [200, 409, 500, 502])
+def test_a_create_coolify_answers_otherwise_may_have_made_it(status):
+    sender = FakeSender(json_reply(status, {"message": "made-up"}))
+    with pytest.raises(VendorFailed) as failed:
+        coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, HOSTS)
+    assert not isinstance(failed.value, NothingMade)

@@ -13,7 +13,7 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
-from sds.landlord.r2 import R2
+from sds.landlord.r2 import MOST_PAGES, R2
 from sds.landlord.vendors import PastCap, StorageCredential, VendorFailed
 from tests.landlord.backups.conftest import made_up_r2_credential
 from tests.landlord.conftest import FakeSender, Placed, json_reply, outbound
@@ -35,6 +35,13 @@ EXPANDING = (
         b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
         b"<Contents><Key></Key></Contents></ListBucketResult>",
         EXPANDING,
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<IsTruncated>true</IsTruncated></ListBucketResult>",
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<IsTruncated>true</IsTruncated><NextContinuationToken></NextContinuationToken>"
+        b"</ListBucketResult>",
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<IsTruncated>" + MARKER.encode() + b"</IsTruncated></ListBucketResult>",
     ],
 )
 def test_rule_30_a_list_r2_didnt_give_as_its_contract_fails(listed):
@@ -98,6 +105,22 @@ def test_rule_30_a_frame_declared_past_the_cap_is_refused_before_it_is_read(dock
 
 
 def test_rule_30_a_frame_of_a_stream_not_asked_for_fails(docker_api):
-    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, struct.pack(">BxxxL", 2, 3) + b"err")]
+    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, struct.pack(">BxxxL", 0, 3) + b"in!")]
     with pytest.raises(VendorFailed, match="stream"):
         Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], io.BytesIO(), 30, 1024)
+
+
+def test_rule_30_a_list_that_never_ends_fails_at_the_most_pages():
+    key_id, secret = made_up_r2_credential()
+    truncated = Reply(
+        200,
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<IsTruncated>true</IsTruncated><NextContinuationToken>again</NextContinuationToken>"
+        b"</ListBucketResult>",
+    )
+    sender = FakeSender(*[truncated] * (MOST_PAGES + 1))
+    storage = R2("made-up.r2.cloudflarestorage.com", outbound(sender), now=_now)
+    with pytest.raises(VendorFailed):
+        storage.keys("sds-client-a", StorageCredential(key_id, SecretValue(secret)), "a-database/")
+    assert len(sender.sent) == MOST_PAGES
+
