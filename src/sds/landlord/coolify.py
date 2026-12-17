@@ -26,9 +26,11 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
   A create Coolify refuses outright, answering one of `NOTHING_MADE`, or one never sent, raises
   `NothingMade`: it made nothing. Any other failure may have made the resource.
-- A resource is found by its name (`GET /api/v1/applications` or `GET /api/v1/databases`,
-  answered `200` with a list of each one's `uuid` and `name`), so a create left unfinished can be
-  finished. These lists are Coolify's documented API, not yet run against the dev Coolify.
+- A resource is found by its name in one project's environment, the client's own
+  (`GET /api/v1/projects/{uuid}/{environment}`, answered `200` with the environment, its
+  `applications` and `postgresqls` each a list of each one's `uuid` and `name`), so a create left
+  unfinished can be finished with the client's own resource alone (rule 18). This is Coolify's
+  documented API, not yet run against the dev Coolify.
 - A restart asks Coolify to restart the application (`POST /api/v1/applications/{uuid}/restart`,
   answered `200` with the `deployment_uuid` of the restart it queued). The guard never sends it
   twice, and the restart ask keeps one ask from restarting twice (`hosting_asks`).
@@ -49,6 +51,7 @@ import json
 import threading
 from collections.abc import Sequence
 from typing import Final
+from urllib.parse import quote
 
 from sds.checks.json_object import list_from, object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
@@ -61,6 +64,7 @@ HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlor
 APPLICATIONS: Final = "/api/v1/applications"
 DEPLOY: Final = "/api/v1/deploy"
 DATABASES: Final = "/api/v1/databases"
+PROJECTS: Final = "/api/v1/projects"
 # What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
 # found, or not valid. It made nothing.
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
@@ -162,17 +166,18 @@ class Coolify:
             raise VendorFailed("Coolify's reply doesn't give the database's engine")
         return engine
 
-    def app_named(self, name: str) -> str | None:
-        return self._named(APPLICATIONS, name)
+    def app_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named(project, environment, "applications", name)
 
-    def database_named(self, name: str) -> str | None:
-        return self._named(DATABASES, name)
+    def database_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named(project, environment, "postgresqls", name)
 
-    def _named(self, path: str, name: str) -> str | None:
-        listed = list_from(self._send("GET", path, None, 200))
-        resources = [each for each in listed or () if isinstance(each, dict)]
-        if listed is None or len(resources) != len(listed):
-            raise VendorFailed("Coolify's list isn't a list of resources")
+    def _named(self, project: str, environment: str, key: str, name: str) -> str | None:
+        path = f"{PROJECTS}/{quote(project, safe='')}/{quote(environment, safe='')}"
+        listed = (object_from(self._send("GET", path, None, 200)) or {}).get(key)
+        if not isinstance(listed, list) or not all(isinstance(each, dict) for each in listed):
+            raise VendorFailed("Coolify's environment doesn't list its resources")
+        resources: list[dict] = listed
         found = [each.get("uuid") for each in resources if each.get("name") == name]
         if len(found) > 1:
             raise VendorFailed("Coolify holds more than one resource of the name")

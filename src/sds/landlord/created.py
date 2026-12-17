@@ -4,7 +4,8 @@ client's list with them; and the share of the server each client uses (D-155).
 What the onboarding asks create (`create_asks`) is on the asking client's list for its later asks,
 beside what the list file gives (`clients`): an app and a Change Manager among its apps, a database
 among its databases. A created resource's record is `{"client", "kind", "uuid", "cpu_millicores",
-"memory_mib"}`, its kind one of `KINDS`. Its uuid is null from just before the landlord asks
+"memory_mib"}`, its kind one of `KINDS`, and `"asked_at"`, a zoned ISO 8601 time, while its uuid
+is null: when Coolify was asked. Its uuid is null from just before the landlord asks
 Coolify until Coolify answers: a record left so is a create left unfinished, which Coolify may
 hold, so it's on no list and never asked for again; so is a record for a client the list file no
 longer gives. A record of another shape raises
@@ -16,6 +17,7 @@ created for it, finished or not. An app listed by hand has no limits here, so it
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -38,6 +40,7 @@ APP: Final = "app"
 DATABASE: Final = "database"
 CHANGE_MANAGER: Final = "change-manager"
 KINDS: Final = frozenset({APP, DATABASE, CHANGE_MANAGER})
+ASKED_AT: Final = "asked_at"
 RECORD_KEYS: Final = frozenset({CLIENT, KIND, UUID, CPU_KEY, MEMORY_KEY})
 
 type Created = Mapping[str, Mapping[str, Any]]
@@ -53,15 +56,28 @@ def read_created(journal: Journal) -> Created:
 
 
 def created_record(
-    client: str, kind: str, uuid: str | None, cpu_millicores: int, memory_mib: int
+    client: str,
+    kind: str,
+    uuid: str | None,
+    cpu_millicores: int,
+    memory_mib: int,
+    asked_at: datetime | None = None,
 ) -> dict[str, Any]:
-    return {
+    record = {
         CLIENT: client,
         KIND: kind,
         UUID: uuid,
         CPU_KEY: cpu_millicores,
         MEMORY_KEY: memory_mib,
     }
+    return record | ({ASKED_AT: asked_at.isoformat()} if asked_at is not None else {})
+
+
+def asked_at(record: Mapping[str, Any]) -> datetime | None:
+    """When Coolify was asked for the unfinished create `record` records, None when it doesn't
+    say."""
+    given = record.get(ASKED_AT)
+    return datetime.fromisoformat(given) if isinstance(given, str) else None
 
 
 def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
@@ -105,10 +121,22 @@ def _with(client: Client, name: str, record: Mapping[str, Any]) -> Client:
 def _is_a_record(record: Mapping[str, Any]) -> bool:
     uuid = record.get(UUID)
     return (
-        set(record) == RECORD_KEYS
+        set(record) - {ASKED_AT} == RECORD_KEYS
+        and (ASKED_AT not in record or _is_a_time(record[ASKED_AT]))
         and is_a_name(record[CLIENT])
         and isinstance(record[KIND], str)
         and record[KIND] in KINDS
         and (uuid is None or is_a_name(uuid))
         and all(type(record[key]) is int and record[key] >= 1 for key in (CPU_KEY, MEMORY_KEY))
     )
+
+
+def _is_a_time(given: object) -> bool:
+    if not isinstance(given, str):
+        return False
+    try:
+        return datetime.fromisoformat(given).utcoffset() is not None
+    except ValueError:
+        # Not swallowed: a time that can't be read makes the record not of its shape, which False
+        # says.
+        return False

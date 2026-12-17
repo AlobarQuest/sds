@@ -97,13 +97,14 @@ class Hosting(Protocol):
         """Creates and starts a Postgres database from `image`; its uuid, or `VendorFailed`."""
         ...
 
-    def app_named(self, name: str) -> str | None:
-        """The uuid of the one application named `name`, None when there's none, or
-        `VendorFailed`, also when there's more than one."""
+    def app_named(self, project: str, environment: str, name: str) -> str | None:
+        """The uuid of the one application named `name` in the project's environment, None when
+        there's none, or `VendorFailed`, also when there's more than one."""
         ...
 
-    def database_named(self, name: str) -> str | None:
-        """The uuid of the one database named `name`, as `app_named` gives an application's."""
+    def database_named(self, project: str, environment: str, name: str) -> str | None:
+        """The uuid of the one Postgres database named `name` in the project's environment, as
+        `app_named` gives an application's."""
         ...
 
     def create_image_app(

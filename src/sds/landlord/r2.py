@@ -11,7 +11,8 @@ the signed `x-amz-checksum-sha256` header, so R2 refuses a body that doesn't mat
 
 - A put: `PUT /<bucket>/<key>`, answered `200`. The guard never sends it twice.
 - Keys: `GET /<bucket>?list-type=2&prefix=<prefix>`, answered `200` with a `ListBucketResult`:
-  each `Contents`' `Key`, a page of at most 1,000. A page whose `IsTruncated` is `true` gives its
+  each `Contents`' `Key`, a page of at most 1,000, and its `IsTruncated`, which every page states.
+  A page whose `IsTruncated` is `true` gives its
   `NextContinuationToken`, sent back as `continuation-token` for the next page, until a page's is
   `false`, at most `MOST_PAGES` pages.
 - A delete: `DELETE /<bucket>/<key>`, answered `204`, also for a key that isn't there.
@@ -185,7 +186,7 @@ def _keys(listed: bytes) -> tuple[list[str], str | None]:
         if not each.text:
             raise VendorFailed("R2's list gives a key that isn't text")
         keys.append(each.text)
-    truncated = root.findtext(f"{LIST}IsTruncated", "false")
+    truncated = root.findtext(f"{LIST}IsTruncated")
     if truncated not in ("true", "false"):
         raise VendorFailed("R2's list says neither that it's truncated nor that it isn't")
     if truncated == "false":
