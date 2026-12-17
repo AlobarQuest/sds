@@ -355,3 +355,24 @@ def test_a_step_refused_before_it_acts_leaves_later_steps_free(landlord, docker)
     assert landlord.ask(WRITE_PATH, refused)[0] == 409
     landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello"))
     assert until_done(landlord, RUN_PATH, run_body(launch, 2, "say", "hello"))[0] == 200
+
+
+def test_a_write_docker_failed_before_it_wrote_leaves_later_steps_free(landlord, docker):
+    docker.programs["say"] = say
+    launch = started(landlord)
+    docker.failing = {"kind"}
+    write = write_body(launch, 1, [Written("a.txt", b"x", "100644")])
+    assert landlord.ask(WRITE_PATH, write) == (503, b"")
+    docker.failing = set()
+    landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello"))
+    assert until_done(landlord, RUN_PATH, run_body(launch, 2, "say", "hello"))[0] == 200
+
+
+def test_a_write_docker_failed_part_way_stops_every_later_step(landlord, docker):
+    docker.programs["say"] = say
+    launch = started(landlord)
+    docker.failing = {"put_archive"}
+    write = write_body(launch, 1, [Written("a.txt", b"x", "100644")])
+    assert landlord.ask(WRITE_PATH, write) == (503, b"")
+    docker.failing = set()
+    assert landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello")) == (503, b"")

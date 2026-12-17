@@ -1,7 +1,8 @@
 """Rule 21: any ask can be made a second time without doing harm. Each of the three asks named by a
 resource, asked again, gives the same answer, and asks the vendor for the same thing again. A
 launch's start answers the same launch again, and each of its steps is done once; a start asked
-again for a launch whose container stopped after a step keeps its record and rebuilds nothing."""
+again for a launch whose container stopped, or went, after a step keeps its record and rebuilds
+nothing."""
 
 import json
 
@@ -118,13 +119,16 @@ def test_rule_21_a_start_asked_again_after_its_container_stopped_keeps_its_steps
     assert len(docker.created) == 3
 
 
-def test_rule_21_a_start_asked_again_after_its_container_went_keeps_its_steps(landlord):
+def test_rule_21_a_start_asked_again_after_its_container_went_is_gone_and_keeps_its_steps(
+    landlord,
+):
     docker = landlord.launches.docker
     launch = started(landlord)
     write = WriteAsk(launch, 1, (Written("a.txt", b"first", "100644"),))
     assert landlord.ask(WRITE_PATH, write.body())[0] == 200
     kept = landlord.launches.journal.read(launch)
     docker.remove_container(launch)
-    assert landlord.ask(START_PATH, start_body()) == (503, b"")
-    assert landlord.launches.journal.read(launch) == kept
-    assert launch not in docker.containers_
+    assert landlord.ask(START_PATH, start_body())[0] == 410
+    assert landlord.ask(START_PATH, start_body())[0] == 410
+    assert landlord.launches.journal.read(launch) == kept | {"ended": True}
+    assert launch not in docker.containers_ and len(docker.created) == 3
