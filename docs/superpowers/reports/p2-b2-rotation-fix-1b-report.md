@@ -23,7 +23,7 @@ This replaces #239. B2 rotates Change Manager's credential through all seven sta
 ## Checks
 - **Local `make check`:** lint, format and types passed, as did areas, words, secrets, secret files, pins, image pins, exception text, and recorded failures (0 failed). Tests: 18774 collected, 17585 passed. Every test that didn't pass needs `SDS_TEST_DATABASE`, which this machine can't serve, and so does `test_make_check`, which runs `make check` itself.
 - **Rotation, release and secret-store tests:** 4386 passed.
-- **CI on the PR:** this is the proof for the database tests. See the PR checks.
+- **CI on PR #244:** `make check` ended `all checks: passed`, with 18783 tests collected and 18783 passed, database tests included. The image builds passed.
 - **`/code-review` (medium):** 1 important finding and 3 minor ones. I kept none:
   - **The swap's put-back write isn't checked (important).** If it fails, the very next ask reads the new value in both and gives `NOT_PUT_BACK`, so nothing is lost by waiting one ask.
   - **"A failed read-back makes the next ask report done."** That state needs the temporary to hold the old value, which only happens after the swap's second write has landed, so done is true then.
