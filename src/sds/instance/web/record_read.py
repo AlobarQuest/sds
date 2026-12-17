@@ -36,7 +36,7 @@ from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
 from sds.record.work_list import WorkList
 
 NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
-NOT_READ: Final = couldnt_check("the record couldn't be read for the client")
+NOT_READ: Final = couldnt_check("the record couldn't be read")
 
 LOG = structlog.get_logger(__name__)
 
