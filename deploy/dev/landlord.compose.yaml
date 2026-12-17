@@ -1,0 +1,44 @@
+# The landlord on the dev server, as a Docker Compose application in Coolify (the runbook's S8).
+# Coolify 4.7.11 drops `--group-add` from an application's Custom Docker Options (gap 7), and the
+# landlord's process reaches Docker over its socket, so this file gives it the socket's group. The
+# file holds no value: each comes from the application's variables in Coolify, the landlord's own
+# by name (`landlord.environment.example.toml`) and `SDS_DOCKER_SOCKET_GID`, the socket's group on
+# the server (`stat -c %g /var/run/docker.sock`). R2's two settings stay empty until backups are on.
+# `tests/landlord/dev_kit/test_landlord_compose.py` checks it against the landlord's reader.
+services:
+  landlord:
+    image: "ghcr.io/alobarquest/sds-landlord:${SDS_LANDLORD_COMMIT:?}"
+    restart: unless-stopped
+    group_add:
+      - "${SDS_DOCKER_SOCKET_GID:?}"
+    expose:
+      - "8080"
+    volumes:
+      - sds-landlord-state:/var/lib/sds-landlord
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      SDS_LANDLORD_PORT: "${SDS_LANDLORD_PORT:?}"
+      SDS_LANDLORD_COMMIT: "${SDS_LANDLORD_COMMIT:?}"
+      SDS_LANDLORD_CLIENTS: "${SDS_LANDLORD_CLIENTS:?}"
+      SDS_LANDLORD_CREDENTIAL_HASHES: "${SDS_LANDLORD_CREDENTIAL_HASHES:?}"
+      SDS_LANDLORD_GITHUB_APP_ID: "${SDS_LANDLORD_GITHUB_APP_ID:?}"
+      SDS_LANDLORD_GITHUB_APP_KEY_FILE: "${SDS_LANDLORD_GITHUB_APP_KEY_FILE:?}"
+      SDS_LANDLORD_COOLIFY_HOST: "${SDS_LANDLORD_COOLIFY_HOST:?}"
+      SDS_LANDLORD_COOLIFY_TOKEN_FILE: "${SDS_LANDLORD_COOLIFY_TOKEN_FILE:?}"
+      SDS_LANDLORD_DOCKER_SOCKET: "${SDS_LANDLORD_DOCKER_SOCKET:?}"
+      SDS_LANDLORD_STATE: "${SDS_LANDLORD_STATE:?}"
+      SDS_LANDLORD_LAUNCH_RANGE: "${SDS_LANDLORD_LAUNCH_RANGE:?}"
+      SDS_LANDLORD_SERVER_ADDRESS: "${SDS_LANDLORD_SERVER_ADDRESS:?}"
+      SDS_LANDLORD_PROBE_PORT: "${SDS_LANDLORD_PROBE_PORT:?}"
+      SDS_LANDLORD_PROBE_IMAGE: "${SDS_LANDLORD_PROBE_IMAGE:?}"
+      SDS_LANDLORD_CLIENT_NAMES: "${SDS_LANDLORD_CLIENT_NAMES:?}"
+      SDS_LANDLORD_PROXY: "${SDS_LANDLORD_PROXY:?}"
+      SDS_LANDLORD_LOGS_LINES: "${SDS_LANDLORD_LOGS_LINES:?}"
+      SDS_LANDLORD_LOGS_BYTES: "${SDS_LANDLORD_LOGS_BYTES:?}"
+      SDS_LANDLORD_BACKUP_BYTES: "${SDS_LANDLORD_BACKUP_BYTES:?}"
+      SDS_LANDLORD_BACKUP_SECONDS: "${SDS_LANDLORD_BACKUP_SECONDS:?}"
+      SDS_LANDLORD_BACKUP_RETENTION_DAYS: "${SDS_LANDLORD_BACKUP_RETENTION_DAYS:?}"
+      SDS_LANDLORD_R2_HOST: "${SDS_LANDLORD_R2_HOST:-}"
+      SDS_LANDLORD_BACKUP_BUCKETS: "${SDS_LANDLORD_BACKUP_BUCKETS:-}"
+volumes:
+  sds-landlord-state:
