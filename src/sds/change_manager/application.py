@@ -9,8 +9,10 @@ redirect that would hold its query.
 
 It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
 app's running commit (D-142),
-the sign-in's routes (`sign_in_routes`), and the pages (`page_routes`),
-which read and answer through the caller. Sign-out and the answer take a POST only from Change
+the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out, the
+client's pages (`page_routes`), which read and answer through the caller, and the Warden's page
+(`wardens_view`), which only reads. The client's and the Warden's sign-ins each have their own
+pending sign-ins and sessions. Sign-out and the answer take a POST only from Change
 Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager has no
 database, and what ready would mean for it isn't settled.
 An exception nothing else answers gets the server error's answer, a 500 in the one error shape and
@@ -33,7 +35,15 @@ from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.sign_in import SignIn
 from sds.change_manager.sign_in_parts import VERSION_PATH, SignInParts
-from sds.change_manager.sign_in_routes import sign_in_routes
+from sds.change_manager.sign_in_routes import (
+    SESSION_COOKIE,
+    WARDENS_SESSION_COOKIE,
+    WARDENS_WAY,
+    clients_way,
+    sign_in_routes,
+    sign_out_route,
+)
+from sds.change_manager.wardens_view import WardensSignIn, wardens_page_routes
 from sds.instance.build_commit import COMMIT_FIELD
 from sds.instance.web.errors import answer_http_error, answer_invalid_request
 from sds.instance.web.every_application import TELEMETRY_OFF, live_routes
@@ -48,10 +58,12 @@ def change_manager_application(
     pending: PendingSignIns,
     sessions: Sessions,
     caller: Caller,
+    wardens: WardensSignIn,
 ) -> FastAPI:
-    """`build` names the build this process runs, or is None when it's unknown. A sign-in goes to
-    the login service `sign_in_parts` name, waits in `pending`, and ends in one of `sessions`. The
-    pages read and answer through `caller`, with the token a session holds."""
+    """`build` names the build this process runs, or is None when it's unknown. A client's sign-in
+    goes to the login service `sign_in_parts` name, waits in `pending`, and ends in one of
+    `sessions`; the Warden's goes the way `wardens` says. The pages read and answer through
+    `caller`, with the token a session holds."""
     application = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -69,11 +81,16 @@ def change_manager_application(
     )
     application.include_router(live_routes(build))
     application.include_router(_version_route(build))
-    sign_in = SignIn(sign_in_parts, pending)
+    clients = SignIn(sign_in_parts, pending)
     application.include_router(
-        sign_in_routes(sign_in, sessions, sign_in_parts.callback_path, sign_in_parts.origin)
+        sign_in_routes(clients, sessions, clients_way(sign_in_parts.callback_path))
     )
+    wardens_sign_in = SignIn(wardens.parts, wardens.pending)
+    application.include_router(sign_in_routes(wardens_sign_in, wardens.sessions, WARDENS_WAY))
+    signed_in = ((sessions, SESSION_COOKIE), (wardens.sessions, WARDENS_SESSION_COOKIE))
+    application.include_router(sign_out_route(sign_in_parts.origin, signed_in))
     application.include_router(page_routes(caller, sessions, sign_in_parts.origin))
+    application.include_router(wardens_page_routes(caller, wardens.sessions))
     return application
 
 

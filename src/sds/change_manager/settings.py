@@ -1,16 +1,16 @@
 """Change Manager's settings, read and checked when it starts (rules 20 and 32).
 
-Three are the login service's, declared once in `login_settings` and imported here: the login
-service, its published keys, and the client's Change Manager as the login service names it. The
-fourth is Change Manager's own address, where the login service sends the person back. The fifth
-and sixth are the login service's addresses for a sign-in: where the browser is sent to sign in,
-and where the one-use code it gives back is exchanged for the person's signed login token. Whether
-those two are on the login service's host, with a plain path, is for the sign-in's parts to say
-when they're built from these settings (`sds.change_manager.sign_in_parts`). The seventh is the
-client's instance, which Change Manager calls; its entry point (`run`) refuses one with a path.
-The one login isn't one of them: the instance checks a token's subject (rule 31), and Change
-Manager holds no second copy of it. No setting names a client secret: Change Manager holds nothing
-but sessions.
+Four are the login service's, declared once in `login_settings` and imported here: the login
+service, its published keys, the client's Change Manager as the login service names it, and the
+Warden's view, the audience of the Warden's sign-in (D-128). The fifth is Change Manager's own
+address, where the login service sends the client's person back. The sixth and seventh are the login
+service's addresses for a sign-in: where the browser is sent to sign in, and where the one-use code
+it gives back is exchanged for the person's signed login token. Whether those two are on the login
+service's host, with a plain path, is for the sign-in's parts to say when they're built from these
+settings (`sds.change_manager.sign_in_parts`). The eighth is the client's instance, which Change
+Manager calls; its entry point (`run`) refuses one with a path. Neither login is one of them: the
+instance checks a token's subject (rule 31), and Change Manager holds no second copy of it. No
+setting names a client secret: Change Manager holds nothing but sessions.
 
 They're read through the instance's own reader, so a missing, repeated, undeclared, unparsed, or
 out-of-limit setting refuses in the same way, naming the setting and never its value.
@@ -19,7 +19,12 @@ out-of-limit setting refuses in the same way, naming the setting and never its v
 from pathlib import Path
 from typing import Final
 
-from sds.identity_and_secrets.login_settings import CHANGE_MANAGER, LOGIN_SERVICE, PUBLISHED_KEYS
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+    WARDENS_VIEW,
+)
 from sds.instance.declarations import Declarations
 from sds.instance.kinds import HttpsAddress
 from sds.instance.settings import Settings, read_settings
@@ -53,6 +58,7 @@ CHANGE_MANAGER_SETTINGS: Final = (
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
     CHANGE_MANAGER,
+    WARDENS_VIEW,
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
