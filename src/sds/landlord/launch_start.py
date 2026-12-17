@@ -12,11 +12,18 @@ the limits asked, on a network of its own that the firewall's probe has checked 
 copy of the member's code at the commit put in its folder for the member's copy. Its command
 sleeps for the time limit, so a launch the landlord can't remove still stops then; the reaper
 removes it. A failure part way removes what was made, and is couldn't check.
+
+A start the landlord stopped part way, by a restart or a failure, before any step was done, is
+made again. A launch with a step done whose container stopped, or went, is never made again: a new
+copy would undo what its steps did, which its record says were done. Its start is couldn't check,
+and its record and container are left as they are, until its time limit, when the reaper removes
+it (rule 21).
 """
 
 import io
 import tarfile
 from datetime import datetime, timedelta
+from typing import Final
 
 from sds.identity_and_secrets.landlord_launch import (
     ENDED_STATUS,
@@ -28,7 +35,7 @@ from sds.identity_and_secrets.landlord_replies import EXPIRES_AT
 from sds.landlord.answers import Answer, couldnt_check, refused
 from sds.landlord.clients import Client, Repository
 from sds.landlord.created import is_over_share
-from sds.landlord.journal import ENDED
+from sds.landlord.journal import ENDED, STEPS
 from sds.landlord.launch_network import open_network
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -55,6 +62,8 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import SYMLINK_MODE
 from sds.landlord.vendors import NewContainer, VendorFailed
 
+STOPPED: Final = "the launch stopped after a step was done, so it can't be made again"
+
 
 def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -> Answer:
     repository = client.repositories.get(ask.repository)
@@ -77,18 +86,22 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
                 return _started(launch, ask, expiry)
         if ended:
             return Answer(ENDED_STATUS, ask.names(), launch)
+        if record is not None and record.get(STEPS):
+            return couldnt_check(launch, STOPPED)
         # One client's starts take turns, so two at once can't each fit the share alone.
         with launches.lock(f"client {client_name}"):
             over = _over_share(launches, client_name, client, ask)
             if over is not None:
                 return couldnt_check(launch, over)
-            if record is not None:
+            if record is None:
+                launches.journal.write(launch, new_record(client_name))
+            else:
                 # A start the landlord stopped part way, by a restart, may have left its container
-                # or its network, not yet running; each is the launch's own, by its name.
+                # or its network, not yet running; each is the launch's own, by its name. Its
+                # record, with no step done, is kept.
                 log("removing what a start left part way", name=launch)
                 launches.docker.remove_container(launch)
                 launches.docker.remove_network(launch)
-            launches.journal.write(launch, new_record(client_name))
             return _new(launches, launch, client_name, repository, ask)
 
 

@@ -8,7 +8,7 @@ import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.vendors import NewResource
-from tests.landlord.conftest import COMMIT, log_lines
+from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import (
     ASKS,
     CHANGE_MANAGER_IMAGE,
@@ -118,9 +118,7 @@ def test_a_create_coolify_refuses_outright_frees_its_name_and_share(creating, ki
     assert len(creating.hosting.created) == 1
 
 
-def test_a_create_whose_end_is_unknown_holds_its_name_and_share_until_asked_again(
-    creating, capfd
-):
+def test_a_create_whose_end_is_unknown_holds_its_name_and_share_until_asked_again(creating, capfd):
     creating.hosting.failing_creates = True
     assert creating.ask(ASKS["app"][0], app_body(memory_mib=8000)) == (503, b"")
     creating.hosting.failing_creates = False

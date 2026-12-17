@@ -27,6 +27,10 @@ class VendorFailed(Exception):
     secret."""
 
 
+class NothingMade(VendorFailed):
+    """The ask made nothing: it was never sent, or the vendor refused it outright."""
+
+
 class PastCap(VendorFailed):
     """A command's output ran past the cap it was given, so it was stopped."""
 
@@ -91,6 +95,15 @@ class Hosting(Protocol):
 
     def create_database(self, new: NewResource, image: str) -> str:
         """Creates and starts a Postgres database from `image`; its uuid, or `VendorFailed`."""
+        ...
+
+    def app_named(self, name: str) -> str | None:
+        """The uuid of the one application named `name`, None when there's none, or
+        `VendorFailed`, also when there's more than one."""
+        ...
+
+    def database_named(self, name: str) -> str | None:
+        """The uuid of the one database named `name`, as `app_named` gives an application's."""
         ...
 
     def create_image_app(
@@ -236,11 +249,11 @@ class Docker(Protocol):
 
     def execute_into(
         self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
-    ) -> int:
+    ) -> Executed:
         """Runs `command`, an argument list with no shell, in the container, writing its standard
-        output into `into`; its exit code. Output past `cap` bytes raises `PastCap`, and a run past
-        `timeout` seconds `VendorFailed`; its standard error is never asked for, and a frame of
-        another stream fails."""
+        output into `into`; its exit code, with the end of its standard error as its output, at
+        most the adapter's own cap. Output past `cap` bytes raises `PastCap`, and a run past
+        `timeout` seconds `VendorFailed`; a frame of a stream not asked for fails."""
         ...
 
 
@@ -284,7 +297,7 @@ class Storage(Protocol):
         ...
 
     def keys(self, bucket: str, credential: StorageCredential, prefix: str) -> list[str]:
-        """The keys that start with `prefix`, at most the bucket's one page of them."""
+        """Every key that starts with `prefix`, through every page of the bucket's list."""
         ...
 
     def delete(self, bucket: str, credential: StorageCredential, key: str) -> None:

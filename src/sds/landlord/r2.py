@@ -11,7 +11,9 @@ the signed `x-amz-checksum-sha256` header, so R2 refuses a body that doesn't mat
 
 - A put: `PUT /<bucket>/<key>`, answered `200`. The guard never sends it twice.
 - Keys: `GET /<bucket>?list-type=2&prefix=<prefix>`, answered `200` with a `ListBucketResult`:
-  each `Contents`' `Key`, the first page alone, at most 1,000.
+  each `Contents`' `Key`, a page of at most 1,000. A page whose `IsTruncated` is `true` gives its
+  `NextContinuationToken`, sent back as `continuation-token` for the next page, until a page's is
+  `false`, at most `MOST_PAGES` pages.
 - A delete: `DELETE /<bucket>/<key>`, answered `204`, also for a key that isn't there.
 
 These are S3's documented API as R2 states it, not yet run against R2. Anything else raises
@@ -46,6 +48,8 @@ HEADERS: Final = {"User-Agent": "sds-landlord/1"}
 # The characters S3 sends unescaped in a query; every other is escaped.
 UNRESERVED: Final = "-_.~"
 SIGNED_PATH: Final = re.compile(r"(?:/[A-Za-z0-9._-]+)+")
+# The most pages of a list read for one prefix: 100,000 keys.
+MOST_PAGES: Final = 100
 
 
 def presigned(
@@ -116,9 +120,17 @@ class R2:
         self._send("PUT", path, (), signed, credential, headers, body, 200, PUT_TIMEOUT)
 
     def keys(self, bucket: str, credential: StorageCredential, prefix: str) -> list[str]:
-        params = (("list-type", "2"), ("prefix", prefix))
-        listed = self._send("GET", f"/{bucket}", params, {}, credential, {}, None, 200, TIMEOUT)
-        return _keys(listed)
+        keys: list[str] = []
+        first = (("list-type", "2"), ("prefix", prefix))
+        params = first
+        for _ in range(MOST_PAGES):
+            listed = self._send("GET", f"/{bucket}", params, {}, credential, {}, None, 200, TIMEOUT)
+            page, token = _keys(listed)
+            keys += page
+            if token is None:
+                return keys
+            params = (("continuation-token", token), *first)
+        raise VendorFailed(f"R2's list ran past {MOST_PAGES} pages")
 
     def delete(self, bucket: str, credential: StorageCredential, key: str) -> None:
         path = f"/{bucket}/{key}"
@@ -157,9 +169,10 @@ class R2:
         return reply.body
 
 
-def _keys(listed: bytes) -> list[str]:
-    """Each key a `ListBucketResult` gives. Its parser, expat, refuses an entity that expands past
-    its limits, and reads no external entity."""
+def _keys(listed: bytes) -> tuple[list[str], str | None]:
+    """Each key a page of a `ListBucketResult` gives, and its token for the next page, None when
+    it's the last. Its parser, expat, refuses an entity that expands past its limits, and reads no
+    external entity."""
     try:
         root = ElementTree.fromstring(listed)
     except ElementTree.ParseError:
@@ -172,4 +185,12 @@ def _keys(listed: bytes) -> list[str]:
         if not each.text:
             raise VendorFailed("R2's list gives a key that isn't text")
         keys.append(each.text)
-    return keys
+    truncated = root.findtext(f"{LIST}IsTruncated", "false")
+    if truncated not in ("true", "false"):
+        raise VendorFailed("R2's list says neither that it's truncated nor that it isn't")
+    if truncated == "false":
+        return keys, None
+    token = root.findtext(f"{LIST}NextContinuationToken")
+    if not token:
+        raise VendorFailed("R2's truncated list gives no token for its next page")
+    return keys, token

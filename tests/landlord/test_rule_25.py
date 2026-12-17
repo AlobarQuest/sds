@@ -88,10 +88,12 @@ def test_rule_25_the_reaper_names_each_launch_in_the_log_before_it_removes_it(la
 
 
 def landlords_label(name, kind, expires, network="someone-elses"):
-    """A container `name` that carries the landlord's label as `kind`, expiring at `expires`."""
+    """A container `name` with the landlord's label as `kind`, expiring at `expires`."""
     return (
         name,
-        NewContainer(PINNED_IMAGE, ("x",), {LABEL: kind, EXPIRES_LABEL: expires}, network, 1, 1, "/"),
+        NewContainer(
+            PINNED_IMAGE, ("x",), {LABEL: kind, EXPIRES_LABEL: expires}, network, 1, 1, "/"
+        ),
     )
 
 

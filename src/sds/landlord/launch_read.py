@@ -6,8 +6,11 @@ and it's done only while no step runs (`202` otherwise).
 The commit's paths, modes, and blob ids come from GitHub (`MembersCode.tree`), the launch's from a
 tar of the member's copy, read twice as a stream: once for each path's mode and blob id and each
 `.gitignore`, and again for the content of the paths that changed, so the copy is never held
-whole. An untracked path git ignores (`ignored`) isn't a changed one, and a `.git` folder is never
-looked at. A regular file is `100755` when its owner may run it, and `100644` otherwise; a symlink
+whole. The second read is checked against the first (rule 30): each path read for its content must
+have the mode and blob id the first read gave it; otherwise the copy changed between the two reads,
+as a command left running in the background would change it, and the read couldn't check. An
+untracked path git ignores (`ignored`) isn't a changed one, and a `.git` folder is never looked
+at. A regular file is `100755` when its owner may run it, and `100644` otherwise; a symlink
 is `120000`, its content its target. A read past the contract's caps, or a path the round writer
 doesn't take, couldn't check.
 """
@@ -41,8 +44,8 @@ from sds.landlord.launches import (
     MEMBERS_COPY,
     REPOSITORY_LABEL,
     Launches,
-    lost_step,
     owned,
+    unsettled,
 )
 from sds.landlord.members_code import SYMLINK_MODE
 from sds.landlord.vendors import TreeEntry, VendorFailed
@@ -71,10 +74,9 @@ def read_out(launches: Launches, name: str, client: Client, launch: str) -> Answ
             return found
         if launch in launches.running:
             return Answer(RUNNING_STATUS, {LAUNCH_KEY: launch}, launch)
-        if lost_step(launches, launch):
-            return couldnt_check(
-                launch, "a step the landlord was doing when it restarted may still run"
-            )
+        unknown = unsettled(launches, launch)
+        if unknown is not None:
+            return couldnt_check(launch, unknown)
         repository = client.repositories.get(found.labels.get(REPOSITORY_LABEL, ""))
         if repository is None:
             return couldnt_check(launch, "the launch's repository is no longer on the list")
@@ -164,17 +166,26 @@ def _scan(archive: Callable) -> _Held:
 
 
 def _contents(archive: Callable, held: _Held, changed: list[str]) -> dict[str, bytes]:
+    """The content of each changed path, from a second read of the copy, each as the first read
+    gave its mode and blob id."""
     wanted = set(changed) | {held.links[path] for path in changed if path in held.links}
     contents: dict[str, bytes] = {}
     with archive() as stream, _members(stream) as tar:
         for member in tar:
             path = _path(member)
-            if path not in wanted:
+            if path is None or path not in wanted:
                 continue
             if member.isreg():
-                contents[path] = _read(tar, member)
+                content = _read(tar, member)
+                entry = TreeEntry(RUNS if member.mode & 0o100 else DOES_NOT_RUN, blob_id(content))
             elif member.issym():
-                contents[path] = _target(member)
+                content = _target(member)
+                entry = TreeEntry(SYMLINK_MODE, blob_id(content))
+            else:
+                continue
+            if entry != held.entries[path]:
+                raise VendorFailed("the launch's copy changed between its two reads")
+            contents[path] = content
     for path in changed:
         if path in held.links:
             contents[path] = contents[held.links[path]]

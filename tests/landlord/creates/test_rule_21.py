@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from sds.landlord.journal import Journal
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.journal import Journal
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import ASKS, app_body
 
@@ -67,7 +67,7 @@ def test_rule_21_a_finished_create_reaches_the_resource_coolify_held(creating):
     creating.hosting.losing_replies = False
     creating.ask(ASKS["app"][0], app_body())
     deploy = {"resource": "a-new-app", "commit": COMMIT}
-    assert creating.ask(DEPLOY_PATH, deploy)[0] == 200
+    assert creating.ask(DEPLOY_PATH, deploy)[0] == 202
     assert creating.hosting.deployed == [(creating.hosting.created[0].uuid, COMMIT)]
 
 

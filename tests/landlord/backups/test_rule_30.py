@@ -123,4 +123,3 @@ def test_rule_30_a_list_that_never_ends_fails_at_the_most_pages():
     with pytest.raises(VendorFailed):
         storage.keys("sds-client-a", StorageCredential(key_id, SecretValue(secret)), "a-database/")
     assert len(sender.sent) == MOST_PAGES
-

@@ -196,8 +196,8 @@ class FakeDocker:
         return Executed(code, output[-cap:], len(output) > cap)
 
     def execute_into(self, name, command, into, timeout, cap):
-        """Runs the command as `execute` does, in no folder, writing its output into `into`; its exit
-        code and the end of its errors."""
+        """Runs the command as `execute` does, in no folder, writing its output into `into`; its
+        exit code and the end of its errors."""
         self._fail("execute_into")
         self.executed.append((name, tuple(command)))
         code, output, *errors = self.programs[command[0]](None, list(command[1:]))

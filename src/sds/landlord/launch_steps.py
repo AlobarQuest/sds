@@ -5,7 +5,9 @@ Each step is done once (rule 21): its one answer is kept in the launch's record,
 for the same launch and step answers it, whatever the ask, without doing anything again. Only one
 step is done in a launch at a time: while one runs, another is answered `202` and not started, and
 the caller asks again later. A step the landlord was running when it restarted can't be finished,
-and may still run, so it, and every later step or read of that launch, is couldn't check.
+and may still run, so it, and every later step or read of that launch, is couldn't check. So is
+every later step or read of a launch with a step answered couldn't check: its effect on the launch
+is unknown, and a command whose exec Docker dropped may still run (`unsettled`).
 
 - A run is started on a thread of its own and answered `202`. Its command runs with no shell, in
   the member's copy, under coreutils' `timeout`, so it's stopped when its time limit passes. It
@@ -47,7 +49,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
 )
 from sds.landlord.answers import COULDNT_CHECK, Answer
 from sds.landlord.journal import BODY, REASON, STATUS, STEPS, JournalError
-from sds.landlord.launches import MEMBERS_COPY, Launches, lost_step, owned
+from sds.landlord.launches import MEMBERS_COPY, Launches, owned, unsettled
 from sds.landlord.logs import log
 from sds.landlord.vendors import PathKind, VendorFailed
 from sds.modules.github.branch_writer import Removed, Written, blob_id
@@ -100,8 +102,9 @@ def _step(
         kept = record.get(STEPS, {}).get(str(step))
         if kept is not None:
             return _kept(launches, launch, step, kept)
-        if lost_step(launches, launch):
-            return Answer(COULDNT_CHECK, resource=launch, reason=LOST)
+        unknown = unsettled(launches, launch)
+        if unknown is not None:
+            return Answer(COULDNT_CHECK, resource=launch, reason=unknown)
         if launch in launches.running:
             return _stepped(RUNNING_STATUS, launch, step)
         _keep(launches, launch, step, _stepped(RUNNING_STATUS, launch, step))

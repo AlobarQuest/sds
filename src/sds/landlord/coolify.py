@@ -24,6 +24,11 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   of their own. These endpoints are
   Coolify's documented API, not yet run against the dev Coolify. Coolify's POST isn't safe to send
   twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
+  A create Coolify refuses outright, answering one of `NOTHING_MADE`, or one never sent, raises
+  `NothingMade`: it made nothing. Any other failure may have made the resource.
+- A resource is found by its name (`GET /api/v1/applications` or `GET /api/v1/databases`,
+  answered `200` with a list of each one's `uuid` and `name`), so a create left unfinished can be
+  finished. These lists are Coolify's documented API, not yet run against the dev Coolify.
 - A restart asks Coolify to restart the application (`POST /api/v1/applications/{uuid}/restart`,
   answered `200` with the `deployment_uuid` of the restart it queued). The guard never sends it
   twice, and the restart ask keeps one ask from restarting twice (`hosting_asks`).
@@ -49,13 +54,16 @@ from sds.checks.json_object import list_from, object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.landlord.clients import APP_ID
-from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
 
 TIMEOUT: Final = 30.0
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord/1"}
 APPLICATIONS: Final = "/api/v1/applications"
 DEPLOY: Final = "/api/v1/deploy"
 DATABASES: Final = "/api/v1/databases"
+# What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
+# found, or not valid. It made nothing.
+NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
 
 
 class Coolify:
@@ -154,6 +162,27 @@ class Coolify:
             raise VendorFailed("Coolify's reply doesn't give the database's engine")
         return engine
 
+    def app_named(self, name: str) -> str | None:
+        return self._named(APPLICATIONS, name)
+
+    def database_named(self, name: str) -> str | None:
+        return self._named(DATABASES, name)
+
+    def _named(self, path: str, name: str) -> str | None:
+        listed = list_from(self._send("GET", path, None, 200))
+        resources = [each for each in listed or () if isinstance(each, dict)]
+        if listed is None or len(resources) != len(listed):
+            raise VendorFailed("Coolify's list isn't a list of resources")
+        found = [each.get("uuid") for each in resources if each.get("name") == name]
+        if len(found) > 1:
+            raise VendorFailed("Coolify holds more than one resource of the name")
+        if not found:
+            return None
+        uuid = found[0]
+        if not isinstance(uuid, str) or APP_ID.fullmatch(uuid) is None:
+            raise VendorFailed("Coolify's list doesn't give the resource's uuid")
+        return uuid
+
     def _logs(self, path: str, lines: int) -> str:
         given = object_from(self._send("GET", path, None, 200, query=(("lines", str(lines)),)))
         logs = (given or {}).get("logs")
@@ -180,7 +209,7 @@ class Coolify:
         """The reply's body, when Coolify answers `expected`; otherwise `VendorFailed`."""
         token = read_placed(self._token, "Coolify's token")
         if isinstance(token, str):
-            raise VendorFailed(token)
+            raise NothingMade(token)
         try:
             reply = self._outbound.send(
                 method,
@@ -194,9 +223,12 @@ class Coolify:
                 timeout=TIMEOUT,
             )
         except (Refused, NoAnswer, ValueError) as error:
-            raise VendorFailed(f"Coolify gave no answer: {type(error).__name__}") from None
+            # A request the guard refused was never sent, so it made nothing.
+            unsent = NothingMade if isinstance(error, Refused) else VendorFailed
+            raise unsent(f"Coolify gave no answer: {type(error).__name__}") from None
         if reply.status != expected:
-            raise VendorFailed(f"Coolify answered {reply.status}, not {expected}")
+            failed = NothingMade if reply.status in NOTHING_MADE else VendorFailed
+            raise failed(f"Coolify answered {reply.status}, not {expected}")
         return reply.body
 
 

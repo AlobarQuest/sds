@@ -104,7 +104,9 @@ def test_a_token_not_placed_creates_nothing_and_sends_nothing():
     assert sender.sent == []
 
 
-@pytest.mark.parametrize(("find", "path"), [("app_named", "applications"), ("database_named", "databases")])
+@pytest.mark.parametrize(
+    ("find", "path"), [("app_named", "applications"), ("database_named", "databases")]
+)
 def test_a_resource_is_found_by_its_name_alone(find, path):
     listed = [{"uuid": "otheruuid1", "name": "another"}, {"uuid": "madeapp1", "name": "a-new-app"}]
     sender = FakeSender(json_reply(200, listed))

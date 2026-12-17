@@ -20,11 +20,14 @@ is taken once; and one client's creates and launch starts take turns, so two can
 share alone.
 
 The journal records each create just before Coolify is asked, and again with the uuid Coolify gave
-(`created`). A create left unfinished, by a failure or a restart, is couldn't check each time it's
-asked again, since Coolify may hold it: the Warden looks in Coolify, removes any resource of that
-name, and then removes the record's file, `created/<name>.json`, which frees the name and the
-share it held. A body not of its ask's contract is `400`; a list, a record, or a vendor that fails
-is `503`, with the reason logged.
+(`created`). A create Coolify refused outright made nothing (`NothingMade`): its record is removed,
+which frees the name and the share it held, and it's couldn't check. Any other failure may have
+made the resource, so its record holds the name and the share, and it's couldn't check. A create
+left unfinished so, by a failure or a restart, is finished when it's asked again (rule 21): with
+the resource Coolify holds under its name, the one it made, or, when Coolify holds none, by
+creating it then, as a new ask is. A Coolify that can't be asked leaves it unfinished, couldn't
+check. A body not of its ask's contract is `400`; a list, a record, or a vendor that fails is
+`503`, with the reason logged.
 
 An app gets one host entry for each name its client's apps network calls, and a Change Manager one
 for each its client's instance network calls, at the proxy's address on that network, read from
@@ -32,7 +35,7 @@ Docker (`client_names`); an address Docker doesn't give is couldn't check, befor
 recorded or created. A database calls no name and gets none.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -73,10 +76,9 @@ from sds.landlord.created import (
     read_created,
 )
 from sds.landlord.journal import JournalError
-from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
 
 CREATES_LOCK: Final = "creates"
-UNFINISHED: Final = "a create of this name was left unfinished: Coolify may hold it"
 type _Hosts = tuple[HostEntry, ...]
 
 
@@ -120,10 +122,8 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     if name not in clients:
         return refused(resource)
     client = clients[name]
-    record = read_created(journal).get(resource)
+    record = _record(landlord, name, resource)
     if record is not None and record[CLIENT] == name:
-        if record[UUID] is None:
-            return couldnt_check(resource, UNFINISHED)
         return created if record[KIND] == create.kind else refused(resource)
     if create.kind != DATABASE and resource in client.apps:
         # An app listed by hand, which the list doesn't give a kind: an app or a Change Manager.
@@ -154,9 +154,31 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     hosts = host_entries(landlord.launches.docker, landlord.proxy, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     journal.write_created(resource, created_record(name, create.kind, None, *limits))
-    uuid = create.make(landlord, client, hosting, new, ask, hosts)
+    try:
+        uuid = create.make(landlord, client, hosting, new, ask, hosts)
+    except NothingMade:
+        journal.remove_created(resource)
+        raise
     journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
+
+
+def _record(landlord: Landlord, client: str, resource: str) -> Mapping[str, Any] | None:
+    """The record of `resource`, if any: the client's own left unfinished is finished first, with
+    the uuid of the resource Coolify holds under its name, or, when Coolify holds none, removed, so
+    there's none."""
+    hosting, journal = landlord.hosting, landlord.launches.journal
+    record = read_created(journal).get(resource)
+    if record is None or record[CLIENT] != client or record[UUID] is not None:
+        return record
+    named = hosting.database_named if record[KIND] == DATABASE else hosting.app_named
+    uuid = named(resource)
+    if uuid is None:
+        journal.remove_created(resource)
+        return None
+    finished = dict(record) | {UUID: uuid}
+    journal.write_created(resource, finished)
+    return finished
 
 
 def _network(hosting: Hosting, kind: str) -> tuple[str, str]:

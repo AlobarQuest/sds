@@ -115,7 +115,9 @@ def test_keys_are_read_through_every_page_of_the_list(credential):
     )
     keys = r2(sender).keys("sds-client-a", credential, "a-database/")
     assert keys == ["a-database/one.dump", "a-database/two.dump", "a-database/three.dump"]
-    tokens = [dict(parse_qsl(urlsplit(sent.url).query)).get("continuation-token") for sent in sender.sent]
+    tokens = [
+        dict(parse_qsl(urlsplit(sent.url).query)).get("continuation-token") for sent in sender.sent
+    ]
     assert tokens == [None, "made-up/token+1", "made-up-token-2"]
 
 

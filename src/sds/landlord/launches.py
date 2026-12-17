@@ -10,6 +10,7 @@ names the same launch, and one client's name never stands for another's launch.
 
 import hashlib
 import json
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from typing import Final
 
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, NAME_KEYS
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
-from sds.landlord.answers import Answer, refused
+from sds.landlord.answers import COULDNT_CHECK, Answer, refused
 from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, Journal
 from sds.landlord.vendors import Container, Docker, MembersCode
 
@@ -35,6 +36,8 @@ COMMIT_LABEL: Final = f"{LABEL}.commit"
 CPU_LABEL: Final = f"{LABEL}.cpu-millicores"
 MEMORY_LABEL: Final = f"{LABEL}.memory-mib"
 EXPIRES_LABEL: Final = f"{LABEL}.expires-at"
+# A launch's name, as `launch_name` gives it.
+LAUNCH_NAME: Final = re.compile(r"launch-[0-9a-f]{32}")
 # The member's copy in a launch: every path an ask names is under it.
 MEMBERS_COPY: Final = "/work"
 
@@ -73,6 +76,10 @@ def launch_name(client: str, names: dict[str, object]) -> str:
     """The launch's name: a fingerprint of the client and the work, round, and number."""
     given = json.dumps([client, *(names[key] for key in NAME_KEYS)])
     return "launch-" + hashlib.sha256(given.encode()).hexdigest()[:32]
+
+
+def is_a_launch_name(name: str) -> bool:
+    return LAUNCH_NAME.fullmatch(name) is not None
 
 
 def expiry_of(container: Container) -> datetime | None:
@@ -127,12 +134,16 @@ def is_a_launch_of(container: Container, client: str) -> bool:
     return labels.get(LABEL) == KIND_LAUNCH and labels.get(CLIENT_LABEL) == client
 
 
-def lost_step(launches: Launches, launch: str) -> bool:
-    """Whether the launch's record holds a step marked as running that this process doesn't run:
-    one the landlord was doing when it restarted, which may still run in the launch."""
+def unsettled(launches: Launches, launch: str) -> str | None:
+    """Why the launch's state is unknown, or None: its record holds a step marked as running that
+    this process doesn't run, one the landlord was doing when it restarted, which may still run in
+    the launch; or a step answered couldn't check, whose effect on the launch is unknown, such as a
+    command whose exec Docker dropped, which may still run."""
     record = launches.journal.read(launch) or {}
     running = launches.running.get(launch)
-    return any(
-        kept.get(STATUS) == RUNNING_STATUS and step != str(running)
-        for step, kept in record.get(STEPS, {}).items()
-    )
+    for step, kept in record.get(STEPS, {}).items():
+        if kept.get(STATUS) == RUNNING_STATUS and step != str(running):
+            return "a step the landlord was doing when it restarted may still run"
+        if kept.get(STATUS) == COULDNT_CHECK:
+            return f"step {step}'s result is unknown, so the launch's state is too"
+    return None

@@ -10,7 +10,8 @@ step's number as text to the status and body of its one answer.
 
 A created resource's record is in `created/`, named by the landlord's name for it, as `created`
 states it: written once before Coolify is asked, and again with the uuid Coolify gave, so a create
-asked again is never a second resource (rule 21).
+asked again is never a second resource (rule 21). It's removed only when the create made nothing,
+which frees the name and the share it held.
 
 A restart's record is in `restarts/`, named by the client and the ask id, `<client>.<ask id>`
 (each a lowercase DNS label, so neither holds a dot): `{"resource", "started"}`, the app asked for
@@ -107,6 +108,16 @@ class Journal:
     def write_created(self, name: str, record: dict[str, Any]) -> None:
         """Replaces the created resource's record whole."""
         self._write_in(CREATED, name, record, "a created resource's record")
+
+    def remove_created(self, name: str) -> None:
+        """Removes the created resource's record, for a create that made nothing; a record not
+        there is already removed."""
+        try:
+            (self._folder / CREATED / f"{name}.json").unlink(missing_ok=True)
+        except OSError as error:
+            raise JournalError(
+                f"a created resource's record can't be removed: {type(error).__name__}"
+            ) from None
 
     def read_restart(self, client: str, ask_id: str) -> tuple[str, bool] | None:
         """The app `client`'s ask `ask_id` was for, and whether the hosting started its restart,
