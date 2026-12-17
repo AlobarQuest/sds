@@ -27,8 +27,9 @@ reply is in this round:
   says why, refused or couldn't check, for the conveyor's `LaunchLeft` entry: the work goes on to
   Verify, and the alarm raises it to the Warden (D-165).
 
-A restart of a member's app (house rule 4) makes nothing: the stage's line says nothing was needed,
-with no call and no candidate, and the work goes on to Verify.
+A restart of a member's app (house rule 4) and a backup of its databases (house rule 5) make
+nothing: the stage's line says nothing was needed, with no call and no candidate, and the work goes
+on to Verify.
 
 A write with nothing to write means the install changed nothing. Then the GitHub module's lock read
 asks for the dependency's locked version at the head, on both of its sides. Exactly the approved
@@ -97,7 +98,7 @@ from sds.modules.toolchain.npm import SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
 from sds.orchestrator.entries import Outcome, Replied
 from sds.orchestrator.kind_of_work import WHY_MAKE_ENDS_THE_WORK, WhyMakeEndsTheWork
-from sds.orchestrator.place import proposed_here, restart_of, round_candidate
+from sds.orchestrator.place import backup_of, proposed_here, restart_of, round_candidate
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import retry_count
@@ -114,6 +115,9 @@ ALREADY_THERE: Final = (
 
 RESTART_MAKES_NOTHING: Final = (
     "a restart changes nothing in the member's code or settings, so nothing was made"
+)
+BACKUP_MAKES_NOTHING: Final = (
+    "a backup changes nothing in the member's code, settings, or data, so nothing was made"
 )
 
 NOT_PINNED: Final = "a launch's image is a name pinned by its digest, as name@sha256:<64 hex>"
@@ -144,6 +148,8 @@ class MakeStage:
             return make_a_rotation(given, rotation)
         if restart_of(given.work, given.entries) is not None:
             return Returned(Outcome.NOTHING_NEEDED, RESTART_MAKES_NOTHING)
+        if backup_of(given.work, given.entries) is not None:
+            return Returned(Outcome.NOTHING_NEEDED, BACKUP_MAKES_NOTHING)
         approved = proposed_here(given.entries, Stage.PROPOSE, PROPOSED_IN)
         if approved is None:
             raise NoVersionError(given.work)

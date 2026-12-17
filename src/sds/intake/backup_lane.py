@@ -1,0 +1,234 @@
+"""House rule 5's lane: each member's backup that's due is reported through Intake's "something
+happened" door, as the kind of fact `BACKUP_DUE`, whose rule gives a backup of the member's
+databases (D-171; rules 4, 21, 30, 35).
+
+A backup is due once a day, at `at` minutes after midnight, UTC (a setting): the due time is the
+latest such time at or before now. The runner asks the lane on every pass, and it runs when a new
+due time has come since its last run, and otherwise once `CHECK_EVERY` has passed. Each run reads
+the client's members and the record of work, then, for each member house rule 5 isn't turned off
+for (`off`, a setting), asks the Warden's stop at Intake (rule 35), and:
+
+- Reads the member's footprint's databases.
+- Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a
+  member whose footprint names a database: its last good backup, or, with none yet, its first
+  backup, is older than a day and `grace` (a setting). A backup is as old as its work: it started
+  when the backup was due, and no dump Release gets for it, even one a later retry gives again, is
+  older, so `grace` covers the time a night's backup takes.
+- Starts nothing while one of the member's backups is open, at any stage, so a member has one open
+  backup at a time, nor when one was started at or after the due time, so a run again, or after the
+  instance restarts, starts no second one.
+- Otherwise, for a member with no database, it reports a fact with no kind, in the member's
+  record, that nothing was backed up and why, once for each due time, and starts no work; for one
+  with some, it reports the fact `BACKUP_DUE`, naming them, which starts the backup's work.
+
+A run that can't read the members, the record of work, or a member's footprint reports couldn't
+check, which the runner raises as an alert; a later run, once `CHECK_EVERY` has passed, tries
+again. What arrives from the footprint and the members' list is checked by the door (rule 30); a
+reader that raises is couldn't check, naming the error's type and never its text.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time, timedelta
+from typing import Final, Protocol
+
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.intake.answers import IntakeAnswer, couldnt_check
+from sds.intake.kinds_of_fact import BACKUP_DUE, DATABASES, KINDS_OF_FACT, databases_value
+from sds.intake.members import CantReadMembers, members_in
+from sds.intake.something_happened import ReportedFact, something_happened
+from sds.members_and_directives.footprint import ReadsDatabases
+from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.entries import Entry, Outcome, StageLine
+from sds.orchestrator.place import backup_of, where_it_stands
+from sds.orchestrator.record import Record
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.record.member_entries import MemberName, Reported
+from sds.record.member_record import MemberRecord
+from sds.record.work_list import WorkList
+
+# The secret store module holds the landlord's backup caller, so it reports a backup that's due.
+REPORTER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
+# How often a run checks again for a missed night, and for a backup that couldn't start.
+CHECK_EVERY: Final = timedelta(hours=1)
+A_DAY: Final = timedelta(days=1)
+NO_DATABASE: Final = "nothing was backed up: the member's footprint names no database"
+
+
+class RecordOfWork(Record, WorkList, Protocol):
+    """The record of work, which lists every work it holds."""
+
+
+@dataclass(frozen=True)
+class BackupReport:
+    """Intake's answer for a fact one run reported for a member, or couldn't check for a member, or
+    for the client's members when `member` is None."""
+
+    member: MemberName | None
+    answer: IntakeAnswer
+
+
+@dataclass(frozen=True)
+class BackupMissed:
+    """The member's last good backup, or its first backup's start, `since`, is older than a day and
+    the grace."""
+
+    member: MemberName
+    since: datetime
+
+
+@dataclass(frozen=True)
+class _Standing:
+    """What the record holds of one member's backups: whether one is open, when the latest started,
+    when the first started, and when the latest that Release finished started."""
+
+    open: bool = False
+    latest: datetime | None = None
+    first: datetime | None = None
+    last_good: datetime | None = None
+
+
+def due_at(now: datetime, at: int) -> datetime:
+    """The latest backup time at or before `now`: `at` minutes after a midnight, UTC."""
+    today = datetime.combine(now.astimezone(UTC).date(), time(), tzinfo=UTC)
+    due = today + timedelta(minutes=at)
+    return due if due <= now else due - A_DAY
+
+
+@dataclass(kw_only=True)
+class BackupLane:
+    """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
+    `off` names the members house rule 5 is turned off for; `at` is the backup's time, in minutes
+    after midnight, UTC; `grace` is the time past a day before a missed night is raised."""
+
+    members: Callable[[], object]
+    databases: ReadsDatabases
+    record: MemberRecord
+    works: RecordOfWork
+    stop: WardensStop
+    off: frozenset[str]
+    at: int
+    grace: timedelta
+    _last: datetime | None = field(default=None, init=False)
+    _due: datetime | None = field(default=None, init=False)
+
+    def report(self, now: datetime) -> tuple[BackupReport | BackupMissed, ...]:
+        """One report for each fact reported, each missed night, and each couldn't check."""
+        due = due_at(now, self.at)
+        if self._last is not None and due == self._due and now < self._last + CHECK_EVERY:
+            return ()
+        self._last, self._due = now, due
+        try:
+            listed = self.members()
+            members = sorted(members_in(listed), key=lambda name: name.name)
+            standing = self._standing()
+        except CantReadMembers as error:
+            # Not swallowed: couldn't check, with the reason, which the runner raises.
+            return (BackupReport(None, couldnt_check(str(error))),)
+        except Exception as error:
+            # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
+            return (
+                BackupReport(None, couldnt_check(f"the record of work: {type(error).__name__}")),
+            )
+        reports: list[BackupReport | BackupMissed] = []
+        for member in members:
+            if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
+                break
+            if member.name not in self.off:
+                reports += self._member(member, listed, standing.get(member, _Standing()), due, now)
+        return tuple(reports)
+
+    def _member(
+        self, member: MemberName, listed: object, standing: _Standing, due: datetime, now: datetime
+    ) -> list[BackupReport | BackupMissed]:
+        try:
+            _, databases = self.databases.databases(member)
+            told = not databases.names and self._told(member, due)
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type.
+            why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
+            return [BackupReport(member, couldnt_check(why))]
+        reports: list[BackupReport | BackupMissed] = []
+        since = standing.last_good or standing.first
+        if databases.names and since is not None and now - since > A_DAY + self.grace:
+            reports.append(BackupMissed(member, since))
+        if told or standing.open or (standing.latest is not None and standing.latest >= due):
+            return reports
+        answer = self._send(member, listed, databases.names, due, now)
+        return [*reports, BackupReport(member, answer)]
+
+    def _send(
+        self,
+        member: MemberName,
+        listed: object,
+        databases: tuple[str, ...],
+        due: datetime,
+        now: datetime,
+    ) -> IntakeAnswer:
+        """The backup that's due through the door, or, with no database, the line saying so."""
+        if databases:
+            fact = ReportedFact(
+                member=member,
+                fact=_due_fact(due),
+                happened=f"the member's backup due at {due.isoformat()}",
+                by=REPORTER,
+                at=now,
+                kind=BACKUP_DUE.name,
+                values=((DATABASES, databases_value(databases)),),
+            )
+        else:
+            fact = ReportedFact(
+                member=member, fact=_nothing_fact(due), happened=NO_DATABASE, by=REPORTER, at=now
+            )
+        try:
+            return something_happened(
+                self.record, self.works, listed, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
+            )
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type.
+            return couldnt_check(f"the door raised {type(error).__name__}")
+
+    def _told(self, member: MemberName, due: datetime) -> bool:
+        """Whether the member's record holds the line that nothing was backed up at `due`."""
+        name = _nothing_fact(due)
+        return any(
+            type(entry) is Reported and entry.name == name for entry in self.record.entries(member)
+        )
+
+    def _standing(self) -> dict[MemberName, _Standing]:
+        """Each member's backups, as the record holds them. Raises when it can't be read."""
+        found: dict[MemberName, _Standing] = {}
+        for work in tuple(self.works.works()):
+            entries = tuple(self.works.entries(work))
+            backup = backup_of(work, entries)
+            if backup is None:
+                continue
+            member = MemberName(client=backup.client, name=backup.member)
+            found[member] = _with(found.get(member, _Standing()), work, backup.at, entries)
+        return found
+
+
+def _due_fact(due: datetime) -> str:
+    return f"backup due at {due.isoformat()}"
+
+
+def _nothing_fact(due: datetime) -> str:
+    return f"no backup at {due.isoformat()}"
+
+
+def _with(was: _Standing, work: str, started: datetime, entries: Sequence[Entry]) -> _Standing:
+    place = where_it_stands(work, entries)
+    is_open = place is None or not (place.finished or place.ended is not None)
+    released = any(
+        isinstance(entry, StageLine)
+        and (entry.stage, entry.outcome) == (Stage.RELEASE, Outcome.DONE)
+        for entry in entries
+    )
+    return _Standing(
+        open=was.open or is_open,
+        latest=max(filter(None, (was.latest, started))),
+        first=min(filter(None, (was.first, started))),
+        last_good=max(filter(None, (was.last_good, started if released else None)), default=None),
+    )

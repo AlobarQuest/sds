@@ -1,4 +1,5 @@
-"""The footprint's Release part and its Make part (D-126, D-134, D-140, D-163).
+"""The footprint's Release part, its Make part, and its databases (D-126, D-134, D-140, D-163,
+D-171).
 
 The Release part says whether a member's app deploys, and how. The Make part names the member's
 repository by the landlord's name for it, which a launch's ask names (D-163): every member starts as
@@ -12,8 +13,10 @@ check (D-154), which onboarding requires of an app that deploys. Each name the l
 judged as the landlord caller judges it, and each host and path by the outbound guard's shapes, so
 the deploy ask and the reads take them as they are; the guard still judges every request it sends.
 An app that doesn't deploy has none of these, so no missing fact can read as "doesn't deploy".
-Nothing here stores a footprint: a reader of a member's Release part or Make part is joined where
-it's needed, and it raises when the part can't be read. No refusal repeats a value: it names the
+The footprint's databases name each of the member's databases by the landlord's name for it, which
+the backup ask names (D-171); a member may have none. Nothing here stores a footprint: a reader of a
+member's Release part, Make part, or databases is joined where it's needed, and it raises when the
+part can't be read. No refusal repeats a value: it names the
 fact that's wrong.
 """
 
@@ -115,4 +118,29 @@ class ReadsMakeParts(Protocol):
     def make_part(self, member: MemberName) -> tuple[Member, MakePart]:
         """The member, and its footprint's Make part. Raises when the footprint can't be read,
         including when none is kept for the member."""
+        ...
+
+
+@dataclass(frozen=True)
+class Databases:
+    """`names` are the landlord's names for the member's databases, each once, in the member's
+    order; none for a member with no database."""
+
+    member: Member
+    names: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.member, Member):
+            raise ValueError("a footprint's databases are a member's")
+        if type(self.names) is not tuple or not all(is_a_name(name) for name in self.names):
+            raise ValueError("a footprint's databases aren't names the landlord gives")
+        if len(set(self.names)) != len(self.names):
+            raise ValueError("a footprint names each of its databases once")
+
+
+class ReadsDatabases(Protocol):
+    def databases(self, member: MemberName) -> tuple[Member, Databases]:
+        """The member, and its footprint's databases. Raises when the footprint can't be read,
+        including when none is kept for the member: a member with no footprint kept is unread,
+        never one with no database."""
         ...

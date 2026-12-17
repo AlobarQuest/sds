@@ -4,17 +4,17 @@ The two dependency updates are in the Update service. `SECURITY_PATCH` is the ki
 covers: a dependency moved to the lowest published version outside a known vulnerability's range.
 `ROTATION` is the kind house rules 1 and 2 cover: a secret SDS makes for itself, changed in place,
 whether it's exposed or past its rotation age. `RESTART` is the kind house rule 4 covers: a member's
-app that's down by accident, restarted. Each kind has its own check at Verify, which code
-declares there. Every other part imports these
-kinds from here and never writes their names again.
+app that's down by accident, restarted. `BACKUP` is the kind house rule 5 covers: a member's
+databases, each backed up. Each kind has its own check at Verify, which code declares there. Every
+other part imports these kinds from here and never writes their names again.
 
 `HOUSE_RULE_KINDS` gives, for each house rule's number, the kinds of change it covers, as what's
 known of a member gives them to `coverage.what_covers`: house rule 7 covers `SECURITY_PATCH` for
 every member, whatever the client's directives; house rules 1 and 2 cover `ROTATION`; house rule 4
-covers `RESTART`, unless it's turned off for the member; and no other
-house rule covers a kind yet. `house_rules_covering` gives the house rules that cover a kind for the
-client's instance, which has no member, no directive, and no house rule turned off: a rotation's
-work names no member (HQ's answer to B2, 2026-12-16).
+covers `RESTART`, and house rule 5 `BACKUP`, each unless it's turned off for the member; and no
+other house rule covers a kind yet. `house_rules_covering` gives the house rules that cover a kind
+for the client's instance, which has no member, no directive, and no house rule turned off: a
+rotation's work names no member (HQ's answer to B2, 2026-12-16).
 """
 
 from types import MappingProxyType
@@ -29,16 +29,18 @@ TO_A_NEW_MAJOR_VERSION: Final = KindOfChange("a dependency update to a new major
 SECURITY_PATCH: Final = KindOfChange("a security patch")
 ROTATION: Final = KindOfChange("a rotation of a secret SDS makes for itself")
 RESTART: Final = KindOfChange("a restart of a member's app that's down")
+BACKUP: Final = KindOfChange("a backup of a member's databases")
 
 KINDS_OF_CHANGE: Final = Declared(
     "kind of change",
-    [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH, ROTATION, RESTART],
+    [WITHIN_ITS_MAJOR_VERSION, TO_A_NEW_MAJOR_VERSION, SECURITY_PATCH, ROTATION, RESTART, BACKUP],
 )
 
 _COVERED: Final = {
     1: frozenset({ROTATION}),
     2: frozenset({ROTATION}),
     4: frozenset({RESTART}),
+    5: frozenset({BACKUP}),
     7: frozenset({SECURITY_PATCH}),
 }
 HOUSE_RULE_KINDS: Final = MappingProxyType(

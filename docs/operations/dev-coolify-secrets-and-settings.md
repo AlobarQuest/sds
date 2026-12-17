@@ -121,6 +121,9 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `restart_lane_every` | `300` | Seconds between two runs of house rule 4's lane |
 | `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |
 | `restart_window` | `3600` | Seconds the restarts are counted over |
+| `backups_off_for` | `[]` | Members house rule 5 is turned off for: none |
+| `backup_at` | `120` | Minutes after midnight, UTC, when house rule 5's lane starts each member's backup |
+| `backup_grace` | `7200` | Seconds past a day a last good backup may be old before it's raised |
 | `client_name` | `"devtest"` | The client, as its secret store knows it |
 | `record_host` | `"devtest-record"` | The record database's host on the instance network: step S10 gives it |
 | `record_port` | `5432` | Its port |

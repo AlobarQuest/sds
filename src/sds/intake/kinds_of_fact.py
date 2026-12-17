@@ -13,16 +13,22 @@ dependency than its lock file locks: its rule compares the two versions' major n
 advisory data: the installed version, the advisories' ids, the range they make vulnerable, and the
 lowest published version outside it, or `NO_NEW_VERSION` when none is. Its rule gives a security
 patch, which house rule 7 covers, when the range holds the installed version and the fix is outside
-it, and none when the range doesn't hold it (house rule 7).
+it, and none when the range doesn't hold it (house rule 7). `APP_DOWN` is a member's app that's
+down by accident, whose rule gives a restart (house rule 4). `BACKUP_DUE` is a member's backup
+that's due, whose one value names its databases, each by the landlord's name, joined by
+`DATABASES_SPLIT` (`databases_value`, read back by `databases_in`); its rule gives a backup (house
+rule 5).
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Final
 
 from sds.members_and_directives.declared import Declared, require_a_name
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.kinds_of_change import (
+    BACKUP,
     RESTART,
     SECURITY_PATCH,
     TO_A_NEW_MAJOR_VERSION,
@@ -126,6 +132,26 @@ def _app_down(values: Mapping[str, str]) -> KindOfChange:
 
 
 APP_DOWN = KindOfFact("a member's app down", ("app",), _app_down)
+
+# The one value of a backup that's due: its databases' names, which never hold it, joined by it.
+DATABASES: Final = "databases"
+DATABASES_SPLIT: Final = ", "
+
+
+def databases_value(names: tuple[str, ...]) -> str:
+    return DATABASES_SPLIT.join(names)
+
+
+def databases_in(values: Mapping[str, str]) -> tuple[str, ...]:
+    return tuple(values[DATABASES].split(DATABASES_SPLIT))
+
+
+def _backup_due(values: Mapping[str, str]) -> KindOfChange:
+    """A backup, whatever the databases: the lane reports only a member whose backup is due."""
+    return BACKUP
+
+
+BACKUP_DUE = KindOfFact("a member's backup due", (DATABASES,), _backup_due)
 KINDS_OF_FACT: Declared[KindOfFact] = Declared(
-    "kind of fact", [NPM_NEWER_VERSION, NPM_KNOWN_VULNERABILITY, APP_DOWN]
+    "kind of fact", [NPM_NEWER_VERSION, NPM_KNOWN_VULNERABILITY, APP_DOWN, BACKUP_DUE]
 )

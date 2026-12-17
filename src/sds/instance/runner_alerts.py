@@ -30,6 +30,7 @@ class RunnerAlert(Enum):
     REPORT_COULDNT_CHECK = "A report couldn't check"
     REPORT_REFUSED = "A report was refused"
     RESTARTS_PAST_THE_LIMIT = "An app's restarts are past their limit"
+    BACKUP_MISSED = "A member's last good backup is older than a night"
 
     @property
     def title(self) -> str:

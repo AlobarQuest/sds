@@ -25,7 +25,8 @@ class NotStoredYetError(LookupError):
 
 class NotStoredYet:
     """Meets the members' reader, `ReadsWhatsKnown`, `ReadsVersionLimits`, `ReadsReleaseParts`,
-    `ReadsMakeParts`, `NpmDependencies`, and `ReadsRepositories`, each answering couldn't check."""
+    `ReadsMakeParts`, `ReadsDatabases`, `NpmDependencies`, and `ReadsRepositories`, each answering
+    couldn't check."""
 
     def members(self) -> Unread:
         return Unread(f"the client's members: {NOT_STORED}")
@@ -40,6 +41,9 @@ class NotStoredYet:
         raise NotStoredYetError(f"the member's footprint: {NOT_STORED}")
 
     def make_part(self, member: MemberName) -> NoReturn:
+        raise NotStoredYetError(f"the member's footprint: {NOT_STORED}")
+
+    def databases(self, member: MemberName) -> NoReturn:
         raise NotStoredYetError(f"the member's footprint: {NOT_STORED}")
 
     def npm_members(self) -> Sequence[MemberName]:

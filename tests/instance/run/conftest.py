@@ -12,6 +12,7 @@ import structlog
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord import LandlordCaller
+from sds.identity_and_secrets.landlord_backup import BackupCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
@@ -26,6 +27,7 @@ from sds.instance.outside_settings import (
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.members_and_directives.coverage import Known
+from sds.members_and_directives.footprint import Databases
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.people import Portfolio
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
@@ -113,6 +115,13 @@ class NotRead:
 
     def make_part(self, member):
         raise AssertionError("the footprint's Make part was read")
+
+
+class NoDatabase:
+    """The member's footprint names no database, so house rule 5's lane starts no work."""
+
+    def databases(self, member):
+        return MEMBER, Databases(MEMBER)
 
 
 class OneRepository:
@@ -213,9 +222,15 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
         version_limits=NoLimits(),
         release_parts=known,
         make_parts=known,
+        databases=NoDatabase(),
         launch_image=IMAGE,
         landlord=landlord_caller,
         restarts=RestartCaller(
+            Asker(
+                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
+            )
+        ),
+        backups=BackupCaller(
             Asker(
                 LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
             )

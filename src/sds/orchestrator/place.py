@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sds.make.candidate import Candidate
-from sds.members_and_directives.kinds_of_change import RESTART
+from sds.members_and_directives.kinds_of_change import BACKUP, RESTART
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
@@ -285,6 +285,13 @@ def restart_of(work: str, entries: Sequence[Entry]) -> Happened | None:
     member's app (house rule 4)."""
     first = first_entry(work, entries)
     return first if isinstance(first, Happened) and first.kind == RESTART.name else None
+
+
+def backup_of(work: str, entries: Sequence[Entry]) -> Happened | None:
+    """The work's first entry, when it's a fact's work whose kind of change is a backup of a
+    member's databases (house rule 5)."""
+    first = first_entry(work, entries)
+    return first if isinstance(first, Happened) and first.kind == BACKUP.name else None
 
 
 def rotation_of(work: str, entries: Sequence[Entry]) -> SecretToRotate | None:

@@ -5,14 +5,14 @@ from dataclasses import replace
 
 import pytest
 
-from sds.members_and_directives.footprint import Deploys, DoesntDeploy
+from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.people import Client, Member
 from sds.modules.github.repository import Repository
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
-from sds.record.member_parts import ONBOARDING, DirectiveSet, VersionLimitSet
+from sds.record.member_parts import ONBOARDING, DirectiveSet, Onboarded, VersionLimitSet
 from sds.record.rows import MEMBER_ROWS, is_same_entry
 from sds.record.samples import CLIENT, NOON, WARDEN, onboarded
 
@@ -35,6 +35,12 @@ def test_onboarding_gives_out_its_footprint_and_repository():
     )
 
 
+def test_onboarding_gives_out_its_databases_none_by_default():
+    assert onboarded(MEMBER).databases_part(OF) == Databases(OF)
+    entry = replace(onboarded(MEMBER), databases=("db-resource-1",))
+    assert entry.databases_part(OF).names == ("db-resource-1",)
+
+
 def test_an_app_with_nowhere_to_be_found_doesnt_deploy():
     assert replace(onboarded(MEMBER), deploys=None).release_part(OF) == DoesntDeploy(OF)
 
@@ -48,6 +54,9 @@ def test_an_app_with_nowhere_to_be_found_doesnt_deploy():
         {"npm": "yes"},
         {"commands": ["test"]},
         {"commands": ("deploy",)},
+        {"databases": ["db-resource-1"]},
+        {"databases": ("not a name",)},
+        {"databases": ("db-resource-1", "db-resource-1")},
         {"how": "by hand"},
         {"deploys": {"app": "a"}},
         {"by": CLIENT},
@@ -89,8 +98,18 @@ def test_a_version_limit_is_below_a_release_version():
 @pytest.mark.parametrize("deploys", ["deploys", None])
 def test_onboarding_comes_back_from_its_row(deploys):
     entry = onboarded(MEMBER) if deploys else replace(onboarded(MEMBER), deploys=None)
+    entry = replace(entry, databases=("db-resource-1", "db-resource-2"))
     row = MEMBER_ROWS.row_of(entry)
     assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
+
+
+def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
+    row = MEMBER_ROWS.row_of(onboarded(MEMBER))
+    kept = row["body"]
+    assert isinstance(kept, dict)
+    body = {key: value for key, value in kept.items() if key != "databases"}
+    entry = MEMBER_ROWS.entry_of(row | {"number": 1, "body": body})
+    assert isinstance(entry, Onboarded) and entry.databases == ()
 
 
 @pytest.mark.parametrize(
@@ -100,6 +119,7 @@ def test_onboarding_comes_back_from_its_row(deploys):
         {"npm": "true"},
         {"deploys": {"app": "app-resource-1"}},
         {"commands": "test"},
+        {"databases": "db-resource-1"},
         {"extra": 1},
     ],
     ids=str,

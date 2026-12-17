@@ -32,5 +32,6 @@ value and holds it in the work's temporary secret; nothing live changes. Its can
 is the one secret, resting on the module's reply, which holds the temporary secret's ID; the store's
 refusal gives the work out as stuck at Make.
 
-For a restart of a member's app (house rule 4): nothing is made, and the line says so.
+For a restart of a member's app (house rule 4), or a backup of its databases (house rule 5): nothing
+is made, and the line says so.
 """

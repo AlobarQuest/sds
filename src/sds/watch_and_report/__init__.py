@@ -56,4 +56,8 @@ work whose switch didn't happen in the round, deletes the temporary secret with 
 For a restart of a member's app (`restart`, house rule 4): once the conveyor's wait has passed,
 the health module reads the app again. Passed ends the work; failed raises by name, so the work
 waits and is alerted. Ended work, or work Release didn't restart in the round, reads nothing.
+
+For a backup of the member's databases (`backup`, house rule 5): no call; the done line names each
+database Release backed up in the round, with its time and size, from Release's replies. Ended
+work, or work Release didn't back up in the round, reports nothing.
 """

@@ -13,9 +13,9 @@ from sds.decide.stage import DecideStage
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer, couldnt_restart
+from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.restart_lane import RestartLane
-from sds.intake.restart_texts import FACT_TEXTS
 from sds.intake.stage import IntakeStage
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.footprint import Deploys
