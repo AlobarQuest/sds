@@ -1,4 +1,5 @@
-"""Health: live names the build, and ready gives one of three answers (build quality 2).
+"""Health: live names the build, and again in the model's one field for the running commit; ready
+gives one of three answers (build quality 2).
 
 Ready's tests open the record's database as the running part, granted through
 `let_read_and_add`, as an instance does.
@@ -8,23 +9,24 @@ import logging
 
 from sqlalchemy import text
 
+from sds.instance.build_commit import COMMIT_FIELD
 from sds.record.engine import open_engine
 
 # Port 1 on this machine: nothing answers there. The password is made up.
 UNREACHABLE = "postgresql://someone:made-up-password@127.0.0.1:1/sds_test_unreachable"
 
 
-def test_live_names_the_build(client):
+def test_live_names_the_build_as_the_running_commit_too(client):
     response = client.get("/health/live")
     assert response.status_code == 200
-    assert response.json() == {"status": "live", "build": "build-a1"}
+    assert response.json() == {"status": "live", "build": "build-a1", COMMIT_FIELD: "build-a1"}
 
 
 def test_live_says_none_when_the_build_is_unknown_and_never_opens_the_database(ready_client):
     # The engine's address answers nothing, so a live that opened it would fail.
     response = ready_client(open_engine(UNREACHABLE), build=None).get("/health/live")
     assert response.status_code == 200
-    assert response.json() == {"status": "live", "build": None}
+    assert response.json() == {"status": "live", "build": None, COMMIT_FIELD: None}
 
 
 def test_ready_when_every_migration_is_applied(ready_client, database):

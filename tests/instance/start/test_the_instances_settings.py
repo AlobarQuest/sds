@@ -22,7 +22,7 @@ from sds.watch_and_report.wait import WAIT
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_forty_six(read):
+def test_good_settings_read_and_name_all_forty_eight(read):
     settings = read()
     expected = tuple(
         s.name
@@ -40,7 +40,7 @@ def test_good_settings_read_and_name_all_forty_six(read):
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 46
+    assert len(settings.names) == 48
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(WAIT) == 600
     assert settings.value_of(RAISE_HELD_AGAIN_AFTER) == 3600

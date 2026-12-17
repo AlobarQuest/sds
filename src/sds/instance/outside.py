@@ -105,6 +105,7 @@ def outside_parts(
     not_yet = NotStoredYet()
     return Outside(
         record=PostgresRecordOfWork(engine),
+        engine=engine,
         member_record=PostgresMemberRecord(engine),
         members=not_yet.members,
         stop=StopFile(stop_file),

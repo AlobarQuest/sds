@@ -19,13 +19,14 @@ one names it.
 1. **Closed (R6c): the landlord's image.** `images/landlord/Dockerfile`, built and pushed by the
    images workflow, which gives its digest; `/run/sds` and `/var/lib/sds-landlord` are its process
    user's.
-2. **The instance serves no web application.** `sds-instance` runs the runner alone
-   (`src/sds/instance/run.py`), so nothing answers Change Manager's calls, and the instance has no
-   health or running-commit address. R6a (W-600) owns the entry point. Blocks S13's reads, and S15's
-   approval in Change Manager.
-3. **Nothing makes Change Manager's credential or holds its fingerprint in the instance.** B2
-   (W-602) builds it. Blocks S13's credential.
-4. **No entry point applies the record's migrations and grants.** S11 runs them by hand.
+2. **Closed (R6d): the instance serves its web application.** `sds-instance` serves the four paths
+   and health on port 8000 beside the runner (`src/sds/instance/serving.py`), and `/health/live`
+   gives the running commit in the model's one field for it (`COMMIT_FIELD`).
+3. **Nothing makes or rotates Change Manager's credential yet** (B2). The instance reads it at its
+   start by `change_manager_credential_secret` and holds its fingerprint (R6d), and refuses to start
+   without it; until B2, the Warden mints it by hand (W3) and S13 places it in Change Manager.
+4. **Closed (R6d): an entry point applies the record's migrations and grants.** S11 runs
+   `sds-migrate-record`.
 5. **The instance doesn't join the readers of members, footprints, directives, version limits, and
    npm members** that read the member's record (`sds.members_and_directives.on_the_record` and
    `npm_on_the_record`, R6c) until `sds.instance.wiring` does (R6a); until then `sds.instance.not_yet`
@@ -141,8 +142,10 @@ each secret by name, reading ids and names only.
   - in `sds-landlord`, `landlord-coolify-token`: a dev Coolify API token with read, write, and
     deploy;
   - in `sds-devtest-sds`, `devtest-record-password` and `devtest-record-owner-password`: each 40
-    random letters and digits, nothing else, so psql's `\set` in S10 takes each whole; and
-    `devtest-alert-hub-token`: an alert-hub token for `devtest`, with alert-hub's host;
+    random letters and digits, nothing else, so psql's `\set` in S10 takes each whole;
+    `devtest-alert-hub-token`: an alert-hub token for `devtest`, with alert-hub's host; and
+    `devtest-change-manager-credential`: 43 random URL-safe characters, Change Manager's credential
+    (gap 3: B2 will make it);
   - in `sds-devtest-client`, `devtest-model-key`: the client's model key. The run's Update calls no
     model and `model_cost = 0` allows no spend, so a key with no credit does.
 - **W4. Only if S1's pull was refused:** let the dev server pull the GHCR images, with a GitHub token
@@ -162,8 +165,8 @@ each secret by name, reading ids and names only.
 
 **S6. Read the ids.** `bws project list --color no`, then for each of the three projects
 `bws secret list <project id> --output json --color no | jq '[.[] | {id, key}]'`. Why: `secret list`
-returns values, so the filter keeps them out of the transcript. Copy the four `deploy/dev/*.example.toml`
-files to a scratch folder outside every repository, drop `.example` from each name, and fill in
+returns values, so the filter keeps them out of the transcript. Copy each `deploy/dev/*.example.toml`
+file to a scratch folder outside every repository, drop `.example` from each name, and fill in
 each id, host, and placeholder. Check, from this repository's root, before any is used:
 `.venv/bin/python -c 'import sys; from pathlib import Path; from sds.instance.the_instances_settings import read_the_instances_settings as read; read(Path(sys.argv[1])); print("read whole")' <scratch>/instance.settings.toml`
 prints `read whole`, and the same with `sds.change_manager.settings`' `read_change_managers_settings`
@@ -229,35 +232,34 @@ printf '%s\n' "select rolname from pg_roles where rolname in ('sds_owner', 'sds_
 
   prints exactly `sds_owner`, `sds_running`, and `sds_record sds_owner`, one to a line.
 
-**S11. The migrations and grants, by hand (gap 4).** From the instance's image, on the instance
-network, as the record's owner, the password on standard input:
+**S11. The migrations and grants.** `sds-migrate-record`, from the instance's image, on the
+instance network, as the record's owner. It reads the instance's settings file, filled in S6, for
+the record's host, port, database, and both roles, and the owner's password on standard input.
+First put the settings file on the server, where S12's file mount reads it too (it holds IDs and
+names, no secret):
 
 ```sh
+orb -m ubuntu sudo sh -c 'mkdir -p /opt/sds-dev/devtest && cat > /opt/sds-dev/devtest/settings.toml' \
+  < <scratch>/instance.settings.toml
 bws secret get <owner password id> --output json --color no | jq -j .value \
   | orb -m ubuntu sudo docker run --rm -i --network sds-devtest-instance \
-    --entrypoint /app/.venv/bin/python ghcr.io/alobarquest/sds-instance:<commit> -c '
-import sys
-from sqlalchemy import URL
-from sds.record.access import let_read_and_add
-from sds.record.engine import open_engine
-from sds.record.migrate import migrate
-address = URL.create("postgresql", username="sds_owner", password=sys.stdin.read(),
-                     host="<record host>", port=5432, database="sds_record")
-engine = open_engine(address.render_as_string(hide_password=False))
-migrate(engine)
-with engine.begin() as connection:
-    let_read_and_add(connection, "sds_running")
-print("migrated and granted")'
+    -v /opt/sds-dev/devtest/settings.toml:/etc/sds/settings.toml:ro \
+    --entrypoint /app/.venv/bin/sds-migrate-record ghcr.io/alobarquest/sds-instance:<commit> \
+    --settings /etc/sds/settings.toml
 ```
 
-Why: the instance's role may only read and add (rule 28), and the instance doesn't migrate. Check:
+It exits 0 with the last line `"the record's migrations and grants are applied"`; 3 (couldn't
+check) when the record can't be reached; 1 when a step fails; 2 on a bad setting or no password.
+A second run changes nothing (rule 21), so run it again after a failure.
+Why: the instance's role may only read and add (rule 28), and the instance doesn't migrate (gap 4,
+closed). Check:
 `vps_exec(instance="dev", command="sudo docker exec <database container> psql -U sds_owner -d sds_record -Atc 'select version_num from alembic_version'")`
 gives `0002_member_entries`.
 
 **S12. The instance.** A person stands in for the landlord's create-the-instance ask.
-- `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-instance", docker_registry_image_tag="<commit>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="1", limits_memory="1024m", instance="dev")`,
-  with no domain until gap 2 closes, and `settings.toml`, filled from
-  `instance.settings.example.toml`, as a file mount at `/etc/sds/settings.toml`.
+- `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-instance", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://instance.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="1", limits_memory="1024m", instance="dev")`,
+  with S11's `settings.toml` as a file mount at `/etc/sds/settings.toml`. The domain is the host
+  Change Manager's `instance_address` names; the instance serves its paths and health there.
 - Deploy it. P1 for `devtest-bitwarden-token` to `bitwarden-token`.
 - The landlord credential (D-126), made in the landlord's container and moved from file to file:
 
@@ -272,8 +274,14 @@ orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/dev
 
 - The Warden's stop, held: `printf 'stop\n' | orb -m ubuntu sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop && chown "$(stat -c %u:%g /run/sds)" /run/sds/wardens-stop'`.
   Why: the instance acts on nothing until S14 (rule 35).
+- The instance reads Change Manager's credential, `devtest-change-manager-credential`, from
+  Bitwarden once at its start, and refuses to start without it, naming
+  `change_manager_credential`: it starts only once the Bitwarden token is placed. Coolify restarts
+  it after a refusal; P1's file stays while the container does.
 - Check: `vps_exec(instance="dev", command="sudo docker logs --tail 20 <instance container>")` holds
-  `"the instance started"` and no `"refuses to start"`, and P1's check passes for each placed file.
+  `"the instance started"` with the commit, and no `"refuses to start"`; P1's check passes for each
+  placed file; and `verify.py` with the instance's entry and its commit gives `passed`: its
+  `/health/live` gives the running commit, and `/health/ready` answers 200 once S11 has run.
 - A person stands in for onboarding: onboarding's entry for the test member, from the file in
   [the test member's page](dev-test-member.md#its-footprint), added as the Warden by name (rule 11).
   A second run by the same name adds nothing; by another name it's refused, and changes nothing.
@@ -292,14 +300,16 @@ orb -m ubuntu sudo docker exec <instance container> /app/.venv/bin/python -m sds
 `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", instance="dev")`,
 with `settings.toml` from `change_manager.settings.example.toml` as a file mount at
 `/etc/sds/settings.toml`, then deploy. Put its uuid in `clients.toml` as `devtest-change-manager`.
-Its credential is blocked by gap 3. Check: `verify.py` with Change Manager's entry and its commit
-gives `passed`.
+P1 for `devtest-change-manager-credential` to `change-manager-credential` in Change Manager's
+container: the same value the instance holds the fingerprint of. A person stands in for the
+landlord's place-one-secret ask until B7, and for making the credential until B2 (gap 3). Check:
+`verify.py` with Change Manager's entry and its commit gives `passed`.
 
 **S14. Let the instance act.** Only when the gate says go:
 `printf 'clear\n' | orb -m ubuntu sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
 Check: the next pass's log lines show the reporters ran.
 
-**S15. One Update work through the seven stages.** Blocked by gaps 2, 3, and 5. The npm reporter
+**S15. One Update work through the seven stages.** Blocked by gap 5. The npm reporter
 reports `ms` behind; Intake takes it in; Propose writes the proposal; the test client approves it in
 Change Manager, signed in at Alobar ID; Make builds the candidate in a launch; Verify reads the
 required check `test`; Release moves `main` and asks the landlord to deploy `devtest-member-app`;
@@ -318,8 +328,8 @@ The gate's report holds one row for each step a person stood in for:
 | Step | Done by | What it stood in for | What replaces it |
 |---|---|---|---|
 | S9 | The session | The landlord's create-an-app ask | B7 |
-| S10, S11, S12 | The session | The landlord's create-the-instance ask, its database and token | B7, and a migration step (gap 4) |
-| S13 | The session | Onboarding's create-Change-Manager ask | B7 |
+| S10, S12 | The session | The landlord's create-the-instance ask, its database and token | B7 |
+| S13 | The session | Onboarding's create-Change-Manager ask, and placing its credential | B7, and B2 for making the credential (gap 3) |
 | W6 | The Warden | infraops tools that aren't there (gap 7) | infraops' tools |
 
 ## Undoing it

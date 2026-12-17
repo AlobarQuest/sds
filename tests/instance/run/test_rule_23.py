@@ -10,7 +10,7 @@ from sds.instance.runner import Runner
 from sds.instance.wiring import wire
 from sds.modules.alert_hub.alert import Alert
 from tests.instance.conftest import HOST, MADE_UP_TOKEN
-from tests.instance.run.conftest import MADE_UP_PASSWORD, changed
+from tests.instance.run.conftest import CREDENTIAL, MADE_UP_PASSWORD, changed
 
 
 def held_secrets(thing, seen):
@@ -42,7 +42,10 @@ def test_rule_23_no_secret_reaches_a_log_line(settings, bitwarden, hub, outside,
     outside.npm.raises = OSError(MADE_UP_PASSWORD)
     sender = sending(settings, bitwarden, hub)
     with capture_logs() as logs:
-        Runner(wire(settings, changed(outside, sender=sender), clock=clock), clock).one_pass()
+        Runner(
+            wire(settings, changed(outside, sender=sender), clock=clock, credential=CREDENTIAL),
+            clock,
+        ).one_pass()
     assert hub.sent != []
     assert MADE_UP_TOKEN not in str(logs)
     assert MADE_UP_PASSWORD not in str(logs)

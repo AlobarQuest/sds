@@ -11,8 +11,8 @@ each serving HTTP on a localhost port of its own, with fakes for everything outs
   landlord credential, and the Warden's stop file (D-168); the parts nothing stores yet
   (`sds.instance.not_yet`) are given here: one client, one npm member and its locked version, what's
   known of it, its footprint, and its repository. It's wired by `wire`, and its runner's loop runs
-  on a thread. Its paths, which nothing in its start serves yet, are the web application, built from
-  its settings' login checkers and served by uvicorn.
+  on a thread. Its paths are the web application its start's `instance_application` builds from
+  that wiring, served by uvicorn.
 - Change Manager is started by its entry point's `main`, from a configuration file, the build's
   commit, and its placed credential, and served by uvicorn with its own server configuration.
 
@@ -51,8 +51,6 @@ from sds.identity_and_secrets.login_settings import (
     LOGIN,
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
-    login_token_checker,
-    wardens_login_token_checker,
 )
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import fingerprint_of
@@ -71,8 +69,8 @@ from sds.instance.outside_settings import (
 )
 from sds.instance.run_settings import PASS_EVERY
 from sds.instance.runner import Runner
+from sds.instance.serving import instance_application
 from sds.instance.the_instances_settings import read_the_instances_settings
-from sds.instance.web.application import web_application
 from sds.instance.wiring import Wired, wire
 from sds.landlord.__main__ import landlord_from
 from sds.landlord.credentials import hash_of
@@ -114,7 +112,6 @@ from tests.identity_and_secrets.conftest import (
 )
 from tests.identity_and_secrets.conftest import LOGIN as THE_CLIENTS_LOGIN
 from tests.instance.start.conftest import values
-from tests.instance.web.conftest import ErrorSetup
 from tests.record.conftest import Server, read_test_address
 
 __all__ = ["login_service", "values"]
@@ -494,9 +491,11 @@ def made_up_bitwarden(settings, password):
     return sdk
 
 
-def started_instance(stack, folder, router, settings, sdk):
-    """The instance wired and its runner's loop running, as its start does, with the parts nothing
-    stores yet given. The landlord's credential is placed in `folder` beforehand."""
+def started_instance(stack, folder, router, settings, sdk, credential):
+    """The instance wired with Change Manager's `credential` and its runner's loop running, as its
+    start does, with the parts nothing stores yet given, and its paths, built by its start's
+    `instance_application` from that wiring. The landlord's credential is placed in `folder`
+    beforehand."""
     token_file, stop_file = folder / "bitwarden-token", folder / "wardens-stop"
     write_placed(token_file, a_token().reveal())
     stop_file.write_text("clear\n")
@@ -521,39 +520,15 @@ def started_instance(stack, folder, router, settings, sdk):
         model=NeverSent(),
     )
     assert outside.launch_image == NPM_LAUNCH_IMAGE
-    wired = wire(settings, outside, clock=now)
+    listed = ChangeManagerCredential([fingerprint_of(credential)])
+    wired = wire(settings, outside, clock=now, credential=listed)
     ending = threading.Event()
     runner = Runner(wired, now, wait=lambda seconds: ending.wait(PASS_WAIT))
     looping = threading.Thread(target=runner.run, args=(ending,), daemon=True)
     looping.start()
     stack.callback(looping.join, 10)
     stack.callback(ending.set)
-    return wired, outside
-
-
-def running_engine(record, password):
-    """The record's database, opened as the running part."""
-    address, database, role = record
-    running = address.set(database=database, username=role, password=password)
-    return open_engine(running.render_as_string(hide_password=False))
-
-
-def instance_paths(settings, wired, outside, router, engine, credential):
-    """The instance's paths, as the web application, built from its settings."""
-    keys = Outbound(router, sleep=time.sleep)
-    return web_application(
-        "1" * 40,
-        engine,
-        wired.sender,
-        ErrorSetup(),
-        checker=login_token_checker(settings, keys),
-        wardens_checker=wardens_login_token_checker(settings, keys),
-        credential=ChangeManagerCredential([fingerprint_of(credential)]),
-        record=outside.record,
-        members=outside.members,
-        clock=now,
-        limits=wired.orchestrator.limits,
-    )
+    return wired, instance_application(settings, wired, outside, "1" * 40, clock=now)
 
 
 def started_change_manager(folder, router, credential):
@@ -621,11 +596,8 @@ def start(tmp_path, values, login_service):
             write_placed(tmp_path / "landlord-credential", landlord_credential)
             settings = instance_settings(tmp_path / "instance.toml", values, record)
             sdk = made_up_bitwarden(settings, password)
-            wired, outside = started_instance(stack, tmp_path, router, settings, sdk)
             credential = f"made-up-change-manager-{secrets.token_hex(16)}"
-            engine = running_engine(record, password)
-            stack.callback(engine.dispose)
-            paths = instance_paths(settings, wired, outside, router, engine, credential)
+            wired, paths = started_instance(stack, tmp_path, router, settings, sdk, credential)
             instance = Uvicorn(uvicorn.Config(paths, log_config=None, access_log=False))
             stack.callback(instance.stop)
             router.hosts[INSTANCE] = Served(instance.port)

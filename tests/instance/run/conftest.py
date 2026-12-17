@@ -3,17 +3,24 @@ made-up alert-hub, a made-up npm registry and GitHub behind one made-up sender, 
 caller over the identity tests' stand-in landlord, and made-up members and repositories. Nothing
 here is real, and nothing reaches the network."""
 
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 import structlog
 
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.instance_secrets import store_for
 from sds.instance.member_stations import MemberRepository
-from sds.instance.outside_settings import ALERT_HUB_TOKEN_SECRET, RECORD_PASSWORD_SECRET
+from sds.instance.outside_settings import (
+    ALERT_HUB_TOKEN_SECRET,
+    CHANGE_MANAGER_CREDENTIAL_SECRET,
+    RECORD_PASSWORD_SECRET,
+)
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.members_and_directives.coverage import Known
@@ -22,6 +29,7 @@ from sds.members_and_directives.people import Portfolio
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
+from sds.record.engine import open_engine
 from sds.record.member_entries import MemberName
 from tests.fakes.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.identity_and_secrets.landlord.conftest import (
@@ -43,6 +51,10 @@ __all__ = ["values"]
 
 START = datetime(2026, 12, 15, 12, tzinfo=UTC)
 MADE_UP_PASSWORD = "made-up-record-password"
+MADE_UP_CREDENTIAL = "made-up-change-manager-credential"
+CREDENTIAL = ChangeManagerCredential([fingerprint_of(MADE_UP_CREDENTIAL)])
+# Port 1 on this machine: nothing answers there, and the wired parts never open it.
+UNOPENED = "postgresql://someone@127.0.0.1:1/sds_test_unopened"
 IMAGE = "registry.example.test/sds/npm@sha256:" + "a" * 64
 
 
@@ -187,6 +199,7 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
     known = NotRead()
     return Outside(
         record=record,
+        engine=open_engine(UNOPENED),
         member_record=member_record,
         members=lambda: Portfolio(CLIENT, [MEMBER]),
         stop=stop,
@@ -212,7 +225,7 @@ def clock():
 
 @pytest.fixture
 def wired(settings, outside, clock):
-    return wire(settings, outside, clock=clock)
+    return wire(settings, outside, clock=clock, credential=CREDENTIAL)
 
 
 def changed(outside, **parts):
@@ -220,16 +233,22 @@ def changed(outside, **parts):
 
 
 @pytest.fixture(autouse=True)
-def structlog_as_it_was():
-    """`main` configures structlog for the process; each test leaves it as it found it."""
+def logging_as_it_was():
+    """`main` configures structlog, and the server's configuration the root logger, on this test's
+    stdout; each test leaves both as it found them."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
     yield
     structlog.reset_defaults()
+    root.handlers[:] = handlers
+    root.setLevel(level)
 
 
 class MadeUpBitwarden:
-    """A made-up Bitwarden for the instance's two secrets, under the real `BitwardenStore`: a fake
-    SDK that holds the record's password and alert-hub's token in SDS's own project for the
-    client, read with a made-up token placed in `directory` as the landlord places it."""
+    """A made-up Bitwarden for the instance's three secrets, under the real `BitwardenStore`: a
+    fake SDK that holds the record's password, alert-hub's token, and Change Manager's credential
+    in SDS's own project for the client, read with a made-up token placed in `directory` as the
+    landlord places it."""
 
     def __init__(self, settings, directory):
         self.organization = settings.value_of(ORGANIZATION)
@@ -240,6 +259,7 @@ class MadeUpBitwarden:
         self.token.chmod(0o400)
         self.hold(settings.value_of(RECORD_PASSWORD_SECRET), MADE_UP_PASSWORD)
         self.hold(settings.value_of(ALERT_HUB_TOKEN_SECRET), MADE_UP_TOKEN)
+        self.hold(settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET), MADE_UP_CREDENTIAL)
 
     def hold(self, secret_id, value):
         self.sdk.replies[secret_id] = secret(secret_id, self.organization, self.project, value)
