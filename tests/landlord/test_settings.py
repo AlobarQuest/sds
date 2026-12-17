@@ -30,6 +30,7 @@ GOOD = {
     "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
     "SDS_LANDLORD_PROBE_PORT": "443",
     "SDS_LANDLORD_PROBE_IMAGE": PROBE_IMAGE,
+    "SDS_LANDLORD_CLIENT_NAMES": "landlord.example.test, change-manager.example.test",
 }
 
 
@@ -52,6 +53,7 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         probe_image=PROBE_IMAGE,
         logs_lines=DEFAULT_LOGS_CAPS.most_lines,
         logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
+        client_names=("landlord.example.test", "change-manager.example.test"),
         backup_bytes=DEFAULT_DUMP_BYTES,
         backup_seconds=DEFAULT_DUMP_SECONDS,
         backup_retention_days=DEFAULT_RETENTION_DAYS,
@@ -82,6 +84,9 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         ("SDS_LANDLORD_SERVER_ADDRESS", "::1"),
         ("SDS_LANDLORD_PROBE_PORT", "0"),
         ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
+        ("SDS_LANDLORD_CLIENT_NAMES", None),
+        ("SDS_LANDLORD_CLIENT_NAMES", "landlord.example.test,"),
+        ("SDS_LANDLORD_CLIENT_NAMES", "*.example.test"),
     ],
 )
 def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):
