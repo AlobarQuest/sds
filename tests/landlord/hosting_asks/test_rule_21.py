@@ -1,12 +1,13 @@
 """Rule 21, the restart's part: asking again is safe. A restart asked again with the same ask id
-answers as the first did and doesn't restart the app a second time; a restart the hosting failed
-is tried again."""
+answers as the first did and doesn't restart the app a second time; a restart left unfinished
+is couldn't check each time it's asked again, since the hosting may have queued it."""
 
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from sds.identity_and_secrets.landlord_restart import RESTART_PATH
+from sds.landlord.journal import JournalError
 from tests.landlord.hosting_asks.conftest import restart_body
 
 
@@ -24,12 +25,30 @@ def test_rule_21_another_ask_id_is_another_restart(hosted):
     assert hosted.hosting.restarted == ["appuuida1", "appuuida1"]
 
 
-def test_rule_21_a_restart_the_hosting_failed_is_tried_again(hosted):
+def test_rule_21_a_restart_left_unfinished_is_couldnt_check_and_never_asked_again(hosted):
     hosted.hosting.failing = True
     assert hosted.ask(RESTART_PATH, restart_body())[0] == 503
     hosted.hosting.failing = False
-    assert hosted.ask(RESTART_PATH, restart_body())[0] == 202
+    assert hosted.ask(RESTART_PATH, restart_body()) == (503, b"")
+    assert hosted.hosting.restarted == ["appuuida1"]
+    assert hosted.ask(RESTART_PATH, restart_body(ask_id="a-new-made-up-ask"))[0] == 202
     assert hosted.hosting.restarted == ["appuuida1", "appuuida1"]
+
+
+def test_rule_21_a_restart_whose_record_cant_be_finished_is_never_asked_again(hosted):
+    journal = hosted.launches.journal
+    write = journal.write_restart
+
+    def fails_once_started(client, ask_id, resource, *, started):
+        if started:
+            raise JournalError("a restart's record can't be written: OSError")
+        write(client, ask_id, resource, started=started)
+
+    journal.write_restart = fails_once_started
+    assert hosted.ask(RESTART_PATH, restart_body())[0] == 503
+    journal.write_restart = write
+    assert hosted.ask(RESTART_PATH, restart_body())[0] == 503
+    assert hosted.hosting.restarted == ["appuuida1"]
 
 
 def test_rule_21_one_ask_id_asked_twice_at_once_restarts_once(hosted):
