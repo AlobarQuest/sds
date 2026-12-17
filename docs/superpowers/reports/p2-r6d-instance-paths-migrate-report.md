@@ -13,8 +13,11 @@ Outcome: done
 
 ## Checks
 
-- `make check` (local throwaway PostgreSQL 18, `SDS_TEST_DATABASE`): **all checks: passed. 18,720 tests collected, 18,720 passed.** Lint, format, types, words, areas, secrets, pins, image pins, and exception text all passed, with 0 recorded failures. After the review fixes: ruff and pyright clean, and `tests/instance`, `tests/end_to_end`, `tests/landlord/dev_kit`, and `tests/change_manager` all pass, apart from the order-dependent test below.
-- `code-standards risk`: high-risk (`instance_secrets.py`). `/code-review` (high): 8 nits and no bugs. I fixed 5: shutdown moved into `finally`, a server exception is logged as JSON, the S12 check also looks for "the server couldn't start", couldn't connect is named as such, and there's one engine builder. The other 3 are under concerns. Vendor review: see the PR.
+- `make check` (local throwaway PostgreSQL 18, `SDS_TEST_DATABASE`) on the final tree, after all review fixes: **all checks: passed. 18,721 tests collected, 18,721 passed.** Lint, format, types, words, areas, secrets, pins, image pins, and exception text all passed, with 0 recorded failures.
+- `code-standards risk`: high-risk (`instance_secrets.py`). `/code-review` (high): 8 nits and no bugs. I fixed 5: shutdown moved into `finally`, a server exception is logged as JSON, the S12 check also looks for "the server couldn't start", couldn't connect is named as such, and there's one engine builder. The other 3 are under concerns.
+- Vendor review: Claude and Codex ran; agy was off by configuration. It kept 2 findings, and I reproduced and fixed both:
+  - The runner could start a pass before the server had bound its port. Now it waits until the server is listening; on a taken port it never runs.
+  - Shutdown had no bound. It now has `timeout_graceful_shutdown=10`.
 
 ## Concerns
 
@@ -22,7 +25,6 @@ Outcome: done
 - **Two stores, two logins:** `run._parts` builds a second Bitwarden store to read the credential, so the start logs in twice. Sharing one store means changing `outside_parts`, which `members_and_directives/onboard_by_hand.py` (not my area) also calls.
 - **New required settings:** `record_owner_role` and `change_manager_credential_secret` are now required. Any existing settings file needs both. Only the dev run's file exists, and the example is updated.
 - **The instance has a public domain** (S12), so Change Manager can reach it through the proxy. Its paths need the credential and a login token. Whether a member's app can reach that domain (rule 19) is a question for the network design, not for this code.
-- **Shutdown isn't bounded:** it waits for uvicorn's graceful shutdown with no timeout. The hosting's SIGKILL is the backstop.
 - **Files outside my listed areas:** I edited `tests/landlord/dev_kit/test_settings_examples.py` (one line: `wire` now takes the credential), `deploy/dev/*.example.toml`, and `docs/operations/dev-coolify-secrets-and-settings.md`. All three are tied to the runbook.
 
 ## My calls
