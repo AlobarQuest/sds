@@ -78,7 +78,12 @@ bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in t
   lists no subnet inside `10.240.0.0/16`, and `ip -4 route` none either.
 - Coolify's API is at an https host with no port, as the landlord's outbound guard sends:
   `vps_exec(instance="dev", command="curl -sS -o /dev/null -w '%{http_code}' https://<coolify host>/api/health")`
-  gives `200`. That host is `SDS_LANDLORD_COOLIFY_HOST`.
+  gives `200`. That host is `SDS_LANDLORD_COOLIFY_HOST`. On the dev server it's the Mac mini's
+  Tailscale name, `devons-mac-mini.tail70f862.ts.net`: the Mac's port 443 is OrbStack's forward to
+  the server's `coolify-proxy`, where `/data/coolify/proxy/dynamic/dev-coolify-api-tailscale.yml`
+  routes that host's `/api` to `coolify:8080`, with the Mac's `tailscale cert` in
+  `/data/coolify/proxy/certs/`. The cert lasts 90 days; renew it with `tailscale cert` on the Mac and
+  copy both files there again, or this check gives `000`.
 - The wildcard domain dev Coolify gives apps, from `coolify_get_server(uuid="<server uuid>", instance="dev")`.
   Each `*.dev.example.test` in the examples becomes a host under it.
 - The images pull: `vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-instance:<commit>")`,
