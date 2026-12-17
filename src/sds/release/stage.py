@@ -6,16 +6,19 @@ Verify's line, or, in a rebuilt round, SDS's `AcceptedAsTheSameChange` in this r
 something happened to start needs SDS's check's `AcceptedByCheck` in this round. One door's
 acceptance never stands in for the other's, and a door that can't be read is refused by name.
 
-It puts live this round's candidate, the one Verify checked (rule 27): Verify's line in this round
-says done, and Make's `Made` is in the record. Release reached with nothing made, a candidate with
-no commit, and a work that names no member are each refused by name, with no call: work that
-changes only a setting isn't released until the Warden decides it (D-160). A statement may name
-settings, and nothing else: one that names a database, whose act isn't built (D-121), is refused by
-name, since putting the files alone live would be a partial Release. Each setting's value is the
-approved proposal version's (D-160), read with the record helper Verify reads it with: a statement
-setting with no value there broke Verify's guarantee and raises, and nothing blank is ever set. A
-setting whose name isn't one the landlord can set, and a setting for a member whose app doesn't
-deploy, so there's no app to set it on, are refused by name before the write.
+A restart of a member's app (house rule 4) has no candidate: `restart` asks the landlord to restart
+the app, then reads its health.
+
+Otherwise it puts live this round's candidate, the one Verify checked (rule 27): Verify's line in
+this round says done, and Make's `Made` is in the record. Release reached with nothing made, a
+candidate with no commit, and a work that names no member are each refused by name, with no call:
+work that changes only a setting isn't released until the Warden decides it (D-160). A statement may
+name settings, and nothing else: one that names a database, whose act isn't built (D-121), is
+refused by name, since putting the files alone live would be a partial Release. Each setting's value
+is the approved proposal version's (D-160), read with the record helper Verify reads it with: a
+statement setting with no value there broke Verify's guarantee and raises, and nothing blank is ever
+set. A setting whose name isn't one the landlord can set, and a setting for a member whose app
+doesn't deploy, so there's no app to set it on, are refused by name before the write.
 
 Every step is given the member's footprint Release part, which the conveyor reads and passes in;
 with none, the stage raises an error by name, since it never reads one. Before the write is first
@@ -86,7 +89,7 @@ from sds.orchestrator.entries import (
     StageLine,
 )
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
-from sds.orchestrator.place import first_entry, proposed_here, where_it_stands
+from sds.orchestrator.place import first_entry, proposed_here, restart_of, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries, after_retries
@@ -94,6 +97,7 @@ from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release import deploy, health_before
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
+from sds.release.restart import release_a_restart
 from sds.release.rotation import release_a_rotation
 from sds.verify.stage import PROPOSED_IN
 
@@ -186,6 +190,9 @@ class ReleaseStage:
         rotation = the_rotation(given)
         if rotation is not None:
             return release_a_rotation(given, rotation)
+        restart = restart_of(given.work, given.entries)
+        if restart is not None:
+            return release_a_restart(given, restart)
         write = _the_write(given)
         if write.read is None:
             part = _the_part(given)

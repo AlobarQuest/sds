@@ -111,6 +111,10 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `model_token_limit` | `0` | Tokens on the Warden's subscription: none, since it isn't the way picked |
 | `model_secret` | `"00000000-0000-4000-8000-000000000004"` | `devtest-model-key`'s ID: step W3 gives it |
 | `read_timeout` | `10` | Seconds one request to an app, npm, or alert-hub may take |
+| `restarts_off_for` | `[]` | Members house rule 4 is turned off for: none |
+| `restart_lane_every` | `300` | Seconds between two runs of house rule 4's lane |
+| `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |
+| `restart_window` | `3600` | Seconds the restarts are counted over |
 | `client_name` | `"devtest"` | The client, as its secret store knows it |
 | `record_host` | `"devtest-record"` | The record database's host on the instance network: step S10 gives it |
 | `record_port` | `5432` | Its port |

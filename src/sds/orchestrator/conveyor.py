@@ -88,6 +88,13 @@ work waits, under its limit, with no alert. The round branches' deletes don't wa
 read, which the stage asks only after the running-commit read passes, has no wait of its own. The
 stage stays a function of what it's given: it never reads the time.
 
+For a restart of a member's app (house rule 4), Make needs no footprint Make part, and Watch and
+report is given the Release part while the work hasn't ended, for the address of its health read
+(`sds.watch_and_report.restart`). That read waits the set time from the work's arrival at Watch and
+report, as the running-commit read does. At Release, each of a restart's health reads after the
+first waits the set time after the reply to the read before it (`sds.release.restart`), so a
+restarting app isn't read without a pause; the work waits under Release's limit, with no alert.
+
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
@@ -191,6 +198,7 @@ from sds.orchestrator.place import (
     accepted_round,
     asks_the_client_at_decide,
     first_entry,
+    restart_of,
     rotation_of,
     where_it_stands,
 )
@@ -216,9 +224,11 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
+from sds.release.restart import read_waits_from
 from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.health_after import is_the_health_read
 from sds.watch_and_report.read_again import is_a_read, reads_again
+from sds.watch_and_report.restart import is_the_restart_read
 from sds.watch_and_report.wait import check_wait
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -230,6 +240,7 @@ NO_RELEASE_PARTS = (
     "Release, and Watch and report after a deploy, need the member's footprint Release part"
 )
 READ_WAITS = "Watch and report waits the set time before it reads the running commit again"
+RESTART_READ_WAITS = "Release waits the set time before it reads the restarted app again"
 ANOTHER_MEMBERS_PART = "the footprint Release part read is for another member, or isn't one"
 NO_MAKE_PARTS = "Make needs the member's footprint Make part"
 ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member, or isn't one"
@@ -597,8 +608,9 @@ class Orchestrator:
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
         and it raises out of the step.
         """
-        if returned.call is not None and self._read_waits(place, returned.call, now):
-            return Step(StepKind.WAITING, READ_WAITS)
+        if returned.call is not None and self._read_waits(place, given, returned.call, now):
+            waits = RESTART_READ_WAITS if place.stage is Stage.RELEASE else READ_WAITS
+            return Step(StepKind.WAITING, waits)
         if returned.call is not None:
             return self._place_call(place, returned.call, now)
         if returned.outcome is Outcome.STUCK:
@@ -624,6 +636,9 @@ class Orchestrator:
         Both its running-commit read and its health read take their address from it."""
         if place.stage is Stage.RELEASE:
             return first_entry(given.work, given.entries) is not None
+        restart = restart_of(given.work, given.entries)
+        if place.stage is Stage.WATCH_AND_REPORT and restart is not None:
+            return not given.ended
         if place.stage is Stage.WATCH_AND_REPORT:
             return reads_again(given) and _as_the_stage(place, lambda: deletes_answered(given))
         return False
@@ -632,17 +647,25 @@ class Orchestrator:
     def _needs_the_make_part(place: Place, given: Given) -> bool:
         """At Make, on every step of work whose first entry names its member: a launch's ask names
         the member's repository by the landlord's name for it (D-163)."""
+        if restart_of(given.work, given.entries) is not None:
+            return False
         return place.stage is Stage.MAKE and first_entry(given.work, given.entries) is not None
 
-    def _read_waits(self, place: Place, call: Call, now: datetime) -> bool:
-        """Whether the call is Watch and report's running-commit read, before the wait from the
-        work's arrival there is over. The health read comes only after that read, so it doesn't
-        wait, and the read after the revert's deploy comes later still, so the wait is over."""
+    def _read_waits(self, place: Place, given: Given, call: Call, now: datetime) -> bool:
+        """Whether the call is Watch and report's running-commit read, a rotation's confirm, or a
+        restart's read there, before the wait from the work's arrival there is over. The health
+        read comes only after the running-commit read, so it doesn't wait, and the read after the
+        revert's deploy comes later still, so the wait is over. At Release, a restart's read after
+        the first waits the set time after the reply to the read before it (house rule 4)."""
+        wait = timedelta(seconds=self.wait)
+        if place.stage is Stage.RELEASE:
+            since = read_waits_from(given, call)
+            return since is not None and now < since + wait
         if place.stage is not Stage.WATCH_AND_REPORT:
             return False
-        if not (is_a_read(call) or is_a_confirm(call)):
+        if not (is_a_read(call) or is_a_confirm(call) or is_the_restart_read(call)):
             return False
-        return now < place.arrived_at + timedelta(seconds=self.wait)
+        return now < place.arrived_at + wait
 
     def _stuck(self, place: Place, returned: Returned, now: datetime) -> Step:
         """The step is the one `_waits_for_the_warden` gives on the next step (rule 21)."""

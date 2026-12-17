@@ -55,6 +55,13 @@ model_token_limit = 0
 model_secret = "00000000-0000-4000-8000-000000000004"
 read_timeout = 10
 
+# House rule 4: turned off for no member; the lane reads each app's health every five minutes, and
+# starts at most three restarts of one app in an hour.
+restarts_off_for = []
+restart_lane_every = 300
+restart_attempts = 3
+restart_window = 3600
+
 # Where the record, alert-hub, and the landlord are, and which client this is.
 client_name = "devtest"
 record_host = "devtest-record"

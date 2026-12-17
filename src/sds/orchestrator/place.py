@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sds.make.candidate import Candidate
+from sds.members_and_directives.kinds_of_change import RESTART
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, PersonCall
 from sds.orchestrator.entries import (
@@ -277,6 +278,13 @@ def old_value_back(line: StageLine | None) -> bool:
     if line.outcome not in WHY_RELEASE_FAILED.only_when:
         return False
     return WHY_RELEASE_FAILED.read(line.facts) is WhyReleaseFailed.THE_OLD_VALUE_IS_BACK
+
+
+def restart_of(work: str, entries: Sequence[Entry]) -> Happened | None:
+    """The work's first entry, when it's a fact's work whose kind of change is a restart of a
+    member's app (house rule 4)."""
+    first = first_entry(work, entries)
+    return first if isinstance(first, Happened) and first.kind == RESTART.name else None
 
 
 def rotation_of(work: str, entries: Sequence[Entry]) -> SecretToRotate | None:

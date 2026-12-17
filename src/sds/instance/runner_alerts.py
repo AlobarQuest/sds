@@ -29,6 +29,7 @@ class RunnerAlert(Enum):
     STEP_RAISED = "An instance's step raised"
     REPORT_COULDNT_CHECK = "A report couldn't check"
     REPORT_REFUSED = "A report was refused"
+    RESTARTS_PAST_THE_LIMIT = "An app's restarts are past their limit"
 
     @property
     def title(self) -> str:

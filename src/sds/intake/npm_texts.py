@@ -65,16 +65,15 @@ SECURITY_PATCH_TEXT: Final = ProposalText(
     advisory=AdvisoryValues(ids="advisories", vulnerable="vulnerable"),
 )
 
-NPM_TEXTS: Final = ProposalTexts(
-    [
-        _text(
-            WITHIN_ITS_MAJOR_VERSION.name,
-            "Nothing should change: $latest is within $dependency's major version.",
-        ),
-        _text(
-            TO_A_NEW_MAJOR_VERSION.name,
-            "$latest is a new major version of $dependency, which can change how it behaves.",
-        ),
-        SECURITY_PATCH_TEXT,
-    ]
+NPM_TEXT_LIST: Final = (
+    _text(
+        WITHIN_ITS_MAJOR_VERSION.name,
+        "Nothing should change: $latest is within $dependency's major version.",
+    ),
+    _text(
+        TO_A_NEW_MAJOR_VERSION.name,
+        "$latest is a new major version of $dependency, which can change how it behaves.",
+    ),
+    SECURITY_PATCH_TEXT,
 )
+NPM_TEXTS: Final = ProposalTexts(NPM_TEXT_LIST)
