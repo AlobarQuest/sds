@@ -28,7 +28,13 @@ from sds.instance.outside_settings import (
     RECORD_ROLE,
 )
 from sds.instance.run import Start, main
-from sds.instance.serving import PORT, STOPPED_ALONE, server_config, together
+from sds.instance.serving import (
+    GRACEFUL_SHUTDOWN,
+    PORT,
+    STOPPED_ALONE,
+    server_config,
+    together,
+)
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wardens_stop import CLEAR
 from sds.instance.web.client_paths import ANSWERS, RECORD, REQUESTS
@@ -170,6 +176,7 @@ def test_the_server_listens_on_its_port_with_no_access_log():
     config = server_config(FastAPI())
     assert (config.host, config.port, config.access_log) == ("0.0.0.0", PORT, False)
     assert config.server_header is False
+    assert config.timeout_graceful_shutdown == GRACEFUL_SHUTDOWN
 
 
 def test_the_servers_own_log_lines_are_json_on_stdout(capsys):
@@ -192,18 +199,21 @@ class LocalServer(uvicorn.Server):
 
 
 class Runner:
-    """Stands where the runner's loop stands: waits on `ending`, or raises `raises` once the
-    server is listening."""
+    """Stands where the runner's loop stands: says whether the server was listening when it
+    started, then waits on `ending`, or raises `raises`."""
 
     def __init__(self, server, raises=None):
         self.server = server
         self.raises = raises
+        self.ran_listening = []
+        self.running = threading.Event()
         self.ended = threading.Event()
 
     def __call__(self, ending):
+        self.ran_listening.append(self.server.listening.is_set())
+        self.running.set()
         try:
             if self.raises is not None:
-                self.server.listening.wait(10)
                 raise self.raises
             ending.wait(10)
         finally:
@@ -214,13 +224,28 @@ def test_the_runner_and_the_server_stop_together_when_asked():
     server = LocalServer()
     runner = Runner(server)
     ending = threading.Event()
-    threading.Thread(target=lambda: server.listening.wait(10) and ending.set()).start()
+    threading.Thread(target=lambda: runner.running.wait(10) and ending.set()).start()
     assert together(runner, server, ending) == 0
+    assert runner.ran_listening == [True]
     assert runner.ended.is_set()
     assert server.should_exit
 
 
-def test_a_server_that_stops_alone_ends_the_runner_and_the_process_fails():
+def test_a_server_that_stops_alone_after_it_started_ends_the_runner_and_the_process_fails():
+    server = LocalServer()
+    runner = Runner(server)
+
+    def stop_the_server_alone():
+        server.listening.wait(10)
+        server.should_exit = True
+
+    threading.Thread(target=stop_the_server_alone).start()
+    assert together(runner, server, threading.Event()) == STOPPED_ALONE
+    assert runner.ran_listening == [True]
+    assert runner.ended.is_set()
+
+
+def test_a_server_that_cant_start_means_the_runner_never_acts_and_the_process_fails():
     taken = socket.socket()
     taken.bind(("127.0.0.1", 0))
     taken.listen()
@@ -230,7 +255,7 @@ def test_a_server_that_stops_alone_ends_the_runner_and_the_process_fails():
         assert together(runner, server, threading.Event()) == STOPPED_ALONE
     finally:
         taken.close()
-    assert runner.ended.is_set()
+    assert runner.ran_listening == []
 
 
 def test_a_runner_that_raises_stops_the_server_and_the_process_fails():

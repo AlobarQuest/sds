@@ -8,12 +8,14 @@ add to the record the runner adds to, and they check Change Manager's credential
 read through the instance's outbound guard. A server error's alert goes to alert-hub through the
 instance's own sender.
 
-`together` runs the server on a thread and the runner's loop on the calling thread until `ending`
-is set, which SIGTERM does, then stops both and gives 0. Uvicorn listens for no signal off the main
-thread, so the process's own SIGTERM handler is the one that ends it. When either stops without
-being asked, the other is stopped too and it gives `STOPPED_ALONE`, so the process exits non-zero
-and the hosting restarts it. Every log line is one JSON object on stdout (Code Brain 3), the
-server's own too; there's no access log and no server header, as in Change Manager.
+`together` runs the server on a thread and, once it's listening, the runner's loop on the calling
+thread until `ending` is set, which SIGTERM does, then stops both and gives 0. Uvicorn listens for
+no signal off the main thread, so the process's own SIGTERM handler is the one that ends it. When
+either stops without being asked, or the server can't start, the other is stopped too, or never
+started, and it gives `STOPPED_ALONE`, so the process exits non-zero and the hosting restarts it.
+Every log line is one JSON object on stdout (Code Brain 3), the server's own too; there's no access
+log and no server header, as in Change Manager. A request still running when the server is told to
+stop gets `GRACEFUL_SHUTDOWN` seconds, then is cut off.
 """
 
 import threading
@@ -39,6 +41,11 @@ LOG = structlog.get_logger(__name__)
 
 PORT: Final = 8000
 STOPPED_ALONE: Final = 1
+# The seconds a request may take to finish once the server is told to stop; then it's cut off, so
+# the process always exits.
+GRACEFUL_SHUTDOWN: Final = 10
+# How often, in seconds, the start looks whether the server is listening yet.
+LISTENING_POLL: Final = 0.05
 
 
 def instance_application(
@@ -75,6 +82,7 @@ def server_config(application: FastAPI) -> uvicorn.Config:
         log_config=server_log_config(),
         access_log=False,
         server_header=False,
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN,
     )
 
 
@@ -104,7 +112,8 @@ def together(
     serving.start()
     runner_raised = False
     try:
-        run(ending)
+        if _listening(server, server_stopped, ending):
+            run(ending)
     except Exception as error:
         # Not swallowed: logged by the error's type alone, since its text can hold what a part was
         # given, and the process exits non-zero below.
@@ -118,3 +127,12 @@ def together(
         LOG.error("the instance stopped: the runner and the server stop together")
         return STOPPED_ALONE
     return 0
+
+
+def _listening(server: uvicorn.Server, stopped: threading.Event, ending: threading.Event) -> bool:
+    """Waits until the server is listening, so the runner never acts in a process whose server
+    couldn't start; False when the server stopped or `ending` was set first."""
+    while not server.started:
+        if stopped.is_set() or ending.wait(LISTENING_POLL):
+            return False
+    return True
