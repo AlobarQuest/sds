@@ -30,4 +30,15 @@ each known vulnerability the registry's advisory data names in a locked version,
 fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch, and gives Intake's answer for
 each, or couldn't check for a read that failed. The proposal texts for the
 work it starts are `npm_texts.NPM_TEXTS`.
+
+Through the "something happened" door, a secret SDS makes for itself that's due to be rotated
+(`rotation`): a fact, from a module, that the secret is exposed (house rule 1) or past its rotation
+age (house rule 2). Checked, it starts one work of the kind a rotation, whose first entry is the
+fact itself, naming the client and no member, and no member's record holds it; a secret that
+already has a rotation open finds that work. It gives the same three answers. Its rotation lane
+(`rotation_lane`), given the store's reader of when a secret last changed, the rotation age, and the
+Warden's stop, reports each secret past its age through that door, and gives Intake's answer for
+each, none for a secret within its age, or couldn't check for a read that failed. The rotation age
+and how often the lane runs are settings whose defaults the lane declares. The stage's line for a
+rotation names its secret.
 """

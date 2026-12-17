@@ -68,6 +68,7 @@ from typing import ClassVar, Final
 from sds.identity_and_secrets import launch_run_call
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_launch_run import Run, RunAnswer, RunAsk
+from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.make import change, stuck
 from sds.make import launch_calls as calls
 from sds.make.asking import Answered, Ask, answered
@@ -81,6 +82,7 @@ from sds.make.launch_settings import (
     check_launch_setting,
 )
 from sds.make.names import CLOSE, HEAD, INSTALL, LOCK, REMOVE, SPEC_FORM, START, WRITE, in_round
+from sds.make.rotation import make_a_rotation
 from sds.make.still_running import latest
 from sds.members_and_directives.footprint import MakePart
 from sds.modules.github import locked_version_call
@@ -130,6 +132,9 @@ class MakeStage:
         check_install_below_launch(self.install_time_limit_s, self.launch_time_limit_s)
 
     def run(self, given: Given) -> Returned:
+        rotation = the_rotation(given)
+        if rotation is not None:
+            return make_a_rotation(given, rotation)
         approved = proposed_here(given.entries, Stage.PROPOSE, PROPOSED_IN)
         if approved is None:
             raise NoVersionError(given.work)

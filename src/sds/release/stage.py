@@ -68,6 +68,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Final
 
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
+from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import DoesntDeploy, ReleasePart
 from sds.modules.github import put_call
@@ -93,6 +94,7 @@ from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release import deploy, health_before
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
+from sds.release.rotation import release_a_rotation
 from sds.verify.stage import PROPOSED_IN
 
 # The call's name is what it asks.
@@ -181,6 +183,9 @@ class ReleaseStage:
     stage: ClassVar[Stage] = Stage.RELEASE
 
     def run(self, given: Given) -> Returned:
+        rotation = the_rotation(given)
+        if rotation is not None:
+            return release_a_rotation(given, rotation)
         write = _the_write(given)
         if write.read is None:
             part = _the_part(given)

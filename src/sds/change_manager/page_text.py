@@ -55,6 +55,8 @@ CANT_ANSWER_TEXT: Final = MappingProxyType(
         "CouldntRead": "Whether you can answer this version couldn't be checked.",
     }
 )
+# What a work names in place of a member when it's the client's instance's own, such as a rotation.
+THE_CLIENTS_INSTANCE: Final = "your instance of SDS"
 CANT_ANSWER_OTHERWISE: Final = "This version can't be answered now."
 
 CANT_ACCEPT_TEXT: Final = MappingProxyType(

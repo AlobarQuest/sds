@@ -39,10 +39,12 @@ from sds.orchestrator.entries import (
     Replied,
     Requested,
     Retried,
+    SecretToRotate,
     StageLine,
     Stopped,
     Stuck,
     WhyLeft,
+    WhyRotate,
     case_named,
     stop_a_close_ends,
     stop_number,
@@ -206,6 +208,27 @@ def _happened(common: Common, name: str, fields: Fields) -> Entry:
     )
 
 
+def _secret_to_rotate_body(entry: SecretToRotate) -> dict[str, object]:
+    return {
+        "client": entry.client,
+        "secret": entry.secret,
+        "why": entry.why.value,
+        "fact": entry.fact,
+        "kind": entry.kind,
+    }
+
+
+def _secret_to_rotate(common: Common, name: str, fields: Fields) -> Entry:
+    return SecretToRotate(
+        **common,
+        client=fields.text("client"),
+        secret=fields.text("secret"),
+        why=WhyRotate(fields.text("why")),
+        fact=fields.text("fact"),
+        kind=fields.text("kind"),
+    )
+
+
 def _proposed_body(entry: Proposed) -> dict[str, object]:
     """The version's stored content, and nothing more: its number is the entry's name."""
     return entry.version.content()
@@ -218,7 +241,7 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
         what_would_change=fields.text("what_would_change"),
         may_touch=WhatItMayTouch(fields.each("may_touch", _may_touch_entry)),
         client=fields.text("client"),
-        member=fields.text("member"),
+        member=fields.text_or_none("member"),
         what_the_client_sees=fields.text("what_the_client_sees"),
         breaks_asked_for=fields.texts("breaks_asked_for"),
         follow_ups=fields.texts("follow_ups"),
@@ -399,6 +422,7 @@ def _replied(common: Common, name: str, fields: Fields) -> Entry:
 KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Requested: Kind(_requested_body, _requested),
     Happened: Kind(_happened_body, _happened),
+    SecretToRotate: Kind(_secret_to_rotate_body, _secret_to_rotate),
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),

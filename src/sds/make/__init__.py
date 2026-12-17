@@ -26,4 +26,9 @@ For a change (`change`), each attempt runs the model loop in a launch of its own
 says it's done, the GitHub module writes the round's commit from that launch, and the candidate,
 the launch's removal, and the done line follow as for a dependency update. An attempt that made
 nothing has its launch removed, and the next attempt follows, until the budget stops the work.
+
+For a rotation of one of SDS's own secrets (`rotation`): the secret store module makes the new
+value and holds it in the work's temporary secret; nothing live changes. Its candidate's statement
+is the one secret, resting on the module's reply, which holds the temporary secret's ID; the store's
+refusal gives the work out as stuck at Make.
 """

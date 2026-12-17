@@ -66,6 +66,7 @@ from typing import ClassVar, Final
 
 from sds.checks import run_check
 from sds.checks.result import Answer, Result, combine
+from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.make.candidate import Candidate
 from sds.modules.github import (
     locked_version_call,
@@ -94,6 +95,7 @@ from sds.orchestrator.this_round import MakesLineError as MakesLineError
 from sds.propose.dependency import Dependency
 from sds.verify import checks_untouched, dependency_move, member_checks, touched_files
 from sds.verify.kind_check import KindChecks, check_kind
+from sds.verify.rotation import verify_a_rotation
 from sds.verify.statement import check_statement
 
 FILES_READ: Final = "the files the candidate changed"
@@ -122,6 +124,9 @@ class VerifyStage:
     kind_checks: KindChecks
 
     def run(self, given: Given) -> Returned:
+        rotation = the_rotation(given)
+        if rotation is not None:
+            return verify_a_rotation(given, rotation)
         approved = _approved(given)
         candidate = this_round.candidate(given)
         if candidate is None:

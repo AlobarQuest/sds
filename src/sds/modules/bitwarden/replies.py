@@ -26,6 +26,7 @@ from anything else, such as a wrong address, couldn't check.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
@@ -45,6 +46,8 @@ from bitwarden_sdk import (
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.values import SecretValue
 
+# The field of Bitwarden's secret that dates its last change.
+CHANGED_FIELD: Final = "revision_date"
 NOT_FOUND: Final = "Received error message from server: [404 Not Found] "
 NOT_FOUND_MESSAGE: Final = "Resource not found."
 
@@ -80,6 +83,17 @@ def value_in(reply: object, secret_id: str, organization_id: str, project_id: st
     if data.value != data.value.strip():
         raise Unusable("Bitwarden's secret has space around its value")
     return data.value
+
+
+def revised_in(reply: object, secret_id: str, organization_id: str, project_id: str) -> datetime:
+    """When the secret's value last changed, from a read's reply: Bitwarden's `CHANGED_FIELD`,
+    with a zone. Raises `Unusable` when the reply isn't for `secret_id` in `organization_id` and
+    `project_id`, or its date has no zone. The value isn't looked at."""
+    data = _secret_in(reply, secret_id, organization_id, project_id)
+    revised = getattr(data, CHANGED_FIELD)
+    if type(revised) is not datetime or revised.utcoffset() is None:
+        raise Unusable("Bitwarden's secret has no date of its last change with a zone")
+    return revised
 
 
 @dataclass(frozen=True)

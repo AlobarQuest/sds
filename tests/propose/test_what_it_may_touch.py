@@ -23,11 +23,12 @@ LIST = WhatItMayTouch(
 )
 
 
-def test_the_kinds_are_the_models_three_examples():
+def test_the_kinds_are_the_models_three_examples_and_a_secret_sds_makes_for_itself():
     assert [kind.value for kind in ItemKind] == [
         "a file path in the member",
         "a named setting",
         "a database",
+        "a secret SDS makes for itself",
     ]
 
 
