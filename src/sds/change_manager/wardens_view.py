@@ -83,7 +83,9 @@ def _signed_out(status: int, said: str) -> Response:
 
 
 def _all_work(works: tuple[Work, ...], unread: tuple[UnreadWork, ...]) -> Response:
-    shown = "".join(_work(work) for work in works) or f"<p>{text.WARDENS_NO_WORKS}</p>"
+    shown = "".join(_work(work) for work in works)
+    if not works and not unread:
+        shown = f"<p>{text.WARDENS_NO_WORKS}</p>"
     return page(200, text.WARDENS_TITLE, shown + unread_list(unread), signed_in=True)
 
 
