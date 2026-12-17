@@ -1,7 +1,7 @@
 """Rule 23, the restart's and the logs' part: the landlord credential goes only into the
 Authorization header and never into a reason or a `repr`; and an app's logs, which may hold a
-secret, go only to the part that asked: their text reaches no log line, no `repr`, and nothing
-that could carry it into the record."""
+secret, go only to the part that asked: their text reaches no log line and no `repr`, and can't be
+pickled, copied, or written as JSON, so it can't reach the record."""
 
 import copy
 import json

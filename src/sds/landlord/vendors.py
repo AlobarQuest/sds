@@ -1,7 +1,7 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, and a read of logs (`Hosting`, which `coolify` gives), and Docker for a launch and a
-placed secret (`Docker`, which `docker` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, and a read of logs (`Hosting`, which `coolify` gives), and
+Docker for a launch and a placed secret (`Docker`, which `docker` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went

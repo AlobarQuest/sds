@@ -4,9 +4,9 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `GET /health`: `200` `{"status": "live"}`.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
-- `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`): the credential is
-  checked first (`credentials`), and one it doesn't know is `401`; a hashes file that can't be
-  read is `503`.
+- `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`): the
+  credential is checked first (`credentials`), and one it doesn't know is `401`; a hashes file
+  that can't be read is `503`.
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
   is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.

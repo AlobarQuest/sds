@@ -9,12 +9,13 @@ files it names):
   client's instance network.
 
 Each is for the asking client alone, on the landlord's own knowledge (rule 18): a client the list
-no longer gives is refused, even a create it asked before. A name the client already holds as the same kind answers that resource, and nothing second is created (rule 21); an
-app the list file gives by hand is held as an app or a Change Manager. A name another client holds,
-or the client holds as another kind, a network other than the one the
-kind goes on, or a repository not on the client's list, is the one refusal; limits that would take
-the client past its share (`created`) are refused as over its share. A client with no share or no
-hosting listed creates nothing, couldn't check. Every client's creates take turns, so a free name
+no longer gives is refused, even a create it asked before. A name the client already holds as the
+same kind answers that resource, and nothing second is created (rule 21); an app the list file
+gives by hand is held as an app or a Change Manager. A name another client holds, or the client
+holds as another kind, a network other than the one the kind goes on, or a repository not on the
+client's list, is the one refusal; limits that would take the client past its share (`created`) are
+refused as over its share. A client with no share or no hosting listed creates nothing, couldn't
+check. Every client's creates take turns, so a free name
 is taken once; and one client's creates and launch starts take turns, so two can't each fit the
 share alone.
 

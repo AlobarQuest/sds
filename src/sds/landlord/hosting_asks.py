@@ -7,11 +7,12 @@ Each is for a name on the asking client's own list alone, on the landlord's own 
 client's resource, a name on no list, or any name for a client the list no longer gives, is the
 one refusal, and the hosting is asked nothing.
 
-- A restart asks the hosting to restart the app once for each ask id. The journal records the ask
-  id once the hosting started the restart, and the ask asked again with that id answers started
-  and restarts nothing (rule 21); a restart the hosting failed isn't recorded, so asking again
-  tries again. One client's restarts take turns, so one ask id asked twice at once restarts once.
-  An ask id asked again for another app is `400`.
+- A restart asks the hosting to restart the app at most once for each ask id. The journal records
+  the ask just before the hosting is asked, and again once it answered started. Asked again with
+  that id, a started ask answers started and restarts nothing (rule 21); one left unfinished, by a
+  failure or a restart of the landlord, is couldn't check each time, since the hosting may have
+  queued it: the caller asks with a new ask id. One client's restarts take turns, so one ask id
+  asked twice at once restarts once. An ask id asked again for another app is `400`.
 - Logs are the last lines of the container's logs, as many as asked up to the landlord's cap on
   lines, and the last of those within its cap on bytes (`LogsCaps`), whole lines unless one line
   alone is past it. Their text goes only into the reply: never into a log line or the journal
@@ -48,16 +49,18 @@ from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.vendors import VendorFailed
 
+UNFINISHED: Final = "a restart of this ask id was left unfinished: the hosting may have queued it"
+
 type _Act = Callable[[Landlord, str, Client, Mapping[str, Any]], Answer]
 
 
 def answer_hosting_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
     """The answer to `client`'s ask at `path`, one of `HOSTING_ASKS`, with `body`."""
     keys, act = HOSTING_ASKS[path]
-    given = object_from(body)
-    if given is None or set(given) != keys or not is_a_name(given[RESOURCE]):
+    given = object_from(body) or {}
+    resource = given.get(RESOURCE)
+    if set(given) != keys or not is_a_name(resource):
         return Answer(MALFORMED)
-    resource = given[RESOURCE]
     try:
         listed = listed_clients(landlord.clients, landlord.launches.journal).get(client, NOBODYS)
         return act(landlord, client, listed, given)
@@ -77,11 +80,14 @@ def _restart(landlord: Landlord, name: str, client: Client, given: Mapping[str, 
     started = Answer(RESTARTED_STATUS, dict(restart_body(resource, ask_id)), resource)
     journal = landlord.launches.journal
     with landlord.launches.lock(f"restarts {name}"):
-        restarted = journal.read_restart(name, ask_id)
-        if restarted is not None:
-            return started if restarted == resource else Answer(MALFORMED, resource=resource)
+        asked = journal.read_restart(name, ask_id)
+        if asked is not None:
+            if asked[0] != resource:
+                return Answer(MALFORMED, resource=resource)
+            return started if asked[1] else couldnt_check(resource, UNFINISHED)
+        journal.write_restart(name, ask_id, resource, started=False)
         landlord.hosting.restart(app)
-        journal.write_restart(name, ask_id, resource)
+        journal.write_restart(name, ask_id, resource, started=True)
     return started
 
 

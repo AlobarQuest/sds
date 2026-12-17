@@ -35,7 +35,7 @@ import re
 from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum
-from typing import Final
+from typing import Final, TypeGuard
 
 from sds.checks.json_object import object_from
 from sds.checks.secret_shapes import LANDLORD_CREDENTIAL
@@ -68,7 +68,7 @@ class Refusal(Enum):
     OVER_SHARE = "over_share"
 
 
-def is_a_name(resource: object) -> bool:
+def is_a_name(resource: object) -> TypeGuard[str]:
     return isinstance(resource, str) and RESOURCE_NAME.fullmatch(resource) is not None
 
 

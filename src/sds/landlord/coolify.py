@@ -1,8 +1,8 @@
 """The Coolify adapter: deploy one application at one commit, set one variable on one application,
 create one application or database, restart one application, and read one application's or
-database's logs, through Coolify's API with its token, read where it's placed
-at each ask (D-168's shape, `placed_file`). Each ask reaches the one application named (rule 25),
-and each reply is checked before use (rule 30).
+database's logs, through Coolify's API with its token, read where it's placed at each ask
+(D-168's shape, `placed_file`). Each ask reaches the one resource named (rule 25), and each reply
+is checked before use (rule 30).
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it

@@ -20,7 +20,7 @@ pickled, copied, or written as JSON, so it reaches no log line and no record.
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, TypeGuard
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_launch import check_rest, check_whole
@@ -128,7 +128,7 @@ def logs_answer_from(status: int, body: bytes, resource: str, lines: int) -> Log
     return couldnt_read_logs(f"the landlord answered {status}, which its contract doesn't name")
 
 
-def _is_logs_text(text: object, lines: int) -> bool:
+def _is_logs_text(text: object, lines: int) -> TypeGuard[str]:
     if not isinstance(text, str):
         return False
     size = utf8_size(text)
