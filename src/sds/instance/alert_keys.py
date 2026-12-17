@@ -75,6 +75,13 @@ def step_key(instance: str, work: str) -> str:
     return f"sds:{key_part(instance)}:step-raised:{key_part(work)}"
 
 
+def restart_key(instance: str, member: MemberName | None) -> str:
+    """One key for each member whose app's restart report couldn't check, was refused, or is past
+    its restarts' limit, and one for the client's members."""
+    about = json.dumps(None if member is None else [member.client, member.name])
+    return f"sds:{key_part(instance)}:restart:{key_part(about)}"
+
+
 def report_key(instance: str, member: MemberName | None, dependency: str | None) -> str:
     """One key for each member and dependency a report couldn't check, or was refused for."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])

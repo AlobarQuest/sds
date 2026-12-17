@@ -10,7 +10,8 @@ whatever the stop says.
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
 goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the
 works. A step that raises, or a work the alarm can't read, is logged and alerted for its work, and
-the other works go on. A report that couldn't check, or that Intake refused, is an alert. Each
+the other works go on. A report that couldn't check, or that Intake refused, is an alert, and so is
+an app whose restarts are past their limit (house rule 4). Each
 alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its
 key is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is
 one JSON object on stdout (Code Brain 3), and names an error by its type alone, never its text,
@@ -25,11 +26,19 @@ from typing import Final
 import structlog
 
 from sds.instance.alarm import Answer
-from sds.instance.alert_keys import pass_key, read_key, report_key, reporter_key, step_key
+from sds.instance.alert_keys import (
+    pass_key,
+    read_key,
+    report_key,
+    reporter_key,
+    restart_key,
+    step_key,
+)
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
 from sds.instance.wiring import Reporter, Wired
 from sds.intake.answers import Taken
 from sds.intake.npm_updates import NpmReport
+from sds.intake.restart_lane import RestartReport
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
@@ -156,8 +165,11 @@ class Runner:
             return None
         return step
 
-    def _reported(self, reports: Sequence[NpmReport]) -> None:
+    def _reported(self, reports: Sequence[NpmReport | RestartReport]) -> None:
         for report in reports:
+            if isinstance(report, RestartReport):
+                self._restart_reported(report)
+                continue
             answer = report.answer
             if answer.taken is Taken.STORED:
                 LOG.info("a fact was reported", work=answer.work)
@@ -169,6 +181,22 @@ class Runner:
                 report_alert(answer.taken),
                 f"The npm report on {about}, for {who}: {answer.reason}",
             )
+
+    def _restart_reported(self, report: RestartReport) -> None:
+        """House rule 4's report: a stored fact is logged; past the limit, couldn't check, and a
+        refusal are each an alert, keyed by the member."""
+        answer = report.answer
+        if answer is not None and answer.taken is Taken.STORED:
+            LOG.info("an app down was reported", work=answer.work)
+            return
+        who = "the client's members" if report.member is None else report.member.name
+        key = restart_key(self._wired.instance, report.member)
+        if answer is None:
+            message = f"The app of {who} is down, and its restarts are past their limit."
+            self._alert(key, RunnerAlert.RESTARTS_PAST_THE_LIMIT, message)
+            return
+        message = f"House rule 4's report for {who}: {answer.reason}"
+        self._alert(key, report_alert(answer.taken), message)
 
     def _alert(self, key: str, alert: RunnerAlert, message: str) -> None:
         send_alert(self._wired.sender, key, alert, message)

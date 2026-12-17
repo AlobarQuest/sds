@@ -23,6 +23,7 @@ from types import MappingProxyType
 from sds.members_and_directives.declared import Declared, require_a_name
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.kinds_of_change import (
+    RESTART,
     SECURITY_PATCH,
     TO_A_NEW_MAJOR_VERSION,
     WITHIN_ITS_MAJOR_VERSION,
@@ -117,6 +118,14 @@ NPM_KNOWN_VULNERABILITY = KindOfFact(
     ("dependency", "installed", "advisories", "vulnerable", "fixed"),
     _known_vulnerability,
 )
+
+
+def _app_down(values: Mapping[str, str]) -> KindOfChange:
+    """A restart, whatever the app's name: the lane reports only an app that's down by accident."""
+    return RESTART
+
+
+APP_DOWN = KindOfFact("a member's app down", ("app",), _app_down)
 KINDS_OF_FACT: Declared[KindOfFact] = Declared(
-    "kind of fact", [NPM_NEWER_VERSION, NPM_KNOWN_VULNERABILITY]
+    "kind of fact", [NPM_NEWER_VERSION, NPM_KNOWN_VULNERABILITY, APP_DOWN]
 )

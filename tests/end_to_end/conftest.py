@@ -72,6 +72,7 @@ from sds.instance.runner import Runner
 from sds.instance.serving import instance_application
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Wired, wire
+from sds.intake.restart_settings import HOUSE_RULE_4_OFF
 from sds.landlord.__main__ import landlord_from
 from sds.landlord.credentials import hash_of
 from sds.landlord.reaper import reap_every
@@ -474,6 +475,8 @@ def instance_settings(path, values, record):
         LOGIN.name: f'"{THE_CLIENTS_LOGIN}"',
         PASS_EVERY.name: "5",
         WAIT.name: "1",
+        # House rule 4's lane reads nothing here: the update's test counts every read of the app.
+        HOUSE_RULE_4_OFF.name: f'["{MEMBER.name}"]',
     }
     return read_the_instances_settings(configuration(path, lines))
 
