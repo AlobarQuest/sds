@@ -42,3 +42,11 @@ def test_a_map_that_raises_when_read_is_couldnt_check():
     checked = check_secret_ids(Raises(NEEDED))
     assert checked.answer is Answer.COULDNT_CHECK
     assert checked.reason == "the settings' map of secret IDs couldn't be read: OSError"
+
+
+def test_an_id_that_isnt_a_bitwarden_id_is_failed_and_its_name_given():
+    name = next(iter(NEEDED))
+    checked = check_secret_ids(NEEDED | {name: " made-up "})
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == f"{name}: its Bitwarden ID isn't a UUID"
+    assert "made-up" not in checked.reason

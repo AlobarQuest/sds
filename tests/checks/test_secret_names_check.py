@@ -160,3 +160,33 @@ def test_no_asks_is_couldnt_check(tree):
 
 def test_this_repository_passes():
     assert check_secret_names(ROOT).problems == ()
+
+
+@pytest.mark.parametrize(
+    "asking",
+    [
+        "from sds.identity_and_secrets import store\n\ndef b(s, c):\n    store.read(s, c, X)\n",
+        "import sds.identity_and_secrets.store\n\n"
+        "def b(s, c):\n    sds.identity_and_secrets.store.read(s, c, X)\n",
+        "def b(s, c):\n    from sds.identity_and_secrets.store import read\n    read(s, c, X)\n",
+    ],
+)
+def test_an_ask_through_the_module_or_a_local_import_is_seen(tree, asking):
+    other = asking.replace("X", '"made_up_unlisted"')
+    checked = result(tree(other=other))
+    assert checked.answer is Answer.FAILED
+    assert "asks the secret store for made_up_unlisted" in checked.reason
+
+
+def test_a_parameter_named_as_a_constant_is_taken_from_the_caller(tree):
+    shadows = """
+        from sds.identity_and_secrets.store import read
+
+        TOKEN = "made_up_token"
+
+        def passes_on(store, client, TOKEN):
+            return read(store, client, TOKEN)
+    """
+    checked = result(tree(shadows=shadows))
+    assert checked.answer is Answer.PASSED
+    assert "src/sds/somewhere/shadows.py (1)" in checked.notes[0]
