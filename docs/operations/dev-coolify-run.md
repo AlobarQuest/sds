@@ -82,8 +82,9 @@ bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in t
   Tailscale name, `devons-mac-mini.tail70f862.ts.net`: the Mac's port 443 is OrbStack's forward to
   the server's `coolify-proxy`, where `/data/coolify/proxy/dynamic/dev-coolify-api-tailscale.yml`
   routes that host's `/api` to `coolify:8080`, with the Mac's `tailscale cert` in
-  `/data/coolify/proxy/certs/`. The cert lasts 90 days; renew it with `tailscale cert` on the Mac and
-  copy both files there again, or this check gives `000`.
+  `/data/coolify/proxy/certs/`. localops' `scripts/run-dev-coolify-cert.sh`, a daily LaunchAgent on
+  the Mac, renews the cert and writes both files; its Healthchecks check `dev-coolify-cert` fails
+  when the served cert has under 14 days left, and this check then gives `000`.
 - The wildcard domain dev Coolify gives apps, from `coolify_get_server(uuid="<server uuid>", instance="dev")`.
   Each `*.dev.example.test` in the examples becomes a host under it.
 - The images pull: `vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-instance:<commit>")`,
