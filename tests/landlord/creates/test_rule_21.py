@@ -8,6 +8,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.create_asks import SETTLE
 from sds.landlord.journal import Journal
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import ASKS, app_body
@@ -77,6 +78,7 @@ def test_rule_21_a_create_asked_again_that_coolify_never_made_is_made_once(creat
     creating.hosting.failing_creates = True
     assert creating.ask(path, body()) == (503, b"")
     creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
     assert creating.ask(path, body())[0] == 200
     assert creating.ask(path, body())[0] == 200
     assert len(creating.hosting.created) == 1
@@ -86,7 +88,18 @@ def test_rule_21_an_unfinished_create_coolify_cant_be_asked_about_stays_held(cre
     creating.hosting.failing_creates = True
     creating.ask(ASKS["app"][0], app_body())
     creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
     creating.hosting.failing_lookups = True
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert creating.hosting.created == []
+
+
+def test_rule_21_an_unfinished_create_asked_again_before_it_settles_creates_nothing(creating):
+    creating.hosting.failing_creates = True
+    creating.ask(ASKS["app"][0], app_body())
+    creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() - 1)
     assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
     assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
     assert creating.hosting.created == []

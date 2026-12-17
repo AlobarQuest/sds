@@ -105,35 +105,42 @@ def test_a_token_not_placed_creates_nothing_and_sends_nothing():
 
 
 @pytest.mark.parametrize(
-    ("find", "path"), [("app_named", "applications"), ("database_named", "databases")]
+    ("find", "key"), [("app_named", "applications"), ("database_named", "postgresqls")]
 )
-def test_a_resource_is_found_by_its_name_alone(find, path):
+def test_a_resource_is_found_by_its_name_in_the_clients_project_and_environment(find, key):
     listed = [{"uuid": "otheruuid1", "name": "another"}, {"uuid": "madeapp1", "name": "a-new-app"}]
-    sender = FakeSender(json_reply(200, listed))
-    assert getattr(coolify(sender), find)("a-new-app") == "madeapp1"
+    sender = FakeSender(json_reply(200, {"name": "production", key: listed}))
+    assert getattr(coolify(sender), find)("projecta", "production", "a-new-app") == "madeapp1"
     [sent] = sender.sent
-    assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/{path}")
+    assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/projects/projecta/production")
 
 
 @pytest.mark.parametrize("find", ["app_named", "database_named"])
-def test_a_name_coolify_doesnt_hold_is_none(find):
-    sender = FakeSender(json_reply(200, [{"uuid": "otheruuid1", "name": "another"}]))
-    assert getattr(coolify(sender), find)("a-new-app") is None
+def test_a_name_coolify_doesnt_hold_there_is_none(find):
+    listed = {"applications": [{"uuid": "otheruuid1", "name": "another"}], "postgresqls": []}
+    sender = FakeSender(json_reply(200, listed))
+    assert getattr(coolify(sender), find)("projecta", "production", "a-new-app") is None
+
+
+TWICE = [{"uuid": "madeapp1", "name": "a-new-app"}, {"uuid": "madeapp2", "name": "a-new-app"}]
 
 
 @pytest.mark.parametrize(
     "listed",
     [
-        [{"uuid": "madeapp1", "name": "a-new-app"}, {"uuid": "madeapp2", "name": "a-new-app"}],
-        [{"uuid": "Not A Uuid", "name": "a-new-app"}],
-        [{"name": "a-new-app"}],
-        {"data": []},
-        ["a-new-app"],
+        {"applications": TWICE},
+        {"applications": [{"uuid": "Not A Uuid", "name": "a-new-app"}]},
+        {"applications": [{"name": "a-new-app"}]},
+        {"applications": ["a-new-app"]},
+        {"name": "production"},
+        [{"uuid": "madeapp1", "name": "a-new-app"}],
     ],
 )
 def test_a_list_not_of_coolifys_contract_finds_nothing(listed):
     with pytest.raises(VendorFailed):
-        coolify(FakeSender(json_reply(200, listed))).app_named("a-new-app")
+        coolify(FakeSender(json_reply(200, listed))).app_named(
+            "projecta", "production", "a-new-app"
+        )
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 422])

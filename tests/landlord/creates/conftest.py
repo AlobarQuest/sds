@@ -75,17 +75,23 @@ class CreatingHosting(FakeHosting):
             raise VendorFailed("Coolify gave no answer: NoAnswer")
         return uuid
 
-    def _named(self, kinds: set[str], name: str) -> str | None:
+    def _named(self, kinds: set[str], project: str, environment: str, name: str) -> str | None:
         if self.failing_lookups:
             raise VendorFailed("Coolify answered 500, not 200")
-        found = [each.uuid for each in self.created if each.kind in kinds and each.new.name == name]
+        found = [
+            each.uuid
+            for each in self.created
+            if each.kind in kinds
+            and (each.new.project, each.new.environment, each.new.name)
+            == (project, environment, name)
+        ]
         return found[0] if found else None
 
-    def app_named(self, name: str) -> str | None:
-        return self._named({"app", "image-app"}, name)
+    def app_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named({"app", "image-app"}, project, environment, name)
 
-    def database_named(self, name: str) -> str | None:
-        return self._named({"database"}, name)
+    def database_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named({"database"}, project, environment, name)
 
     def create_app(
         self,

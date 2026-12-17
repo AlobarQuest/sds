@@ -22,7 +22,7 @@ KEY = "a-database/20261215T200000Z.made-up-backup.dump"
 LISTED = (
     b'<?xml version="1.0" encoding="UTF-8"?>'
     b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
-    b"<Name>sds-client-a</Name><Prefix>a-database/</Prefix>"
+    b"<Name>sds-client-a</Name><Prefix>a-database/</Prefix><IsTruncated>false</IsTruncated>"
     b"<Contents><Key>a-database/one.dump</Key><Size>3</Size></Contents>"
     b"<Contents><Key>a-database/two.dump</Key><Size>3</Size></Contents>"
     b"</ListBucketResult>"

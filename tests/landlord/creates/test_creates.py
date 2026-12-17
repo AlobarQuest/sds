@@ -7,6 +7,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.create_asks import SETTLE
 from sds.landlord.vendors import NewResource
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import (
@@ -124,6 +125,7 @@ def test_a_create_whose_end_is_unknown_holds_its_name_and_share_until_asked_agai
     creating.hosting.failing_creates = False
     status, reply = creating.ask(ASKS["database"][0], database_body(memory_mib=193))
     assert (status, json.loads(reply)) == (403, {"refused": "over_share"})
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
     assert creating.ask(ASKS["app"][0], app_body(memory_mib=8000))[0] == 200
     assert len(creating.hosting.created) == 1
 

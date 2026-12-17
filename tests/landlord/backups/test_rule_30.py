@@ -38,6 +38,8 @@ EXPANDING = (
         b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
         b"<IsTruncated>true</IsTruncated></ListBucketResult>",
         b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<Contents><Key>a-database/one.dump</Key></Contents></ListBucketResult>",
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
         b"<IsTruncated>true</IsTruncated><NextContinuationToken></NextContinuationToken>"
         b"</ListBucketResult>",
         b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
