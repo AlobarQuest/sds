@@ -1,7 +1,7 @@
-# The landlord on the dev server, as a Docker Compose application in Coolify (the runbook's S8).
+# The landlord on the dev server, as a Coolify service made from this file (the runbook's S8).
 # Coolify 4.7.11 drops `--group-add` from an application's Custom Docker Options (gap 7), and the
 # landlord's process reaches Docker over its socket, so this file gives it the socket's group. The
-# file holds no value: each comes from the application's variables in Coolify, the landlord's own
+# file holds no value: each comes from the service's variables in Coolify, the landlord's own
 # by name (`landlord.environment.example.toml`) and `SDS_DOCKER_SOCKET_GID`, the socket's group on
 # the server (`stat -c %g /var/run/docker.sock`). R2's two settings stay empty until backups are on.
 # `tests/landlord/dev_kit/test_landlord_compose.py` checks it against the landlord's reader.

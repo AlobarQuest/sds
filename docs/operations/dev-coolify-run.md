@@ -39,7 +39,9 @@ one names it.
    lacks, the Warden stands in through Coolify's UI (W6), and the by-hand log says so. Coolify
    4.7.11 also drops `--group-add` from an application's Custom Docker Options, with no error: the
    options it turns into compose keys (`DOCKER_RUN_OPTION_MAPPING`) don't include it. So the
-   landlord, whose process needs the Docker socket's group, is a compose application (S8).
+   landlord, whose process needs the Docker socket's group, is a Coolify service made from a
+   compose file (S8). 4.7.11 has no `POST /applications/dockercompose` either, so infraops'
+   `coolify_create_application_dockercompose` gets a 404.
 8. **Closed (R6e): a client network reaches a `*.dev.alobar.net` host by its name.** The name
    resolves to the server's address, which D-161's rule refuses from the client range (S3's
    check), so a client's container resolves each name it calls to the proxy's address on its own
@@ -244,20 +246,20 @@ for Change Manager's file. A bad setting raises, naming it (rule 20).
 come in S9 and S13). It goes on the landlord's volume in S8.
 
 **S8. The landlord.** Its image is `ghcr.io/alobarquest/sds-landlord:<commit>`, deployed as a
-Docker Compose application from `deploy/dev/landlord.compose.yaml`. The file gives the process the
-Docker socket's group, which Coolify drops from Custom Docker Options (gap 7), and holds no value.
+Coolify service from `deploy/dev/landlord.compose.yaml`. The file gives the process the Docker
+socket's group, which Coolify drops from Custom Docker Options (gap 7), and holds no value.
 - The socket's group on the server: `vps_exec(instance="dev", command="stat -c %g /var/run/docker.sock")`.
   It's `SDS_DOCKER_SOCKET_GID`.
-- `coolify_create_application_dockercompose(project_uuid="<sds-landlord-dev>", server_uuid="<server uuid>", destination_uuid="<the server's coolify destination>", name="sds-landlord", docker_compose_raw="<the file's text>", instance="dev")`;
-  each variable in `landlord.environment.example.toml`, filled, and `SDS_DOCKER_SOCKET_GID`, by
-  `coolify_bulk_create_app_envs`; and the domain,
-  `coolify_set_compose_config(uuid="<landlord uuid>", docker_compose_domains=[{"name": "landlord", "domain": "https://landlord.<dev domain>:8080"}], instance="dev")`,
-  where `:8080` names the container's port, not one the proxy serves. The file holds the state
+- `coolify_create_service(project_uuid="<sds-landlord-dev>", server_uuid="<server uuid>", destination_uuid="<the server's coolify destination>", name="sds-landlord", docker_compose_raw="<the file's text>", urls=[{"name": "landlord", "url": "https://landlord.<dev domain>:8080"}], instance="dev")`,
+  where `:8080` names the container's port, not one the proxy serves; then each variable in
+  `landlord.environment.example.toml`, filled, and `SDS_DOCKER_SOCKET_GID`, by
+  `coolify_bulk_update_service_envs`. The file holds the state
   volume at `/var/lib/sds-landlord` and the bind mount of `/var/run/docker.sock` (HQ's call of
   2026-12-16: the landlord reaches Docker over its socket). Why: the landlord holds the hosting
   credential (rule 18).
-- `coolify_deploy(uuid="<landlord uuid>", instance="dev")`. It starts with no list and no hashes,
-  which it reads only at an ask. Then its launches folder, which the image doesn't make:
+- `coolify_control(resource_type="services", uuid="<landlord uuid>", action="start", instance="dev")`.
+  Its container is `landlord-<landlord uuid>`. It starts with no list and no hashes, which it reads
+  only at an ask. Then its launches folder, which the image doesn't make:
   `orb -m local-dev-ops-vm sudo docker exec <landlord container> mkdir -m 0700 /var/lib/sds-landlord/launches`.
 - Put `clients.toml` on the volume:
   `orb -m local-dev-ops-vm sudo docker exec -i <landlord container> sh -c 'cat > /var/lib/sds-landlord/clients.toml' < clients.toml`.
@@ -417,7 +419,7 @@ The gate's report holds one row for each step a person stood in for:
 
 ## Undoing it
 
-In reverse: delete the three Coolify applications, the database, and the two projects through
-infraops; `orb -m local-dev-ops-vm sudo docker network rm sds-devtest-apps sds-devtest-instance`;
+In reverse: delete the two Coolify applications, the landlord's service, the database, and the
+two projects through infraops; `orb -m local-dev-ops-vm sudo docker network rm sds-devtest-apps sds-devtest-instance`;
 `orb -m local-dev-ops-vm sudo iptables -w -D INPUT -s 10.240.0.0/16 -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m comment --comment sds-d161 -j REJECT`;
 and ask the Warden to delete the App, the machine account, and the secrets.
