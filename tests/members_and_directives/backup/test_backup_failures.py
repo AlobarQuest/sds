@@ -9,7 +9,7 @@ import pytest
 from sds.identity_and_secrets import backup_call
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.intake.answers import Taken
-from sds.intake.backup_lane import CHECK_EVERY, NO_DATABASE
+from sds.intake.backup_lane import CHECK_EVERY, NO_DATABASE, BackupMissed
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
 from sds.orchestrator.entries import Replied, Retried, Stuck
 from sds.orchestrator.place import where_it_stands
@@ -156,3 +156,44 @@ def test_the_lane_waits_between_runs(flow):
     flow.later(minutes=5)
 
     assert flow.report() == ()
+
+
+def test_a_member_whose_footprint_no_longer_names_a_database_raises_no_missed_night(flow):
+    flow.report()
+    flow.run()
+    flow.footprints.names = ()
+    flow.later(days=3)
+
+    reports = flow.lane.report(flow.now)
+
+    assert not [report for report in reports if type(report) is BackupMissed]
+
+
+def test_a_retry_days_later_doesnt_make_the_nights_old_dump_fresh(flow):
+    flow.report()
+    started = flow.now
+    flow.run_to(Stage.RELEASE)
+    while not flow.backups.dumped:
+        flow.step()
+    flow.backups.unsure = 3
+    with pytest.raises(StageRaisedError):
+        flow.run()
+    flow.later(days=3)
+    last = _release_replies(flow)[-1]
+    flow.record.add(
+        Retried(
+            work=flow.work,
+            stage=Stage.RELEASE,
+            round=1,
+            by=flow.warden,
+            at=flow.now,
+            call_name=last.call_name,
+        )
+    )
+    assert flow.run().kind is StepKind.FINISHED
+    flow.later(hours=1)
+
+    reports = flow.lane.report(flow.now)
+
+    [missed] = [report for report in reports if type(report) is BackupMissed]
+    assert missed.since == started
