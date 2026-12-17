@@ -8,6 +8,8 @@ builder, in settings made here, to show that every refusal of the checker names 
 
 import pytest
 
+from sds.checks.result import Answer
+from sds.identity_and_secrets.inventory import INVENTORY, Reached
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
     LOGIN,
@@ -15,6 +17,7 @@ from sds.identity_and_secrets.login_settings import (
     PUBLISHED_KEYS,
     login_token_checker,
 )
+from sds.identity_and_secrets.secret_ids import check_secret_ids
 from sds.instance.settings import Settings, SettingsRefusedError
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS
 from tests.identity_and_secrets.conftest import LOGIN as THE_LOGIN
@@ -114,3 +117,11 @@ def test_rule_20_every_refusal_of_the_checker_names_its_setting(outbound, settin
         login_token_checker(settings, outbound)
     (said,) = refusal.value.problems
     assert said.startswith(f"{setting.name}: the ")
+
+
+def test_rule_20_a_secret_the_settings_give_no_id_for_is_named():
+    needed = [secret.name for secret in INVENTORY if secret.reached is Reached.BY_NAME]
+    given = {name: "00000000-0000-4000-8000-000000000001" for name in needed[1:]}
+    checked = check_secret_ids(given)
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == f"{needed[0]}: the settings give no Bitwarden ID for it"

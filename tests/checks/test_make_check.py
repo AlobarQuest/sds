@@ -58,6 +58,7 @@ NAMES = (
     "pins",
     "image pins",
     "exception text",
+    "secret names",
 )
 COULDNT = "couldn't check"
 # Make's own line. Some versions name the file and line, and a nested Make gives its level.

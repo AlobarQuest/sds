@@ -13,11 +13,14 @@ import copy
 import logging
 import pickle
 import secrets
+from dataclasses import fields
 
 import jwt
 import pytest
 
+from sds.checks.secret_shapes import kinds_in
 from sds.identity_and_secrets.commands import command
+from sds.identity_and_secrets.inventory import INVENTORY
 from sds.identity_and_secrets.login_settings import login_token_checker
 from sds.identity_and_secrets.login_tokens import (
     Checked,
@@ -34,6 +37,7 @@ from sds.identity_and_secrets.machine_callers import (
 from sds.identity_and_secrets.outbound import HeaderSecret, Outbound, Refused, Reply
 from sds.identity_and_secrets.store import Read, StoreAnswer
 from sds.identity_and_secrets.values import SecretValue, scrub
+from sds.instance.setting_names import is_a_name
 from sds.instance.settings import SettingsRefusedError
 from sds.orchestrator.actors import ActorKind
 from tests.identity_and_secrets.conftest import AUDIENCE, ISSUER, KEYS_ADDRESS, LOGIN, by_hand
@@ -487,3 +491,16 @@ def test_rule_23_the_sign_in_check_never_sends_the_token_or_the_nonce(
         sent = " ".join([method, url, *headers, *headers.values()])
         assert token.reveal() not in sent and nonce not in sent
         assert body is None
+
+
+def test_rule_23_the_inventory_holds_names_and_never_a_value():
+    for secret in INVENTORY:
+        assert {each.name for each in fields(secret)} == {
+            "name",
+            "kind",
+            "reached",
+            "used_by",
+            "destinations",
+        }
+        assert is_a_name(secret.name)
+        assert kinds_in(repr(secret)) == []
