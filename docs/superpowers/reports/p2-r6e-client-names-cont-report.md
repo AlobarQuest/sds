@@ -44,7 +44,7 @@ Outcome: done
 - CI's first `make check` failed one test, `test_rule_18_two_clients_asking_one_free_name_at_once_create_it_once`.
   When client-b's ask ran first, its network had no proxy address in the test fixture, so it got
   503 where the test expects the name-taken refusal. The code was right. I fixed the fixture so
-  client-b's networks have addresses too, and pushed the fix.
+  client-b's networks have addresses too, and pushed the fix. CI's `make check` on that commit (`ac15d80`) passed.
 - `code-standards risk`: `normal`.
 
 ## Concerns
