@@ -324,13 +324,15 @@ def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> None:
         if len(header) != FRAME.size:
             raise VendorFailed("Docker's exec output ended inside a frame")
         stream, size = FRAME.unpack(header)
+        if stream != STDOUT:
+            raise VendorFailed("Docker's exec output holds a stream it wasn't asked for")
+        written += size
+        if written > cap:
+            # Before the frame is read, so a length Docker declares never sizes a read past the cap.
+            raise PastCap(f"the command's output ran past {cap} bytes")
         frame = reply.read(size)
         if len(frame) != size:
             raise VendorFailed("Docker's exec output ended inside a frame")
-        if stream == STDOUT:
-            written += size
-            if written > cap:
-                raise PastCap(f"the command's output ran past {cap} bytes")
-            into.write(frame)
+        into.write(frame)
         if time.monotonic() > deadline:
             raise VendorFailed("the command ran past its time limit")

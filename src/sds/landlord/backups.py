@@ -13,10 +13,11 @@ contract before use (rule 30), the instance's caller's contract being the author
 - A database whose engine, as the hosting gives it, isn't Postgres is refused, `not_postgres`.
 - The dump: `pg_dump` in its custom format, run in the database's container, which Coolify names by
   the database's uuid, as the database's own user over its local socket, which Coolify's Postgres
-  trusts (Infra Brain lesson 551): no password is read or sent. Its output is written to the
-  client's file in the landlord's own folder, for the landlord's user alone, up to the cap on a
-  dump's size, where it's stopped and refused, `too_large`, and within the time limit. The file is
-  read back and removed before the upload, whatever the answer.
+  trusts (Infra Brain lesson 551): no password is read or sent. `timeout` stops it in its
+  container at the time limit, and the landlord stops reading at the limit too. Its output is
+  written to the client's file in the landlord's own folder, for the landlord's user alone, up to
+  the cap on a dump's size, where it's stopped and refused, `too_large`, and within the time
+  limit. The file is read back and removed before the upload, whatever the answer.
 - The upload: into the client's own bucket with the client's own credential (`backup_settings`),
   under `object_key`. Once it's stored, the reply is recorded (`journal`), then given.
 - Retention: then each of that database's backups older than the retention is deleted, each named
@@ -69,13 +70,20 @@ from sds.landlord.vendors import Docker, PastCap, Storage, StorageCredential, Ve
 
 # Coolify's `database_type` for a Postgres database.
 POSTGRES: Final = "standalone-postgresql"
-# Fixed text: the shell reads the user and the database from the container's own environment.
-PG_DUMP: Final = (
-    "sh",
-    "-c",
-    'exec pg_dump --format=custom --no-password --username="$POSTGRES_USER" '
-    '--dbname="$POSTGRES_DB"',
-)
+
+
+def pg_dump_command(seconds: int) -> tuple[str, ...]:
+    """`pg_dump` in its custom format, stopped in its container by `timeout` at `seconds`. Fixed
+    text but the whole number: the shell reads the user and the database from the container's own
+    environment."""
+    return (
+        "sh",
+        "-c",
+        f"exec timeout {int(seconds)} pg_dump --format=custom --no-password "
+        '--username="$POSTGRES_USER" --dbname="$POSTGRES_DB"',
+    )
+
+
 NO_BACKUPS: Final = "the landlord has no backups set"
 NO_BUCKET: Final = "the buckets file gives the client no bucket"
 
@@ -159,7 +167,11 @@ def _dump(docker: Docker, backups: Backups, client: str, database: str) -> bytes
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
         with os.fdopen(os.open(path, flags, 0o600), "wb") as into:
             code = docker.execute_into(
-                database, PG_DUMP, into, settings.seconds, settings.most_bytes
+                database,
+                pg_dump_command(settings.seconds),
+                into,
+                settings.seconds,
+                settings.most_bytes,
             )
         dump = path.read_bytes()
     except OSError as error:

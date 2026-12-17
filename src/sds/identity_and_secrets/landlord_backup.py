@@ -111,15 +111,19 @@ def object_key(resource: str, time: datetime, ask_id: str) -> str:
 
 
 def key_time(resource: str, key: str) -> datetime | None:
-    """The time in `key`, when it's a backup of `resource` by `object_key`; None for any other."""
-    found = re.fullmatch(rf"{re.escape(resource)}/([0-9T]{{15}}Z)\.([a-z0-9-]+){KEY_SUFFIX}", key)
+    """The time in `key`, when it's exactly `object_key` of `resource`, a time, and an ask id;
+    None for any other key."""
+    found = re.fullmatch(
+        rf"{re.escape(resource)}/([0-9]{{8}}T[0-9]{{6}}Z)\.([a-z0-9-]+){re.escape(KEY_SUFFIX)}", key
+    )
     if found is None or not is_a_name(found[2]):
         return None
     try:
-        return datetime.strptime(found[1], KEY_TIME).replace(tzinfo=UTC)
+        time = datetime.strptime(found[1], KEY_TIME).replace(tzinfo=UTC)
     except ValueError:
         # Not swallowed: a key whose time isn't one isn't a backup's, which None says.
         return None
+    return time if object_key(resource, time, found[2]) == key else None
 
 
 def backup_answer_from(status: int, body: bytes, resource: str, ask_id: str) -> BackupAnswer:

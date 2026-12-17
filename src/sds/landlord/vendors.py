@@ -217,7 +217,8 @@ class Docker(Protocol):
     ) -> int:
         """Runs `command`, an argument list with no shell, in the container, writing its standard
         output into `into`; its exit code. Output past `cap` bytes raises `PastCap`, and a run past
-        `timeout` seconds `VendorFailed`; its standard error is never read."""
+        `timeout` seconds `VendorFailed`; its standard error is never asked for, and a frame of
+        another stream fails."""
         ...
 
 
