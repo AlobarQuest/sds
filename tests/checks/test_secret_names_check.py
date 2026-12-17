@@ -126,9 +126,10 @@ def test_an_ask_whose_name_comes_from_its_caller_is_noted(tree):
     """
     checked = result(tree(passed_on=passed_on))
     assert checked.answer is Answer.PASSED
+    assert checked.examined.startswith("1 asks of the secret store")
     assert checked.notes == (
-        "src/sds/somewhere/passed_on.py:5 takes the secret's name from its caller,"
-        " which this check doesn't follow",
+        "1 more take the secret's name from their caller, which this check doesn't follow:"
+        " src/sds/somewhere/passed_on.py (1)",
     )
 
 

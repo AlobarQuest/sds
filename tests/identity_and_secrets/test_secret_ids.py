@@ -36,7 +36,7 @@ def test_a_key_that_isnt_a_name_isnt_repeated():
 
 def test_a_map_that_raises_when_read_is_couldnt_check():
     class Raises(dict):
-        def __iter__(self):
+        def items(self):
             raise OSError("made up")
 
     checked = check_secret_ids(Raises(NEEDED))

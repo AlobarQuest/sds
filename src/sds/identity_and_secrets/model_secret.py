@@ -8,13 +8,10 @@ gives the value to the model station's adapter, the one part that sends it, and 
 each send reads it again, so it can be rotated in place without a restart.
 """
 
-from typing import Final
-
+from sds.identity_and_secrets.inventory import MODEL_SECRET
 from sds.identity_and_secrets.store import Read, SecretStore, read
 from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.people import Client
-
-MODEL_SECRET: Final = "model_secret"
 
 
 class ModelSecret:
