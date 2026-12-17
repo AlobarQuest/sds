@@ -27,7 +27,7 @@ def test_a_record_that_doesnt_answer_is_couldnt_check(new_database, settings_for
     path = settings_for(new_database(), **{RECORD_PORT.name: NOTHING_ANSWERS})
     code, [logged] = migrating(path)
     assert code == COULDNT_CHECK
-    assert logged["event"] == "couldn't check: the record's database couldn't be reached"
+    assert logged["event"] == "couldn't check: no connection to the record's database as its owner"
     assert logged["error"] == "OperationalError"
 
 

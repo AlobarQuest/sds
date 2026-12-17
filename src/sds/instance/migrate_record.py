@@ -11,33 +11,29 @@ address or a log line (rule 23). Without one it refuses to start. A refusal is e
 Otherwise it connects as the owner, runs `sds.record.migrate.migrate` and
 `sds.record.access.let_read_and_add` for the running role, and exits 0. Each is safe to run again
 (rule 21): the migrations already applied are skipped, and a grant made again changes nothing. A
-record it can't reach is couldn't check, exit 3, and a step that fails is failed, exit 1, each
+record it can't connect to, whether it doesn't answer or refuses the owner's role or password, is
+couldn't check, exit 3, and a step that fails is failed, exit 1, each
 named by the error's type alone (build quality 2). Every log line is one JSON object on stdout.
 """
 
 import argparse
 import sys
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, Final, TextIO
 
 import structlog
-from sqlalchemy import URL, Engine, event
+from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.json_logs import configure_logging
-from sds.instance.outside_settings import (
-    RECORD_DATABASE,
-    RECORD_HOST,
-    RECORD_OWNER_ROLE,
-    RECORD_PORT,
-    RECORD_ROLE,
-)
-from sds.instance.settings import Settings, SettingsRefusedError
+from sds.instance.outside import record_engine
+from sds.instance.outside_settings import RECORD_OWNER_ROLE, RECORD_ROLE
+from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.record.access import let_read_and_add
-from sds.record.engine import open_engine
 from sds.record.migrate import migrate
 
 LOG = structlog.get_logger(__name__)
@@ -66,7 +62,9 @@ def main(argv: Sequence[str] | None = None, *, given: TextIO | None = None) -> i
     if password is None:
         LOG.error("the command refuses to start: no owner's password on standard input")
         return REFUSES_TO_START
-    engine = _owners_engine(settings, password)
+    engine = record_engine(
+        settings, settings.value_of(RECORD_OWNER_ROLE), partial(put_password, password)
+    )
     try:
         return _apply(engine, settings.value_of(RECORD_ROLE))
     finally:
@@ -82,25 +80,8 @@ def _password(text: str) -> SecretValue | None:
         return None
 
 
-def password_into(password: SecretValue, parameters: dict[str, Any]) -> None:
+def put_password(password: SecretValue, parameters: dict[str, Any]) -> None:
     parameters["password"] = password.reveal()
-
-
-def _owners_engine(settings: Settings, password: SecretValue) -> Engine:
-    address = URL.create(
-        "postgresql",
-        username=settings.value_of(RECORD_OWNER_ROLE),
-        host=settings.value_of(RECORD_HOST),
-        port=settings.value_of(RECORD_PORT),
-        database=settings.value_of(RECORD_DATABASE),
-    )
-    engine = open_engine(address.render_as_string())
-
-    @event.listens_for(engine, "do_connect")
-    def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
-        password_into(password, parameters)
-
-    return engine
 
 
 def _apply(engine: Engine, running_role: str) -> int:
@@ -111,7 +92,8 @@ def _apply(engine: Engine, running_role: str) -> int:
         # Not swallowed: couldn't check, named by the error's type, since its message can hold
         # the database's address.
         LOG.error(
-            "couldn't check: the record's database couldn't be reached", error=type(error).__name__
+            "couldn't check: no connection to the record's database as its owner",
+            error=type(error).__name__,
         )
         return COULDNT_CHECK
     try:

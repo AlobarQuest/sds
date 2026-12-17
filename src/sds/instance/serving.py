@@ -92,6 +92,10 @@ def together(
             # Not swallowed: uvicorn exits this way when it can't start, such as on a port that's
             # taken; logged, and the process exits non-zero below.
             LOG.error("the server couldn't start", code=stopped.code)
+        except Exception as error:
+            # Not swallowed: logged by the error's type alone, since its text can hold what a part
+            # was given, and the process exits non-zero below.
+            LOG.error("the server stopped", error=type(error).__name__)
         finally:
             server_stopped.set()
             ending.set()
@@ -106,10 +110,11 @@ def together(
         # given, and the process exits non-zero below.
         LOG.error("the runner stopped", error=type(error).__name__)
         runner_raised = True
-    asked = ending.is_set() and not server_stopped.is_set() and not runner_raised
-    server.should_exit = True
-    serving.join()
-    if not asked:
+    finally:
+        asked = ending.is_set() and not server_stopped.is_set()
+        server.should_exit = True
+        serving.join()
+    if runner_raised or not asked:
         LOG.error("the instance stopped: the runner and the server stop together")
         return STOPPED_ALONE
     return 0

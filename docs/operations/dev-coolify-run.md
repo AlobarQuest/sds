@@ -249,7 +249,8 @@ bws secret get <owner password id> --output json --color no | jq -j .value \
 ```
 
 It exits 0 with the last line `"the record's migrations and grants are applied"`; 3 (couldn't
-check) when the record can't be reached; 1 when a step fails; 2 on a bad setting or no password.
+check) when it can't connect, whether the record doesn't answer or refuses the owner's role or
+password; 1 when a step fails; 2 on a bad setting or no password.
 A second run changes nothing (rule 21), so run it again after a failure.
 Why: the instance's role may only read and add (rule 28), and the instance doesn't migrate (gap 4,
 closed). Check:
@@ -279,7 +280,8 @@ orb -m ubuntu sudo docker exec <landlord container> rm /var/lib/sds-landlord/dev
   `change_manager_credential`: it starts only once the Bitwarden token is placed. Coolify restarts
   it after a refusal; P1's file stays while the container does.
 - Check: `vps_exec(instance="dev", command="sudo docker logs --tail 20 <instance container>")` holds
-  `"the instance started"` with the commit, and no `"refuses to start"`; P1's check passes for each
+  `"the instance started"` with the commit, and neither `"refuses to start"` nor `"the server
+  couldn't start"`; P1's check passes for each
   placed file; and `verify.py` with the instance's entry and its commit gives `passed`: its
   `/health/live` gives the running commit, and `/health/ready` answers 200 once S11 has run.
 - A person stands in for onboarding: onboarding's entry for the test member, from the file in

@@ -4,7 +4,7 @@ the database's address or a log line."""
 
 import pytest
 
-from sds.instance import migrate_record
+from sds.instance import migrate_record, outside
 from tests.instance.migrate.conftest import OWNER_PASSWORD
 
 
@@ -18,13 +18,13 @@ def test_rule_23_the_password_goes_into_the_connection_alone(
     new_database, settings_for, migrating, monkeypatch
 ):
     opened = []
-    real = migrate_record.open_engine
+    real = outside.open_engine
 
     def keeping(address):
         opened.append(address)
         return real(address)
 
-    monkeypatch.setattr(migrate_record, "open_engine", keeping)
+    monkeypatch.setattr(outside, "open_engine", keeping)
     code, logged = migrating(settings_for(new_database()))
     assert code == 0
     [address] = opened
@@ -36,12 +36,12 @@ def test_rule_23_the_password_on_standard_input_reaches_the_connection(
     new_database, settings_for, migrating, monkeypatch
 ):
     given = []
-    real = migrate_record.password_into
+    real = migrate_record.put_password
 
     def keeping(password, parameters):
         real(password, parameters)
         given.append(parameters["password"])
 
-    monkeypatch.setattr(migrate_record, "password_into", keeping)
+    monkeypatch.setattr(migrate_record, "put_password", keeping)
     assert migrating(settings_for(new_database()))[0] == 0
     assert set(given) == {OWNER_PASSWORD}
