@@ -16,9 +16,8 @@ Outcome: done
 - **Instance:** `Outside` has `databases` and `backups`. `BackupCaller` uses `BACKUP_TIMEOUT` (4800 s, in `landlord_backup.py`). The lane is in `wiring.py`, its three settings are checked at start (now 55 settings), and the runner raises `BACKUP_MISSED`, couldn't check, and refused, keyed per member.
 
 ## Checks
-- `make check` locally: lint and format passed, then pyright and make were killed for memory on this shared 6 GB machine (other workers' suites running). Run piecewise instead: pyright on `src` and on every touched test directory, 0 errors. All tests outside `tests/end_to_end` passed: 17,127 tests, plus 906 in `tests/checks` (excluding `test_make_check`). The 1,213 that didn't run each need `SDS_TEST_DATABASE`. CI's `make check` is the full proof: CI_PLACEHOLDER
-- Tests that need PostgreSQL can't run here: the test roles can't log in over TCP without a password. CI proves them, as on earlier pieces.
-- House rule 5 and its neighbours (`members_and_directives`, `instance`, `intake`, `release`, `watch_and_report`, `modules`, `identity_and_secrets`, `record`, `verify`, `landlord`): every test that doesn't need the database passes.
+- **CI `make check` on PR #255: `all checks: passed`**, 19,322 tests collected and 19,322 passed, including the database and end-to-end tests. The three image builds passed. CI's first run failed `tests/instance/run/test_start.py`, a database test, because the instance's first pass now sends two couldn't-check alerts (npm's and house rule 5's lane, since no member is stored yet). I updated the test to expect both.
+- Locally, `make check` was killed for memory on this shared machine after lint and format passed. Pyright on `src` and on the touched tests found 0 errors. Every test that doesn't need `SDS_TEST_DATABASE` passed: here the test roles can't log in over TCP.
 - `code-standards risk`: **high-risk** (the secrets rule matched `backup_call.py`, `landlord_backup.py`, `station.py` and their tests).
 - `/code-review` (medium): 2 important findings (lint and types in my tests), both fixed. Of 3 more:
   - `not_yet` wiring: a concern, below.
@@ -47,8 +46,7 @@ Outcome: done
 - **The first run after a start backs up at once** if the day's time has passed and no backup started since.
 - **The ask's keys are `{database, ask_id}`,** distinct from a restart's `{resource, ask_id}`, so the station tells them apart.
 - **The databases ride the fact as one value**, joined by `", "` (`databases_value`/`databases_in` in `kinds_of_fact`).
-- **The reporter is the secret store module,** which holds the backup caller.
-- **Each check-name test** (kinds, settings count, reporters) was updated to name the new ones.
+- **The reporter is the secret store module,** which holds the backup caller. Couldn't check is alerted at once: the lane runs hourly, not every few minutes.
 
 ## Rules followed
 - 1, 2, 7, 8: only house rule 5 approves a backup at Decide; the client's approval isn't involved.
