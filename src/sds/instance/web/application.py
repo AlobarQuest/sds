@@ -6,9 +6,10 @@ FastAPI's docs and schema routes are off: nothing uses them. So is FastAPI's own
 an environment variable (`FASTAPI_OTEL_AUTO_CONFIGURE`) could otherwise turn on: FastAPI still reads
 that variable, and the value given here outranks it.
 
-It mounts health and the instance's four paths, all behind Change Manager's credential (HQ decision
-D-131): the client's three (`client_paths`), behind the client's login token, and the Warden's act
-(`wardens_paths`), behind the Warden's login token. Each login checker goes to its own paths only.
+It mounts health and the instance's five paths, all behind Change Manager's credential (HQ decision
+D-131): the client's three (`client_paths`), behind the client's login token, and the Warden's read
+(`wardens_read`) and act (`wardens_paths`), behind the Warden's login token. Each login checker goes
+to its own paths only.
 Every input is required: none has a default that would mount a path unchecked.
 
 The middleware, from the outside in: a fresh request id, the id bound into the log's context, the
@@ -33,6 +34,7 @@ from sds.instance.web.health import health_routes
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_errors import ServerErrorAlarm, ServerErrorSetup
 from sds.instance.web.wardens_paths import wardens_paths
+from sds.instance.web.wardens_read import wardens_read
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.limits import TimeLimits
 
@@ -69,6 +71,7 @@ def web_application(
     )
     application.include_router(health_routes(build, engine))
     application.include_router(client_paths(checker, credential, record, members, clock))
+    application.include_router(wardens_read(wardens_checker, credential, record, members))
     application.include_router(
         wardens_paths(wardens_checker, credential, record, clock, limits=limits)
     )

@@ -1,36 +1,42 @@
 """Change Manager's sign-in routes: the start, the login service's callback, and sign-out (HQ
-decision D-106; rules 23 and 30).
+decisions D-106 and D-128; rules 23 and 30).
 
-- `GET /sign-in` starts a sign-in: a 303 to the login service, setting the state cookie. When the
-  most sign-ins are waiting, it's a 503 that couldn't check. A flood of starts can fill the pending
-  sign-ins, and then every sign-in is refused until the oldest are dropped, up to `OLDEST_SECONDS`
-  later. No rate limit stops that here: a limit for each caller needs the proxy's client address,
-  which the entry point is for.
+There are two ways in, each a `Way`: the client's, which starts at `/sign-in`, comes back at the
+callback's path its settings give, and lands on `/`; and the Warden's (`WARDENS_WAY`), which starts
+at `/warden/sign-in`, comes back at `/warden/signed-in`, and lands on the Warden's page, `/warden`.
+Each has its own sign-in, pending sign-ins, sessions, and two cookies, so a session begun one way is
+never one the other way's pages read. What follows is said of either way.
+
+- `GET` at the way's start starts a sign-in: a 303 to the login service, setting the state cookie.
+  When the most sign-ins are waiting, it's a 503 that couldn't check. A flood of starts can fill the
+  pending sign-ins, and then every sign-in is refused until the oldest are dropped, up to
+  `OLDEST_SECONDS` later. No rate limit stops that here: a limit for each caller needs the proxy's
+  client address, which the entry point is for.
 - `GET` at the callback's path (`SignInParts.callback_path`) finishes it, with the query's `state`
-  and `code` and the state cookie. A parameter given more than once is passed as none, and so is
-  the code when the login service gives an `error`; its `error` and `error_description` are never
-  repeated, logged, or kept. Signed in begins a new session, then ends the one the request's
-  session cookie named, if any, so no session id is ever fixed in advance, and is a 303 to `/`
-  setting the session cookie. Refused is a 403; couldn't check is a 503, and so is a signed-in
+  and `code` and the state cookie. A parameter given more than once is passed as none, and so is the
+  code when the login service gives an `error`; its `error` and `error_description` are never
+  repeated, logged, or kept. Signed in begins a new session, then ends the one the request's session
+  cookie named, if any, so no session id is ever fixed in advance, and is a 303 to the way's landing
+  page setting the session cookie. Refused is a 403; couldn't check is a 503, and so is a signed-in
   finish when no session can begin, at the most held: the code is spent, the session the cookie
-  named is kept, and the person starts again. The two are told apart by
-  their codes alone, never by the sign-in's reason. Whatever its answer, the state cookie is
-  cleared. A refused callback ends no session, so a link from another site can't sign a person
-  out.
-- `POST /sign-out` ends the session the session cookie names, if any, clears the cookie, and is a
-  303 to `/`. Before it reads the cookie, its request's `Origin` must be Change Manager's own
-  (`sign_in_parts.from_its_own_origin`): otherwise it's a 403, ending no session and clearing no
+  named is kept, and the person starts again. The two are told apart by their codes alone, never by
+  the sign-in's reason. Whatever its answer, the state cookie is cleared. A refused callback ends no
+  session, so a link from another site can't sign a person out.
+- `POST /sign-out` ends the session each way's session cookie names, if any, clears both cookies,
+  and is a 303 to `/`. Before it reads the cookie, its request's `Origin` must be Change Manager's
+  own (`sign_in_parts.from_its_own_origin`): otherwise it's a 403, ending no session and clearing no
   cookie, so another site can't sign a person out.
 
 The routes are plain functions, so the finish's blocking POST runs on Starlette's threads. Each
 answer they give has `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. A
 `ValueError` from the finish, a request of the wrong shape, isn't caught: the application's server
-error answer gives it a 500. Both cookies are `__Host-` cookies: `Secure`, `HttpOnly`, `Path=/`,
+error answer gives it a 500. Every cookie is a `__Host-` cookie: `Secure`, `HttpOnly`, `Path=/`,
 `SameSite=Lax`, with no `Domain`. Lax, not Strict, since the callback is a navigation from the
 login service's site, and Strict would leave the state cookie off it. A cookie is cleared with
 `clear_cookie`, which Change Manager's pages use too. The routes log nothing.
 """
 
+from dataclasses import dataclass
 from typing import Final
 
 from fastapi import APIRouter, Request
@@ -44,6 +50,9 @@ from sds.change_manager.sign_in_parts import (
     HOME_PATH,
     SIGN_IN_PATH,
     SIGN_OUT_PATH,
+    WARDENS_CALLBACK_PATH,
+    WARDENS_PATH,
+    WARDENS_SIGN_IN_PATH,
     from_its_own_origin,
 )
 from sds.identity_and_secrets.login_tokens import SignedIn
@@ -51,6 +60,8 @@ from sds.instance.web.errors import error_body
 
 STATE_COOKIE: Final = "__Host-sign-in-state"
 SESSION_COOKIE: Final = "__Host-session"
+WARDENS_STATE_COOKIE: Final = "__Host-wardens-sign-in-state"
+WARDENS_SESSION_COOKIE: Final = "__Host-wardens-session"
 NOT_KEPT: Final = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 REFUSED: Final = "sign_in_refused"
 REFUSED_MESSAGE: Final = "the sign-in was refused; sign in again"
@@ -60,34 +71,54 @@ ORIGIN_REFUSED: Final = "origin_refused"
 ORIGIN_REFUSED_MESSAGE: Final = "the request didn't come from Change Manager's own pages"
 
 
-def sign_in_routes(
-    sign_in: SignIn, sessions: Sessions, callback_path: str, origin: str
-) -> APIRouter:
-    """The start, the callback at `callback_path`, and sign-out, for `sign_in` and `sessions`.
-    Sign-out answers only a request from `origin`, Change Manager's own."""
+@dataclass(frozen=True)
+class Way:
+    """One way in: where its sign-in starts, where the login service sends the person back, its two
+    cookies, and where a signed-in person lands."""
+
+    start: str
+    callback: str
+    state_cookie: str
+    session_cookie: str
+    landing: str
+
+
+def clients_way(callback_path: str) -> Way:
+    """The client's way in, coming back at `callback_path`, the path of Change Manager's address."""
+    return Way(SIGN_IN_PATH, callback_path, STATE_COOKIE, SESSION_COOKIE, HOME_PATH)
+
+
+WARDENS_WAY: Final = Way(
+    WARDENS_SIGN_IN_PATH,
+    WARDENS_CALLBACK_PATH,
+    WARDENS_STATE_COOKIE,
+    WARDENS_SESSION_COOKIE,
+    WARDENS_PATH,
+)
+
+
+def sign_in_routes(sign_in: SignIn, sessions: Sessions, way: Way) -> APIRouter:
+    """The start and the callback of `way`, for `sign_in` and `sessions`."""
     routes = APIRouter()
 
-    @routes.get(SIGN_IN_PATH)
+    @routes.get(way.start)
     def start() -> Response:
         started = sign_in.start()
         if started.answer is not Started.STARTED:
             return _couldnt_check()
         response = RedirectResponse(started.address, status_code=303, headers=NOT_KEPT)
-        _set_cookie(response, STATE_COOKIE, started.state, int(OLDEST_SECONDS))
+        _set_cookie(response, way.state_cookie, started.state, int(OLDEST_SECONDS))
         return response
 
-    @routes.get(callback_path)
+    @routes.get(way.callback)
     def callback(request: Request) -> Response:
         query = request.query_params
         code = None if "error" in query else _once(query, "code")
-        finished = sign_in.finish(_once(query, "state"), request.cookies.get(STATE_COOKIE), code)
-        response = _answer_for(finished, request.cookies.get(SESSION_COOKIE))
-        clear_cookie(response, STATE_COOKIE)
+        cookies = request.cookies
+        finished = sign_in.finish(_once(query, "state"), cookies.get(way.state_cookie), code)
+        response = _answer_for(finished, cookies.get(way.session_cookie))
+        clear_cookie(response, way.state_cookie)
         return response
-
-    @routes.post(SIGN_OUT_PATH)
-    def sign_out(request: Request) -> Response:
-        return _signed_out(request, sessions, origin)
 
     def _answer_for(finished: FinishAnswer, earlier: str | None) -> Response:
         if finished.answer is SignedIn.REFUSED:
@@ -103,22 +134,29 @@ def sign_in_routes(
             sessions.end(session_id)
             return _couldnt_check()
         sessions.end(earlier)
-        response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
-        _set_cookie(response, SESSION_COOKIE, session_id, seconds)
+        response = RedirectResponse(way.landing, status_code=303, headers=NOT_KEPT)
+        _set_cookie(response, way.session_cookie, session_id, seconds)
         return response
 
     return routes
 
 
-def _signed_out(request: Request, sessions: Sessions, origin: str) -> Response:
-    """Ends the session the cookie names, if any, and clears the cookie, unless the request isn't
-    from `origin`: then it's refused, and its cookie isn't read."""
-    if not from_its_own_origin(request.headers, origin):
-        return _error(403, ORIGIN_REFUSED, ORIGIN_REFUSED_MESSAGE)
-    sessions.end(request.cookies.get(SESSION_COOKIE))
-    response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
-    clear_cookie(response, SESSION_COOKIE)
-    return response
+def sign_out_route(origin: str, signed_in: tuple[tuple[Sessions, str], ...]) -> APIRouter:
+    """Sign-out, answering only a request from `origin`, Change Manager's own: it ends the session
+    each of `signed_in`'s cookies names in its sessions, and clears each cookie."""
+    routes = APIRouter()
+
+    @routes.post(SIGN_OUT_PATH)
+    def sign_out(request: Request) -> Response:
+        if not from_its_own_origin(request.headers, origin):
+            return _error(403, ORIGIN_REFUSED, ORIGIN_REFUSED_MESSAGE)
+        response = RedirectResponse(HOME_PATH, status_code=303, headers=NOT_KEPT)
+        for sessions, cookie in signed_in:
+            sessions.end(request.cookies.get(cookie))
+            clear_cookie(response, cookie)
+        return response
+
+    return routes
 
 
 def _once(query: QueryParams, name: str) -> str | None:

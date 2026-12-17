@@ -24,14 +24,17 @@ from sds.identity_and_secrets.login_settings import (
     LOGIN,
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
+    WARDENS_VIEW,
 )
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.settings import SettingsRefusedError
+from tests.identity_and_secrets.conftest import AUDIENCE
 
 DECLARED = (
     LOGIN_SERVICE,
     PUBLISHED_KEYS,
     CHANGE_MANAGER,
+    WARDENS_VIEW,
     CHANGE_MANAGER_ADDRESS,
     LOGIN_SERVICE_AUTHORIZATION,
     LOGIN_SERVICE_TOKEN,
@@ -76,6 +79,7 @@ def test_rule_20_a_setting_of_the_wrong_kind_refuses_and_is_named(settings_file,
         (PUBLISHED_KEYS, "https://{marker}.example.test:8443/jwks/"),
         (CHANGE_MANAGER, "{marker} with spaces"),
         (CHANGE_MANAGER, "{marker}" + "a" * 255),
+        (WARDENS_VIEW, "{marker} with spaces"),
         (CHANGE_MANAGER_ADDRESS, "http://{marker}.example.test/signed-in/"),
         (CHANGE_MANAGER_ADDRESS, "https://{marker}.example.test/signed-in/?then=elsewhere"),
     ],
@@ -145,7 +149,9 @@ def test_rule_20_a_change_manager_address_no_callback_can_be_mounted_at_refuses_
     assert address not in str(refused)
 
 
-@pytest.mark.parametrize("path", ["/works", "/works/{marker}"])
+@pytest.mark.parametrize(
+    "path", ["/works", "/works/{marker}", "/warden", "/warden/sign-in", "/warden/{marker}"]
+)
 def test_rule_20_a_change_manager_address_at_or_under_the_works_pages_refuses_and_is_named(
     settings_file, marker, path
 ):
@@ -155,6 +161,16 @@ def test_rule_20_a_change_manager_address_at_or_under_the_works_pages_refuses_an
     assert said.startswith(f"{CHANGE_MANAGER_ADDRESS.name}: ")
     assert marker not in str(refused)
     assert address not in str(refused)
+
+
+def test_rule_20_a_wardens_view_thats_the_clients_change_manager_refuses_and_is_named(
+    settings_file, commit_file, capsys
+):
+    same = settings_file(**{WARDENS_VIEW.name: f'"{AUDIENCE}"'})
+    code, served, [logged] = started(same, commit_file, capsys)
+    assert (code, served) == (2, [])
+    assert logged["problems"] == [f"{WARDENS_VIEW.name}: it's the same as {CHANGE_MANAGER.name}"]
+    assert AUDIENCE not in json.dumps(logged)
 
 
 # The entry point, `sds-change-manager`: it reads the settings file `--settings` names, and refuses

@@ -9,7 +9,7 @@ instance's web framework, the record, Decide, or the orchestrator.
   `Authorization` with the `BEARER` scheme, in any case.
 - The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, or the client's
   acceptance of a round, told apart by `ROUND`), and `REQUESTS` (add a request), with the fields
-  each POST takes.
+  each POST takes; and `WARDENS_RECORD`, the Warden's read, whose reply is the read's.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
@@ -31,6 +31,7 @@ BEARER: Final = "bearer"
 RECORD: Final = "/record"
 ANSWERS: Final = "/answers"
 REQUESTS: Final = "/requests"
+WARDENS_RECORD: Final = "/warden/record"
 
 STATUSES: Final = MappingProxyType(
     {Taken.STORED: 200, Taken.REFUSED: 400, Taken.COULDNT_CHECK: 503}

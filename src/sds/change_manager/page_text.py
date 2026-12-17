@@ -155,3 +155,13 @@ ACCEPTANCE_ASKED: Final = (
 ACCEPT: Final = "Accept"
 NOT_ACCEPT: Final = "Don't accept"
 MOVED_ON: Final = "The work moved on after you saw it, so nothing was sent. Read it again."
+
+# The Warden's page.
+WARDENS_TITLE: Final = "The client's work"
+WARDENS_SIGN_IN: Final = "Sign in as the Warden"
+WARDENS_SIGNED_OUT: Final = "Sign in as the Warden to see all of this client's work."
+WARDENS_NO_WORKS: Final = "The client has no works."
+WARDENS_COULDNT_READ: Final = "The client's work couldn't be read. Try again in a few minutes."
+WARDENS_LOGIN_ENDED: Final = "The Warden's sign-in wasn't accepted, so it has ended."
+WARDENS_REFUSED: Final = "The instance refused this read."
+WARDENS_THE_INSTANCE: Final = "the client's instance of SDS"

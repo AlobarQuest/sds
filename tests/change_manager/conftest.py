@@ -52,9 +52,15 @@ from sds.change_manager.settings import (
     read_change_managers_settings,
 )
 from sds.change_manager.sign_in import SignIn
-from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.change_manager.sign_in_parts import sign_in_parts, wardens_sign_in_parts
+from sds.change_manager.wardens_view import WardensSignIn
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
-from sds.identity_and_secrets.login_settings import CHANGE_MANAGER, LOGIN_SERVICE, PUBLISHED_KEYS
+from sds.identity_and_secrets.login_settings import (
+    CHANGE_MANAGER,
+    LOGIN_SERVICE,
+    PUBLISHED_KEYS,
+    WARDENS_VIEW,
+)
 from sds.identity_and_secrets.login_tokens import LoginTokenChecker
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
@@ -82,6 +88,7 @@ from tests.identity_and_secrets.conftest import (
     login_service,
 )
 from tests.identity_and_secrets.placed_file.conftest import source_of
+from tests.identity_and_secrets.wardens_login.conftest import WARDENS_AUDIENCE
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
 from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup, Failing
@@ -328,6 +335,7 @@ def good_setting_lines():
         LOGIN_SERVICE.name: f'"{ISSUER}"',
         PUBLISHED_KEYS.name: f'"{KEYS_ADDRESS}"',
         CHANGE_MANAGER.name: f'"{AUDIENCE}"',
+        WARDENS_VIEW.name: f'"{WARDENS_AUDIENCE}"',
         CHANGE_MANAGER_ADDRESS.name: f'"{CHANGE_MANAGER_ADDRESS_VALUE}"',
         LOGIN_SERVICE_AUTHORIZATION.name: f'"{AUTHORIZATION_ADDRESS}"',
         LOGIN_SERVICE_TOKEN.name: f'"{TOKEN_ADDRESS}"',
@@ -468,7 +476,13 @@ def inert_change_manager(build):
         lines = good_setting_lines().items()
         path.write_text("".join(f"{name} = {value}\n" for name, value in lines))
         settings = read_change_managers_settings(path)
-    parts = sign_in_parts(settings, Outbound(never_found, sleep=lambda _seconds: None))
+    login = Outbound(never_found, sleep=lambda _seconds: None)
+    parts = sign_in_parts(settings, login)
+    wardens = WardensSignIn(
+        wardens_sign_in_parts(settings, login),
+        PendingSignIns(time.monotonic),
+        Sessions(time.time),
+    )
     caller = Caller(
         INSTANCE,
         Outbound(never_found, sleep=lambda _seconds: None),
@@ -480,6 +494,7 @@ def inert_change_manager(build):
         pending=PendingSignIns(time.monotonic),
         sessions=Sessions(time.time),
         caller=caller,
+        wardens=wardens,
     )
 
 
@@ -527,12 +542,40 @@ def client_of(application):
 
 
 @pytest.fixture
-def change_manager(parts, pending, sessions, caller):
+def wardens_parts(settings_file, made_up_login_service):
+    """The Warden's sign-in's parts from the good settings, to the made-up login service."""
+    outbound = Outbound(made_up_login_service, sleep=lambda _seconds: None)
+    return wardens_sign_in_parts(read_change_managers_settings(settings_file()), outbound)
+
+
+@pytest.fixture
+def wardens_pending(clock):
+    return PendingSignIns(clock)
+
+
+@pytest.fixture
+def wardens_sessions(wall_clock):
+    return Sessions(wall_clock)
+
+
+@pytest.fixture
+def wardens(wardens_parts, wardens_pending, wardens_sessions):
+    """The Warden's sign-in: its parts, its pending sign-ins, and its sessions."""
+    return WardensSignIn(wardens_parts, wardens_pending, wardens_sessions)
+
+
+@pytest.fixture
+def change_manager(parts, pending, sessions, caller, wardens):
     """A test client of Change Manager's application, signing in at the made-up login service, and
     calling the made-up instance."""
     return client_of(
         change_manager_application(
-            BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
+            BUILD,
+            sign_in_parts=parts,
+            pending=pending,
+            sessions=sessions,
+            caller=caller,
+            wardens=wardens,
         )
     )
 

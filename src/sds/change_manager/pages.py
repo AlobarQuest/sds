@@ -79,9 +79,9 @@ def page(status: int, title: str, body: str, *, signed_in: bool) -> HTMLResponse
     document = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{_e(title)} - {text.TITLE}</title></head>"
+        f"<title>{escaped(title)} - {text.TITLE}</title></head>"
         f"<body><header><p>{text.TITLE}</p>{sign_out}</header>"
-        f"<main><h1>{_e(title)}</h1>{body}</main></body></html>"
+        f"<main><h1>{escaped(title)}</h1>{body}</main></body></html>"
     )
     return HTMLResponse(document, status_code=status, headers=PAGE_HEADERS)
 
@@ -94,7 +94,7 @@ def message(status: int, said: str, *, signed_in: bool) -> HTMLResponse:
         if signed_in
         else f'<a href="{SIGN_IN_PATH}">{text.SIGN_IN}</a>'
     )
-    return page(status, text.TITLE, f"<p>{_e(said)}</p><p>{link}</p>", signed_in=signed_in)
+    return page(status, text.TITLE, f"<p>{escaped(said)}</p><p>{link}</p>", signed_in=signed_in)
 
 
 def signed_out_home() -> HTMLResponse:
@@ -106,27 +106,31 @@ def works_page(works: tuple[Work, ...], unread: tuple[UnreadWork, ...]) -> HTMLR
     """Every work, each linked to its page, and each work that couldn't be read."""
     listed = "".join(f"<li>{_work_item(work)}</li>" for work in works)
     body = f"<ul>{listed}</ul>" if works else f"<p>{text.NO_WORKS}</p>"
-    if unread:
-        items = "".join(
-            f"<li>{_e(one.work)}: {_e(text.UNREAD_TEXT.get(one.why, text.UNREAD_OTHERWISE))}</li>"
-            for one in unread
-        )
-        body += f"<h2>{text.UNREAD_WORKS}</h2><ul>{items}</ul>"
-    return page(200, text.YOUR_WORKS, body, signed_in=True)
+    return page(200, text.YOUR_WORKS, body + unread_list(unread), signed_in=True)
+
+
+def unread_list(unread: tuple[UnreadWork, ...]) -> str:
+    """Each work that couldn't be read, by its name and why in fixed text; nothing for none."""
+    if not unread:
+        return ""
+    why = text.UNREAD_TEXT.get
+    items = "".join(
+        f"<li>{escaped(one.work)}: {escaped(why(one.why, text.UNREAD_OTHERWISE))}</li>"
+        for one in unread
+    )
+    return f"<h2>{text.UNREAD_WORKS}</h2><ul>{items}</ul>"
 
 
 def work_page(work: Work) -> HTMLResponse:
     """One work: its member, where it stands, its acceptance, its proposal versions, and what
     happened."""
     versions = "".join(_version(work, version) for version in work.versions)
-    entries = "".join(f"<li>{_columns(entry)}</li>" for entry in work.entries)
     body = (
-        f"<p>{_e(work.client)}: {_e(_member(work))}</p>"
-        f"<h2>{text.WHERE_IT_STANDS}</h2>{_place(work.place)}"
+        f"<p>{escaped(work.client)}: {escaped(_member(work))}</p>"
+        f"<h2>{text.WHERE_IT_STANDS}</h2>{place_shown(work.place)}"
         f"{_acceptance(work)}"
         f"<h2>{text.VERSIONS}</h2>{versions or f'<p>{text.NO_VERSIONS}</p>'}"
-        f"<h2>{text.WHAT_HAPPENED}</h2>"
-        f"{f'<ol>{entries}</ol>' if entries else f'<p>{text.NOTHING_HAPPENED}</p>'}"
+        f"<h2>{text.WHAT_HAPPENED}</h2>{entries_shown(work)}"
         f'<p><a href="{HOME_PATH}">{text.BACK}</a></p>'
     )
     return page(200, work.work, body, signed_in=True)
@@ -135,14 +139,14 @@ def work_page(work: Work) -> HTMLResponse:
 def _work_item(work: Work) -> str:
     link = link_to(work.work)
     name = (
-        f"{_e(work.work)} ({text.NO_LINK})"
+        f"{escaped(work.work)} ({text.NO_LINK})"
         if link is None
-        else f'<a href="{_e(link)}">{_e(work.work)}</a>'
+        else f'<a href="{escaped(link)}">{escaped(work.work)}</a>'
     )
     may_accept = work.place is not None and work.place.may_accept
     may_answer = any(version.may_answer for version in work.versions)
     waiting = f" {text.WAITING}" if may_accept or may_answer else ""
-    return f"{name}: {_e(_member(work))}.{waiting}"
+    return f"{name}: {escaped(_member(work))}.{waiting}"
 
 
 def _member(work: Work) -> str:
@@ -150,7 +154,14 @@ def _member(work: Work) -> str:
     return text.THE_CLIENTS_INSTANCE if work.member is None else work.member
 
 
-def _place(place: Place | None) -> str:
+def entries_shown(work: Work) -> str:
+    """What happened to the work: each entry's columns, in order, or fixed text for none."""
+    entries = "".join(f"<li>{_columns(entry)}</li>" for entry in work.entries)
+    return f"<ol>{entries}</ol>" if entries else f"<p>{text.NOTHING_HAPPENED}</p>"
+
+
+def place_shown(place: Place | None) -> str:
+    """Where the work stands, or fixed text for work that hasn't reached a stage."""
     if place is None:
         return f"<p>{text.NOT_IN_THE_FLOW}</p>"
     return _columns(
@@ -173,11 +184,11 @@ def _acceptance(work: Work) -> str:
         return ""
     if not place.may_accept:
         why = text.CANT_ACCEPT_TEXT.get(place.refusal or "")
-        return "" if why is None else f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{_e(why)}</p>"
+        return "" if why is None else f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{escaped(why)}</p>"
     link = link_to(work.work)
     if link is None:
         return f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{text.NO_LINK}</p>"
-    action = _e(acceptance_path(link, place.round))
+    action = escaped(acceptance_path(link, place.round))
     hidden = f'<input type="hidden" name="{acceptance_form.ACCEPTANCE}"'
     return (
         f"<h2>{text.ACCEPTANCE_HEADING}</h2><p>{text.ACCEPTANCE_ASKED}</p>"
@@ -191,17 +202,21 @@ def _acceptance(work: Work) -> str:
 
 
 def _version(work: Work, version: Version) -> str:
+    return (
+        f"<section><h3>{text.VERSION} {version.number}</h3>{version_shown(version)}"
+        f"{_answer_form(work, version, shown_fingerprint(version))}</section>"
+    )
+
+
+def version_shown(version: Version) -> str:
+    """A proposal version's fingerprint and its parts under their labels, from its content alone."""
     content = version.content
     parts = "".join(
         f"<dt>{label}</dt><dd>{_value(content[part])}</dd>"
         for part, label in text.PART_LABELS.items()
     )
-    fingerprint = shown_fingerprint(version)
-    return (
-        f"<section><h3>{text.VERSION} {version.number}</h3>"
-        f"<p>{text.FINGERPRINT}: <code>{_e(fingerprint)}</code></p><dl>{parts}</dl>"
-        f"{_answer_form(work, version, fingerprint)}</section>"
-    )
+    fingerprint = escaped(shown_fingerprint(version))
+    return f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p><dl>{parts}</dl>"
 
 
 def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
@@ -210,13 +225,13 @@ def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
     link = link_to(work.work)
     if not version.may_answer:
         why = text.CANT_ANSWER_TEXT.get(version.refusal or "", text.CANT_ANSWER_OTHERWISE)
-        return f"<p>{_e(why)}</p>"
+        return f"<p>{escaped(why)}</p>"
     if link is None:
         return f"<p>{text.NO_LINK}</p>"
     number = version.number
     return (
-        f'<form method="post" action="{_e(answer_path(link, number))}">'
-        f'<input type="hidden" name="{FINGERPRINT}" value="{_e(fingerprint)}">'
+        f'<form method="post" action="{escaped(answer_path(link, number))}">'
+        f'<input type="hidden" name="{FINGERPRINT}" value="{escaped(fingerprint)}">'
         f"<fieldset><legend>{text.YOUR_ANSWER}</legend>"
         f'<input type="radio" id="approve-{number}" name="{CHOICE}"'
         f' value="{Choice.APPROVE.value}" required>'
@@ -231,15 +246,15 @@ def _answer_form(work: Work, version: Version, fingerprint: str) -> str:
 
 def _columns(columns: Mapping[str, object]) -> str:
     rows = "".join(
-        f"<dt>{_e(name)}</dt><dd>{_value(value)}</dd>" for name, value in columns.items()
+        f"<dt>{escaped(name)}</dt><dd>{_value(value)}</dd>" for name, value in columns.items()
     )
     return f"<dl>{rows}</dl>"
 
 
 def _value(value: object) -> str:
     if type(value) is str:
-        return _e(value)
-    return f"<pre>{_e(json.dumps(_plain(value), ensure_ascii=False, indent=2))}</pre>"
+        return escaped(value)
+    return f"<pre>{escaped(json.dumps(_plain(value), ensure_ascii=False, indent=2))}</pre>"
 
 
 def _plain(value: object) -> object:
@@ -251,7 +266,8 @@ def _plain(value: object) -> object:
     return value
 
 
-def _e(value: str) -> str:
+def escaped(value: str) -> str:
+    """`value` as page text: each character UTF-8 can't encode shown as `?`, then HTML-escaped."""
     return html.escape(_shown_text(value), quote=True)
 
 

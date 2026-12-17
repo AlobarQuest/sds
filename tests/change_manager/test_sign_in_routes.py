@@ -353,7 +353,7 @@ def test_at_the_most_sessions_a_signed_in_callback_couldnt_check_and_its_code_is
 
 
 def test_a_value_error_from_the_exchange_is_the_server_errors_500(
-    parts, pending, sessions, caller, capsys
+    parts, pending, sessions, caller, wardens, capsys
 ):
     application = change_manager_application(
         BUILD,
@@ -361,6 +361,7 @@ def test_a_value_error_from_the_exchange_is_the_server_errors_500(
         pending=pending,
         sessions=sessions,
         caller=caller,
+        wardens=wardens,
     )
     client = client_of(application)
     state = set_cookies(client.get(SIGN_IN_PATH))[STATE_COOKIE][0]
