@@ -27,6 +27,7 @@ from fastapi import FastAPI
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller
 from sds.change_manager.pending_sign_ins import PendingSignIns
+from sds.change_manager.places import CREDENTIAL_FILE
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import INSTANCE_ADDRESS, read_change_managers_settings
 from sds.change_manager.sign_in_parts import sign_in_parts
@@ -36,13 +37,10 @@ from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.build_commit import COMMIT_FILE, read_commit
 from sds.instance.json_logs import configure_logging, server_log_config
 from sds.instance.kinds import host_and_path
-from sds.instance.places import PLACED
 from sds.instance.settings import Settings, SettingsRefusedError
 
 LOG = structlog.get_logger(__name__)
 
-# Change Manager's credential, good only at its instance: a read-only file only its user can read.
-CREDENTIAL_FILE: Final = PLACED / "change-manager-credential"
 PORT: Final = 8000
 REFUSES_TO_START: Final = 2
 NOT_A_HOST_ALONE: Final = "it has a path, and Change Manager calls its instance's host alone"

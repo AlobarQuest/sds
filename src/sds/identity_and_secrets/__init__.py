@@ -68,4 +68,17 @@ the read settings and the outbound guard, it gives out the client's checker or t
 refusal that names the setting the checker refuses and never its value. Given the six read
 together, it gives out nothing when the Warden's view and login differ from the client's Change
 Manager and login, or a refusal that names both settings of each equal pair and never a value.
-"""
+
+The rotation (`rotation`) of a secret SDS makes for itself, first Change Manager's credential, takes
+the client's store, writer, and temporary secrets' part, the landlord's place ask for Change
+Manager's container, the instance's listing of Change Manager's credential
+(`ChangeManagerCredential` gives `relist`, so the paths take both values during the switch, then the
+new one alone), a probe of whether a value opens the instance's paths, and Change Manager's health
+read. Its five steps, asked by the secret store module as calls (`rotation_call`), make the new
+value in a temporary secret, check the switch can go ahead, switch with rule 16's checks at once and
+put the old value back when one doesn't pass, confirm Change Manager stayed healthy, and delete the
+temporary secret. Each gives done, failed, refused, the old value isn't back, or couldn't check,
+with why in fixed words and never a value. `rotation_steps` is how a stage asks a step and reads its
+reply, and `rotation_record` where the temporary secret's ID is read from the work's record.
+`secret_ages` takes a client's name for one of its secrets and gives when its value last changed,
+not there, or couldn't check."""

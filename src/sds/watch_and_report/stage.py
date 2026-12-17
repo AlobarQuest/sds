@@ -24,6 +24,7 @@ Watch and report.
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
+from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
@@ -31,6 +32,7 @@ from sds.release.deployed import deployed_in_round
 from sds.watch_and_report.branches import deleted
 from sds.watch_and_report.health_after import health_after
 from sds.watch_and_report.read_again import deploys, read_again
+from sds.watch_and_report.rotation import watch_a_rotation
 
 NOTHING_LINE: Final = (
     "the work names no round branch to delete, and Release deployed no app to read again"
@@ -46,6 +48,9 @@ class WatchAndReportStage:
     stage: ClassVar[Stage] = Stage.WATCH_AND_REPORT
 
     def run(self, given: Given) -> Returned:
+        rotation = the_rotation(given)
+        if rotation is not None:
+            return watch_a_rotation(given, rotation)
         branches = deleted(given)
         if isinstance(branches, Returned):
             return branches

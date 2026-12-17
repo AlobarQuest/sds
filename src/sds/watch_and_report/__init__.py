@@ -47,4 +47,9 @@ module's own couldn't check again up to `this_round.TRIES` tries, and raises an 
 reply it can't use and after the last try. Every ending reaches it: the conveyor moves the work here
 and runs it, passes the footprint Release part for an app Release deployed, and holds the
 running-commit read back until the set time (`wait`) has passed since the work's arrival here.
+
+For a rotation of one of SDS's own secrets (`rotation`): once the conveyor's wait has passed,
+the secret store module reads Change Manager's health again, and then deletes the temporary secret,
+named first (rule 25). Not healthy, or a refused delete, gives the work out as stuck; ended work, or
+work whose switch didn't happen in the round, deletes the temporary secret with no health read.
 """

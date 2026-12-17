@@ -15,7 +15,8 @@ directive's, and a version limit's each give out the part they hold, and refuse,
 one that fails that part's checks or is from an actor that can't set it. Every work of one client,
 each whole, with where it stands and, for each proposal version, its content, its fingerprint, and
 whether the client may answer it now; unread, with the reason, when a work is about a member that
-isn't the client's. An entry that can't be kept whole, that conflicts, or whose reply its call
+isn't the client's. A rotation's work is the client's instance's own, and is given out with the
+client and no member. An entry that can't be kept whole, that conflicts, or whose reply its call
 doesn't allow is refused by name. A row that can't be read whole raises by name. Whether the
 migrations keep every entry of a copy, whether a record meets the orchestrator's contract, and
 whether a record meets the contract for entries about a member, each in one of three answers.

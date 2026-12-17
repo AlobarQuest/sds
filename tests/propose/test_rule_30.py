@@ -29,7 +29,7 @@ def _version(**changed):
     return ProposalVersion(**(parts | changed))
 
 
-TEXTS = ("restatement", "what_would_change", "client", "member", "what_the_client_sees")
+TEXTS = ("restatement", "what_would_change", "client", "what_the_client_sees")
 LISTS = ("breaks_asked_for", "follow_ups")
 NOT_TEXT = (None, 7, b"words-of-a-refused-part", ["words-of-a-refused-part"])
 BLANK = ("", "  ", "\t\n")
@@ -55,9 +55,10 @@ def test_rule_30_a_bad_text_part_is_refused_by_its_name(part, value):
     assert part.replace("_", " ") in refused
 
 
+@pytest.mark.parametrize("part", ("kind", "member"))
 @pytest.mark.parametrize("value", (*(v for v in NOT_TEXT if v is not None), *BLANK, NOT_UTF_8))
-def test_rule_30_a_kind_that_isnt_text_or_none_is_refused_by_its_name(value):
-    assert "kind" in _refusal(_version, kind=value)
+def test_rule_30_a_kind_or_member_that_isnt_text_or_none_is_refused_by_its_name(part, value):
+    assert part in _refusal(_version, **{part: value})
 
 
 @pytest.mark.parametrize("part", LISTS)

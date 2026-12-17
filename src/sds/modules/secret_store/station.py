@@ -31,7 +31,12 @@ it's the only station handed the landlord caller (rule 26; D-130): another modul
 handed this station, asks it for what it needs, and gets back only that answer. A place has no
 module call, since a call's ask goes into the record and a secret never does (rule 23).
 
-The Bitwarden adapter isn't asked here: no stage asks the secret store module anything it answers.
+Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
+the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds
+the client's store at Bitwarden and the landlord's place ask. A step that acts names the secret it
+rotates as what it may act on; the delete names the temporary secret as what it may act on and
+delete (rule 25); the confirm names neither. A reply names them only when the step was done. With
+no rotation joined, a rotation's ask is refused with `ValueError`, as any ask it takes no shape of.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -63,6 +68,10 @@ from sds.identity_and_secrets.landlord_launch_write import WriteAnswer
 from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
+from sds.identity_and_secrets.rotation import Rotation
+from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, new_asked
+from sds.identity_and_secrets.rotation_call import asked as rotation_asked
+from sds.identity_and_secrets.rotation_call import reply as rotation_reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.github.branch_writer import Change
 from sds.orchestrator.actors import Actor, ActorKind
@@ -74,6 +83,11 @@ NOT_ITS_LAUNCH: Final = (
     "a remove names its launch to act on and delete; a close names it for neither"
 )
 DELETES_NOTHING: Final = "only a launch's remove names something to delete"
+NO_ROTATION: Final = "the secret store station has no rotation joined"
+NOT_THE_ROTATIONS: Final = (
+    "a rotation's step names its secret to act on, the delete its temporary secret to act on and"
+    " delete, and the confirm nothing"
+)
 
 
 @runtime_checkable
@@ -118,7 +132,12 @@ class LandlordAsks(Protocol):
 
 class SecretStoreStation:
     def __init__(
-        self, actor: Actor, landlord: LandlordAsks, *, clock: Callable[[], datetime]
+        self,
+        actor: Actor,
+        landlord: LandlordAsks,
+        *,
+        clock: Callable[[], datetime],
+        rotation: Rotation | None = None,
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODULE:
             raise ValueError("the secret store station replies as a module")
@@ -129,6 +148,7 @@ class SecretStoreStation:
         self._actor = actor
         self._landlord = landlord
         self._clock = clock
+        self._rotation = rotation
         self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
             deploy_call.ASK_KEYS: self._deploy,
             set_call.ASK_KEYS: self._set,
@@ -143,6 +163,8 @@ class SecretStoreStation:
         if not isinstance(call, ModuleCall) or call.module != MODULE:
             raise ValueError("the secret store station takes only a call to its module")
         body = object_from(call.ask) if type(call.ask) is str else None
+        if body is not None and frozenset(body) in ASK_KEYS:
+            return self._rotate(asking.work, call)
         answer = None if body is None else self._asks.get(frozenset(body))
         if answer is None:
             raise ValueError(NOT_ITS_ASK)
@@ -234,6 +256,37 @@ class SecretStoreStation:
             data=launch_call.remove_reply(launch, answer),
             acted_on=call.may_act_on if gone else (),
             deleted=(launch,) if gone else (),
+        )
+
+    def _rotate(self, work: str, call: ModuleCall) -> Reply:
+        """The rotation's step the call asks, for `work`, once the call names what it acts on."""
+        if self._rotation is None:
+            raise ValueError(NO_ROTATION)
+        step, secret, temporary = rotation_asked(call.ask)
+        acts_on = {
+            Step.CONFIRM: ((), ()),
+            Step.DELETE: ((temporary,), (temporary,)),
+        }.get(step, ((secret,), ()))
+        if (call.may_act_on, call.may_delete) != acts_on:
+            raise ValueError(NOT_THE_ROTATIONS)
+        rotation = self._rotation
+        if step is Step.MAKE:
+            answer = rotation.make(work, secret)
+        elif step is Step.CONFIRM:
+            answer = rotation.confirm(secret)
+        elif step is Step.SWITCH:
+            assert temporary is not None
+            answer = rotation.switch(work, secret, temporary, new_asked(call.ask))
+        else:
+            assert temporary is not None
+            act = rotation.check if step is Step.CHECK else rotation.delete
+            answer = act(work, secret, temporary)
+        acted = answer.outcome is Outcome.DONE
+        return Reply(
+            by=self._actor,
+            data=rotation_reply(step, secret, temporary, answer),
+            acted_on=call.may_act_on if acted else (),
+            deleted=call.may_delete if acted else (),
         )
 
     def _reply(self, data: str, call: ModuleCall, acted: bool) -> Reply:

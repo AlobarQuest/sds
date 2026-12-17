@@ -23,6 +23,7 @@ from sds.orchestrator.entries import (
     StageLine,
     Stopped,
     WhyLeft,
+    WhyRotate,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
@@ -52,6 +53,7 @@ FIXED = (
             Answer,
             WhyLeft,
             HowOnboarded,
+            WhyRotate,
         )
         for member in enumeration
     }

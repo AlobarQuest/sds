@@ -37,10 +37,12 @@ from sds.orchestrator.entries import (
     Replied,
     Requested,
     Retried,
+    SecretToRotate,
     StageLine,
     Stopped,
     Stuck,
     WhyLeft,
+    WhyRotate,
 )
 from sds.orchestrator.stages import Stage
 from sds.propose.advisory import Advisory
@@ -124,8 +126,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
 
     The rest are in the order that the work could add them. In the flow, the request comes before
     the move, since it starts the work. A work starts with a request or with a reported fact
-    (`Happened`), never both; each is here so the record keeps one of each kind.
-    """
+    (`Happened`) or with a secret to rotate (`SecretToRotate`), never two; each is here so the
+    record keeps one of each kind."""
     return (
         Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON),
         Requested(
@@ -147,6 +149,18 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             client='a client: "é"',
             member="member-1, \U0001f600",
             fact='dependency update: "é", \U0001f600, \\, and a second\nline',
+            kind="kind-made-up",
+        ),
+        SecretToRotate(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=MODULE,
+            at=WEST,
+            client='a client: "é"',
+            secret="change_manager_credential",
+            why=WhyRotate.PAST_ITS_AGE,
+            fact="past its rotation age: \U0001f600",
             kind="kind-made-up",
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
