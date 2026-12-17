@@ -70,7 +70,9 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     assert "a pass raised" not in events
     assert events.count("a pass ran") == 1
     assert events[-1] == "the runner ended"
-    # No member's footprint is stored yet, so the reporter couldn't check, and that's an alert.
-    [alert] = hub.sent
-    assert alert["title"] == "A report couldn't check"
+    # No member's footprint is stored yet, so the npm reporter and house rule 5's lane, which runs
+    # at once, each couldn't check, and each is an alert.
+    npm, backups = hub.sent
+    assert npm["title"] == backups["title"] == "A report couldn't check"
+    assert "House rule 5" in backups["message"]
     assert settings.value_of(RECORD_PASSWORD_SECRET) in bitwarden.reads()
