@@ -16,9 +16,9 @@ Release or at Watch and report, since a deploy or a rollback is SDS's own plan (
 failed release). Zero `attempts` starts no restart, and reads nothing. Nor is it reported while a
 restart of it is open, at any stage, so one app has one open restart at a time. When `attempts`
 restarts of it were asked within `window` before the run, each counted from Release's first reply to
-its restart ask, so a restart closed before Release counts for none and each of the Warden's retries,
-which asks anew, counts for one, the lane starts no new one and reports that it's past the limit,
-which the runner raises as an alert.
+its restart ask, so a restart closed before Release counts for none and each of the Warden's
+retries, which asks anew, counts for one, the lane starts no new one and reports that it's past the
+limit, which the runner raises as an alert.
 
 The fact's name holds the app and the time of the run, so a later run that finds the app down again
 after its restart ended starts a new work. What arrives from the footprint and the members' list is
