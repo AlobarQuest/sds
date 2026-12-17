@@ -3,12 +3,16 @@ record; a restart asked again restarts the app once; a lane run again starts no 
 restarts past their limit start none and are reported for an alert; and an app still failing after
 its restart waits at Release, or raises at Watch and report, for an alert."""
 
+from datetime import timedelta
+
 import pytest
 
 from sds.identity_and_secrets import restart_call
+from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import RESTART_READ_WAITS, StageRaisedError, StepKind
 from sds.orchestrator.entries import Outcome, Replied, Stuck
 from sds.orchestrator.stages import Stage
+from sds.release.restart import MOST_READS
 from sds.watch_and_report.restart import StillDownError
 from tests.members_and_directives.restart.conftest import APP, FAILED, NAME
 
@@ -110,3 +114,37 @@ def test_an_app_failing_again_after_the_set_time_raises_at_watch_and_report(flow
         flow.run()
 
     assert type(raised.value.__cause__) is StillDownError
+
+
+def test_an_app_that_never_answers_after_its_restart_is_stuck_after_the_last_read(flow):
+    flow.app.stays_down = True
+    flow.report()
+
+    assert flow.run().kind is StepKind.STUCK
+
+    [stuck] = flow.of(Stuck)
+    assert stuck.stage is Stage.RELEASE
+    assert stuck.call_name.endswith(f"read {MOST_READS}")
+    assert len(flow.restarts.restarted) == 1
+
+
+def test_zero_attempts_starts_no_restart_and_raises_nothing(flow):
+    flow.lane = flow.a_lane(attempts=0)
+
+    assert flow.report() == ()
+    assert flow.works() == ()
+
+
+def test_a_health_read_that_raises_is_couldnt_check_for_its_member_alone(flow):
+    def raising(host, path):
+        raise ValueError("zz-reader-said")
+
+    flow.lane = flow.a_lane(health=raising, couldnt_check_after=timedelta(0))
+    flow.report()
+    flow.later(minutes=10)
+
+    [report] = flow.report()
+
+    assert report.member == NAME
+    assert report.answer.taken is Taken.COULDNT_CHECK
+    assert "zz-reader-said" not in report.answer.reason
