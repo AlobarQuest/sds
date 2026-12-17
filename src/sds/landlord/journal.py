@@ -16,7 +16,7 @@ A restart's record is in `restarts/`, named by the client and the ask id, `<clie
 (each a lowercase DNS label, so neither holds a dot): `{"resource", "started"}`, the app asked for
 and whether the hosting answered that it started the restart. It's written before the hosting is
 asked, and again once it answered, so an ask asked again with that id is never a second restart
-(rule 21).
+(rule 21). Each is kept, a few bytes, since an ask id can be asked again at any time.
 
 A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
 check.

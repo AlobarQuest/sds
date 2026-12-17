@@ -9,8 +9,10 @@ the one refusal, and how an ask is sent (`Asker`), is in `landlord_replies`.
   again. An ask id of another shape is the caller's mistake and raises `ValueError` before
   anything is sent.
 - `202`: started. Exactly `{"resource", "ask_id"}`, each equal to what was asked. The landlord
-  asks the hosting to restart the app once for each ask id: asking again with the same one
-  answers started again and restarts nothing (rule 21).
+  asks the hosting to restart the app at most once for each ask id: asking again with the same
+  one answers started again and restarts nothing (rule 21). An ask id the landlord answered
+  couldn't check may stay couldn't check, since the hosting may have queued its restart; a caller
+  that still means a restart asks with a new ask id.
 - `403`: the landlord's one refusal.
 - Anything else couldn't check, and the landlord's text never reaches a reason.
 """

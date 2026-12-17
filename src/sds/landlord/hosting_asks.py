@@ -13,10 +13,10 @@ one refusal, and the hosting is asked nothing.
   failure or a restart of the landlord, is couldn't check each time, since the hosting may have
   queued it: the caller asks with a new ask id. One client's restarts take turns, so one ask id
   asked twice at once restarts once. An ask id asked again for another app is `400`.
-- Logs are the last lines of the container's logs, as many as asked up to the landlord's cap on
-  lines, and the last of those within its cap on bytes (`LogsCaps`), whole lines unless one line
-  alone is past it. Their text goes only into the reply: never into a log line or the journal
-  (rule 23), since an app's logs may hold a secret.
+- Logs are the last lines of the container's logs, blank lines at their end left out, as many as
+  asked up to the landlord's cap on lines, and the last of those within its cap on bytes
+  (`LogsCaps`), whole lines unless one line alone is past it. Their text goes only into the
+  reply: never into a log line or the journal (rule 23), since an app's logs may hold a secret.
 
 A body not of its ask's contract is `400`. A list, a record, or a hosting that fails is `503`,
 with the reason logged.
@@ -108,17 +108,14 @@ def _logs(landlord: Landlord, name: str, client: Client, given: Mapping[str, Any
 
 
 def last_of(text: str, lines: int, most_bytes: int) -> str:
-    """The last `lines` of `text`, and the last of those within `most_bytes` bytes as UTF-8: whole
-    lines, unless the last line alone is past it, when its end. Text UTF-8 can't encode is
-    replaced, and a character the cut splits is left out."""
-    kept = "\n".join(text.splitlines()[-lines:]).encode(errors="replace")
-    if len(kept) <= most_bytes:
-        return kept.decode()
-    tail = kept[-most_bytes:]
-    starts_a_line = kept[-most_bytes - 1 : -most_bytes] == b"\n"
-    if not starts_a_line and b"\n" in tail:
-        tail = tail.split(b"\n", 1)[1]
-    return tail.decode(errors="ignore")
+    """The last `lines` of `text`, blank lines at its end left out, and the last of those within
+    `most_bytes` bytes as UTF-8: whole lines, unless the last line alone is past it, when its end.
+    Text UTF-8 can't encode is replaced, and a character the cut splits is left out."""
+    kept = [line.encode(errors="replace") for line in text.rstrip("\r\n").splitlines()[-lines:]]
+    size = sum(len(line) + 1 for line in kept) - 1
+    while len(kept) > 1 and size > most_bytes:
+        size -= len(kept.pop(0)) + 1
+    return b"\n".join(kept)[-most_bytes:].decode(errors="ignore")
 
 
 HOSTING_ASKS: Final[dict[str, tuple[frozenset[str], _Act]]] = {
