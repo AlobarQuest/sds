@@ -2,8 +2,11 @@
 
 The reply is one JSON object. Either it holds a proposal's parts other than the client and the
 member, which the caller gives from the work's request, and the kind of change, the dependency, and
-the settings' values, which a model never says; or it's a flag, `{"comes_to_the_warden": <case>}`.
-Anything else is refused for a reason in `Refusal`, which never repeats the reply.
+the settings' values, which a model never says, with Propose's tasks for Make beside them; or it's a
+flag, `{"comes_to_the_warden": <case>}`. Anything else is refused for a reason in `Refusal`, which
+never repeats the reply. What it may touch names only the kinds a request may touch
+(`REQUEST_KINDS`). The tasks are one or more texts, each given once: they're given beside the
+proposal version, never in it, so its fingerprint doesn't cover them (D-112).
 
 A model's flag is only a flag: the work comes to the Warden, called by a model. The size check
 counts the items on what the change may touch before any proposal version is built (D-116): over
@@ -24,6 +27,7 @@ from sds.orchestrator.entries import CASE_REFUSED, CaseForTheWarden, case_named
 from sds.propose.proposal_version import CONTENT_BYTES, PARTS, ProposalVersion
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.propose.what_it_may_touch import (
+    REQUEST_KINDS,
     EntryRefusedError,
     UndeclaredKindError,
     WhatItMayTouch,
@@ -39,7 +43,8 @@ FROM_THE_CALLER: Final = ("client", "member")
 # who may write one for a client's request isn't settled. So every version a draft makes holds none
 # of the four.
 NEVER_FROM_A_MODEL: Final = ("kind", "dependency", "advisory", "settings")
-DRAFT_PARTS: Final = frozenset(PARTS) - set(FROM_THE_CALLER) - set(NEVER_FROM_A_MODEL)
+TASKS: Final = "tasks"
+DRAFT_PARTS: Final = (frozenset(PARTS) - set(FROM_THE_CALLER) - set(NEVER_FROM_A_MODEL)) | {TASKS}
 
 
 class Refusal(Enum):
@@ -52,12 +57,15 @@ class Refusal(Enum):
     WRONG_SHAPE = "a part of the draft isn't of its shape"
     UNKNOWN_KIND = "what it may touch has an item of a kind that isn't declared"
     UNKNOWN_CASE = "the draft's flag isn't a case for the Warden"
+    NOT_A_REQUESTS_KIND = "what it may touch has an item of a kind only a module writes"
     NOT_A_PROPOSAL = "a part of the draft isn't what a proposal version holds"
+    TASKS_NOT_A_BREAKDOWN = "the draft's tasks aren't one or more texts, each given once"
 
 
 @dataclass(frozen=True)
 class Drafted:
     version: ProposalVersion
+    tasks: tuple[str, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -142,6 +150,7 @@ def _answer(draft: dict[str, object], client: str, member: str, size_limit: int)
     what_the_client_sees = _text(draft["what_the_client_sees"])
     breaks_asked_for = _texts(draft["breaks_asked_for"])
     follow_ups = _texts(draft["follow_ups"])
+    tasks = _tasks(draft[TASKS])
     # Counted when every part is read, and before a proposal version is built (D-116).
     if may_touch.count > size_limit:
         return ToTheWarden(case=CaseForTheWarden.TOO_BIG, by=ActorKind.MODULE)
@@ -159,7 +168,7 @@ def _answer(draft: dict[str, object], client: str, member: str, size_limit: int)
     except ValueError:
         # Its message names the part; the refusal's fixed words say only that one isn't right.
         raise _RefusedError(Refusal.NOT_A_PROPOSAL) from None
-    return Drafted(version)
+    return Drafted(version, tasks)
 
 
 def _flagged(draft: dict[str, object]) -> ToTheWarden:
@@ -183,6 +192,8 @@ def _may_touch(value: object) -> WhatItMayTouch:
     except EntryRefusedError:
         # Not a kind and an item, or a file path that names a folder (D-117): never counted.
         raise _RefusedError(Refusal.WRONG_SHAPE) from None
+    if any(kind not in REQUEST_KINDS for kind, _ in entries):
+        raise _RefusedError(Refusal.NOT_A_REQUESTS_KIND)
     try:
         return WhatItMayTouch(entries)
     except ValueError:
@@ -200,3 +211,16 @@ def _texts(value: object) -> tuple[str, ...]:
     if type(value) is not list:
         raise _RefusedError(Refusal.WRONG_SHAPE)
     return tuple(_text(text) for text in value)
+
+
+def _tasks(value: object) -> tuple[str, ...]:
+    tasks = _texts(value)
+    if not tasks or len(set(tasks)) != len(tasks):
+        raise _RefusedError(Refusal.TASKS_NOT_A_BREAKDOWN)
+    for task in tasks:
+        try:
+            check_text(task, "a task")
+        except ValueError:
+            # Its message names only that a task isn't right; the refusal's fixed words say so.
+            raise _RefusedError(Refusal.TASKS_NOT_A_BREAKDOWN) from None
+    return tasks

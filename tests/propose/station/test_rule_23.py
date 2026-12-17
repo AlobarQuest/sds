@@ -6,8 +6,8 @@ from structlog.testing import capture_logs
 
 from tests.propose.draft.conftest import reply
 from tests.propose.station.conftest import (
-    WORK,
     WORDS,
+    WORK,
     ScriptedModel,
     asked,
     couldnt_check,

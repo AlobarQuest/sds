@@ -6,6 +6,7 @@ import pytest
 from sds.modules.model_station.contract import Speaker
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.stages import Stage
+from sds.propose.draft import DRAFT_PARTS
 from sds.propose.draft_station import SYSTEM
 from tests.propose.draft.conftest import LIMIT, flag, items, reply
 from tests.propose.station.conftest import (
@@ -37,7 +38,9 @@ def test_the_model_is_sent_the_fixed_words_and_the_ask_alone():
 )
 def test_a_draft_that_comes_to_the_warden_is_replied_for_the_conveyor_to_read(text):
     model = ScriptedModel(replied(text))
-    assert station(model).call(asked()).data == text
+    answer = station(model).call(asked())
+    assert answer is not None
+    assert answer.data == text
 
 
 @pytest.mark.parametrize("stage", [Stage.MAKE, Stage.VERIFY])
@@ -52,3 +55,8 @@ def test_a_call_at_another_stage_goes_to_the_other_station_and_sends_nothing(sta
 def test_another_call_at_propose_is_refused_as_the_callers_mistake():
     with pytest.raises(ValueError, match="the draft call"):
         station(ScriptedModel()).call(asked(name="another call"))
+
+
+def test_the_fixed_words_name_each_part_of_a_draft():
+    for part in DRAFT_PARTS:
+        assert f'"{part}"' in SYSTEM
