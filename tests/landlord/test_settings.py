@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from sds.landlord.__main__ import main
-from sds.landlord.settings import SettingError, Settings, settings_from
+from sds.landlord.settings import DEFAULT_LOGS_CAPS, SettingError, Settings, settings_from
 from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
 GOOD = {
@@ -45,6 +45,8 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         server_address=IPv4Address("10.0.0.1"),
         probe_port=443,
         probe_image=PROBE_IMAGE,
+        logs_lines=DEFAULT_LOGS_CAPS.most_lines,
+        logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
 

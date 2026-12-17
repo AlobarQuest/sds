@@ -29,6 +29,7 @@ from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings
 from sds.landlord.server import Landlord, landlord_server
+from sds.landlord.settings import DEFAULT_LOGS_CAPS
 from sds.landlord.vendors import (
     IssuedToken,
     TreeEntry,
@@ -92,6 +93,9 @@ class FakeTokens:
 class FakeHosting:
     deployed: list[tuple[str, str]] = field(default_factory=list)
     variables: list[tuple[str, str, str]] = field(default_factory=list)
+    restarted: list[str] = field(default_factory=list)
+    logs_read: list[tuple[str, int]] = field(default_factory=list)
+    logs: str = "made-up line one\nmade-up line two\n"
     failing: bool = False
 
     def deploy(self, app: str, commit: str) -> None:
@@ -103,6 +107,23 @@ class FakeHosting:
         self.variables.append((app, name, value))
         if self.failing:
             raise VendorFailed("Coolify didn't set the variable")
+
+    def restart(self, app: str) -> None:
+        self.restarted.append(app)
+        if self.failing:
+            raise VendorFailed("Coolify didn't queue the restart")
+
+    def app_logs(self, app: str, lines: int) -> str:
+        return self._logs(app, lines)
+
+    def database_logs(self, database: str, lines: int) -> str:
+        return self._logs(database, lines)
+
+    def _logs(self, uuid: str, lines: int) -> str:
+        self.logs_read.append((uuid, lines))
+        if self.failing:
+            raise VendorFailed("Coolify answered 500, not 200")
+        return self.logs
 
 
 @dataclass
@@ -147,16 +168,22 @@ def write_hashes(path, credentials):
 
 
 @contextmanager
-def running_landlord(tmp_path, tokens, hosting, launches=None):
+def running_landlord(tmp_path, tokens, hosting, launches=None, logs_caps=DEFAULT_LOGS_CAPS):
     """A landlord served on 127.0.0.1 with `tokens`, `hosting`, and `launches` (a fake Docker and
-    a fake member's code unless given), its list, and a credential for each of two clients."""
+    a fake member's code unless given), its list, its caps on logs, and a credential for each of
+    two clients."""
     credentials = {"client-a": made_up_credential(), "client-b": made_up_credential()}
     clients, hashes = tmp_path / "clients.toml", tmp_path / "hashes.json"
     clients.write_text(LIST)
     write_hashes(hashes, credentials)
     launches = launches or fake_launches(tmp_path)
     served = Landlord(
-        clients=clients, hashes=hashes, tokens=tokens, hosting=hosting, launches=launches
+        clients=clients,
+        hashes=hashes,
+        tokens=tokens,
+        hosting=hosting,
+        launches=launches,
+        logs_caps=logs_caps,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
