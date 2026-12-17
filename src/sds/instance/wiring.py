@@ -1,21 +1,12 @@
 """The wiring: one instance's parts, built from its checked settings and its outside parts.
 
-<<<<<<< HEAD
-`wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator
-from the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm and the
-npm reporter. What the instance reaches outside itself, and what needs a secret to reach, comes in
-as `Outside`: the record, and its database opened as the running part, the client's members and
-what's known of them, the Warden's stop, the person who stands in for a module that isn't joined,
-the alert sender, the outbound guard, the landlord caller, and the members' repositories.
-=======
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
 reporter, and house rule 4's lane (`restart_lane`). What the instance reaches outside itself, and
-what needs a secret to reach, comes in as `Outside`: the record, the client's members and what's
-known of them, the Warden's stop, the person who stands in for a module that isn't joined, the alert
-sender, the outbound guard, the landlord caller and its restart caller, and the members'
-repositories.
->>>>>>> hq/p2-b3b-restart
+what needs a secret to reach, comes in as `Outside`: the record, and its database opened as the
+running part, the client's members and what's known of them, the Warden's stop, the person who
+stands in for a module that isn't joined, the alert sender, the outbound guard, the landlord caller
+and its restart caller, and the members' repositories.
 
 The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
 replying as the model the settings name; the budget's cost is counted as that adapter counts it.

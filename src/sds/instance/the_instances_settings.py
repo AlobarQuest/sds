@@ -3,15 +3,9 @@
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, Watch and report's wait, how long a held change waits before it's raised again, the
 six login settings, the Bitwarden adapter's five, Make's four launch settings, each stage's time
-<<<<<<< HEAD
-limit, the reminder at Decide, the runner's eleven, and the eleven that say where the record,
-alert-hub, and the landlord are. Change Manager's own settings aren't in it; Change Manager reads
-them with its own reader.
-=======
-limit, the reminder at Decide, the runner's eleven, house rule 4's four, and the nine that say where
-the record, alert-hub, and the landlord are. Change Manager's own settings aren't in it; Change
-Manager reads them with its own reader.
->>>>>>> hq/p2-b3b-restart
+limit, the reminder at Decide, the runner's eleven, house rule 4's four, and the eleven that say
+where the record, alert-hub, and the landlord are. Change Manager's own settings aren't in it;
+Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
 every setting reads does it run the seven cross-setting checks, all of them, and raise one refusal
