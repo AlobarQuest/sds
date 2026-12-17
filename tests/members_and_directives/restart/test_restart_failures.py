@@ -10,7 +10,7 @@ import pytest
 from sds.identity_and_secrets import restart_call
 from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import RESTART_READ_WAITS, StageRaisedError, StepKind
-from sds.orchestrator.entries import Outcome, Replied, Stuck
+from sds.orchestrator.entries import Outcome, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
 from sds.release.restart import MOST_READS
 from sds.watch_and_report.restart import StillDownError
@@ -45,6 +45,32 @@ def test_a_restart_asked_again_after_couldnt_check_restarts_the_app_once(flow):
     assert len(flow.restarts.restarted) == 1
 
 
+def test_the_wardens_retry_after_couldnt_check_asks_with_a_new_ask_id(flow):
+    flow.restarts.unsure = 3
+    flow.report()
+    with pytest.raises(StageRaisedError):
+        flow.run()
+    last = [entry for entry in flow.of(Replied) if entry.stage is Stage.RELEASE][-1]
+    flow.record.add(
+        Retried(
+            work=flow.work,
+            stage=Stage.RELEASE,
+            round=1,
+            by=flow.warden,
+            at=flow.now,
+            call_name=last.call_name,
+        )
+    )
+
+    assert flow.run().kind is StepKind.FINISHED
+
+    ids = [ask_id for _, ask_id in flow.restarts.asked]
+    assert len(ids) == 4
+    assert len(set(ids[:3])) == 1
+    assert ids[3] != ids[0]
+    assert len(flow.restarts.restarted) == 1
+
+
 def test_the_lane_run_again_while_the_restart_is_open_starts_no_second_work(flow):
     flow.report()
     flow.later(minutes=10)
@@ -73,6 +99,20 @@ def test_restarts_past_their_limit_start_none_and_are_reported(flow):
     [report] = flow.report()
 
     assert report.past_the_limit and report.member == NAME
+    assert len(flow.works()) == 1
+
+
+def test_a_restart_counts_from_when_release_asked_it(flow):
+    flow.lane = flow.a_lane(attempts=1)
+    flow.report()
+    flow.later(hours=2)
+    flow.run()
+    flow.app.up = False
+    flow.later(minutes=10)
+
+    [report] = flow.report()
+
+    assert report.past_the_limit
     assert len(flow.works()) == 1
 
 
@@ -128,9 +168,14 @@ def test_an_app_that_never_answers_after_its_restart_is_stuck_after_the_last_rea
     assert len(flow.restarts.restarted) == 1
 
 
-def test_zero_attempts_starts_no_restart_and_raises_nothing(flow):
-    flow.lane = flow.a_lane(attempts=0)
+def test_zero_attempts_starts_no_restart_and_reads_nothing(flow):
+    def unread():
+        raise AssertionError("read with zero attempts")
 
+    flow.lane = flow.a_lane(attempts=0, members=unread, couldnt_check_after=timedelta(0))
+
+    assert flow.report() == ()
+    flow.later(minutes=10)
     assert flow.report() == ()
     assert flow.works() == ()
 
