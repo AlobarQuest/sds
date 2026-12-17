@@ -35,7 +35,8 @@ database_image = "{POSTGRES_IMAGE}"
 """
 
 
-# The proxy's address on client-a's two networks, as the fake Docker gives it.
+# The proxy's address on client-a's two networks, as the fake Docker gives it; client-b's are
+# given too.
 APPS_PROXY = IPv4Address("10.240.250.2")
 INSTANCE_PROXY = IPv4Address("10.240.251.2")
 HOSTED_LIST = LIST + hosting_table("client-a", "a") + hosting_table("client-b", "b")
@@ -93,6 +94,8 @@ def creating(tmp_path):
         addresses = docker.addresses_
         addresses[("client-a-apps", PROXY)] = APPS_PROXY
         addresses[("client-a-instance", PROXY)] = INSTANCE_PROXY
+        addresses[("client-b-apps", PROXY)] = IPv4Address("10.240.252.2")
+        addresses[("client-b-instance", PROXY)] = IPv4Address("10.240.253.2")
         yield running
 
 

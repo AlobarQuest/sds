@@ -41,6 +41,10 @@ Outcome: done
   Tests: 17,923 of 19,133 passed. The failures are the local Postgres refusing password logins for
   the roles the record tests make (`fe_sendauth: no password supplied`), the same failure earlier
   reports give. CI's database is the authority. See the PR's checks.
+- CI's first `make check` failed one test, `test_rule_18_two_clients_asking_one_free_name_at_once_create_it_once`.
+  When client-b's ask ran first, its network had no proxy address in the test fixture, so it got
+  503 where the test expects the name-taken refusal. The code was right. I fixed the fixture so
+  client-b's networks have addresses too, and pushed the fix.
 - `code-standards risk`: `normal`.
 
 ## Concerns
