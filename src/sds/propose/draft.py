@@ -6,7 +6,9 @@ the settings' values, which a model never says, with Propose's tasks for Make be
 flag, `{"comes_to_the_warden": <case>}`. Anything else is refused for a reason in `Refusal`, which
 never repeats the reply. What it may touch names only the kinds a request may touch
 (`REQUEST_KINDS`). The tasks are one or more texts, each given once: they're given beside the
-proposal version, never in it, so its fingerprint doesn't cover them (D-112).
+proposal version, never in it, so its fingerprint doesn't cover them (D-112), and are read after the
+size check, so a draft over the limit comes to the Warden whatever its tasks. They're kept in the
+record only as part of the stored reply.
 
 A model's flag is only a flag: the work comes to the Warden, called by a model. The size check
 counts the items on what the change may touch before any proposal version is built (D-116): over
@@ -150,10 +152,10 @@ def _answer(draft: dict[str, object], client: str, member: str, size_limit: int)
     what_the_client_sees = _text(draft["what_the_client_sees"])
     breaks_asked_for = _texts(draft["breaks_asked_for"])
     follow_ups = _texts(draft["follow_ups"])
-    tasks = _tasks(draft[TASKS])
-    # Counted when every part is read, and before a proposal version is built (D-116).
+    # Counted when every part of a version is read, and before one is built (D-116).
     if may_touch.count > size_limit:
         return ToTheWarden(case=CaseForTheWarden.TOO_BIG, by=ActorKind.MODULE)
+    tasks = _tasks(draft[TASKS])
     try:
         version = ProposalVersion(
             restatement=restatement,

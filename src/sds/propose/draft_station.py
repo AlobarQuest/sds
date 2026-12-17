@@ -29,7 +29,7 @@ import structlog
 from sds.modules.model_station.contract import Conversation, Said, Speaker, TalksToAModel, Turn
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
-from sds.orchestrator.entries import CaseForTheWarden, Entry
+from sds.orchestrator.entries import CaseForTheWarden, Entry, Requested
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station
 from sds.propose.draft import FLAG, Refused, check_size_limit, read_draft
@@ -103,10 +103,12 @@ class DraftStation:
 
     def _try(self, key: tuple[str, int], ask: str) -> None:
         work, round = key
+        # Read before the send, so work with no request raises before anything is spent.
+        request = request_of(work, self._record.entries(work))
         said = self._model.send(Conversation(SYSTEM, (Turn(Speaker.SDS, ask),)))
         self._spent[key] = self._spent.get(key, 0) + said.cost
         self._tries[key] = self._tries.get(key, 0) + 1
-        reason = self._refusal(work, said.answer, said.text)
+        reason = self._refusal(request, said.answer, said.text)
         if reason is None:
             self._replies[key] = Reply(self._actor, said.text, cost=self._spent[key])
             return
@@ -120,11 +122,10 @@ class DraftStation:
             reason=reason,
         )
 
-    def _refusal(self, work: str, answer: Said, text: str) -> str | None:
+    def _refusal(self, request: Requested, answer: Said, text: str) -> str | None:
         """Why the reply can't be given to the conveyor, in fixed words; None when it can."""
         if answer is Said.COULDNT_CHECK:
             return MODEL_COULDNT_CHECK
-        request = request_of(work, self._record.entries(work))
         read = read_draft(
             text, client=request.client, member=request.member, size_limit=self._size_limit
         )
