@@ -18,7 +18,10 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
   deploy pins its commit; a Postgres database (`POST /api/v1/databases/postgresql`, answered
   `200`), started; and an application from an image, its digest given as the image's tag
-  (`POST /api/v1/applications/dockerimage`, answered `201`), started. These endpoints are
+  (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application's host
+  entries go in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
+  Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
+  of their own. These endpoints are
   Coolify's documented API, not yet run against the dev Coolify. Coolify's POST isn't safe to send
   twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
 - A restart asks Coolify to restart the application (`POST /api/v1/applications/{uuid}/restart`,
@@ -46,7 +49,7 @@ from sds.checks.json_object import list_from, object_from
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.landlord.clients import APP_ID
-from sds.landlord.vendors import NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
 
 TIMEOUT: Final = 30.0
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord/1"}
@@ -96,7 +99,13 @@ class Coolify:
             raise VendorFailed("Coolify didn't set the variable")
 
     def create_app(
-        self, new: NewResource, github_app: str, repository: str, branch: str, port: int
+        self,
+        new: NewResource,
+        github_app: str,
+        repository: str,
+        branch: str,
+        port: int,
+        hosts: Sequence[HostEntry],
     ) -> str:
         built = {
             "github_app_uuid": github_app,
@@ -106,13 +115,16 @@ class Coolify:
             "ports_exposes": str(port),
             "instant_deploy": False,
         }
-        return self._create(f"{APPLICATIONS}/private-github-app", _placed(new) | built, 201)
+        path = f"{APPLICATIONS}/private-github-app"
+        return self._create(path, _placed(new) | built | _run_options(hosts), 201)
 
     def create_database(self, new: NewResource, image: str) -> str:
         database = {"image": image, "is_public": False, "instant_deploy": True}
         return self._create(f"{DATABASES}/postgresql", _placed(new) | database, 200)
 
-    def create_image_app(self, new: NewResource, image: str, port: int) -> str:
+    def create_image_app(
+        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+    ) -> str:
         name, digest = image.split("@")
         pulled = {
             "docker_registry_image_name": name,
@@ -120,7 +132,8 @@ class Coolify:
             "ports_exposes": str(port),
             "instant_deploy": True,
         }
-        return self._create(f"{APPLICATIONS}/dockerimage", _placed(new) | pulled, 201)
+        path = f"{APPLICATIONS}/dockerimage"
+        return self._create(path, _placed(new) | pulled | _run_options(hosts), 201)
 
     def restart(self, app: str) -> None:
         given = object_from(self._send("POST", f"{APPLICATIONS}/{app}/restart", None, 200)) or {}
@@ -199,6 +212,12 @@ def _placed(new: NewResource) -> dict[str, object]:
         "limits_cpus": f"{new.cpu_millicores / 1000:g}",
         "limits_memory": f"{new.memory_mib}m",
     }
+
+
+def _run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
+    """The application's host entries, as Coolify's custom options for its container."""
+    entries = " ".join(f"--add-host {each.name}:{each.address}" for each in hosts)
+    return {"custom_docker_run_options": entries}
 
 
 def _is_a_deployment_of(deployment: object, app: str) -> bool:

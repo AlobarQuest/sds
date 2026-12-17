@@ -42,6 +42,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 BUILT_FROM = "89abcdef0123456789abcdef0123456789abcdef"
 EXPIRES = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
+CLIENT_NAMES = ("landlord.example.test", "change-manager.example.test")
 
 LIST = """
 [clients.client-a.repositories.a-web]
@@ -192,6 +193,7 @@ def running_landlord(
         hosting=hosting,
         launches=launches,
         logs_caps=logs_caps,
+        client_names=CLIENT_NAMES,
         backups=backups,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)

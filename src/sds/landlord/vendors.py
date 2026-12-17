@@ -15,6 +15,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from ipaddress import IPv4Address
 from typing import IO, Protocol
 
 from sds.identity_and_secrets.values import SecretValue
@@ -56,6 +57,14 @@ class NewResource:
     memory_mib: int
 
 
+@dataclass(frozen=True)
+class HostEntry:
+    """A name a container resolves to `address`, as its `/etc/hosts` holds it."""
+
+    name: str
+    address: IPv4Address
+
+
 class Hosting(Protocol):
     def deploy(self, app: str, commit: str) -> None:
         """Starts a deploy of the application `app` at `commit`, or raises `VendorFailed`."""
@@ -67,20 +76,28 @@ class Hosting(Protocol):
         ...
 
     def create_app(
-        self, new: NewResource, github_app: str, repository: str, branch: str, port: int
+        self,
+        new: NewResource,
+        github_app: str,
+        repository: str,
+        branch: str,
+        port: int,
+        hosts: Sequence[HostEntry],
     ) -> str:
         """Creates an application built from `repository` (`owner/name`) at `branch`, reached
-        through the GitHub App Coolify knows as `github_app`, serving on `port`, not yet deployed;
-        its uuid, or `VendorFailed`."""
+        through the GitHub App Coolify knows as `github_app`, serving on `port`, with `hosts` as
+        its host entries, not yet deployed; its uuid, or `VendorFailed`."""
         ...
 
     def create_database(self, new: NewResource, image: str) -> str:
         """Creates and starts a Postgres database from `image`; its uuid, or `VendorFailed`."""
         ...
 
-    def create_image_app(self, new: NewResource, image: str, port: int) -> str:
+    def create_image_app(
+        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+    ) -> str:
         """Creates and starts an application from `image`, pinned by its digest, serving on
-        `port`; its uuid, or `VendorFailed`."""
+        `port`, with `hosts` as its host entries; its uuid, or `VendorFailed`."""
         ...
 
     def restart(self, app: str) -> None:
@@ -174,6 +191,11 @@ class Docker(Protocol):
 
     def inspect(self, name: str) -> Container | None:
         """The container named `name`, or None when there's none."""
+        ...
+
+    def address_on(self, name: str, network: str) -> IPv4Address | None:
+        """The IPv4 address of the container `name` on `network`, or None when Docker gives none:
+        no such container, not on that network, or no address there."""
         ...
 
     def containers(self, label: str) -> list[Container]:
