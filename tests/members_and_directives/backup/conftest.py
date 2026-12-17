@@ -1,6 +1,6 @@
-"""House rule 5 end to end: the backup lane over a made-up member with two databases, and the conveyor
-with every real stage and the secret store station with a made-up landlord backup caller. Nothing
-here is real, and nothing reaches the network."""
+"""House rule 5 end to end: the backup lane over a made-up member with two databases, and the
+conveyor with every real stage and the secret store station with a made-up landlord backup caller.
+Nothing here is real, and nothing reaches the network."""
 
 import hashlib
 from dataclasses import dataclass, field, replace

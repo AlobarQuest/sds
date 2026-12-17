@@ -8,8 +8,8 @@ import pytest
 
 from sds.identity_and_secrets import backup_call, restart_call
 from sds.identity_and_secrets.landlord_backup import (
-    Backup,
     BackedUp,
+    Backup,
     BackupAnswer,
     couldnt_back_up,
     object_key,

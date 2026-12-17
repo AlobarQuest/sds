@@ -12,7 +12,7 @@ from sds.modules.github.repository import Repository
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
-from sds.record.member_parts import ONBOARDING, DirectiveSet, VersionLimitSet
+from sds.record.member_parts import ONBOARDING, DirectiveSet, Onboarded, VersionLimitSet
 from sds.record.rows import MEMBER_ROWS, is_same_entry
 from sds.record.samples import CLIENT, NOON, WARDEN, onboarded
 
@@ -105,8 +105,11 @@ def test_onboarding_comes_back_from_its_row(deploys):
 
 def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
     row = MEMBER_ROWS.row_of(onboarded(MEMBER))
-    body = {key: value for key, value in row["body"].items() if key != "databases"}
-    assert MEMBER_ROWS.entry_of(row | {"number": 1, "body": body}).databases == ()
+    kept = row["body"]
+    assert isinstance(kept, dict)
+    body = {key: value for key, value in kept.items() if key != "databases"}
+    entry = MEMBER_ROWS.entry_of(row | {"number": 1, "body": body})
+    assert isinstance(entry, Onboarded) and entry.databases == ()
 
 
 @pytest.mark.parametrize(

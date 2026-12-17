@@ -36,7 +36,7 @@ BACKUP_GRACE: Final = WholeNumber(
     name="backup_grace",
     meaning=(
         "The seconds past a day that a member's last good backup may be old before the lane"
-        " raises it to the Warden as a missed night."
+        " raises it to the Warden as a missed night. It covers the time a night's backup takes."
     ),
     lowest=0,
     highest=HALF_A_DAY,

@@ -61,7 +61,8 @@ def test_couldnt_check_after_every_try_waits_at_release(flow):
         flow.run()
 
     assert type(raised.value.__cause__) is CouldntCheckError
-    assert where_it_stands(flow.work, flow.record.entries(flow.work)).stage is Stage.RELEASE
+    place = where_it_stands(flow.work, flow.record.entries(flow.work))
+    assert place is not None and place.stage is Stage.RELEASE
     assert flow.backups.dumped == {}
 
 

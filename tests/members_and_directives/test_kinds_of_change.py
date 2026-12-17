@@ -9,8 +9,8 @@ from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import KindOfChange
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.kinds_of_change import (
-    HOUSE_RULE_KINDS,
     BACKUP,
+    HOUSE_RULE_KINDS,
     KINDS_OF_CHANGE,
     RESTART,
     ROTATION,

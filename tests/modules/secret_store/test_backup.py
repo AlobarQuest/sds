@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from sds.identity_and_secrets import backup_call
-from sds.identity_and_secrets.landlord_backup import Backup, BackedUp, BackupAnswer, object_key
+from sds.identity_and_secrets.landlord_backup import BackedUp, Backup, BackupAnswer, object_key
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.modules.secret_store.station import NAMES_NOTHING, NO_BACKUPS, SecretStoreStation
 from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, secret_store_call
