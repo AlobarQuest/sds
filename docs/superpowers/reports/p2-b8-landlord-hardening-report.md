@@ -15,7 +15,7 @@ Outcome: done
 **Checks**
 - `pytest tests/landlord`: 710 passed. `ruff check` and `ruff format` pass. `pyright` on `src/sds/landlord`, `tests/landlord`, `tests/fakes`, and `tests/end_to_end`: 0 errors. The words check passes.
 - Local `make check`: lint, format, areas, secrets, secret files, pins, image pins, exception text, and secret names pass. Words passed after a reword. Types and tests couldn't check: pyright and pytest were killed (exit 247/−9) on this 5 GB machine.
-- `tests/end_to_end` isn't run locally: the local Postgres needs a password I don't have. CI's `make check` on the PR is the proof for it and for the full suite.
+- `tests/end_to_end` isn't run locally: the local Postgres needs a password I don't have. CI's `make check` on PR #259 **passed** (20m10s): types passed, and all 19,439 tests passed, the end-to-end test among them.
 - `code-standards risk`: high-risk (secrets: `place_secret.py`).
 - `/code-review` (medium) gave 10 findings. 3 are fixed: the unknown-effect flag in item 3, the went-container case in item 5, and the deadline check inside an stderr frame. 2 aren't bugs: every second-pass path is in the first pass, and 100 pages is about 27 years of nightly keys. The rest are concerns below.
 - `vendor-review` (Claude and Codex seats; agy is off by configuration): 3 findings, none dropped, all labelled `cited`. Each became a failing test first, then a fix. (1) The lookup searched every resource Coolify holds, so it could adopt another tenant's: it's now scoped to the client's project and environment. (2) An empty list was trusted right after a timeout (Claude and Codex): it now counts only after `SETTLE`. (3) A page with no `IsTruncated` was read as the last: it now fails.
