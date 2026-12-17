@@ -19,6 +19,7 @@ Outcome: done
 - **My fix from code review:** each restart a Warden's retry asks (with its new ask id) now counts toward the limit. Test first: `test_each_restart_the_wardens_retry_asks_counts_toward_the_limit`.
 
 ## Checks
+- **CI `make check` on PR #252: passed** (15m39s), including the database and end-to-end tests. The three image builds passed.
 - `make check`: lint, format, types, areas, words, secrets, secret files, pins, image pins and exception text passed, and recorded failures reported 0 failed.
 - Tests: 19,184 collected and 17,968 passed. The ones that didn't pass are 1,213 setup errors, all `SDS_TEST_DATABASE isn't set` (there's no local PostgreSQL, as earlier reports found), and 3 failures. I traced 2 of those, the end-to-end tests, to the same cause. The third is `test_make_check`, which runs `make check` itself, so it sees the same errors. CI must prove these.
 - House rule 4's tests and its neighbours (`tests/members_and_directives/restart`, `identity_and_secrets/restart`, `modules/secret_store`, `instance`, `intake`, `release`, `watch_and_report`): every test that doesn't need the database passes.
