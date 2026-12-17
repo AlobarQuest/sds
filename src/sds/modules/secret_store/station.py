@@ -37,6 +37,12 @@ work's member as what it may act on, as a deploy does, and its reply names it on
 started. Asking again with the same ask id restarts nothing more (rule 21). With no restart caller
 joined, a restart's ask is refused with `ValueError`, as any ask it takes no shape of.
 
+Release also asks it to back up one of the member's databases (`backup_call`, house rule 5), when
+the wiring joins the landlord's backup caller (`landlord_backup.BackupCaller`). The call names the
+work's member as what it may act on, and its reply names it only when the database was backed up,
+holding the backup's time, size, checksum, and key. Asking again with the same ask id dumps nothing
+more (rule 21). With no backup caller joined, a backup's ask is refused with `ValueError`.
+
 Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
 the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds
 the client's store at Bitwarden and the landlord's place ask. A step that acts names the secret it
@@ -52,6 +58,7 @@ from typing import Final, Protocol, runtime_checkable
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets import (
+    backup_call,
     deploy_call,
     launch_call,
     launch_run_call,
@@ -59,6 +66,7 @@ from sds.identity_and_secrets import (
     set_call,
 )
 from sds.identity_and_secrets.landlord import GitHubTokenAnswer
+from sds.identity_and_secrets.landlord_backup import Backup, BackupAnswer
 from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_launch import (
     LAUNCH_KEY,
@@ -98,6 +106,7 @@ NOT_ITS_LAUNCH: Final = (
 DELETES_NOTHING: Final = "only a launch's remove names something to delete"
 NO_ROTATION: Final = "the secret store station has no rotation joined"
 NO_RESTARTS: Final = "the secret store station has no restart caller joined"
+NO_BACKUPS: Final = "the secret store station has no backup caller joined"
 NOT_THE_ROTATIONS: Final = (
     "a rotation's step names its secret to act on, the delete its temporary secret to act on and"
     " delete, and the confirm nothing"
@@ -150,6 +159,12 @@ class RestartsApps(Protocol):
     def restart(self, resource: str, ask_id: str) -> RestartAnswer: ...
 
 
+class BacksUpDatabases(Protocol):
+    """What the station needs of the landlord's backup caller."""
+
+    def back_up(self, resource: str, ask_id: str) -> BackupAnswer: ...
+
+
 class SecretStoreStation:
     def __init__(
         self,
@@ -159,6 +174,7 @@ class SecretStoreStation:
         clock: Callable[[], datetime],
         rotation: Rotation | None = None,
         restarts: RestartsApps | None = None,
+        backups: BacksUpDatabases | None = None,
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODULE:
             raise ValueError("the secret store station replies as a module")
@@ -171,10 +187,12 @@ class SecretStoreStation:
         self._clock = clock
         self._rotation = rotation
         self._restarts = restarts
+        self._backups = backups
         self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
             deploy_call.ASK_KEYS: self._deploy,
             set_call.ASK_KEYS: self._set,
             restart_call.ASK_KEYS: self._restart,
+            backup_call.ASK_KEYS: self._backup,
             START_KEYS: self._start,
             RUN_KEYS: self._run,
             frozenset({LAUNCH_KEY}): self._close_or_remove,
@@ -245,6 +263,15 @@ class SecretStoreStation:
         answer = self._restarts.restart(resource, ask_id)
         data = restart_call.reply(resource, ask_id, answer)
         return self._reply(data, call, answer.answer is Restart.STARTED)
+
+    def _backup(self, call: ModuleCall) -> Reply:
+        database, ask_id = backup_call.asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        if self._backups is None:
+            raise ValueError(NO_BACKUPS)
+        answer = self._backups.back_up(database, ask_id)
+        data = backup_call.reply(database, ask_id, answer)
+        return self._reply(data, call, answer.answer is Backup.BACKED_UP)
 
     def _start(self, call: ModuleCall) -> Reply:
         asked = launch_call.start_asked(call.ask)

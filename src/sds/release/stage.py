@@ -7,7 +7,8 @@ something happened to start needs SDS's check's `AcceptedByCheck` in this round.
 acceptance never stands in for the other's, and a door that can't be read is refused by name.
 
 A restart of a member's app (house rule 4) has no candidate: `restart` asks the landlord to restart
-the app, then reads its health.
+the app, then reads its health. Nor has a backup of the member's databases (house rule 5): `backup`
+asks the landlord to back up each database the approved version names.
 
 Otherwise it puts live this round's candidate, the one Verify checked (rule 27): Verify's line in
 this round says done, and Make's `Made` is in the record. Release reached with nothing made, a
@@ -89,13 +90,20 @@ from sds.orchestrator.entries import (
     StageLine,
 )
 from sds.orchestrator.kind_of_work import DOOR, WHY_RELEASE_FAILED, Door, WhyReleaseFailed
-from sds.orchestrator.place import first_entry, proposed_here, restart_of, where_it_stands
+from sds.orchestrator.place import (
+    backup_of,
+    first_entry,
+    proposed_here,
+    restart_of,
+    where_it_stands,
+)
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries, after_retries
 from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release import deploy, health_before
+from sds.release.backup import release_a_backup
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
 from sds.release.restart import release_a_restart
 from sds.release.rotation import release_a_rotation
@@ -193,6 +201,9 @@ class ReleaseStage:
         restart = restart_of(given.work, given.entries)
         if restart is not None:
             return release_a_restart(given, restart)
+        backup = backup_of(given.work, given.entries)
+        if backup is not None:
+            return release_a_backup(given, backup)
         write = _the_write(given)
         if write.read is None:
             part = _the_part(given)

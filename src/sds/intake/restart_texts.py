@@ -1,6 +1,5 @@
 """The proposal text for work an app that's down starts, which the reporting module declares (D-120;
-house rule 4), and `FACT_TEXTS`, the one list of every fact's declared texts, which the wiring
-joins.
+house rule 4).
 
 The restatement, what would change, and what the client will see are declared here, filled with
 the app's name, the landlord's name for it, which is the fact's one value. What it may touch is that
@@ -12,9 +11,8 @@ from collections.abc import Mapping
 from typing import Final
 
 from sds.intake.kinds_of_fact import APP_DOWN
-from sds.intake.npm_texts import NPM_TEXT_LIST
 from sds.members_and_directives.kinds_of_change import RESTART
-from sds.propose.proposal_texts import ProposalText, ProposalTexts
+from sds.propose.proposal_texts import ProposalText
 from sds.propose.what_it_may_touch import ItemKind
 
 
@@ -36,5 +34,3 @@ RESTART_TEXT: Final = ProposalText(
     ),
     may_touch=_the_app,
 )
-
-FACT_TEXTS: Final = ProposalTexts((*NPM_TEXT_LIST, RESTART_TEXT))

@@ -62,6 +62,12 @@ restart_lane_every = 300
 restart_attempts = 3
 restart_window = 3600
 
+# House rule 5: turned off for no member; each member is backed up at 02:00 UTC, and a last good
+# backup older than a day and two hours is raised to the Warden.
+backups_off_for = []
+backup_at = 120
+backup_grace = 7200
+
 # Where the record, alert-hub, and the landlord are, and which client this is.
 client_name = "devtest"
 record_host = "devtest-record"

@@ -48,5 +48,14 @@ timer, and reports an app that fails every try through the "something happened" 
 fact `APP_DOWN`, whose rule gives a restart. It gives Intake's answer for each, none for an app
 that's up or down by design, couldn't check once a read has failed to check for longer than Intake's
 time limit, and, with no answer, an app whose restarts are past their limit. House rule 4's settings
-are `restart_settings`; the proposal texts for every fact are `restart_texts.FACT_TEXTS`.
+are `restart_settings`; the proposal texts for every fact are `fact_texts.FACT_TEXTS`.
+
+Its backup lane (`backup_lane`, house rule 5), given the client's members, their footprints'
+databases, the member's record and the record of work, and the Warden's stop, reports each member's
+backup that's due, once a day at the backup's time, through the "something happened" door, as the
+kind of fact `BACKUP_DUE`, whose rule gives a backup of the member's databases; a member with no
+database gets a fact with no kind saying nothing was backed up and why, and no work. It starts none
+while one of the member's backups is open, or once one started for the due time. It gives Intake's
+answer for each, couldn't check for a read that failed, and a missed night for a member whose last
+good backup is older than a day and the grace. House rule 5's settings are `backup_settings`.
 """

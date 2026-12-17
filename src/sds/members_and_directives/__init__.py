@@ -3,35 +3,39 @@
 Takes in: An act's member and its kind of change, and what's known of that member: its directives,
 the kinds of change each house rule covers, and which house rules are turned off for it. Each part
 is read whole or marked unread. Code declares the features and the kinds of change: SDS's real kinds
-are the two dependency-update kinds, in the Update service, house rule 7's patch, the rotation
-of a secret SDS makes for itself, and the restart of a member's app. A version
+are the two dependency-update kinds, in the Update service, house rule 7's patch, the rotation of a
+secret SDS makes for itself, the restart of a member's app, and house rule 5's backup. A version
 limit takes in a member, a dependency's name, and the release version to stay below. A reader of a
 member's version limits takes in the member's name. A footprint's Release part takes in a member
 and, for an app that deploys, the landlord's name for the app and the host and path where it reports
 its running commit; a reader of a member's Release part takes in the member's name. A footprint's
 Make part takes in a member, the landlord's name for the member's repository, and, by name, the
 commands the member picks from those the npm toolchain module declares; a reader of a member's Make
-part takes in the member's name. The readers on the record (`on_the_record`, `npm_on_the_record`)
-take in the member's record, the instance's client, and, for the npm members' locked versions, the
-secret store's GitHub tokens, the outbound guard, and a clock. The hand-add command
-(`onboard_by_hand`) takes in the instance's settings file, a footprint file (`onboarding_file`), and
-the name of the person adding it.
+part takes in the member's name. A footprint's databases take in a member and the landlord's names
+for its databases; a reader of them takes in the member's name. The readers on the record
+(`on_the_record`, `npm_on_the_record`) take in the member's record, the instance's client, and, for
+the npm members' locked versions, the secret store's GitHub tokens, the outbound guard, and a clock.
+The hand-add command (`onboard_by_hand`) takes in the instance's settings file, a footprint file
+(`onboarding_file`), and the name of the person adding it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
 client's portfolio, grants, directives, the seven house rules, the kinds of change each house rule
-covers (house rule 7 covers its patch, house rules 1 and 2 the rotation, and house rule 4 the
-restart), the house rules that cover a kind for the client's instance's own work, which names no
-member, and version limits, each refusing what the model doesn't allow. A reader of a member's
-version limits gives out the member and its limits, or raises when they can't be read. A footprint's
-Release part says whether the member's app deploys, refusing a name, host, or path of another shape;
-its reader gives out the member and that part, or raises when the footprint can't be read, including
-when none is kept. A footprint's Make part gives out the member's repository and its picks, in
-order, refusing a name of another shape and picks that aren't distinct names the npm module
-declares; its reader gives out the member and that part, or raises when the footprint can't be read,
-including when none is kept. The readers on the record give out the client's members, what's known
-of each, its version limits, its footprint's parts, its repository, the npm members, and each one's
-locked versions at its default branch, from the entries stored: none stored is none, and a record or
-reply that can't be read is couldn't check. The hand-add command adds onboarding's entry once,
-naming who added it, and refuses a footprint that fails its checks.
+covers (house rule 7 covers its patch, house rules 1 and 2 the rotation, house rule 4 the restart,
+and house rule 5 the backup), the house rules that cover a kind for the client's instance's own
+work, which names no member, and version limits, each refusing what the model doesn't allow. A
+reader of a member's version limits gives out the member and its limits, or raises when they can't
+be read. A footprint's Release part says whether the member's app deploys, refusing a name, host, or
+path of another shape; its reader gives out the member and that part, or raises when the footprint
+can't be read, including when none is kept. A footprint's Make part gives out the member's
+repository and its picks, in order, refusing a name of another shape and picks that aren't distinct
+names the npm module declares; its reader gives out the member and that part, or raises when the
+footprint can't be read, including when none is kept. A footprint's databases give out the
+landlord's names for the member's databases, each once, or none, refusing a name of another shape;
+their reader gives out the member and them, or raises as the others do. The readers on the record
+give out the client's members, what's known of each, its version limits, its footprint's parts, its
+repository, the npm members, and each one's locked versions at its default branch, from the entries
+stored: none stored is none, and a record or reply that can't be read is couldn't check. The
+hand-add command adds onboarding's entry once, naming who added it, and refuses a footprint that
+fails its checks.
 """

@@ -2,8 +2,9 @@
 version limits (D-102; rules 7, 11). Each is added through the record's one path and never changed.
 
 `Onboarded` is onboarding's entry. It holds the member's GitHub repository, the landlord's name for
-it, whether the member's footprint names npm, the commands it picks for a model to run, and, for an
-app that deploys, where the app is and reports itself. It says how onboarding was done: until B7's
+it, whether the member's footprint names npm, the commands it picks for a model to run, the
+landlord's names for its databases, and, for an app that deploys, where the app is and reports
+itself. It says how onboarding was done: until B7's
 onboarding asks exist, a person does it by hand, and the entry names them. Its name is
 `ONBOARDING`, so a member has one, and a second that differs is a conflict.
 
@@ -20,7 +21,13 @@ from enum import Enum
 from typing import Final
 
 from sds.members_and_directives.directives import Directive
-from sds.members_and_directives.footprint import Deploys, DoesntDeploy, MakePart, ReleasePart
+from sds.members_and_directives.footprint import (
+    Databases,
+    Deploys,
+    DoesntDeploy,
+    MakePart,
+    ReleasePart,
+)
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.people import Client, Member
 from sds.members_and_directives.version_limits import VersionLimit
@@ -50,7 +57,8 @@ class AppAt:
 
 @dataclass(frozen=True, kw_only=True)
 class Onboarded(MemberEntry):
-    """`deploys` is None for an app that doesn't deploy. `commands` is in the member's order."""
+    """`deploys` is None for an app that doesn't deploy. `commands` and `databases` are in the
+    member's order."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
@@ -60,6 +68,7 @@ class Onboarded(MemberEntry):
     resource: str
     npm: bool
     commands: tuple[str, ...] = ()
+    databases: tuple[str, ...] = ()
     deploys: AppAt | None = None
 
     def __post_init__(self) -> None:
@@ -76,6 +85,7 @@ class Onboarded(MemberEntry):
         member = _checked(self)
         self.release_part(member)
         self.make_part(member)
+        self.databases_part(member)
 
     @property
     def name(self) -> str:
@@ -99,6 +109,9 @@ class Onboarded(MemberEntry):
 
     def make_part(self, member: Member) -> MakePart:
         return MakePart(member, self.resource, commands=self.commands)
+
+    def databases_part(self, member: Member) -> Databases:
+        return Databases(member, self.databases)
 
 
 @dataclass(frozen=True, kw_only=True)

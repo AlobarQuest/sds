@@ -88,6 +88,9 @@ work waits, under its limit, with no alert. The round branches' deletes don't wa
 read, which the stage asks only after the running-commit read passes, has no wait of its own. The
 stage stays a function of what it's given: it never reads the time.
 
+House rule 5's backup of a member's databases needs no footprint part at any stage: Release backs
+up the databases the approved version names, and Watch and report reads Release's replies.
+
 For a restart of a member's app (house rule 4), Make needs no footprint Make part, and Watch and
 report is given the Release part while the work hasn't ended, for the address of its health read
 (`sds.watch_and_report.restart`). That read waits the set time from the work's arrival at Watch and
@@ -197,6 +200,7 @@ from sds.orchestrator.place import (
     Place,
     accepted_round,
     asks_the_client_at_decide,
+    backup_of,
     first_entry,
     restart_of,
     rotation_of,
@@ -633,7 +637,10 @@ class Orchestrator:
         """At Release, on every step of work whose first entry names its member: without one, the
         stage refuses the work by name. At Watch and report, once there's a read, for work Release
         deployed in this round that hasn't ended, and every round branch's delete has its answer.
-        Both its running-commit read and its health read take their address from it."""
+        Both its running-commit read and its health read take their address from it. A backup
+        needs none."""
+        if backup_of(given.work, given.entries) is not None:
+            return False
         if place.stage is Stage.RELEASE:
             return first_entry(given.work, given.entries) is not None
         restart = restart_of(given.work, given.entries)
@@ -646,8 +653,9 @@ class Orchestrator:
     @staticmethod
     def _needs_the_make_part(place: Place, given: Given) -> bool:
         """At Make, on every step of work whose first entry names its member: a launch's ask names
-        the member's repository by the landlord's name for it (D-163)."""
-        if restart_of(given.work, given.entries) is not None:
+        the member's repository by the landlord's name for it (D-163). A restart and a backup make
+        nothing, so they need none."""
+        if any(of(given.work, given.entries) is not None for of in (restart_of, backup_of)):
             return False
         return place.stage is Stage.MAKE and first_entry(given.work, given.entries) is not None
 

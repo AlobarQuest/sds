@@ -2,11 +2,12 @@
 
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
-reporter, and house rule 4's lane (`restart_lane`). What the instance reaches outside itself, and
-what needs a secret to reach, comes in as `Outside`: the record, and its database opened as the
-running part, the client's members and what's known of them, the Warden's stop, the person who
-stands in for a module that isn't joined, the alert sender, the outbound guard, the landlord caller
-and its restart caller, and the members' repositories.
+reporter, house rule 4's lane (`restart_lane`), and house rule 5's (`backup_lane`). What the
+instance reaches outside itself, and what needs a secret to reach, comes in as `Outside`: the
+record, and its database opened as the running part, the client's members and what's known of
+them, the Warden's stop, the person who stands in for a module that isn't joined, the alert sender,
+the outbound guard, the landlord caller and its restart and backup callers, and the members'
+repositories.
 
 The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
 replying as the model the settings name; the budget's cost is counted as that adapter counts it.
@@ -47,6 +48,9 @@ from sds.instance.run_settings import (
     budget_cost,
 )
 from sds.instance.settings import Settings
+from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
+from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
+from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
 from sds.intake.restart_lane import RestartLane, RestartReport
@@ -56,7 +60,6 @@ from sds.intake.restart_settings import (
     RESTART_LANE_EVERY,
     RESTART_WINDOW,
 )
-from sds.intake.restart_texts import FACT_TEXTS
 from sds.intake.stage import IntakeStage
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.attempt_read import AttemptReadStation
@@ -68,7 +71,11 @@ from sds.make.launch_settings import (
 )
 from sds.make.model_loop import ModelLoop
 from sds.make.stage import MakeStage
-from sds.members_and_directives.footprint import ReadsMakeParts, ReadsReleaseParts
+from sds.members_and_directives.footprint import (
+    ReadsDatabases,
+    ReadsMakeParts,
+    ReadsReleaseParts,
+)
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -82,7 +89,12 @@ from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.npm_registry.reader import NpmRegistryReader
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.running_commit.station import RunningCommitStation
-from sds.modules.secret_store.station import LandlordAsks, RestartsApps, SecretStoreStation
+from sds.modules.secret_store.station import (
+    BacksUpDatabases,
+    LandlordAsks,
+    RestartsApps,
+    SecretStoreStation,
+)
 from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
 from sds.modules.toolchain.station import ToolchainStation
 from sds.orchestrator.actors import Actor, ActorKind
@@ -112,7 +124,9 @@ class RecordOfWork(Record, WorkList, Protocol):
 
 
 class Reporter(Protocol):
-    def report(self, now: datetime) -> Sequence[NpmReport | RestartReport]: ...
+    def report(
+        self, now: datetime
+    ) -> Sequence[NpmReport | RestartReport | BackupReport | BackupMissed]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -124,7 +138,8 @@ class Outside:
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
     `model` is the model station's adapter the settings pick, which alone holds its credential.
-    `restarts` is the landlord's restart caller, which only the secret store station is handed."""
+    `restarts` and `backups` are the landlord's restart and backup callers, which only the secret
+    store station is handed. `databases` gives each member's footprint's databases."""
 
     record: RecordOfWork
     engine: Engine
@@ -139,9 +154,11 @@ class Outside:
     version_limits: ReadsVersionLimits
     release_parts: ReadsReleaseParts
     make_parts: ReadsMakeParts
+    databases: ReadsDatabases
     launch_image: str
     landlord: LandlordAsks
     restarts: RestartsApps
+    backups: BacksUpDatabases
     repositories: ReadsRepositories
     model: TalksToAModel
 
@@ -179,6 +196,7 @@ def wire(
         outside.landlord,
         clock=clock,
         restarts=outside.restarts,
+        backups=outside.backups,
     )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
@@ -230,7 +248,7 @@ def wire(
     return Wired(
         orchestrator=orchestrator,
         alarm=alarm,
-        reporters=(npm, restart_lane(settings, outside, timeout)),
+        reporters=(npm, restart_lane(settings, outside, timeout), backup_lane(settings, outside)),
         works=outside.record,
         stop=outside.stop,
         sender=outside.sender,
@@ -261,6 +279,20 @@ def restart_lane(settings: Settings, outside: Outside, timeout: float) -> Restar
         couldnt_check_after=timedelta(
             seconds=settings.value_of(TIME_LIMIT_SETTING_OF[Stage.INTAKE])
         ),
+    )
+
+
+def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
+    """House rule 5's lane, from its settings."""
+    return BackupLane(
+        members=outside.members,
+        databases=outside.databases,
+        record=outside.member_record,
+        works=outside.record,
+        stop=outside.stop,
+        off=settings.value_of(HOUSE_RULE_5_OFF),
+        at=settings.value_of(BACKUP_AT),
+        grace=timedelta(seconds=settings.value_of(BACKUP_GRACE)),
     )
 
 

@@ -9,6 +9,7 @@ The file names the member and its footprint, and nothing else:
     resource = "repository-resource-1"   # and the landlord's name for it
     npm = true                           # whether the footprint names npm
     commands = ["test", "build"]         # optional: the npm commands a model may run, in order
+    databases = ["database-resource-1"]  # optional: the landlord's names for its databases
 
     [deploys]                            # only for an app that deploys from its default branch
     app = "app-resource-1"
@@ -33,6 +34,7 @@ from sds.record.member_parts import AppAt, HowOnboarded, Onboarded
 TEXTS: Final = ("member", "owner", "repository", "resource")
 NPM: Final = "npm"
 COMMANDS: Final = "commands"
+DATABASES: Final = "databases"
 DEPLOYS: Final = "deploys"
 APP_AT: Final = tuple(each.name for each in fields(AppAt))
 
@@ -48,11 +50,12 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
     except tomllib.TOMLDecodeError:
         # Not swallowed: refused in fixed words, since the parse's message can repeat the text.
         raise OnboardingFileError("the file isn't TOML") from None
-    _exactly(given, {*TEXTS, NPM, COMMANDS, DEPLOYS}, {*TEXTS, NPM}, "the file")
+    _exactly(given, {*TEXTS, NPM, COMMANDS, DATABASES, DEPLOYS}, {*TEXTS, NPM}, "the file")
     texts = {key: _text(given[key], key) for key in TEXTS}
     if type(given[NPM]) is not bool:
         raise OnboardingFileError(f"the file's {NPM} isn't true or false")
-    commands = _commands(given.get(COMMANDS, []))
+    commands = _names(given.get(COMMANDS, []), COMMANDS)
+    databases = _names(given.get(DATABASES, []), DATABASES)
     deploys = _deploys(given.get(DEPLOYS))
     try:
         return Onboarded(
@@ -65,6 +68,7 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
             resource=texts["resource"],
             npm=given[NPM],
             commands=commands,
+            databases=databases,
             deploys=deploys,
         )
     except ValueError as error:
@@ -86,9 +90,9 @@ def _text(value: object, key: str) -> str:
     return value
 
 
-def _commands(value: object) -> tuple[str, ...]:
+def _names(value: object, key: str) -> tuple[str, ...]:
     if type(value) is not list or not all(type(each) is str for each in value):
-        raise OnboardingFileError(f"the file's {COMMANDS} aren't a list of names")
+        raise OnboardingFileError(f"the file's {key} aren't a list of names")
     return tuple(value)
 
 

@@ -480,11 +480,14 @@ def _onboarded_body(entry: Onboarded) -> dict[str, object]:
         "resource": entry.resource,
         "npm": entry.npm,
         "commands": list(entry.commands),
+        "databases": list(entry.databases),
         "deploys": None if at is None else asdict(at),
     }
 
 
 def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    """A body kept before the footprint named databases has none, and reads as naming none."""
+    databases = fields.texts("databases") if fields.has("databases") else ()
     deploys = fields.fields_or_none("deploys")
     at = None
     if deploys is not None:
@@ -498,6 +501,7 @@ def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
         resource=fields.text("resource"),
         npm=fields.take("npm", bool),
         commands=fields.texts("commands"),
+        databases=databases,
         deploys=at,
     )
 

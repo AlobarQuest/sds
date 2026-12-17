@@ -20,7 +20,8 @@ ended work whose app Release deployed, that it ended, so the app isn't read agai
 couldn't check after the tries, and a reply that can't be read, raise by name, so the work stays at
 Watch and report.
 
-A restart of a member's app (house rule 4) has its own read after the set time (`restart`).
+A restart of a member's app (house rule 4) has its own read after the set time (`restart`). A backup
+of a member's databases (house rule 5) has its own line, from Release's replies (`backup`).
 """
 
 from dataclasses import dataclass
@@ -28,10 +29,11 @@ from typing import ClassVar, Final
 
 from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.orchestrator.entries import Outcome
-from sds.orchestrator.place import restart_of
+from sds.orchestrator.place import backup_of, restart_of
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.release.deployed import deployed_in_round
+from sds.watch_and_report.backup import watch_a_backup
 from sds.watch_and_report.branches import deleted
 from sds.watch_and_report.health_after import health_after
 from sds.watch_and_report.read_again import deploys, read_again
@@ -57,6 +59,8 @@ class WatchAndReportStage:
             return watch_a_rotation(given, rotation)
         if restart_of(given.work, given.entries) is not None:
             return watch_a_restart(given)
+        if backup_of(given.work, given.entries) is not None:
+            return watch_a_backup(given)
         branches = deleted(given)
         if isinstance(branches, Returned):
             return branches

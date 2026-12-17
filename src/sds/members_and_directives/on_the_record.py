@@ -1,10 +1,10 @@
 """The client's members and each member's parts, read from the member's record (D-102).
 
 `MembersOnTheRecord` is the one reader of what onboarding's entry and the client's entries hold.
-A member is one whose record holds onboarding's entry; its footprint, its repository, and whether
-it names npm are that entry's. Its directives and version limits are the entries the client set;
-none set is a read that passed and found none. A house rule covers what `HOUSE_RULE_KINDS` says it
-does, and none is turned off: nothing in the record turns one off yet.
+A member is one whose record holds onboarding's entry; its footprint, its databases among it, its
+repository, and whether it names npm are that entry's. Its directives and version limits are the
+entries the client set; none set is a read that passed and found none. A house rule covers what
+`HOUSE_RULE_KINDS` says it does, and none is turned off: nothing in the record turns one off yet.
 
 A record that can't be read, a member with no onboarding entry, and another client's member are
 each couldn't check: `Unread` where the contract gives one, or `MemberUnreadError`, and never an
@@ -17,7 +17,7 @@ from collections.abc import Sequence
 
 from sds.instance.member_stations import MemberRepository
 from sds.members_and_directives.coverage import Known, Unread
-from sds.members_and_directives.footprint import MakePart, ReleasePart
+from sds.members_and_directives.footprint import Databases, MakePart, ReleasePart
 from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.members_and_directives.version_limits import VersionLimit
@@ -32,7 +32,8 @@ class MemberUnreadError(LookupError):
 
 class MembersOnTheRecord:
     """Meets the members' reader, `ReadsWhatsKnown`, `ReadsVersionLimits`, `ReadsReleaseParts`,
-    `ReadsMakeParts`, `ReadsRepositories`, and `NpmDependencies.npm_members`, for one client."""
+    `ReadsMakeParts`, `ReadsDatabases`, `ReadsRepositories`, and `NpmDependencies.npm_members`, for
+    one client."""
 
     def __init__(self, record: MemberRecord, listed: MemberList, client: Client) -> None:
         self._record = record
@@ -70,6 +71,10 @@ class MembersOnTheRecord:
     def make_part(self, member: MemberName) -> tuple[Member, MakePart]:
         found, onboarded, _ = self._onboarded(member)
         return found, onboarded.make_part(found)
+
+    def databases(self, member: MemberName) -> tuple[Member, Databases]:
+        found, onboarded, _ = self._onboarded(member)
+        return found, onboarded.databases_part(found)
 
     def repository_of(self, member: MemberName) -> MemberRepository:
         _, onboarded, _ = self._onboarded(member)

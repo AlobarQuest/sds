@@ -82,6 +82,14 @@ def restart_key(instance: str, member: MemberName | None) -> str:
     return f"sds:{key_part(instance)}:restart:{key_part(about)}"
 
 
+def backup_key(instance: str, member: MemberName | None, missed: bool) -> str:
+    """One key for each member whose backup report couldn't check or was refused, one for each
+    member whose backups missed a night, and one for the client's members."""
+    about = json.dumps(None if member is None else [member.client, member.name])
+    what = "backup-missed" if missed else "backup"
+    return f"sds:{key_part(instance)}:{what}:{key_part(about)}"
+
+
 def report_key(instance: str, member: MemberName | None, dependency: str | None) -> str:
     """One key for each member and dependency a report couldn't check, or was refused for."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])

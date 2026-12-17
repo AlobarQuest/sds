@@ -6,7 +6,8 @@ name; the role's password is read from the store as each connection is opened, a
 address or setting. Alerts go to alert-hub at the host its setting names, with the token read from
 the store at each send. The Warden's stop is the file at the path given, read at every ask. The
 landlord caller asks the landlord at the host its setting names, with the credential placed at the
-path given, read at each ask; its restart caller asks the same landlord with the same credential.
+path given, read at each ask; its restart and backup callers ask the same landlord with the same
+credential, the backup caller waiting as long as the landlord's backup may take.
 The parts nothing stores yet, the members' repositories among them,
 are `not_yet`'s. Building them reaches nothing: the first connection, the first read, and the first
 send are each made when they're needed. The model station's adapter is the one the settings pick,
@@ -20,6 +21,7 @@ from typing import Any
 from sqlalchemy import URL, Engine, event
 
 from sds.identity_and_secrets.landlord import LandlordCaller
+from sds.identity_and_secrets.landlord_backup import BACKUP_TIMEOUT, BackupCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.model_secret import ModelSecret
@@ -120,6 +122,7 @@ def outside_parts(
         version_limits=not_yet,
         release_parts=not_yet,
         make_parts=not_yet,
+        databases=not_yet,
         launch_image=NPM_LAUNCH_IMAGE,
         landlord=LandlordCaller(
             settings.value_of(LANDLORD_HOST),
@@ -133,6 +136,14 @@ def outside_parts(
                 PlacedFile(landlord_credential_file),
                 outbound,
                 timeout=timeout,
+            )
+        ),
+        backups=BackupCaller(
+            Asker(
+                settings.value_of(LANDLORD_HOST),
+                PlacedFile(landlord_credential_file),
+                outbound,
+                timeout=BACKUP_TIMEOUT,
             )
         ),
         repositories=not_yet,
