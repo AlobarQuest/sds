@@ -11,8 +11,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from sds.identity_and_secrets.https_sender import https_sender
-from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.landlord import vendors
 from sds.landlord.asks import Landlord
 from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
@@ -35,7 +36,7 @@ def main(environment: Mapping[str, str]) -> int:
     except SettingError as error:
         log("start refused", settings=list(error.settings))
         return 2
-    landlord = landlord_from(settings)
+    landlord = landlord_from(settings, https_sender(), Docker(str(settings.docker_socket)))
     stop = threading.Event()
     threading.Thread(target=reap_every, args=(landlord.launches, stop), daemon=True).start()
     server = landlord_server((ALL_ADDRESSES, settings.port), landlord, built_from=settings.commit)
@@ -46,8 +47,10 @@ def main(environment: Mapping[str, str]) -> int:
     return 0
 
 
-def landlord_from(settings: Settings) -> Landlord:
-    outbound = Outbound(https_sender(), sleep=time.sleep)
+def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) -> Landlord:
+    """The landlord from its settings, reaching GitHub and Coolify through `sender`, under the
+    outbound guard, and Docker through `docker`."""
+    outbound = Outbound(sender, sleep=time.sleep)
     tokens = GitHubApp(
         settings.github_app_id,
         PlacedFile(settings.github_app_key),
@@ -55,7 +58,7 @@ def landlord_from(settings: Settings) -> Landlord:
         now=lambda: datetime.now(UTC),
     )
     launches = Launches(
-        docker=Docker(str(settings.docker_socket)),
+        docker=docker,
         code=GitHubCode(tokens, outbound),
         journal=Journal(settings.state),
         settings=LaunchSettings(

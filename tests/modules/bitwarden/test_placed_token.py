@@ -14,7 +14,8 @@ from sds.identity_and_secrets.store import Read, read
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.bitwarden.account import Account
 from sds.modules.bitwarden.replies import Unusable
-from tests.modules.bitwarden.conftest import IDENTITY, a_token
+from tests.fakes.bitwarden.conftest import a_token
+from tests.modules.bitwarden.conftest import IDENTITY
 
 API = "https://api.made-up.example"
 

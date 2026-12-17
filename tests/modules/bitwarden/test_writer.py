@@ -12,7 +12,7 @@ from sds.modules.bitwarden.account import Account
 from sds.modules.bitwarden.replies import Unusable
 from sds.modules.bitwarden.store import BitwardenStore
 from sds.modules.bitwarden.writer import BitwardenWriter
-from tests.modules.bitwarden.conftest import not_found
+from tests.fakes.bitwarden.conftest import not_found
 
 NEW_VALUE = "made-up-new-value"
 
