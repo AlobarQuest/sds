@@ -64,6 +64,8 @@ from `deploy/dev/landlord.environment.example.toml`.
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
+| `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
+| `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
 
 ## The instance's settings
 

@@ -77,3 +77,13 @@ def test_rule_18_two_clients_asking_one_free_name_at_once_create_it_once(creatin
         )
     assert statuses == [200, 403]
     assert len(creating.hosting.created) == 1
+
+
+def test_rule_18_a_create_asked_again_for_a_client_taken_off_the_list_is_refused(creating):
+    assert creating.ask(ASKS["app"][0], app_body())[0] == 200
+    tables = creating.paths["clients"].read_text().split("\n\n")
+    kept = [table for table in tables if "[clients.client-a" not in table]
+    creating.paths["clients"].write_text("\n\n".join(kept))
+    status, reply = creating.ask(ASKS["app"][0], app_body())
+    assert (status, json.loads(reply)) == (403, REFUSAL)
+    assert len(creating.hosting.created) == 1

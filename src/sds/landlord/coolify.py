@@ -1,7 +1,8 @@
 """The Coolify adapter: deploy one application at one commit, set one variable on one application,
-and create one application or database, through Coolify's API with its token, read where it's placed
-at each ask (D-168's shape, `placed_file`). Each ask reaches the one application named (rule 25),
-and each reply is checked before use (rule 30).
+create one application or database, restart one application, and read one application's or
+database's logs, through Coolify's API with its token, read where it's placed at each ask
+(D-168's shape, `placed_file`). Each ask reaches the one resource named (rule 25), and each reply
+is checked before use (rule 30).
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
@@ -20,6 +21,14 @@ and each reply is checked before use (rule 30).
   (`POST /api/v1/applications/dockerimage`, answered `201`), started. These endpoints are
   Coolify's documented API, not yet run against the dev Coolify. Coolify's POST isn't safe to send
   twice, so the guard never does, and the asks keep a create from being asked twice (`create_asks`).
+- A restart asks Coolify to restart the application (`POST /api/v1/applications/{uuid}/restart`,
+  answered `200` with the `deployment_uuid` of the restart it queued). The guard never sends it
+  twice, and the restart ask keeps one ask from restarting twice (`hosting_asks`).
+- Logs are the last lines of the application's or the database's container
+  (`GET /api/v1/applications/{uuid}/logs` or `GET /api/v1/databases/{uuid}/logs`, with `lines`,
+  answered `200` with `{"logs": "<text>"}`). Coolify's token needs its `read:sensitive` ability
+  for these. The text goes back to the ask alone, never into a reason.
+- The restart and the logs are Coolify's documented API, not yet run against the dev Coolify.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -109,6 +118,25 @@ class Coolify:
             "instant_deploy": True,
         }
         return self._create(f"{APPLICATIONS}/dockerimage", _placed(new) | pulled, 201)
+
+    def restart(self, app: str) -> None:
+        given = object_from(self._send("POST", f"{APPLICATIONS}/{app}/restart", None, 200)) or {}
+        deployment = given.get("deployment_uuid")
+        if not isinstance(deployment, str) or not deployment.strip():
+            raise VendorFailed("Coolify didn't queue the application's restart")
+
+    def app_logs(self, app: str, lines: int) -> str:
+        return self._logs(f"{APPLICATIONS}/{app}/logs", lines)
+
+    def database_logs(self, database: str, lines: int) -> str:
+        return self._logs(f"{DATABASES}/{database}/logs", lines)
+
+    def _logs(self, path: str, lines: int) -> str:
+        given = object_from(self._send("GET", path, None, 200, query=(("lines", str(lines)),)))
+        logs = (given or {}).get("logs")
+        if not isinstance(logs, str):
+            raise VendorFailed("Coolify's reply doesn't give the logs as text")
+        return logs
 
     def _create(self, path: str, body: dict[str, object], expected: int) -> str:
         given = object_from(self._send("POST", path, body, expected)) or {}

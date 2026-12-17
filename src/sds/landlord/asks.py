@@ -53,19 +53,21 @@ from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.place_secret import is_placeable, place
+from sds.landlord.settings import LogsCaps
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 
 
 @dataclass(frozen=True)
 class Landlord:
-    """What the asks are served from: the list's and the hashes' paths, the vendors, and the
-    launches."""
+    """What the asks are served from: the list's and the hashes' paths, the vendors, the
+    launches, and the caps on a read of logs."""
 
     clients: Path
     hashes: Path
     tokens: TokenIssuer
     hosting: Hosting
     launches: Launches
+    logs_caps: LogsCaps
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,9 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_SERVER_ADDRESS`: the server's own IPv4 address, which the firewall's probe tries.
 - `SDS_LANDLORD_PROBE_PORT`: a port at that address that answers when the firewall lets it.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
+- `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
+  logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
+  `DEFAULT_LOGS_CAPS` when unset.
 
 A path is absolute. A setting missing or of the wrong shape raises `SettingError`, which names
 each one and never its value.
@@ -31,6 +34,7 @@ from typing import Final
 
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
+from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
 from sds.identity_and_secrets.outbound import HOST
 from sds.landlord.launch_network import SUBNET_PREFIX
 
@@ -38,6 +42,19 @@ DEFAULT_PORT: Final = 8080
 APP_ID: Final = re.compile(r"[1-9][0-9]*")
 PORT: Final = re.compile(r"[1-9][0-9]{0,4}")
 LARGEST_PORT: Final = 65535
+WHOLE: Final = re.compile(r"[1-9][0-9]{0,8}")
+
+
+@dataclass(frozen=True)
+class LogsCaps:
+    """The most lines the landlord reads from a container's logs at once, and the most bytes of
+    them it sends."""
+
+    most_lines: int
+    most_bytes: int
+
+
+DEFAULT_LOGS_CAPS: Final = LogsCaps(most_lines=1000, most_bytes=262_144)
 
 
 class SettingError(Exception):
@@ -62,6 +79,12 @@ class Settings:
     server_address: IPv4Address
     probe_port: int
     probe_image: str
+    logs_lines: int
+    logs_bytes: int
+
+    @property
+    def logs_caps(self) -> LogsCaps:
+        return LogsCaps(self.logs_lines, self.logs_bytes)
 
 
 def _matching(pattern: re.Pattern[str]) -> Callable[[str], str | None]:
@@ -100,6 +123,10 @@ def _port(given: str) -> int | None:
     return int(given) if PORT.fullmatch(given) and int(given) <= LARGEST_PORT else None
 
 
+def _at_most(most: int) -> Callable[[str], int | None]:
+    return lambda given: int(given) if WHOLE.fullmatch(given) and int(given) <= most else None
+
+
 READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "port": ("SDS_LANDLORD_PORT", _port),
     "commit": ("SDS_LANDLORD_COMMIT", _matching(COMMIT)),
@@ -115,8 +142,14 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "server_address": ("SDS_LANDLORD_SERVER_ADDRESS", _address),
     "probe_port": ("SDS_LANDLORD_PROBE_PORT", _port),
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
+    "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
+    "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),
 }
-DEFAULTS: Final = {"SDS_LANDLORD_PORT": str(DEFAULT_PORT)}
+DEFAULTS: Final = {
+    "SDS_LANDLORD_PORT": str(DEFAULT_PORT),
+    "SDS_LANDLORD_LOGS_LINES": str(DEFAULT_LOGS_CAPS.most_lines),
+    "SDS_LANDLORD_LOGS_BYTES": str(DEFAULT_LOGS_CAPS.most_bytes),
+}
 
 
 def settings_from(environment: Mapping[str, str]) -> Settings:
