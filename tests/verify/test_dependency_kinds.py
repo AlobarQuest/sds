@@ -10,6 +10,7 @@ import pytest
 from sds.checks.result import Answer, Result
 from sds.members_and_directives.kinds_of_change import (
     KINDS_OF_CHANGE,
+    RESTART,
     ROTATION,
     SECURITY_PATCH,
     TO_A_NEW_MAJOR_VERSION,
@@ -21,7 +22,7 @@ from sds.verify.dependency_kinds import KIND_CHECKS, NO_ADVISORY, NO_DEPENDENCY
 from sds.verify.kind_check import CHECK, check_kind
 from tests.verify.conftest import CANDIDATES, of_kind, result_of
 
-DEPENDENCY_KINDS = [kind for kind in KINDS_OF_CHANGE if kind is not ROTATION]
+DEPENDENCY_KINDS = [kind for kind in KINDS_OF_CHANGE if kind not in (ROTATION, RESTART)]
 ADVISORY = Advisory(ids=("1096302",), vulnerable="<4.17.21 || >=5.0.0 <5.0.2")
 
 

@@ -10,6 +10,8 @@ import pytest
 import structlog
 
 from sds.identity_and_secrets.landlord import LandlordCaller
+from sds.identity_and_secrets.landlord_replies import Asker
+from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
 from sds.instance.instance_secrets import store_for
 from sds.instance.member_stations import MemberRepository
@@ -183,7 +185,7 @@ def landlord_caller(landlord):
 
 
 @pytest.fixture
-def outside(record, member_record, stop, sender, registry, dependencies, landlord_caller):
+def outside(record, member_record, stop, sender, registry, dependencies, landlord, landlord_caller):
     known = NotRead()
     return Outside(
         record=record,
@@ -200,6 +202,11 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
         make_parts=known,
         launch_image=IMAGE,
         landlord=landlord_caller,
+        restarts=RestartCaller(
+            Asker(
+                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
+            )
+        ),
         repositories=OneRepository(),
         model=NeverSent(),
     )

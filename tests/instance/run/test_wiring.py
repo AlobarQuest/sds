@@ -20,6 +20,8 @@ from sds.instance.run_settings import (
 )
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import wire
+from sds.intake.npm_updates import NpmReporter
+from sds.intake.restart_lane import RestartLane
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.model_loop import ModelLoop
 from sds.modules.github import head_call
@@ -86,8 +88,15 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
     assert wired.orchestrator.budget.cost == settings.value_of(MODEL_TOKEN_LIMIT)
 
 
-def test_the_npm_reporter_is_joined(wired):
-    assert len(wired.reporters) == 1
+def test_the_npm_reporter_and_house_rule_4s_lane_are_joined(wired):
+    npm, restarts = wired.reporters
+    assert type(npm) is NpmReporter
+    assert type(restarts) is RestartLane
+    assert (restarts.off, restarts.every, restarts.attempts) == (
+        frozenset(),
+        timedelta(seconds=300),
+        3,
+    )
 
 
 def _requested(record):
