@@ -15,9 +15,10 @@ removes it. A failure part way removes what was made, and is couldn't check.
 
 A start the landlord stopped part way, by a restart or a failure, before any step was done, is
 made again. A launch with a step done whose container stopped, or went, is never made again: a new
-copy would undo what its steps did, which its record says were done. Its start is couldn't check,
-and its record and container are left as they are, until its time limit, when the reaper removes
-it (rule 21).
+copy would undo what its steps did, which its record says were done (rule 21). One whose container
+stopped is couldn't check, its record and container left as they are until its time limit, when
+the reaper removes it. One whose container went is gone (410): its record is kept, steps and all,
+and marked ended.
 """
 
 import io
@@ -87,7 +88,7 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
         if ended:
             return Answer(ENDED_STATUS, ask.names(), launch)
         if record is not None and record.get(STEPS):
-            return couldnt_check(launch, STOPPED)
+            return _not_made_again(launches, launch, record, ask, gone=container is None)
         # One client's starts take turns, so two at once can't each fit the share alone.
         with launches.lock(f"client {client_name}"):
             over = _over_share(launches, client_name, client, ask)
@@ -103,6 +104,17 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
                 launches.docker.remove_container(launch)
                 launches.docker.remove_network(launch)
             return _new(launches, launch, client_name, repository, ask)
+
+
+def _not_made_again(
+    launches: Launches, launch: str, record: dict[str, object], ask: StartAsk, *, gone: bool
+) -> Answer:
+    """The answer for a launch with a step done that isn't running: gone, its record kept and
+    marked ended, when its container went; couldn't check, all left as it is, when it stopped."""
+    if not gone:
+        return couldnt_check(launch, STOPPED)
+    launches.journal.write(launch, record | {ENDED: True})
+    return Answer(ENDED_STATUS, ask.names(), launch)
 
 
 def _started(launch: str, ask: StartAsk, expiry: datetime) -> Answer:

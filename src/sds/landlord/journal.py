@@ -6,7 +6,8 @@ no secret (D-155); never an app's logs. Each file is for the landlord's user alo
 launch's steps are forgotten.
 
 A launch's record is `{"client", "work", "round", "number", "ended", "steps"}`, its steps each
-step's number as text to the status and body of its one answer.
+step's number as text to the status, body, and reason of its one answer, and `"unknown": true`
+for a step whose effect on the launch is unknown.
 
 A created resource's record is in `created/`, named by the landlord's name for it, as `created`
 states it: written once before Coolify is asked, and again with the uuid Coolify gave, so a create
@@ -43,6 +44,7 @@ STEPS: Final = "steps"
 STATUS: Final = "status"
 BODY: Final = "body"
 REASON: Final = "reason"
+UNKNOWN: Final = "unknown"
 CREATED: Final = "created"
 RESTARTS: Final = "restarts"
 BACKUPS: Final = "backups"

@@ -351,7 +351,7 @@ def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> tuple
             raise VendorFailed("Docker's exec output ended inside a frame")
         stream, size = FRAME.unpack(header)
         if stream == STDERR:
-            errors, more = _end_of(reply, size, errors)
+            errors, more = _end_of(reply, size, errors, deadline)
             cut = cut or more
         elif stream == STDOUT:
             written += size
@@ -370,11 +370,13 @@ def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> tuple
     return errors, cut
 
 
-def _end_of(reply: IO[bytes], size: int, kept: bytes) -> tuple[bytes, bool]:
+def _end_of(reply: IO[bytes], size: int, kept: bytes, deadline: float) -> tuple[bytes, bool]:
     """`kept` and a frame of `size` bytes read a piece at a time, its end within `ERRORS_CAP`, and
-    whether any was left out."""
+    whether any was left out; `VendorFailed` past `deadline`."""
     cut = False
     while size:
+        if time.monotonic() > deadline:
+            raise VendorFailed("the command ran past its time limit")
         piece = reply.read(min(size, ERRORS_CAP))
         if not piece:
             raise VendorFailed("Docker's exec output ended inside a frame")

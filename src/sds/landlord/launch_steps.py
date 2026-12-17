@@ -6,8 +6,10 @@ for the same launch and step answers it, whatever the ask, without doing anythin
 step is done in a launch at a time: while one runs, another is answered `202` and not started, and
 the caller asks again later. A step the landlord was running when it restarted can't be finished,
 and may still run, so it, and every later step or read of that launch, is couldn't check. So is
-every later step or read of a launch with a step answered couldn't check: its effect on the launch
-is unknown, and a command whose exec Docker dropped may still run (`unsettled`).
+every later step or read of a launch with a step whose effect is unknown, kept so: a run answered
+couldn't check, whose command may have started and may still run, as one whose exec Docker dropped
+would; or a write Docker failed once it had begun to write (`unsettled`). A write Docker failed
+before it wrote changed nothing, and leaves later steps free.
 
 - A run is started on a thread of its own and answered `202`. Its command runs with no shell, in
   the member's copy, under coreutils' `timeout`, so it's stopped when its time limit passes. It
@@ -48,7 +50,7 @@ from sds.identity_and_secrets.landlord_launch_write import (
     WriteAsk,
 )
 from sds.landlord.answers import COULDNT_CHECK, Answer
-from sds.landlord.journal import BODY, REASON, STATUS, STEPS, JournalError
+from sds.landlord.journal import BODY, REASON, STATUS, STEPS, UNKNOWN, JournalError
 from sds.landlord.launches import MEMBERS_COPY, Launches, owned, unsettled
 from sds.landlord.logs import log
 from sds.landlord.vendors import PathKind, VendorFailed
@@ -76,13 +78,11 @@ def run(launches: Launches, client: str, ask: RunAsk) -> Answer:
 
 def write(launches: Launches, client: str, ask: WriteAsk) -> Answer:
     def act(network: Network) -> Answer:
-        answer = Answer(COULDNT_CHECK, resource=ask.launch, reason=STOPPED)
+        answer, unknown = Answer(COULDNT_CHECK, resource=ask.launch, reason=STOPPED), True
         try:
-            answer = _write(launches, ask)
-        except VendorFailed as error:
-            answer = Answer(COULDNT_CHECK, resource=ask.launch, reason=str(error))
+            answer, unknown = _write(launches, ask)
         finally:
-            _finish(launches, ask.launch, ask.step, answer)
+            _finish(launches, ask.launch, ask.step, answer, unknown=unknown)
         return answer
 
     return _step(launches, client, ask.launch, ask.step, act)
@@ -113,11 +113,12 @@ def _step(
     return act(network)
 
 
-def _finish(launches: Launches, launch: str, step: int, answer: Answer) -> None:
-    """Keeps the step's one answer, and takes it off as running."""
+def _finish(launches: Launches, launch: str, step: int, answer: Answer, *, unknown: bool) -> None:
+    """Keeps the step's one answer, and whether its effect on the launch is unknown, and takes it
+    off as running."""
     with launches.lock(launch):
         try:
-            _keep(launches, launch, step, answer)
+            _keep(launches, launch, step, answer, unknown=unknown)
         except JournalError as error:
             # Not swallowed: logged, and the step stays marked as running in the record, which
             # answers it as lost from now on.
@@ -132,10 +133,13 @@ def _kept(launches: Launches, launch: str, step: int, kept: dict) -> Answer:
     return Answer(status, kept.get(BODY), launch, kept.get(REASON, ""))
 
 
-def _keep(launches: Launches, launch: str, step: int, answer: Answer) -> None:
+def _keep(
+    launches: Launches, launch: str, step: int, answer: Answer, *, unknown: bool = False
+) -> None:
     record = launches.journal.read(launch) or {}
     steps = dict(record.get(STEPS, {}))
-    steps[str(step)] = {STATUS: answer.status, BODY: answer.body, REASON: answer.reason}
+    kept = {STATUS: answer.status, BODY: answer.body, REASON: answer.reason}
+    steps[str(step)] = kept | ({UNKNOWN: True} if unknown else {})
     launches.journal.write(launch, record | {STEPS: steps})
 
 
@@ -153,7 +157,8 @@ def _run(launches: Launches, ask: RunAsk, network: Network) -> None:
         # answered as stopped, which names this line.
         log("a step raised", launch=ask.launch, step=ask.step, error=type(error).__name__)
     finally:
-        _finish(launches, ask.launch, ask.step, answer)
+        # A command that may have started may still run, so its effect is unknown.
+        _finish(launches, ask.launch, ask.step, answer, unknown=answer.status == COULDNT_CHECK)
 
 
 def _ran(launches: Launches, ask: RunAsk, network: Network) -> Answer:
@@ -193,11 +198,32 @@ def output_text(output: bytes, cut: bool) -> tuple[str, bool]:
     return encoded[-MOST_OUTPUT_BYTES:].decode("utf-8", "ignore"), True
 
 
-def _write(launches: Launches, ask: WriteAsk) -> Answer:
+def _write(launches: Launches, ask: WriteAsk) -> tuple[Answer, bool]:
+    """The write's answer, and whether its effect on the launch is unknown: Docker failed once it
+    had begun to write, so some of the files may be written."""
+    try:
+        refused = _refused_path(launches, ask)
+    except VendorFailed as error:
+        return Answer(COULDNT_CHECK, resource=ask.launch, reason=str(error)), False
+    if refused is not None:
+        return refused, False
+    try:
+        return _written(launches, ask), False
+    except VendorFailed as error:
+        return Answer(COULDNT_CHECK, resource=ask.launch, reason=str(error)), True
+
+
+def _refused_path(launches: Launches, ask: WriteAsk) -> Answer | None:
+    """The refusal of the first path not reached through folders alone, or None."""
     for change in ask.files:
         if not _writable(launches, ask.launch, change.path):
             body = {LAUNCH_KEY: ask.launch, STEP_KEY: ask.step, PATH_KEY: change.path}
             return Answer(PATH_REFUSED_STATUS, body, ask.launch)
+    return None
+
+
+def _written(launches: Launches, ask: WriteAsk) -> Answer:
+    """Writes and removes each path asked; its answer."""
     written = [change for change in ask.files if isinstance(change, Written)]
     removed = [change.path for change in ask.files if isinstance(change, Removed)]
     if written:

@@ -20,8 +20,8 @@ from typing import Final
 
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, NAME_KEYS
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
-from sds.landlord.answers import COULDNT_CHECK, Answer, refused
-from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, Journal
+from sds.landlord.answers import Answer, refused
+from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, UNKNOWN, Journal
 from sds.landlord.vendors import Container, Docker, MembersCode
 
 LABEL: Final = "sds.landlord"
@@ -137,13 +137,13 @@ def is_a_launch_of(container: Container, client: str) -> bool:
 def unsettled(launches: Launches, launch: str) -> str | None:
     """Why the launch's state is unknown, or None: its record holds a step marked as running that
     this process doesn't run, one the landlord was doing when it restarted, which may still run in
-    the launch; or a step answered couldn't check, whose effect on the launch is unknown, such as a
-    command whose exec Docker dropped, which may still run."""
+    the launch; or a step kept as one whose effect on the launch is unknown, such as a command
+    whose exec Docker dropped, which may still run."""
     record = launches.journal.read(launch) or {}
     running = launches.running.get(launch)
     for step, kept in record.get(STEPS, {}).items():
         if kept.get(STATUS) == RUNNING_STATUS and step != str(running):
             return "a step the landlord was doing when it restarted may still run"
-        if kept.get(STATUS) == COULDNT_CHECK:
+        if kept.get(UNKNOWN) is True:
             return f"step {step}'s result is unknown, so the launch's state is too"
     return None
