@@ -7,8 +7,9 @@ contract before use (rule 30), the instance's caller's contract being the author
   client the list no longer gives is the one refusal, and nothing is dumped.
 - Asked again with an ask id whose backup was stored, it gives the first reply and dumps nothing
   (rule 21); an ask id stored for another database is `400`. One client's backups take turns, so
-  one ask id asked twice at once dumps once. A backup that failed stored nothing, so asking again
-  tries it whole again.
+  one ask id asked twice at once dumps once. A backup that failed recorded no reply, so asking
+  again tries it whole again: one that failed after its upload, at the record, leaves that object,
+  which retention deletes in its time.
 - A database whose engine, as the hosting gives it, isn't Postgres is refused, `not_postgres`.
 - The dump: `pg_dump` in its custom format, run in the database's container, which Coolify names by
   the database's uuid, as the database's own user over its local socket, which Coolify's Postgres
