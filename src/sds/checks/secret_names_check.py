@@ -4,8 +4,8 @@ every entry in the inventory is used.
 An ask is a call of one of the store's ways in by name (`read`, `write`, the four for a rotation's
 temporary secret) or of `changed_at`, imported in any scope from where each is declared, or called
 on its module. Its name is followed through the module's constants and the constants it imports
-from `sds`, to text. A name that its function binds, such as a parameter, isn't followed: the check
-notes where. A secret the store reads by
+from `sds`, or read off a module it imports, to text. A name that its function binds, a parameter
+or a local name, isn't followed: the check notes where. A secret the store reads by
 name is used when an ask gives its name; one the landlord places is used when a module other than
 the inventory imports a constant that is where it's placed. Each module an entry says uses it must
 be there. A name that may be a value is never repeated: each secret's shape is replaced by its kind.
@@ -51,13 +51,13 @@ def check_secret_names(root: Path, inventory: tuple[Secret, ...] = INVENTORY) ->
     listed = {secret.name for secret in inventory}
     asked: set[str] = set()
     problems: list[str] = []
-    from_callers: Counter[Path] = Counter()
+    unfollowed: Counter[Path] = Counter()
     followed = 0
     for name, module in modules.items():
         for line, argument in _asks(module):
             value = _text(modules, name, argument, set())
             if value is None:
-                from_callers[module.path] += 1
+                unfollowed[module.path] += 1
                 continue
             followed += 1
             asked.add(value)
@@ -76,17 +76,17 @@ def check_secret_names(root: Path, inventory: tuple[Secret, ...] = INVENTORY) ->
     ]
     things = f"asks of the secret store, against {len(inventory)} secrets in the inventory"
     problems = [redacted(problem) for problem in problems]
-    return Found(followed, things, tuple(problems), notes=_notes(from_callers))
+    return Found(followed, things, tuple(problems), notes=_notes(unfollowed))
 
 
-def _notes(from_callers: Counter[Path]) -> tuple[str, ...]:
-    if not from_callers:
+def _notes(unfollowed: Counter[Path]) -> tuple[str, ...]:
+    if not unfollowed:
         return ()
-    where = ", ".join(f"{path} ({count})" for path, count in sorted(from_callers.items()))
-    total = from_callers.total()
+    where = ", ".join(f"{path} ({count})" for path, count in sorted(unfollowed.items()))
+    total = unfollowed.total()
     return (
-        f"{total} more take the secret's name from their caller, which this check doesn't"
-        f" follow: {where}",
+        f"{total} more take the secret's name from a parameter or a local name, which this check"
+        f" doesn't follow: {where}",
     )
 
 
@@ -207,11 +207,16 @@ def _text(
     modules: dict[str, _Module], module: str, node: ast.expr | None, seen: set[tuple[str, str]]
 ) -> str | None:
     """The text `node` is, in `module`: a string, a path built from strings with `Path` and `/`, or
-    a module-level name bound to one, here or in another module of `sds`. None when it isn't."""
+    a module-level name bound to one, here or in another module of `sds`, named alone or read off
+    the module. None when it isn't."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.Name):
         return _named(modules, module, node.id, seen)
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        bound = modules[module].bound.get(node.value.id) if module in modules else None
+        if isinstance(bound, tuple):
+            return _named(modules, ".".join(bound), node.attr, seen)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
         if node.func.id == "Path":
             return _text(modules, module, node.args[0], seen)
