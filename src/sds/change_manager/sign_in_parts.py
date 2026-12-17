@@ -112,7 +112,29 @@ class SignInParts:
 def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
     """The sign-in's parts from `settings`, or a `SettingsRefusedError` naming the setting it
     refuses. A refusal that isn't about a setting is raised as it is."""
-    checker = _checker(settings, outbound, SETTING_OF)
+    return _parts(settings, outbound, SETTING_OF)
+
+
+def wardens_sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
+    """The Warden's sign-in's parts from `settings`: the client's, with the Warden's view as the
+    audience and client ID, and the Warden's callback on Change Manager's own origin. A refusal
+    names the setting it refuses."""
+    if settings.value_of(WARDENS_VIEW) == settings.value_of(CHANGE_MANAGER):
+        raise SettingsRefusedError((f"{WARDENS_VIEW.name}: {THE_CLIENTS_VIEW}",))
+    parts = _parts(settings, outbound, WARDENS_SETTING_OF)
+    return replace(
+        parts,
+        change_manager_address=f"{parts.origin}{WARDENS_CALLBACK_PATH}",
+        callback_path=WARDENS_CALLBACK_PATH,
+    )
+
+
+def _parts(
+    settings: Settings, outbound: Outbound, setting_of: Mapping[Part, Setting[str]]
+) -> SignInParts:
+    """The parts of a sign-in for the audience `setting_of` names, coming back at Change Manager's
+    own address."""
+    checker = _checker(settings, outbound, setting_of)
     login_host, _path = host_and_path(settings.value_of(LOGIN_SERVICE))
     authorization = settings.value_of(LOGIN_SERVICE_AUTHORIZATION)
     _judged(LOGIN_SERVICE_AUTHORIZATION, authorization, login_host)
@@ -126,27 +148,10 @@ def sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
         authorization_address=authorization,
         token_host=token_host,
         token_path=token_path,
-        change_manager=settings.value_of(CHANGE_MANAGER),
+        change_manager=settings.value_of(setting_of[Part.AUDIENCE]),
         change_manager_address=change_manager_address,
         callback_path=_callback_path(change_manager_address),
         origin=_origin(change_manager_address),
-    )
-
-
-def wardens_sign_in_parts(settings: Settings, outbound: Outbound) -> SignInParts:
-    """The Warden's sign-in's parts from `settings`: the client's, with the Warden's view as the
-    audience and client ID, and the Warden's callback on Change Manager's own origin. A refusal
-    names the setting it refuses."""
-    parts = sign_in_parts(settings, outbound)
-    wardens_view = settings.value_of(WARDENS_VIEW)
-    if wardens_view == parts.change_manager:
-        raise SettingsRefusedError((f"{WARDENS_VIEW.name}: {THE_CLIENTS_VIEW}",))
-    return replace(
-        parts,
-        checker=_checker(settings, outbound, WARDENS_SETTING_OF),
-        change_manager=wardens_view,
-        change_manager_address=f"{parts.origin}{WARDENS_CALLBACK_PATH}",
-        callback_path=WARDENS_CALLBACK_PATH,
     )
 
 

@@ -81,7 +81,7 @@ def read_for(
 
 
 def _reply_with(prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
-    """The client's works, or couldn't check when one can't go on the wire."""
+    """The works, or couldn't check when one can't go on the wire."""
     try:
         response = JSONResponse(reply_of(works), headers=NOT_CACHED)
     except Exception as error:

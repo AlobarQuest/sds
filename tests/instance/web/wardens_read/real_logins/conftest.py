@@ -1,6 +1,6 @@
-"""The Warden's read with the real login token checkers, built from the instance's login settings by
-`sds.instance.web.login_checkers.login_checkers`, as the instance's wiring builds them, over the
-made-up login service's published keys (`tests/identity_and_secrets/conftest.py`). The Warden's
+"""The Warden's read with the real login token checkers, built from the instance's login settings as
+`sds.instance.serving.instance_application` builds them, over the made-up login service's published
+keys (`tests/identity_and_secrets/conftest.py`). The Warden's
 view and login are `tests/identity_and_secrets/wardens_login/conftest.py`'s. Each token is signed by
 that login service when the tests run.
 """
@@ -15,10 +15,11 @@ from sds.identity_and_secrets.login_settings import (
     PUBLISHED_KEYS,
     WARDENS_LOGIN,
     WARDENS_VIEW,
+    login_token_checker,
+    wardens_login_token_checker,
 )
 from sds.instance.declarations import Declarations
 from sds.instance.settings import read_settings
-from sds.instance.web.login_checkers import login_checkers
 from tests.identity_and_secrets.conftest import (
     AUDIENCE,
     ISSUER,
@@ -50,18 +51,13 @@ def login_settings(tmp_path):
 
 
 @pytest.fixture
-def checkers(login_settings, outbound):
-    return login_checkers(login_settings, outbound)
+def checker(login_settings, outbound):
+    return login_token_checker(login_settings, outbound)
 
 
 @pytest.fixture
-def checker(checkers):
-    return checkers["checker"]
-
-
-@pytest.fixture
-def wardens_checker(checkers):
-    return checkers["wardens_checker"]
+def wardens_checker(login_settings, outbound):
+    return wardens_login_token_checker(login_settings, outbound)
 
 
 @pytest.fixture

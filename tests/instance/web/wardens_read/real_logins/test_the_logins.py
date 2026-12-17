@@ -1,6 +1,6 @@
-"""HQ decision D-128, with the real checkers `login_checkers` builds: the Warden's read takes only
-the Warden's login on a token for the Warden's view, and the client's read refuses that token. The
-application is built with each checker in the place the builder names, so a swap fails here."""
+"""HQ decision D-128, with the real checkers built from the instance's settings: the Warden's read
+takes only the Warden's login on a token for the Warden's view, and the client's read refuses that
+token. The application is built with each checker in its own place, so a swap fails here."""
 
 from tests.identity_and_secrets.wardens_login.conftest import THE_WARDENS_LOGIN, WARDENS_AUDIENCE
 from tests.instance.web.wardens_read.conftest import LOGIN_REFUSED, WARDENS_RECORD

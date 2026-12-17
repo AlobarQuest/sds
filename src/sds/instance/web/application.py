@@ -9,7 +9,7 @@ that variable, and the value given here outranks it.
 It mounts health and the instance's five paths, all behind Change Manager's credential (HQ decision
 D-131): the client's three (`client_paths`), behind the client's login token, and the Warden's read
 (`wardens_read`) and act (`wardens_paths`), behind the Warden's login token. Each login checker goes
-to its own paths only; `login_checkers` builds both from the instance's settings.
+to its own paths only.
 Every input is required: none has a default that would mount a path unchecked.
 
 The middleware, from the outside in: a fresh request id, the id bound into the log's context, the
