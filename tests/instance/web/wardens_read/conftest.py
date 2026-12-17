@@ -1,0 +1,129 @@
+"""The Warden's read under test, `GET /warden/record`, on an in-memory record that lists its works.
+
+Each login checker knows one token: the Warden's names the Warden, and the client's names a person
+at the client. Each keeps every token it's asked about, so a test can say which checker saw which
+token. The client's members are `tests/record/reading/conftest.py`'s `PORTFOLIO`, whose member the
+works below name. Change Manager's credential, the application, and its test client are
+`tests/instance/web/conftest.py`'s. Every secret here is made when the tests run, and no file holds
+one.
+"""
+
+import secrets
+
+import pytest
+
+from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
+from sds.identity_and_secrets.values import SecretValue
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.stages import Stage
+from tests.decide.conftest import proposed, requested
+from tests.orchestrator.conftest import Flow, InMemoryRecord
+from tests.record.reading.conftest import PORTFOLIO
+
+WARDENS_RECORD = "/warden/record"
+CREDENTIAL_HEADER = "X-Change-Manager-Credential"
+THE_WARDEN = Actor(ActorKind.WARDEN, "made-up-warden")
+THE_CLIENTS_PERSON = Actor(ActorKind.PERSON_AT_THE_CLIENT, "made-up-person-at-the-client")
+LOGIN_REFUSED = {"taken": "refused", "refusal": "LOGIN_REFUSED"}
+COULDNT_CHECK = {"taken": "couldn't check"}
+
+
+class Counts:
+    """Names `who` for its one token, refuses any other, and keeps each token it's asked about."""
+
+    def __init__(self, token, who):
+        self.token = token
+        self.who = who
+        self.asked = []
+
+    def check(self, token):
+        self.asked.append(token)
+        if token == self.token:
+            return TokenAnswer(Checked.WHO_IT_IS, actor=self.who)
+        return TokenAnswer(Checked.REFUSED, refusal=Refusal.NOT_SIGNED_BY_THE_SERVICE)
+
+
+class ListsItsWorks(InMemoryRecord):
+    """The in-memory record, which also lists every work it holds, as a read needs, and counts
+    each time it's read."""
+
+    def __init__(self):
+        super().__init__()
+        self.reads = 0
+
+    def works(self):
+        self.reads += 1
+        return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
+
+@pytest.fixture
+def wardens_token():
+    return SecretValue(f"made-up-wardens-token-{secrets.token_hex(16)}")
+
+
+@pytest.fixture
+def token():
+    """The client's token."""
+    return SecretValue(f"made-up-clients-token-{secrets.token_hex(16)}")
+
+
+@pytest.fixture
+def wardens_checker(wardens_token):
+    return Counts(wardens_token, THE_WARDEN)
+
+
+@pytest.fixture
+def checker(token):
+    return Counts(token, THE_CLIENTS_PERSON)
+
+
+@pytest.fixture
+def record():
+    return ListsItsWorks()
+
+
+@pytest.fixture
+def members():
+    return lambda: PORTFOLIO
+
+
+@pytest.fixture
+def at_decide(record):
+    """Run the work named to Decide on the record, with one proposal version."""
+
+    def run(work):
+        flow = Flow()
+        flow.work = work
+        flow.record = record
+        flow.record.add(requested(flow))
+        flow.run_to(Stage.PROPOSE)
+        flow.record.add(proposed(flow))
+        flow.run_to(Stage.DECIDE)
+        return flow
+
+    return run
+
+
+@pytest.fixture
+def headers(credential_text, wardens_token):
+    """Both secrets in their headers, the Warden's token unless another is given; a value of None
+    leaves the header out."""
+
+    def made(credential=credential_text, token=wardens_token):
+        given = {
+            CREDENTIAL_HEADER: credential,
+            "Authorization": None if token is None else f"Bearer {token.reveal()}",
+        }
+        return {name: value for name, value in given.items() if value is not None}
+
+    return made
+
+
+@pytest.fixture
+def read(client, headers):
+    """Get a path, the Warden's read unless another is given, with the headers given."""
+
+    def get(path=WARDENS_RECORD, sent_headers=None):
+        return client.get(path, headers=headers() if sent_headers is None else sent_headers)
+
+    return get
