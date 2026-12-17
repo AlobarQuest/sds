@@ -1,8 +1,8 @@
 """The Coolify adapter: deploy one application at one commit, set one variable on one application,
-create one application or database, restart one application, and read one application's or
-database's logs, through Coolify's API with its token, read where it's placed at each ask
-(D-168's shape, `placed_file`). Each ask reaches the one resource named (rule 25), and each reply
-is checked before use (rule 30).
+create one application or database, restart one application, read one application's or
+database's logs, and read one database's engine, through Coolify's API with its token, read where
+it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one resource named
+(rule 25), and each reply is checked before use (rule 30).
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
@@ -28,7 +28,10 @@ is checked before use (rule 30).
   (`GET /api/v1/applications/{uuid}/logs` or `GET /api/v1/databases/{uuid}/logs`, with `lines`,
   answered `200` with `{"logs": "<text>"}`). Coolify's token needs its `read:sensitive` ability
   for these. The text goes back to the ask alone, never into a reason.
-- The restart and the logs are Coolify's documented API, not yet run against the dev Coolify.
+- A database's engine is its `database_type` (`GET /api/v1/databases/{uuid}`, answered `200`),
+  such as `standalone-postgresql`.
+- The restart, the logs, and the engine are Coolify's documented API, not yet run against the dev
+  Coolify.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -130,6 +133,13 @@ class Coolify:
 
     def database_logs(self, database: str, lines: int) -> str:
         return self._logs(f"{DATABASES}/{database}/logs", lines)
+
+    def database_engine(self, database: str) -> str:
+        given = object_from(self._send("GET", f"{DATABASES}/{database}", None, 200)) or {}
+        engine = given.get("database_type")
+        if not isinstance(engine, str) or not engine.strip():
+            raise VendorFailed("Coolify's reply doesn't give the database's engine")
+        return engine
 
     def _logs(self, path: str, lines: int) -> str:
         given = object_from(self._send("GET", path, None, 200, query=(("lines", str(lines)),)))

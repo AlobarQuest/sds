@@ -20,9 +20,16 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
   logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
   `DEFAULT_LOGS_CAPS` when unset.
+- `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS`: R2's S3 host for the account,
+  `<account id>.r2.cloudflarestorage.com`, and the buckets file (`backup_settings`), set together
+  or not at all. Unset, no database is backed up: the backup ask is couldn't check.
+- `SDS_LANDLORD_BACKUP_BYTES`, `SDS_LANDLORD_BACKUP_SECONDS`, and
+  `SDS_LANDLORD_BACKUP_RETENTION_DAYS`: the cap on one dump's size, the time limit on one dump, and
+  how long a backup is kept, each a whole number no more than the code's own most
+  (`backup_settings`); its default there when unset.
 
 A path is absolute. A setting missing or of the wrong shape raises `SettingError`, which names
-each one and never its value.
+each one and never its value; so does one of the two backup settings set without the other.
 """
 
 import re
@@ -36,6 +43,15 @@ from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
 from sds.identity_and_secrets.outbound import HOST
+from sds.landlord.backup_settings import (
+    DEFAULT_DUMP_BYTES,
+    DEFAULT_DUMP_SECONDS,
+    DEFAULT_RETENTION_DAYS,
+    MOST_DUMP_BYTES,
+    MOST_DUMP_SECONDS,
+    MOST_RETENTION_DAYS,
+    BackupSettings,
+)
 from sds.landlord.launch_network import SUBNET_PREFIX
 
 DEFAULT_PORT: Final = 8080
@@ -81,10 +97,27 @@ class Settings:
     probe_image: str
     logs_lines: int
     logs_bytes: int
+    backup_bytes: int
+    backup_seconds: int
+    backup_retention_days: int
+    r2_host: str | None = None
+    backup_buckets: Path | None = None
 
     @property
     def logs_caps(self) -> LogsCaps:
         return LogsCaps(self.logs_lines, self.logs_bytes)
+
+    @property
+    def backups(self) -> BackupSettings | None:
+        """The backups' settings, or none when backups aren't set."""
+        if self.backup_buckets is None:
+            return None
+        return BackupSettings(
+            self.backup_buckets,
+            self.backup_bytes,
+            self.backup_seconds,
+            self.backup_retention_days,
+        )
 
 
 def _matching(pattern: re.Pattern[str]) -> Callable[[str], str | None]:
@@ -144,11 +177,22 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
     "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
     "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),
+    "backup_bytes": ("SDS_LANDLORD_BACKUP_BYTES", _at_most(MOST_DUMP_BYTES)),
+    "backup_seconds": ("SDS_LANDLORD_BACKUP_SECONDS", _at_most(MOST_DUMP_SECONDS)),
+    "backup_retention_days": ("SDS_LANDLORD_BACKUP_RETENTION_DAYS", _at_most(MOST_RETENTION_DAYS)),
+}
+# Set together or not at all: unset, no database is backed up.
+OPTIONAL: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
+    "r2_host": ("SDS_LANDLORD_R2_HOST", _matching(HOST)),
+    "backup_buckets": ("SDS_LANDLORD_BACKUP_BUCKETS", _absolute),
 }
 DEFAULTS: Final = {
     "SDS_LANDLORD_PORT": str(DEFAULT_PORT),
     "SDS_LANDLORD_LOGS_LINES": str(DEFAULT_LOGS_CAPS.most_lines),
     "SDS_LANDLORD_LOGS_BYTES": str(DEFAULT_LOGS_CAPS.most_bytes),
+    "SDS_LANDLORD_BACKUP_BYTES": str(DEFAULT_DUMP_BYTES),
+    "SDS_LANDLORD_BACKUP_SECONDS": str(DEFAULT_DUMP_SECONDS),
+    "SDS_LANDLORD_BACKUP_RETENTION_DAYS": str(DEFAULT_RETENTION_DAYS),
 }
 
 
@@ -159,6 +203,14 @@ def settings_from(environment: Mapping[str, str]) -> Settings:
         if value is None:
             bad.append(name)
         read[field] = value
+    given = {field: name for field, (name, _) in OPTIONAL.items() if environment.get(name)}
+    for field in given:
+        name, reader = OPTIONAL[field]
+        read[field] = reader(environment[name])
+        if read[field] is None:
+            bad.append(name)
+    if given and len(given) != len(OPTIONAL):
+        bad.extend(name for name, _ in OPTIONAL.values() if name not in bad)
     if bad:
         raise SettingError(tuple(bad))
     return Settings(**read)

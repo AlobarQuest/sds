@@ -11,6 +11,7 @@ import base64
 import http.client
 import json
 import struct
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import IO, Final
@@ -18,7 +19,14 @@ from urllib.parse import quote, urlencode
 
 from sds.checks.json_object import list_from, object_from
 from sds.landlord.unix_http import UnixConnection
-from sds.landlord.vendors import Container, Executed, NewContainer, PathKind, VendorFailed
+from sds.landlord.vendors import (
+    Container,
+    Executed,
+    NewContainer,
+    PastCap,
+    PathKind,
+    VendorFailed,
+)
 
 API: Final = "/v1.44"
 TIMEOUT: Final = 60.0
@@ -35,6 +43,8 @@ MOST_PROCESSES: Final = 4096
 STAT_HEADER: Final = "X-Docker-Container-Path-Stat"
 # A frame of an exec's output: one byte for its stream, three empty, four for its length.
 FRAME: Final = struct.Struct(">BxxxL")
+STDOUT: Final = 1
+STARTED: Final = {"Detach": False, "Tty": False}
 type Body = Mapping[str, object] | None
 
 
@@ -166,19 +176,34 @@ class Docker:
         self, name: str, command: Sequence[str], folder: str, timeout: float, cap: int
     ) -> Executed:
         made = {"Cmd": list(command), "AttachStdout": True, "AttachStderr": True}
-        made["WorkingDir"] = folder
+        exec_id = self._exec(name, made | {"WorkingDir": folder})
+        with self._streamed("POST", f"/exec/{exec_id}/start", STARTED, timeout) as reply:
+            output, cut = _tail(reply, cap)
+        return Executed(self._exit_code(exec_id), output, cut)
+
+    def execute_into(
+        self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
+    ) -> int:
+        exec_id = self._exec(name, {"Cmd": list(command), "AttachStdout": True})
+        deadline = time.monotonic() + timeout
+        with self._streamed("POST", f"/exec/{exec_id}/start", STARTED, timeout) as reply:
+            _copy(reply, into, cap, deadline)
+        return self._exit_code(exec_id)
+
+    def _exec(self, name: str, made: Mapping[str, object]) -> str:
+        """The id of a new exec of `made` in the container."""
         _, body = self._call("POST", f"/containers/{quote(name)}/exec", made, (201,))
         exec_id = (object_from(body) or {}).get("Id")
         if not isinstance(exec_id, str) or not exec_id.isalnum():
             raise VendorFailed("Docker's exec gave no id")
-        started = {"Detach": False, "Tty": False}
-        with self._streamed("POST", f"/exec/{exec_id}/start", started, timeout) as reply:
-            output, cut = _tail(reply, cap)
+        return exec_id
+
+    def _exit_code(self, exec_id: str) -> int:
         _, body = self._call("GET", f"/exec/{exec_id}/json", None, (200,))
         code = (object_from(body) or {}).get("ExitCode")
         if type(code) is not int:
             raise VendorFailed("Docker's exec gave no exit code")
-        return Executed(code, output, cut)
+        return code
 
     def _call(
         self,
@@ -289,3 +314,23 @@ def _tail(reply: IO[bytes], cap: int) -> tuple[bytes, bool]:
         if len(kept) > cap:
             kept, cut = kept[-cap:], True
     return kept, cut
+
+
+def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> None:
+    """Writes an exec's standard output into `into`: `PastCap` past `cap` bytes, and
+    `VendorFailed` past `deadline`, by the monotonic clock."""
+    written = 0
+    while header := reply.read(FRAME.size):
+        if len(header) != FRAME.size:
+            raise VendorFailed("Docker's exec output ended inside a frame")
+        stream, size = FRAME.unpack(header)
+        frame = reply.read(size)
+        if len(frame) != size:
+            raise VendorFailed("Docker's exec output ended inside a frame")
+        if stream == STDOUT:
+            written += size
+            if written > cap:
+                raise PastCap(f"the command's output ran past {cap} bytes")
+            into.write(frame)
+        if time.monotonic() > deadline:
+            raise VendorFailed("the command ran past its time limit")

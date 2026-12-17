@@ -1,7 +1,9 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, and a read of logs (`Hosting`, which `coolify` gives), and
-Docker for a launch and a placed secret (`Docker`, which `docker` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, a read of logs, and a database's engine (`Hosting`, which
+`coolify` gives), Docker for a launch, a placed secret, and a database's dump (`Docker`, which
+`docker` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests give
+fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -22,6 +24,10 @@ from sds.landlord.clients import Repository
 class VendorFailed(Exception):
     """The vendor gave nothing the ask can use. The message is the reason, which holds no
     secret."""
+
+
+class PastCap(VendorFailed):
+    """A command's output ran past the cap it was given, so it was stopped."""
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,10 @@ class Hosting(Protocol):
 
     def database_logs(self, database: str, lines: int) -> str:
         """The last `lines` of the database `database`'s container's logs, or `VendorFailed`."""
+        ...
+
+    def database_engine(self, database: str) -> str:
+        """The engine of the database `database`, as Coolify names it, or `VendorFailed`."""
         ...
 
 
@@ -202,6 +212,14 @@ class Docker(Protocol):
         """Runs `command`, an argument list with no shell, in `folder` in the container."""
         ...
 
+    def execute_into(
+        self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
+    ) -> int:
+        """Runs `command`, an argument list with no shell, in the container, writing its standard
+        output into `into`; its exit code. Output past `cap` bytes raises `PastCap`, and a run past
+        `timeout` seconds `VendorFailed`; its standard error is never read."""
+        ...
+
 
 @dataclass(frozen=True)
 class TreeEntry:
@@ -220,4 +238,32 @@ class MembersCode(Protocol):
 
     def contents(self, repository: Repository, blobs: Sequence[str]) -> dict[str, bytes]:
         """Each blob's content, by its id."""
+        ...
+
+
+@dataclass(frozen=True)
+class StorageCredential:
+    """One client's credential at its bucket: an access key's id and its secret."""
+
+    key_id: str
+    secret: SecretValue
+
+    def __repr__(self) -> str:
+        return "StorageCredential(...)"
+
+
+class Storage(Protocol):
+    """A client's bucket, reached with that client's own credential. Each method raises
+    `VendorFailed` when the bucket fails or answers outside what it states."""
+
+    def put(self, bucket: str, credential: StorageCredential, key: str, body: bytes) -> None:
+        """Stores `body` under `key`."""
+        ...
+
+    def keys(self, bucket: str, credential: StorageCredential, prefix: str) -> list[str]:
+        """The keys that start with `prefix`, at most the bucket's one page of them."""
+        ...
+
+    def delete(self, bucket: str, credential: StorageCredential, key: str) -> None:
+        """Deletes the object under `key`; one that isn't there is already deleted."""
         ...

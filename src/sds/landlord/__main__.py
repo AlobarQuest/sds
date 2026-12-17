@@ -1,7 +1,7 @@
 """Runs the landlord: `python -m sds.landlord`. It reads its settings (`settings`) from its
-environment, builds its GitHub and Coolify adapters over the outbound guard and its Docker adapter
-over Docker's socket, starts the reaper (`reaper`), and serves until stopped. A start with bad
-settings is refused: one log line names each, and it exits 2."""
+environment, builds its GitHub, Coolify, and R2 adapters over the outbound guard and its Docker
+adapter over Docker's socket, starts the reaper (`reaper`), and serves until stopped. A start with
+bad settings is refused: one log line names each, and it exits 2."""
 
 import os
 import sys
@@ -15,6 +15,7 @@ from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.landlord import vendors
 from sds.landlord.asks import Landlord
+from sds.landlord.backup_settings import Backups
 from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
 from sds.landlord.github_app import GitHubApp
@@ -22,12 +23,15 @@ from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings
 from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
+from sds.landlord.r2 import R2
 from sds.landlord.reaper import reap_every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import SettingError, Settings, settings_from
 
 # Every address: the shared proxy reaches it over the container's network.
 ALL_ADDRESSES = "0.0.0.0"
+# The landlord's folder for a dump while it's uploaded, in its state folder.
+DUMPS = "dumps"
 
 
 def main(environment: Mapping[str, str]) -> int:
@@ -69,6 +73,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         ),
         now=lambda: datetime.now(UTC),
     )
+    backups = settings.backups
     return Landlord(
         clients=settings.clients,
         hashes=settings.hashes,
@@ -76,6 +81,13 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         hosting=Coolify(settings.coolify_host, PlacedFile(settings.coolify_token), outbound),
         launches=launches,
         logs_caps=settings.logs_caps,
+        backups=None
+        if backups is None or settings.r2_host is None
+        else Backups(
+            storage=R2(settings.r2_host, outbound, now=lambda: datetime.now(UTC)),
+            settings=backups,
+            dumps=settings.state / DUMPS,
+        ),
     )
 
 
