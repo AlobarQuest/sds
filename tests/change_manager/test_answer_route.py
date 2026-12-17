@@ -415,6 +415,7 @@ class Page(HTMLParser):
 
 def test_done_when_a_signed_in_person_approves_and_the_record_holds_it_as_theirs(
     parts,
+    wardens,
     pending,
     sessions,
     real_caller_checking_logins,
@@ -432,6 +433,7 @@ def test_done_when_a_signed_in_person_approves_and_the_record_holds_it_as_theirs
             pending=pending,
             sessions=sessions,
             caller=real_caller_checking_logins,
+            wardens=wardens,
         )
     )
     started = client.get(SIGN_IN_PATH)

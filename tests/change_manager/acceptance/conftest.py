@@ -58,14 +58,19 @@ ACCEPTANCE_END = "/acceptance"
 
 
 @pytest.fixture
-def signed_in(parts, pending, sessions, made_up_login_service, login_service):
+def signed_in(parts, pending, sessions, wardens, made_up_login_service, login_service):
     """Change Manager calling through `caller`, and the session cookie's header of a person signed
     in at the made-up login service as `LOGIN`."""
 
     def sign_in(caller):
         client = client_of(
             change_manager_application(
-                BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
+                BUILD,
+                sign_in_parts=parts,
+                pending=pending,
+                sessions=sessions,
+                caller=caller,
+                wardens=wardens,
             )
         )
         query = parse_qs(urlsplit(client.get(SIGN_IN_PATH).headers["location"]).query)
