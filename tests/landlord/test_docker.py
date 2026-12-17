@@ -11,7 +11,7 @@ import tarfile
 import pytest
 
 from sds.landlord.docker import API, Docker
-from sds.landlord.vendors import PathKind, VendorFailed
+from sds.landlord.vendors import PastCap, PathKind, VendorFailed
 from tests.landlord.conftest import PINNED_IMAGE
 
 
@@ -155,3 +155,37 @@ def test_the_subnets_in_use_and_the_landlords_networks_are_listed(docker_api):
     assert docker.subnets() == {"172.17.0.0/16"}
     [listed] = docker.networks("sds.landlord")
     assert (listed.name, listed.labels) == ("launch-x", {"sds.landlord": "launch"})
+
+
+def test_a_streamed_exec_writes_its_standard_output_alone_and_gives_its_exit_code(docker_api):
+    docker_api.replies += [
+        (201, b'{"Id": "abc123"}'),
+        (200, frames((1, b"PGDMP "), (1, b"rest"))),
+        (200, b'{"ExitCode": 0, "Running": false}'),
+    ]
+    into = io.BytesIO()
+    assert Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], into, 30, 64) == 0
+    assert into.getvalue() == b"PGDMP rest"
+    created = json.loads(docker_api.asked[0][2])
+    assert created == {"Cmd": ["pg_dump"], "AttachStdout": True}
+    assert [path for _, path, _ in docker_api.asked] == [
+        f"{API}/containers/dbuuida1/exec",
+        f"{API}/exec/abc123/start",
+        f"{API}/exec/abc123/json",
+    ]
+
+
+def test_a_streamed_exec_past_its_cap_stops_with_past_cap(docker_api):
+    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, frames((1, b"x" * 8), (1, b"y" * 8)))]
+    into = io.BytesIO()
+    with pytest.raises(PastCap):
+        Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], into, 30, 12)
+    assert into.getvalue() == b"x" * 8
+
+
+def test_a_streamed_exec_past_its_time_limit_fails(docker_api, monkeypatch):
+    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, frames((1, b"x")))]
+    clock = iter([0.0, 31.0])
+    monkeypatch.setattr("sds.landlord.docker.time.monotonic", lambda: next(clock))
+    with pytest.raises(VendorFailed, match="time limit"):
+        Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], io.BytesIO(), 30, 12)

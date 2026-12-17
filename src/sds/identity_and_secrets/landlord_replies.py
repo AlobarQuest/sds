@@ -5,7 +5,7 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
 `landlord_launch`, its run and close in `landlord_launch_run`, its read-out in
 `landlord_launch_read`, its write in `landlord_launch_write`, the creates' in
 `landlord_create_reply` and the three `landlord_create_*` files it names, the restart's in
-`landlord_restart`, and the logs' in `landlord_logs`.
+`landlord_restart`, the logs' in `landlord_logs`, and the backup's in `landlord_backup`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as
@@ -17,7 +17,8 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
 - `403`: exactly `{"refused": "not_on_the_list"}`, the landlord's one refusal: the name isn't on
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
   A create alone may also refuse with `{"refused": "over_share"}`: what it asks would take the
-  client past its share of the server (`landlord_create_reply`).
+  client past its share of the server (`landlord_create_reply`). A backup alone may also refuse
+  with `{"refused": "not_postgres"}` or `{"refused": "too_large"}` (`landlord_backup`).
 - Sending: each ask is one `POST` of its JSON body through the outbound guard, with a permit for
   its own path alone (`post_permit`), the credential only in the Authorization header
   (`send_ask`).
@@ -66,6 +67,8 @@ class Refusal(Enum):
     NOT_ON_THE_LIST = "not_on_the_list"
     NOT_A_NAME = "not_a_name"
     OVER_SHARE = "over_share"
+    NOT_POSTGRES = "not_postgres"
+    TOO_LARGE = "too_large"
 
 
 def is_a_name(resource: object) -> TypeGuard[str]:

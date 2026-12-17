@@ -48,6 +48,7 @@ from sds.identity_and_secrets.landlord_set import (
     set_echo,
 )
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
+from sds.landlord.backup_settings import Backups
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
@@ -60,7 +61,7 @@ from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 @dataclass(frozen=True)
 class Landlord:
     """What the asks are served from: the list's and the hashes' paths, the vendors, the
-    launches, and the caps on a read of logs."""
+    launches, the caps on a read of logs, and what a backup needs, none when backups aren't set."""
 
     clients: Path
     hashes: Path
@@ -68,6 +69,7 @@ class Landlord:
     hosting: Hosting
     launches: Launches
     logs_caps: LogsCaps
+    backups: Backups | None = None
 
 
 @dataclass(frozen=True)

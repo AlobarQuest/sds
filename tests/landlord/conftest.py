@@ -96,6 +96,7 @@ class FakeHosting:
     restarted: list[str] = field(default_factory=list)
     logs_read: list[tuple[str, int]] = field(default_factory=list)
     logs: str = "made-up line one\nmade-up line two\n"
+    engines: dict[str, str] = field(default_factory=dict)
     failing: bool = False
 
     def deploy(self, app: str, commit: str) -> None:
@@ -118,6 +119,11 @@ class FakeHosting:
 
     def database_logs(self, database: str, lines: int) -> str:
         return self._logs(database, lines)
+
+    def database_engine(self, database: str) -> str:
+        if self.failing:
+            raise VendorFailed("Coolify answered 500, not 200")
+        return self.engines.get(database, "standalone-postgresql")
 
     def _logs(self, uuid: str, lines: int) -> str:
         self.logs_read.append((uuid, lines))
@@ -168,10 +174,12 @@ def write_hashes(path, credentials):
 
 
 @contextmanager
-def running_landlord(tmp_path, tokens, hosting, launches=None, logs_caps=DEFAULT_LOGS_CAPS):
+def running_landlord(
+    tmp_path, tokens, hosting, launches=None, logs_caps=DEFAULT_LOGS_CAPS, backups=None
+):
     """A landlord served on 127.0.0.1 with `tokens`, `hosting`, and `launches` (a fake Docker and
-    a fake member's code unless given), its list, its caps on logs, and a credential for each of
-    two clients."""
+    a fake member's code unless given), its list, its caps on logs, what its backups need, none
+    unless given, and a credential for each of two clients."""
     credentials = {"client-a": made_up_credential(), "client-b": made_up_credential()}
     clients, hashes = tmp_path / "clients.toml", tmp_path / "hashes.json"
     clients.write_text(LIST)
@@ -184,6 +192,7 @@ def running_landlord(tmp_path, tokens, hosting, launches=None, logs_caps=DEFAULT
         hosting=hosting,
         launches=launches,
         logs_caps=logs_caps,
+        backups=backups,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)

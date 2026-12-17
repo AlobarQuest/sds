@@ -18,6 +18,12 @@ and whether the hosting answered that it started the restart. It's written befor
 asked, and again once it answered, so an ask asked again with that id is never a second restart
 (rule 21). Each is kept, a few bytes, since an ask id can be asked again at any time.
 
+A backup's record is in `backups/`, named as a restart's is, `<client>.<ask id>`: the reply the
+landlord gave once the dump was stored, the database's name among it (`landlord_backup`). It's
+written only then, so a backup asked again with that id gives the same reply and dumps nothing
+again, and one that failed is tried whole again (rule 21). It holds no dump content and no
+credential. Each is kept, as a restart's is.
+
 A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
 check.
 """
@@ -38,6 +44,7 @@ BODY: Final = "body"
 REASON: Final = "reason"
 CREATED: Final = "created"
 RESTARTS: Final = "restarts"
+BACKUPS: Final = "backups"
 RESOURCE: Final = "resource"
 STARTED: Final = "started"
 
@@ -126,6 +133,25 @@ class Journal:
         """Records `client`'s ask `ask_id` to restart `resource`, and whether it started."""
         record = {RESOURCE: resource, STARTED: started}
         self._write_in(RESTARTS, f"{client}.{ask_id}", record, "a restart's record")
+
+    def read_backup(self, client: str, ask_id: str) -> dict[str, Any] | None:
+        """The reply `client`'s backup ask `ask_id` was given, or None when none was stored."""
+        path = self._folder / BACKUPS / f"{client}.{ask_id}.json"
+        try:
+            text = path.read_text()
+        except FileNotFoundError:
+            # Not swallowed: no record is a backup never stored, which None says.
+            return None
+        except (OSError, UnicodeDecodeError) as error:
+            raise JournalError(f"a backup's record can't be read: {type(error).__name__}") from None
+        record = object_from(text)
+        if record is None or not isinstance(record.get(RESOURCE), str):
+            raise JournalError("a backup's record isn't one JSON object with its database")
+        return record
+
+    def write_backup(self, client: str, ask_id: str, reply: dict[str, Any]) -> None:
+        """Records the reply to `client`'s backup ask `ask_id`, once its dump is stored."""
+        self._write_in(BACKUPS, f"{client}.{ask_id}", reply, "a backup's record")
 
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
         folder = self._folder / folder_name

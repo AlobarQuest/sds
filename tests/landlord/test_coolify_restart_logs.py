@@ -79,3 +79,12 @@ def test_a_token_not_placed_restarts_nothing_and_reads_nothing():
     with pytest.raises(VendorFailed):
         coolify(sender, token=None).database_logs("appuuida1", 2)
     assert sender.sent == []
+
+
+def test_a_databases_engine_is_read_from_the_one_database():
+    sender = FakeSender(
+        json_reply(200, {"uuid": "dbuuida1", "database_type": "standalone-postgresql"})
+    )
+    assert coolify(sender).database_engine("dbuuida1") == "standalone-postgresql"
+    [sent] = sender.sent
+    assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/databases/dbuuida1")

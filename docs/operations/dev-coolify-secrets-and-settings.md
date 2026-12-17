@@ -46,7 +46,8 @@ resource; the member's footprint and the instance use these names, never Coolify
 ## The landlord's settings
 
 Environment variables on the landlord's Coolify application (`src/sds/landlord/settings.py`),
-from `deploy/dev/landlord.environment.example.toml`.
+from `deploy/dev/landlord.environment.example.toml`. Backups to R2 are off until their two settings
+are set; `landlord-backups.md` says how.
 
 | Setting | Dev value | What it says |
 |---|---|---|
@@ -66,6 +67,9 @@ from `deploy/dev/landlord.environment.example.toml`.
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
+| `SDS_LANDLORD_BACKUP_BYTES` | `"268435456"` | The most bytes one database's dump may be; the default when unset |
+| `SDS_LANDLORD_BACKUP_SECONDS` | `"900"` | The time limit on one dump, in seconds; the default when unset |
+| `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | `"14"` | How many days a backup is kept in R2; the default when unset |
 
 ## The instance's settings
 
