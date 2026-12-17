@@ -128,7 +128,8 @@ def test_an_ask_whose_name_comes_from_its_caller_is_noted(tree):
     assert checked.answer is Answer.PASSED
     assert checked.examined.startswith("1 asks of the secret store")
     assert checked.notes == (
-        "1 more take the secret's name from their caller, which this check doesn't follow:"
+        "1 more take the secret's name from a parameter or a local name, which this check"
+        " doesn't follow:"
         " src/sds/somewhere/passed_on.py (1)",
     )
 
@@ -178,7 +179,7 @@ def test_an_ask_through_the_module_or_a_local_import_is_seen(tree, asking):
     assert "asks the secret store for made_up_unlisted" in checked.reason
 
 
-def test_a_parameter_named_as_a_constant_is_taken_from_the_caller(tree):
+def test_a_parameter_named_as_a_constant_isnt_followed(tree):
     shadows = """
         from sds.identity_and_secrets.store import read
 
@@ -190,3 +191,16 @@ def test_a_parameter_named_as_a_constant_is_taken_from_the_caller(tree):
     checked = result(tree(shadows=shadows))
     assert checked.answer is Answer.PASSED
     assert "src/sds/somewhere/shadows.py (1)" in checked.notes[0]
+
+
+def test_a_name_read_off_an_imported_module_is_followed(tree):
+    other = """
+        from sds.identity_and_secrets.store import read
+        from sds.somewhere import names
+
+        def ask(store, client):
+            return read(store, client, names.ELSEWHERE)
+    """
+    checked = result(tree(other=other, names='ELSEWHERE = "made_up_elsewhere"\n'))
+    assert checked.answer is Answer.FAILED
+    assert "asks the secret store for made_up_elsewhere" in checked.reason
