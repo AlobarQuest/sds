@@ -23,10 +23,10 @@ project, which it only reads).
 | `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, which the landlord places when it creates the instance (D-104); by hand until B7 |
 | The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container; by hand until B7 |
 | `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
-| `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, which applies the migrations | The person who applies the migrations, by hand (gap 4) | Not placed: piped from Bitwarden to the migration's standard input |
+| `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once for each run of it (S11) | Not placed: piped from Bitwarden to the command's standard input |
 | `devtest-alert-hub-token` | `sds-devtest-sds` | The instance's alert-hub token | The instance's alert sender, at each send | Not placed: read from Bitwarden by `alert_hub_token_secret` |
 | `devtest-model-key` | `sds-devtest-client` | The client's model key. The dev run's Update work calls no model, and `model_cost = 0` allows no spend | The model station, at each send | Not placed: read from Bitwarden by `model_secret` |
-| Change Manager's credential | `sds-devtest-sds`, made by the instance (a secret SDS makes for itself) | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance holds its fingerprint | File `/run/sds/change-manager-credential` in Change Manager's container, by the landlord's place-one-secret ask (D-168); gap 3 |
+| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168); by hand (P1) until B7. Not placed in the instance's |
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
 `clear` to let it act (rule 35). The landlord never places it: its name is one the place ask refuses.
@@ -116,9 +116,11 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `record_port` | `5432` | Its port |
 | `record_database` | `"sds_record"` | Its database |
 | `record_role` | `"sds_running"` | The role the running part connects as |
+| `record_owner_role` | `"sds_owner"` | The role that owns the record's database; only `sds-migrate-record` connects as it |
 | `record_password_secret` | `"00000000-0000-4000-8000-000000000005"` | `devtest-record-password`'s ID: step W3 gives it |
 | `alert_hub_host` | `"alert-hub.example.test"` | alert-hub's host: step W3 gives it |
 | `alert_hub_token_secret` | `"00000000-0000-4000-8000-000000000006"` | `devtest-alert-hub-token`'s ID: step W3 gives it |
+| `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
 | `landlord_host` | `"landlord.dev.example.test"` | The landlord's host through the proxy: step S8 gives it |
 
 ## Change Manager's settings

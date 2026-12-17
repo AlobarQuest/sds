@@ -11,7 +11,9 @@ import pytest
 
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS, read_change_managers_settings
 from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.outside import outside_parts
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS, read_the_instances_settings
 from sds.instance.wiring import wire
@@ -57,7 +59,8 @@ def test_the_instances_example_is_read_whole_and_wires_as_its_start_wires_it(tmp
         stop_file=tmp_path / "stop",
         landlord_credential_file=tmp_path / "credential",
     )
-    wire(settings, outside, clock=lambda: datetime.now(UTC))
+    credential = ChangeManagerCredential([fingerprint_of("made-up-credential")])
+    wire(settings, outside, clock=lambda: datetime.now(UTC), credential=credential)
 
 
 def test_change_managers_example_is_read_whole_and_builds_its_sign_in():

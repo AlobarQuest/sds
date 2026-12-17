@@ -44,6 +44,21 @@ class WorkAlerts:
         return "critical" if condition in _CRITICAL else "warning"
 
 
+@dataclass(frozen=True)
+class ServerErrorAlerts:
+    """Meets `sds.instance.web.server_errors.ServerErrorSetup` for the instance named `instance`:
+    one key for each route and exception type, so a cause that repeats is one open alert. A server
+    error is critical: a path that answers 500 can leave a client's approval unanswered."""
+
+    instance: str
+
+    def key(self, route: str, error_type: str) -> str:
+        return f"sds:{key_part(self.instance)}:server-error:{key_part(f'{route} {error_type}')}"
+
+    def severity(self, route: str, error_type: str) -> str:
+        return "critical"
+
+
 def pass_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:pass-raised"
 

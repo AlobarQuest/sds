@@ -14,6 +14,7 @@ reading the model's credential from the client's other project at each send.
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import URL, Engine, event
 
@@ -88,23 +89,17 @@ def outside_parts(
 ) -> Outside:
     store = store_for(settings, token_file, sdk)
     client = client_of(settings)
-    address = URL.create(
-        "postgresql",
-        username=settings.value_of(RECORD_ROLE),
-        host=settings.value_of(RECORD_HOST),
-        port=settings.value_of(RECORD_PORT),
-        database=settings.value_of(RECORD_DATABASE),
+    engine = record_engine(
+        settings,
+        settings.value_of(RECORD_ROLE),
+        lambda parameters: password_into(store, client, parameters),
     )
-    engine = open_engine(address.render_as_string())
-
-    @event.listens_for(engine, "do_connect")
-    def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
-        password_into(store, client, parameters)
 
     timeout = settings.value_of(READ_TIMEOUT)
     not_yet = NotStoredYet()
     return Outside(
         record=PostgresRecordOfWork(engine),
+        engine=engine,
         member_record=PostgresMemberRecord(engine),
         members=not_yet.members,
         stop=StopFile(stop_file),
@@ -132,6 +127,28 @@ def outside_parts(
         repositories=not_yet,
         model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
+
+
+def record_engine(
+    settings: Settings, role: str, put_password: Callable[[dict[str, Any]], None]
+) -> Engine:
+    """The record's database at the host, port, and database `settings` name, opened as `role`.
+    `put_password` puts the role's password into a connection's parameters as it's opened, so the
+    password is in no address. Building it reaches nothing."""
+    address = URL.create(
+        "postgresql",
+        username=role,
+        host=settings.value_of(RECORD_HOST),
+        port=settings.value_of(RECORD_PORT),
+        database=settings.value_of(RECORD_DATABASE),
+    )
+    engine = open_engine(address.render_as_string())
+
+    @event.listens_for(engine, "do_connect")
+    def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
+        put_password(parameters)
+
+    return engine
 
 
 # The seconds one send to a model may take: a reply that writes whole files takes minutes.

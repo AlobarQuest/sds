@@ -10,6 +10,7 @@ import pytest
 
 from sds.change_manager.run import PORT
 from sds.instance.build_commit import COMMIT_FILE
+from sds.instance.serving import PORT as INSTANCE_PORT
 
 ROOT = Path(__file__).parents[2]
 IMAGES = {"instance": "sds-instance", "change_manager": "sds-change-manager"}
@@ -50,5 +51,8 @@ def test_no_build_argument_but_the_commit(directory):
     assert set(re.findall(r"^ARG (\w+)", dockerfile(directory), re.M)) == {"COMMIT"}
 
 
-def test_change_managers_image_exposes_the_port_it_serves_on():
-    assert re.findall(r"^EXPOSE (\d+)$", final_stage("change_manager"), re.M) == [str(PORT)]
+@pytest.mark.parametrize(
+    ("directory", "port"), [("change_manager", PORT), ("instance", INSTANCE_PORT)]
+)
+def test_each_image_exposes_the_port_it_serves_on(directory, port):
+    assert re.findall(r"^EXPOSE (\d+)$", final_stage(directory), re.M) == [str(port)]

@@ -1,24 +1,28 @@
-"""The instance's own two secrets, read through its Bitwarden store (rules 12, 23; D-104, D-130),
+"""The instance's own three secrets, read through its Bitwarden store (rules 12, 23; D-104, D-130),
 and the store for the client's other project, where the model's credential is (D-170).
 
 The store reads SDS's own project for the client, on the Bitwarden token the landlord placed
-(D-168). It knows two names, each mapped to the Bitwarden ID its setting gives: the record role's
-password and alert-hub's token. A secret goes from the store to the thing that uses it and is kept
-nowhere else (rule 23): `TokenAtEachSend` reads alert-hub's token at each send and builds the
-sender for that send alone, and `password_into` puts the record's password into one connection's
-parameters as it's opened. Neither keeps the value, and no reason here holds one.
+(D-168). It knows three names, each mapped to the Bitwarden ID its setting gives: the record role's
+password, alert-hub's token, and Change Manager's credential. A secret goes from the store to the
+thing that uses it and is kept nowhere else (rule 23): `TokenAtEachSend` reads alert-hub's token at
+each send and builds the sender for that send alone, `password_into` puts the record's password into
+one connection's parameters as it's opened, and `change_managers_credential` reads Change Manager's
+credential once, at the start, and keeps only its fingerprint. None keeps a value, and no reason
+here holds one.
 """
 
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
+from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.model_secret import MODEL_SECRET
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
+    CHANGE_MANAGER_CREDENTIAL_SECRET,
     CLIENT_NAME,
     RECORD_PASSWORD_SECRET,
 )
@@ -40,6 +44,7 @@ from sds.modules.bitwarden.store import BitwardenStore
 
 RECORD_PASSWORD: Final = "record_password"
 ALERT_HUB_TOKEN: Final = "alert_hub_token"
+CHANGE_MANAGER_CREDENTIAL: Final = "change_manager_credential"
 # The instance reads no client's identification; a `Client` needs one, so it says where it's from.
 IDENTIFICATION: Final = "the instance's settings"
 
@@ -47,6 +52,16 @@ IDENTIFICATION: Final = "the instance's settings"
 class RecordPasswordUnreadError(Exception):
     """The record's password couldn't be read from the store. The message names why, never a
     value."""
+
+
+class CredentialUnreadError(Exception):
+    """A secret the instance needs at its start couldn't be read: `secret` is its name, and `why`
+    is the store's answer or reason, never a value."""
+
+    def __init__(self, secret: str, why: str) -> None:
+        super().__init__(f"{secret} couldn't be read: {why}")
+        self.secret = secret
+        self.why = why
 
 
 def client_of(settings: Settings) -> Client:
@@ -65,6 +80,7 @@ def store_for(
         {
             RECORD_PASSWORD: settings.value_of(RECORD_PASSWORD_SECRET),
             ALERT_HUB_TOKEN: settings.value_of(ALERT_HUB_TOKEN_SECRET),
+            CHANGE_MANAGER_CREDENTIAL: settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET),
         },
         PlacedFile(token_file),
         settings.value_of(API_SERVER),
@@ -124,3 +140,12 @@ def password_into(store: BitwardenStore, client: Client, parameters: dict[str, A
     if password.answer is not Read.THE_VALUE or password.value is None:
         raise RecordPasswordUnreadError(f"the record's password couldn't be read: {_why(password)}")
     parameters["password"] = password.value.reveal()
+
+
+def change_managers_credential(store: BitwardenStore, client: Client) -> ChangeManagerCredential:
+    """Change Manager's credential, read once and listed by its fingerprint, or
+    `CredentialUnreadError`. The value is kept nowhere."""
+    credential = read(store, client, CHANGE_MANAGER_CREDENTIAL)
+    if credential.answer is not Read.THE_VALUE or credential.value is None:
+        raise CredentialUnreadError(CHANGE_MANAGER_CREDENTIAL, _why(credential))
+    return ChangeManagerCredential([credential.value.fingerprint])
