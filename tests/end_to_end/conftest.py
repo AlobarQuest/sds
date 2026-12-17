@@ -442,7 +442,9 @@ def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
             "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
             "SDS_LANDLORD_PROBE_PORT": "443",
             "SDS_LANDLORD_PROBE_IMAGE": "registry.example.test/probe@sha256:" + "cd" * 32,
-            "SDS_LANDLORD_CLIENT_NAMES": "landlord.example.test",
+            "SDS_LANDLORD_CLIENT_NAMES": json.dumps(
+                {"landlord": "landlord.example.test", "clients": {}}
+            ),
         }
     )
     docker = FakeDocker(folder / "docker")

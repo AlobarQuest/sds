@@ -10,10 +10,9 @@ import pytest
 from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH
 from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANGE_MANAGER_PATH
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
-from sds.landlord.client_names import PROXY
 from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
-from tests.landlord.conftest import LIST, FakeHosting, FakeTokens, running_landlord
+from tests.landlord.conftest import LIST, PROXY, FakeHosting, FakeTokens, running_landlord
 
 CHANGE_MANAGER_IMAGE = "registry.example.test/made-up/change-manager@sha256:" + "ef" * 32
 POSTGRES_IMAGE = "registry.example.test/made-up/postgres@sha256:" + "12" * 32
@@ -35,10 +34,11 @@ database_image = "{POSTGRES_IMAGE}"
 """
 
 
-# The proxy's address on client-a's two networks, as the fake Docker gives it; client-b's are
-# given too.
+# The proxy's address on each client's two networks, as the fake Docker gives it.
 APPS_PROXY = IPv4Address("10.240.250.2")
 INSTANCE_PROXY = IPv4Address("10.240.251.2")
+B_APPS_PROXY = IPv4Address("10.240.252.2")
+B_INSTANCE_PROXY = IPv4Address("10.240.253.2")
 HOSTED_LIST = LIST + hosting_table("client-a", "a") + hosting_table("client-b", "b")
 
 
@@ -94,8 +94,8 @@ def creating(tmp_path):
         addresses = docker.addresses_
         addresses[("client-a-apps", PROXY)] = APPS_PROXY
         addresses[("client-a-instance", PROXY)] = INSTANCE_PROXY
-        addresses[("client-b-apps", PROXY)] = IPv4Address("10.240.252.2")
-        addresses[("client-b-instance", PROXY)] = IPv4Address("10.240.253.2")
+        addresses[("client-b-apps", PROXY)] = B_APPS_PROXY
+        addresses[("client-b-instance", PROXY)] = B_INSTANCE_PROXY
         yield running
 
 

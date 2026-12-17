@@ -17,9 +17,11 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_SERVER_ADDRESS`: the server's own IPv4 address, which the firewall's probe tries.
 - `SDS_LANDLORD_PROBE_PORT`: a port at that address that answers when the firewall lets it.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
-- `SDS_LANDLORD_CLIENT_NAMES`: the hosts a client's containers call through the proxy, such as
-  the landlord's, Change Manager's, and a member's app's, separated by commas; each app or Change
-  Manager it creates resolves them to the proxy's address on its own network (`client_names`).
+- `SDS_LANDLORD_CLIENT_NAMES`: the names a client's containers call through the proxy, the
+  landlord's and each client's by the network its hosts are on, one JSON object, each name given
+  once (`client_names`).
+- `SDS_LANDLORD_PROXY`: the shared proxy's container, whose address on a client's network the
+  names resolve to; `DEFAULT_PROXY`, Coolify's own name for it, when unset.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
   logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
   `DEFAULT_LOGS_CAPS` when unset.
@@ -45,6 +47,7 @@ from typing import Final
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
+from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 from sds.identity_and_secrets.outbound import HOST
 from sds.landlord.backup_settings import (
     DEFAULT_DUMP_BYTES,
@@ -55,9 +58,11 @@ from sds.landlord.backup_settings import (
     MOST_RETENTION_DAYS,
     BackupSettings,
 )
+from sds.landlord.client_names import ClientNames, read_client_names
 from sds.landlord.launch_network import SUBNET_PREFIX
 
 DEFAULT_PORT: Final = 8080
+DEFAULT_PROXY: Final = "coolify-proxy"
 APP_ID: Final = re.compile(r"[1-9][0-9]*")
 PORT: Final = re.compile(r"[1-9][0-9]{0,4}")
 LARGEST_PORT: Final = 65535
@@ -98,7 +103,8 @@ class Settings:
     server_address: IPv4Address
     probe_port: int
     probe_image: str
-    client_names: tuple[str, ...]
+    client_names: ClientNames
+    proxy: str
     logs_lines: int
     logs_bytes: int
     backup_bytes: int
@@ -156,11 +162,6 @@ def _pinned(given: str) -> str | None:
     return given if is_a_pinned_image(given) else None
 
 
-def _hosts(given: str) -> tuple[str, ...] | None:
-    names = tuple(each.strip() for each in given.split(","))
-    return names if all(HOST.fullmatch(each) for each in names) else None
-
-
 def _port(given: str) -> int | None:
     return int(given) if PORT.fullmatch(given) and int(given) <= LARGEST_PORT else None
 
@@ -184,7 +185,8 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "server_address": ("SDS_LANDLORD_SERVER_ADDRESS", _address),
     "probe_port": ("SDS_LANDLORD_PROBE_PORT", _port),
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
-    "client_names": ("SDS_LANDLORD_CLIENT_NAMES", _hosts),
+    "client_names": ("SDS_LANDLORD_CLIENT_NAMES", read_client_names),
+    "proxy": ("SDS_LANDLORD_PROXY", _matching(RESOURCE_NAME)),
     "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
     "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),
     "backup_bytes": ("SDS_LANDLORD_BACKUP_BYTES", _at_most(MOST_DUMP_BYTES)),
@@ -198,6 +200,7 @@ OPTIONAL: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
 }
 DEFAULTS: Final = {
     "SDS_LANDLORD_PORT": str(DEFAULT_PORT),
+    "SDS_LANDLORD_PROXY": DEFAULT_PROXY,
     "SDS_LANDLORD_LOGS_LINES": str(DEFAULT_LOGS_CAPS.most_lines),
     "SDS_LANDLORD_LOGS_BYTES": str(DEFAULT_LOGS_CAPS.most_bytes),
     "SDS_LANDLORD_BACKUP_BYTES": str(DEFAULT_DUMP_BYTES),

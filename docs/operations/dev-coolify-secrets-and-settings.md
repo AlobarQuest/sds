@@ -65,7 +65,8 @@ are set; `landlord-backups.md` says how.
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
-| `SDS_LANDLORD_CLIENT_NAMES` | `"landlord.dev.example.test,change-manager.dev.example.test,instance.dev.example.test,member.dev.example.test"` | The hosts a client's containers call through the proxy; each app or Change Manager it creates resolves them to the proxy's address on its own network (gap 8) |
+| `SDS_LANDLORD_CLIENT_NAMES` | `'{"landlord": "landlord.dev.example.test", "clients": {"devtest": {"instance": ["instance.dev.example.test", "change-manager.dev.example.test"], "apps": ["member.dev.example.test"]}}}'` | The names a client's containers call through the proxy: the landlord's, and each client's by the network its hosts are on, each given once. A Change Manager gets the landlord's and its client's names; a member's app gets its client's apps' names alone (gap 8, rule 19) |
+| `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
 | `SDS_LANDLORD_BACKUP_BYTES` | `"268435456"` | The most bytes one database's dump may be; the default when unset |

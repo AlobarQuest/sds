@@ -26,10 +26,10 @@ name, and then removes the record's file, `created/<name>.json`, which frees the
 share it held. A body not of its ask's contract is `400`; a list, a record, or a vendor that fails
 is `503`, with the reason logged.
 
-An app and a Change Manager each get one host entry for each of the landlord's client names, at
-the proxy's address on their network, read from Docker (`client_names`); an address Docker doesn't
-give is couldn't check, before anything is recorded or created. A database calls no name and gets
-none.
+An app gets one host entry for each name its client's apps network calls, and a Change Manager one
+for each its client's instance network calls, at the proxy's address on that network, read from
+Docker (`client_names`); an address Docker doesn't give is couldn't check, before anything is
+recorded or created. A database calls no name and gets none.
 """
 
 from collections.abc import Callable
@@ -58,7 +58,7 @@ from sds.identity_and_secrets.landlord_replies import (
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
-from sds.landlord.client_names import host_entries
+from sds.landlord.client_names import ClientNames, host_entries
 from sds.landlord.clients import Client, Hosting, ListError
 from sds.landlord.created import (
     APP,
@@ -150,11 +150,8 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         memory_mib=ask.memory_mib,
     )
     # Read before the record, so an address Docker doesn't give creates nothing.
-    hosts = (
-        ()
-        if create.kind == DATABASE
-        else host_entries(landlord.launches.docker, landlord.client_names, network)
-    )
+    called = _called(landlord.client_names, name, create.kind)
+    hosts = host_entries(landlord.launches.docker, landlord.proxy, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     journal.write_created(resource, created_record(name, create.kind, None, *limits))
     uuid = create.make(landlord, client, hosting, new, ask, hosts)
@@ -167,6 +164,15 @@ def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
     if kind == CHANGE_MANAGER:
         return hosting.instance_network, hosting.instance_destination
     return hosting.apps_network, hosting.apps_destination
+
+
+def _called(names: ClientNames, client: str, kind: str) -> tuple[str, ...]:
+    """The names a container of the kind calls, by the network it goes on; a database none."""
+    if kind == DATABASE:
+        return ()
+    if kind == CHANGE_MANAGER:
+        return names.on_instance_network(client)
+    return names.on_apps_network(client)
 
 
 def _app(

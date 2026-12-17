@@ -41,10 +41,11 @@ one names it.
    resolves to the server's address, which D-161's rule refuses from the client range (S3's
    check), so a client's container resolves each name it calls to the proxy's address on its own
    network instead, by a host entry. The landlord gives each app and Change Manager it creates one
-   entry for each name in `SDS_LANDLORD_CLIENT_NAMES`, at the proxy's address it reads from Docker
-   at the create (`src/sds/landlord/client_names.py`), through Coolify's
-   `custom_docker_run_options`. Until B7, H1 gives S9, S12, and S13 the same entries by hand. The
-   firewall rule stays whole.
+   entry for each name its network calls, by `SDS_LANDLORD_CLIENT_NAMES`, at the proxy's address
+   it reads from Docker at the create (`src/sds/landlord/client_names.py`), through Coolify's
+   `custom_docker_run_options`. A container on the apps network gets only its client's apps'
+   names, never the landlord's, the instance's, or Change Manager's (rule 19, D-155). Until B7, H1
+   gives S9, S12, and S13 the same entries by hand. The firewall rule stays whole.
 
 **Where commands run.** A read on the dev server is `vps_exec(instance="dev", command="...")`. A
 command fed a secret or a script on its standard input runs on the Mac mini, where the dev server is
@@ -67,24 +68,36 @@ gives `400`, the process's user, and a size above 0. A file in a container is go
 makes a new container, so P1 runs again after each redeploy of that service.
 
 **Host entries by hand (H1).** Until B7, a session gives each container it creates on a client
-network the entries the landlord would (gap 8): one for each name in `SDS_LANDLORD_CLIENT_NAMES`,
-at the proxy's address on that container's network.
+network the entries the landlord would (gap 8), by the network it joins, from
+`SDS_LANDLORD_CLIENT_NAMES` for `devtest`:
+- On `sds-devtest-apps` (the member's app, S9): the client's `apps` names alone,
+  `member.dev.alobar.net`. Never the landlord's, the instance's, or Change Manager's name: a
+  member's app can't reach its instance (rule 19).
+- On `sds-devtest-instance` (the instance, S12, and Change Manager, S13): the landlord's name and
+  the client's `instance` and `apps` names, `landlord.dev.alobar.net`, `instance.dev.alobar.net`,
+  `change-manager.dev.alobar.net`, and `member.dev.alobar.net`.
+
+The steps:
 - Read the proxy's address on each network:
   `vps_exec(instance="dev", command="sudo docker inspect coolify-proxy --format '{{range $n, $e := .NetworkSettings.Networks}}{{$n}} {{$e.IPAddress}} {{end}}'")`
   gives each network with its address. Never guess one: no address for the network means S3
   hasn't run since the proxy's last restart.
-- On the create, set `custom_docker_run_options` to one `--add-host <name>:<address>` for each name,
-  separated by spaces, such as
-  `"--add-host landlord.dev.alobar.net:10.240.250.2 --add-host change-manager.dev.alobar.net:10.240.250.2 --add-host instance.dev.alobar.net:10.240.250.2 --add-host member.dev.alobar.net:10.240.250.2"`
-  for the apps network. Coolify gives the container these as `extra_hosts`. When infraops' create
-  tool doesn't take `custom_docker_run_options` (S0), the Warden enters the same text in the
+- On the create, set `custom_docker_run_options` to one `--add-host <name>:<address>` for each of
+  that network's names, separated by spaces, at the proxy's address on that network, such as
+  `"--add-host member.dev.alobar.net:10.240.250.2"` for `sds-devtest-apps`, and
+  `"--add-host landlord.dev.alobar.net:10.240.251.2 --add-host instance.dev.alobar.net:10.240.251.2 --add-host change-manager.dev.alobar.net:10.240.251.2 --add-host member.dev.alobar.net:10.240.251.2"`
+  for `sds-devtest-instance`. Coolify gives the container these as `extra_hosts`. When infraops'
+  create tool doesn't take `custom_docker_run_options` (S0), the Warden enters the same text in the
   application's "Custom Docker Options" in Coolify's UI before its first deploy (W6), and the
   by-hand log says so.
-- Check, on each network with its address: a container there reaches the landlord by its name
-  through the proxy:
-  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps --add-host landlord.dev.alobar.net:<proxy address> docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import urllib.request; print(urllib.request.urlopen('https://landlord.dev.alobar.net/health', timeout=10).read().decode())\"")`
+- Check, with the proxy's address on `sds-devtest-instance`: a container there reaches the
+  landlord by its name through the proxy:
+  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-instance --add-host landlord.dev.alobar.net:<proxy address> docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import urllib.request; print(urllib.request.urlopen('https://landlord.dev.alobar.net/health', timeout=10).read().decode())\"")`
   prints `{"status": "live"}`, once S8 has run; and S3's check of the server's own address still
   gives `exit 0` (refused).
+- Check, once S9 has run: the member's app holds no entry but its apps' names:
+  `vps_exec(instance="dev", command="sudo docker inspect <member app container> --format '{{.HostConfig.ExtraHosts}}'")`
+  lists `member.dev.alobar.net` alone.
 - A restart of the proxy can give it a new address on a network when S3 runs again: run the first
   read again, and where an address changed, set each container's options again and redeploy it.
 

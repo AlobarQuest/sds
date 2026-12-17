@@ -13,9 +13,27 @@ from sds.landlord.backup_settings import (
     DEFAULT_DUMP_SECONDS,
     DEFAULT_RETENTION_DAYS,
 )
-from sds.landlord.settings import DEFAULT_LOGS_CAPS, SettingError, Settings, settings_from
+from sds.landlord.client_names import ClientHosts, ClientNames
+from sds.landlord.settings import (
+    DEFAULT_LOGS_CAPS,
+    DEFAULT_PROXY,
+    SettingError,
+    Settings,
+    settings_from,
+)
 from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
+CLIENT_NAMES_SETTING = json.dumps(
+    {
+        "landlord": "landlord.example.test",
+        "clients": {
+            "client-a": {
+                "instance": ["instance-a.example.test", "change-manager-a.example.test"],
+                "apps": ["web-a.example.test"],
+            }
+        },
+    }
+)
 GOOD = {
     "SDS_LANDLORD_COMMIT": BUILT_FROM,
     "SDS_LANDLORD_CLIENTS": "/made-up/clients.toml",
@@ -30,7 +48,7 @@ GOOD = {
     "SDS_LANDLORD_SERVER_ADDRESS": "10.0.0.1",
     "SDS_LANDLORD_PROBE_PORT": "443",
     "SDS_LANDLORD_PROBE_IMAGE": PROBE_IMAGE,
-    "SDS_LANDLORD_CLIENT_NAMES": "landlord.example.test, change-manager.example.test",
+    "SDS_LANDLORD_CLIENT_NAMES": CLIENT_NAMES_SETTING,
 }
 
 
@@ -53,12 +71,22 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         probe_image=PROBE_IMAGE,
         logs_lines=DEFAULT_LOGS_CAPS.most_lines,
         logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
-        client_names=("landlord.example.test", "change-manager.example.test"),
+        client_names=ClientNames(
+            "landlord.example.test",
+            {
+                "client-a": ClientHosts(
+                    ("instance-a.example.test", "change-manager-a.example.test"),
+                    ("web-a.example.test",),
+                )
+            },
+        ),
+        proxy=DEFAULT_PROXY,
         backup_bytes=DEFAULT_DUMP_BYTES,
         backup_seconds=DEFAULT_DUMP_SECONDS,
         backup_retention_days=DEFAULT_RETENTION_DAYS,
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
+    assert settings_from(GOOD | {"SDS_LANDLORD_PROXY": "other-proxy"}).proxy == "other-proxy"
 
 
 @pytest.mark.parametrize(
@@ -85,8 +113,15 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         ("SDS_LANDLORD_PROBE_PORT", "0"),
         ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
         ("SDS_LANDLORD_CLIENT_NAMES", None),
-        ("SDS_LANDLORD_CLIENT_NAMES", "landlord.example.test,"),
-        ("SDS_LANDLORD_CLIENT_NAMES", "*.example.test"),
+        ("SDS_LANDLORD_CLIENT_NAMES", "landlord.example.test"),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "*.example.test", "clients": {}}'),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "landlord.example.test"}'),
+        ("SDS_LANDLORD_CLIENT_NAMES", '{"landlord": "a.example.test", "clients": {"A": {}}}'),
+        (
+            "SDS_LANDLORD_CLIENT_NAMES",
+            '{"landlord": "a.example.test", "clients": {"c": {"instance": [], "app": []}}}',
+        ),
+        ("SDS_LANDLORD_PROXY", "Coolify Proxy"),
     ],
 )
 def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):
