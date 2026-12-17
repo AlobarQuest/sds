@@ -14,7 +14,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
 from sds.landlord.r2 import R2
-from sds.landlord.vendors import StorageCredential, VendorFailed
+from sds.landlord.vendors import PastCap, StorageCredential, VendorFailed
 from tests.landlord.backups.conftest import made_up_r2_credential
 from tests.landlord.conftest import FakeSender, Placed, json_reply, outbound
 
@@ -89,3 +89,15 @@ def test_rule_30_a_dump_with_no_exit_code_fails(docker_api):
 
 def _now():
     return datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
+
+
+def test_rule_30_a_frame_declared_past_the_cap_is_refused_before_it_is_read(docker_api):
+    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, struct.pack(">BxxxL", 1, 2**31))]
+    with pytest.raises(PastCap):
+        Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], io.BytesIO(), 30, 1024)
+
+
+def test_rule_30_a_frame_of_a_stream_not_asked_for_fails(docker_api):
+    docker_api.replies += [(201, b'{"Id": "abc123"}'), (200, struct.pack(">BxxxL", 2, 3) + b"err")]
+    with pytest.raises(VendorFailed, match="stream"):
+        Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], io.BytesIO(), 30, 1024)

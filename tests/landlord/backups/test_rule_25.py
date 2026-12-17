@@ -11,12 +11,13 @@ OLD = "a-database/20261130T200000Z.old-made-up-backup.dump"
 OLDER = "a-database/20261101T000000Z.older-made-up-backup.dump"
 KEPT = "a-database/20261202T000000Z.kept-made-up-backup.dump"
 NOT_A_BACKUP = "a-database/20261101T000000Z-by-hand.dump"
+NEARLY_A_BACKUP = "a-database/20261101T000000Z.by-hand-dump"
 OTHER_DATABASE = "a-database-two/20261101T000000Z.other-made-up-backup.dump"
 
 
 def _stored(backing):
     backing.storage.buckets[BUCKET] = {
-        key: b"made-up" for key in (OLD, OLDER, KEPT, NOT_A_BACKUP, OTHER_DATABASE)
+        key: b"made-up" for key in (OLD, OLDER, KEPT, NOT_A_BACKUP, NEARLY_A_BACKUP, OTHER_DATABASE)
     }
 
 
@@ -26,7 +27,9 @@ def test_rule_25_only_the_databases_backups_past_the_retention_are_deleted(backi
     assert backing.ask(backup_body())[0] == 200
     deleted = [key for what, _, _, key in backing.storage.calls if what == "delete"]
     assert sorted(deleted) == sorted([OLD, OLDER])
-    assert {KEPT, NOT_A_BACKUP, OTHER_DATABASE} <= set(backing.storage.buckets[BUCKET])
+    assert {KEPT, NOT_A_BACKUP, NEARLY_A_BACKUP, OTHER_DATABASE} <= set(
+        backing.storage.buckets[BUCKET]
+    )
     assert [what for what, *_ in backing.storage.calls][:2] == ["put", "keys"]
 
 

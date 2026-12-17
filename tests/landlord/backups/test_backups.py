@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from sds.identity_and_secrets.landlord_backup import object_key
-from sds.landlord.backups import PG_DUMP
+from sds.landlord.backups import pg_dump_command
 from tests.landlord.backups.conftest import ASK_ID, MOST_BYTES, backup_body, place
 
 BEGAN = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
@@ -28,7 +28,7 @@ def test_a_backup_is_dumped_stored_in_the_clients_bucket_and_described(backing):
         "sha256": hashlib.sha256(backing.dump).hexdigest(),
         "key": key,
     }
-    assert backing.docker.executed == [("dbuuida1", PG_DUMP)]
+    assert backing.docker.executed == [("dbuuida1", pg_dump_command(60))]
     assert backing.storage.buckets == {"sds-client-a": {key: backing.dump}}
     key_id = backing.credentials["client-a"][0]
     assert ("put", "sds-client-a", key_id, key) in backing.storage.calls
@@ -134,3 +134,9 @@ def test_a_body_not_of_the_contract_is_400_and_nothing_is_dumped(backing, body):
     status, reply = backing.running.ask("/v1/backup", body)
     assert (status, reply) == (400, b"")
     assert backing.dumped == []
+
+
+def test_the_dump_is_stopped_in_its_container_at_the_time_limit():
+    command = pg_dump_command(900)
+    assert command[:2] == ("sh", "-c")
+    assert command[2].startswith("exec timeout 900 pg_dump --format=custom --no-password ")
