@@ -180,7 +180,10 @@ each secret by name, reading ids and names only.
 - **W6. Only for the tools S0 found missing (gap 7):** in dev Coolify's UI, add the destinations
   `sds-devtest-apps` and `sds-devtest-instance` on the server (they exist from S3, so Coolify uses
   them as they are), and each volume, bind mount, or file mount a step below names, when the session
-  asks.
+  asks. Coolify's form fills a destination's network with a generated name, and makes that network
+  outside the reserved range: set the network to the destination's own name. Check:
+  `vps_exec(instance="dev", command="sudo docker exec coolify-db psql -U coolify -d coolify -Atc 'select name, network from standalone_dockers'")`
+  gives each destination's network as its name.
 
 ## The session's part, after the Warden
 
