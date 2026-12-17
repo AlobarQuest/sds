@@ -246,7 +246,7 @@ def test_a_read_that_raises_is_couldnt_check_named_by_type_only(
     def raises(_record, _members):
         raise ValueError("made-up text of an entry")
 
-    monkeypatch.setattr("sds.instance.web.client_paths.read_the_record", raises)
+    monkeypatch.setattr("sds.instance.web.record_read.read_the_record", raises)
     response = read()
     assert (response.status_code, response.json()) == (503, COULDNT_CHECK)
     out = capsys.readouterr().out

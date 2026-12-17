@@ -17,7 +17,9 @@ callback with its query and the state cookie, and a sign-out with the session co
 `Origin`. Its pages (`page_routes`) take the session cookie, a work's name and a version's number in
 the path, and an answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or
 none, with its `Origin`; and a work's name and a round in the path, and an acceptance form
-(`acceptance_form`): accept or don't accept, and a reason or none, with its `Origin`.
+(`acceptance_form`): accept or don't accept, and a reason or none, with its `Origin`. The Warden's
+sign-in and page (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with
+its own pending sign-ins and sessions, and the Warden's session cookie.
 
 Gives out:
 Each work by its member, or, for the client's instance's own work, which names no member, such as a
@@ -44,7 +46,8 @@ the client may answer; and, where the client may accept the round the work stand
 accept it and one not to accept it with a reason. An answer or an acceptance gives a 303 to the
 work's page when it's stored, or a page in fixed text (`page_text`): refused, the version changed or
 the work moved on, the form refused, or it wasn't recorded. A login the instance refuses ends the
-session and clears its cookie.
+session and clears its cookie. Signed in as the Warden, the Warden's page gives every work of the
+client, each with its record, read through the instance's Warden's read, with no form but sign-out.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.

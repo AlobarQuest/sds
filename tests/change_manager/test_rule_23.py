@@ -321,6 +321,7 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
     pending,
     sessions,
     caller,
+    wardens,
     made_up_login_service,
     login_service,
     capsys,
@@ -375,6 +376,7 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
             pending=pending,
             sessions=sessions,
             caller=caller,
+            wardens=wardens,
         )
     )
     state, _nonce = started()
@@ -406,6 +408,7 @@ def test_rule_23_the_sign_in_routes_put_no_code_state_description_or_token_in_a_
 )
 def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     parts,
+    wardens,
     pending,
     sessions,
     token,
@@ -426,7 +429,12 @@ def test_rule_23_no_page_or_log_holds_the_token_session_id_credential_or_reason(
     caller = Caller(INSTANCE, Outbound(instance, sleep=lambda seconds: None), source_of(credential))
     change_manager = client_of(
         change_manager_application(
-            BUILD, sign_in_parts=parts, pending=pending, sessions=sessions, caller=caller
+            BUILD,
+            sign_in_parts=parts,
+            pending=pending,
+            sessions=sessions,
+            caller=caller,
+            wardens=wardens,
         )
     )
     reason = f"made-up-reason-{secrets.token_hex(16)}"

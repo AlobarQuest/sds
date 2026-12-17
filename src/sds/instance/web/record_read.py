@@ -1,0 +1,98 @@
+"""The read of the record that the client's read (`GET /record`, `sds.instance.web.client_paths`)
+and the Warden's read (`GET /warden/record`, `sds.instance.web.wardens_read`) share (HQ decisions
+D-128 and D-129).
+
+The token is checked with `sds.intake.keeping.who_asked` before the members or the record are read,
+so a refused token, or one that couldn't be checked, reads neither (rule 30). The checker is the
+path's own, and the person it names must be the kind the path expects: a person at the client on
+the client's read, and the Warden on the Warden's. The instance holds one client, so both reads give
+the same works: every work the record holds, as `sds.record.read_the_record` gives them, in the form
+`sds.instance.web.record_reply` states. A read adds nothing to the record.
+
+A read gives the works with 200, and its reply says that no cache may keep it. Its token refused is
+400, naming the `Refusal` member. Couldn't check is 503: a checker that couldn't check, members or a
+record that couldn't be read, or a work that can't go in the reply (build quality 2). Each log line
+takes its event's prefix from the path, and names why the record couldn't be read, or the error's
+type, never the error's text, which can repeat an entry. Each work that couldn't be read is logged
+by why and the error's type, which only the log holds. A read that gives the works logs how many it
+gave, and nothing they hold.
+"""
+
+from collections.abc import Callable
+from types import MappingProxyType
+from typing import Final
+
+import structlog
+from fastapi.responses import JSONResponse
+
+from sds.identity_and_secrets.values import SecretValue
+from sds.instance.web.arriving import NO_TOKEN, reply
+from sds.instance.web.record_reply import reply_of
+from sds.intake.answers import IntakeAnswer, couldnt_check
+from sds.intake.keeping import ChecksALogin, who_asked
+from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.actors import ActorKind
+from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
+from sds.record.work_list import WorkList
+
+NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
+NOT_READ: Final = couldnt_check("the record couldn't be read")
+
+LOG = structlog.get_logger(__name__)
+
+
+def members_of(prefix: str, path: str, members: Callable[[], object]) -> object:
+    """The client's members, or `Unread` naming the error's type: never its text."""
+    try:
+        return members()
+    except Exception as error:
+        # Not swallowed: logged by the error's type, and unread members give couldn't check.
+        error_type = type(error).__name__
+        LOG.warning(f"{prefix} members unread", path=path, error_type=error_type)
+        return Unread(f"the client's members couldn't be read: {error_type}")
+
+
+def read_for(
+    prefix: str,
+    path: str,
+    checker: ChecksALogin,
+    expects: ActorKind,
+    record: WorkList,
+    members: Callable[[], object],
+    token: SecretValue | None,
+) -> JSONResponse:
+    """The record read for the person `checker` names, when they're the kind `expects` names."""
+    if token is None:
+        return reply(prefix, path, NO_TOKEN)
+    who = who_asked(checker, token, expects=expects)
+    if isinstance(who, IntakeAnswer):
+        return reply(prefix, path, who)
+    try:
+        works = read_the_record(record, members_of(prefix, path, members))
+    except Exception as error:
+        # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
+        # the answer is couldn't check.
+        LOG.warning(f"{prefix} record unread", path=path, error_type=type(error).__name__)
+        return reply(prefix, path, NOT_READ)
+    if isinstance(works, Unread):
+        LOG.warning(f"{prefix} record unread", path=path, reason=works.reason)
+        return reply(prefix, path, NOT_READ)
+    return _reply_with(prefix, path, works)
+
+
+def _reply_with(prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
+    """The works, or couldn't check when one can't go on the wire."""
+    try:
+        response = JSONResponse(reply_of(works), headers=NOT_CACHED)
+    except Exception as error:
+        # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
+        # the answer is couldn't check.
+        error_type = type(error).__name__
+        LOG.warning(f"{prefix} reply unmade", path=path, error_type=error_type)
+        return reply(prefix, path, NOT_READ)
+    unread = [work for work in works if type(work) is UnreadWork]
+    for work in unread:
+        # The work's name is in the reply; its error goes only here, by its type's name.
+        LOG.warning(f"{prefix} work unread", path=path, why=work.why.name, error=work.error)
+    LOG.info(f"{prefix} read", path=path, works=len(works) - len(unread), unread=len(unread))
+    return response

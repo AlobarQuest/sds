@@ -1,5 +1,6 @@
-"""Rule 25, the caller's part: its permit lets the guard send only a `GET` of the record and a
-`POST` of an answer, to the instance's address. Anything else is refused before it's sent."""
+"""Rule 25, the caller's part: its permit lets the guard send only a `GET` of the record, a `GET` of
+the Warden's read, and a `POST` of an answer, to the instance's address. Anything else, the
+Warden's acts among it, is refused before it's sent."""
 
 import secrets
 
@@ -12,8 +13,11 @@ from sds.instance.web import wire
 from tests.change_manager.conftest import INSTANCE, MadeUpInstance
 
 
-@pytest.mark.parametrize(("method", "path"), [("GET", wire.RECORD), ("POST", wire.ANSWERS)])
-def test_rule_25_the_permit_allows_its_two_paths(method, path):
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", wire.RECORD), ("GET", wire.WARDENS_RECORD), ("POST", wire.ANSWERS)],
+)
+def test_rule_25_the_permit_allows_its_three_paths(method, path):
     assert permit_for(INSTANCE)(method, INSTANCE, path) is True
 
 
@@ -23,6 +27,9 @@ def test_rule_25_the_permit_allows_its_two_paths(method, path):
         ("POST", INSTANCE, wire.REQUESTS),
         ("POST", INSTANCE, "/closes"),
         ("POST", INSTANCE, "/retries"),
+        ("POST", INSTANCE, "/lifts"),
+        ("POST", INSTANCE, wire.WARDENS_RECORD),
+        ("GET", "other.example.test", wire.WARDENS_RECORD),
         ("GET", INSTANCE, wire.ANSWERS),
         ("POST", INSTANCE, wire.RECORD),
         ("PUT", INSTANCE, wire.ANSWERS),
@@ -55,8 +62,10 @@ def test_rule_25_the_caller_sends_only_where_its_permit_allows(caller, instance,
     instance.replies(200, read_body)
     [work] = caller.read(token).works
     caller.answer(token, work.versions[0], Choice.APPROVE)
+    caller.wardens_read(token)
     sent = [(method, url) for method, url, _headers, _body in instance.sent]
     assert sent == [
         ("GET", f"https://{INSTANCE}{wire.RECORD}"),
         ("POST", f"https://{INSTANCE}{wire.ANSWERS}"),
+        ("GET", f"https://{INSTANCE}{wire.WARDENS_RECORD}"),
     ]
