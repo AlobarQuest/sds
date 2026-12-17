@@ -80,9 +80,7 @@ def read_for(
     return _reply_with(prefix, path, works)
 
 
-def _reply_with(
-    prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...]
-) -> JSONResponse:
+def _reply_with(prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
     """The client's works, or couldn't check when one can't go on the wire."""
     try:
         response = JSONResponse(reply_of(works), headers=NOT_CACHED)

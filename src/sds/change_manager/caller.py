@@ -1,11 +1,14 @@
 """Change Manager's caller: the one part that calls its instance, to read the record, to add an
-answer to a proposal version, and to add the client's acceptance of a round, or that they don't
-accept it (HQ decisions D-105, D-129, and D-132).
+answer to a proposal version, to add the client's acceptance of a round, or that they don't accept
+it, and to read the record for the Warden's view (HQ decisions D-105, D-128, D-129, and D-132).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
-`GET` of `RECORD` and a `POST` of `ANSWERS` there, and nothing else (rule 25): an answer and an
-acceptance both go to `ANSWERS`, told apart by their fields. Every call sends two secrets, and each
+`GET` of `RECORD`, a `GET` of `WARDENS_RECORD`, and a `POST` of `ANSWERS` there, and nothing else
+(rule 25): an answer and an acceptance both go to `ANSWERS`, told apart by their fields, and the
+Warden's acts aren't among them. The Warden's read (`wardens_read`) is the client's read at the
+Warden's path, with the Warden's login token: its reply has the same closed form, and is judged the
+same way. Every call sends two secrets, and each
 goes only in its own header (rule 23): the signed-in person's login token as the guard's
 credential, sent as `Authorization: Bearer`, and Change Manager's credential, good only at its own
 instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held
@@ -71,6 +74,7 @@ from sds.instance.web.wire import (
     ROUND,
     STATUSES,
     TAKEN,
+    WARDENS_RECORD,
     WORK,
 )
 from sds.intake.answers import STORED, IntakeAnswer, Refusal, Taken, couldnt_check, refused
@@ -87,7 +91,7 @@ __all__ = [
     "permit_for",
 ]
 
-ALLOWED: Final = frozenset({("GET", RECORD), ("POST", ANSWERS)})
+ALLOWED: Final = frozenset({("GET", RECORD), ("GET", WARDENS_RECORD), ("POST", ANSWERS)})
 TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
@@ -133,7 +137,8 @@ class ReadAnswer:
 
 
 def permit_for(host: str) -> Permit:
-    """Allows a `GET` of the record and a `POST` of an answer at `host`, and nothing else."""
+    """Allows a `GET` of the record or of the Warden's read, and a `POST` of an answer, at `host`,
+    and nothing else."""
 
     def permit(method: str, asked_host: str, path: str) -> bool:
         return asked_host == host and (method, path) in ALLOWED
@@ -168,32 +173,39 @@ class Caller:
 
     def read(self, token: SecretValue) -> ReadAnswer:
         """The person's works, as the record holds them, read with their login token."""
+        return self._read(RECORD, token)
+
+    def wardens_read(self, token: SecretValue) -> ReadAnswer:
+        """Every work of the client, as the record holds them, read with the Warden's login
+        token."""
+        return self._read(WARDENS_RECORD, token)
+
+    def _read(self, path: str, token: SecretValue) -> ReadAnswer:
+        """The works the read at `path` gives, read with `token`."""
         _check_token(token)
         credential = read_placed(self._credential, CREDENTIAL)
         if isinstance(credential, str):
-            return self._logged(RECORD, None, _read_answer(couldnt_check(credential)))
-        given = self._send("GET", RECORD, token, credential, None)
+            return self._logged(path, None, _read_answer(couldnt_check(credential)))
+        given = self._send("GET", path, token, credential, None)
         if isinstance(given, IntakeAnswer):
-            return self._logged(RECORD, None, _read_answer(given))
+            return self._logged(path, None, _read_answer(given))
         if given.status != STATUSES[Taken.STORED]:
-            return self._logged(RECORD, given.status, _read_answer(_not_stored(given)))
+            return self._logged(path, given.status, _read_answer(_not_stored(given)))
         held = [token, credential]
         if any(secret.reveal().encode(errors="surrogatepass") in given.body for secret in held):
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason=HOLDS_A_SECRET)
-            return self._logged(RECORD, given.status, answer)
+            return self._logged(path, given.status, answer)
         try:
             works, unread = works_of(_object_from(given.body))
         except NotItsForm as error:
             # Not swallowed: a reply not in its form couldn't check, naming where, never a value.
             reason = scrub(f"the read's reply: {error}", held)
-            return self._logged(
-                RECORD, given.status, ReadAnswer(Taken.COULDNT_CHECK, reason=reason)
-            )
+            return self._logged(path, given.status, ReadAnswer(Taken.COULDNT_CHECK, reason=reason))
         except RecursionError:
             # Not swallowed: a reply nested too deep to read couldn't check.
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")
-            return self._logged(RECORD, given.status, answer)
-        return self._logged(RECORD, given.status, ReadAnswer(Taken.STORED, works, unread))
+            return self._logged(path, given.status, answer)
+        return self._logged(path, given.status, ReadAnswer(Taken.STORED, works, unread))
 
     def answer(
         self, token: SecretValue, version: Version, choice: Choice, reason: str | None = None

@@ -92,6 +92,7 @@ from sds.release.add_an_acceptance import Acceptance, AcceptanceArrival, add_an_
 
 PREFIX: Final = "client path"
 
+
 class ReadsAndAdds(Record, WorkList, Protocol):
     """The record the paths add to, and read every work of."""
 

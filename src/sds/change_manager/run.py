@@ -7,11 +7,12 @@ way, and so is an instance address with a path, since the caller takes the insta
 Any other error building a part refuses too, named by its type alone. A refusal is one log line and
 exit code 2.
 
-Otherwise it builds the parts: the outbound guard over the HTTPS sender, the sign-in's parts, the
-pending sign-ins and the sessions in memory, and the caller, with Change Manager's credential read
-where the landlord places it (D-168). It serves the application with uvicorn on `PORT` until
-SIGTERM, which uvicorn handles. Every log line is one JSON object on stdout (Code Brain 3), the
-server's own lines too; there's no access log, since a request's query can hold a sign-in's code.
+Otherwise it builds the parts: the outbound guard over the HTTPS sender; the sign-in's parts, the
+pending sign-ins, and the sessions in memory, the client's and the Warden's apart; and the caller,
+with Change Manager's credential read where the landlord places it (D-168). It serves the
+application with uvicorn on `PORT` until SIGTERM, which uvicorn handles. Every log line is one JSON
+object on stdout (Code Brain 3), the server's own lines too; there's no access log, since a
+request's query can hold a sign-in's code.
 """
 
 import argparse
@@ -30,7 +31,8 @@ from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.places import CREDENTIAL_FILE
 from sds.change_manager.sessions import Sessions
 from sds.change_manager.settings import INSTANCE_ADDRESS, read_change_managers_settings
-from sds.change_manager.sign_in_parts import sign_in_parts
+from sds.change_manager.sign_in_parts import sign_in_parts, wardens_sign_in_parts
+from sds.change_manager.wardens_view import WardensSignIn
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
@@ -98,6 +100,11 @@ def _application(
         pending=PendingSignIns(time.monotonic),
         sessions=Sessions(time.time),
         caller=Caller(host, outbound, credential),
+        wardens=WardensSignIn(
+            wardens_sign_in_parts(settings, outbound),
+            PendingSignIns(time.monotonic),
+            Sessions(time.time),
+        ),
     )
 
 
