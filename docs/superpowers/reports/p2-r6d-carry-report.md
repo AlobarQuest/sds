@@ -34,7 +34,7 @@ No other file conflicted, and I changed nothing else.
   passed, with 0 recorded failures.
 - The tests that need `SDS_TEST_DATABASE` ran against `sds_test_hq_w_611`. That database was on a
   throwaway PostgreSQL 18 with trust auth, on port 55611, stopped afterwards, as W-610 did.
-- CI: see the PR.
+- CI on PR #250 is green: `make check` passed, and so did the image builds for sds-instance, sds-landlord and sds-change-manager.
 
 ## Concerns
 
