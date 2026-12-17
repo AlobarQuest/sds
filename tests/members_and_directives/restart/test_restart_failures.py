@@ -116,6 +116,33 @@ def test_a_restart_counts_from_when_release_asked_it(flow):
     assert len(flow.works()) == 1
 
 
+def test_each_restart_the_wardens_retry_asks_counts_toward_the_limit(flow):
+    flow.lane = flow.a_lane(attempts=2)
+    flow.restarts.unsure = 3
+    flow.report()
+    with pytest.raises(StageRaisedError):
+        flow.run()
+    last = [entry for entry in flow.of(Replied) if entry.stage is Stage.RELEASE][-1]
+    flow.record.add(
+        Retried(
+            work=flow.work,
+            stage=Stage.RELEASE,
+            round=1,
+            by=flow.warden,
+            at=flow.now,
+            call_name=last.call_name,
+        )
+    )
+    flow.run()
+    flow.app.up = False
+    flow.later(minutes=10)
+
+    [report] = flow.report()
+
+    assert report.past_the_limit
+    assert len(flow.works()) == 1
+
+
 def test_restarts_outside_the_window_dont_count(flow):
     flow.lane = flow.a_lane(attempts=1)
     flow.report()
