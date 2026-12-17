@@ -7,10 +7,10 @@ for the app the approved version may touch, which is the one the member's footpr
 this round, through `sds.release.asking`:
 
 1. The restart ask, to the secret store module, whose restart caller makes it (rule 18). Its ask id
-   is the work's (`restart_call.ask_id_of`), so asking again, after a couldn't check or the
-   Warden's retry, restarts the app at most once (rule 21). Started goes on to the read. Refused
-   gives the work out as stuck, naming the restart's reply, which holds the landlord's refusal, so
-   it comes to the Warden (as D-143).
+   is the work's for the Warden's retries so far (`restart_call.ask_id_of`), so SDS's own tries
+   restart the app at most once (rule 21), and the Warden's retry after a couldn't check asks anew.
+   Started goes on to the read. Refused gives the work out as stuck, naming the restart's reply,
+   which holds the landlord's refusal, so it comes to the Warden (as D-143).
 2. The health read, to the health module, at the address the footprint keeps. Passed gives the done
    line. Failed asks a new read under the next read's name, with tries of its own, so the work stays
    at Release and past Release's time limit it's an alert. Each read after the first waits the set
@@ -40,7 +40,7 @@ from sds.orchestrator.entries import AcceptedByCheck, Happened, Outcome, Replied
 from sds.orchestrator.place import proposed_here
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import TRIES, after_retries
+from sds.orchestrator.this_round import TRIES, after_retries, retry_count
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release.asking import Ask, ReadReply, asked
 from sds.release.calls import CouldntCheckError
@@ -141,12 +141,16 @@ def _ready(given: Given) -> Deploys:
     return part
 
 
+def _ask_id(given: Given) -> str:
+    return restart_call.ask_id_of(given.work, retry_count(given))
+
+
 def _restart(given: Given, part: Deploys, member: str) -> Ask:
     return Ask(
         name=after_retries(given, RESTART),
         what=RESTART_WHAT,
         module=SECRET_STORE,
-        ask=restart_call.ask(part.app, restart_call.ask_id_of(given.work)),
+        ask=restart_call.ask(part.app, _ask_id(given)),
         may_act_on=(member,),
         line="the secret store module is asked to restart the member's app",
         tries_used=RESTART_TRIES_USED,
@@ -168,7 +172,7 @@ def _health(given: Given, part: Deploys, number: int) -> Ask:
 
 
 def _read_restart(given: Given, data: object, part: Deploys, member: str) -> ReadReply[Restart]:
-    answer = restart_call.read_reply(data, part.app, restart_call.ask_id_of(given.work))
+    answer = restart_call.read_reply(data, part.app, _ask_id(given))
     couldnt_check = answer.answer is Restart.COULDNT_CHECK
     if couldnt_check and answer.reason != restart_call.COULDNT_RESTART:
         # The reply itself can't be read: its reason is the call module's, in fixed words.

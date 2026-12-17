@@ -30,7 +30,7 @@ def test_a_refused_restart_is_stuck_at_release_with_the_refusal(flow):
         for entry in flow.of(Replied)
         if (entry.stage, entry.call_name) == (Stage.RELEASE, stuck.call_name)
     ]
-    assert restart_call.read_reply(refusal, APP, restart_call.ask_id_of(flow.work)).refusal
+    assert restart_call.read_reply(refusal, APP, restart_call.ask_id_of(flow.work, 0)).refusal
     assert flow.restarts.restarted == []
 
 
@@ -41,7 +41,7 @@ def test_a_restart_asked_again_after_couldnt_check_restarts_the_app_once(flow):
     assert flow.run().kind is StepKind.FINISHED
 
     [first, second] = flow.restarts.asked
-    assert first == second == (APP, restart_call.ask_id_of(flow.work))
+    assert first == second == (APP, restart_call.ask_id_of(flow.work, 0))
     assert len(flow.restarts.restarted) == 1
 
 

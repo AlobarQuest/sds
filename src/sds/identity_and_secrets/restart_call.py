@@ -8,9 +8,10 @@ for the app, and the `ask_id`, and nothing else: the body the landlord's contrac
 holds the same two, the restart's `answer` by its value, and for refused the refusal's value as
 `refused`. The same answer gives the same text.
 
-`ask_id_of` is the one place a work's ask id is made: from the work's name alone, so every ask for
-that work, a retry's too, holds the same one, and the landlord restarts the app at most once for
-it (rule 21).
+`ask_id_of` is the one place a work's ask id is made: from the work's name and the count of the
+Warden's retries, so SDS's own tries hold the same one, and the landlord restarts the app at most
+once for them (rule 21). The landlord may keep answering couldn't check to an ask id it answered
+couldn't check, so the Warden's retry, a person's decision, asks with a new one.
 
 A reply never holds a couldn't check's reason, which can come from what the landlord said.
 `read_reply` is strict (rule 30) and never raises on the reply: text of any other shape, an unknown
@@ -44,7 +45,7 @@ ASK_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY})
 REPLY_KEYS: Final = ASK_KEYS | {ANSWER}
 WITH_REFUSAL: Final = REPLY_KEYS | {REFUSED_KEY}
 
-# An ask id is a lowercase DNS label: this prefix and 32 hex characters of the work's digest.
+# An ask id is a lowercase DNS label: this prefix and 32 hex characters of a digest.
 ASK_ID_PREFIX: Final = "work-"
 
 COULDNT_RESTART: Final = "the secret store module couldn't check the restart"
@@ -58,9 +59,11 @@ REASONS: Final = frozenset(
 )
 
 
-def ask_id_of(work: str) -> str:
-    """The ask id of the work's restart: the same for every ask the work makes."""
-    return ASK_ID_PREFIX + hashlib.sha256(work.encode()).hexdigest()[:32]
+def ask_id_of(work: str, retries: int) -> str:
+    """The ask id of the work's restart after `retries` of the Warden's retries: the same for every
+    ask made between them."""
+    digest = hashlib.sha256(f"{work}\n{retries}".encode()).hexdigest()
+    return ASK_ID_PREFIX + digest[:32]
 
 
 def ask(resource: str, ask_id: str) -> str:

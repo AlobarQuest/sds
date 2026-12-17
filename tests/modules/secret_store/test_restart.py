@@ -11,7 +11,7 @@ from sds.modules.secret_store.station import NAMES_NOTHING, NO_RESTARTS, SecretS
 from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, secret_store_call
 
 APP = "member-a-app"
-ASK_ID = restart_call.ask_id_of("work-1")
+ASK_ID = restart_call.ask_id_of("work-1", 0)
 
 
 class Restarts:

@@ -11,13 +11,14 @@ from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer, co
 
 APP = "member-a-app"
 WORK = 'reported fact: ["client-a", "member-a", "app member-a-app down"]'
-ASK_ID = restart_call.ask_id_of(WORK)
+ASK_ID = restart_call.ask_id_of(WORK, 0)
 
 
 def test_a_works_ask_id_is_a_landlord_name_and_the_same_every_time():
     assert is_a_name(ASK_ID)
-    assert restart_call.ask_id_of(WORK) == ASK_ID
-    assert restart_call.ask_id_of(WORK + " again") != ASK_ID
+    assert restart_call.ask_id_of(WORK, 0) == ASK_ID
+    assert restart_call.ask_id_of(WORK + " again", 0) != ASK_ID
+    assert restart_call.ask_id_of(WORK, 1) != ASK_ID
 
 
 def test_the_ask_is_read_back_as_it_was_written():

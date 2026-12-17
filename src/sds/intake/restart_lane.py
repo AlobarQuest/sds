@@ -15,8 +15,9 @@ turned off for its member (`off`, a setting), or its member has work, of any kin
 Release or at Watch and report, since a deploy or a rollback is SDS's own plan (D-154 covers a
 failed release). Zero `attempts` starts no restart, and reads nothing. Nor is it reported while a
 restart of it is open, at any stage, so one app has one open restart at a time. When `attempts`
-restarts of it started within `window` before the run, the lane starts no new one and reports that
-it's past the limit, which the runner raises as an alert.
+restarts of it were asked within `window` before the run, each counted from Release's first reply to
+its restart ask, so a restart closed before Release counts for none, the lane starts no new one and
+reports that it's past the limit, which the runner raises as an alert.
 
 The fact's name holds the app and the time of the run, so a later run that finds the app down again
 after its restart ended starts a new work. What arrives from the footprint and the members' list is
@@ -40,7 +41,7 @@ from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.health.call import MODULE as HEALTH
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import Entry
+from sds.orchestrator.entries import Entry, Replied
 from sds.orchestrator.place import first_entry, restart_of, where_it_stands
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
@@ -49,6 +50,7 @@ from sds.orchestrator.this_round import TRIES
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import WorkList
+from sds.release.restart import RESTART
 
 REPORTER: Final = Actor(ActorKind.MODULE, HEALTH)
 # The stages where a member's own work stands that makes its app down by design.
@@ -78,7 +80,7 @@ class RestartReport:
 @dataclass(frozen=True)
 class _Standing:
     """What the record holds of one member's work: whether any stands at Release or Watch and
-    report, whether a restart is open, and when each of its restarts started."""
+    report, whether a restart is open, and when Release asked each of its restarts."""
 
     by_design: bool = False
     restart_open: bool = False
@@ -108,7 +110,7 @@ class RestartLane:
     def report(self, now: datetime) -> tuple[RestartReport, ...]:
         """One report for each app reported down, past its limit, or couldn't check past Intake's
         time limit; none for an app that's up, down by design, or already being restarted."""
-        if self._last is not None and now < self._last + self.every:
+        if not self.attempts or (self._last is not None and now < self._last + self.every):
             return ()
         self._last = now
         try:
@@ -126,7 +128,7 @@ class RestartLane:
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
                 break
-            if member.name not in self.off and self.attempts:
+            if member.name not in self.off:
                 reports += self._member(member, listed, standing.get(member, _Standing()), now)
         return tuple(reports)
 
@@ -217,8 +219,23 @@ def _with(was: _Standing, work: str, entries: Sequence[Entry]) -> _Standing:
     place = where_it_stands(work, entries)
     is_open = place is None or not (place.finished or place.ended is not None)
     restart = restart_of(work, entries)
+    asked = _asked_at(entries) if restart is not None else None
     return _Standing(
         by_design=was.by_design or (is_open and place is not None and place.stage in BY_DESIGN_AT),
         restart_open=was.restart_open or (is_open and restart is not None),
-        restarts=was.restarts if restart is None else (*was.restarts, restart.at),
+        restarts=was.restarts if asked is None else (*was.restarts, asked),
+    )
+
+
+def _asked_at(entries: Sequence[Entry]) -> datetime | None:
+    """When Release first had a reply to the work's restart ask, or None if it never had one."""
+    return min(
+        (
+            entry.at
+            for entry in entries
+            if isinstance(entry, Replied)
+            and entry.stage is Stage.RELEASE
+            and entry.call_name.startswith(RESTART)
+        ),
+        default=None,
     )
