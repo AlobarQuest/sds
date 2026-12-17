@@ -1,5 +1,5 @@
-"""A fake Docker, as the landlord's launches use it: each container's filesystem is a folder, and
-a command runs as a Python function. Nothing here reaches Docker."""
+"""A fake Docker, as the landlord's launches and backups use it: each container's filesystem is a
+folder, and a command runs as a Python function. Nothing here reaches Docker."""
 
 import io
 import os
@@ -10,7 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sds.landlord.launch_network import REFUSED
-from sds.landlord.vendors import Container, Executed, NewContainer, PathKind, VendorFailed
+from sds.landlord.vendors import (
+    Container,
+    Executed,
+    NewContainer,
+    PastCap,
+    PathKind,
+    VendorFailed,
+)
 
 
 @dataclass
@@ -176,3 +183,14 @@ class FakeDocker:
         root = self.containers_[name].root / folder.lstrip("/")
         code, output = self.programs[command[0]](root, list(command[1:]))
         return Executed(code, output[-cap:], len(output) > cap)
+
+    def execute_into(self, name, command, into, timeout, cap):
+        """Runs the command as `execute` does, in no folder, writing its output into `into`."""
+        self._fail("execute_into")
+        self.executed.append((name, tuple(command)))
+        code, output = self.programs[command[0]](None, list(command[1:]))
+        if len(output) > cap:
+            into.write(output[:cap])
+            raise PastCap(f"the command's output ran past {cap} bytes")
+        into.write(output)
+        return code

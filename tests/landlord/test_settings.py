@@ -8,6 +8,11 @@ from pathlib import Path
 import pytest
 
 from sds.landlord.__main__ import main
+from sds.landlord.backup_settings import (
+    DEFAULT_DUMP_BYTES,
+    DEFAULT_DUMP_SECONDS,
+    DEFAULT_RETENTION_DAYS,
+)
 from sds.landlord.settings import DEFAULT_LOGS_CAPS, SettingError, Settings, settings_from
 from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
@@ -47,6 +52,9 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         probe_image=PROBE_IMAGE,
         logs_lines=DEFAULT_LOGS_CAPS.most_lines,
         logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
+        backup_bytes=DEFAULT_DUMP_BYTES,
+        backup_seconds=DEFAULT_DUMP_SECONDS,
+        backup_retention_days=DEFAULT_RETENTION_DAYS,
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PORT": "9000"}).port == 9000
 
