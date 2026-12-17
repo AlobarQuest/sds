@@ -3,8 +3,10 @@
 The paths are Infra Brain 217's for a compose app, which version 1 used: the instance's image and
 deployment shape aren't decided yet.
 
-- `/health/live` answers 200 with the build, or `None` when the build is unknown. It's built in
-  `every_application`, which Change Manager shares.
+- `/health/live` answers 200 with the build, or `None` when the build is unknown, and gives it again
+  in `COMMIT_FIELD`, the model's one field for an app's running commit (D-142), so Watch and report
+  and the dev run's check read the instance's commit here. It's built in `every_application`, which
+  Change Manager shares.
 - `/health/ready` gives one of three answers (build quality 2): ready (200), not ready (503: the
   database answers and the migrations applied aren't this build's), or couldn't check (503: the
   database or the migrations couldn't be read, named by the error's type alone, because its
@@ -36,7 +38,7 @@ LOG = structlog.get_logger(__name__)
 
 
 def health_routes(build: str | None, engine: Engine) -> APIRouter:
-    routes = live_routes(build)
+    routes = live_routes(build, names_the_commit=True)
 
     @routes.get("/ready")
     def ready() -> JSONResponse:

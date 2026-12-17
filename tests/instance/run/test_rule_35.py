@@ -9,7 +9,7 @@ from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import wire
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
-from tests.instance.run.conftest import changed
+from tests.instance.run.conftest import CREDENTIAL, changed
 
 
 @pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])
@@ -60,7 +60,9 @@ def test_rule_35_a_missing_stop_file_stops_all_acting_and_the_pass_logs_why(
 ):
     stop = StopFile(tmp_path / "missing")
     with capture_logs() as logs:
-        Runner(wire(settings, changed(outside, stop=stop), clock=clock), clock).one_pass()
+        Runner(
+            wire(settings, changed(outside, stop=stop), clock=clock, credential=CREDENTIAL), clock
+        ).one_pass()
     assert record.kept == []
     [held] = [log for log in logs if log["event"] == "the Warden's stop holds the reporters"]
     assert held["reason"] == "the Warden's stop can't be read: FileNotFoundError"
@@ -79,6 +81,9 @@ def test_rule_35_a_stop_turned_on_during_a_report_admits_no_further_fact(
     from sds.modules.npm_registry.reader import HOST
 
     outbound = Outbound(stopping_after_the_first_read, sleep=lambda seconds: None)
-    Runner(wire(settings, changed(outside, outbound=outbound), clock=clock), clock).one_pass()
+    Runner(
+        wire(settings, changed(outside, outbound=outbound), clock=clock, credential=CREDENTIAL),
+        clock,
+    ).one_pass()
     assert record.kept == []
     assert [sent.url for sent in registry.sent] == [f"https://{HOST}/is-odd/latest"]

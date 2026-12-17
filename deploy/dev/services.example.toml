@@ -8,6 +8,12 @@ commit_path = "/version"
 health_path = "/health"
 commit = "0000000000000000000000000000000000000000"
 
+[services.instance]
+host = "instance.dev.example.test"
+commit_path = "/health/live"
+health_path = "/health/ready"
+commit = "0000000000000000000000000000000000000000"
+
 [services.change-manager]
 host = "change-manager.dev.example.test"
 commit_path = "/version"

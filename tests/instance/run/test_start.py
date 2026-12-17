@@ -22,7 +22,7 @@ from sds.instance.runner import Runner
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wardens_stop import CLEAR
 from sds.instance.wiring import wire
-from tests.instance.run.conftest import MadeUpBitwarden
+from tests.instance.run.conftest import CREDENTIAL, MadeUpBitwarden
 from tests.record.conftest import database, server
 
 __all__ = ["database", "server"]
@@ -61,7 +61,9 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     previous = signal.getsignal(signal.SIGTERM)
     try:
         with capture_logs() as logs:
-            Runner(wire(settings, outside, clock=clock), clock).run(until_sigterm())
+            Runner(wire(settings, outside, clock=clock, credential=CREDENTIAL), clock).run(
+                until_sigterm()
+            )
     finally:
         signal.signal(signal.SIGTERM, previous)
     events = [log["event"] for log in logs]

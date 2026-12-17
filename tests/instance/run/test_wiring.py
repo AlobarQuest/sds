@@ -35,7 +35,7 @@ from sds.orchestrator.entries import Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
-from tests.instance.run.conftest import START
+from tests.instance.run.conftest import CREDENTIAL, START
 from tests.intake.npm.conftest import CLIENT, MEMBER
 
 WORK = "work-a"
@@ -82,7 +82,7 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
     changed = values | {MODEL_WAY.name: '["wardens_subscription"]'}
     path.write_text("".join(f"{name} = {value}\n" for name, value in changed.items()))
     settings = read_the_instances_settings(path)
-    wired = wire(settings, outside, clock=clock)
+    wired = wire(settings, outside, clock=clock, credential=CREDENTIAL)
     assert wired.orchestrator.budget.cost == settings.value_of(MODEL_TOKEN_LIMIT)
 
 
