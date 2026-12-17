@@ -36,9 +36,14 @@ def test_the_file_gives_onboardings_entry_for_the_clients_member():
     )
 
 
-def test_no_deploys_table_doesnt_deploy_and_no_commands_are_none():
+def test_no_deploys_table_doesnt_deploy_and_no_commands_or_databases_are_none():
     entry = read(NO_DEPLOY.replace('commands = ["test", "build"]\n', ""))
-    assert (entry.deploys, entry.commands) == (None, ())
+    assert (entry.deploys, entry.commands, entry.databases) == (None, (), ())
+
+
+def test_the_files_databases_are_the_entrys_in_order():
+    entry = read(NO_DEPLOY + 'databases = ["db-resource-2", "db-resource-1"]\n')
+    assert entry.databases == ("db-resource-2", "db-resource-1")
 
 
 @pytest.mark.parametrize(
@@ -50,6 +55,8 @@ def test_no_deploys_table_doesnt_deploy_and_no_commands_are_none():
         NO_DEPLOY.replace('"example-owner"', "7"),
         NO_DEPLOY.replace("npm = true", 'npm = "made-up-text"'),
         NO_DEPLOY.replace('["test", "build"]', '"made-up-text"'),
+        NO_DEPLOY + 'databases = "made-up-text"\n',
+        NO_DEPLOY + 'databases = ["made up text"]\n',
         NO_DEPLOY + 'deploys = "made-up-text"\n',
         FOOTPRINT.replace('health_path = "/health"\n', ""),
         FOOTPRINT + 'made-up-text = "x"\n',

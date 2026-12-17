@@ -7,7 +7,7 @@ import pytest
 
 from sds.instance.member_stations import MemberRepository
 from sds.members_and_directives.coverage import Known, Unread
-from sds.members_and_directives.footprint import Deploys, DoesntDeploy, MakePart
+from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy, MakePart
 from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS, WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.on_the_record import MembersOnTheRecord, MemberUnreadError
 from sds.members_and_directives.people import Member, Portfolio
@@ -106,23 +106,30 @@ def parts(reads):
         "release_part": reads.release_part,
         "make_part": reads.make_part,
         "repository_of": reads.repository_of,
+        "databases": reads.databases,
     }
 
 
-@pytest.mark.parametrize("part", ["limits", "release_part", "make_part", "repository_of"])
+@pytest.mark.parametrize(
+    "part", ["limits", "release_part", "make_part", "repository_of", "databases"]
+)
 def test_a_part_of_a_member_not_onboarded_raises(reads, a_fact, part):
     with pytest.raises(MemberUnreadError, match="no onboarding entry"):
         parts(reads)[part](a_fact)
 
 
-@pytest.mark.parametrize("part", ["limits", "release_part", "make_part", "repository_of"])
+@pytest.mark.parametrize(
+    "part", ["limits", "release_part", "make_part", "repository_of", "databases"]
+)
 def test_a_part_of_another_clients_member_raises(reads, onboard, part):
     onboard()
     with pytest.raises(MemberUnreadError, match="another client's"):
         parts(reads)[part](replace(MEMBER, client="client-b"))
 
 
-@pytest.mark.parametrize("part", ["limits", "release_part", "make_part", "repository_of"])
+@pytest.mark.parametrize(
+    "part", ["limits", "release_part", "make_part", "repository_of", "databases"]
+)
 def test_a_part_that_cant_be_read_raises_without_the_rows_text(part):
     with pytest.raises(MemberUnreadError) as raised:
         parts(unreadable())[part](MEMBER)
@@ -178,6 +185,14 @@ def test_the_make_part_is_onboardings(reads, onboard):
         APP_A,
         MakePart(APP_A, "repository-resource-1", commands=("test", "build")),
     )
+
+
+def test_the_databases_are_onboardings_and_none_by_default(reads, onboard):
+    onboard()
+    assert reads.databases(MEMBER) == (APP_A, Databases(APP_A))
+    onboard("app-b", databases=("db-resource-1", "db-resource-2"))
+    member = replace(MEMBER, name="app-b")
+    assert reads.databases(member)[1].names == ("db-resource-1", "db-resource-2")
 
 
 def test_the_repository_is_onboardings(reads, onboard):

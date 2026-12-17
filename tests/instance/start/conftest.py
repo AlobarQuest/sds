@@ -39,6 +39,7 @@ from sds.instance.run_settings import (
 )
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
 from sds.intake.restart_settings import (
     HOUSE_RULE_4_OFF,
     RESTART_ATTEMPTS,
@@ -108,6 +109,9 @@ def values():
         RESTART_LANE_EVERY.name: "300",
         RESTART_ATTEMPTS.name: "3",
         RESTART_WINDOW.name: "3600",
+        HOUSE_RULE_5_OFF.name: "[]",
+        BACKUP_AT.name: "120",
+        BACKUP_GRACE.name: "7200",
         CLIENT_NAME.name: '"client-a"',
         RECORD_HOST.name: '"localhost"',
         RECORD_PORT.name: "5432",
