@@ -12,7 +12,7 @@ Outcome: done
 - **Docs:** new `docs/operations/landlord-backups.md`. The three defaulted settings were added to `dev-coolify-secrets-and-settings.md` and `deploy/dev/landlord.environment.example.toml`, because the dev-kit test requires every setting there.
 
 ## Checks
-- `make check`: lint, format, types, areas, words, secrets, pins, image pins and exception text all passed, and recorded failures reported 0 failed. Tests: 19,082 collected and 17,891 passed. Every test that didn't pass needs `SDS_TEST_DATABASE`, which this machine can't serve (as earlier reports found); I confirmed the two end-to-end failures are that case too. CI is the proof.
+- `make check`: lint, format, types, areas, words, secrets, pins, image pins and exception text all passed, and recorded failures reported 0 failed. Tests (after merging `origin/main`): 19,085 collected and 17,893 passed. Every test that didn't pass needs `SDS_TEST_DATABASE`, which this machine can't serve (as earlier reports found); I confirmed the two end-to-end failures are that case too. CI is the proof.
 - 50+ new landlord tests, 35 caller tests, and new Docker and Coolify adapter tests all pass. The signer reproduces AWS's published presigned-URL example signature.
 - `code-standards risk`: high-risk (secrets paths), so I ran `/code-review` (nits only) and `vendor-review`.
 - **vendor-review:** seats Claude and Codex ran; agy is off by configuration. I reproduced three Codex findings and fixed each with a test committed first:
