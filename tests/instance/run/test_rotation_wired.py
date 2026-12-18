@@ -12,6 +12,7 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.landlord_place import PLACE_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.rotation_call import Step, Why
 from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.store import read
 from sds.identity_and_secrets.values import SecretValue
@@ -128,16 +129,25 @@ def test_a_due_credential_is_rotated_end_to_end(
 
 
 def test_change_manager_unhealthy_at_release_puts_the_old_value_back(
-    rotating, clock, settings, bitwarden, landlord, credential, change_manager
+    rotating, clock, settings, bitwarden, landlord, credential, change_manager, record
 ):
     change_manager.answer(reply_with({"error": "made-up"}, status=500))
 
-    _, finished = run(rotating, clock, settings)
+    work, finished = run(rotating, clock, settings)
 
     assert not finished
     assert held(settings, bitwarden) == OLD
     # Each round's switch placed its new value, and the old value was placed again at once.
     values = placed(landlord)
+    assert values
+    assert len(values) % 2 == 0
+    switched = [
+        entry.reply.data
+        for entry in record.entries(work)
+        if type(entry) is Replied and entry.call_name == Step.SWITCH.value
+    ]
+    assert switched
+    assert all(Why.NOT_HEALTHY.value in data for data in switched)
     assert values[1::2] == [OLD] * (len(values) // 2)
     assert all(value != OLD for value in values[::2])
     assert credential.opens(OLD)

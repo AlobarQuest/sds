@@ -38,18 +38,24 @@ Outcome: done
   kit, and the names, areas, words, and exception-text checks. The only errors were tests needing
   `SDS_TEST_DATABASE`, which I have no local access to; CI runs those. Ruff is clean, and Pyright
   on the touched areas is clean. The CI `make check` is on the PR.
-- `/code-review`: no bugs, three nits (below). Vendor review (code-standards `high-risk`, secrets
-  files): results are in the PR description.
+- `/code-review`: no bugs, three nits (below). Vendor review (`high-risk`; Claude and Codex ran,
+  agy off by configuration) kept two findings. (1) Both seats, Codex rating it high: the `opens`
+  gap below, not fixed here. (2) Codex: the put-back test passed even with nothing placed. I
+  reproduced it and fixed it: the test now requires switch-and-restore pairs and a switch reply
+  that names Change Manager unhealthy.
 
 ## Concerns
 
-- **`opens` can't fail as wired.** It asks the instance's own credential listing, which the switch
+- **`opens` can't fail as wired (high, per the vendor review).** It asks the instance's own credential listing, which the switch
   relists to the new value just before it probes. So "the new value is refused" and "the old
   still opens" can't happen in production, and rule 16's check rests on Change Manager's
   `/health/live`, which doesn't use the credential. Nothing proves Change Manager presents the new
   value. The handoff named no instance address, so I didn't build an HTTP probe. That failure path
   is tested at the `Rotation` level (`test_rule_16.py`); through `wire()` I tested an unhealthy
-  Change Manager instead. HQ may want a real probe.
+  Change Manager instead. Risk: if the place answers placed but Change Manager keeps the old value,
+  the work still finishes and deletes the old value's copy, and Change Manager is locked out of
+  its instance. The fix needs a check that Change Manager itself calls its instance with the new
+  value (change_manager area); HQ to decide.
 - **Rule 36:** a put-back at Release sends the rotation round again, up to the model budget (3
   rounds, each placing a new value then the old). The Release stage owns whether a put-back
   should hold; it's outside this handoff's areas.
