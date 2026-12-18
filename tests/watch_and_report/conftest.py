@@ -39,6 +39,7 @@ from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.entries import Called, Entry, Made, Outcome, Replied, Requested, StageLine
 from sds.orchestrator.stage_contract import Given, Hold, Returned
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import work_name
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.revert import REVERT
@@ -87,7 +88,8 @@ def candidate(commit=COMMIT, base=BASE):
 
 
 def branch(round, work=WORK):
-    return round_branch(work, round)
+    """The round's branch of `work`, whose first entry is at `START`."""
+    return round_branch(work_name(work, START), round)
 
 
 def delete_reply(branch, commit, answer, head=None, by=MODULE_ACTOR, acted_on=None, deleted=None):

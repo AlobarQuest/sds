@@ -12,8 +12,8 @@ from tests.make.stage.conftest import FILES, rebuilt_round_2
 
 NEW_HEAD = "c" * 40
 NEW_COMMIT = "d" * 40
-ROUND_1_BRANCH = "sds/274044f1e86d01b00e34/round-1"
-ROUND_2_BRANCH = "sds/274044f1e86d01b00e34/round-2"
+ROUND_1_BRANCH = "sds/99d2830c643b77c35208/round-1"
+ROUND_2_BRANCH = "sds/99d2830c643b77c35208/round-2"
 WRITTEN = RoundWriteAnswer(
     RoundWrite.WRITTEN, commit=NEW_COMMIT, branch=ROUND_2_BRANCH, files=FILES
 )

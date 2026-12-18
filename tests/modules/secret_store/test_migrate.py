@@ -14,14 +14,14 @@ from sds.identity_and_secrets.landlord_migrate import (
 )
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.modules.secret_store.station import NAMES_NOTHING, NO_MIGRATIONS, SecretStoreStation
-from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, secret_store_call
+from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, WORK_NAME, secret_store_call
 
 RUN = MigrationRun(
     app="member-a-app",
     database="member-a-db",
     command="migrate",
     commit="c" * 40,
-    ask_id=migrate_call.ask_id_of("work-1", "c" * 40, "member-a-db"),
+    ask_id=migrate_call.ask_id_of(WORK_NAME, "c" * 40, "member-a-db"),
 )
 
 

@@ -212,7 +212,7 @@ class _Attempt:
         removal, and Make's done line; or None when the write had nothing to write."""
         given = self.given
         asked = RoundAsk(
-            work=given.work,
+            work=given.work_name(),
             round=given.round,
             launch=launch,
             base=self.head,

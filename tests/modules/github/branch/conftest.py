@@ -8,13 +8,15 @@ write that goes through. The two blobs' SHAs are git's own for their content (`g
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.modules.github.branch_writer import GitHubBranchWriter, Removed, Written, round_branch
+from sds.orchestrator.work_name import work_name
 
-WORK = "add a request: the contact form"
+WORK = work_name("add a request: the contact form", datetime(2026, 12, 18, 9, 0, tzinfo=UTC))
 ROUND = 1
 BASE = "a" * 40
 BASE_TREE = "1" * 40

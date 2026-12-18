@@ -30,7 +30,7 @@ def test_rule_25_after_the_close_at_verify_the_delete_names_its_branch_before_it
     assert flow.step().kind is StepKind.RAN
     [called] = watching.calls()
     assert isinstance(called.call, ModuleCall)
-    branch = round_branch(flow.work, 1)
+    branch = round_branch(flow.work_name(), 1)
     assert (called.call.may_act_on, called.call.may_delete) == ((branch,), (branch,))
     assert watching.github.placed == []
     assert flow.step().kind is StepKind.REPLIED

@@ -45,7 +45,7 @@ def test_rule_21_a_step_run_again_after_the_close_does_no_harm(how, close):
 def test_rule_21_a_delete_that_couldnt_check_still_raises_after_the_close_and_alerts(close):
     watching = Watching(deployed=True)
     flow = watching.run_to_watch_and_report()
-    watching.deletes[round_branch(flow.work, 1)] = (BranchDelete.COULDNT_CHECK, None)
+    watching.deletes[round_branch(flow.work_name(), 1)] = (BranchDelete.COULDNT_CHECK, None)
     for _ in range(TRIES):
         assert flow.step().kind is StepKind.RAN
         assert flow.step().kind is StepKind.REPLIED

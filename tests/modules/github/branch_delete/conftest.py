@@ -13,8 +13,9 @@ import pytest
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.modules.github.branch_deleter import GitHubBranchDeleter
 from sds.modules.github.branch_writer import round_branch
+from tests.modules.github.branch.conftest import WORK
 
-BRANCH = round_branch("add a request: the contact form", 1)
+BRANCH = round_branch(WORK, 1)
 COMMIT = "3" * 40
 THEIRS = "6" * 40
 REPOSITORY_ID = "R_made-up-node-id"

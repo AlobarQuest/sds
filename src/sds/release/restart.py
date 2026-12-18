@@ -143,7 +143,7 @@ def _ready(given: Given) -> Deploys:
 
 
 def _ask_id(given: Given) -> str:
-    return restart_call.ask_id_of(given.work, retry_count(given))
+    return restart_call.ask_id_of(given.work_name(), retry_count(given))
 
 
 def _restart(given: Given, part: Deploys, member: str) -> Ask:

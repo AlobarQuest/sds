@@ -42,12 +42,15 @@ from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.work_name import work_name
 from sds.release.stage import PUT, ReleaseStage
 from tests.orchestrator.conftest import START
 from tests.orchestrator.release_part.conftest import Reader, ReadingFlow
 from tests.orchestrator.verify.conftest import try_number
 
 WORK = "work-1"
+# The work as SDS names it outside the record: its first entry is at `START`.
+WORK_NAME = work_name(WORK, START)
 MEMBER = "member-1"
 OTHER_MEMBER = "member-2"
 BASE = "1" * 40

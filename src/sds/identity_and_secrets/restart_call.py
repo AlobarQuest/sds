@@ -8,10 +8,11 @@ for the app, and the `ask_id`, and nothing else: the body the landlord's contrac
 holds the same two, the restart's `answer` by its value, and for refused the refusal's value as
 `refused`. The same answer gives the same text.
 
-`ask_id_of` is the one place a work's ask id is made: from the work's name and the count of the
-Warden's retries, so SDS's own tries hold the same one, and the landlord restarts the app at most
-once for them (rule 21). The landlord may keep answering couldn't check to an ask id it answered
-couldn't check, so the Warden's retry, a person's decision, asks with a new one.
+`ask_id_of` is the one place a work's ask id is made: from the work's name outside the record
+(`work_name`) and the count of the Warden's retries, so SDS's own tries hold the same one, and the
+landlord restarts the app at most once for them (rule 21). The landlord may keep answering couldn't
+check to an ask id it answered couldn't check, so the Warden's retry, a person's decision, asks with
+a new one.
 
 A reply never holds a couldn't check's reason, which can come from what the landlord said.
 `read_reply` is strict (rule 30) and never raises on the reply: text of any other shape, an unknown
@@ -40,6 +41,7 @@ from sds.identity_and_secrets.landlord_restart import (
     restart_body,
 )
 from sds.identity_and_secrets.named import named
+from sds.orchestrator.work_name import WorkName
 
 ASK_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY})
 REPLY_KEYS: Final = ASK_KEYS | {ANSWER}
@@ -59,9 +61,10 @@ REASONS: Final = frozenset(
 )
 
 
-def ask_id_of(work: str, retries: int) -> str:
+def ask_id_of(work: WorkName, retries: int) -> str:
     """The ask id of the work's restart after `retries` of the Warden's retries: the same for every
-    ask made between them."""
+    ask made between them. `work` is the work's name outside, so a recreated work's ask id is never
+    the old one's."""
     digest = hashlib.sha256(f"{work}\n{retries}".encode()).hexdigest()
     return ASK_ID_PREFIX + digest[:32]
 

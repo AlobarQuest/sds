@@ -35,7 +35,7 @@ class Stopping:
         self.token = SecretValue(f"made-up-{secrets.token_hex(16)}")
         self.checker = KnowsOneToken(self.token)
         self.refusals = refusals
-        self.refused = round_branch(self.flow.work, refused_round)
+        self.refused = round_branch(self.flow.work_name(), refused_round)
         self.asked: list[str] = []
         deletes = self.watching.github.script
 

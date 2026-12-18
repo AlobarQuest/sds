@@ -8,10 +8,10 @@ from sds.identity_and_secrets import restart_call
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer
 from sds.modules.secret_store.station import NAMES_NOTHING, NO_RESTARTS, SecretStoreStation
-from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, secret_store_call
+from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, WORK_NAME, secret_store_call
 
 APP = "member-a-app"
-ASK_ID = restart_call.ask_id_of("work-1", 0)
+ASK_ID = restart_call.ask_id_of(WORK_NAME, 0)
 
 
 class Restarts:

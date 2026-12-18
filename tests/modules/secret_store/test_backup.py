@@ -10,10 +10,10 @@ from sds.identity_and_secrets import backup_call
 from sds.identity_and_secrets.landlord_backup import BackedUp, Backup, BackupAnswer, object_key
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.modules.secret_store.station import NAMES_NOTHING, NO_BACKUPS, SecretStoreStation
-from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, secret_store_call
+from tests.modules.secret_store.conftest import ACTOR, MEMBER, NOW, WORK_NAME, secret_store_call
 
 DATABASE = "member-a-db"
-ASK_ID = backup_call.ask_id_of("work-1", DATABASE)
+ASK_ID = backup_call.ask_id_of(WORK_NAME, DATABASE)
 TIME = datetime(2026, 12, 17, 2, tzinfo=UTC)
 BACKED_UP = BackedUp(DATABASE, TIME, 10, "cd" * 32, object_key(DATABASE, TIME, ASK_ID))
 

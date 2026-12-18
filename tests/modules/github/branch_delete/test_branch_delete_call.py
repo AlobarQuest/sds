@@ -8,8 +8,9 @@ from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_delete_call import COULDNT_DELETE, ask, asked, read_reply, reply
 from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import round_branch
+from tests.modules.github.branch.conftest import WORK
 
-BRANCH = round_branch("add a request: the contact form", 1)
+BRANCH = round_branch(WORK, 1)
 COMMIT = "3" * 40
 HEAD = "6" * 40
 # Distinctive, so a test can show it never reaches the reply's text or a reason.

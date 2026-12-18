@@ -40,6 +40,7 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place, first_entry, round_candidate
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import WorkName, work_name_in
 
 # Where what a piece of work may act on is named, beside its member. Nothing after the decision adds
 # to it: the round branches Watch and report may delete are named by the work's `Made` entries.
@@ -80,8 +81,8 @@ LEFT_NOT_A_WHY = "it said a launch was left without why: refused, or couldn't ch
 @dataclass(frozen=True)
 class RoundBranch:
     """A round branch this work's record names (D-141): `branch`, which `round_branch` names for
-    the work and `round`, and `commit`, the candidate's commit in that round's `Made`, which is
-    the commit SDS wrote on it."""
+    the work's name outside (`Given.work_name`) and `round`, and `commit`, the candidate's commit
+    in that round's `Made`, which is the commit SDS wrote on it."""
 
     round: int
     branch: str
@@ -116,6 +117,10 @@ class Given:
     release_part: ReleasePart | None = None
     make_part: MakePart | None = None
     ended: bool = False
+
+    def work_name(self) -> WorkName:
+        """The work as SDS names it outside the record: from its id and its first entry's time."""
+        return work_name_in(self.work, self.entries)
 
     def replies(self) -> tuple[Replied, ...]:
         """The replies to this stage's own calls."""
@@ -194,8 +199,11 @@ class Given:
         made = sorted(
             (entry for entry in mine if entry.work == self.work), key=lambda entry: entry.round
         )
+        if not made:
+            return ()
+        name = self.work_name()
         return tuple(
-            RoundBranch(entry.round, round_branch(self.work, entry.round), entry.candidate.commit)
+            RoundBranch(entry.round, round_branch(name, entry.round), entry.candidate.commit)
             for entry in made
             if entry.candidate.commit is not None
         )

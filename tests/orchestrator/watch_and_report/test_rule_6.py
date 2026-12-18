@@ -64,7 +64,7 @@ REACHED_MAKE = {
 
 
 def deleted(flow, round):
-    return f"the round branch {round_branch(flow.work, round)} was deleted"
+    return f"the round branch {round_branch(flow.work_name(), round)} was deleted"
 
 
 @pytest.mark.parametrize(("ending", "round"), REACHED_MAKE.values(), ids=REACHED_MAKE.keys())
@@ -94,11 +94,12 @@ def test_rule_6_each_round_branch_is_named_deleted_or_left():
     flow.stages[Stage.VERIFY].script = lambda given: Returned(
         Outcome.FAILED if given.round == 1 else Outcome.DONE, "checked"
     )
-    watching.deletes = {round_branch(flow.work, 1): (BranchDelete.LEFT, OTHER)}
+    branch = round_branch(flow.work_name(), 1)
+    watching.deletes = {branch: (BranchDelete.LEFT, OTHER)}
     assert watching.run().kind is StepKind.FINISHED
     [line] = watching.lines()
     assert line.line == (
-        f"the round branch {round_branch(flow.work, 1)} was left, since its head is {OTHER}, "
+        f"the round branch {branch} was left, since its head is {OTHER}, "
         f"not SDS's commit {EARLIER_COMMIT}; {deleted(flow, 2)}"
     )
 

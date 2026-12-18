@@ -40,7 +40,7 @@ def test_rule_25_the_rerun_deletes_only_the_branch_its_kept_call_names(how):
     asked_before = len(stopping.watching.github.placed)
     stopping.watching.run()
     [asked] = stopping.watching.github.placed[asked_before:]
-    assert asked.call.may_delete == (round_branch(stopping.flow.work, 1),)
+    assert asked.call.may_delete == (round_branch(stopping.flow.work_name(), 1),)
     each_delete_is_named_before_it_is_asked(stopping)
 
 
@@ -56,4 +56,4 @@ def test_rule_25_with_two_round_branches_each_is_named_before_its_delete():
         if entry.stage is Stage.WATCH_AND_REPORT
         for branch in entry.reply.deleted
     ]
-    assert sorted(deleted) == sorted(round_branch(stopping.flow.work, n) for n in (1, 2))
+    assert sorted(deleted) == sorted(round_branch(stopping.flow.work_name(), n) for n in (1, 2))

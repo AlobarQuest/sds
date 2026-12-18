@@ -27,6 +27,7 @@ from sds.orchestrator.stage_contract import Returned, StageContract
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch
+from sds.orchestrator.work_name import work_name_in
 from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.errors import (
     RefusedCancelledError,
@@ -236,6 +237,10 @@ class Flow:
 
     def step(self):
         return self.orchestrator.step(self.work, self.now)
+
+    def work_name(self):
+        """The work as SDS names it outside the record, from its first entry in the record."""
+        return work_name_in(self.work, self.record.entries(self.work))
 
     def join_watch_and_report(self):
         """Join Watch and report's own stage in place of the scripted one, so the line an ending

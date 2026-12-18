@@ -49,7 +49,7 @@ def stuck_on_the(way, branch_left=False):
     it, since its head isn't SDS's commit."""
     watching = Watching(deployed=True).merges_after_a_health_read()
     if branch_left:
-        watching.deletes = {round_branch(watching.flow.work, 1): (BranchDelete.LEFT, HEAD)}
+        watching.deletes = {round_branch(watching.flow.work_name(), 1): (BranchDelete.LEFT, HEAD)}
     watching.reads = [COMMIT, REVERT_COMMIT]
     watching.healths = [PASSED, FAILED]
     stuck_again(watching, way)
@@ -90,12 +90,12 @@ def rollback_said(way):
 
 
 def deleted(flow, round=1):
-    branch = round_branch(flow.work, round)
+    branch = round_branch(flow.work_name(), round)
     return f"Watch and report deleted the round branch {branch}, or found it gone"
 
 
 def left(flow, round=1):
-    return f"Watch and report left the round branch {round_branch(flow.work, round)}"
+    return f"Watch and report left the round branch {round_branch(flow.work_name(), round)}"
 
 
 def close(watching, later=timedelta(0)):

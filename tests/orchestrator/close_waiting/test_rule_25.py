@@ -15,7 +15,7 @@ from tests.orchestrator.watch_and_report.conftest import COMMIT, OTHER
 def test_rule_25_after_the_close_the_delete_says_what_it_will_delete_before_it_does(close):
     watching = stopped_at_watch_and_report()
     flow = watching.flow
-    branch = round_branch(flow.work, 1)
+    branch = round_branch(flow.work_name(), 1)
     watching.deletes[branch] = (BranchDelete.LEFT, OTHER)
     assert close(watching) == STORED
     assert flow.step().kind is StepKind.RAN
