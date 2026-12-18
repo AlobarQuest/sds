@@ -9,12 +9,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sds.checks.result import Answer
+from sds.checks.result import Answer, Result
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.members_and_directives.readiness_checks import Readers
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_rule import BranchRule, Protection, RequiredCheck
 from sds.modules.health.answers import HealthAnswer
+from sds.modules.https_redirect.reader import REDIRECT_CHECK
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 
@@ -92,13 +93,15 @@ class FakeRepository:
 
 @dataclass
 class FakeApp:
-    """The app's two addresses. Each read records the host and path it was asked."""
+    """The app's two addresses, and whether its hosts redirect plain HTTP to HTTPS. Each read
+    records the host, and the path where it has one, it was asked."""
 
     running_commit: RunningCommitAnswer = field(
         default_factory=lambda: RunningCommitAnswer(Report.REPORTED, commit=HEAD)
     )
     health: HealthAnswer = field(default_factory=lambda: HealthAnswer(Answer.PASSED))
-    asked: list[tuple[str, str, str]] = field(default_factory=list)
+    https: Result = field(default_factory=lambda: Result(REDIRECT_CHECK, Answer.PASSED))
+    asked: list[tuple[str, ...]] = field(default_factory=list)
 
     def read_running_commit(self, host, path):
         self.asked.append(("running_commit", host, path))
@@ -107,6 +110,10 @@ class FakeApp:
     def read_health(self, host, path):
         self.asked.append(("health", host, path))
         return self.health
+
+    def read_https(self, host):
+        self.asked.append(("https", host))
+        return self.https
 
 
 @pytest.fixture
@@ -125,4 +132,5 @@ def readers(repository, app):
         repository=repository,
         running_commit=app.read_running_commit,
         health=app.read_health,
+        https=app.read_https,
     )

@@ -119,11 +119,13 @@ class Hosting(Protocol):
         repository: str,
         branch: str,
         port: int,
+        domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
         """Creates an application built from `repository` (`owner/name`) at `branch`, reached
-        through the GitHub App Coolify knows as `github_app`, serving on `port`, with `hosts` as
-        its host entries, not yet deployed; its uuid, or `VendorFailed`."""
+        through the GitHub App Coolify knows as `github_app`, serving on `port`, at `domains`
+        over HTTPS alone, with `hosts` as its host entries, not yet deployed; its uuid, or
+        `VendorFailed`."""
         ...
 
     def create_database(self, new: NewResource, image: str) -> str:
@@ -141,10 +143,16 @@ class Hosting(Protocol):
         ...
 
     def create_image_app(
-        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+        self,
+        new: NewResource,
+        image: str,
+        port: int,
+        domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
         """Creates and starts an application from `image`, pinned by its digest, serving on
-        `port`, with `hosts` as its host entries; its uuid, or `VendorFailed`."""
+        `port`, at `domains` over HTTPS alone, with `hosts` as its host entries; its uuid, or
+        `VendorFailed`."""
         ...
 
     def restart(self, app: str) -> None:

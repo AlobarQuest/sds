@@ -24,6 +24,7 @@ WARDEN = Actor(ActorKind.WARDEN, PERSON)
 CLIENT = "client-a"
 MEMBER = MemberName(client=CLIENT, name="app-a")
 CHANGE_MANAGER = "change-manager-a"
+CHANGE_MANAGER_HOST = "change-manager-a.example.test"
 APP = "app-resource-1"
 DATABASE = "database-resource-1"
 ENTRY = f"""\
@@ -96,7 +97,7 @@ def repository():
 @pytest.fixture
 def readers(repository):
     app = FakeApp()
-    return Readers(repository, app.read_running_commit, app.read_health)
+    return Readers(repository, app.read_running_commit, app.read_health, app.read_https)
 
 
 @pytest.fixture
@@ -107,7 +108,7 @@ def run(record, landlord, readers):
         text=FOOTPRINT, adds_to=record, by=WARDEN, readers_given=readers, landlord_given=landlord
     ):
         footprint = onboarding_from(text, CLIENT, by, NOW)
-        creates = creates_from(text, footprint, CHANGE_MANAGER)
+        creates = creates_from(text, footprint, CHANGE_MANAGER, CHANGE_MANAGER_HOST)
         parts = Onboarding(adds_to, landlord_given, lambda onboarded: readers_given)
         return onboard(footprint, creates, parts)
 

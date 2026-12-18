@@ -3,7 +3,7 @@ and who adds it, and which features are on."""
 
 import pytest
 
-from sds.checks.result import Answer
+from sds.checks.result import Answer, Result
 from sds.members_and_directives.readiness import (
     AddedBy,
     FeatureReadiness,
@@ -22,12 +22,14 @@ from sds.members_and_directives.readiness_checks import (
     NOT_YET,
     NPM_ITEM,
     TAKING_IT_OVER,
+    https_item,
     readiness_of,
 )
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_rule import NO_RULE, BranchRule, Protection
 from sds.modules.github.reader import LOCK_FILE
 from sds.modules.health.answers import HealthAnswer
+from sds.modules.https_redirect.reader import REDIRECT_CHECK
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from tests.members_and_directives.readiness.conftest import (
     APP,
@@ -76,6 +78,7 @@ def test_the_reads_are_at_the_default_branchs_head(readers, repository, app):
     assert app.asked == [
         ("running_commit", "app.example.test", "/commit"),
         ("health", "app.example.test", "/health"),
+        ("https", "app.example.test"),
     ]
 
 
@@ -152,6 +155,33 @@ def test_a_health_address_that_fails_fails_deploy(readers, app):
     assert Missing(HEALTH_ITEM, AddedBy.OUTSIDE_SDS) in deploy.missing
 
 
+def test_each_public_host_is_read_once_for_its_redirect_to_https(readers, app):
+    two_hosts = footprint(
+        NO_DEPLOY
+        + DEPLOYS.replace('health_host = "app.example.test"', 'health_host = "h.example.test"')
+    )
+    readiness_of(two_hosts, frozenset(), readers)
+    assert [each for each in app.asked if each[0] == "https"] == [
+        ("https", "app.example.test"),
+        ("https", "h.example.test"),
+    ]
+
+
+def test_a_host_that_doesnt_redirect_plain_http_to_https_fails_deploy(readers, app):
+    app.https = Result(REDIRECT_CHECK, Answer.FAILED, "plain HTTP answered 200, not a redirect")
+    deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
+    assert deploy.answer is Answer.FAILED
+    assert Missing(https_item("app.example.test"), AddedBy.OUTSIDE_SDS) in deploy.missing
+
+
+def test_a_redirect_read_that_cant_be_made_is_couldnt_check(readers, app):
+    reason = "plain HTTP got no answer: TimeoutError"
+    app.https = Result(REDIRECT_CHECK, Answer.COULDNT_CHECK, reason)
+    deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
+    assert deploy.answer is Answer.COULDNT_CHECK
+    assert Unread("the app's HTTPS at app.example.test", reason) in deploy.unread
+
+
 def test_a_pull_request_branch_that_takes_one_behind_it_fails_deploy(readers, repository):
     loose = BranchRule(pull_request=True, behind_refused=False)
     repository.protected = answer("rule", Protection(loose, CHECKED.required))
@@ -189,6 +219,7 @@ def test_an_app_onboarding_creates_is_couldnt_check_and_never_read(readers, app)
     assert deploy.unread == (
         Unread("the app's running commit", NOT_YET),
         Unread("the app's health", NOT_YET),
+        Unread("the app's HTTPS", NOT_YET),
     )
     assert app.asked == []
     assert ReadyFor.DEPLOY not in readiness.on

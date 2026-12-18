@@ -42,15 +42,17 @@ def test_an_apps_network_container_gets_its_own_clients_apps_names(creating):
 
 
 @pytest.mark.parametrize(
-    ("kind", "network", "address"),
+    ("kind", "network", "address", "domain"),
     [
-        ("app", "client-b-apps", B_APPS_PROXY),
-        ("change manager", "client-b-instance", B_INSTANCE_PROXY),
+        ("app", "client-b-apps", B_APPS_PROXY, "web-b.example.test"),
+        ("change manager", "client-b-instance", B_INSTANCE_PROXY, "change-manager-b.example.test"),
     ],
 )
-def test_one_clients_containers_get_no_other_clients_names(creating, kind, network, address):
+def test_one_clients_containers_get_no_other_clients_names(
+    creating, kind, network, address, domain
+):
     path, body = ASKS[kind]
-    changed = {"network": network, "resource": "b-new"}
+    changed: dict[str, object] = {"network": network, "resource": "b-new", "domains": [domain]}
     if kind == "app":
         changed["repository"] = "b-web"
     assert creating.ask(path, body(**changed), client="client-b")[0] == 200

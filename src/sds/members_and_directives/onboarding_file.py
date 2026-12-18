@@ -34,7 +34,8 @@ The file names the member, its footprint, and what onboarding creates, and nothi
 In `[creates]`, `app` is only for an app onboarding creates, by the name `[deploys]` gives it, from
 the repository `resource` names; `databases` names, among the footprint's, those it creates. Each is
 optional: an app or database the footprint names that onboarding doesn't create already exists.
-The client's Change Manager is always asked for, by the name the instance's settings give it.
+The client's Change Manager is always asked for, by the name the instance's settings give it, served
+at the host they give it. The app is served at each host `[deploys]` reads it at, each once.
 
 A key missing, a key of another name, or a value of another type is refused, and so is a footprint
 that fails its checks. `OnboardingFileError` names what's wrong and never repeats a value.
@@ -173,9 +174,12 @@ def _migrations(value: object) -> tuple[str, str, tuple[str, ...]] | None:
     )
 
 
-def creates_from(text: str, footprint: Onboarded, change_manager: str) -> Creates:
+def creates_from(
+    text: str, footprint: Onboarded, change_manager: str, change_manager_host: str
+) -> Creates:
     """The asks the file's `[creates]` gives for `footprint`, the entry `onboarding_from` gives
-    for the same text; `change_manager` is the landlord's name for the client's Change Manager."""
+    for the same text; `change_manager` is the landlord's name for the client's Change Manager,
+    and `change_manager_host` the host it's served at."""
     given = tomllib.loads(text)
     if CREATES not in given:
         raise OnboardingFileError(f"the file has no {CREATES}")
@@ -186,7 +190,10 @@ def creates_from(text: str, footprint: Onboarded, change_manager: str) -> Create
     try:
         return Creates(
             change_manager=ChangeManagerAsk(
-                change_manager, instance_network, *_whole(table[CHANGE_MANAGER], SERVES)
+                change_manager,
+                instance_network,
+                *_whole(table[CHANGE_MANAGER], SERVES),
+                domains=(change_manager_host,),
             ),
             app=_app(table.get(APP), footprint, apps_network),
             databases=_databases(table.get(DATABASES, {}), footprint, apps_network),
@@ -206,8 +213,9 @@ def _app(value: object, footprint: Onboarded, network: str) -> AppAsk | None:
     table = _table(value, f"the file's {CREATES}.{APP}")
     port, cpu, memory = _whole(table, SERVES, frozenset({"branch"}))
     branch = _text(table["branch"], f"{CREATES}.{APP}.branch")
-    resource = footprint.deploys.app
-    return AppAsk(resource, footprint.resource, branch, network, port, cpu, memory)
+    at = footprint.deploys
+    domains = tuple(dict.fromkeys((at.running_commit_host, at.health_host)))
+    return AppAsk(at.app, footprint.resource, branch, network, port, cpu, memory, domains)
 
 
 def _databases(value: object, footprint: Onboarded, network: str) -> tuple[DatabaseAsk, ...]:

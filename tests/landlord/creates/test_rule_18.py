@@ -13,7 +13,7 @@ from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.create_asks import SETTLE
 from sds.landlord.vendors import NewResource
 from tests.landlord.conftest import COMMIT
-from tests.landlord.creates.conftest import ASKS, Created, app_body
+from tests.landlord.creates.conftest import ASKS, Created, app_body, change_manager_body
 
 REFUSAL = {"refused": "not_on_the_list"}
 
@@ -31,6 +31,24 @@ def test_rule_18_each_kind_is_created_only_on_the_network_its_kind_goes_on(creat
     assert creating.ask(ASKS["app"][0], app_body(network="client-a-instance"))[0] == 403
     change_manager = ASKS["change manager"]
     assert creating.ask(change_manager[0], change_manager[1](network="client-a-apps"))[0] == 403
+    assert creating.hosting.created == []
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        # Another client's app's domain, and its own Change Manager's, asked for an app.
+        (ASKS["app"][0], app_body(domains=["web-b.example.test"])),
+        (ASKS["app"][0], app_body(domains=["web-a.example.test", "change-manager-a.example.test"])),
+        # Its own app's domain, and the landlord's, asked for its Change Manager.
+        (ASKS["change manager"][0], change_manager_body(domains=["web-a.example.test"])),
+        (ASKS["change manager"][0], change_manager_body(domains=["landlord.example.test"])),
+        (ASKS["app"][0], app_body(domains=["made-up.example.test"])),
+    ],
+)
+def test_rule_18_a_domain_not_the_clients_own_for_the_kind_is_refused(creating, path, body):
+    status, reply = creating.ask(path, body)
+    assert (status, json.loads(reply)) == (403, REFUSAL)
     assert creating.hosting.created == []
 
 
