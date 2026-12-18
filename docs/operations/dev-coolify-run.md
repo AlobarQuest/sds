@@ -406,10 +406,10 @@ prints `200`.
 Check: the next pass's log lines show the reporters ran.
 
 **S15. One Update work through the seven stages.** The npm reporter reads the member onboarded
-in S12 from the record, and reports `ms` behind; Intake takes it in; Propose writes the proposal; the test client approves it in
-Change Manager, signed in at Alobar ID; Make builds the candidate in a launch; Verify reads the
-required check `test`; Release moves `main` and asks the landlord to deploy `devtest-member-app`;
-Watch and report reads the running commit and health after its wait. Check at the source:
+in S12 from the record, and reports `ms` behind; Intake takes it in; Propose writes the proposal;
+the test client approves it in Change Manager, signed in at Alobar ID; Make builds the candidate in
+a launch; Verify reads the required check `test`; Release moves `main` and asks the landlord to
+deploy `devtest-member-app`; Watch and report reads the running commit and health after its wait. Check at the source:
 - the record:
   `vps_exec(instance="dev", command="sudo docker exec <database container> psql -U sds_owner -d sds_record -Atc 'select stage, kind, name, by_kind from record.entries order by work, number'")`
   gives a line for each of the seven stages, Decide's naming the client's approval;
