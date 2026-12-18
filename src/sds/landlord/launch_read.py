@@ -158,10 +158,13 @@ def _scan(archive: Callable) -> _Held:
                 held.sizes[path] = len(_target(member))
             elif member.islnk():
                 target = _path(tarfile.TarInfo(member.linkname))
-                if target in held.entries:
-                    held.entries[path] = held.entries[target]
-                    held.sizes[path] = held.sizes[target]
-                    held.links[path] = target
+                if target not in held.entries:
+                    # A target the read left out, such as one under `.git`, would drop the path
+                    # from the changes, so the read can't say what the launch changed.
+                    raise VendorFailed("a hard link's target isn't in the launch's copy")
+                held.entries[path] = held.entries[target]
+                held.sizes[path] = held.sizes[target]
+                held.links[path] = target
     return held
 
 

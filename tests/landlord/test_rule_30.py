@@ -244,3 +244,13 @@ def test_rule_30_a_file_whose_mode_changes_between_the_two_reads_couldnt_check(l
 
     docker.archive = archive
     assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+
+
+def test_rule_30_a_hard_link_to_a_file_the_read_leaves_out_couldnt_check(landlord):
+    docker = landlord.launches.docker
+    launch = started(landlord)
+    work = docker.containers_[launch].root / "work"
+    (work / ".git").mkdir(exist_ok=True)
+    (work / ".git/held").write_bytes(b"made up\n")
+    (work / "src/linked.py").hardlink_to(work / ".git/held")
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")

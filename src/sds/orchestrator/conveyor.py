@@ -429,10 +429,39 @@ class Orchestrator:
         happened = _fact_to_propose(place, entries)
         if happened is not None:
             return self._propose_from_a_fact(place, happened, now)
+        told = self._what_the_client_is_told(place, entries)
+        if isinstance(told, Step):
+            return told
+        if told is not None:
+            return self._told_at_propose(place, now, told)
         draft = _draft_to_read(place, entries)
         if draft is not None:
             return self._read_draft(place, draft, entries, now)
         return self._run(place, entries, now)
+
+    def _what_the_client_is_told(
+        self, place: Place, entries: Sequence[Entry]
+    ) -> TheClientIsTold | Step | None:
+        """What Propose's done line tells the client, once the version from a fact is written: a
+        rotated secret was exposed (rule 24), or house rule 7's patch went past the client's
+        version limit. The refused step when the limit couldn't be checked; None when the line
+        tells nothing. Worked out from the record on the step after `Proposed` is kept, so a step
+        run again after a lost line still writes it (rule 21)."""
+        if place.stage is not Stage.PROPOSE or place.proposed is None:
+            return None
+        rotation = rotation_of(place.work, entries)
+        if rotation is not None:
+            return (
+                TheClientIsTold.THE_SECRET_IS_EXPOSED if rotation.why is WhyRotate.EXPOSED else None
+            )
+        happened = happened_of(entries)
+        version = place.proposed.version
+        if happened is None or version.dependency is None or version.kind != SECURITY_PATCH.name:
+            return None
+        past = self._past_a_version_limit(happened, version.dependency)
+        if isinstance(past, Step):
+            return past
+        return TheClientIsTold.PAST_THE_VERSION_LIMIT if past else None
 
     def _move(self, work: str, stage: Stage, round: int, now: datetime) -> Step:
         self.record.add(Moved(work=work, stage=stage, round=round, by=self.instance, at=now))
@@ -871,14 +900,12 @@ class Orchestrator:
         if isinstance(version, NotBuilt):
             reason = f"the proposal version from the fact isn't written: {version.value}"
             return self._stop(place, reason, now)
-        told = False
         if version.dependency is not None:
             patch = version.kind == SECURITY_PATCH.name
             if patch:
                 past = self._past_a_version_limit(happened, version.dependency)
                 if isinstance(past, Step):
                     return past
-                told = past
             why = self._why_propose_ends_it(happened, version.dependency, limits_stop=not patch)
             if isinstance(why, Step):
                 return why
@@ -894,13 +921,10 @@ class Orchestrator:
             version=version,
         )
         stops = self._keep(place, proposed, "the proposal version", now)
-        if stops is None and told:
-            return self._told_at_propose(place, now, TheClientIsTold.PAST_THE_VERSION_LIMIT)
         return stops or Step(StepKind.RAN)
 
     def _propose_a_rotation(self, place: Place, rotation: SecretToRotate, now: datetime) -> Step:
-        """Write the proposal version of a rotation, by the module that reported the fact. For an
-        exposed secret, Propose's done line tells the client (rule 24)."""
+        """Write the proposal version of a rotation, by the module that reported the fact."""
         proposed = Proposed(
             work=place.work,
             stage=place.stage,
@@ -911,8 +935,6 @@ class Orchestrator:
             version=version_for_a_rotation(rotation),
         )
         stops = self._keep(place, proposed, "the proposal version", now)
-        if stops is None and rotation.why is WhyRotate.EXPOSED:
-            return self._told_at_propose(place, now, TheClientIsTold.THE_SECRET_IS_EXPOSED)
         return stops or Step(StepKind.RAN)
 
     def _why_propose_ends_it(

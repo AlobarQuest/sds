@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 import pytest
 
 from sds.identity_and_secrets.landlord_launch import REMOVE_PATH
-from sds.identity_and_secrets.landlord_launch_run import CLOSE_PATH
+from sds.identity_and_secrets.landlord_launch_run import CLOSE_PATH, RUN_PATH
 from sds.landlord.clients import Repository
 from sds.landlord.coolify import Coolify
 from sds.landlord.github_app import GitHubApp
@@ -28,6 +28,7 @@ from tests.landlord.conftest import (
 )
 from tests.landlord.test_coolify import HOST, PINNED, SET, STARTED, TOKEN
 from tests.landlord.test_github_app import github_reply
+from tests.landlord.test_launches import run_body
 
 LEAST = {
     "contents": "write",
@@ -85,6 +86,25 @@ def test_rule_25_the_reaper_names_each_launch_in_the_log_before_it_removes_it(la
     reap(landlord.launches)
     assert removed == [(expiring, [expiring])]
     assert standing in docker.containers_
+
+
+def test_rule_25_an_expired_launch_an_ask_finds_is_named_in_the_log_before_its_removed(
+    landlord, capfd
+):
+    docker = landlord.launches.docker
+    launch = started(landlord, time_limit_s=60)
+    capfd.readouterr()
+    landlord.launches.now.move(61)
+    removed = []
+    real_remove = docker.remove_container
+
+    def remove(name):
+        removed.append((name, [line["name"] for line in log_lines(capfd.readouterr())]))
+        real_remove(name)
+
+    docker.remove_container = remove
+    assert landlord.ask(RUN_PATH, run_body(launch, 1, "say"))[0] == 410
+    assert removed == [(launch, [launch])]
 
 
 def landlords_label(name, kind, expires, network="someone-elses"):
