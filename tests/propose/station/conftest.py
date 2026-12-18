@@ -40,7 +40,7 @@ class ScriptedModel:
         self.answers = list(answers)
         self.sent = []
 
-    def send(self, conversation, /):
+    def send(self, conversation, /, *, most_cost=None):
         self.sent.append(conversation)
         return self.answers.pop(0)
 

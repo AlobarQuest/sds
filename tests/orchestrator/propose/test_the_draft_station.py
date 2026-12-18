@@ -33,7 +33,7 @@ class ScriptedModel:
         self.text = text
         self.sends = 0
 
-    def send(self, conversation, /):
+    def send(self, conversation, /, *, most_cost=None):
         self.sends += 1
         return ModelAnswer(Said.REPLIED, 1, text=self.text)
 
