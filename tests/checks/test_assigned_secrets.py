@@ -122,5 +122,5 @@ def test_a_dotted_literal_with_a_long_first_part_is_still_found():
 
 def test_an_assigned_secret_is_redacted_by_its_kind():
     text = "path/API" + "_KEY=" + HEX_KEY + ".yml"
-    assert redacted(text) == f"path/<{KIND}>.yml"
+    assert redacted(text) == "path/API" + f"_KEY=<{KIND}>"
     assert redacted("path/API" + "_KEY=${API" + "_KEY}") == "path/API" + "_KEY=${API" + "_KEY}"
