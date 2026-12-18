@@ -8,6 +8,10 @@ GitHub gives only for a branch it says is protected. An unprotected branch requi
 repository's rulesets aren't read: a ruleset that requires a pull request on an unprotected branch
 makes GitHub refuse the branch's move for its own reason, so the work is stuck, never merged.
 
+A branch's protection, read whole for onboarding's readiness checks, is its rule and the status
+checks it requires: none for an unprotected branch, or for a protection with no section for status
+checks.
+
 A required status check is its name and the app that has to run it: GitHub's `app_id`, which is
 any app when it's null or -1 (GitHub's REST reference for branch protection). A name not of a
 check's shape, an `app_id` of another shape, and one check named with two apps are couldn't check
@@ -51,6 +55,14 @@ class RequiredCheck:
 
 
 @dataclass(frozen=True)
+class Protection:
+    """A branch's rule, and the status checks it requires, sorted by name."""
+
+    rule: BranchRule
+    required: tuple[RequiredCheck, ...]
+
+
+@dataclass(frozen=True)
 class Listed:
     number: int
     open: bool
@@ -73,7 +85,14 @@ def rule_of(protection: dict[str, object]) -> BranchRule:
     return BranchRule(pull_request=reviews is not None, behind_refused=behind_refused)
 
 
-def required_checks_of(body: dict[str, object]) -> tuple[RequiredCheck, ...]:
+def protection_of(protection: dict[str, object]) -> Protection:
+    """The rule and the required checks a protected branch's protection gives."""
+    checks = protection.get("required_status_checks")
+    required = () if checks is None else required_checks_of(checks)
+    return Protection(rule_of(protection), required)
+
+
+def required_checks_of(body: object) -> tuple[RequiredCheck, ...]:
     """The checks GitHub's required status checks name, sorted by name. Its `contexts` and
     `checks` have to name the same checks."""
     contexts = replies.items(body, "contexts")

@@ -25,6 +25,8 @@ READS = {
     "default_branch",
     "default_branch_head",
     "branch_rule",
+    "protection",
+    "file_at",
     "pull_requests",
     "tree",
 }
@@ -49,6 +51,8 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
     reader.workflow_runs(made.COMMIT, page_limit=2)
     reader.required_checks("main")
     reader.branch_rule("main")
+    reader.protection("main")
+    reader.file_at(made.COMMIT, "Dockerfile")
     reader.pull_requests("sds/round", "main")
     reader.tree(made.COMMIT)
     assert len(github.sent) >= 5
@@ -153,6 +157,13 @@ def test_rule_25_the_permit_refuses_another_host(repository, made):
 def test_rule_25_a_branch_that_could_leave_the_repository_sends_nothing(reader, github, branch):
     with pytest.raises(ValueError):
         reader.required_checks(branch)
+    assert github.sent == []
+
+
+@pytest.mark.parametrize("path", ["../other-app/contents/x", "a/b", "..", ".git", "x\n"])
+def test_rule_25_a_file_that_isnt_at_the_root_sends_nothing(reader, github, made, path):
+    with pytest.raises(ValueError):
+        reader.file_at(made.COMMIT, path)
     assert github.sent == []
 
 

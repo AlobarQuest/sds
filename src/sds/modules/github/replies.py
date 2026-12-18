@@ -8,7 +8,7 @@ from typing import Final
 
 from sds.checks.json_object import object_from as _json_object_from
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.github.answers import CouldntCheck
+from sds.modules.github.answers import CouldntCheck, is_http_status
 from sds.modules.github.repository import COMMIT
 from sds.modules.github.write_answers import GITHUBS_REASON
 
@@ -59,9 +59,11 @@ def _check_200(reply: Reply) -> None:
     if reply.status == NOT_FOUND:
         raise CouldntCheck(
             "GitHub answered 404, which it gives both for what's absent and for what the token "
-            "can't see"
+            "can't see",
+            status=NOT_FOUND,
         )
-    raise CouldntCheck(f"GitHub answered {reply.status}")
+    status = reply.status if is_http_status(reply.status) else None
+    raise CouldntCheck(f"GitHub answered {reply.status}", status=status)
 
 
 def githubs_reason(reply: Reply) -> str | None:

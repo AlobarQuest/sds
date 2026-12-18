@@ -2,11 +2,17 @@
 
 A check's `Answer` from `sds.checks.result` is passed, failed, or couldn't check, which a read
 isn't: a pull request's state is neither passed nor failed. So a read has its own three answers.
+A couldn't check holds GitHub's HTTP status where GitHub answered with one, so an alert can name
+why; never GitHub's body.
 """
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import NoReturn
+from typing import Final, NoReturn
+
+# The range of HTTP statuses (RFC 9110, section 15).
+FIRST_STATUS: Final = 100
+LAST_STATUS: Final = 599
 
 
 class Read(Enum):
@@ -18,17 +24,23 @@ class Read(Enum):
         raise TypeError("a read has three answers; compare it with `is`")
 
 
+def is_http_status(status: object) -> bool:
+    return type(status) is int and FIRST_STATUS <= status <= LAST_STATUS
+
+
 @dataclass(frozen=True)
 class GitHubAnswer[T]:
     """What one read found. Only the answer holds a value; couldn't check says why.
 
-    `asked` names what was read, such as "pull request 7", in the caller's own terms.
+    `asked` names what was read, such as "pull request 7", in the caller's own terms. `status`
+    is GitHub's HTTP status, for a couldn't check where GitHub answered with one; else None.
     """
 
     asked: str
     answer: Read
     value: T | None = None
     reason: str = ""
+    status: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.asked, str) or not isinstance(self.reason, str):
@@ -39,10 +51,20 @@ class GitHubAnswer[T]:
             raise ValueError("only the answer holds a value, and it always does")
         if (self.answer is Read.COULDNT_CHECK) is (not self.reason.strip()):
             raise ValueError("couldn't check gives a reason; the other answers give none")
+        if self.status is not None:
+            if self.answer is not Read.COULDNT_CHECK:
+                raise ValueError("only couldn't check holds GitHub's status")
+            if not is_http_status(self.status):
+                raise ValueError("GitHub's status is an HTTP status")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a read has three answers; compare its `answer` with `is`")
 
 
 class CouldntCheck(Exception):
-    """Raised inside a read, and given out as its couldn't check answer, with the reason."""
+    """Raised inside a read, and given out as its couldn't check answer, with the reason, and
+    GitHub's HTTP status when GitHub answered with one that isn't the read's."""
+
+    def __init__(self, reason: str, *, status: int | None = None) -> None:
+        super().__init__(reason)
+        self.status = status

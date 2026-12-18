@@ -1,0 +1,87 @@
+"""What onboarding's readiness checks find for one member (D-174): for each feature checked, passed,
+failed, or couldn't check (build quality 2), what's missing and who adds it, and what couldn't be
+read and why.
+
+A feature that isn't passed is off for the member until what's missing is added; `Readiness.on`
+names those that are on. Each missing item is added by onboarding, which creates the member's app
+and database, or outside SDS. A feature's answer agrees with what it lists: passed lists nothing;
+failed lists at least one missing item; couldn't check lists at least one thing it couldn't read,
+and may list missing items too, such as an app onboarding creates, whose addresses can't be read
+until it does. `readiness_checks` runs the checks.
+"""
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import NoReturn
+
+from sds.checks.result import Answer
+
+
+class ReadyFor(Enum):
+    """The four features whose readiness onboarding checks, in the order it reports them."""
+
+    UPDATE = "Update"
+    DEPLOY = "Deploy"
+    BACKUPS = "Backups"
+    MIGRATIONS = "Migrations"
+
+
+class AddedBy(Enum):
+    ONBOARDING = "onboarding creates it"
+    OUTSIDE_SDS = "added outside SDS"
+
+
+@dataclass(frozen=True)
+class Missing:
+    """One thing a member lacks for a feature, in SDS's words, and who adds it."""
+
+    what: str
+    added_by: AddedBy
+
+
+@dataclass(frozen=True)
+class Unread:
+    """What a check couldn't read, and why, in words that never repeat a reply's body or a
+    secret. `status` is GitHub's HTTP status, where GitHub answered with one; else None."""
+
+    what: str
+    reason: str
+    status: int | None = None
+
+
+@dataclass(frozen=True)
+class FeatureReadiness:
+    feature: ReadyFor
+    answer: Answer
+    missing: tuple[Missing, ...] = ()
+    unread: tuple[Unread, ...] = ()
+
+    def __post_init__(self) -> None:
+        if type(self.feature) is not ReadyFor or type(self.answer) is not Answer:
+            raise ValueError("a feature's readiness names the feature and its answer")
+        if self.answer is Answer.PASSED and (self.missing or self.unread):
+            raise ValueError("a feature that passed lists nothing missing or unread")
+        if self.answer is Answer.FAILED and not self.missing:
+            raise ValueError("a feature that failed lists what's missing")
+        if self.answer is Answer.COULDNT_CHECK and not self.unread:
+            raise ValueError("a feature that couldn't be checked lists what couldn't be read")
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("a feature's readiness has three answers; compare its `answer` with `is`")
+
+
+@dataclass(frozen=True)
+class Readiness:
+    """Each feature checked for the member, in `ReadyFor`'s order. A feature not checked, such as
+    Deploy for an app that doesn't deploy, isn't listed, and isn't on."""
+
+    features: tuple[FeatureReadiness, ...]
+
+    @property
+    def on(self) -> tuple[ReadyFor, ...]:
+        return tuple(each.feature for each in self.features if each.answer is Answer.PASSED)
+
+    @property
+    def missing(self) -> tuple[Missing, ...]:
+        """Every missing item, each once, in the order the features list them."""
+        return tuple(dict.fromkeys(item for each in self.features for item in each.missing))
