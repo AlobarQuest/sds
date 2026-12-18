@@ -7,12 +7,8 @@ from dataclasses import replace
 import pytest
 
 from sds.checks.result import Answer as CheckAnswer
-from sds.members_and_directives.onboarding_proposal import (
-    AddedBy,
-    Missing,
-    Readiness,
-    fingerprint_of_content,
-)
+from sds.members_and_directives.onboarding_proposal import fingerprint_of_content
+from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
 from sds.record.member_entries import MemberName
 from sds.record.rows import MEMBER_ROWS
 from sds.record.samples import onboarded, onboarding_approved, onboarding_proposed
@@ -60,14 +56,20 @@ def test_the_content_holds_the_footprint_the_onboarding_entry_holds():
 @pytest.mark.parametrize(
     "changed",
     [
-        {"readiness": (Readiness("Update", CheckAnswer.PASSED),) * 2},
+        {"readiness": ((ReadyFor.UPDATE, CheckAnswer.PASSED),) * 2},
         {
-            "missing": (Missing("Backups", "a database's name", AddedBy.ONBOARDING),),
+            "missing": ((ReadyFor.BACKUPS, Missing("a database's name", AddedBy.ONBOARDING)),),
             "readiness": (),
         },
+        {"readiness": (("Update", CheckAnswer.PASSED),)},
         {"owner": "not a GitHub owner!"},
     ],
-    ids=["a feature's readiness twice", "a missing feature with no readiness", "a footprint"],
+    ids=[
+        "a feature's readiness twice",
+        "a missing feature with no readiness",
+        "a feature that isn't one",
+        "a footprint",
+    ],
 )
 def test_a_proposal_that_isnt_whole_is_refused_as_its_made(changed):
     with pytest.raises(ValueError):

@@ -9,26 +9,31 @@ The content is one JSON object with the keys `PARTS`, in that order:
   with the keys `DEPLOYS_PARTS`; `migrations` is null for none, or an object with the keys
   `MIGRATIONS_PARTS`.
 - `missing`: what the member is missing, in the order given, each an object with the keys
-  `MISSING_PARTS`: the feature, what's missing, and who adds it (an `AddedBy` value).
+  `MISSING_PARTS`: the feature (a `ReadyFor` value), what's missing, and who adds it (an `AddedBy`
+  value), as `missing_content` gives it.
 - `readiness`: each feature's readiness, in the order given, each an object with the keys
-  `READINESS_PARTS`: the feature, and its check's answer (`sds.checks.result.Answer`'s value).
+  `READINESS_PARTS`: the feature (a `ReadyFor` value), and its check's answer
+  (`sds.checks.result.Answer`'s value), as `answer_content` gives it.
+
+The features, what's missing, and who adds it are `sds.members_and_directives.readiness`'s, and
+`proposed_of` takes the parts from the readiness checks' result. What couldn't be read isn't part
+of the proposal.
 
 The encoding the fingerprint hashes is `compact_text` of the content with every object's keys in
 the order above, whatever order they're given in, so the order of each list is part of what's
 approved. Nothing holds the fingerprint: it's derived from the content each time.
 
-It imports nothing heavier than the checks' JSON text and the fingerprint, so Change Manager can
-import it.
+It imports nothing heavier than the checks' JSON text, the fingerprint, and the readiness checks'
+result, so Change Manager can import it.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
-from enum import Enum
 from typing import Final
 
 from sds.checks.json_text import compact_text
 from sds.checks.result import Answer
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
+from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor
 
 PARTS: Final = ("footprint", "missing", "readiness")
 FOOTPRINT_PARTS: Final = (
@@ -53,46 +58,42 @@ MISSING_PARTS: Final = ("feature", "missing", "added_by")
 READINESS_PARTS: Final = ("feature", "answer")
 
 
-class AddedBy(Enum):
-    """Who adds what's missing: onboarding, on the hosting side, or someone outside SDS."""
-
-    ONBOARDING = "onboarding creates it"
-    OUTSIDE_SDS = "added outside SDS"
+type FeatureMissing = tuple[ReadyFor, Missing]
+type FeatureAnswer = tuple[ReadyFor, Answer]
 
 
-@dataclass(frozen=True)
-class Missing:
-    """One thing a member is missing for a feature, and who adds it."""
-
-    feature: str
-    missing: str
-    added_by: AddedBy
-
-    def __post_init__(self) -> None:
-        if not (_is_text(self.feature) and _is_text(self.missing)):
-            raise ValueError("what's missing names its feature and what's missing")
-        if type(self.added_by) is not AddedBy:
-            raise ValueError("what's missing says who adds it")
-
-    def content(self) -> dict[str, object]:
-        return {"feature": self.feature, "missing": self.missing, "added_by": self.added_by.value}
+def proposed_of(
+    readiness: Readiness,
+) -> tuple[tuple[FeatureMissing, ...], tuple[FeatureAnswer, ...]]:
+    """What's missing, each with its feature, and each feature's answer, from the readiness checks'
+    result, in the order it gives them."""
+    features = readiness.features
+    missing = tuple((each.feature, item) for each in features for item in each.missing)
+    return missing, tuple((each.feature, each.answer) for each in features)
 
 
-@dataclass(frozen=True)
-class Readiness:
-    """One feature's readiness check: passed, failed, or couldn't check."""
+def content_of(
+    footprint: Mapping[str, object],
+    missing: tuple[FeatureMissing, ...],
+    answers: tuple[FeatureAnswer, ...],
+) -> dict[str, object]:
+    """The stored content of an onboarding of `footprint`, with what's missing and each feature's
+    answer in the order given."""
+    return {
+        "footprint": dict(footprint),
+        "missing": [missing_content(each) for each in missing],
+        "readiness": [answer_content(each) for each in answers],
+    }
 
-    feature: str
-    answer: Answer
 
-    def __post_init__(self) -> None:
-        if not _is_text(self.feature):
-            raise ValueError("a feature's readiness names its feature")
-        if type(self.answer) is not Answer:
-            raise ValueError("a feature's readiness is passed, failed, or couldn't check")
+def missing_content(given: FeatureMissing) -> dict[str, object]:
+    feature, item = given
+    return {"feature": feature.value, "missing": item.what, "added_by": item.added_by.value}
 
-    def content(self) -> dict[str, object]:
-        return {"feature": self.feature, "answer": self.answer.value}
+
+def answer_content(given: FeatureAnswer) -> dict[str, object]:
+    feature, answer = given
+    return {"feature": feature.value, "answer": answer.value}
 
 
 def encoding_of(content: Mapping[str, object]) -> str:
@@ -122,7 +123,3 @@ def _each(given: object, keys: tuple[str, ...], what: str) -> list[dict[str, obj
     if not isinstance(given, (list, tuple)):
         raise ValueError(f"{what} isn't a list")
     return [_ordered(item, keys, what) for item in given]
-
-
-def _is_text(value: object) -> bool:
-    return type(value) is str and bool(value.strip())

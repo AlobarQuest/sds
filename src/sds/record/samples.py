@@ -5,12 +5,20 @@ And entries that one member could hold, one by each kind of actor.
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Final
 from zoneinfo import ZoneInfo
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.make.candidate import Candidate
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
-from sds.members_and_directives.onboarding_proposal import AddedBy, Missing, Readiness
+from sds.members_and_directives.readiness import (
+    AddedBy,
+    FeatureReadiness,
+    Missing,
+    Readiness,
+    ReadyFor,
+    Unread,
+)
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -504,6 +512,25 @@ def onboarded(member: MemberName) -> Onboarded:
     )
 
 
+READINESS: Final = Readiness(
+    (
+        FeatureReadiness(ReadyFor.UPDATE, CheckAnswer.PASSED),
+        FeatureReadiness(
+            ReadyFor.DEPLOY,
+            CheckAnswer.FAILED,
+            missing=(Missing("a health address", AddedBy.OUTSIDE_SDS),),
+        ),
+        FeatureReadiness(
+            ReadyFor.BACKUPS,
+            CheckAnswer.COULDNT_CHECK,
+            unread=(Unread("the landlord's list", "the landlord didn't answer"),),
+        ),
+    )
+)
+"""What the readiness checks found for the sample onboarding: Update passed, Deploy is missing
+its health address, and Backups couldn't be checked."""
+
+
 def onboarding_proposed(member: MemberName) -> OnboardingProposed:
     """The onboarding of `onboarded`'s footprint, proposed."""
     return approval_of(onboarded(member))[0]
@@ -518,15 +545,7 @@ def approval_of(entry: Onboarded) -> tuple[OnboardingProposed, OnboardingAnswere
     """The onboarding of `entry`'s footprint, proposed, and the client's approval of it, after which
     the record adds `entry`. Its health address is missing, for the Warden to add outside SDS, and
     its databases' backups couldn't be checked."""
-    proposed = OnboardingProposed.of(
-        entry,
-        missing=(Missing("Deploy", "a health address", AddedBy.OUTSIDE_SDS),),
-        readiness=(
-            Readiness("Update", CheckAnswer.PASSED),
-            Readiness("Deploy", CheckAnswer.FAILED),
-            Readiness("Backups", CheckAnswer.COULDNT_CHECK),
-        ),
-    )
+    proposed = OnboardingProposed.of(entry, READINESS)
     answered = OnboardingAnswered(
         member=entry.member,
         by=CLIENT,

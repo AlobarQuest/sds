@@ -13,7 +13,7 @@ import pytest
 from sds.checks.result import Answer as CheckAnswer
 from sds.checks.secret_shapes import kinds_in, redacted
 from sds.identity_and_secrets.values import Fingerprint
-from sds.members_and_directives.onboarding_proposal import AddedBy
+from sds.members_and_directives.readiness import AddedBy, ReadyFor
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
 from sds.orchestrator.entries import (
@@ -57,6 +57,7 @@ FIXED = (
             Answer,
             WhyLeft,
             HowOnboarded,
+            ReadyFor,
             AddedBy,
             CheckAnswer,
             WhyRotate,

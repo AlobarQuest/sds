@@ -17,12 +17,16 @@ it answers, so a proposal has one answer, and a refusal is final for that finger
 from dataclasses import dataclass
 from typing import Self
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.values import Fingerprint
 from sds.members_and_directives.onboarding_proposal import (
-    Missing,
-    Readiness,
+    FeatureAnswer,
+    FeatureMissing,
+    content_of,
     fingerprint_of_content,
+    proposed_of,
 )
+from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberEntry
@@ -31,52 +35,44 @@ from sds.record.member_parts import FOOTPRINT_FIELDS, FootprintEntry, Onboarded
 
 @dataclass(frozen=True, kw_only=True)
 class OnboardingProposed(FootprintEntry):
-    """`missing` and `readiness` are in the order onboarding gives them."""
+    """`missing` is each missing item with its feature, and `readiness` each feature's answer, in
+    the order the readiness checks give them."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
-    missing: tuple[Missing, ...] = ()
-    readiness: tuple[Readiness, ...] = ()
+    missing: tuple[FeatureMissing, ...] = ()
+    readiness: tuple[FeatureAnswer, ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if type(self.missing) is not tuple or any(type(m) is not Missing for m in self.missing):
-            raise ValueError("an onboarding proposed holds what's missing as a tuple")
-        ready = self.readiness
-        if type(ready) is not tuple or any(type(each) is not Readiness for each in ready):
-            raise ValueError("an onboarding proposed holds each feature's readiness as a tuple")
-        features = [each.feature for each in ready]
+        if not _pairs(self.missing, Missing):
+            raise ValueError("an onboarding proposed holds what's missing, each with its feature")
+        if not _pairs(self.readiness, CheckAnswer):
+            raise ValueError("an onboarding proposed holds each feature's answer")
+        features = [feature for feature, _ in self.readiness]
         if len(set(features)) != len(features):
             raise ValueError("an onboarding proposed gives each feature's readiness once")
-        if not {each.feature for each in self.missing} <= set(features):
+        if not {feature for feature, _ in self.missing} <= set(features):
             raise ValueError("what's missing names only features whose readiness is given")
 
     @classmethod
-    def of(
-        cls,
-        onboarded: Onboarded,
-        *,
-        missing: tuple[Missing, ...],
-        readiness: tuple[Readiness, ...],
-    ) -> Self:
-        """The proposal of `onboarded`'s footprint, for its member, by its actor, at its time."""
+    def of(cls, onboarded: Onboarded, readiness: Readiness) -> Self:
+        """The proposal of `onboarded`'s footprint, with what the readiness checks found, for its
+        member, by its actor, at its time."""
         footprint = {name: getattr(onboarded, name) for name in FOOTPRINT_FIELDS}
+        missing, answers = proposed_of(readiness)
         return cls(
             member=onboarded.member,
             by=onboarded.by,
             at=onboarded.at,
             missing=missing,
-            readiness=readiness,
+            readiness=answers,
             **footprint,
         )
 
     def content(self) -> dict[str, object]:
         """The stored content, as the record keeps it and the fingerprint covers it."""
-        return {
-            "footprint": self.footprint(),
-            "missing": [each.content() for each in self.missing],
-            "readiness": [each.content() for each in self.readiness],
-        }
+        return content_of(self.footprint(), self.missing, self.readiness)
 
     @property
     def fingerprint(self) -> Fingerprint:
@@ -110,3 +106,14 @@ class OnboardingAnswered(MemberEntry):
     @property
     def name(self) -> str:
         return self.fingerprint.sha256
+
+
+def _pairs(given: object, second: type) -> bool:
+    """Whether `given` is a tuple of (`ReadyFor`, `second`) pairs."""
+    return type(given) is tuple and all(
+        type(each) is tuple
+        and len(each) == 2
+        and type(each[0]) is ReadyFor
+        and type(each[1]) is second
+        for each in given
+    )

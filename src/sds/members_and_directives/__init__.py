@@ -19,8 +19,8 @@ The hand-add command (`onboard_by_hand`) takes in the instance's settings file, 
 (`onboarding_file`), and the name of the person adding it. Onboarding's readiness checks
 (`readiness_checks`) take in onboarding's entry, the landlord's names of the app and databases
 onboarding creates, and readers of the member's repository, the landlord's list, and the app's two
-addresses. An onboarding proposed (`onboarding_proposal`) takes in a footprint, what's missing for
-each feature with who adds it, and each feature's readiness: passed, failed, or couldn't check.
+addresses. An onboarding proposed (`onboarding_proposal`) takes in a footprint and the readiness
+checks' result: each feature's answer, and what's missing for it with who adds it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a

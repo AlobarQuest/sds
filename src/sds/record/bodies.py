@@ -14,7 +14,8 @@ from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate, CandidateRefusedError
 from sds.members_and_directives.footprint import Migrations
-from sds.members_and_directives.onboarding_proposal import AddedBy, Missing, Readiness
+from sds.members_and_directives.onboarding_proposal import FeatureAnswer, FeatureMissing
+from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
@@ -601,18 +602,19 @@ def _onboarding_proposed(common: MemberCommon, name: str, fields: Fields) -> Mem
     return proposed
 
 
-def _missing(value: object) -> Missing:
+def _missing(value: object) -> FeatureMissing:
     held = Fields(value)
-    missing = Missing(held.text("feature"), held.text("missing"), AddedBy(held.text("added_by")))
+    feature = ReadyFor(held.text("feature"))
+    missing = Missing(held.text("missing"), AddedBy(held.text("added_by")))
     held.end()
-    return missing
+    return feature, missing
 
 
-def _readiness(value: object) -> Readiness:
+def _readiness(value: object) -> FeatureAnswer:
     held = Fields(value)
-    readiness = Readiness(held.text("feature"), CheckAnswer(held.text("answer")))
+    answer = ReadyFor(held.text("feature")), CheckAnswer(held.text("answer"))
     held.end()
-    return readiness
+    return answer
 
 
 def _onboarding_answered_body(entry: OnboardingAnswered) -> dict[str, object]:

@@ -38,6 +38,10 @@ class Missing:
     what: str
     added_by: AddedBy
 
+    def __post_init__(self) -> None:
+        if not (type(self.what) is str and self.what.strip()) or type(self.added_by) is not AddedBy:
+            raise ValueError("what's missing says what it is and who adds it")
+
 
 @dataclass(frozen=True)
 class Unread:
