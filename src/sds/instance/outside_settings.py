@@ -1,5 +1,7 @@
 """The settings that say where the instance's record, alert-hub, and the landlord are, which
-client it serves, and where Change Manager's credential is (rules 14, 20, and 32; D-104, D-130).
+client it serves, and where Change Manager's credential is (rules 14, 20, and 32; D-104, D-130),
+and Change Manager's container and host, which a rotation of its credential places the new value in
+and reads Change Manager's health at (house rule 2).
 
 A secret holds only its value. So the record's host, port, database, and two roles are settings,
 and the running role's password is a secret, named by its Bitwarden ID; alert-hub's host is a
@@ -8,12 +10,14 @@ role is read only by the command that applies the migrations, whose password com
 input. The three secrets are in SDS's own project for the client, which the Bitwarden adapter's
 settings name. The landlord's host is a setting, and its credential is placed in the container
 (D-168), never a setting. None has a default (rule 20). `check_the_hosts` runs at
-the instance's start: alert-hub's host and the landlord's must each be a lowercase DNS name, as the
-outbound guard takes it.
+the instance's start: alert-hub's host, the landlord's, and Change Manager's must each be a
+lowercase DNS name, as the outbound guard takes it. `check_the_container` runs there too: Change
+Manager's container must be a name the landlord gives a container, as its place ask takes it.
 """
 
 from typing import Final
 
+from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import HOST
 from sds.instance.kinds import BitwardenId, BoundedName, WholeNumber
 from sds.instance.settings import Settings, SettingsRefusedError
@@ -75,6 +79,22 @@ LANDLORD_HOST: Final = BoundedName(
     meaning="The host of the landlord, which the secret store module asks for the hosting's acts.",
     longest=253,
 )
+CHANGE_MANAGER_CONTAINER: Final = BoundedName(
+    name="change_manager_container",
+    meaning=(
+        "The landlord's name for Change Manager's container, which a rotation places Change"
+        " Manager's new credential in."
+    ),
+    longest=63,
+)
+CHANGE_MANAGER_HOST: Final = BoundedName(
+    name="change_manager_host",
+    meaning=(
+        "The host of Change Manager, whose health and check of its credential a rotation of "
+        "that credential reads."
+    ),
+    longest=253,
+)
 
 OUTSIDE_SETTINGS: Final = (
     CLIENT_NAME,
@@ -88,15 +108,25 @@ OUTSIDE_SETTINGS: Final = (
     ALERT_HUB_TOKEN_SECRET,
     CHANGE_MANAGER_CREDENTIAL_SECRET,
     LANDLORD_HOST,
+    CHANGE_MANAGER_CONTAINER,
+    CHANGE_MANAGER_HOST,
 )
 
 
 def check_the_hosts(settings: Settings) -> None:
-    """Refuse alert-hub's or the landlord's host when it isn't a lowercase DNS name, naming each."""
+    """Refuse alert-hub's, the landlord's, or Change Manager's host when it isn't a lowercase DNS
+    name, naming each."""
     problems = tuple(
         f"{setting.name}: it isn't a lowercase DNS name"
-        for setting in (ALERT_HUB_HOST, LANDLORD_HOST)
+        for setting in (ALERT_HUB_HOST, LANDLORD_HOST, CHANGE_MANAGER_HOST)
         if HOST.fullmatch(settings.value_of(setting)) is None
     )
     if problems:
         raise SettingsRefusedError(problems)
+
+
+def check_the_container(settings: Settings) -> None:
+    """Refuse Change Manager's container when it isn't a name the landlord gives a container."""
+    if not is_a_name(settings.value_of(CHANGE_MANAGER_CONTAINER)):
+        problem = f"{CHANGE_MANAGER_CONTAINER.name}: it isn't a name the landlord gives a container"
+        raise SettingsRefusedError((problem,))

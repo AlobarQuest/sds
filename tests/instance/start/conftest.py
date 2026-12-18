@@ -14,7 +14,9 @@ from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     ALERT_HUB_TOKEN_SECRET,
+    CHANGE_MANAGER_CONTAINER,
     CHANGE_MANAGER_CREDENTIAL_SECRET,
+    CHANGE_MANAGER_HOST,
     CLIENT_NAME,
     LANDLORD_HOST,
     RECORD_DATABASE,
@@ -131,6 +133,8 @@ def values():
         ALERT_HUB_TOKEN_SECRET.name: f'"{uuid.uuid4()}"',
         CHANGE_MANAGER_CREDENTIAL_SECRET.name: f'"{uuid.uuid4()}"',
         LANDLORD_HOST.name: '"landlord.example.test"',
+        CHANGE_MANAGER_CONTAINER.name: '"change-manager-a"',
+        CHANGE_MANAGER_HOST.name: '"change-manager.example.test"',
         # Above every wait the wait's own range allows, which must be below it.
         TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT].name: "172800",
     }

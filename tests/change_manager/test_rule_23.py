@@ -14,15 +14,18 @@ import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.caller import Caller, Choice
+from sds.change_manager.credential_check import ANSWER_FIELD, credential_check_route
 from sds.change_manager.pending_sign_ins import MOST
 from sds.change_manager.sign_in import Started
+from sds.change_manager.sign_in_parts import CREDENTIAL_CHECK_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
 from sds.identity_and_secrets.outbound import Outbound
-from sds.identity_and_secrets.values import SecretValue
+from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web import wire
 from sds.instance.web.request_ids import HEADER
 from sds.intake.answers import Refusal, Taken
@@ -489,3 +492,25 @@ def test_rule_23_no_attribute_of_the_caller_holds_the_credential(
             continue
         assert credential_text not in repr(value), name
         assert not isinstance(value, SecretValue), name
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [*REPLIES, (400, "{credential}"), (403, "{credential}")]
+)
+def test_rule_23_the_credential_checks_answer_holds_no_secret(
+    caller, instance, credential_text, capsys, caplog, status, body
+):
+    if body == "{credential}":
+        body = {"echo": credential_text}
+    instance.replies(status, body)
+    application = FastAPI()
+    application.include_router(credential_check_route(caller))
+
+    response = TestClient(application).get(CREDENTIAL_CHECK_PATH)
+
+    assert response.json().keys() == {ANSWER_FIELD}
+    logged = written(capsys, caplog)
+    assert "change manager credential check" in logged
+    everything = response.text + str(dict(response.headers)) + logged
+    assert credential_text not in everything
+    assert fingerprint_of(credential_text).sha256 not in everything

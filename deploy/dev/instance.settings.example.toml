@@ -75,7 +75,8 @@ backup_grace = 7200
 rotation_age = 7776000
 rotation_lane_every = 3600
 
-# Where the record, alert-hub, and the landlord are, and which client this is.
+# Where the record, alert-hub, the landlord, and Change Manager are, and which client this is.
+# Change Manager's container is the landlord's name for it in its list (clients.example.toml).
 client_name = "devtest"
 record_host = "devtest-record"
 record_port = 5432
@@ -87,3 +88,5 @@ alert_hub_host = "alert-hub.example.test"
 alert_hub_token_secret = "00000000-0000-4000-8000-000000000006"
 change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"
 landlord_host = "landlord.dev.example.test"
+change_manager_container = "devtest-change-manager"
+change_manager_host = "change-manager.dev.example.test"

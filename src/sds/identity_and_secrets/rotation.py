@@ -20,8 +20,10 @@ Each step is one method, asked by one stage, and each can be asked again without
   old and new values' fingerprints, which the record keeps, so the swap is named in the record
   before its first write. The old value is whichever of the two the store holds isn't the new one.
 - `switch` (Release): places the new value in Change Manager, then checks at once (rule 16) that
-  Change Manager is healthy, that the new value opens the instance's paths, and, once the instance
-  lists the new value alone, that the old one is refused. Any check that fails or couldn't check
+  Change Manager is healthy, and, once the instance lists the new value alone, that the value
+  Change Manager holds now opens the instance's paths, which Change Manager's own check finds by
+  calling them, and that the old one is refused. The landlord's word that it placed the value is
+  never taken for Change Manager having it. Any check that fails or couldn't check
   puts the old value back and is failed, naming which (house rule 6); couldn't check is never
   passed. Both are listed while the old value is placed again, and one that can't be put back
   leaves both listed, so Change Manager works with either, and gives `NOT_PUT_BACK`. Once the
@@ -95,6 +97,7 @@ NEW_VALUE_BYTES: Final = 32
 
 type Places = Callable[[str, str, SecretValue], PlaceAnswer]
 type Opens = Callable[[SecretValue], Answer]
+type Taken = Callable[[], Answer]
 
 
 def generated() -> SecretValue:
@@ -105,7 +108,9 @@ class Rotation:
     """`place` is the landlord's place ask, for Change Manager's container the landlord names
     `container`. `accepted` is the instance's listing of Change Manager's credential, and `opens`
     asks the instance's paths whether a value opens them: passed, failed, or couldn't check.
-    `health` reads Change Manager's health. `new_value` generates a new value."""
+    `taken` asks Change Manager whether the value it holds now opens the instance's paths, with the
+    same three answers. `health` reads Change Manager's health. `new_value` generates a new
+    value."""
 
     def __init__(
         self,
@@ -118,6 +123,7 @@ class Rotation:
         container: str,
         accepted: ChangeManagerCredential,
         opens: Opens,
+        taken: Taken,
         health: Callable[[], HealthAnswer],
         new_value: Callable[[], SecretValue] = generated,
     ) -> None:
@@ -127,6 +133,7 @@ class Rotation:
         self._store, self._writer, self._temporaries = store, writer, temporaries
         self._place, self._container = place, container
         self._accepted, self._opens, self._health = accepted, opens, health
+        self._taken = taken
         self._new_value = new_value
 
     def make(self, work: str, secret: str) -> StepAnswer:
@@ -305,14 +312,14 @@ class Rotation:
         if health.answer is not Answer.PASSED:
             return Why.NOT_HEALTHY
         self._accepted.relist([new.fingerprint])
-        for value, expected, why in (
-            (new, Answer.PASSED, Why.NEW_REFUSED),
-            (old, Answer.FAILED, Why.OLD_OPENS),
+        for opened, expected, why in (
+            (self._taken, Answer.PASSED, Why.NEW_REFUSED),
+            (lambda: self._opens(old), Answer.FAILED, Why.OLD_OPENS),
         ):
-            opened = self._opens(value)
-            if opened is Answer.COULDNT_CHECK:
+            answer = opened()
+            if answer is Answer.COULDNT_CHECK:
                 return Why.PATHS_COULDNT_CHECK
-            if opened is not expected:
+            if answer is not expected:
                 return why
         return None
 

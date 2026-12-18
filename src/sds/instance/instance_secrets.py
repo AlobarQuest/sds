@@ -10,6 +10,12 @@ each send and builds the sender for that send alone, `password_into` puts the re
 one connection's parameters as it's opened, and `change_managers_credential` reads Change Manager's
 credential once, at the start, and keeps only its fingerprint. None keeps a value, and no reason
 here holds one.
+
+A rotation of the secrets SDS rotates (`sds.identity_and_secrets.rotation`) writes through
+`writer_for`, which writes those secrets alone, and keeps its temporary secrets through
+`temporaries_for`: each rotated secret's temporary, and the copy of its old value a swap keeps
+(`KEPT`), whose IDs the work's record keeps, never the settings. Both are on SDS's own project for
+the client, on the same token as the store.
 """
 
 from collections.abc import Callable
@@ -25,7 +31,7 @@ from sds.identity_and_secrets.inventory import (
 from sds.identity_and_secrets.model_secret import MODEL_SECRET
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
-from sds.identity_and_secrets.rotation import ROTATED
+from sds.identity_and_secrets.rotation import KEPT, ROTATED
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.instance.outside_settings import CLIENT_NAME
 from sds.instance.secret_id_settings import secret_ids_of
@@ -44,9 +50,13 @@ from sds.modules.bitwarden.settings import (
     SDS_PROJECT,
 )
 from sds.modules.bitwarden.store import BitwardenStore
+from sds.modules.bitwarden.temporary import BitwardenTemporarySecrets
+from sds.modules.bitwarden.writer import BitwardenWriter
 
 # The instance reads no client's identification; a `Client` needs one, so it says where it's from.
 IDENTIFICATION: Final = "the instance's settings"
+# The secrets the store reads by name in SDS's own project for the client.
+SDS_SECRETS: Final = (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL)
 
 
 class RecordPasswordUnreadError(Exception):
@@ -77,11 +87,50 @@ def store_for(
         client_of(settings),
         settings.value_of(ORGANIZATION),
         settings.value_of(SDS_PROJECT),
-        secret_ids_of(settings, (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL)),
+        secret_ids_of(settings, SDS_SECRETS),
         PlacedFile(token_file),
         settings.value_of(API_SERVER),
         settings.value_of(IDENTITY_SERVER),
         sdk,
+    )
+
+
+def writer_for(
+    settings: Settings, token_file: Path, sdk: Callable[[str, str], Sdk] = real_sdk
+) -> BitwardenWriter:
+    """The writer for the secrets SDS rotates, in SDS's own project for the client, on the same
+    token as `store_for`'s. It writes no other secret. Building it reaches nothing."""
+    return BitwardenWriter(
+        client_of(settings),
+        settings.value_of(ORGANIZATION),
+        settings.value_of(SDS_PROJECT),
+        secret_ids_of(settings, tuple(ROTATED)),
+        frozenset(ROTATED),
+        PlacedFile(token_file),
+        settings.value_of(API_SERVER),
+        settings.value_of(IDENTITY_SERVER),
+        sdk,
+    )
+
+
+def temporaries_for(
+    settings: Settings, token_file: Path, sdk: Callable[[str, str], Sdk] = real_sdk
+) -> BitwardenTemporarySecrets:
+    """A rotation's temporary secrets in SDS's own project for the client, on the same token as
+    `store_for`'s: one for each secret SDS rotates, and one for each copy a swap keeps. It knows
+    every secret the store reads there by its ID, so none is taken for a temporary. Building it
+    reaches nothing."""
+    return BitwardenTemporarySecrets(
+        client_of(settings),
+        settings.value_of(ORGANIZATION),
+        settings.value_of(SDS_PROJECT),
+        secret_ids_of(settings, SDS_SECRETS),
+        frozenset(ROTATED),
+        PlacedFile(token_file),
+        settings.value_of(API_SERVER),
+        settings.value_of(IDENTITY_SERVER),
+        sdk,
+        copies=KEPT,
     )
 
 

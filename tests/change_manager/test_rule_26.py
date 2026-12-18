@@ -21,5 +21,5 @@ def test_rule_26_the_caller_holds_the_credentials_source_never_its_value(
 
 def test_rule_26_the_caller_offers_only_its_calls(caller):
     public = [name for name in dir(caller) if not name.startswith("_")]
-    assert public == ["accept", "answer", "read", "wardens_read"]
+    assert public == ["accept", "answer", "check_credential", "read", "wardens_read"]
     assert [name for name in dir(Caller) if not name.startswith("_")] == public

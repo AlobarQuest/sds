@@ -26,7 +26,7 @@ project, which it only reads).
 | `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once for each run of it (S11) | Not placed: piped from Bitwarden to the command's standard input |
 | `devtest-alert-hub-token` | `sds-devtest-sds` | The instance's alert-hub token | The instance's alert sender, at each send | Not placed: read from Bitwarden by `alert_hub_token_secret` |
 | `devtest-model-key` | `sds-devtest-client` | The client's model key. The dev run's Update work calls no model, and `model_cost = 0` allows no spend | The model station, at each send | Not placed: read from Bitwarden by `model_secret` |
-| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168); by hand (P1) until B7. Not placed in the instance's |
+| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container`; by hand (P1) until B7, then at each rotation. Not placed in the instance's |
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
 `clear` to let it act (rule 35). The landlord never places it: its name is one the place ask refuses.
@@ -139,6 +139,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `alert_hub_token_secret` | `"00000000-0000-4000-8000-000000000006"` | `devtest-alert-hub-token`'s ID: step W3 gives it |
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
 | `landlord_host` | `"landlord.dev.example.test"` | The landlord's host through the proxy: step S8 gives it |
+| `change_manager_container` | `"devtest-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
+| `change_manager_host` | `"change-manager.dev.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
 
 ## Change Manager's settings
 

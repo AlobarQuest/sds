@@ -1,10 +1,29 @@
 """The instance's three secrets, read through the Bitwarden store on the placed token: alert-hub's
 token at each send, the record's password at each new connection, and Change Manager's credential
-once, at the start, kept only as its fingerprint."""
+once, at the start, kept only as its fingerprint. The writer and the temporaries a rotation uses,
+on the same token: the writer writes Change Manager's credential alone, and the temporaries make
+its temporary and the old value's copy, never a main secret."""
 
 import pytest
 
+from sds.identity_and_secrets.inventory import (
+    ALERT_HUB_TOKEN,
+    CHANGE_MANAGER_CREDENTIAL_KEPT,
+    RECORD_PASSWORD,
+)
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.store import (
+    Create,
+    Delete,
+    Read,
+    TemporaryRead,
+    Write,
+    create_temporary,
+    delete_temporary,
+    read,
+    read_temporary,
+    write,
+)
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import (
     CHANGE_MANAGER_CREDENTIAL,
@@ -14,6 +33,8 @@ from sds.instance.instance_secrets import (
     change_managers_credential,
     client_of,
     password_into,
+    temporaries_for,
+    writer_for,
 )
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
@@ -82,3 +103,45 @@ def test_change_managers_credential_that_cant_be_read_raises_naming_it(settings,
         change_managers_credential(bitwarden.store(settings), client_of(settings))
     assert raised.value.secret == CHANGE_MANAGER_CREDENTIAL
     assert raised.value.why == "not there"
+
+
+NEW = SecretValue("made-up-new-change-manager-credential")
+WORK = "made-up-rotation"
+
+
+def test_the_writer_writes_change_managers_credential_alone(settings, bitwarden):
+    client = client_of(settings)
+    writer = writer_for(settings, bitwarden.token, sdk=bitwarden.factory)
+
+    assert write(writer, client, CHANGE_MANAGER_CREDENTIAL, NEW).answer is Write.WRITTEN
+    assert read(bitwarden.store(settings), client, CHANGE_MANAGER_CREDENTIAL).value == NEW
+    for other in (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL_KEPT):
+        assert write(writer, client, other, NEW).answer is Write.REFUSED
+
+
+@pytest.mark.parametrize("name", [CHANGE_MANAGER_CREDENTIAL, CHANGE_MANAGER_CREDENTIAL_KEPT])
+def test_the_temporaries_make_read_and_delete_a_rotations_two(settings, bitwarden, name):
+    client = client_of(settings)
+    temporaries = temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory)
+
+    made = create_temporary(temporaries, client, WORK, name, NEW)
+    assert made.answer is Create.CREATED
+    assert made.secret_id is not None
+    held = read_temporary(temporaries, client, WORK, name, made.secret_id)
+    assert (held.answer, held.value) == (TemporaryRead.THE_VALUE, NEW)
+    gone = delete_temporary(temporaries, client, WORK, name, made.secret_id)
+    assert gone.answer is Delete.DELETED
+
+
+def test_the_temporaries_never_take_a_main_secret(settings, bitwarden):
+    client = client_of(settings)
+    temporaries = temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory)
+
+    for setting in (RECORD_PASSWORD_SECRET, CHANGE_MANAGER_CREDENTIAL_SECRET):
+        main = settings.value_of(setting)
+        gone = delete_temporary(temporaries, client, WORK, CHANGE_MANAGER_CREDENTIAL, main)
+        assert gone.answer is Delete.REFUSED
+    assert create_temporary(temporaries, client, WORK, RECORD_PASSWORD, NEW).answer is (
+        Create.REFUSED
+    )
+    assert read(bitwarden.store(settings), client, RECORD_PASSWORD).answer is Read.THE_VALUE
