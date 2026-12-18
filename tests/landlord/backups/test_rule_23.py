@@ -39,3 +39,11 @@ def test_rule_23_a_dump_that_fails_puts_none_of_its_output_in_a_log_line(backing
     backing.docker.programs["sh"] = lambda root, arguments: (1, output)
     assert backing.ask(backup_body())[0] == 503
     assert backing.dump.decode() not in capsys.readouterr().out
+
+
+def test_rule_23_what_pg_dump_writes_to_its_errors_never_reaches_a_log_line(backing, capsys):
+    errors = b"pg_dump: error: connection failed: password=" + backing.dump + b"\n"
+    backing.docker.programs["sh"] = lambda root, arguments: (1, b"", errors)
+    assert backing.ask(backup_body())[0] == 503
+    captured = capsys.readouterr()
+    assert backing.dump.decode() not in captured.out + captured.err

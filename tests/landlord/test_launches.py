@@ -331,3 +331,48 @@ def test_a_run_that_raises_is_logged_by_its_type_and_answered_as_stopped(landlor
     [line] = [line for line in log_lines(capsys.readouterr()) if line["event"] == "a step raised"]
     assert (line["launch"], line["step"], line["error"]) == (launch, 1, "KeyError")
     assert "zz-what-the-command-said" not in json.dumps(line)
+
+
+def test_a_step_docker_dropped_stops_every_later_step_and_read(landlord, docker):
+    launch = started(landlord)
+    docker.failing = {"execute"}
+    landlord.ask(RUN_PATH, run_body(launch, 1, "say"))
+    assert until_done(landlord, RUN_PATH, run_body(launch, 1, "say")) == (503, b"")
+    docker.failing = set()
+    docker.programs["say"] = say
+    assert landlord.ask(RUN_PATH, run_body(launch, 2, "say")) == (503, b"")
+    assert landlord.ask(WRITE_PATH, write_body(launch, 3, [Removed("old.txt")])) == (503, b"")
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+    assert docker.executed == [] and docker.archived == 0
+    assert set(landlord.launches.journal.read(launch)["steps"]) == {"1"}
+
+
+def test_a_step_refused_before_it_acts_leaves_later_steps_free(landlord, docker):
+    docker.programs["say"] = say
+    launch = started(landlord)
+    (copy_of(docker, launch) / "a-folder").mkdir()
+    refused = write_body(launch, 1, [Written("a-folder", b"x", "100644")])
+    assert landlord.ask(WRITE_PATH, refused)[0] == 409
+    landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello"))
+    assert until_done(landlord, RUN_PATH, run_body(launch, 2, "say", "hello"))[0] == 200
+
+
+def test_a_write_docker_failed_before_it_wrote_leaves_later_steps_free(landlord, docker):
+    docker.programs["say"] = say
+    launch = started(landlord)
+    docker.failing = {"kind"}
+    write = write_body(launch, 1, [Written("a.txt", b"x", "100644")])
+    assert landlord.ask(WRITE_PATH, write) == (503, b"")
+    docker.failing = set()
+    landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello"))
+    assert until_done(landlord, RUN_PATH, run_body(launch, 2, "say", "hello"))[0] == 200
+
+
+def test_a_write_docker_failed_part_way_stops_every_later_step(landlord, docker):
+    docker.programs["say"] = say
+    launch = started(landlord)
+    docker.failing = {"put_archive"}
+    write = write_body(launch, 1, [Written("a.txt", b"x", "100644")])
+    assert landlord.ask(WRITE_PATH, write) == (503, b"")
+    docker.failing = set()
+    assert landlord.ask(RUN_PATH, run_body(launch, 2, "say", "hello")) == (503, b"")

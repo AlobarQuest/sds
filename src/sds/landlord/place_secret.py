@@ -14,7 +14,10 @@ couldn't check. The value goes only into the file: no answer, reason, or log lin
 The folder and the file are owned by the container process's user: its uid and gid, as `id` run
 in the container gives them (an exec runs as the container's configured user, a name or none
 resolved there), set on the archive's entries. A user that can't be resolved is couldn't check,
-and nothing is placed.
+and nothing is placed. An image with no `id` program to run (a distroless or scratch image) can
+never take a placed secret: that's answered explicitly, by its own fixed reason (`NO_ID`), not
+as a failure to resolve; nothing is placed. The contract has no refusal for it yet, so it's
+answered couldn't check, with that reason logged.
 """
 
 import hmac
@@ -31,7 +34,7 @@ from sds.identity_and_secrets.landlord_place import (
 from sds.identity_and_secrets.landlord_replies import RESOURCE
 from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY, is_a_value
 from sds.identity_and_secrets.placed_file import LARGEST_FILE
-from sds.landlord.answers import Answer, refused
+from sds.landlord.answers import Answer, couldnt_check, refused
 from sds.landlord.clients import Client
 from sds.landlord.launches import Launches
 from sds.landlord.vendors import Docker, PathKind, VendorFailed
@@ -41,6 +44,11 @@ PREVIEW: Final = "-pr-"
 # What `id` may take and write when it resolves the process's user.
 ID_TIMEOUT: Final = 10.0
 ID_CAP: Final = 64
+# What an exec exits with when its command isn't in the image (127) or can't be run there (126).
+NOT_RUNNABLE: Final = frozenset({126, 127})
+NO_ID: Final = (
+    "the image has no `id` program to name its process's user, so no secret can be placed in it"
+)
 # A uid or gid is an unsigned 32-bit number; the largest, (uid_t)-1, means "no change" to chown.
 LARGEST_ID: Final = 2**32 - 2
 
@@ -79,8 +87,11 @@ def _place(docker: Docker, container: str, resource: str, name: str, value: str)
         if held is not None:
             same = hmac.compare_digest(held, value.encode())
             return placed if same else refused(resource)
-    owner = (_process_id(docker, container, "-u"), _process_id(docker, container, "-g"))
-    archive = _archive(name, value.encode(), owner)
+    uid = _process_id(docker, container, "-u")
+    gid = None if uid is None else _process_id(docker, container, "-g")
+    if uid is None or gid is None:
+        return couldnt_check(resource, NO_ID)
+    archive = _archive(name, value.encode(), (uid, gid))
     docker.put_archive(container, PLACED_FOLDER.rsplit("/", 1)[0], archive, keep_owners=True)
     return placed
 
@@ -101,9 +112,12 @@ def _held(docker: Docker, container: str, path: str) -> bytes | None:
     raise VendorFailed("the placed file couldn't be read back")
 
 
-def _process_id(docker: Docker, container: str, which: str) -> int:
-    """The process user's uid (`-u`) or gid (`-g`), as `id` in the container gives it."""
+def _process_id(docker: Docker, container: str, which: str) -> int | None:
+    """The process user's uid (`-u`) or gid (`-g`), as `id` in the container gives it, or None
+    when the image has no `id` to run."""
     executed = docker.execute(container, ("id", which), "/", ID_TIMEOUT, ID_CAP)
+    if executed.exit_code in NOT_RUNNABLE:
+        return None
     given = executed.output.strip()
     if executed.exit_code != 0 or executed.cut or not given.isdigit() or int(given) > LARGEST_ID:
         raise VendorFailed("the container's process user couldn't be resolved")

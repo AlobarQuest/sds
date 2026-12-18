@@ -45,6 +45,9 @@ STAT_HEADER: Final = "X-Docker-Container-Path-Stat"
 # A frame of an exec's output: one byte for its stream, three empty, four for its length.
 FRAME: Final = struct.Struct(">BxxxL")
 STDOUT: Final = 1
+STDERR: Final = 2
+# The most of a streamed exec's standard error kept: its end.
+ERRORS_CAP: Final = 4096
 STARTED: Final = {"Detach": False, "Tty": False}
 type Body = Mapping[str, object] | None
 
@@ -193,12 +196,13 @@ class Docker:
 
     def execute_into(
         self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
-    ) -> int:
-        exec_id = self._exec(name, {"Cmd": list(command), "AttachStdout": True})
+    ) -> Executed:
+        made = {"Cmd": list(command), "AttachStdout": True, "AttachStderr": True}
+        exec_id = self._exec(name, made)
         deadline = time.monotonic() + timeout
         with self._streamed("POST", f"/exec/{exec_id}/start", STARTED, timeout) as reply:
-            _copy(reply, into, cap, deadline)
-        return self._exit_code(exec_id)
+            errors, cut = _copy(reply, into, cap, deadline)
+        return Executed(self._exit_code(exec_id), errors, cut)
 
     def _exec(self, name: str, made: Mapping[str, object]) -> str:
         """The id of a new exec of `made` in the container."""
@@ -337,23 +341,47 @@ def _tail(reply: IO[bytes], cap: int) -> tuple[bytes, bool]:
     return kept, cut
 
 
-def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> None:
+def _copy(reply: IO[bytes], into: IO[bytes], cap: int, deadline: float) -> tuple[bytes, bool]:
     """Writes an exec's standard output into `into`: `PastCap` past `cap` bytes, and
-    `VendorFailed` past `deadline`, by the monotonic clock."""
-    written = 0
+    `VendorFailed` past `deadline`, by the monotonic clock. The end of its standard error, at most
+    `ERRORS_CAP` bytes, and whether there was more."""
+    written, errors, cut = 0, b"", False
     while header := reply.read(FRAME.size):
         if len(header) != FRAME.size:
             raise VendorFailed("Docker's exec output ended inside a frame")
         stream, size = FRAME.unpack(header)
-        if stream != STDOUT:
+        if stream == STDERR:
+            errors, more = _end_of(reply, size, errors, deadline)
+            cut = cut or more
+        elif stream == STDOUT:
+            written += size
+            if written > cap:
+                # Before the frame is read, so a length Docker declares never sizes a read past
+                # the cap.
+                raise PastCap(f"the command's output ran past {cap} bytes")
+            frame = reply.read(size)
+            if len(frame) != size:
+                raise VendorFailed("Docker's exec output ended inside a frame")
+            into.write(frame)
+        else:
             raise VendorFailed("Docker's exec output holds a stream it wasn't asked for")
-        written += size
-        if written > cap:
-            # Before the frame is read, so a length Docker declares never sizes a read past the cap.
-            raise PastCap(f"the command's output ran past {cap} bytes")
-        frame = reply.read(size)
-        if len(frame) != size:
-            raise VendorFailed("Docker's exec output ended inside a frame")
-        into.write(frame)
         if time.monotonic() > deadline:
             raise VendorFailed("the command ran past its time limit")
+    return errors, cut
+
+
+def _end_of(reply: IO[bytes], size: int, kept: bytes, deadline: float) -> tuple[bytes, bool]:
+    """`kept` and a frame of `size` bytes read a piece at a time, its end within `ERRORS_CAP`, and
+    whether any was left out; `VendorFailed` past `deadline`."""
+    cut = False
+    while size:
+        if time.monotonic() > deadline:
+            raise VendorFailed("the command ran past its time limit")
+        piece = reply.read(min(size, ERRORS_CAP))
+        if not piece:
+            raise VendorFailed("Docker's exec output ended inside a frame")
+        size -= len(piece)
+        kept += piece
+        if len(kept) > ERRORS_CAP:
+            kept, cut = kept[-ERRORS_CAP:], True
+    return kept, cut

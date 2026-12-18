@@ -1,11 +1,16 @@
 """Rule 21, the creates' part: a create asked again under a name already on the client's list
-answers that resource, and nothing second is created."""
+answers that resource, and nothing second is created. A create left unfinished is finished by
+asking again: with the resource Coolify holds under its name, or, when Coolify holds none, by
+creating it then."""
 
 import json
 
 import pytest
 
+from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.create_asks import SETTLE
 from sds.landlord.journal import Journal
+from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import ASKS, app_body
 
 
@@ -43,3 +48,58 @@ def test_rule_21_an_apps_name_asked_as_change_manager_is_refused(creating):
     change_manager = ASKS["change manager"]
     assert creating.ask(change_manager[0], change_manager[1](resource="shared-name"))[0] == 403
     assert len(creating.hosting.created) == 1
+
+
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_rule_21_a_create_asked_again_after_coolifys_reply_was_lost_finishes_it(creating, kind):
+    path, body = ASKS[kind]
+    creating.hosting.losing_replies = True
+    assert creating.ask(path, body()) == (503, b"")
+    creating.hosting.losing_replies = False
+    status, reply = creating.ask(path, body())
+    assert (status, json.loads(reply)) == (200, {"resource": body()["resource"]})
+    [made] = creating.hosting.created
+    assert creating.launches.journal.read_created()[body()["resource"]]["uuid"] == made.uuid
+
+
+def test_rule_21_a_finished_create_reaches_the_resource_coolify_held(creating):
+    creating.hosting.losing_replies = True
+    creating.ask(ASKS["app"][0], app_body())
+    creating.hosting.losing_replies = False
+    creating.ask(ASKS["app"][0], app_body())
+    deploy = {"resource": "a-new-app", "commit": COMMIT}
+    assert creating.ask(DEPLOY_PATH, deploy)[0] == 202
+    assert creating.hosting.deployed == [(creating.hosting.created[0].uuid, COMMIT)]
+
+
+@pytest.mark.parametrize("kind", sorted(ASKS))
+def test_rule_21_a_create_asked_again_that_coolify_never_made_is_made_once(creating, kind):
+    path, body = ASKS[kind]
+    creating.hosting.failing_creates = True
+    assert creating.ask(path, body()) == (503, b"")
+    creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
+    assert creating.ask(path, body())[0] == 200
+    assert creating.ask(path, body())[0] == 200
+    assert len(creating.hosting.created) == 1
+
+
+def test_rule_21_an_unfinished_create_coolify_cant_be_asked_about_stays_held(creating):
+    creating.hosting.failing_creates = True
+    creating.ask(ASKS["app"][0], app_body())
+    creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
+    creating.hosting.failing_lookups = True
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert creating.hosting.created == []
+
+
+def test_rule_21_an_unfinished_create_asked_again_before_it_settles_creates_nothing(creating):
+    creating.hosting.failing_creates = True
+    creating.ask(ASKS["app"][0], app_body())
+    creating.hosting.failing_creates = False
+    creating.launches.now.move(SETTLE.total_seconds() - 1)
+    assert creating.ask(ASKS["app"][0], app_body()) == (503, b"")
+    assert creating.launches.journal.read_created()["a-new-app"]["uuid"] is None
+    assert creating.hosting.created == []

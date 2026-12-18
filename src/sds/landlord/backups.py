@@ -14,7 +14,9 @@ contract before use (rule 30), the instance's caller's contract being the author
 - The dump: `pg_dump` in its custom format, run in the database's container, which Coolify names by
   the database's uuid, as the database's own user over its local socket, which Coolify's Postgres
   trusts (Infra Brain lesson 551): no password is read or sent. `timeout` stops it in its
-  container at the time limit, and the landlord stops reading at the limit too. Its output is
+  container at the time limit, and the landlord stops reading at the limit too. The end of its
+  standard error is read, capped, and a dump that fails gives a fixed reason for the failure it
+  names (`FAILURES`): never its text, which can quote the database. Its output is
   written to the client's file in the landlord's own folder, for the landlord's user alone, up to
   the cap on a dump's size, where it's stopped and refused, `too_large`, and within the time
   limit. The file is read back and removed before the upload, whatever the answer.
@@ -84,6 +86,13 @@ def pg_dump_command(seconds: int) -> tuple[str, ...]:
     )
 
 
+# A failure pg_dump names in its standard error, by words it writes for it, and the fixed reason
+# the landlord gives in its place.
+FAILURES: Final = (
+    ((b"connection to server", b"could not connect"), "it couldn't connect to the database"),
+    ((b"permission denied",), "it was refused part of the database"),
+    ((b"server version mismatch",), "its version doesn't match the database's"),
+)
 NO_BACKUPS: Final = "the landlord has no backups set"
 NO_BUCKET: Final = "the buckets file gives the client no bucket"
 
@@ -166,7 +175,7 @@ def _dump(docker: Docker, backups: Backups, client: str, database: str) -> bytes
         backups.dumps.mkdir(mode=0o700, exist_ok=True)
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
         with os.fdopen(os.open(path, flags, 0o600), "wb") as into:
-            code = docker.execute_into(
+            ran = docker.execute_into(
                 database,
                 pg_dump_command(settings.seconds),
                 into,
@@ -180,11 +189,20 @@ def _dump(docker: Docker, backups: Backups, client: str, database: str) -> bytes
         ) from None
     finally:
         _remove(path)
-    if code != 0:
-        raise DumpFailed(f"pg_dump exited {code}")
+    if ran.exit_code != 0:
+        raise DumpFailed(failed_reason(ran.exit_code, ran.output))
     if not dump:
         raise DumpFailed("pg_dump wrote nothing")
     return dump
+
+
+def failed_reason(code: int, errors: bytes) -> str:
+    """Why pg_dump failed, from its exit code and the first failure in `FAILURES` its standard
+    error names, in fixed words alone."""
+    for words, reason in FAILURES:
+        if any(each in errors for each in words):
+            return f"pg_dump exited {code}: {reason}"
+    return f"pg_dump exited {code}"
 
 
 def _remove(path: Path) -> None:

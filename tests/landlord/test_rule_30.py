@@ -208,3 +208,39 @@ def test_rule_30_a_launch_ask_not_of_its_contract_is_400_and_reaches_no_launch(l
         assert landlord.ask(path, body) == (400, b""), (path, body)
     assert landlord.launches.docker.executed == []
     assert len(landlord.launches.docker.containers_) == 1
+
+
+@pytest.mark.parametrize(
+    "between", [b"print('changed again')\n", b"print('same size!')\n"], ids=["longer", "same size"]
+)
+def test_rule_30_a_file_that_changes_between_the_two_reads_couldnt_check(landlord, between):
+    docker = landlord.launches.docker
+    launch = started(landlord)
+    app = docker.containers_[launch].root / "work/src/app.py"
+    app.write_bytes(b"print('changed!!!')\n")
+    real_archive = docker.archive
+
+    def archive(name, folder):
+        if docker.archived == 1:
+            app.write_bytes(between)
+        return real_archive(name, folder)
+
+    docker.archive = archive
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+    assert docker.archived == 2
+
+
+def test_rule_30_a_file_whose_mode_changes_between_the_two_reads_couldnt_check(landlord):
+    docker = landlord.launches.docker
+    launch = started(landlord)
+    app = docker.containers_[launch].root / "work/src/app.py"
+    app.write_bytes(b"print('changed')\n")
+    real_archive = docker.archive
+
+    def archive(name, folder):
+        if docker.archived == 1:
+            app.chmod(0o755)
+        return real_archive(name, folder)
+
+    docker.archive = archive
+    assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")

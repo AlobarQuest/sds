@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 from pathlib import Path
 
-from sds.landlord.launch_network import REFUSED
+from sds.landlord.docker import ERRORS_CAP
+from sds.landlord.launch_network import CONNECTED, CONTROL_NETWORK, REFUSED
 from sds.landlord.vendors import (
     Container,
     Executed,
@@ -62,6 +63,7 @@ class FakeDocker:
         self.addresses_: dict[tuple[str, str], IPv4Address] = {}
         self.failing: set[str] = set()
         self.probe_exit = REFUSED
+        self.control_exit = CONNECTED
         self.pulled: list[str] = []
         self.created: list[tuple[str, NewContainer]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
@@ -108,7 +110,7 @@ class FakeDocker:
         self._fail("create_container")
         if name in self.containers_:
             raise VendorFailed("Docker answered 409 to POST /containers/create")
-        if new.network not in self.networks_:
+        if new.network not in self.networks_ and new.network != CONTROL_NETWORK:
             raise VendorFailed("Docker answered 404 to POST /containers/create")
         root = self.root / name
         (root / new.folder.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -121,6 +123,8 @@ class FakeDocker:
 
     def wait(self, name, timeout):
         self._fail("wait")
+        if self.containers_[name].new.network == CONTROL_NETWORK:
+            return self.control_exit
         return self.probe_exit
 
     def _as_listed(self, name):
@@ -188,16 +192,18 @@ class FakeDocker:
         self._fail("execute")
         self.executed.append((name, tuple(command)))
         root = self.containers_[name].root / folder.lstrip("/")
-        code, output = self.programs[command[0]](root, list(command[1:]))
+        code, output, *_ = self.programs[command[0]](root, list(command[1:]))
         return Executed(code, output[-cap:], len(output) > cap)
 
     def execute_into(self, name, command, into, timeout, cap):
-        """Runs the command as `execute` does, in no folder, writing its output into `into`."""
+        """Runs the command as `execute` does, in no folder, writing its output into `into`; its
+        exit code and the end of its errors."""
         self._fail("execute_into")
         self.executed.append((name, tuple(command)))
-        code, output = self.programs[command[0]](None, list(command[1:]))
+        code, output, *errors = self.programs[command[0]](None, list(command[1:]))
         if len(output) > cap:
             into.write(output[:cap])
             raise PastCap(f"the command's output ran past {cap} bytes")
         into.write(output)
-        return code
+        written = errors[0] if errors else b""
+        return Executed(code, written[-ERRORS_CAP:], len(written) > ERRORS_CAP)
