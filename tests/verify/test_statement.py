@@ -95,6 +95,12 @@ def test_every_item_off_the_list_is_counted():
     assert result.reason == "statement items that aren't on what it may touch: 3"
 
 
+def test_a_database_to_migrate_off_the_list_fails_alone():
+    result = result_of(check_statement(APPROVED, stating((DATABASE, "zz-other"))))
+    assert result.answer is Answer.FAILED
+    assert result.reason == "statement items that aren't on what it may touch: 1"
+
+
 def test_an_approved_item_the_statement_doesnt_name_isnt_a_failure():
     result = result_of(
         check_statement(

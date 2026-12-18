@@ -7,8 +7,10 @@ from sds.checks.result import Answer
 from sds.modules.model_station.allowed_commands import AllowedCommand, AllowedCommands, check
 from sds.modules.toolchain.npm_commands import (
     DECLARED,
+    MIGRATIONS,
     NotDeclaredCommandsError,
     allowed_commands,
+    migration_command,
 )
 
 TEST = AllowedCommand(("npm", "test"), paths=False)
@@ -83,3 +85,15 @@ def test_an_allowed_command_passes_the_check():
 )
 def test_a_command_outside_the_picks_fails_the_check(asked):
     assert check(allowed_commands(("test", "build")), asked).result.answer is Answer.FAILED
+
+
+def test_the_module_declares_one_migration_command_exactly():
+    assert dict(MIGRATIONS) == {"migrate": ("npm", "run", "migrate")}
+    assert migration_command("migrate") == ("npm", "run", "migrate")
+
+
+@pytest.mark.parametrize("wrong", [MARKED, "", "test", "Migrate", ("migrate",), None])
+def test_an_undeclared_migration_pick_is_refused_without_repeating_it(wrong):
+    with pytest.raises(NotDeclaredCommandsError) as refused:
+        migration_command(wrong)
+    assert MARKED not in str(refused.value)

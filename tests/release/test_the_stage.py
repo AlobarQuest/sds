@@ -73,6 +73,13 @@ def test_a_candidate_whose_statement_names_a_database_is_refused_by_name():
     refused(AtRelease(made=candidate(statement=A_DATABASE_STATEMENT)), A_DATABASE)
 
 
+def test_a_candidate_whose_statement_names_only_migrations_is_still_refused_by_name():
+    """Make states a database to migrate (D-172), but the landlord's run and Release's call wait on
+    where the merged commit's image comes from (D-173): until then, nothing is merged."""
+    migrates = ((ItemKind.DATABASE, "app-db"), (ItemKind.DATABASE, "app-db-2"))
+    refused(AtRelease(made=candidate(statement=migrates)), A_DATABASE)
+
+
 @pytest.mark.parametrize("door", list(Door))
 def test_a_work_with_no_member_is_refused_by_name(door):
     refused(AtRelease(door=door, first=None), NO_MEMBER)
