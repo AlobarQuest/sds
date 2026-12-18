@@ -4,6 +4,7 @@ a call with its ask's exact shape, given back until its reply is in. A finished 
 the close of the launch's network (`made/`)."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -43,6 +44,7 @@ from tests.make.stage.conftest import (
     start_asked,
     start_reply,
 )
+from tests.orchestrator.conftest import START
 
 
 def test_the_stage_is_makes():
@@ -75,6 +77,15 @@ def test_after_the_form_it_starts_launch_one_at_the_head_on_the_members_reposito
     asked = launch_call.start_ask(start_asked(number=1))
     assert (call.name, call.module, call.ask) == (START_CALL, SECRET_STORE, asked)
     assert (call.may_act_on, call.may_delete) == ((MEMBER,), ())
+
+
+def test_a_work_deleted_and_arriving_again_under_its_id_names_another_launch():
+    """The Warden can delete a work's rows (rule 28), and a work with the same id can arrive after.
+    The landlord never starts an ended launch again, so the new work's launch names differ."""
+    first = launch_call.start_asked(AtMake().to_the_start().call().ask)
+    again = AtMake(arrived=START + timedelta(days=1)).to_the_start().call().ask
+    assert first.work != launch_call.start_asked(again).work
+    assert first.names() != launch_call.start_asked(again).names()
 
 
 def test_after_the_start_it_runs_the_install_as_step_one_in_the_launch(at_make):

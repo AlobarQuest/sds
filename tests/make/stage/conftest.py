@@ -16,7 +16,7 @@ or the commit's message.
 """
 
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -87,6 +87,8 @@ from tests.orchestrator.conftest import START
 from tests.orchestrator.make_part.conftest import MakingFlow, Reader, gives
 
 WORK = "work-1"
+# The work as a launch's start names it: its id and the time its first entry was added, in UTC.
+LAUNCH_WORK = f"{WORK}@{START.astimezone(UTC).isoformat()}"
 MEMBER = "member-1"
 # Distinctive, so a test can show none reaches a line, an error, or the record's words.
 MARKER = "zz-make-marker-w5"
@@ -174,7 +176,7 @@ def form_reply(answer=FORM, head=HEAD, name=DEPENDENCY.name):
 
 def start_asked(number=1, head=HEAD, round=1):
     return StartAsk(
-        work=WORK,
+        work=LAUNCH_WORK,
         round=round,
         number=number,
         image=IMAGE,
@@ -338,13 +340,13 @@ def proposed(version, work=WORK, at=START):
     )
 
 
-def requested(member=MEMBER, work=WORK):
+def requested(member=MEMBER, work=WORK, at=START):
     return Requested(
         work=work,
         stage=Stage.INTAKE,
         round=1,
         by=CLIENT,
-        at=START,
+        at=at,
         text="Update the dependency.",
         client=THE_CLIENT.name,
         member=member,
@@ -357,7 +359,7 @@ class AtMake:
     none for None; `part` is the Make part the stage is given. `head` is the default branch's head
     the round's replies read. `earlier` are the entries after Make's move in round 1 up to and
     including the move into Make in `round`: none in round 1. `added` are the replies and the
-    Warden's retries, in the order a test adds them."""
+    Warden's retries, in the order a test adds them. `arrived` is when the first entry was added."""
 
     version: ProposalVersion | None = field(default_factory=approved_version)
     part: MakePart | None = PART
@@ -365,6 +367,7 @@ class AtMake:
     round: int = 1
     head: str = HEAD
     earlier: tuple[Entry, ...] = ()
+    arrived: datetime = START
 
     def reply(
         self, name, data, by=MODULE_ACTOR, stood_in_for=None, at=START, ask="made-up", module=None
@@ -440,7 +443,7 @@ class AtMake:
         return self.nothing_to_write().lock(lock_reply(base=self.head))
 
     def entries(self):
-        kept: list[Entry] = [requested()]
+        kept: list[Entry] = [requested(at=self.arrived)]
         if self.version is not None:
             kept.append(proposed(self.version))
         kept += [

@@ -8,6 +8,7 @@ Each reply is read strictly by its call's own reader, and only when the module i
 refused, or couldn't check in every try, leaves the launch for the landlord's time limit (D-165).
 """
 
+from datetime import UTC
 from typing import Final, Protocol
 
 from sds.identity_and_secrets import launch_call, launch_run_call
@@ -203,12 +204,21 @@ def removed(
     return REMOVED[removed.answer.answer], None
 
 
+def launch_work(given: Given) -> str:
+    """The work as a launch's start names it: its id and the time its first entry was added, in
+    UTC. The Warden can delete a work's rows (rule 28), and a work can then arrive under the same
+    id; the landlord never starts an ended launch again, and names a launch by the work, round, and
+    number it's asked for, so the time keeps the new work's launches apart from the old one's. The
+    same work gives the same each time, so asking again names the same launch (rule 21)."""
+    return f"{given.work}@{given.entries[0].at.astimezone(UTC).isoformat()}"
+
+
 def started(
     given: Given, name: str, part: MakePart, head: str, launching: Launching, number: int
 ) -> Returned | str:
     """The launch's name once it's started, or what to give back until then."""
     asked = StartAsk(
-        work=given.work,
+        work=launch_work(given),
         round=given.round,
         number=number,
         image=launching.image,
