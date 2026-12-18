@@ -32,6 +32,7 @@ from sds.make.candidate import Candidate
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Outcome, Replied, Retried
 from sds.orchestrator.place import retried_here, round_candidate, where_it_stands
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given
 
 # The most tries of one call in one round. HQ picked 3 (p2-s4-ask-again); it isn't a setting, since
@@ -48,13 +49,13 @@ _SUFFIXES: Final = re.compile(
 )
 
 
-class MakesLineError(Exception):
+class MakesLineError(WorkSaysWhyError):
     """Make's line in this round and the record's candidate for it disagree."""
 
     def __init__(self, work: str, round: int, outcome: Outcome | None, made: bool) -> None:
         said = "not in the record" if outcome is None else outcome.value
         held = "a candidate" if made else "no candidate"
-        super().__init__(f"{work}: Make's line in round {round} is {said}, and it made {held}")
+        super().__init__(work, f"Make's line in round {round} is {said}, and it made {held}")
 
 
 def candidate(given: Given) -> Candidate | None:

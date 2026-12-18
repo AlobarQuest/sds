@@ -103,6 +103,7 @@ from sds.orchestrator.place import (
     restart_of,
     where_it_stands,
 )
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, Tries, after_retries
@@ -159,18 +160,19 @@ TREE_MISMATCH_LINE: Final = (
 TRIES_USED: Final = f"the GitHub module couldn't check the write in any of its {TRIES} tries"
 
 
-class NotAcceptedError(Exception):
-    """The work doesn't hold the acceptance its door calls for, in this round."""
+class NotAcceptedError(WorkSaysWhyError):
+    """The work doesn't hold the acceptance its door calls for, in this round. `case` is fixed
+    words."""
 
     def __init__(self, work: str, case: str) -> None:
-        super().__init__(f"{work}: Release isn't accepted: {case}")
+        super().__init__(work, f"Release isn't accepted: {case}")
 
 
-class NotReleasableError(Exception):
-    """This round's candidate can't be put live whole, so no call is made."""
+class NotReleasableError(WorkSaysWhyError):
+    """This round's candidate can't be put live whole, so no call is made. `case` is fixed words."""
 
     def __init__(self, work: str, case: str) -> None:
-        super().__init__(f"{work}: Release can't put this round's candidate live: {case}")
+        super().__init__(work, f"Release can't put this round's candidate live: {case}")
 
 
 OFF_ITS_BASE: Final = (
@@ -184,31 +186,31 @@ NO_VALUE: Final = (
 NO_VERSION: Final = "no approved proposal version is stored, which Verify's pass read"
 
 
-class BrokenGuaranteeError(Exception):
+class BrokenGuaranteeError(WorkSaysWhyError):
     """What Verify's pass proved doesn't hold: GitHub's write says the candidate isn't built on its
     base, which Verify's files read refuses; or a setting the statement names has no approved value,
     which Verify's statement check refuses."""
 
     def __init__(self, work: str, case: str = OFF_ITS_BASE) -> None:
-        super().__init__(f"{work}: {case}")
+        super().__init__(work, case)
 
 
-class NoMakePartError(Exception):
+class NoMakePartError(WorkSaysWhyError):
     """The stage was given no footprint Make part to name the member's migration command, for a
     candidate whose statement names a database: the conveyor reads it, and the stage never
     does."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: Release was given no footprint Make part to run migrations")
+        super().__init__(work, "Release was given no footprint Make part to run migrations")
 
 
-class NoReleasePartError(Exception):
+class NoReleasePartError(WorkSaysWhyError):
     """The stage was given no footprint Release part to say whether the app is read before the
     write, or what Release gives out after the merge: the conveyor reads it, and the stage never
     does."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: Release was given no footprint Release part")
+        super().__init__(work, "Release was given no footprint Release part")
 
 
 @dataclass(frozen=True, kw_only=True)

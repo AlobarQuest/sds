@@ -41,6 +41,7 @@ from sds.modules.health import call as health
 from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Called, Outcome
 from sds.orchestrator.place import retried_here
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Hold, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, by_the_module, tries, try_name
@@ -184,7 +185,7 @@ def _read(given: Given, data: object, part: Deploys) -> ReadReply[Answer]:
     return ReadReply(answer.answer, couldnt_check)
 
 
-class HealthFailedError(Exception):
+class HealthFailedError(WorkSaysWhyError):
     """The app failed its health check after the release, and neither a rollback nor a hold is
     asked. `failing_before` is what `failing_before_the_merge` gives for the round: True, the app
     was already failing, so it's alerted only; or None for a candidate with no statement, so the
@@ -195,8 +196,9 @@ class HealthFailedError(Exception):
         self.round = round
         self.failing_before = failed.failing_before
         super().__init__(
-            f"{work}: the app failed its health check after the release in round {round}, and "
-            f"{_before(failed.failing_before)}; {_why_not_rolled_back(failed)}"
+            work,
+            f"the app failed its health check after the release in round {round}, and "
+            f"{_before(failed.failing_before)}; {_why_not_rolled_back(failed)}",
         )
 
 

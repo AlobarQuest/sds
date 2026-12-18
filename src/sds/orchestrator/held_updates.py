@@ -28,6 +28,7 @@ from typing import Protocol
 
 from sds.orchestrator.entries import Entry, Held, Lifted, Proposed
 from sds.orchestrator.place import first_entry
+from sds.orchestrator.says_why import SaysWhyError
 from sds.propose.dependency import Dependency
 from sds.record.member_entries import MemberName
 from sds.record.work_list import WorkList
@@ -49,15 +50,18 @@ class HoldUnread(Enum):
     NO_MEMBER = "it has no first entry that names its member"
 
 
-class HoldUnreadError(Exception):
-    """A held work's update can't be read. `work`, `round`, and `why` are fields, so no caller
-    reads them out of the message."""
+class HoldUnreadError(SaysWhyError):
+    """A held work's update can't be read. `work`, `round`, and `case` are fields, so no caller
+    reads them out of the message. It says why in fixed words, without the held work."""
 
-    def __init__(self, work: str, round: int, why: HoldUnread) -> None:
-        super().__init__(f"work {work}, held in round {round}, can't be read: {why.value}")
+    def __init__(self, work: str, round: int, case: HoldUnread) -> None:
+        super().__init__(
+            f"work {work}, held in round {round}, can't be read: {case.value}",
+            (f"a held work's update can't be read: {case.value}",),
+        )
         self.work = work
         self.round = round
-        self.why = why
+        self.case = case
 
 
 def held_updates_of(work: str, entries: Sequence[Entry]) -> tuple[HeldUpdate, ...]:

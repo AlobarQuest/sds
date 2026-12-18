@@ -1,13 +1,15 @@
 """A strict read of the JSON a call's text is written in, for this module's calls and reads.
 
 Each read raises `CouldntCheck` with a fixed reason that names what was read, such as "the files
-read" or "the lock file", and never repeats the text.
+read" or "the lock file", and never repeats the text. A reply of couldn't check may hold GitHub's
+HTTP status as `status`, and nothing else of GitHub's (rule 23).
 """
 
 from enum import Enum
+from typing import Final
 
 from sds.checks.json_object import object_from
-from sds.modules.github.answers import CouldntCheck
+from sds.modules.github.answers import CouldntCheck, is_http_status
 from sds.modules.github.repository import COMMIT
 from sds.modules.github.write_answers import GITHUBS_REASON
 
@@ -20,6 +22,24 @@ def json_object(text: object, what: str) -> dict[str, object]:
     if body is None:
         raise CouldntCheck(f"{what} isn't one JSON object with each key named once")
     return body
+
+
+STATUS: Final = "status"
+
+
+def status_said(status: int | None) -> dict[str, object]:
+    """The reply's `status` key for GitHub's HTTP status, or no key when there's none."""
+    return {} if status is None else {STATUS: status}
+
+
+def status_in(body: dict[str, object]) -> int | None:
+    """GitHub's HTTP status in a reply of couldn't check, or None when it holds none."""
+    if STATUS not in body:
+        return None
+    status = body[STATUS]
+    if not is_http_status(status):
+        raise CouldntCheck("the reply's status isn't an HTTP status")
+    return status
 
 
 def commit_in(body: dict[str, object], key: str, what: str) -> str:

@@ -74,7 +74,7 @@ def test_versions_that_name_two_dependencies_raise():
     entries = (*held_update_work(work), proposed(work, 2, ANOTHER_DEPENDENCY))
     with pytest.raises(HoldUnreadError) as raised:
         held_updates_of(work, entries)
-    assert raised.value.why is HoldUnread.MORE_THAN_ONE_UPDATE
+    assert raised.value.case is HoldUnread.MORE_THAN_ONE_UPDATE
 
 
 def test_versions_that_name_two_new_versions_of_one_dependency_raise():
@@ -83,7 +83,7 @@ def test_versions_that_name_two_new_versions_of_one_dependency_raise():
     entries = (*held_update_work(work), proposed(work, 2, later))
     with pytest.raises(HoldUnreadError) as raised:
         held_updates_of(work, entries)
-    assert raised.value.why is HoldUnread.MORE_THAN_ONE_UPDATE
+    assert raised.value.case is HoldUnread.MORE_THAN_ONE_UPDATE
 
 
 def test_versions_that_differ_only_in_the_old_version_give_one_update():
@@ -103,7 +103,7 @@ def test_held_work_with_no_first_entry_raises():
     work = a_work()
     with pytest.raises(HoldUnreadError) as raised:
         held_updates_of(work, (proposed(work), held(work)))
-    assert (raised.value.why, raised.value.round) == (HoldUnread.NO_MEMBER, 1)
+    assert (raised.value.case, raised.value.round) == (HoldUnread.NO_MEMBER, 1)
 
 
 def test_held_work_with_two_first_entries_raises():
@@ -111,7 +111,7 @@ def test_held_work_with_two_first_entries_raises():
     entries = (requested(work), happened(work), proposed(work), held(work))
     with pytest.raises(HoldUnreadError) as raised:
         held_updates_of(work, entries)
-    assert raised.value.why is HoldUnread.NO_MEMBER
+    assert raised.value.case is HoldUnread.NO_MEMBER
 
 
 def test_lifted_work_with_no_first_entry_gives_nothing():

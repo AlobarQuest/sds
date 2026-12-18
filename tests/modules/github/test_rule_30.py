@@ -10,7 +10,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.github import locked_version_call, member_checks_call
+from sds.modules.github import files_changed_call, locked_version_call, member_checks_call
 from sds.modules.github.answers import Read
 from sds.modules.github.reader import ENTRIES_KEY
 
@@ -338,3 +338,22 @@ def test_rule_30_a_protection_whose_checks_disagree_is_couldnt_check(reader, git
     github.on(f"{made.REPO}/branches/main", {"name": "main", "protected": True})
     github.on(f"{made.REPO}/branches/main/protection", {"required_status_checks": checks})
     assert reader.protection("main").answer is Read.COULDNT_CHECK
+
+
+@pytest.mark.parametrize("status", [True, 99, 600, "403", 4.03, None])
+def test_rule_30_a_replys_status_that_isnt_an_http_status_is_couldnt_check_and_never_shown(
+    made, status
+):
+    checks = {"checks_at": made.COMMIT, "answer": Answer.COULDNT_CHECK.value, "status": status}
+    files = {
+        "base": made.COMMIT,
+        "commit": made.OTHER_COMMIT,
+        "answer": Read.COULDNT_CHECK.value,
+        "status": status,
+    }
+    checks_read = member_checks_call.read_reply(json.dumps(checks), made.COMMIT)
+    files_read = files_changed_call.read_reply(json.dumps(files), made.COMMIT, made.OTHER_COMMIT)
+    assert checks_read.reason != member_checks_call.COULDNT_READ
+    assert checks_read.status is None
+    assert files_read.reason != files_changed_call.COULDNT_READ
+    assert files_read.status is None

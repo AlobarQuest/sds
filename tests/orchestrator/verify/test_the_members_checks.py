@@ -3,15 +3,24 @@ not yet completed is asked again and then holds the work at Verify, and a candid
 workflow file or a script fails."""
 
 from sds.checks.result import Answer
-from sds.modules.github.member_checks_call import NOT_DONE, MemberChecks
+from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.files_changed_call import ASKED, reply
+from sds.modules.github.files_changed_call import COULDNT_READ as FILES_COULDNT_READ
+from sds.modules.github.member_checks_call import COULDNT_READ, NOT_DONE, MemberChecks
 from sds.modules.github.reader import MANIFEST
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
-from sds.verify import checks_untouched, member_checks
+from sds.verify import checks_untouched, member_checks, touched_files
 from sds.verify.stage import COMMIT_CHECKED
-from tests.orchestrator.verify.conftest import APPROVED_FILE, COMMIT, REQUIRED, checks_answer
+from tests.orchestrator.verify.conftest import (
+    APPROVED_FILE,
+    BASE,
+    COMMIT,
+    REQUIRED,
+    checks_answer,
+)
 
 WORKFLOW = ".github/workflows/ci.yml"
 
@@ -47,6 +56,26 @@ def test_a_check_not_yet_completed_is_asked_again_then_holds_the_work_at_verify(
     assert member_checks.CHECK in str(verifying.raised())
     assert len(verifying.checks_calls()) == TRIES
     assert verifying.verify_lines() == []
+
+
+def test_githubs_403_at_the_member_checks_read_reaches_the_raised_reasons(verifying):
+    # What the module's read gives when GitHub answers 403 for the default branch.
+    refused = MemberChecks(Answer.COULDNT_CHECK, reason="GitHub answered 403", status=403)
+    verifying.member_checks = refused
+    verifying.to_the_check()
+    verifying.through_the_tries()
+    assert verifying.raised().why == (
+        f"{member_checks.CHECK}: {COULDNT_READ}: GitHub answered 403",
+    )
+
+
+def test_githubs_403_at_the_files_read_reaches_the_raised_reasons(verifying):
+    refused = GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason="GitHub answered 403", status=403)
+    verifying.read = reply(BASE, COMMIT, refused)
+    verifying.to_the_check()
+    verifying.through_the_tries()
+    why = verifying.raised().why
+    assert f"{touched_files.CHECK}: {FILES_COULDNT_READ}: GitHub answered 403" in why
 
 
 def test_a_check_that_completes_on_a_later_try_is_the_one_judged(verifying):

@@ -13,8 +13,8 @@ import pytest
 
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Reply
-from sds.modules.github import locked_version_call
-from sds.modules.github.answers import Read
+from sds.modules.github import files_changed_call, locked_version_call, member_checks_call
+from sds.modules.github.answers import Read, with_status
 from sds.modules.github.reader import GitHubReader
 
 
@@ -122,3 +122,23 @@ def test_rule_23_a_locked_version_reply_holds_no_reason_so_no_token(reader, gith
     text = locked_version_call.reply("left-pad", made.COMMIT, made.OTHER_COMMIT, read, read)
     assert made.TOKEN not in text
     assert read.reason not in text
+
+
+def test_rule_23_a_reason_from_a_refusal_that_echoes_the_token_holds_only_githubs_status(
+    reader, github, made
+):
+    echoed = f'{{"message": "bad credentials: {made.TOKEN}"}}'.encode()
+    github.on(made.REPO, Reply(401, echoed))
+    comparison = f"{made.REPO}/compare/{made.COMMIT}...{made.OTHER_COMMIT}"
+    github.on(comparison, Reply(401, echoed), page=1, per_page=1)
+    checks = member_checks_call.read(reader, made.COMMIT)
+    checks_text = member_checks_call.reply(made.COMMIT, checks)
+    checks_read = member_checks_call.read_reply(checks_text, made.COMMIT)
+    files = reader.files_changed(made.COMMIT, made.OTHER_COMMIT)
+    files_text = files_changed_call.reply(made.COMMIT, made.OTHER_COMMIT, files)
+    files_read = files_changed_call.read_reply(files_text, made.COMMIT, made.OTHER_COMMIT)
+    shown = [with_status(read.reason, read.status) for read in (checks_read, files_read)]
+    assert all(said.endswith("GitHub answered 401") for said in shown)
+    for said in (checks.reason, checks_text, files.reason, files_text, *shown):
+        assert made.TOKEN not in said
+        assert "bad credentials" not in said

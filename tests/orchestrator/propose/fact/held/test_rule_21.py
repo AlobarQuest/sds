@@ -48,7 +48,8 @@ COULDNT_CHECK = {
     "no reader": (lambda flow: None, NOT_JOINED),
     "a hold that can't be read": (
         raising(HoldUnreadError("work-0", 1, HoldUnread.NO_MEMBER)),
-        "the held updates couldn't be read: HoldUnreadError",
+        "the held updates couldn't be read: HoldUnreadError; a held work's update can't be "
+        f"read: {HoldUnread.NO_MEMBER.value}",
     ),
     "a check that couldn't": (
         raising(CouldntCheckError("no answer")),

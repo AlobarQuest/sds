@@ -35,6 +35,7 @@ from sds.orchestrator.conveyor import Orchestrator, Step, StepKind
 from sds.orchestrator.entries import Entry, Expired, check_time
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
+from sds.orchestrator.says_why import named
 
 
 class Condition(Enum):
@@ -177,9 +178,9 @@ class Alarm:
         try:
             raised = self.raised(work, now, step)
         except Exception as error:
-            # Not swallowed: the work gives couldn't check, named by the error's type. The
-            # message is left out, because it can hold a secret.
-            reason = f"the work couldn't be checked: {type(error).__name__}"
+            # Not swallowed: the work gives couldn't check, named by the error's type and the
+            # reasons it says in SDS's own words. The message is left out, as it can hold a secret.
+            reason = f"the work couldn't be checked: {named(error)}"
             return [WorkAnswer(work, Answer.COULDNT_CHECK, reason=reason)]
         if not raised:
             return [WorkAnswer(work, Answer.NOTHING_TO_RAISE)]

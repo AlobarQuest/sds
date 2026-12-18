@@ -22,6 +22,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall
 from sds.orchestrator.entries import CaseForTheWarden, Entry, Outcome, Requested
 from sds.orchestrator.place import proposed_here
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.propose.draft import DRAFT_PARTS, FLAG
@@ -38,21 +39,22 @@ ASK: Final = (
 SIZE_CHECK: Final = Actor(ActorKind.MODULE, "the size check")
 
 
-class OtherWorkNotSettledError(Exception):
+class OtherWorkNotSettledError(WorkSaysWhyError):
     """The work has neither a request nor a reported fact: what Propose takes in for it isn't
     settled."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: what Propose takes in for other work isn't settled")
+        super().__init__(work, "what Propose takes in for other work isn't settled")
 
 
-class NotWrittenByTheConveyorError(Exception):
+class NotWrittenByTheConveyorError(WorkSaysWhyError):
     """Work a reported fact started, with no proposal version: the conveyor writes it first."""
 
     def __init__(self, work: str) -> None:
         super().__init__(
-            f"{work}: the conveyor writes the proposal version of work a fact started, before"
-            " Propose's stage runs; never a model"
+            work,
+            "the conveyor writes the proposal version of work a fact started, before Propose's "
+            "stage runs; never a model",
         )
 
 

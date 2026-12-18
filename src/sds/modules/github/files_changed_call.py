@@ -8,13 +8,14 @@ only when that answer is the answer, the `paths`, sorted, so the same read gives
 `read_reply` is strict. Text of any other shape, an answer of not there, which the files read never
 gives, and a base or commit other than the ones Verify expects are each couldn't check, with a
 reason in fixed words that never repeats the reply (rules 23 and 30). A reply of couldn't check
-holds no reason, so none of GitHub's words reaches the record through it.
+holds no reason, so none of GitHub's words reaches the record through it; only GitHub's HTTP
+status, where GitHub answered with one, so an alert can say it.
 """
 
 from typing import Final
 
 from sds.checks.json_text import compact_text
-from sds.modules.github._call_json import commit_in, json_object
+from sds.modules.github._call_json import STATUS, commit_in, json_object, status_in, status_said
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
 from sds.modules.github.repository import a_commit
 
@@ -26,6 +27,7 @@ COULDNT_READ: Final = "the GitHub module couldn't check the files read"
 ASK_KEYS: Final = frozenset({"base", "commit"})
 REPLY_KEYS: Final = frozenset({"base", "commit", "answer"})
 WITH_PATHS: Final = REPLY_KEYS | {"paths"}
+WITH_STATUS: Final = REPLY_KEYS | {STATUS}
 
 
 def ask(base: str, commit: str) -> str:
@@ -57,7 +59,7 @@ def reply(base: str, commit: str, read: GitHubAnswer[frozenset[str]]) -> str:
     if read.answer is Read.NOT_THERE:
         raise ValueError("the files read never gives not there")
     if read.answer is Read.COULDNT_CHECK:
-        return compact_text(compared)
+        return compact_text(compared | status_said(read.status))
     paths = read.value or frozenset()
     if any(type(path) is not str or not path.strip() for path in paths):
         raise ValueError("a path in the files read is blank or isn't text")
@@ -72,7 +74,7 @@ def read_reply(text: object, base: str, commit: str) -> GitHubAnswer[frozenset[s
         return GitHubAnswer(ASKED, Read.THE_ANSWER, _paths_in(text, base, commit))
     except CouldntCheck as refused:
         # Not swallowed: a reply that can't be read is couldn't check, with this fixed reason.
-        return GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason=str(refused))
+        return GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason=str(refused), status=refused.status)
 
 
 def _paths_in(text: object, base: str, commit: str) -> frozenset[str]:
@@ -81,14 +83,15 @@ def _paths_in(text: object, base: str, commit: str) -> frozenset[str]:
     read = next((each for each in Read if each.value == said), None)
     if type(said) is not str or read is None:
         raise CouldntCheck("the reply's answer isn't a read's answer")
-    if set(body) != (WITH_PATHS if read is Read.THE_ANSWER else REPLY_KEYS):
+    keys = {Read.THE_ANSWER: (WITH_PATHS,), Read.COULDNT_CHECK: (REPLY_KEYS, WITH_STATUS)}
+    if set(body) not in keys.get(read, (REPLY_KEYS,)):
         raise CouldntCheck("the reply's keys aren't the files read's for its answer")
     if (commit_in(body, "base", WHAT), commit_in(body, "commit", WHAT)) != (base, commit):
         raise CouldntCheck("the reply compares a base or commit that isn't the candidate's")
     if read is Read.NOT_THERE:
         raise CouldntCheck("the reply says not there, which the files read never gives")
     if read is Read.COULDNT_CHECK:
-        raise CouldntCheck(COULDNT_READ)
+        raise CouldntCheck(COULDNT_READ, status=status_in(body))
     return _paths(body["paths"])
 
 

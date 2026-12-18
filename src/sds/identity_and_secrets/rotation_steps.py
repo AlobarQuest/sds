@@ -24,16 +24,17 @@ from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Outcome as StageOutcome
 from sds.orchestrator.entries import SecretToRotate
 from sds.orchestrator.place import rotation_of
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES, after_retries, by_the_module, tries
 
 
-class RotationStepError(Exception):
+class RotationStepError(WorkSaysWhyError):
     """A step's reply that can't be used: a person's, or the module's couldn't check after every
-    try. The message names the work, the step, and why, never the reply."""
+    try. The message names the work, the step, and why, in fixed words, never the reply."""
 
     def __init__(self, work: str, step: Step, why: str) -> None:
-        super().__init__(f"{work}: the rotation's step to {step.value} {why}")
+        super().__init__(work, f"the rotation's step to {step.value} {why}")
 
 
 @dataclass(frozen=True)
