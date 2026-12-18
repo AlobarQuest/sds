@@ -2,7 +2,8 @@
 
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
-reporter, house rule 4's lane (`restart_lane`), and house rule 5's (`backup_lane`). What the
+reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), and house rule 2's
+(`rotation_lane`). What the
 instance reaches outside itself, and what needs a secret to reach, comes in as `Outside`: the
 record, and its database opened as the running part, the client's members and what's known of
 them, the Warden's stop, the person who stands in for a module that isn't joined, the alert sender,
@@ -11,9 +12,10 @@ repositories.
 
 The model station is Propose's draft station (`sds.propose.draft_station`), which takes Propose's
 draft call and gives every other model call to Make's model loop (`sds.make.model_loop`). Both are
-over the adapter `Outside` gives, replying as the model the settings name; the draft station reads
-and adds to the record of work, for the draft's tries. The budget's cost is counted as that adapter
-counts it.
+over the adapter `Outside` gives, replying as the model the settings name; both read and add to the
+record of work, the draft station for the draft's tries, the loop for each send's cost. The budget's
+cost is counted as that adapter counts it, and Make's stage holds the conveyor's budget
+(`the_budget`).
 
 `Wired` holds Change Manager's credential, the one object the web application checks a call
 against, so a rotation can relist that same object.
@@ -38,6 +40,7 @@ from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
@@ -63,6 +66,8 @@ from sds.intake.restart_settings import (
     RESTART_LANE_EVERY,
     RESTART_WINDOW,
 )
+from sds.intake.rotation_lane import RotationLane, RotationReport
+from sds.intake.rotation_settings import ROTATION_AGE, ROTATION_LANE_EVERY
 from sds.intake.stage import IntakeStage
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.attempt_read import AttemptReadStation
@@ -120,6 +125,7 @@ from sds.record.work_list import WorkList
 from sds.release.stage import ReleaseStage
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.stage import VerifyStage
+from sds.watch_and_report.read_pause import READ_PAUSE, PausedReads
 from sds.watch_and_report.stage import WatchAndReportStage
 from sds.watch_and_report.wait import WAIT
 
@@ -128,10 +134,11 @@ class RecordOfWork(Record, WorkList, Protocol):
     """The record of work, which the orchestrator adds to, and which lists every work it holds."""
 
 
+type Report = NpmReport | RestartReport | BackupReport | BackupMissed | RotationReport
+
+
 class Reporter(Protocol):
-    def report(
-        self, now: datetime
-    ) -> Sequence[NpmReport | RestartReport | BackupReport | BackupMissed]: ...
+    def report(self, now: datetime) -> Sequence[Report]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -147,7 +154,7 @@ class Outside:
     store station is handed. `databases` gives each member's footprint's databases. `npm` builds
     the npm members' reader from where it asks for a GitHub token and the clock that token's
     expiry is checked against: `wire` gives it the secret store station, never the landlord
-    caller."""
+    caller. `ages` reads when each secret SDS rotates last changed, for house rule 2's lane."""
 
     record: RecordOfWork
     engine: Engine
@@ -168,6 +175,7 @@ class Outside:
     restarts: RestartsApps
     backups: BacksUpDatabases
     repositories: ReadsRepositories
+    ages: ReadsAges
     model: TalksToAModel
 
 
@@ -220,12 +228,25 @@ def wire(
                 size_limit=settings.value_of(SIZE_LIMIT),
                 tries=settings.value_of(DRAFT_TRIES),
                 clock=clock,
-                others=ModelLoop(model, outside.model, secret_store, sleep=time.sleep),
+                others=ModelLoop(
+                    model,
+                    outside.model,
+                    secret_store,
+                    outside.record,
+                    clock=clock,
+                    sleep=time.sleep,
+                ),
             ),
-            modules=module_stations(outside, secret_store, clock=clock, timeout=timeout),
+            modules=module_stations(
+                outside,
+                secret_store,
+                clock=clock,
+                timeout=timeout,
+                read_pause=settings.value_of(READ_PAUSE),
+            ),
         ),
         stop=outside.stop,
-        budget=Budget(attempts=settings.value_of(MODEL_ATTEMPTS), cost=budget_cost(settings)),
+        budget=the_budget(settings),
         limits=TimeLimits(
             {
                 stage: timedelta(seconds=settings.value_of(setting))
@@ -260,7 +281,12 @@ def wire(
     return Wired(
         orchestrator=orchestrator,
         alarm=alarm,
-        reporters=(npm, restart_lane(settings, outside, timeout), backup_lane(settings, outside)),
+        reporters=(
+            npm,
+            restart_lane(settings, outside, timeout),
+            backup_lane(settings, outside),
+            rotation_lane(settings, outside),
+        ),
         works=outside.record,
         stop=outside.stop,
         sender=outside.sender,
@@ -308,6 +334,25 @@ def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
     )
 
 
+def rotation_lane(settings: Settings, outside: Outside) -> RotationLane:
+    """House rule 2's lane, from its settings. It reports as the secret store module, for the client
+    the ages are read for."""
+    return RotationLane(
+        client=outside.ages.client,
+        works=outside.record,
+        ages=outside.ages,
+        stop=outside.stop,
+        by=Actor(ActorKind.MODULE, SECRET_STORE),
+        rotation_age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
+        every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
+    )
+
+
+def the_budget(settings: Settings) -> Budget:
+    """Rule 37's budget, from its settings: the conveyor's, which Make's stage holds too."""
+    return Budget(attempts=settings.value_of(MODEL_ATTEMPTS), cost=budget_cost(settings))
+
+
 def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
     """Each of the seven stages, in order. Each stage declares `stage` as a class variable, which
     Pyright doesn't take as meeting the contract's `stage` attribute, so the map is cast."""
@@ -323,6 +368,7 @@ def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
                 memory_mib=settings.value_of(LAUNCH_MEMORY),
                 launch_time_limit_s=settings.value_of(LAUNCH_TIME_LIMIT),
                 install_time_limit_s=settings.value_of(INSTALL_TIME_LIMIT),
+                budget=the_budget(settings),
             ),
             Stage.VERIFY: VerifyStage(kind_checks=KIND_CHECKS),
             Stage.RELEASE: ReleaseStage(),
@@ -337,8 +383,10 @@ def module_stations(
     *,
     clock: Callable[[], datetime],
     timeout: float,
+    read_pause: int,
 ) -> Mapping[str, Station]:
-    """The one place a module's station is registered, by its module's name."""
+    """The one place a module's station is registered, by its module's name. Each running-commit
+    read waits `read_pause` seconds before it's read (`PausedReads`)."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -355,8 +403,12 @@ def module_stations(
 
     return {
         HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
-        RUNNING_COMMIT: RunningCommitStation(
-            Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+        RUNNING_COMMIT: PausedReads(
+            RunningCommitStation(
+                Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+            ),
+            pause=read_pause,
+            clock=clock,
         ),
         GITHUB: each_members(github),
         TOOLCHAIN: each_members(toolchain),

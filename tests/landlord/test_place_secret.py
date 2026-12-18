@@ -13,6 +13,7 @@ from sds.identity_and_secrets.landlord_place import (
     Place,
     place_answer_from,
 )
+from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.landlord.place_secret import NO_ID
 from sds.landlord.vendors import NewContainer
 from tests.landlord.conftest import PINNED_IMAGE, log_lines, made_up_token
@@ -87,12 +88,15 @@ def test_a_process_user_that_cant_be_resolved_is_couldnt_check(landlord, docker,
 
 
 @pytest.mark.parametrize("code", [126, 127])
-def test_an_image_with_no_id_program_is_answered_so_and_places_nothing(
+def test_an_image_with_no_id_program_is_refused_with_its_reason_and_places_nothing(
     landlord, docker, capfd, code
 ):
     root = app_container(docker)
     docker.programs["id"] = lambda root, arguments: (code, b"made-up: id: not found\n")
-    assert landlord.ask(PLACE_PATH, ask()) == (503, b"")
+    status, body = landlord.ask(PLACE_PATH, ask())
+    answer = place_answer_from(status, body, "a-web-app", "change-manager-credential")
+    assert answer.answer is Place.REFUSED
+    assert answer.refusal is Refusal.NO_ID_PROGRAM
     [line] = log_lines(capfd.readouterr())
     assert line["reason"] == NO_ID
     assert docker.put == []

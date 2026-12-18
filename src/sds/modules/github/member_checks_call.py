@@ -7,11 +7,13 @@ branch's protection requires, never the candidate's (rule 34). Then each check's
 exact commit (rule 27). The answer is one of three (build quality 2):
 
 - passed: every required check completed, with success;
-- failed: a required check completed with another conclusion; `failed` names which, and failed
-  outranks couldn't check, since a failed check is never passed over (D-110);
-- couldn't check: a check not yet completed or with no run at the commit, a read that failed or
-  didn't match its contract (rule 30), or no required check at all, since a member with no check
-  gives SDS nothing to show that what worked still works.
+- failed: a required check completed with a conclusion that says it ran and didn't succeed, or a
+  run of it came from an app other than the one the branch's rule names; `failed` names which, and
+  failed outranks couldn't check, since a failed check is never passed over (D-110);
+- couldn't check: a check not yet completed, with no run at the commit, or that completed
+  `skipped` or `neutral`, since it didn't run (build quality 2); a read that failed or didn't match
+  its contract (rule 30); or no required check at all, since a member with no check gives SDS
+  nothing to show that what worked still works.
 
 A call's ask and a reply's data are text, so each is a JSON object. The reply holds `checks_at`
 and the `answer` by its value; for passed and failed, `required` and `failed`, each sorted, so the
@@ -27,8 +29,9 @@ from typing import Final
 from sds.checks.json_text import compact_text
 from sds.checks.result import Answer
 from sds.modules.github._call_json import commit_in, json_object
-from sds.modules.github.answers import CouldntCheck, Read
-from sds.modules.github.reader import GitHubReader
+from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read
+from sds.modules.github.branch_rule import RequiredCheck
+from sds.modules.github.reader import CheckRun, GitHubReader
 from sds.modules.github.repository import a_check_name, a_commit
 
 WHAT: Final = "the member's checks read"
@@ -36,10 +39,13 @@ COULDNT_READ: Final = "the GitHub module couldn't check the member's checks"
 NO_CHECKS: Final = "the default branch requires no check"
 NOT_DONE: Final = "a required check hasn't completed at the commit"
 NOT_READ: Final = "a required check's runs at the commit couldn't be read"
+NOT_RUN: Final = "a required check completed without running at the commit"
 WRONG_NAMES: Final = "the reply's checks don't agree with its answer"
 # GitHub's conclusion for a check run that passed, once its status is completed.
 COMPLETED: Final = "completed"
 SUCCESS: Final = "success"
+# GitHub's conclusions for a check run that completed without running.
+DIDNT_RUN: Final = frozenset({"skipped", "neutral"})
 # How many pages of a check's runs at one commit are read before it's couldn't check.
 PAGE_LIMIT: Final = 10
 
@@ -82,21 +88,36 @@ def read(reader: GitHubReader, commit: str) -> MemberChecks:
         return MemberChecks(Answer.COULDNT_CHECK, reason=required.reason)
     if not required.value:
         return MemberChecks(Answer.COULDNT_CHECK, reason=NO_CHECKS)
+    names = tuple(check.name for check in required.value)
     failed: list[str] = []
-    unsettled = ""
-    for name in required.value:
-        run = reader.check_run(commit, name, page_limit=PAGE_LIMIT)
-        if run.answer is Read.COULDNT_CHECK:
-            unsettled = NOT_READ
-        elif run.value is None or run.value.status != COMPLETED:
-            unsettled = unsettled or NOT_DONE
-        elif run.value.conclusion != SUCCESS:
-            failed.append(name)
+    unsettled: list[str] = []
+    for check in required.value:
+        stands = _stands(check, reader.check_run(commit, check.name, page_limit=PAGE_LIMIT))
+        if stands is Answer.FAILED:
+            failed.append(check.name)
+        elif isinstance(stands, str):
+            unsettled.append(stands)
     if failed:
-        return MemberChecks(Answer.FAILED, required.value, tuple(failed))
+        return MemberChecks(Answer.FAILED, names, tuple(failed))
     if unsettled:
-        return MemberChecks(Answer.COULDNT_CHECK, reason=unsettled)
-    return MemberChecks(Answer.PASSED, required.value)
+        reason = NOT_READ if NOT_READ in unsettled else unsettled[0]
+        return MemberChecks(Answer.COULDNT_CHECK, reason=reason)
+    return MemberChecks(Answer.PASSED, names)
+
+
+def _stands(check: RequiredCheck, run: GitHubAnswer[CheckRun]) -> Answer | str:
+    """Passed or failed for one required check's runs, or why it couldn't check."""
+    if run.answer is Read.COULDNT_CHECK:
+        return NOT_READ
+    if run.value is None:
+        return NOT_DONE
+    if check.app_id is not None and run.value.apps != {check.app_id}:
+        return Answer.FAILED
+    if run.value.status != COMPLETED:
+        return NOT_DONE
+    if run.value.conclusion in DIDNT_RUN:
+        return NOT_RUN
+    return Answer.PASSED if run.value.conclusion == SUCCESS else Answer.FAILED
 
 
 def ask(commit: str) -> str:

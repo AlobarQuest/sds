@@ -34,14 +34,15 @@ from sds.instance.alert_keys import (
     report_key,
     reporter_key,
     restart_key,
+    rotation_key,
     step_key,
 )
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
-from sds.instance.wiring import Reporter, Wired
+from sds.instance.wiring import Report, Reporter, Wired
 from sds.intake.answers import Taken
 from sds.intake.backup_lane import BackupMissed, BackupReport
-from sds.intake.npm_updates import NpmReport
 from sds.intake.restart_lane import RestartReport
+from sds.intake.rotation_lane import RotationReport
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
@@ -168,12 +169,13 @@ class Runner:
             return None
         return step
 
-    def _reported(
-        self, reports: Sequence[NpmReport | RestartReport | BackupReport | BackupMissed]
-    ) -> None:
+    def _reported(self, reports: Sequence[Report]) -> None:
         for report in reports:
             if isinstance(report, RestartReport):
                 self._restart_reported(report)
+                continue
+            if isinstance(report, RotationReport):
+                self._rotation_reported(report)
                 continue
             if isinstance(report, BackupReport | BackupMissed):
                 self._backup_reported(report)
@@ -204,6 +206,19 @@ class Runner:
             self._alert(key, RunnerAlert.RESTARTS_PAST_THE_LIMIT, message)
             return
         message = f"House rule 4's report for {who}: {answer.reason}"
+        self._alert(key, report_alert(answer.taken), message)
+
+    def _rotation_reported(self, report: RotationReport) -> None:
+        """House rule 2's report: none for a secret within its age, a stored fact is logged, and
+        couldn't check and a refusal are each an alert, keyed by the secret."""
+        answer = report.answer
+        if answer is None:
+            return
+        if answer.taken is Taken.STORED:
+            LOG.info("a secret to rotate was reported", work=answer.work)
+            return
+        message = f"House rule 2's report for {report.secret}: {answer.reason}"
+        key = rotation_key(self._wired.instance, report.secret)
         self._alert(key, report_alert(answer.taken), message)
 
     def _backup_reported(self, report: BackupReport | BackupMissed) -> None:

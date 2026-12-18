@@ -31,7 +31,9 @@ nothing (rule 25). Nothing may be deleted. The module's own couldn't check, whic
 the running-commit read give with their call module's fixed reason, is asked again with the same
 ask, up to `this_round.TRIES` tries (rule 21). That's safe for the deploy too: its ask names one
 app and the candidate's commit, so asking again deploys the same commit (D-140, D-143). After the
-last try, it raises `CouldntCheckError` with the call's own reason.
+last try, it raises `CouldntCheckError` with the call's own reason. Each try of a running-commit
+read, and each new read, waits its pause before it's read (`sds.watch_and_report.read_pause`), so
+a brief outage doesn't spend every try at once.
 
 Every name takes the Warden's retries' suffix as the write's does (`this_round.after_retries`), so a
 retry asks each call afresh, and no name repeats in a round. The health read and the write are

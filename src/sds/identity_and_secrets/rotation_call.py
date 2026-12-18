@@ -4,12 +4,16 @@ place").
 
 Each ask is one JSON object: `rotation`, the step by its value, and `secret`, the name of the secret
 SDS makes for itself that the work rotates; every step after Make's also names `temporary`, the
-temporary secret's ID, which Make's reply gave and the record keeps, and the switch names `new`, the
-new value's fingerprint, which Make's reply gave too, so a switch asked again can tell the new value
-from the old wherever the store holds them. The reply names the same step, secret, and temporary,
-the step's `outcome` by its value, and, for any outcome but done, `why` by its value. Make's done
-also names the temporary secret it made and the new value's fingerprint. The same answer gives the
-same text.
+temporary secret's ID, which Make's reply gave and the record keeps. The keep and the switch name
+`new`, the new value's fingerprint, which Make's reply gave too, so a step asked again can tell the
+new value from the old wherever the store holds them; the switch also names `kept`, the ID of the
+old value's copy and fingerprint, which the keep's reply gave, and the copy's delete names the copy
+as its `temporary`.
+The reply names the same step, secret, and temporary, the step's `outcome` by its value, and, for
+any outcome but done, `why` by its value. Make's done also names the temporary secret it made and
+the new value's fingerprint; the keep's done names the copy it made as `kept`, with the old and new
+values' fingerprints, so the record names the swap before its first write. The same answer gives
+the same text.
 
 A reply never holds a value, a store's or the landlord's reason, or anything else they said (rule
 23): `why` is one of `Why`'s fixed values. `read_reply` is strict (rule 30) and never raises on the
@@ -33,19 +37,24 @@ TEMPORARY: Final = "temporary"
 OUTCOME: Final = "outcome"
 WHY: Final = "why"
 NEW: Final = "new"
+KEPT: Final = "kept"
+OLD: Final = "old"
 MAKE_KEYS: Final = frozenset({ROTATION, SECRET})
 STEP_KEYS: Final = MAKE_KEYS | {TEMPORARY}
-SWITCH_KEYS: Final = STEP_KEYS | {NEW}
-# Each shape a step's ask has: Make's, the switch's, and every other step's.
-ASK_KEYS: Final = (MAKE_KEYS, STEP_KEYS, SWITCH_KEYS)
+KEEP_KEYS: Final = STEP_KEYS | {NEW}
+SWITCH_KEYS: Final = KEEP_KEYS | {KEPT, OLD}
+# Each shape a step's ask has: Make's, the keep's, the switch's, and every other step's.
+ASK_KEYS: Final = (MAKE_KEYS, STEP_KEYS, KEEP_KEYS, SWITCH_KEYS)
 
 
 class Step(Enum):
     MAKE = "make the new value"
     CHECK = "check the switch can go ahead"
+    KEEP = "keep a copy of the old value"
     SWITCH = "switch to the new value"
     CONFIRM = "confirm Change Manager stayed healthy"
     DELETE = "delete the temporary secret"
+    DELETE_KEPT = "delete the old value's copy"
 
 
 class Outcome(Enum):
@@ -86,45 +95,61 @@ class Why(Enum):
 OUTCOMES: Final = {
     Step.MAKE: frozenset({Outcome.REFUSED, Outcome.COULDNT_CHECK}),
     Step.CHECK: frozenset({Outcome.FAILED, Outcome.COULDNT_CHECK}),
+    Step.KEEP: frozenset({Outcome.REFUSED, Outcome.NOT_PUT_BACK, Outcome.COULDNT_CHECK}),
     Step.SWITCH: frozenset({Outcome.FAILED, Outcome.NOT_PUT_BACK, Outcome.COULDNT_CHECK}),
     Step.CONFIRM: frozenset({Outcome.FAILED, Outcome.COULDNT_CHECK}),
     Step.DELETE: frozenset({Outcome.REFUSED, Outcome.COULDNT_CHECK}),
+    Step.DELETE_KEPT: frozenset({Outcome.REFUSED, Outcome.COULDNT_CHECK}),
 }
+
+
+# The steps whose ask names the new value's fingerprint.
+NAMES_THE_NEW: Final = frozenset({Step.KEEP, Step.SWITCH})
+# What each step's done reply names beside the ask: Make's temporary secret, the keep's copy.
+GIVES: Final = {Step.MAKE: frozenset({TEMPORARY, NEW}), Step.KEEP: frozenset({KEPT, NEW, OLD})}
 
 
 @dataclass(frozen=True)
 class StepAnswer:
-    """A step's outcome. Done gives no why, and only Make's done gives a temporary secret's ID and
-    the new value's fingerprint; every other outcome gives why."""
+    """A step's outcome. Done gives no why; every other outcome gives why. Only Make's done gives a
+    temporary secret's ID and the new value's fingerprint, and only the keep's done gives the
+    copy's ID (`kept`) with the new and old values' fingerprints."""
 
     outcome: Outcome
     why: Why | None = None
     temporary: str | None = None
     new: Fingerprint | None = None
+    kept: str | None = None
+    old: Fingerprint | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.outcome, Outcome):
             raise ValueError("a step's answer is an `Outcome`")
         if (self.outcome is Outcome.DONE) is isinstance(self.why, Why):
             raise ValueError("done gives no why; every other outcome gives one")
-        if self.temporary is None and self.new is None:
+        given = (self.temporary, self.new, self.kept, self.old)
+        if given == (None, None, None, None):
             return
-        if not (
-            self.outcome is Outcome.DONE
-            and _is_an_id(self.temporary)
-            and type(self.new) is Fingerprint
-        ):
+        made = _is_an_id(self.temporary) and (self.kept, self.old) == (None, None)
+        kept = self.temporary is None and _is_an_id(self.kept) and type(self.old) is Fingerprint
+        if not (self.outcome is Outcome.DONE and type(self.new) is Fingerprint and made != kept):
             raise ValueError(
-                "only done gives a temporary secret, its ID as text, with the new value's"
-                " fingerprint"
+                "only done gives a temporary secret, or a copy of the old value, its ID as text,"
+                " with the values' fingerprints"
             )
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a step's answer has several outcomes; compare its `outcome` with `is`")
 
 
-def done(temporary: str | None = None, new: Fingerprint | None = None) -> StepAnswer:
-    return StepAnswer(Outcome.DONE, temporary=temporary, new=new)
+def done(
+    temporary: str | None = None,
+    new: Fingerprint | None = None,
+    *,
+    kept: str | None = None,
+    old: Fingerprint | None = None,
+) -> StepAnswer:
+    return StepAnswer(Outcome.DONE, temporary=temporary, new=new, kept=kept, old=old)
 
 
 def not_done(outcome: Outcome, why: Why) -> StepAnswer:
@@ -132,17 +157,29 @@ def not_done(outcome: Outcome, why: Why) -> StepAnswer:
 
 
 def ask(
-    step: Step, secret: str, temporary: str | None = None, new: Fingerprint | None = None
+    step: Step,
+    secret: str,
+    temporary: str | None = None,
+    new: Fingerprint | None = None,
+    kept: str | None = None,
+    old: Fingerprint | None = None,
 ) -> str:
     """The ask for `step` of the rotation of `secret`. Make names no temporary secret; every other
-    step names one, and the switch alone names the new value's fingerprint too. Anything else is
-    refused with `ValueError`."""
+    step names one; the keep and the switch name the new value's fingerprint too, and the switch
+    the old value's copy and fingerprint. Anything else is refused with `ValueError`."""
     _check_asked(step, secret, temporary)
-    if (step is Step.SWITCH) is not (type(new) is Fingerprint):
-        raise ValueError("the switch alone names the new value with its temporary secret")
+    if (step in NAMES_THE_NEW) is not (type(new) is Fingerprint):
+        raise ValueError(
+            "the keep and the switch alone name the new value with their temporary secret"
+        )
+    if (step is Step.SWITCH) is not (_is_an_id(kept) and type(old) is Fingerprint):
+        raise ValueError("the switch alone names the old value's copy with its temporary secret")
     asking = _asking(step, secret, temporary)
     if new is not None:
         asking[NEW] = new.sha256
+    if kept is not None and old is not None:
+        asking[KEPT] = kept
+        asking[OLD] = old.sha256
     return compact_text(asking)
 
 
@@ -156,9 +193,11 @@ def asked(text: str) -> tuple[Step, str, str | None]:
     secret, temporary = body[SECRET], body.get(TEMPORARY)
     if step is None or not _is_asked(step, secret, temporary):
         raise ValueError("the ask isn't a rotation's step")
-    if (step is Step.SWITCH) is not (NEW in body):
+    if (step in NAMES_THE_NEW) is not (NEW in body) or (step is Step.SWITCH) is not (KEPT in body):
         raise ValueError("the ask isn't a rotation's step")
     if NEW in body and not _is_a_fingerprint(body[NEW]):
+        raise ValueError("the ask isn't a rotation's step")
+    if KEPT in body and not (_is_an_id(body[KEPT]) and _is_a_fingerprint(body.get(OLD))):
         raise ValueError("the ask isn't a rotation's step")
     assert isinstance(secret, str)
     assert temporary is None or isinstance(temporary, str)
@@ -166,16 +205,29 @@ def asked(text: str) -> tuple[Step, str, str | None]:
 
 
 def new_asked(text: str) -> Fingerprint:
-    """The new value's fingerprint a switch's ask names. Any other ask is refused as `asked`
-    refuses one."""
+    """The new value's fingerprint a keep's or a switch's ask names. Any other ask is refused as
+    `asked` refuses one."""
     step, _, _ = asked(text)
-    if step is not Step.SWITCH:
-        raise ValueError("the ask isn't a rotation's step to switch")
+    if step not in NAMES_THE_NEW:
+        raise ValueError("the ask isn't a rotation's step to keep or switch")
     body = object_from(text)
     assert body is not None
     new = body[NEW]
     assert isinstance(new, str)
     return Fingerprint(new)
+
+
+def kept_asked(text: str) -> tuple[str, Fingerprint]:
+    """The old value's copy and fingerprint a switch's ask names. Any other ask is refused as
+    `asked` refuses one."""
+    step, _, _ = asked(text)
+    if step is not Step.SWITCH:
+        raise ValueError("the ask isn't a rotation's step to switch")
+    body = object_from(text)
+    assert body is not None
+    kept, old = body[KEPT], body[OLD]
+    assert isinstance(kept, str) and isinstance(old, str)
+    return kept, Fingerprint(old)
 
 
 def reply(step: Step, secret: str, temporary: str | None, answer: StepAnswer) -> str:
@@ -194,23 +246,23 @@ def read_reply(step: Step, secret: str, temporary: str | None, data: str) -> Ste
     if outcome is None or (outcome is not Outcome.DONE and outcome not in OUTCOMES[step]):
         return unreadable
     why = named(Why, body.get(WHY))
-    made = body.get(TEMPORARY) if step is Step.MAKE else None
-    new = body.get(NEW) if step is Step.MAKE else None
-    if (made is None) is not (new is None):
+    gives = GIVES.get(step, frozenset())
+    named_ids = {key: body.get(key) for key in gives}
+    if outcome is Outcome.DONE and any(each is None for each in named_ids.values()):
         return unreadable
-    if made is not None and not (_is_an_id(made) and _is_a_fingerprint(new)):
+    if outcome is not Outcome.DONE and any(each is not None for each in named_ids.values()):
         return unreadable
     try:
         answer = StepAnswer(
             outcome,
             why,
-            made if isinstance(made, str) else None,
-            Fingerprint(new) if isinstance(new, str) else None,
+            _text_or_none(named_ids.get(TEMPORARY)),
+            _fingerprint_or_none(named_ids.get(NEW)),
+            _text_or_none(named_ids.get(KEPT)),
+            _fingerprint_or_none(named_ids.get(OLD)),
         )
     except ValueError:
         # Not swallowed: a reply whose parts don't make an answer is couldn't check.
-        return unreadable
-    if made is None and step is Step.MAKE and outcome is Outcome.DONE:
         return unreadable
     if body != {**_asking(step, secret, temporary), **_said(answer)}:
         return unreadable
@@ -225,10 +277,26 @@ def _said(answer: StepAnswer) -> dict[str, object]:
 
 
 def _made(answer: StepAnswer) -> dict[str, object]:
-    """What Make's done names: the temporary secret and the new value's fingerprint."""
-    if answer.temporary is None or answer.new is None:
-        return {}
-    return {TEMPORARY: answer.temporary, NEW: answer.new.sha256}
+    """What Make's done names, the temporary secret and the new value's fingerprint, or the keep's,
+    the copy and the new and old values' fingerprints."""
+    made: dict[str, object] = {}
+    if answer.temporary is not None:
+        made[TEMPORARY] = answer.temporary
+    if answer.kept is not None:
+        made[KEPT] = answer.kept
+    if answer.new is not None:
+        made[NEW] = answer.new.sha256
+    if answer.old is not None:
+        made[OLD] = answer.old.sha256
+    return made
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _fingerprint_or_none(value: object) -> Fingerprint | None:
+    return Fingerprint(value) if isinstance(value, str) and _is_a_fingerprint(value) else None
 
 
 def _asking(step: Step, secret: str, temporary: str | None) -> dict[str, object]:

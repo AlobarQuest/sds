@@ -5,7 +5,8 @@ place").
 When Release's line in this round is done and the work hasn't ended, the stage first asks the secret
 store module to read Change Manager's health again; the conveyor holds that call until the set time
 from the work's arrival here has passed. Healthy, it asks the module to delete the temporary secret,
-naming it as what the call may delete before it does (rule 25). Not healthy gives the work out as
+naming it as what the call may delete before it does (rule 25), and then the old value's copy that
+Release kept, named the same way. Not healthy gives the work out as
 stuck on that reply, with the temporary secret kept. Work that ended, or whose switch didn't happen
 in this round, has no health read: its temporary secret, when Make made one, is deleted, unless the
 last switch didn't say whether the old value is back (`NOT_PUT_BACK`, or no answer): then Change
@@ -16,7 +17,11 @@ nothing was needed. Couldn't check is asked again, and never passed.
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
 from sds.identity_and_secrets.rotation_call import Step
-from sds.identity_and_secrets.rotation_record import switch_left_unsure, temporary_made
+from sds.identity_and_secrets.rotation_record import (
+    kept_made,
+    switch_left_unsure,
+    temporary_made,
+)
 from sds.identity_and_secrets.rotation_steps import asked
 from sds.orchestrator.entries import Outcome, SecretToRotate, StageLine
 from sds.orchestrator.stage_contract import Given, Returned
@@ -58,7 +63,28 @@ def watch_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
             stuck_on=deleted.call_name,
         )
     said.append(f"temporary secret {temporary} is deleted")
-    return Returned(Outcome.DONE, "; ".join(said))
+    copy = _copy_deleted(given, secret)
+    if isinstance(copy, Returned):
+        return copy
+    return Returned(Outcome.DONE, "; ".join((*said, *copy)))
+
+
+def _copy_deleted(given: Given, secret: str) -> Returned | tuple[str, ...]:
+    """The delete of the old value's copy Release kept: what the line says of it, or what to give
+    back until it's deleted."""
+    kept = kept_made(given.work, given.entries)
+    if kept is None:
+        return ()
+    copy = asked(given, Step.DELETE_KEPT, secret, kept)
+    if isinstance(copy, Returned):
+        return copy
+    if copy.answer.outcome is not StepOutcome.DONE:
+        return Returned(
+            Outcome.STUCK,
+            f"the store refused to delete the old value's copy {kept}",
+            stuck_on=copy.call_name,
+        )
+    return (f"the old value's copy {kept} is deleted",)
 
 
 def _switched(given: Given) -> bool:

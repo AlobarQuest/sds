@@ -63,7 +63,8 @@ stage refuses on construction a value its setting doesn't allow, and an install'
 below the launch's, naming the setting. The launch's image isn't a setting yet: it's something an
 instance runs, pinned to a reviewed version, so it'll be declared in SDS's code with the toolchain
 (rules 14, 32, 33). Until then it's the stage's own field, refused on construction unless it's
-pinned by its digest.
+pinned by its digest. The budget is the conveyor's (rule 37), which Make for a change holds a new
+launch to.
 """
 
 from dataclasses import dataclass
@@ -96,6 +97,7 @@ from sds.modules.github.round_write import RoundAsk, RoundWrite
 from sds.modules.toolchain import npm, spec_form_call
 from sds.modules.toolchain.npm import SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
+from sds.orchestrator.budget import Budget
 from sds.orchestrator.entries import Outcome, Replied
 from sds.orchestrator.kind_of_work import WHY_MAKE_ENDS_THE_WORK, WhyMakeEndsTheWork
 from sds.orchestrator.place import backup_of, proposed_here, restart_of, round_candidate
@@ -132,6 +134,7 @@ class MakeStage:
     memory_mib: int
     launch_time_limit_s: int
     install_time_limit_s: int
+    budget: Budget
 
     def __post_init__(self) -> None:
         if not is_a_pinned_image(self.image):

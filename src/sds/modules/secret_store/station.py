@@ -90,7 +90,7 @@ from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer
 from sds.identity_and_secrets.landlord_set import SetAnswer, SetVariable
 from sds.identity_and_secrets.rotation import Rotation
-from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, new_asked
+from sds.identity_and_secrets.rotation_call import ASK_KEYS, Outcome, Step, kept_asked, new_asked
 from sds.identity_and_secrets.rotation_call import asked as rotation_asked
 from sds.identity_and_secrets.rotation_call import reply as rotation_reply
 from sds.identity_and_secrets.values import SecretValue
@@ -325,6 +325,7 @@ class SecretStoreStation:
         acts_on = {
             Step.CONFIRM: ((), ()),
             Step.DELETE: ((temporary,), (temporary,)),
+            Step.DELETE_KEPT: ((temporary,), (temporary,)),
         }.get(step, ((secret,), ()))
         if (call.may_act_on, call.may_delete) != acts_on:
             raise ValueError(NOT_THE_ROTATIONS)
@@ -333,9 +334,16 @@ class SecretStoreStation:
             answer = rotation.make(work, secret)
         elif step is Step.CONFIRM:
             answer = rotation.confirm(secret)
+        elif step is Step.KEEP:
+            assert temporary is not None
+            answer = rotation.keep(work, secret, temporary, new_asked(call.ask))
         elif step is Step.SWITCH:
             assert temporary is not None
-            answer = rotation.switch(work, secret, temporary, new_asked(call.ask))
+            kept, old = kept_asked(call.ask)
+            answer = rotation.switch(work, secret, temporary, new_asked(call.ask), kept, old)
+        elif step is Step.DELETE_KEPT:
+            assert temporary is not None
+            answer = rotation.delete_kept(work, secret, temporary)
         else:
             assert temporary is not None
             act = rotation.check if step is Step.CHECK else rotation.delete

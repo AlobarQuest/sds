@@ -15,7 +15,7 @@ from typing import Protocol
 from sds.checks.result import Answer
 from sds.identity_and_secrets import launch_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.identity_and_secrets.rotation_record import temporary_made
+from sds.identity_and_secrets.rotation_record import kept_made, temporary_made
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import MakePart, ReleasePart
 from sds.modules.github.branch_writer import round_branch
@@ -127,8 +127,9 @@ class Given:
         """What this work names, and so what a module may act on: the member its first entry
         names, and the names on Intake's and Propose's lines. At Watch and report, it's also the
         round branches this work's record names, which that stage deletes (D-148), and a rotation's
-        temporary secret, which that stage deletes (`rotation_record`). At Make, it's
-        also each launch this round's starts gave (`launches`), which Make removes (D-165).
+        temporary secret and the old value's copy, which that stage deletes (`rotation_record`). At
+        Make, it's also each launch this round's starts gave (`launches`), which Make removes
+        (D-165).
 
         Only the work's own first entry gives a member, and only its member's name is read, never
         its text (rule 23). A work with no first entry of its own, more than one, or one whose
@@ -144,8 +145,12 @@ class Given:
         )
         watched = self.stage is Stage.WATCH_AND_REPORT
         branches = tuple(each.branch for each in self.round_branches()) if watched else ()
-        temporary = temporary_made(self.work, self.entries) if watched else None
-        temporaries = () if temporary is None else (temporary,)
+        made = (
+            (temporary_made(self.work, self.entries), kept_made(self.work, self.entries))
+            if watched
+            else ()
+        )
+        temporaries = tuple(each for each in made if each is not None)
         return frozenset((*member, *lines, *branches, *temporaries, *self.launches()))
 
     def launches(self) -> tuple[str, ...]:

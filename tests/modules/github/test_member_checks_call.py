@@ -10,6 +10,7 @@ from sds.modules.github.member_checks_call import (
     COULDNT_READ,
     NO_CHECKS,
     NOT_DONE,
+    NOT_RUN,
     MemberChecks,
     ask,
     asked,
@@ -17,22 +18,24 @@ from sds.modules.github.member_checks_call import (
     read_reply,
     reply,
 )
+from tests.modules.github.conftest import Made
 
 BRANCH = "trunk"
 OTHER = "e" * 40
 
 
-def on_rule(github, made, *contexts, branch=BRANCH):
-    """The repository's default branch is `branch`, whose protection requires `contexts`."""
+def on_rule(github, made, *contexts, branch=BRANCH, app_id=Made.APP_ID):
+    """The repository's default branch is `branch`, whose protection requires `contexts`, each
+    from the app `app_id`."""
     github.on(made.REPO, made.repository(branch))
     github.on(
         f"{made.REPO}/branches/{branch}/protection/required_status_checks",
-        made.protection(*contexts),
+        made.protection(*contexts, app_id=app_id),
     )
 
 
-def on_run(github, made, name, status="completed", conclusion: str | None = "success"):
-    run = made.run(name=name, status=status, conclusion=conclusion)
+def on_run(github, made, name, status="completed", conclusion: str | None = "success", app=None):
+    run = made.run(name=name, status=status, conclusion=conclusion, app=app)
     made.on_check_runs(github, made.COMMIT, made.check_runs(run), name=name)
 
 
@@ -67,6 +70,47 @@ def test_failed_outranks_a_check_still_running(reader, github, made):
     on_run(github, made, "tests", status="in_progress", conclusion=None)
     on_run(github, made, "lint", conclusion="cancelled")
     assert read(reader, made.COMMIT).answer is Answer.FAILED
+
+
+@pytest.mark.parametrize("conclusion", ["skipped", "neutral"])
+def test_a_required_check_that_didnt_run_is_couldnt_check_never_passed_or_failed(
+    reader, github, made, conclusion
+):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests", conclusion=conclusion)
+    on_run(github, made, "lint")
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.reason) == (Answer.COULDNT_CHECK, NOT_RUN)
+
+
+@pytest.mark.parametrize("conclusion", ["skipped", "neutral"])
+def test_failed_outranks_a_check_that_didnt_run(reader, github, made, conclusion):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests", conclusion=conclusion)
+    on_run(github, made, "lint", conclusion="failure")
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.FAILED, ("lint", "tests"), ("lint",))
+
+
+@pytest.mark.parametrize("conclusion", ["success", "skipped", "failure"])
+def test_a_run_from_another_app_than_the_rule_names_is_failed(reader, github, made, conclusion):
+    on_rule(github, made, "tests", "lint")
+    on_run(github, made, "tests", conclusion=conclusion, app=made.APP_ID + 1)
+    on_run(github, made, "lint")
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.FAILED, ("lint", "tests"), ("tests",))
+
+
+def test_a_run_from_the_named_app_beside_one_from_another_is_failed(reader, github, made):
+    on_rule(github, made, "tests")
+    runs = made.check_runs(made.run(), made.run(number=2, app=made.APP_ID + 1))
+    made.on_check_runs(github, made.COMMIT, runs, name="tests")
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.FAILED, ("tests",), ("tests",))
+
+
+@pytest.mark.parametrize("app_id", [None, -1])
+def test_a_rule_that_names_no_app_takes_a_run_from_any_app(reader, github, made, app_id):
+    on_rule(github, made, "tests", app_id=app_id)
+    on_run(github, made, "tests", app=made.APP_ID + 1)
+    assert read(reader, made.COMMIT) == MemberChecks(Answer.PASSED, ("tests",))
 
 
 def test_a_check_still_running_is_couldnt_check(reader, github, made):

@@ -8,6 +8,7 @@
 proposal_size_limit = 200
 propose_draft_tries = 3
 watch_and_report_wait = 60
+running_commit_read_pause = 30
 raise_held_again_after = 86400
 
 # The login service, Alobar ID (D-106, D-128): its issuer, its keys, and the audiences and logins
@@ -68,6 +69,11 @@ restart_window = 3600
 backups_off_for = []
 backup_at = 120
 backup_grace = 7200
+
+# House rule 2: a secret SDS makes for itself is rotated 90 days after it last changed, the house
+# rule's default and its most; the lane looks each hour.
+rotation_age = 7776000
+rotation_lane_every = 3600
 
 # Where the record, alert-hub, and the landlord are, and which client this is.
 client_name = "devtest"

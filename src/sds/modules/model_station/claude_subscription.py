@@ -15,7 +15,9 @@ or a reason (rule 23); the environment holds nothing else of the instance's. The
 strictly (rule 30): exit code 0, and one JSON object, a success that isn't an error, with the
 result's text and usage counting its input and output tokens as whole numbers. Its cost is every
 token the usage counts. Anything else is couldn't check, in fixed words that never repeat what the
-CLI wrote.
+CLI wrote. A send given the most it may cost, in tokens, caps the reply at what's left after the
+conversation at its most (`contract.most_input_tokens`), as `MOST_OUTPUT_VARIABLE`, and runs nothing
+when that's none.
 """
 
 import json
@@ -28,16 +30,20 @@ from typing import Final
 
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.model_station.contract import (
+    NO_COST_LEFT,
     Conversation,
     ModelAnswer,
     Said,
     Speaker,
+    Turn,
     couldnt,
+    most_input_tokens,
     whole_number,
 )
 
 CLI: Final = "/usr/local/bin/claude"
 TOKEN_VARIABLE: Final = "CLAUDE_CODE_OAUTH_TOKEN"
+MOST_OUTPUT_VARIABLE: Final = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 ARGUMENTS: Final = (
     "--print",
     "--output-format",
@@ -121,7 +127,16 @@ class ClaudeSubscription:
     def __repr__(self) -> str:
         return f"ClaudeSubscription({self._model})"
 
-    def send(self, conversation: Conversation, /) -> ModelAnswer:
+    def send(self, conversation: Conversation, /, *, most_cost: int | None = None) -> ModelAnswer:
+        most = {}
+        if most_cost is not None:
+            given = Conversation(
+                conversation.system, (Turn(Speaker.SDS, _given(conversation).decode()),)
+            )
+            output = most_cost - most_input_tokens(given)
+            if output < 1:
+                return couldnt(NO_COST_LEFT)
+            most = {MOST_OUTPUT_VARIABLE: str(output)}
         token = self._token()
         if token is None:
             return couldnt(NO_TOKEN)
@@ -134,7 +149,7 @@ class ClaudeSubscription:
             conversation.system,
         )
         with tempfile.TemporaryDirectory(prefix="sds-model-") as folder:
-            environment = {**QUIET, "HOME": folder, TOKEN_VARIABLE: token.reveal()}
+            environment = {**QUIET, **most, "HOME": folder, TOKEN_VARIABLE: token.reveal()}
             try:
                 ran = self._run(
                     arguments, _given(conversation), environment, Path(folder), self._timeout

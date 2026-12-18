@@ -20,7 +20,9 @@ the body's `name` and `value` keys are the set ask's, in `landlord_set`.
   neither. A value that holds the landlord credential couldn't check, and nothing is sent.
 - `200`: placed. Exactly `{"resource", "name"}`, each equal to what was asked. The landlord never
   echoes the value.
-- `403`: the landlord's one refusal, as for every ask.
+- `403`: the landlord's one refusal, as for every ask, or `{"refused": "no_id_program"}`: the
+  container's image has no `id` program to name its process's user, so it can never take a placed
+  secret, and asking again can't change that (`PLACE_REFUSALS`).
 - Anything else couldn't check, and the landlord's text never reaches a reason. Asking again with
   the same three is safe and answers placed again (rule 21): the file is replaced with the same
   value. A caller never asks again with an older value after asking with a newer one.
@@ -36,11 +38,12 @@ from typing import Final, NoReturn
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_replies import (
+    REFUSED_KEY,
     REFUSED_STATUS,
     RESOURCE,
     Refusal,
     is_a_name,
-    is_the_refusal,
+    refusal_named,
 )
 from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY, is_a_value
 from sds.identity_and_secrets.outbound import Permit
@@ -57,6 +60,7 @@ NEVER_PLACED: Final = frozenset(
     placed.name for placed in (LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE)
 )
 RESERVED_NAMES: Final = PLACED_ONCE | NEVER_PLACED
+PLACE_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.NO_ID_PROGRAM})
 
 
 class Place(Enum):
@@ -144,9 +148,13 @@ def place_answer_from(status: int, body: bytes, container: str, name: str) -> Pl
             return couldnt_place("the landlord's placed isn't exactly the container and name asked")
         return PlaceAnswer(Place.PLACED, container=container, name=name)
     if status == REFUSED_STATUS:
-        if not is_the_refusal(body):
-            return couldnt_place("the landlord's 403 reply isn't the contract's one refusal")
-        return PlaceAnswer(Place.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
+        given = object_from(body)
+        refusal = (
+            refusal_named(given.get(REFUSED_KEY)) if given and set(given) == {REFUSED_KEY} else None
+        )
+        if refusal not in PLACE_REFUSALS:
+            return couldnt_place("the landlord's 403 reply isn't one of the place ask's refusals")
+        return PlaceAnswer(Place.REFUSED, refusal=refusal)
     return couldnt_place(f"the landlord answered {status}, which its contract doesn't name")
 
 

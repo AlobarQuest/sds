@@ -1,16 +1,18 @@
 """The instance's settings, read and checked together at its start (rules 20 and 32).
 
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
-the size limit, the draft's tries, Watch and report's wait, how long a held change waits before
-it's raised again, the six login settings, the Bitwarden adapter's five, Make's four launch
-settings, each stage's time limit, the reminder at Decide, the runner's eleven, house rule 4's
-four, house rule 5's three, and the eleven that say where the record, alert-hub, and the landlord
-are. Change Manager's own settings aren't in it; Change Manager reads them with its own reader.
+the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
+read, how long a held change waits before it's raised again, the six login settings, the Bitwarden
+adapter's five, Make's four launch settings, each stage's time limit, the reminder at Decide, the
+runner's eleven, house rule 4's four, house rule 5's three, house rule 2's two, and the eleven that
+say where the record, alert-hub, and the landlord are. Change Manager's own settings aren't in it;
+Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
-every setting reads does it run the eight cross-setting checks, all of them, and raise one refusal
+every setting reads does it run the nine cross-setting checks, all of them, and raise one refusal
 holding every problem from each: the logins' problems first, then the projects', then the install's
 time limit not below the launch's, then Watch and report's wait not below its time limit, then the
+running-commit read's tries not below Release's or Watch and report's time limit, then the
 reminder at Decide not below Decide's time limit, then alert-hub's host and the landlord's, then a
 model way that picks more than one, then the secret IDs checked against the secret inventory
 (`sds.instance.secret_id_settings`). No problem holds a value. Nothing here imports Change
@@ -29,6 +31,7 @@ from sds.instance.secret_id_settings import check_the_secret_ids
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
 from sds.intake.backup_settings import BACKUP_SETTINGS
 from sds.intake.restart_settings import RESTART_SETTINGS
+from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
 from sds.orchestrator.limit_settings import (
@@ -39,12 +42,14 @@ from sds.orchestrator.limit_settings import (
 )
 from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
+from sds.watch_and_report.read_pause import READ_PAUSE, check_the_read_pause_fits
 from sds.watch_and_report.wait import WAIT
 
 THE_INSTANCES_SETTINGS: Final = (
     SIZE_LIMIT,
     DRAFT_TRIES,
     WAIT,
+    READ_PAUSE,
     RAISE_HELD_AGAIN_AFTER,
     *EVERY_LOGIN_SETTING,
     *BITWARDEN_SETTINGS,
@@ -54,6 +59,7 @@ THE_INSTANCES_SETTINGS: Final = (
     *RUN_SETTINGS,
     *RESTART_SETTINGS,
     *BACKUP_SETTINGS,
+    *ROTATION_SETTINGS,
     *OUTSIDE_SETTINGS,
 )
 
@@ -63,6 +69,7 @@ _CROSS_SETTING_CHECKS: Final = (
     check_the_projects_differ,
     check_the_install_is_below_the_launch,
     check_the_wait_is_below_watch_and_reports_limit,
+    check_the_read_pause_fits,
     check_the_reminder_is_below_decides_limit,
     check_the_hosts,
     check_one_model_way,

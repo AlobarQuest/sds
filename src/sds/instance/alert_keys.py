@@ -90,6 +90,11 @@ def backup_key(instance: str, member: MemberName | None, missed: bool) -> str:
     return f"sds:{key_part(instance)}:{what}:{key_part(about)}"
 
 
+def rotation_key(instance: str, secret: str) -> str:
+    """One key for each secret whose house rule 2 report couldn't check or was refused."""
+    return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"
+
+
 def report_key(instance: str, member: MemberName | None, dependency: str | None) -> str:
     """One key for each member and dependency a report couldn't check, or was refused for."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])

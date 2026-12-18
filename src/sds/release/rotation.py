@@ -1,17 +1,20 @@
 """Release, for a rotation of one of SDS's own secrets: the switch, checked at once (rule 16;
 the Warden, 2026-12-03, "A rotation changes the credential in place").
 
-It runs only on SDS's own check's acceptance in this round, after Verify's done line and with
-Make's candidate (rule 10, 27); otherwise it raises by name. It asks the secret store module to
-switch (`rotation_steps`): the module places the new value in Change Manager through the landlord,
-checks at once that Change Manager is healthy, that the new value opens the instance's paths, and
-that the old one is refused, and only then swaps the store's two values, so the secret holds the
-new value and the temporary secret the old. Done gives the done line.
-A check that didn't pass, or a place the landlord refused, gives a failed line with the fact that
-the old value is back, and the work goes round again under rule 37's budget (house rule 6). An old
-value that couldn't be put back, or a store that no longer holds both values, gives the work out as
-stuck on that reply, so it comes to the Warden. Couldn't check is asked again, and never passed.
-"""
+It runs only on SDS's own check's acceptance in this round, after Verify's done line and with Make's
+candidate (rule 10, 27); otherwise it raises by name. It first asks the secret store module to keep
+a copy of the old value, whose done reply names the swap in the record, with the copy and the old
+and new values' fingerprints, before the swap writes anything; a keep that isn't done gives the work
+out as stuck on that reply. Then it asks the module to switch (`rotation_steps`), naming the copy
+and the old value's fingerprint, so a switch asked again after the instance stopped mid-swap
+finishes it: the module places the new value in Change Manager through the landlord, checks at once
+that Change Manager is healthy, that the new value opens the instance's paths, and that the old one
+is refused, and only then swaps the store's two values, so the secret holds the new value and the
+temporary secret the old. Done gives the done line. A check that didn't pass, or a place the
+landlord refused, gives a failed line with the fact that the old value is back, and the work goes
+round again under rule 37's budget (house rule 6). An old value that couldn't be put back, or a
+store that no longer holds both values, gives the work out as stuck on that reply, so it comes to
+the Warden. Couldn't check is asked again, and never passed."""
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
 from sds.identity_and_secrets.rotation_call import Step, Why
@@ -35,7 +38,14 @@ class NotReadyError(Exception):
 def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     temporary, new = _ready(given)
     secret = rotation.secret
-    reply = asked(given, Step.SWITCH, secret, temporary, new)
+    kept = asked(given, Step.KEEP, secret, temporary, new)
+    if isinstance(kept, Returned):
+        return kept
+    if kept.answer.kept is None or kept.answer.old is None:
+        assert kept.answer.why is not None
+        line = f"the old value couldn't be kept aside before the swap: {kept.answer.why.value}"
+        return Returned(Outcome.STUCK, line, stuck_on=kept.call_name)
+    reply = asked(given, Step.SWITCH, secret, temporary, new, kept.answer.kept, kept.answer.old)
     if isinstance(reply, Returned):
         return reply
     answer = reply.answer

@@ -8,8 +8,9 @@ import json
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Reply
-from sds.modules.github import locked_version_call
+from sds.modules.github import locked_version_call, member_checks_call
 from sds.modules.github.answers import Read
 from sds.modules.github.reader import ENTRIES_KEY
 
@@ -228,6 +229,39 @@ def test_rule_30_a_comparison_that_doesnt_agree_with_itself_is_couldnt_check(
 def test_rule_30_required_checks_of_the_wrong_shape_are_couldnt_check(reader, github, made, body):
     github.on(f"{made.REPO}{CHECKS}", body)
     assert reader.required_checks("main").answer is Read.COULDNT_CHECK
+
+
+@pytest.mark.parametrize("name", [" tests", "tests ", "tests\n", "te\tsts", "tests\x00"])
+def test_rule_30_a_required_check_name_of_the_wrong_shape_is_couldnt_check_never_an_error(
+    reader, github, made, name
+):
+    github.on(f"{made.REPO}{CHECKS}", made.protection(name))
+    assert reader.required_checks("main").answer is Read.COULDNT_CHECK
+    github.on(made.REPO, made.repository("main"))
+    assert member_checks_call.read(reader, made.COMMIT).answer is Answer.COULDNT_CHECK
+    assert [sent.path for sent in github.sent if "check-runs" in sent.path] == []
+
+
+@pytest.mark.parametrize("app_id", ["15368", 0, -2, 1.5, True, {"id": 15368}])
+def test_rule_30_a_required_checks_app_of_the_wrong_shape_is_couldnt_check(
+    reader, github, made, app_id
+):
+    github.on(f"{made.REPO}{CHECKS}", made.protection("tests", app_id=app_id))
+    assert reader.required_checks("main").answer is Read.COULDNT_CHECK
+
+
+def test_rule_30_one_required_check_named_with_two_apps_is_couldnt_check(reader, github, made):
+    body = made.protection("tests")
+    body["checks"].append({"context": "tests", "app_id": made.APP_ID + 1})
+    github.on(f"{made.REPO}{CHECKS}", body)
+    assert reader.required_checks("main").answer is Read.COULDNT_CHECK
+
+
+@pytest.mark.parametrize("app", [{}, {"id": "1"}, {"id": -1}, "an-app", 7])
+def test_rule_30_a_check_runs_app_of_the_wrong_shape_is_couldnt_check(reader, github, made, app):
+    run = made.run() | {"app": app}
+    made.on_check_runs(github, made.COMMIT, made.check_runs(run))
+    assert reader.check_run(made.COMMIT, "tests", page_limit=2).answer is Read.COULDNT_CHECK
 
 
 @pytest.mark.parametrize(

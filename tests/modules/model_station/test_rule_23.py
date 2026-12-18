@@ -10,6 +10,7 @@ from sds.checks.result import Answer
 from sds.modules.model_station.allowed_commands import AllowedCommand, AllowedCommands, check
 from sds.modules.model_station.anthropic_api import KEY_HEADER
 from sds.modules.model_station.claude_subscription import TOKEN_VARIABLE
+from sds.orchestrator.budget import Budget
 from tests.make.change.conftest import ChangeFlow
 from tests.modules.model_station.conftest import (
     ALLOWED,
@@ -57,9 +58,12 @@ def test_rule_23_an_allowed_answers_repr_repeats_no_argument():
 
 
 def _never_in_the_logs_or_the_record(model):
-    """Run Make for a change through `model`, and give everything the logs and the record hold."""
+    """Run Make for a change through `model`, and give everything the logs and the record hold. The
+    budget's cost leaves room for a send, counted in cents or in tokens."""
+    flow = ChangeFlow(model)
+    flow.budget = Budget(attempts=3, cost=1_000_000)
     with capture_logs() as logs:
-        flow = ChangeFlow(model).run_at_make()
+        flow.run_at_make()
     return f"{logs!r} {flow.record.kept!r}"
 
 

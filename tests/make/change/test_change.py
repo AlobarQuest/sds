@@ -3,16 +3,20 @@ GitHub module."""
 
 from dataclasses import replace
 
+import pytest
+
 from sds.identity_and_secrets.landlord_launch_run import Network
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.run_settings import MODEL_ATTEMPTS
 from sds.make.attempt import Ended, read_ended
 from sds.make.change import NUMBERS_A_RETRY
-from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST, TASKS_LINE
+from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST, TASKS_LINE, ModelLoop
 from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
-from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Called, Made, Replied
+from sds.orchestrator.conveyor import StationRaisedError, StepKind
+from sds.orchestrator.entries import Called, Made, ModelSent, Replied
+from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from tests.make.change.conftest import (
@@ -153,27 +157,80 @@ def test_each_command_runs_with_the_installs_time_limit_after_the_network_is_clo
     assert order[:2] == ["close", ("run", LIMIT)]
 
 
-def test_the_budget_stops_the_work_on_its_attempts():
+def test_the_budget_stops_the_work_on_its_attempts_and_starts_no_launch_past_them():
     flow = ChangeFlow(Model(*["not an action"] * 5))
     flow.budget = Budget(attempts=2, cost=100)
     flow.run_at_make()
 
     assert flow.step().kind is StepKind.STOPPED
     assert len(model_calls(flow)) == 2
+    assert flow.landlord.started == [1, 2]
 
 
-def test_the_budget_stops_the_work_on_its_cost():
-    model = Model(*[WRITE] * 10, cost=3)
+def test_a_spent_cost_starts_no_further_launch():
+    model = Model(*["not an action"] * 5, cost=5)
     flow = ChangeFlow(model)
     flow.budget = Budget(attempts=4, cost=5)
     flow.run_at_make()
 
-    # The attempt sends while cost is left: 3, then 6, past the cost of 5, so the conveyor stops
-    # the work for overspending, and asks no second attempt.
-    assert len(model.sent) == 2
-    assert model_replies(flow) == [Ended.NO_COST_LEFT]
     assert flow.step().kind is StepKind.STOPPED
-    assert len(model_calls(flow)) == 1
+    assert flow.landlord.started == [1]
+
+
+def test_each_send_is_told_the_cost_left_after_the_sends_before_it():
+    model = Model(TEST, TEST, DONE, cost=3)
+    flow = ChangeFlow(model)
+    flow.budget = Budget(attempts=2, cost=100)
+    flow.run_at_make()
+
+    assert model.most_costs[:3] == [100, 97, 94]
+
+
+def test_an_attempt_that_raises_keeps_each_sends_cost_in_the_record():
+    flow = ChangeFlow(Model(WRITE, cost=4))
+    flow.landlord.write_files = _raises
+    with pytest.raises(StationRaisedError):
+        flow.run_at_make()
+
+    assert sends(flow) == [(1, 4)]
+    assert cost_counted(flow) == 4
+
+
+def test_a_restarts_sends_are_numbered_after_the_sends_before_it_and_all_are_counted():
+    flow = ChangeFlow(Model(WRITE, cost=4))
+    written = flow.landlord.write_files
+    flow.landlord.write_files = _raises
+    with pytest.raises(StationRaisedError):
+        flow.run_at_make()
+    flow.landlord.write_files = written
+    flow.model = ModelLoop(
+        flow.model_actor,
+        Model(DONE, cost=2),
+        flow.modules[SECRET_STORE],
+        flow.record,
+        clock=lambda: flow.now,
+        sleep=lambda s: None,
+    )
+    flow.step()
+
+    assert sends(flow) == [(1, 4), (2, 2)]
+    assert cost_counted(flow) == 6
+
+
+def _raises(**named):
+    raise RuntimeError("the landlord's station broke")
+
+
+def sends(flow):
+    return [
+        (entry.number, entry.cost) for entry in flow.record.kept if isinstance(entry, ModelSent)
+    ]
+
+
+def cost_counted(flow):
+    place = where_it_stands(flow.work, flow.record.kept)
+    assert place is not None
+    return place.cost
 
 
 def model_calls(flow):

@@ -3,7 +3,7 @@
 A stage's rotation code (`sds.make.rotation`, `sds.verify.rotation`, `sds.release.rotation`, and
 `sds.watch_and_report.rotation`) asks the secret store module one step at a time. Until this round
 holds a reply, the stage gives back the step's call: it may act on the secret the work names, or,
-for the delete, on the temporary secret it deletes and names first (rule 25); the confirm acts on
+for each delete, on the temporary secret it deletes and names first (rule 25); the confirm acts on
 nothing. The reply is read only when the module itself gave it, never a person standing in (rule
 16), and strictly (rule 30). When the module couldn't check, the stage asks again, each try under
 its own name, up to `TRIES` tries in the round (rule 21); after the Warden's retry, under new names.
@@ -55,20 +55,23 @@ def asked(
     secret: str,
     temporary: str | None = None,
     new: Fingerprint | None = None,
+    kept: str | None = None,
+    old: Fingerprint | None = None,
 ) -> Returned | StepReply:
-    """The step's call, while it's to be asked, or its answer once the module gave one. The switch
-    names the new value's fingerprint too."""
+    """The step's call, while it's to be asked, or its answer once the module gave one. The keep
+    and the switch name the new value's fingerprint too, and the switch the old value's copy and
+    its fingerprint."""
     name = after_retries(given, step.value)
     tried = tries(given, name)
     if tried.replied is None:
         assert tried.next_name is not None
-        return _call(tried.next_name, step, secret, temporary, new)
+        return _call(tried.next_name, step, secret, temporary, new, (kept, old))
     if not by_the_module(tried.replied):
         raise RotationStepError(given.work, step, "was answered by a person, not the module")
     answer = read_reply(step, secret, temporary, tried.replied.reply.data)
     again = tried.asked_again(answer.outcome is Outcome.COULDNT_CHECK)
     if again is not None:
-        return _call(again, step, secret, temporary, new)
+        return _call(again, step, secret, temporary, new, (kept, old))
     if answer.outcome is Outcome.COULDNT_CHECK:
         assert answer.why is not None
         said = f"couldn't check in any of its {TRIES} tries: {answer.why.value}"
@@ -90,16 +93,21 @@ def is_a_confirm(call: Call) -> bool:
 
 
 def _call(
-    name: str, step: Step, secret: str, temporary: str | None, new: Fingerprint | None
+    name: str,
+    step: Step,
+    secret: str,
+    temporary: str | None,
+    new: Fingerprint | None,
+    copy: tuple[str | None, Fingerprint | None],
 ) -> Returned:
-    if step is Step.DELETE:
+    if step in (Step.DELETE, Step.DELETE_KEPT):
         assert temporary is not None
         acts_on, deletes = (temporary,), (temporary,)
     else:
         acts_on, deletes = ((), ()) if step is Step.CONFIRM else ((secret,), ())
     call = ModuleCall(
         name=name,
-        ask=ask(step, secret, temporary, new),
+        ask=ask(step, secret, temporary, new, *copy),
         module=MODULE,
         may_act_on=acts_on,
         may_delete=deletes,

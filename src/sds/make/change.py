@@ -17,13 +17,14 @@ asks attempts, in order, each in a launch of its own (`attempt`):
   Make's done line, as for a dependency update;
 - otherwise, or when the write had nothing to write, the launch's removal, and the next attempt.
 
-Rule 37's budget is the conveyor's: before it places each model call, `Budget.refuses_a_model_call`
-compares the work's model calls and cost with the budget, and past either it stops the work after
-Make and it's raised to the Warden (D-150). Each model call is told the cost left, which the loop
-holds itself to before each send. So Make asks attempts until one is made, or the budget stops the
-work. A launch left after an attempt that made nothing is said by the done line, if one comes;
-otherwise the landlord's time limit removes it. So does the launch the attempt after the budget's
-last one starts, since the budget refuses only that attempt's model call, after its start.
+Rule 37's budget is the conveyor's, counted from the record, where each send's cost is kept
+(`ModelSent`): before an attempt starts its launch, `Budget.refuses_a_model_call` compares the
+work's model calls and cost with the budget, and past either Make's line is failed, naming why,
+with no launch started; the conveyor then stops the work after Make and it's raised to the Warden
+(D-150). The conveyor asks the budget again before it places each model call. Each model call is
+told the cost left, which the loop holds each send to. So Make asks attempts until one is made, or
+the budget stops the work. A launch left after an attempt that made nothing is said by the done
+line, if one comes; otherwise the landlord's time limit removes it.
 
 Each answer that gives the work out as stuck is a dependency update's (`launch_calls`, `stuck`).
 After the Warden's retry, every call is asked again under a name that counts the retries, from the
@@ -44,9 +45,10 @@ from sds.make.names import CLOSE, HEAD, REMOVE, START, WRITE
 from sds.make.still_running import ask_names
 from sds.members_and_directives.footprint import MakePart
 from sds.modules.github.round_write import HOLDS_FILES, RoundAsk
+from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
-from sds.orchestrator.entries import BrokenDown, Entry, Outcome, Proposed, Replied, WhyLeft
-from sds.orchestrator.place import round_candidate
+from sds.orchestrator.entries import BrokenDown, Called, Entry, Outcome, Proposed, Replied, WhyLeft
+from sds.orchestrator.place import round_candidate, where_it_stands
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import after_retries, retry_count
 from sds.propose.proposal_version import ProposalVersion
@@ -56,19 +58,23 @@ MODEL: Final = "the model's attempt in the launch"
 READ: Final = "how the model's attempt ended"
 MESSAGE: Final = "SDS's change for {work}, round {round}"
 MODEL_LINE: Final = "the model is asked to make the change in the launch"
+NO_BUDGET_LINE: Final = "no further launch is started for a model's attempt: {why}"
 READ_LINE: Final = "Make's model loop is asked how the model's attempt ended"
 # No two launches of a round share a number: each of the Warden's retries numbers its attempts
-# after every attempt the budget allows before it, and the one after those, which starts a launch
-# before the budget refuses its model call.
+# after every attempt the budget allows before it, and one more: before Make held a launch to the
+# budget, the attempt after the budget's last started a launch.
 NUMBERS_A_RETRY: Final = MODEL_ATTEMPTS.highest + 1
 
 
 class Changing(Launching, Protocol):
-    """What Make for a change needs of the stage's settings: a launch's, and the install's time
-    limit, which is each command's."""
+    """What Make for a change needs of the stage's settings: a launch's, the install's time limit,
+    which is each command's, and the budget."""
 
     @property
     def install_time_limit_s(self) -> int: ...
+
+    @property
+    def budget(self) -> Budget: ...
 
 
 @dataclass(frozen=True)
@@ -132,6 +138,9 @@ class _Attempt:
 
     def run(self, left: WhyLeft | None) -> Returned | _MadeNothing:
         given, part = self.given, self.part
+        refused = self._refused()
+        if refused is not None:
+            return Returned(Outcome.FAILED, NO_BUDGET_LINE.format(why=refused))
         launch_number = retry_count(given) * NUMBERS_A_RETRY + self.number
         launch = calls.started(given, self.name(START), part, self.head, self.stage, launch_number)
         if isinstance(launch, Returned):
@@ -150,6 +159,20 @@ class _Attempt:
         if isinstance(removed, Returned):
             return removed
         return _MadeNothing(removed[1])
+
+    def _refused(self) -> str | None:
+        """Why the budget refuses this attempt, before its launch is asked for; None once it's
+        asked, or when the budget allows it."""
+        given = self.given
+        start = self.name(START)
+        if any(
+            type(entry) is Called and (entry.round, entry.name) == (given.round, start)
+            for entry in given.entries
+        ):
+            return None
+        place = where_it_stands(given.work, given.entries)
+        assert place is not None
+        return self.stage.budget.refuses_a_model_call(place)
 
     def _ended_done(self, launch: str) -> Returned | bool:
         """Whether the model's attempt ended done, or what to give back until that's read."""

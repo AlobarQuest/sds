@@ -34,6 +34,7 @@ from sds.orchestrator.entries import (
     LaunchLeft,
     Lifted,
     Made,
+    ModelSent,
     Moved,
     NotAccepted,
     Outcome,
@@ -279,6 +280,20 @@ def _draft_tried(common: Common, name: str, fields: Fields) -> Entry:
     return DraftTried(**common, number=int(name), cost=fields.number("cost"), reason=reason)
 
 
+def _model_sent_body(entry: ModelSent) -> dict[str, object]:
+    """The call, the send's number, and its cost: the name is made of the first two."""
+    return {"call_name": entry.call_name, "number": entry.number, "cost": entry.cost}
+
+
+def _model_sent(common: Common, name: str, fields: Fields) -> Entry:
+    return ModelSent(
+        **common,
+        call_name=fields.text("call_name"),
+        number=fields.number("number"),
+        cost=fields.number("cost"),
+    )
+
+
 def _dependency(fields: Fields) -> Dependency | None:
     """Null, or exactly its three texts. Its own refusal names the part and repeats nothing, so the
     row says it."""
@@ -454,6 +469,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
     DraftTried: Kind(_draft_tried_body, _draft_tried),
+    ModelSent: Kind(_model_sent_body, _model_sent),
     BrokenDown: Kind(_broken_down_body, _broken_down),
     Proposed: Kind(_proposed_body, _proposed),
     Answered: Kind(_answered_body, _answered),

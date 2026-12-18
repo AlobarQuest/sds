@@ -5,6 +5,7 @@ and Watch and report rotate Change Manager's credential in place, checked at onc
 failed check puts the old value back and the work goes round again (house rule 6)."""
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL_KEPT as KEPT
 from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, Proposed, Stuck, WhyRotate
@@ -45,8 +46,8 @@ def test_house_rule_1_release_swaps_the_two_values_and_its_done_line_says_so(exp
     release = exposed.line_at(Stage.RELEASE)
     assert release.outcome is Outcome.DONE
     assert "the temporary secret holds the old one" in release.line
-    [(_, _, held)] = world.vault.temporaries.values()
-    assert (world.vault.main[SECRET], held) == (NEW, OLD)
+    held = {name: value for _, name, value in world.vault.temporaries.values()}
+    assert (world.vault.main[SECRET], held) == (NEW, {SECRET: OLD, KEPT: OLD})
 
 
 def test_house_rule_1_decide_approves_it_as_the_house_rules_and_the_client_is_told(exposed):
@@ -130,3 +131,15 @@ def test_house_rule_1_a_second_exposure_during_an_open_rotation_is_reported_agai
     assert second.taken is Taken.COULDNT_CHECK
     assert "reported again" in second.reason
     assert flow.record.works() == (first.work,)
+
+
+def test_house_rule_1_the_old_value_is_kept_aside_before_the_swap_and_deleted_after(exposed):
+    world = exposed.world
+
+    assert exposed.run().kind is StepKind.FINISHED
+
+    # Make's temporary, then Release's copy of the old value: Watch and report deletes both.
+    assert (world.vault.asked.count("create"), world.vault.asked.count("delete")) == (2, 2)
+    assert world.vault.temporaries == {}
+    watch = exposed.line_at(Stage.WATCH_AND_REPORT).line
+    assert watch.count("is deleted") == 2

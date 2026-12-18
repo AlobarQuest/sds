@@ -10,6 +10,7 @@ Propose's tasks for it, those stations joined, and the member's footprint pickin
 command.
 """
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import cast
 
@@ -36,6 +37,7 @@ from sds.modules.github.round_write import RoundWrite, RoundWriteAnswer, Written
 from sds.modules.model_station.contract import ModelAnswer, Said
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import BrokenDown, Proposed
 from sds.orchestrator.stage_contract import StageContract
@@ -63,6 +65,7 @@ STAGE = MakeStage(
     memory_mib=2_048,
     launch_time_limit_s=1_800,
     install_time_limit_s=LIMIT,
+    budget=Budget(attempts=3, cost=100),
 )
 A_CHANGE = ProposalVersion(
     restatement="Show prices on the menu.",
@@ -159,9 +162,11 @@ class Model:
         self.texts = list(texts)
         self.cost = cost
         self.sent = []
+        self.most_costs = []
 
-    def send(self, conversation):
+    def send(self, conversation, *, most_cost=None):
         self.sent.append(conversation)
+        self.most_costs.append(most_cost)
         text = self.texts.pop(0) if self.texts else "no more replies"
         return ModelAnswer(Said.REPLIED, self.cost, text=text)
 
@@ -169,9 +174,6 @@ class Model:
 class ChangeFlow(MakingFlow):
     def __init__(self, model=None, part=PART):
         super().__init__(Reader(gives(THE_MEMBER, part)))
-        # Pyright doesn't take a stage's class variable `stage` as meeting the contract's, as in
-        # `sds.instance.wiring.stages`.
-        self.joined[Stage.MAKE] = cast(StageContract, STAGE)
         self.landlord = Landlord()
         secret_store = SecretStoreStation(
             Actor(ActorKind.MODULE, SECRET_STORE), self.landlord, clock=lambda: self.now
@@ -183,7 +185,21 @@ class ChangeFlow(MakingFlow):
             MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
         }
         if model is not None:
-            self.model = ModelLoop(self.model_actor, model, secret_store, sleep=lambda s: None)
+            self.model = ModelLoop(
+                self.model_actor,
+                model,
+                secret_store,
+                self.record,
+                clock=lambda: self.now,
+                sleep=lambda s: None,
+            )
+
+    @property
+    def orchestrator(self):
+        # Make's stage holds the conveyor's budget. Pyright doesn't take a stage's class variable
+        # `stage` as meeting the contract's, as in `sds.instance.wiring.stages`.
+        self.joined[Stage.MAKE] = cast(StageContract, replace(STAGE, budget=self.budget))
+        return super().orchestrator
 
     def run_at_make(self, steps=60, tasks=TASKS):
         """Step until the work leaves Make, or for `steps` steps, with Propose's tasks for the

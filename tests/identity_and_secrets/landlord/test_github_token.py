@@ -247,13 +247,14 @@ def test_each_answer_has_its_one_shape():
     )
 
 
-def test_the_refusals_are_the_contracts_five():
+def test_the_refusals_are_the_contracts_six():
     assert {refusal.value for refusal in Refusal} == {
         "not_on_the_list",
         "not_a_name",
         "over_share",
         "not_postgres",
         "too_large",
+        "no_id_program",
     }
 
 

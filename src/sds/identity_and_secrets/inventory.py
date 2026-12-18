@@ -3,8 +3,9 @@ written (the model's "Secrets"; build quality 1). Each secret's name is declared
 code that asks the secret store for one imports its name from here.
 
 An entry holds names and never a value (rule 23). Its kind is one of the four in the model's table.
-A secret the store reads by name has its Bitwarden ID in the instance's settings; one the landlord
-places when it creates the instance is read from its placed file and has no ID there.
+A secret the store reads by name has its Bitwarden ID in the instance's settings; one the store
+makes for one work has its ID in that work's record; one the landlord places when it creates the
+instance is read from its placed file and has no ID there.
 `sds.checks.secret_names_check` checks that every name the code asks the store for is here and that
 every entry is used, and `sds.identity_and_secrets.secret_ids` checks the settings' map of IDs.
 """
@@ -29,6 +30,7 @@ class Kind(Enum):
 
 class Reached(Enum):
     BY_NAME = "the secret store reads it by name; the instance's settings give its Bitwarden ID"
+    TEMPORARY = "the secret store makes it for one work; that work's record keeps its ID"
     PLACED = "the landlord places it as a file when it creates the instance (D-168)"
 
 
@@ -55,6 +57,7 @@ class Secret:
 RECORD_PASSWORD: Final = "record_password"
 ALERT_HUB_TOKEN: Final = "alert_hub_token"
 CHANGE_MANAGER_CREDENTIAL: Final = "change_manager_credential"
+CHANGE_MANAGER_CREDENTIAL_KEPT: Final = "change_manager_credential_kept"
 MODEL_SECRET: Final = "model_secret"
 BITWARDEN_TOKEN: Final = "bitwarden_token"
 LANDLORD_CREDENTIAL: Final = "landlord_credential"
@@ -71,6 +74,12 @@ INVENTORY: Final = (
         Reached.BY_NAME,
         (INSTANCE_SECRETS, "sds.identity_and_secrets.rotation", "sds.change_manager.run"),
         (Placed("Change Manager's container", CREDENTIAL_FILE),),
+    ),
+    Secret(
+        CHANGE_MANAGER_CREDENTIAL_KEPT,
+        Kind.SDS_MAKES,
+        Reached.TEMPORARY,
+        ("sds.identity_and_secrets.rotation",),
     ),
     Secret(MODEL_SECRET, Kind.CLIENTS, Reached.BY_NAME, ("sds.identity_and_secrets.model_secret",)),
     Secret(

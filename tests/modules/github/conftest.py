@@ -113,15 +113,21 @@ class Made:
     THIRD_COMMIT = THIRD_COMMIT
     TIMEOUT = TIMEOUT
 
-    @staticmethod
-    def run(name="tests", status="completed", conclusion="success", head=COMMIT, number=1):
-        """One check run or one workflow run: GitHub gives both these fields."""
+    APP_ID = 15368
+
+    @classmethod
+    def run(
+        cls, name="tests", status="completed", conclusion="success", head=COMMIT, number=1, app=None
+    ):
+        """One check run or one workflow run: GitHub gives both these fields, and the app that
+        ran it, by default the app the made-up protection names."""
         return {
             "id": number,
             "name": name,
             "head_sha": head,
             "status": status,
             "conclusion": conclusion,
+            "app": {"id": cls.APP_ID if app is None else app, "slug": "made-up-app"},
         }
 
     @staticmethod
@@ -142,12 +148,12 @@ class Made:
             "merge_commit_sha": merge_commit,
         }
 
-    @staticmethod
-    def protection(*contexts):
+    @classmethod
+    def protection(cls, *contexts, app_id=APP_ID):
         return {
             "strict": True,
             "contexts": list(contexts),
-            "checks": [{"context": context, "app_id": 15368} for context in contexts],
+            "checks": [{"context": context, "app_id": app_id} for context in contexts],
         }
 
     @staticmethod

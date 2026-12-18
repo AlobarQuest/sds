@@ -47,3 +47,16 @@ def test_rule_30_the_one_refusal_is_refused(place, landlord):
     answer = place()
     assert answer.answer is Place.REFUSED
     assert answer.refusal is Refusal.NOT_ON_THE_LIST
+
+
+def test_rule_30_an_image_that_cant_take_a_placed_secret_is_refused(place, landlord):
+    landlord.answer(reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NO_ID_PROGRAM.value}))
+    answer = place()
+    assert answer.answer is Place.REFUSED
+    assert answer.refusal is Refusal.NO_ID_PROGRAM
+
+
+@pytest.mark.parametrize("refusal", [Refusal.OVER_SHARE, Refusal.NOT_POSTGRES, Refusal.TOO_LARGE])
+def test_rule_30_another_asks_refusal_couldnt_check(place, landlord, refusal):
+    landlord.answer(reply(REFUSED_STATUS, {REFUSED_KEY: refusal.value}))
+    assert place().answer is Place.COULDNT_CHECK
