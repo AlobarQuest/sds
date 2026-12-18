@@ -27,11 +27,12 @@ one names it.
    without it; until B2, the Warden mints it by hand (W3) and S13 places it in Change Manager.
 4. **Closed (R6d): an entry point applies the record's migrations and grants.** S11 runs
    `sds-migrate-record`.
-5. **The instance doesn't join the readers of members, footprints, directives, version limits, and
-   npm members** that read the member's record (`sds.members_and_directives.on_the_record` and
-   `npm_on_the_record`, R6c) until `sds.instance.wiring` does (R6a); until then `sds.instance.not_yet`
-   answers couldn't check for each. Intake has no member to report on, so Update work can't start.
-   Blocks S15.
+5. **Closed (R6f): the instance reads its record.** `sds.instance.outside` joins the readers of
+   members, what's known of each (directives and house rules), version limits, footprints (their
+   Release part, Make part, and databases), and repositories to the record through
+   `MembersOnTheRecord`, and the npm members and their locked versions through `NpmOnTheRecord`,
+   which asks the secret store station for a GitHub token. A member is one whose record holds
+   onboarding's entry (S12); a record that can't be read is couldn't check, never none.
 6. **The landlord's onboarding asks (B7)**: creating a member's app and database, the instance, and
    Change Manager, and placing the instance's Bitwarden token. S9 to S13 stand in for them.
 7. **The infraops tools for a Coolify destination, a volume, a bind mount, and a file mount aren't
@@ -404,11 +405,11 @@ prints `200`.
 `printf 'clear\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
 Check: the next pass's log lines show the reporters ran.
 
-**S15. One Update work through the seven stages.** Blocked by gap 5. The npm reporter
-reports `ms` behind; Intake takes it in; Propose writes the proposal; the test client approves it in
-Change Manager, signed in at Alobar ID; Make builds the candidate in a launch; Verify reads the
-required check `test`; Release moves `main` and asks the landlord to deploy `devtest-member-app`;
-Watch and report reads the running commit and health after its wait. Check at the source:
+**S15. One Update work through the seven stages.** The npm reporter reads the member onboarded
+in S12 from the record, and reports `ms` behind; Intake takes it in; Propose writes the proposal;
+the test client approves it in Change Manager, signed in at Alobar ID; Make builds the candidate in
+a launch; Verify reads the required check `test`; Release moves `main` and asks the landlord to
+deploy `devtest-member-app`; Watch and report reads the running commit and health after its wait. Check at the source:
 - the record:
   `vps_exec(instance="dev", command="sudo docker exec <database container> psql -U sds_owner -d sds_record -Atc 'select stage, kind, name, by_kind from record.entries order by work, number'")`
   gives a line for each of the seven stages, Decide's naming the client's approval;

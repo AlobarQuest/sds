@@ -79,7 +79,7 @@ from sds.members_and_directives.footprint import (
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.modules.github.files_changed_call import MODULE as GITHUB
-from sds.modules.github.repository_token import RepositoryToken
+from sds.modules.github.repository_token import GitHubTokens, RepositoryToken
 from sds.modules.github.station import GitHubStation
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.health.call import MODULE as HEALTH
@@ -139,7 +139,10 @@ class Outside:
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
     `model` is the model station's adapter the settings pick, which alone holds its credential.
     `restarts` and `backups` are the landlord's restart and backup callers, which only the secret
-    store station is handed. `databases` gives each member's footprint's databases."""
+    store station is handed. `databases` gives each member's footprint's databases. `npm` builds
+    the npm members' reader from where it asks for a GitHub token and the clock that token's
+    expiry is checked against: `wire` gives it the secret store station, never the landlord
+    caller."""
 
     record: RecordOfWork
     engine: Engine
@@ -149,7 +152,7 @@ class Outside:
     person: Station
     sender: SendsAlerts
     outbound: Outbound
-    npm: NpmDependencies
+    npm: Callable[[GitHubTokens, Callable[[], datetime]], NpmDependencies]
     whats_known: ReadsWhatsKnown
     version_limits: ReadsVersionLimits
     release_parts: ReadsReleaseParts
@@ -238,7 +241,7 @@ def wire(
         settings.value_of(RAISE_HELD_AGAIN_AFTER),
     )
     npm = NpmReporter(
-        dependencies=outside.npm,
+        dependencies=outside.npm(secret_store, clock),
         registry=NpmRegistryReader(outside.outbound, timeout=timeout),
         record=outside.member_record,
         works=outside.record,

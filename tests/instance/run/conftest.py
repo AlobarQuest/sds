@@ -217,7 +217,7 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
         person=NoReplyYet(),
         sender=sender,
         outbound=Outbound(registry, sleep=lambda seconds: None),
-        npm=dependencies,
+        npm=lambda tokens, clock: dependencies,
         whats_known=NothingCovers(),
         version_limits=NoLimits(),
         release_parts=known,
