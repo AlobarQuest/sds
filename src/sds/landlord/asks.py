@@ -107,7 +107,8 @@ def _deploy(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
     app = client.apps.get(resource)
     if app is None:
         return refused(resource)
-    checked = on_branch(landlord.hosting, landlord.launches.code, client, app, resource, commit)
+    deployed_from = landlord.hosting.app_branch(app)
+    checked = on_branch(landlord.launches.code, client, deployed_from, resource, commit)
     if isinstance(checked, Answer):
         return checked
     landlord.hosting.deploy(app, commit)

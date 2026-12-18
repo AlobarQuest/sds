@@ -6,21 +6,23 @@ with the landlord's own GitHub App token for that one repository, says whether t
 branch's head or behind it. A commit behind the head is on the branch, since the landlord can't
 know a retry's order; Release keeps its own check of the head (D-147).
 
-A read that fails raises `VendorFailed`, couldn't check, and is never taken as on the branch.
+The caller reads the branch from the hosting: a migration in the same read that gives what it
+builds, so the commit checked is built from the branch checked. A read that fails raises
+`VendorFailed`, couldn't check, and is never taken as on the branch.
 """
 
 from sds.landlord.answers import Answer, off_branch, refused
 from sds.landlord.clients import Client, Repository
-from sds.landlord.vendors import Hosting, MembersCode
+from sds.landlord.vendors import AppBranch, MembersCode
 
 
 def on_branch(
-    hosting: Hosting, code: MembersCode, client: Client, app: str, resource: str, commit: str
+    code: MembersCode, client: Client, deployed_from: AppBranch, resource: str, commit: str
 ) -> Repository | Answer:
-    """The `client`'s repository `app` is deployed from, when `commit` is on the branch the
-    hosting deploys it from. Otherwise the refusal for `resource`: the one refusal for an app
-    deployed from a repository not on `client`'s list, or `commit_not_on_branch`."""
-    deployed_from = hosting.app_branch(app)
+    """The `client`'s repository an app is deployed from, when `commit` is on the branch the
+    hosting deploys it from, `deployed_from` as the hosting gives it. Otherwise the refusal for
+    `resource`: the one refusal for a repository not on `client`'s list, or
+    `commit_not_on_branch`."""
     repository = client.repository_named(deployed_from.repository)
     if repository is None:
         return refused(resource)

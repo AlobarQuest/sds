@@ -88,7 +88,6 @@ NO_SHARE: Final = "the client's list gives it no share of the server"
 OVER_SHARE: Final = "the migration would pass the client's share of the server"
 NO_HOSTING: Final = "the client's list gives it no hosting, so no apps network"
 UNFINISHED: Final = "a run of this ask id was asked to start and never seen to end: it may have run"
-TWO_REPOSITORIES: Final = "the hosting gave the app another repository to build than it checked"
 NOT_AN_EXIT_CODE: Final = "Docker gave the run an exit code outside 0 to 255"
 # A run's name, as `run_name` gives it.
 MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
@@ -186,12 +185,10 @@ def _migrate(landlord: Landlord, limits: MigrationSettings, client: Client, run:
     if client.hosting is None:
         return couldnt_check(resource, NO_HOSTING)
     commit = run.asked["commit"]
-    repository = on_branch(landlord.hosting, launches.code, client, run.app, resource, commit)
+    source = landlord.hosting.app_source(run.app)
+    repository = on_branch(launches.code, client, source.deployed_from, resource, commit)
     if isinstance(repository, Answer):
         return repository
-    source = landlord.hosting.app_source(run.app)
-    if source.repository != repository.full_name:
-        return couldnt_check(resource, TWO_REPOSITORIES)
     name = run_name(run.client, run.ask_id)
     with launches.lock(f"client {run.client}"):
         over = _over_share(launches, run.client, client, limits)

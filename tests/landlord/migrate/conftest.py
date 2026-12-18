@@ -24,7 +24,7 @@ from sds.identity_and_secrets.landlord_migrate import (
 from sds.identity_and_secrets.landlord_replies import RESOURCE
 from sds.landlord.created import DATABASE, created_record
 from sds.landlord.settings import MigrationSettings
-from sds.landlord.vendors import AppSettings, AppSource, VendorFailed
+from sds.landlord.vendors import AppBranch, AppSettings, AppSource, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.conftest import (
     COMMIT,
@@ -48,8 +48,8 @@ APP_FILES = {
     "README.md": ("100644", b"made-up readme outside the app's folder\n"),
 }
 SOURCES = {
-    "appuuida1": AppSource("made-up-owner/a-web", "web", "Dockerfile"),
-    "appuuidb1": AppSource("made-up-owner/b-web", "", "Dockerfile"),
+    "appuuida1": AppSource(AppBranch("made-up-owner/a-web", "main"), "web", "Dockerfile"),
+    "appuuidb1": AppSource(AppBranch("made-up-owner/b-web", "main"), "", "Dockerfile"),
 }
 
 

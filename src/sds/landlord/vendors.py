@@ -63,23 +63,24 @@ class NewResource:
 
 
 @dataclass(frozen=True)
-class AppSource:
-    """Where an application is built from, as the hosting gives it: its repository as
-    `owner/name`, the folder in it the build starts from, and its Dockerfile's path in that
-    folder, each relative to the repository's root with no leading slash; the root is ``."""
-
-    repository: str
-    folder: str
-    dockerfile: str
-
-
-@dataclass(frozen=True)
 class AppBranch:
     """What an application is deployed from, as the hosting gives it: its repository as
     `owner/name`, and the branch of it the hosting deploys."""
 
     repository: str
     branch: str
+
+
+@dataclass(frozen=True)
+class AppSource:
+    """Where an application is built from, as the hosting gives it in one read: the repository
+    and branch it's deployed from, the folder in the repository the build starts from, and its
+    Dockerfile's path in that folder, each relative to the repository's root with no leading
+    slash; the root is ``."""
+
+    deployed_from: AppBranch
+    folder: str
+    dockerfile: str
 
 
 @dataclass(frozen=True, repr=False)
