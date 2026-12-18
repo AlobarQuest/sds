@@ -90,7 +90,7 @@ def test_what_isnt_a_literal_secret_is_left_alone(text):
     [
         "OBSERVER" + '_SECRET = "' + "3f2a9c1e-" + "7b4d-4e8a-" + "9c1f-" + "2d8e6a4b0c9f" + '"',
         "const token" + " = process.env" + ".APP_TOKEN_V2;",
-        "lease" + "_token=lease1" + ".other_thing",
+        "claim" + "_token=claim1" + ".other_thing",
         "CSRF" + '_SECRET="dev-only-' + 'csrf-value-32"',
     ],
     ids=["a secret's id", "a dotted reference", "an attribute", "words"],
