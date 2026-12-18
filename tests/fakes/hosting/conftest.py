@@ -58,6 +58,9 @@ class Coolify:
                 self.pinned[uuid] = json.loads(body)["git_commit_sha"]
                 return json_reply(200, {"uuid": uuid})
             if (method, parts.path) == ("GET", DEPLOY):
+                # Coolify 4.7.11 starts a deploy only on POST; a GET is answered 405.
+                return json_reply(405, {"message": "This endpoint has changed to a POST request."})
+            if (method, parts.path) == ("POST", DEPLOY):
                 uuid = dict(parse_qsl(parts.query))["uuid"]
                 self.deployed.append((uuid, self.pinned[uuid]))
                 self.apps[uuid].commit = self.pinned[uuid]

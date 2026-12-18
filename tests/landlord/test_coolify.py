@@ -33,7 +33,7 @@ def test_a_deploy_pins_the_application_to_the_commit_and_then_starts_it():
     pin, start = sender.sent
     assert (pin.method, pin.url) == ("PATCH", f"https://{HOST}/api/v1/applications/appuuida1")
     assert json.loads(pin.body) == {"git_commit_sha": COMMIT}
-    assert (start.method, start.url) == ("GET", f"https://{HOST}/api/v1/deploy?uuid=appuuida1")
+    assert (start.method, start.url) == ("POST", f"https://{HOST}/api/v1/deploy?uuid=appuuida1")
     assert {pin.headers["Authorization"], start.headers["Authorization"]} == {f"Bearer {TOKEN}"}
 
 
@@ -85,4 +85,4 @@ def test_two_deploys_of_one_application_never_interleave_their_pin_and_start():
         ask.start()
     for ask in asks:
         ask.join(timeout=10)
-    assert [sent.method for sent in sender.sent] == ["PATCH", "GET", "PATCH", "GET"]
+    assert [sent.method for sent in sender.sent] == ["PATCH", "POST", "PATCH", "POST"]
