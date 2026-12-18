@@ -3,7 +3,10 @@
 `reader.GitHubReader` holds the reads. It sees only checks that GitHub lists as check runs. Its
 `manifest_text` reads npm's manifest at the repository's root at a commit, as its text, for the
 toolchain module's spec form read and for the npm members' locked versions, which its
-`locked_versions` reads from one read of the lock file.
+`locked_versions` reads from one read of the lock file. Its `file_at` reads whether a file is at
+the repository's root at a commit, and its `protection` a branch's rule and required checks whole,
+for onboarding's readiness checks. A read's couldn't check holds GitHub's HTTP status where GitHub
+answered with one (`answers.GitHubAnswer.status`).
 The module has three writes. `writer.GitHubWriter` puts a candidate commit onto the default branch,
 once it has read the branch's rule (`branch_rule`, read by the reader): moved forward to it, or,
 for a branch that requires a pull request and refuses one that's behind it, merged from the round's

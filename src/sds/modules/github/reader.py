@@ -35,6 +35,13 @@ A dependency's locked version is read from npm's lock file at the repository's r
 GitHub's contents reply in base64. A file GitHub doesn't send whole is couldn't check, and so is an
 entry that names another dependency, as an npm alias's does. Many dependencies' versions are read
 from one read of it.
+
+Whether a file is at the repository's root at a commit is read from GitHub's contents reply for
+it, by its type and path alone; its content isn't read. A 404 is not there only once GitHub shows
+the commit exists. A branch's protection is read whole, for its rule and the checks it requires.
+
+A read's couldn't check holds GitHub's HTTP status where GitHub answered with one the read
+doesn't take, never GitHub's body.
 """
 
 import base64
@@ -53,9 +60,11 @@ from sds.modules.github.branch_rule import (
     NO_RULE,
     BranchRule,
     Listed,
+    Protection,
     RequiredCheck,
     is_protected,
     listed,
+    protection_of,
     required_checks_of,
     rule_of,
 )
@@ -109,6 +118,10 @@ CONTENTS: Final = "contents"
 # npm's lock file at a repository's root, the key that maps each install path to what it locks, and
 # the lock file versions that key is in. A direct dependency is installed at `node_modules/<name>`.
 LOCK_FILE: Final = "package-lock.json"
+# A file's name at a repository's root, for the file read: no slash, and no dot first, so it's
+# never `.` or `..` or a dotfile. GitHub's contents `type` for a file.
+ROOT_FILE: Final = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
+FILE: Final = frozenset({"file"})
 # npm's manifest at a repository's root.
 MANIFEST: Final = "package.json"
 ENTRIES_KEY: Final = "packages"
@@ -392,11 +405,49 @@ class GitHubReader:
         asked = f"the rule on {branch}"
 
         def read() -> GitHubAnswer[BranchRule]:
-            path = f"branches/{quote(branch, safe='')}"
-            if not is_protected(self._get(path, ())):
-                return GitHubAnswer(asked, Read.THE_ANSWER, NO_RULE)
-            rule = rule_of(self._get(f"{path}/protection", ()))
+            protection = self._protection(branch)
+            rule = NO_RULE if protection is None else rule_of(protection)
             return GitHubAnswer(asked, Read.THE_ANSWER, rule)
+
+        return self._answer(asked, read)
+
+    def protection(self, branch: str) -> GitHubAnswer[Protection]:
+        """`branch`'s rule and the status checks it requires, both read from its protection whole.
+        An unprotected branch has no rule and requires no check. Never not there: a protected
+        branch whose protection can't be read is couldn't check."""
+        a_branch(branch)
+        asked = f"the protection of {branch}"
+
+        def read() -> GitHubAnswer[Protection]:
+            protection = self._protection(branch)
+            found = Protection(NO_RULE, ()) if protection is None else protection_of(protection)
+            return GitHubAnswer(asked, Read.THE_ANSWER, found)
+
+        return self._answer(asked, read)
+
+    def file_at(self, commit: str, path: str) -> GitHubAnswer[str]:
+        """Whether the file `path` names, at the repository's root, is there at `commit`; the
+        answer is its path. Its content isn't read.
+
+        Not there: GitHub answers 404 for it, at a commit it shows exists. A reply for anything but
+        that one file, a symbolic link among them, is couldn't check.
+        """
+        a_commit(commit)
+        a_root_file(path)
+        asked = f"{path} at {commit}"
+
+        def read() -> GitHubAnswer[str]:
+            sent = self._send(
+                f"{self._repository.path}/{CONTENTS}/{path}", (("ref", commit),), self._permit
+            )
+            if sent.status == replies.NOT_FOUND:
+                self._prove_commit(commit)
+                return GitHubAnswer(asked, Read.NOT_THERE)
+            body = replies.object_from(sent)
+            replies.one_of(body, "type", FILE)
+            if replies.text(body, "path") != path:
+                raise CouldntCheck("GitHub answered for another file")
+            return GitHubAnswer(asked, Read.THE_ANSWER, path)
 
         return self._answer(asked, read)
 
@@ -506,7 +557,7 @@ class GitHubReader:
         except CouldntCheck as gap:
             # Not swallowed: a read that can't tell gives couldn't check, the third answer.
             reason = scrub(str(gap), [self._token])
-            return GitHubAnswer(asked, Read.COULDNT_CHECK, reason=reason)
+            return GitHubAnswer(asked, Read.COULDNT_CHECK, reason=reason, status=gap.status)
 
     def _compared_files(self, base: str, candidate: str) -> list[object]:
         """The files listed on the first page of GitHub's comparison of `base...candidate`.
@@ -526,6 +577,14 @@ class GitHubReader:
                 f"GitHub's comparison lists {len(files)} files, and may leave files out"
             )
         return files
+
+    def _protection(self, branch: str) -> dict[str, object] | None:
+        """`branch`'s protection, as GitHub gives it, or None for a branch GitHub says isn't
+        protected."""
+        path = f"branches/{quote(branch, safe='')}"
+        if not is_protected(self._get(path, ())):
+            return None
+        return self._get(f"{path}/protection", ())
 
     def _lock_at(self, commit: str) -> dict[str, object]:
         """What the lock file at the repository's root locks at `commit`, by install path."""
@@ -597,6 +656,14 @@ class GitHubReader:
         """Raises unless GitHub shows `commit` exists, so that an empty list proves absence."""
         if replies.commit(self._get(f"commits/{commit}", ()), "sha") != commit:
             raise CouldntCheck("GitHub answered for another commit")
+
+
+def a_root_file(path: object) -> str:
+    """`path`, if it names a file at a repository's root and doesn't begin with a dot. Anything else
+    is refused with `ValueError`, which doesn't repeat it."""
+    if not isinstance(path, str) or ROOT_FILE.fullmatch(path) is None:
+        raise ValueError("a root file's name is letters, digits, and . _ -, not first a dot")
+    return path
 
 
 def a_dependency_name(name: object) -> str:

@@ -322,3 +322,19 @@ def test_rule_30_a_body_naming_a_key_twice_nesting_too_deep_or_holding_nan_isnt_
     answer = reader.pull_request(7)
     assert answer.answer is Read.COULDNT_CHECK
     assert answer.reason == "GitHub's reply isn't a JSON object"
+
+
+@pytest.mark.parametrize("changed", [{"type": "symlink"}, {"path": "Dockerfile.dev"}, {"type": 1}])
+def test_rule_30_a_file_read_whose_reply_isnt_that_file_is_couldnt_check(
+    reader, github, made, changed
+):
+    found = {"type": "file", "path": "Dockerfile", "sha": "d" * 40} | changed
+    github.on(f"{made.REPO}/contents/Dockerfile", found, ref=made.COMMIT)
+    assert reader.file_at(made.COMMIT, "Dockerfile").answer is Read.COULDNT_CHECK
+
+
+def test_rule_30_a_protection_whose_checks_disagree_is_couldnt_check(reader, github, made):
+    checks = made.protection("tests") | {"contexts": ["tests", "lint"]}
+    github.on(f"{made.REPO}/branches/main", {"name": "main", "protected": True})
+    github.on(f"{made.REPO}/branches/main/protection", {"required_status_checks": checks})
+    assert reader.protection("main").answer is Read.COULDNT_CHECK
