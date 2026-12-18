@@ -69,7 +69,8 @@ class ReadsTheRepository(Protocol):
 class ReadsTheLandlordsList(Protocol):
     def on_the_list(self, database: str) -> Answer:
         """Passed when the landlord's list holds the database its name names, failed when it
-        doesn't, couldn't check when the list can't be read."""
+        doesn't, couldn't check when the list can't be read; a list it can't read is never an
+        error it raises."""
         ...
 
 
