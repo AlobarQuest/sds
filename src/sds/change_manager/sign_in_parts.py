@@ -11,9 +11,9 @@ every sign-in; it's refused once, here, at start.
 Change Manager's own address's path is where the login service sends the person back, and where the
 callback's route is mounted (`callback_path`). It's judged here too: a URL path's characters, with
 no dot segment. It also can't be one of Change Manager's own paths (`is_its_own`): `/`, another of
-`FIXED_PATHS`, `WORKS_PATH`, `ONBOARDING_PATH`, or `WARDENS_PATH`, or a path under one. It can't
-hold a `%` escape, since a route is matched on the path with its escapes undone, so one mounted at
-an escape never answers.
+`FIXED_PATHS`, `WORKS_PATH`, `ONBOARDING_PATH`, `EXPOSURES_PATH`, or `WARDENS_PATH`, or a path
+under one. It can't hold a `%` escape, since a route is matched on the path with its escapes
+undone, so one mounted at an escape never answers.
 
 Change Manager's own origin (`SignInParts.origin`) is `https://` and the address's host, as
 `host_and_path` gives it, in lowercase. A form's POST is answered only when its one `Origin` header
@@ -64,7 +64,8 @@ AN_ESCAPE: Final = "its path holds a % escape, which no route answers"
 # Change Manager's own paths: the live route's (`sds.instance.web.every_application`), its version,
 # the check of its credential (`sds.change_manager.credential_check`), the sign-in's start and
 # sign-out, and its home page. Its works' pages are `WORKS_PATH` and every path under it, its
-# onboardings' pages `ONBOARDING_PATH` and every path under it; the Warden's page, sign-in, and
+# onboardings' pages `ONBOARDING_PATH` and every path under it, its marks of an exposed credential
+# `EXPOSURES_PATH` and every path under it; the Warden's page, sign-in, and
 # callback are `WARDENS_PATH` and paths under it.
 LIVE_PATH: Final = "/health/live"
 VERSION_PATH: Final = "/version"
@@ -77,6 +78,7 @@ FIXED_PATHS: Final = frozenset(
 )
 WORKS_PATH: Final = "/works"
 ONBOARDING_PATH: Final = "/onboarding"
+EXPOSURES_PATH: Final = "/exposures"
 WARDENS_PATH: Final = "/warden"
 WARDENS_SIGN_IN_PATH: Final = f"{WARDENS_PATH}/sign-in"
 WARDENS_CALLBACK_PATH: Final = f"{WARDENS_PATH}/signed-in"
@@ -87,7 +89,7 @@ def is_its_own(path: str) -> bool:
     """Whether `path` is one of Change Manager's own paths, which no callback can be mounted at."""
     return path in FIXED_PATHS or any(
         path == own or path.startswith(f"{own}/")
-        for own in (WORKS_PATH, ONBOARDING_PATH, WARDENS_PATH)
+        for own in (WORKS_PATH, ONBOARDING_PATH, EXPOSURES_PATH, WARDENS_PATH)
     )
 
 

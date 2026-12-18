@@ -20,7 +20,7 @@ def test_the_wardens_page_shows_the_onboarding_and_its_answer_with_no_form(
 ):
     proposed, approval = onboarding_approved(MEMBER)
     shown = ShownOnboarding(proposed=proposed, answer=replace(approval, reason="Fine."))
-    read_body[wire.ONBOARDINGS] = reply_of((), (shown,))[wire.ONBOARDINGS]
+    read_body[wire.ONBOARDINGS] = reply_of((), (shown,), ())[wire.ONBOARDINGS]
     instance.replies(200, read_body)
     response = got(change_manager, WARDENS_PATH, **as_the_warden(wardens_session))
     assert response.status_code == 200

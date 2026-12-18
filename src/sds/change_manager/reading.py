@@ -20,6 +20,10 @@ onboarding proposed's parts (`sds.members_and_directives.onboarding_proposal.enc
 its fingerprint must be the one the caller computes from that content; its answer is null or an
 object of exactly its keys, and the client may answer it only while it has none. Otherwise the read
 couldn't check, naming the member. An onboarding holds its content's encoding as a version does.
+
+Each exposed credential SDS can't rotate in the reply is checked to have exactly its keys, each of
+its type: its notice's name, the secret, the member or null, how many times it was raised, and who
+marked it rotated, or null.
 """
 
 import json
@@ -37,9 +41,11 @@ from sds.instance.web.wire import (
     CLOSED,
     CONTENT,
     ENTRIES,
+    EXPOSURES,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
     FINISHED,
+    MARKED_BY,
     MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
@@ -51,9 +57,11 @@ from sds.instance.web.wire import (
     REASON,
     REFUSAL,
     ROUND,
+    SECRET,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
+    TOLD,
     UNREAD,
     VERSIONS,
     WHY,
@@ -65,7 +73,12 @@ from sds.propose.proposal_version import encoding_of
 
 # Each object's keys, and the types its value may have. `int` is never a `bool` here.
 type Form = Mapping[str, tuple[type, ...]]
-REPLY_FORM: Final[Form] = {WORKS: (list,), UNREAD: (list,), ONBOARDINGS: (list,)}
+REPLY_FORM: Final[Form] = {
+    WORKS: (list,),
+    UNREAD: (list,),
+    ONBOARDINGS: (list,),
+    EXPOSURES: (list,),
+}
 WORK_FORM: Final[Form] = {
     WORK: (str,),
     MEMBER: (dict,),
@@ -101,6 +114,13 @@ ONBOARDING_FORM: Final[Form] = {
     FINGERPRINT: (str,),
     ANSWER: (dict, NoneType),
     MAY_ANSWER: (bool,),
+}
+EXPOSURE_FORM: Final[Form] = {
+    WORK: (str,),
+    SECRET: (str,),
+    MEMBER: (str, NoneType),
+    TOLD: (int,),
+    MARKED_BY: (str, NoneType),
 }
 ONBOARDING_ANSWER_FORM: Final[Form] = {ANSWER: (str,), REASON: (str, NoneType), BY: (str,)}
 
@@ -192,6 +212,19 @@ class Onboarding:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Exposure:
+    """An exposed credential SDS can't rotate: its notice's name `work`, the secret by the store's
+    name, the member it's for or None, how many times it was raised, and who marked it rotated, or
+    None. The person may mark it only while no one has."""
+
+    work: str
+    secret: str
+    member: str | None
+    told: int
+    marked_by: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
 class UnreadWork:
     """A work the instance couldn't read, by its name and the `Unreadable` member's name."""
 
@@ -201,11 +234,13 @@ class UnreadWork:
 
 @dataclass(frozen=True)
 class Read:
-    """What the read gives: the works, the works that couldn't be read, and the onboardings."""
+    """What the read gives: the works, the works that couldn't be read, the onboardings, and the
+    exposed credentials SDS can't rotate."""
 
     works: tuple[Work, ...]
     unread: tuple[UnreadWork, ...]
     onboardings: tuple[Onboarding, ...]
+    exposures: tuple[Exposure, ...]
 
 
 def works_of(reply: object) -> Read:
@@ -216,7 +251,12 @@ def works_of(reply: object) -> Read:
     unread = tuple(
         UnreadWork(**_fields(given, UNREAD_FORM, "an unread work")) for given in fields[UNREAD]
     )
-    return Read(works, unread, tuple(_onboarding(given) for given in fields[ONBOARDINGS]))
+    onboardings = tuple(_onboarding(given) for given in fields[ONBOARDINGS])
+    exposures = tuple(
+        Exposure(**_fields(given, EXPOSURE_FORM, "an exposed credential"))
+        for given in fields[EXPOSURES]
+    )
+    return Read(works, unread, onboardings, exposures)
 
 
 def _onboarding(given: object) -> Onboarding:

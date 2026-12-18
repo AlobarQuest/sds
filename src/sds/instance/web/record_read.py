@@ -6,8 +6,9 @@ The token is checked with `sds.intake.keeping.who_asked` before the members or t
 so a refused token, or one that couldn't be checked, reads neither (rule 30). The checker is the
 path's own, and the person it names must be the kind the path expects: a person at the client on the
 client's read, and the Warden on the Warden's. The instance holds one client, so both reads give the
-same works: every work the record holds, as `sds.record.read_the_record` gives them, and the same
-onboardings, as `sds.record.onboardings` gives them, in the form `sds.instance.web.record_reply`
+same works: every work the record holds, as `sds.record.read_the_record` gives them, the same
+exposed credentials, as its `the_exposures` gives them, and the same onboardings, as
+`sds.record.onboardings` gives them, in the form `sds.instance.web.record_reply`
 states. A read adds nothing to the record.
 
 A read gives the works with 200, and its reply says that no cache may keep it. Its token refused is
@@ -34,7 +35,13 @@ from sds.intake.keeping import ChecksALogin, who_asked
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.actors import ActorKind
 from sds.record.onboardings import Onboardings, ShownOnboarding
-from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
+from sds.record.read_the_record import (
+    ShownExposure,
+    ShownWork,
+    UnreadWork,
+    read_the_record,
+    the_exposures,
+)
 from sds.record.work_list import WorkList
 
 NOT_CACHED: Final = MappingProxyType({"Cache-Control": "no-store"})
@@ -71,7 +78,9 @@ def read_for(
     if isinstance(who, IntakeAnswer):
         return reply(prefix, path, who)
     try:
-        works = read_the_record(record, members_of(prefix, path, members))
+        theirs = members_of(prefix, path, members)
+        works = read_the_record(record, theirs)
+        exposures = the_exposures(record, theirs)
         shown = onboardings.shown()
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
@@ -79,9 +88,15 @@ def read_for(
         LOG.warning(f"{prefix} record unread", path=path, error_type=type(error).__name__)
         return reply(prefix, path, NOT_READ)
     if isinstance(works, Unread):
-        LOG.warning(f"{prefix} record unread", path=path, reason=works.reason)
-        return reply(prefix, path, NOT_READ)
-    return _reply_with(prefix, path, works, shown)
+        return _unread(prefix, path, works)
+    if isinstance(exposures, Unread):
+        return _unread(prefix, path, exposures)
+    return _reply_with(prefix, path, works, shown, exposures)
+
+
+def _unread(prefix: str, path: str, unread: Unread) -> JSONResponse:
+    LOG.warning(f"{prefix} record unread", path=path, reason=unread.reason)
+    return reply(prefix, path, NOT_READ)
 
 
 def _reply_with(
@@ -89,10 +104,12 @@ def _reply_with(
     path: str,
     works: tuple[ShownWork | UnreadWork, ...],
     onboardings: tuple[ShownOnboarding, ...],
+    exposures: tuple[ShownExposure, ...],
 ) -> JSONResponse:
-    """The works and the onboardings, or couldn't check when one can't go on the wire."""
+    """The works, the onboardings, and the exposed credentials, or couldn't check when one can't go
+    on the wire."""
     try:
-        response = JSONResponse(reply_of(works, onboardings), headers=NOT_CACHED)
+        response = JSONResponse(reply_of(works, onboardings, exposures), headers=NOT_CACHED)
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
         # the answer is couldn't check.
@@ -105,6 +122,11 @@ def _reply_with(
         LOG.warning(f"{prefix} work unread", path=path, why=work.why.name, error=work.error)
     given = len(works) - len(unread)
     LOG.info(
-        f"{prefix} read", path=path, works=given, unread=len(unread), onboardings=len(onboardings)
+        f"{prefix} read",
+        path=path,
+        works=given,
+        unread=len(unread),
+        onboardings=len(onboardings),
+        exposures=len(exposures),
     )
     return response

@@ -24,6 +24,10 @@ member's name, its onboarding proposed last as its stored content
 answer to it, or null, and whether the client may answer it: only while it has no answer. An answer
 gives approve or refuse, its reason or null, and the name of the person who gave it.
 
+`exposures` lists each exposed credential SDS can't rotate, as `sds.record.read_the_record`'s
+`the_exposures` gives them: its notice's name, the secret by the store's name, the member it's for
+or null, how many times it was raised, and the name of the person who marked it rotated, or null.
+
 `CouldntRead` is named by its class name alone, since its reason can repeat what the record holds.
 """
 
@@ -38,8 +42,10 @@ from sds.instance.web.wire import (
     CLOSED,
     CONTENT,
     ENTRIES,
+    EXPOSURES,
     FINGERPRINT,
     FINISHED,
+    MARKED_BY,
     MAY_ACCEPT,
     MAY_ANSWER,
     MEMBER,
@@ -51,9 +57,11 @@ from sds.instance.web.wire import (
     REASON,
     REFUSAL,
     ROUND,
+    SECRET,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
     STOPPED,
+    TOLD,
     UNREAD,
     VERSIONS,
     WHY,
@@ -65,14 +73,16 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
 from sds.record.onboardings import ShownOnboarding
-from sds.record.read_the_record import ShownVersion, ShownWork, UnreadWork
+from sds.record.read_the_record import ShownExposure, ShownVersion, ShownWork, UnreadWork
 from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
 
 
 def reply_of(
-    works: tuple[ShownWork | UnreadWork, ...], onboardings: tuple[ShownOnboarding, ...]
+    works: tuple[ShownWork | UnreadWork, ...],
+    onboardings: tuple[ShownOnboarding, ...],
+    exposures: tuple[ShownExposure, ...],
 ) -> dict[str, Any]:
     """Raises what `row_of` raises for an entry that can't be put in a row."""
     return {
@@ -81,6 +91,18 @@ def reply_of(
             {WORK: work.work, WHY: work.why.name} for work in works if type(work) is UnreadWork
         ],
         ONBOARDINGS: [_onboarding(onboarding) for onboarding in onboardings],
+        EXPOSURES: [_exposure(shown) for shown in exposures],
+    }
+
+
+def _exposure(shown: ShownExposure) -> dict[str, object]:
+    exposed, marked = shown.exposure.exposed, shown.exposure.marked
+    return {
+        WORK: shown.work,
+        SECRET: exposed.secret,
+        MEMBER: exposed.member,
+        TOLD: len(shown.exposure.told),
+        MARKED_BY: None if marked is None else marked.by.name,
     }
 
 

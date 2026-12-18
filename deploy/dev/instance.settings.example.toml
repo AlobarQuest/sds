@@ -77,6 +77,14 @@ backup_grace = 7200
 rotation_age = 7776000
 rotation_lane_every = 3600
 
+# An exposed credential SDS can't rotate: raised to the client and the Warden at once, then daily,
+# the default and the most, until the client marks it rotated; no member has its own interval, and
+# no member's is raised to the client alone.
+exposure_raised_again_every = 86400
+exposure_raised_again_every_for = {}
+exposure_tells_the_warden = true
+exposure_warden_not_told_for = []
+
 # Where the record, alert-hub, the landlord, and Change Manager are, and which client this is.
 # Change Manager's container is the landlord's name for it in its list (clients.example.toml).
 client_name = "devtest"

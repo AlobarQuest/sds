@@ -8,8 +8,9 @@ instance's web framework, the record, Decide, or the orchestrator.
 - The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
   `Authorization` with the `BEARER` scheme, in any case.
 - The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, the client's
-  acceptance of a round, told apart by `ROUND`, or the client's answer to an onboarding proposed,
-  told apart by `MEMBER`), and `REQUESTS` (add a request), with the fields each POST takes; and
+  acceptance of a round, told apart by `ROUND`, the client's answer to an onboarding proposed,
+  told apart by `MEMBER`, or the client's mark that an exposed credential is rotated, told apart by
+  `EXPOSURE`), and `REQUESTS` (add a request), with the fields each POST takes; and
   `WARDENS_RECORD`, the Warden's read, whose reply is the read's.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
@@ -20,7 +21,9 @@ instance's web framework, the record, Decide, or the orchestrator.
   deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was changed but not deployed
   (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check. The read also gives the
   client's onboardings (`ONBOARDINGS`): each member's onboarding proposed last, with its content,
-  its fingerprint, the client's answer to it or null, and whether the client may answer it.
+  its fingerprint, the client's answer to it or null, and whether the client may answer it. And it
+  gives each exposed credential SDS can't rotate (`EXPOSURES`): its notice's name, the secret, the
+  member or null, how many times it was raised, and who marked it rotated, or null.
 """
 
 from types import MappingProxyType
@@ -64,6 +67,12 @@ NOT_ACCEPT: Final = "not_accept"
 MEMBER: Final = "member"
 ONBOARDING_ANSWER_FIELDS: Final = frozenset({MEMBER, FINGERPRINT, ANSWER, REASON})
 
+# The client's mark that an exposed credential SDS can't rotate is rotated, told from the others by
+# `EXPOSURE`, the notice's name. Its one choice is `ROTATED`.
+EXPOSURE: Final = "exposure"
+EXPOSURE_FIELDS: Final = frozenset({EXPOSURE, ANSWER})
+ROTATED: Final = "rotated"
+
 # A request's fields.
 NAME: Final = "name"
 TEXT: Final = "text"
@@ -96,3 +105,9 @@ SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"
 # answer is null, or `ANSWER`, `REASON`, and `BY`, the name of the person who gave it.
 ONBOARDINGS: Final = "onboardings"
 BY: Final = "by"
+# An exposed credential in the read: `WORK`, `SECRET`, `MEMBER` (null for none), `TOLD` (how many
+# times it was raised), and `MARKED_BY` (the name of the person who marked it rotated, or null).
+EXPOSURES: Final = "exposures"
+SECRET: Final = "secret"
+TOLD: Final = "told"
+MARKED_BY: Final = "marked_by"

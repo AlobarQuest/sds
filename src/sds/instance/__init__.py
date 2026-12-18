@@ -26,7 +26,8 @@ its runner: the wired instance, a clock, and SIGTERM. For
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
-name, an https address, and a name of listed characters. Every declared setting, checked, or a
+name, an https address, a name of listed characters, some names, a whole number for each of some
+names, and a Bitwarden ID. Every declared setting, checked, or a
 refusal that names each bad one. From its own start read: the instance's settings (the size limit,
 the login settings, and the Bitwarden adapter's), checked one at a time and, when each passes,
 checked for the pairs that must differ and for the secret IDs the inventory needs; or one refusal

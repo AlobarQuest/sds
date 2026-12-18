@@ -108,7 +108,9 @@ def test_a_record_whose_every_work_is_unread_doesnt_say_it_has_none(
     change_manager, instance, wardens_session
 ):
     unread = [{wire.WORK: "work-made-up-unread", wire.WHY: Unreadable.ENTRIES.name}]
-    instance.replies(200, {wire.WORKS: [], wire.UNREAD: unread, wire.ONBOARDINGS: []})
+    instance.replies(
+        200, {wire.WORKS: [], wire.UNREAD: unread, wire.ONBOARDINGS: [], wire.EXPOSURES: []}
+    )
     response = got(change_manager, WARDENS_PATH, **as_the_warden(wardens_session))
     text = Page(response.text).text
     assert "work-made-up-unread" in text

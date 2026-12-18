@@ -133,7 +133,11 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `backup_at` | `120` | Minutes after midnight, UTC, when house rule 5's lane starts each member's backup |
 | `backup_grace` | `7200` | Seconds past a day a last good backup may be old before it's raised |
 | `rotation_age` | `7776000` | Seconds after a secret SDS makes for itself last changed that house rule 2 rotates it: 90 days, the most |
-| `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane |
+| `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane, which also reads the age of each of the client's own secrets |
+| `exposure_raised_again_every` | `86400` | Seconds between two raisings of an exposed credential SDS can't rotate: daily, the most |
+| `exposure_raised_again_every_for` | `{}` | Members with their own interval in place of the one above: none |
+| `exposure_tells_the_warden` | `true` | Whether the Warden is told of an exposed credential as well as the client |
+| `exposure_warden_not_told_for` | `[]` | Members whose exposed credentials go to the client alone: none |
 | `client_name` | `"devtest"` | The client, as its secret store knows it |
 | `record_host` | `"devtest-record"` | The record database's host on the instance network: step S10 gives it |
 | `record_port` | `5432` | Its port |

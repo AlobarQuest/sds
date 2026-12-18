@@ -193,7 +193,7 @@ def shown_work(work=WORK, version=VERSION):
 @pytest.fixture
 def read_body():
     """The read's 200 body for one work, as the instance makes it, for a test to change."""
-    return json.loads(json.dumps(reply_of((shown_work(),), ())))
+    return json.loads(json.dumps(reply_of((shown_work(),), (), ())))
 
 
 # The real instance's.

@@ -58,6 +58,7 @@ from sds.orchestrator.entries import (
     WhyLeft,
     WhyRotate,
 )
+from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure
 from sds.orchestrator.stages import Stage
 from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
@@ -142,8 +143,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
 
     The rest are in the order that the work could add them. In the flow, the request comes before
     the move, since it starts the work. A work starts with a request or with a reported fact
-    (`Happened`) or with a secret to rotate (`SecretToRotate`), never two; each is here so the
-    record keeps one of each kind."""
+    (`Happened`) or with a secret to rotate (`SecretToRotate`), never two, and an exposure's notice
+    with `Exposed`, which never moves; each is here so the record keeps one of each kind."""
     return (
         Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON),
         Requested(
@@ -179,6 +180,21 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             fact="past its rotation age: \U0001f600",
             kind="kind-made-up",
         ),
+        Exposed(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=MODULE,
+            at=ODD,
+            client='a client: "é"',
+            secret="model_secret",
+            fact="exposed: \U0001f600",
+            member="member-1, \U0001f600",
+        ),
+        ToldOfExposure(
+            work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON, number=2, warden=True
+        ),
+        MarkedRotated(work=work, stage=Stage.INTAKE, round=1, by=CLIENT, at=WEST),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         DraftTried(
             work=work,

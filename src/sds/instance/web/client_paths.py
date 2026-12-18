@@ -16,7 +16,10 @@ Warden's read (`sds.instance.web.wardens_read`), and the Warden's act
   `number`, `fingerprint` (as `sha256:<hex>`), `answer` (`approve` or `refuse`), and `reason`
   (optional), given to `sds.decide.add_an_answer`. A body whose fields hold `member` is the
   client's answer to the onboarding proposed for that member (D-174): `member`, `fingerprint`,
-  `answer`, and `reason` (optional), given to `sds.instance.web.onboarding_answer`. Each takes only
+  `answer`, and `reason` (optional), given to `sds.instance.web.onboarding_answer`. A body whose
+  fields hold `exposure` is the client's mark that an exposed credential SDS can't rotate is
+  rotated: `exposure`, the notice's name, and `answer` (`rotated`), given to
+  `sds.instance.web.exposure_answer`. Each takes only
   its own fields: a body with a field its kind doesn't take, such as `round` with `number`, arrives
   with none, and is refused after the token's check.
 - `POST /requests` takes `name`, `text`, and `member`, and gives them to `sds.intake.add_a_request`,
@@ -64,6 +67,7 @@ from sds.instance.web.arriving import (
     ready,
     reply,
 )
+from sds.instance.web.exposure_answer import MarkArrival, add_a_mark
 from sds.instance.web.onboarding_answer import OnboardingAnswerArrival, add_an_onboarding_answer
 from sds.instance.web.record_read import members_of, read_for
 from sds.instance.web.wire import (
@@ -71,6 +75,8 @@ from sds.instance.web.wire import (
     ANSWER,
     ANSWER_FIELDS,
     ANSWERS,
+    EXPOSURE,
+    EXPOSURE_FIELDS,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
     MEMBER,
@@ -128,6 +134,12 @@ def client_paths(
             return reply(PREFIX, ANSWERS, _acceptance(record, checker, call, token, at))
         if MEMBER in call.fields:
             return reply(PREFIX, ANSWERS, _onboarding(onboardings, checker, call, token, at))
+        if EXPOSURE in call.fields:
+            fields = only(call.fields, EXPOSURE_FIELDS)
+            mark = MarkArrival(
+                exposure=given(fields, EXPOSURE), answer=given(fields, ANSWER), token=token, at=at
+            )
+            return reply(PREFIX, ANSWERS, add_a_mark(record, checker, mark))
         fields = only(call.fields, ANSWER_FIELDS)
         answer = AnswerArrival(
             work=given(fields, WORK),

@@ -26,6 +26,7 @@ def test_each_alert_the_runner_sends_is_one_of_its_set(wired, record, clock, hub
     sent = [alert for alert in hub.sent if alert["title"] in by_title]
     assert {alert["title"] for alert in sent} == {
         RunnerAlert.REPORT_COULDNT_CHECK.title,
+        RunnerAlert.REPORTER_RAISED.title,
         RunnerAlert.STEP_RAISED.title,
         RunnerAlert.PASS_RAISED.title,
     }

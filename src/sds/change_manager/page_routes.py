@@ -2,8 +2,9 @@
 proposal version, the client's acceptance of a round, and an onboarding's page and its answer (HQ
 decisions D-106, D-129, D-132, and D-174; rules 10, 23, 30, and 31).
 
-- `GET /`: signed out, a page with a link to sign in. Signed in, each onboarding the read gives,
-  linked to its page, then every work, each linked to its page, and each work the instance couldn't
+- `GET /`: signed out, a page with a link to sign in. Signed in, each exposed credential SDS can't
+  rotate the read gives, with the form to mark it rotated, each onboarding, linked to its page,
+  then every work, each linked to its page, and each work the instance couldn't
   read.
 - `GET /works/{work}`: one work's page, from the same read. A name the read doesn't hold is a 404
   page.
@@ -30,6 +31,10 @@ decisions D-106, D-129, D-132, and D-174; rules 10, 23, 30, and 31).
   answer is sent only when the posted fingerprint is the fingerprint of the onboarding the read
   gives for that member (rule 31). Otherwise it's a 409 saying the onboarding changed, and nothing
   is sent; with none, a 404. Stored is a 303 to the onboarding's page.
+- `POST /exposures/rotated`: the client's mark that an exposed credential SDS can't rotate is
+  rotated (`exposure_pages`), through the answer's checks in the answer's order; then the record is
+  read again, and the mark is sent only for an exposed credential the read gives by the posted
+  name, or it's a 404. Whether it may be marked is the instance's to judge. Stored is a 303 home.
 
 Signed out, with no session or one that ended, a work's page, an onboarding's page, the answers, and
 the acceptance are the same 401 page, whether the work exists or not, and read and send nothing. A
@@ -52,6 +57,7 @@ from sds.change_manager import page_text as text
 from sds.change_manager.acceptance_form import PostedAcceptance, posted_acceptance
 from sds.change_manager.answer_form import Posted, body_under_the_cap, is_a_form, posted_answer
 from sds.change_manager.caller import Caller, Onboarding, ReadAnswer
+from sds.change_manager.exposure_pages import MARK_PATH, exposures_list, posted_exposure
 from sds.change_manager.onboarding_pages import (
     onboarding_link,
     onboarding_page,
@@ -97,6 +103,7 @@ def page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
     routes.add_api_route(ACCEPTANCE, pages.acceptance, methods=["POST"])
     routes.add_api_route(ONBOARDING_PAGE, pages.one_onboarding, methods=["GET"])
     routes.add_api_route(ONBOARDING_ANSWER, pages.onboarding_answer, methods=["POST"])
+    routes.add_api_route(MARK_PATH, pages.mark_rotated, methods=["POST"])
     return routes
 
 
@@ -114,7 +121,8 @@ class _Pages:
         read = self._caller.read(token)
         if read.taken is not Taken.STORED:
             return self._not_read(read, session_id)
-        return works_page(read.works, read.unread, onboardings_list(read.onboardings))
+        listed = exposures_list(read.exposures) + onboardings_list(read.onboardings)
+        return works_page(read.works, read.unread, listed)
 
     def one_work(self, request: Request) -> Response:
         session_id = request.cookies.get(SESSION_COOKIE)
@@ -152,6 +160,16 @@ class _Pages:
             return message(400, text.NOT_A_FORM, signed_in=True)
         member = request.path_params["member"]
         return await run_in_threadpool(self._onboarding_answered, token, session_id, member, posted)
+
+    async def mark_rotated(self, request: Request) -> Response:
+        given = await self._form_body(request)
+        if isinstance(given, Response):
+            return given
+        token, session_id, body = given
+        exposure = posted_exposure(body)
+        if exposure is None:
+            return message(400, text.NOT_A_FORM, signed_in=True)
+        return await run_in_threadpool(self._marked, token, session_id, exposure)
 
     async def answer(self, request: Request) -> Response:
         given = await self._form_body(request)
@@ -227,6 +245,16 @@ class _Pages:
             return message(409, text.ONBOARDING_CHANGED, signed_in=True)
         given = self._caller.answer_onboarding(token, onboarding, posted.choice, posted.reason)
         return self._sent(given, onboarding_link(member), session_id)
+
+    def _marked(self, token: SecretValue, session_id: str | None, work: str) -> Response:
+        """The record read again, and the mark sent only for an exposed credential it gives."""
+        read = self._read_again(token, session_id)
+        if isinstance(read, Response):
+            return read
+        exposure = next((each for each in read.exposures if each.work == work), None)
+        if exposure is None:
+            return message(404, text.NO_SUCH_EXPOSURE, signed_in=True)
+        return self._sent(self._caller.mark_rotated(token, exposure), HOME_PATH, session_id)
 
     def _accepted(
         self,

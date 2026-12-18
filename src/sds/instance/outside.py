@@ -40,6 +40,7 @@ from sds.identity_and_secrets.store import SecretStore
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
     ages_for,
+    client_ages_for,
     client_of,
     client_store_for,
     password_into,
@@ -179,6 +180,7 @@ def outside_parts(
         ),
         repositories=members,
         ages=ages_for(settings, token_file, sdk),
+        client_ages=client_ages_for(settings, token_file, sdk),
         store=store,
         writer=writer_for(settings, token_file, sdk),
         temporaries=temporaries_for(settings, token_file, sdk),

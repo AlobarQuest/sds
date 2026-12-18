@@ -108,13 +108,13 @@ def signed_out_home() -> HTMLResponse:
 
 
 def works_page(
-    works: tuple[Work, ...], unread: tuple[UnreadWork, ...], onboardings: str = ""
+    works: tuple[Work, ...], unread: tuple[UnreadWork, ...], before: str = ""
 ) -> HTMLResponse:
-    """Every work, each linked to its page, and each work that couldn't be read, after
-    `onboardings`, the list of the client's onboardings, already escaped."""
+    """Every work, each linked to its page, and each work that couldn't be read, after `before`,
+    the lists of the client's exposed credentials and onboardings, already escaped."""
     listed = "".join(f"<li>{_work_item(work)}</li>" for work in works)
     body = f"<ul>{listed}</ul>" if works else f"<p>{text.NO_WORKS}</p>"
-    return page(200, text.YOUR_WORKS, onboardings + body + unread_list(unread), signed_in=True)
+    return page(200, text.YOUR_WORKS, before + body + unread_list(unread), signed_in=True)
 
 
 def unread_list(unread: tuple[UnreadWork, ...]) -> str:
