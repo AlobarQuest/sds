@@ -11,7 +11,8 @@
   never the command itself; `commit` is the merged commit, 40 lowercase hex characters, whose image
   the command runs from; the ask id names this one run: a lowercase DNS label, which the caller
   makes once for each run it means and sends again each time it asks again. A command, commit, or
-  ask id of another shape is the caller's mistake and raises `ValueError` before anything is sent.
+  ask id of another shape is the caller's mistake and raises `ValueError` as the run is made, so
+  before anything is sent.
 - `200`: done. Exactly `{"resource", "ask_id", "exit_code"}`: the name and the ask id asked, and
   the command's exit code, a whole number from 0 to 255. Done is the run's end, whatever its exit
   code: the caller reads a code other than 0 as a failed run. The reply never holds the command's
@@ -65,13 +66,25 @@ class Migrate(Enum):
 @dataclass(frozen=True, kw_only=True)
 class MigrationRun:
     """One run asked: the app whose migrations run, the database they run on, the declared
-    command's name, the merged commit, and the ask id."""
+    command's name, the merged commit, and the ask id. A command, commit, or ask id of another
+    shape is the caller's mistake, raised as it's made; a name of another shape is refused when
+    it's asked, `not_a_name`, as every ask refuses one."""
 
     app: str
     database: str
     command: str
     commit: str
     ask_id: str
+
+    def __post_init__(self) -> None:
+        if not is_a_name(self.ask_id):
+            raise ValueError("an ask id is a lowercase DNS label, such as a uuid")
+        if not is_a_commit(self.commit):
+            raise ValueError("a commit is 40 lowercase hex characters")
+        if type(self.command) is not str or self.command not in MIGRATIONS:
+            raise ValueError("a migration command is one the npm module declares, by its name")
+        if not (isinstance(self.app, str) and isinstance(self.database, str)):
+            raise ValueError("a run names its app and its database as text")
 
 
 @dataclass(frozen=True)
@@ -146,12 +159,8 @@ class MigrateCaller:
     def migrate(self, run: MigrationRun) -> MigrateAnswer:
         """Asks the landlord for `run`, once for its ask id. Asking again with the same ask id is
         safe and runs nothing more."""
-        if not is_a_name(run.ask_id):
-            raise ValueError("an ask id is a lowercase DNS label, such as a uuid")
-        if not is_a_commit(run.commit):
-            raise ValueError("a commit is 40 lowercase hex characters")
-        if type(run.command) is not str or run.command not in MIGRATIONS:
-            raise ValueError("a migration command is one the npm module declares, by its name")
+        if type(run) is not MigrationRun:
+            raise ValueError("a run asked is a `MigrationRun`")
         if not (is_a_name(run.app) and is_a_name(run.database)):
             return MigrateAnswer(Migrate.REFUSED, refusal=Refusal.NOT_A_NAME)
         reply = self._asker.ask(MIGRATE_PATH, migrate_body(run))

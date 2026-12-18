@@ -17,11 +17,11 @@ work that changes only a setting isn't released until the Warden decides it (D-1
 name settings, and nothing else: one that names a database, as Make's does when a round changes a
 migration (D-172), is refused by name, since putting the files alone live would be a partial
 Release. The landlord's migration run, and so Release's call to it, wait on where the merged
-commit's image comes from (D-173). Each setting's value
-is the approved proposal version's (D-160), read with the record helper Verify reads it with: a
-statement setting with no value there broke Verify's guarantee and raises, and nothing blank is ever
-set. A setting whose name isn't one the landlord can set, and a setting for a member whose app
-doesn't deploy, so there's no app to set it on, are refused by name before the write.
+commit's image comes from (D-173). Each setting's value is the approved proposal version's (D-160),
+read with the record helper Verify reads it with: a statement setting with no value there broke
+Verify's guarantee and raises, and nothing blank is ever set. A setting whose name isn't one the
+landlord can set, and a setting for a member whose app doesn't deploy, so there's no app to set it
+on, are refused by name before the write.
 
 Every step is given the member's footprint Release part, which the conveyor reads and passes in;
 with none, the stage raises an error by name, since it never reads one. Before the write is first

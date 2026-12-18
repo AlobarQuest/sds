@@ -6,23 +6,29 @@ try, gives the done line too, saying the launch was left for the landlord's time
 why in fixed words for the record's entry (D-165). An install that changed nothing is
 `tests/make/stage/nothing_changed`'s."""
 
+from dataclasses import replace
+
 import pytest
 
 from sds.identity_and_secrets import launch_call, launch_run_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.members_and_directives.footprint import Migrations
 from sds.modules.github import round_write_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.orchestrator import stage_contract
 from sds.orchestrator.entries import Outcome, WhyLeft
 from sds.orchestrator.stage_contract import contract_problems
+from sds.propose.what_it_may_touch import ItemKind
 from tests.make.stage.conftest import (
     CANDIDATE,
     CLOSE,
     COMMIT,
     HEAD,
     LAUNCH,
+    MARKED_PATH,
     MEMBER,
     MESSAGE,
+    PART,
     REMOVE,
     REMOVE_ANSWERS,
     WRITE,
@@ -130,3 +136,12 @@ def test_a_remove_after_a_couldnt_check_try_is_read(at_make):
     at = at_make.made().reply(REMOVE, remove_reply(REMOVE_ANSWERS["couldn't check"]))
     at.reply(try_of(REMOVE, 2), remove_reply())
     assert at.run() == stage_contract.Returned(Outcome.DONE, REMOVED)
+
+
+def test_a_written_round_that_changes_a_migration_states_its_databases(at_make):
+    folder = MARKED_PATH.rsplit("/", 1)[0]
+    at_make.part = replace(PART, migrations=Migrations("migrate", folder, ("db-resource-1",)))
+    at = at_make.to_the_write().reply(WRITE, write_reply(WRITE_ANSWERS["written"]))
+    returned = at.run()
+    assert returned.made is not None
+    assert returned.made.candidate.statement == ((ItemKind.DATABASE, "db-resource-1"),)

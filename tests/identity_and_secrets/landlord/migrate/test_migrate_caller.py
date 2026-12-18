@@ -46,13 +46,15 @@ def test_a_name_of_another_shape_is_refused_and_nothing_is_sent(migrations, land
         {"commit": "main"},
         {"command": "test"},
         {"command": "npm run migrate"},
+        {"command": ["migrate"]},
+        {"app": 7},
+        {"database": None},
     ],
     ids=str,
 )
-def test_a_run_of_another_shape_is_the_callers_mistake(migrations, landlord, wrong):
+def test_a_run_of_another_shape_is_the_callers_mistake(wrong):
     with pytest.raises(ValueError):
-        migrations.migrate(replace(RUN, **wrong))
-    assert landlord.sent == []
+        replace(RUN, **wrong)
 
 
 def test_a_credential_not_placed_is_couldnt_check_and_nothing_is_sent(migrations, landlord, placed):

@@ -165,8 +165,8 @@ class Model:
 
 
 class ChangeFlow(MakingFlow):
-    def __init__(self, model=None):
-        super().__init__(Reader(gives(THE_MEMBER, PART)))
+    def __init__(self, model=None, part=PART):
+        super().__init__(Reader(gives(THE_MEMBER, part)))
         # Pyright doesn't take a stage's class variable `stage` as meeting the contract's, as in
         # `sds.instance.wiring.stages`.
         self.joined[Stage.MAKE] = cast(StageContract, STAGE)

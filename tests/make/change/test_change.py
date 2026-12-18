@@ -8,16 +8,19 @@ from sds.instance.run_settings import MODEL_ATTEMPTS
 from sds.make.attempt import Ended, read_ended
 from sds.make.change import NUMBERS_A_RETRY
 from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST
+from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Called, Made, Replied
 from sds.orchestrator.stages import Stage
+from sds.propose.what_it_may_touch import ItemKind
 from tests.make.change.conftest import (
     COMMIT,
     DONE,
     HEAD,
     LIMIT,
+    PART,
     PATH,
     TEST,
     WRITE,
@@ -50,6 +53,17 @@ def test_a_change_gets_the_rounds_commit_from_the_model_through_the_loop():
     assert [asked.launch for asked in flow.github.writes] == [launch_of(1)]
     assert flow.landlord.removed == [launch_of(1)]
     assert flow.visits()[-1][0] is Stage.VERIFY
+
+
+def test_a_change_to_a_migration_states_each_database_it_runs_on():
+    migrations = Migrations("migrate", PATH.split("/")[0], ("db-resource-1", "db-resource-2"))
+    flow = ChangeFlow(Model(WRITE, DONE), part=replace(PART, migrations=migrations)).run_at_make()
+
+    [made] = [entry for entry in flow.record.kept if isinstance(entry, Made)]
+    assert made.candidate.statement == (
+        (ItemKind.DATABASE, "db-resource-1"),
+        (ItemKind.DATABASE, "db-resource-2"),
+    )
 
 
 def test_the_model_is_told_the_commands_output():
