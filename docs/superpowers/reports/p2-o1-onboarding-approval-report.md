@@ -17,6 +17,7 @@ To propose, build `OnboardingProposed.of(onboarding_from(file, client, warden, n
 - Non-test checks, run on their own: lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names all passed.
 - Tests in the touched areas (change_manager, instance, record, members_and_directives, intake, decide): 3,889 passed and 0 failed. 1,217 tests need `SDS_TEST_DATABASE` and erred at setup, because the local Postgres won't authenticate the roles the fixture makes. I briefly made and then dropped `sds_test_hq_w_639` to find that out. CI runs those tests, the new member-record conformance point on PostgreSQL, and the end-to-end test.
 - New tests: 49 collected, plus one new conformance point that every member record runs.
+- **CI `make check` passed on `3f84aae`, the full suite included.** The first CI run found one database test, `test_member_entries.py::test_entries_come_back_in_the_order_they_were_added`, that added `Onboarded` before its approval. It now adds the approval chain in order.
 - `code-standards risk`: normal. `/code-review` (medium): six findings, handled under Concerns below.
 
 ## Concerns
