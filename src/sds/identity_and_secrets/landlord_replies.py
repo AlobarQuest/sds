@@ -19,7 +19,9 @@ migration run's in `landlord_migrate`.
   the client's list. It's one reason, so a refusal never tells a client that another's name exists.
   A create alone may also refuse with `{"refused": "over_share"}`: what it asks would take the
   client past its share of the server (`landlord_create_reply`). A backup alone may also refuse
-  with `{"refused": "not_postgres"}` or `{"refused": "too_large"}` (`landlord_backup`).
+  with `{"refused": "not_postgres"}` or `{"refused": "too_large"}` (`landlord_backup`). A place
+  alone may also refuse with `{"refused": "no_id_program"}`: the container's image can't take a
+  placed secret (`landlord_place`).
 - Sending: each ask is one `POST` of its JSON body through the outbound guard, with a permit for
   its own path alone (`post_permit`), the credential only in the Authorization header
   (`send_ask`).
@@ -70,6 +72,7 @@ class Refusal(Enum):
     OVER_SHARE = "over_share"
     NOT_POSTGRES = "not_postgres"
     TOO_LARGE = "too_large"
+    NO_ID_PROGRAM = "no_id_program"
 
 
 def is_a_name(resource: object) -> TypeGuard[str]:

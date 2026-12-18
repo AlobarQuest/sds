@@ -15,9 +15,9 @@ The folder and the file are owned by the container process's user: its uid and g
 in the container gives them (an exec runs as the container's configured user, a name or none
 resolved there), set on the archive's entries. A user that can't be resolved is couldn't check,
 and nothing is placed. An image with no `id` program to run (a distroless or scratch image) can
-never take a placed secret: that's answered explicitly, by its own fixed reason (`NO_ID`), not
-as a failure to resolve; nothing is placed. The contract has no refusal for it yet, so it's
-answered couldn't check, with that reason logged.
+never take a placed secret, and asking again can't change that: it's refused, as the contract's
+`NO_ID_PROGRAM`, with its own fixed reason (`NO_ID`) logged, not as a failure to resolve; nothing
+is placed.
 """
 
 import hmac
@@ -31,10 +31,15 @@ from sds.identity_and_secrets.landlord_place import (
     PLACED_ONCE,
     SECRET_NAME,
 )
-from sds.identity_and_secrets.landlord_replies import RESOURCE
+from sds.identity_and_secrets.landlord_replies import (
+    REFUSED_KEY,
+    REFUSED_STATUS,
+    RESOURCE,
+    Refusal,
+)
 from sds.identity_and_secrets.landlord_set import NAME_KEY, VALUE_KEY, is_a_value
 from sds.identity_and_secrets.placed_file import LARGEST_FILE
-from sds.landlord.answers import Answer, couldnt_check, refused
+from sds.landlord.answers import Answer, refused
 from sds.landlord.clients import Client
 from sds.landlord.launches import Launches
 from sds.landlord.vendors import Docker, PathKind, VendorFailed
@@ -90,7 +95,9 @@ def _place(docker: Docker, container: str, resource: str, name: str, value: str)
     uid = _process_id(docker, container, "-u")
     gid = None if uid is None else _process_id(docker, container, "-g")
     if uid is None or gid is None:
-        return couldnt_check(resource, NO_ID)
+        return Answer(
+            REFUSED_STATUS, {REFUSED_KEY: Refusal.NO_ID_PROGRAM.value}, resource, reason=NO_ID
+        )
     archive = _archive(name, value.encode(), (uid, gid))
     docker.put_archive(container, PLACED_FOLDER.rsplit("/", 1)[0], archive, keep_owners=True)
     return placed

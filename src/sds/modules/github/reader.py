@@ -40,7 +40,7 @@ from one read of it.
 import base64
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 from urllib.parse import quote
 
@@ -53,8 +53,10 @@ from sds.modules.github.branch_rule import (
     NO_RULE,
     BranchRule,
     Listed,
+    RequiredCheck,
     is_protected,
     listed,
+    required_checks_of,
     rule_of,
 )
 from sds.modules.github.default_branch import (
@@ -149,11 +151,13 @@ class FileMode:
 
 @dataclass(frozen=True)
 class CheckRun:
-    """How every check run of one name at one commit stands. Each agrees with the others."""
+    """How every check run of one name at one commit stands, each agreeing with the others, and
+    the apps that ran them, by id; None for a run GitHub names no app for."""
 
     name: str
     status: str
     conclusion: str | None
+    apps: frozenset[int | None]
 
 
 @dataclass(frozen=True)
@@ -212,9 +216,10 @@ class GitHubReader:
             if not found:
                 self._prove_commit(commit)
                 return GitHubAnswer(asked, Read.NOT_THERE)
-            if len(set(found)) > 1:
+            if len({(run.status, run.conclusion) for run in found}) > 1:
                 raise CouldntCheck(f"the {len(found)} check runs named {name} disagree")
-            return GitHubAnswer(asked, Read.THE_ANSWER, found[0])
+            apps = frozenset().union(*(run.apps for run in found))
+            return GitHubAnswer(asked, Read.THE_ANSWER, replace(found[0], apps=apps))
 
         return self._answer(asked, read)
 
@@ -452,8 +457,8 @@ class GitHubReader:
 
         return self._answer(asked, read)
 
-    def required_checks(self, branch: str) -> GitHubAnswer[tuple[str, ...]]:
-        """The status checks `branch`'s protection requires. Never not there.
+    def required_checks(self, branch: str) -> GitHubAnswer[tuple[RequiredCheck, ...]]:
+        """The status checks `branch`'s protection requires, each with its app. Never not there.
 
         A branch with no protection, or none for status checks, is a 404, so couldn't check;
         never "no required checks". An empty list is given only when GitHub's 200 says so.
@@ -462,16 +467,10 @@ class GitHubReader:
 
         asked = f"required checks on {branch}"
 
-        def read() -> GitHubAnswer[tuple[str, ...]]:
+        def read() -> GitHubAnswer[tuple[RequiredCheck, ...]]:
             path = f"branches/{quote(branch, safe='')}/protection/required_status_checks"
-            body = self._get(path, ())
-            contexts = replies.items(body, "contexts")
-            checks = [replies.text(check, "context") for check in replies.items(body, "checks")]
-            if not all(isinstance(context, str) and context for context in contexts):
-                raise CouldntCheck("GitHub's contexts aren't all names")
-            if set(contexts) != set(checks):
-                raise CouldntCheck("GitHub's contexts and checks name different checks")
-            return GitHubAnswer(asked, Read.THE_ANSWER, tuple(sorted(set(checks))))
+            checks = required_checks_of(self._get(path, ()))
+            return GitHubAnswer(asked, Read.THE_ANSWER, checks)
 
         return self._answer(asked, read)
 
@@ -756,7 +755,9 @@ def _check_run(run: object, commit: str, name: str) -> CheckRun:
         raise CouldntCheck("GitHub listed a check run of another name")
     if replies.commit(run, "head_sha") != commit:
         raise CouldntCheck("GitHub listed a check run at another commit")
-    return CheckRun(name, *replies.status_and_conclusion(run))
+    app = replies.field(run, "app")
+    app_id = None if app is None else replies.whole_number(app, "id")
+    return CheckRun(name, *replies.status_and_conclusion(run), apps=frozenset({app_id}))
 
 
 def _workflow_run(run: object, commit: str) -> WorkflowRun:

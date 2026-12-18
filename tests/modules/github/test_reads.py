@@ -4,6 +4,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.branch_rule import RequiredCheck
 from sds.modules.github.reader import CheckRun, GitHubReader, PullRequest, WorkflowRun
 
 CHECKS = "/branches/main/protection/required_status_checks"
@@ -13,21 +14,29 @@ def test_a_check_run_gives_its_status_and_conclusion(reader, github, made):
     made.on_check_runs(github, made.COMMIT, made.check_runs(made.run(conclusion="failure")))
     answer = reader.check_run(made.COMMIT, "tests", page_limit=1)
     assert answer.answer is Read.THE_ANSWER
-    assert answer.value == CheckRun("tests", "completed", "failure")
+    assert answer.value == CheckRun("tests", "completed", "failure", frozenset({made.APP_ID}))
 
 
 def test_a_check_run_still_going_has_no_conclusion(reader, github, made):
     running = made.run(status="in_progress", conclusion=None)
     made.on_check_runs(github, made.COMMIT, made.check_runs(running))
     answer = reader.check_run(made.COMMIT, "tests", page_limit=1)
-    assert answer.value == CheckRun("tests", "in_progress", None)
+    assert answer.value == CheckRun("tests", "in_progress", None, frozenset({made.APP_ID}))
 
 
 def test_check_runs_of_one_name_that_agree_give_the_one_answer(reader, github, made):
     runs = [made.run(number=1), made.run(number=2)]
     made.on_check_runs(github, made.COMMIT, made.check_runs(*runs))
     answer = reader.check_run(made.COMMIT, "tests", page_limit=1)
-    assert answer.value == CheckRun("tests", "completed", "success")
+    assert answer.value == CheckRun("tests", "completed", "success", frozenset({made.APP_ID}))
+
+
+def test_check_runs_of_one_name_that_agree_give_every_app_that_ran_them(reader, github, made):
+    runs = [made.run(number=1), made.run(number=2, app=made.APP_ID + 1), made.run(number=3)]
+    runs[2]["app"] = None
+    made.on_check_runs(github, made.COMMIT, made.check_runs(*runs))
+    answer = reader.check_run(made.COMMIT, "tests", page_limit=1)
+    assert answer.value.apps == {made.APP_ID, made.APP_ID + 1, None}
 
 
 def test_check_runs_of_one_name_that_disagree_are_couldnt_check(reader, github, made):
@@ -42,7 +51,7 @@ def test_the_check_runs_name_is_asked_for_as_given(reader, github, made):
     name = "build / tests (3.12) & more"
     made.on_check_runs(github, made.COMMIT, made.check_runs(made.run(name=name)), name=name)
     answer = reader.check_run(made.COMMIT, name, page_limit=1)
-    assert answer.value == CheckRun(name, "completed", "success")
+    assert answer.value == CheckRun(name, "completed", "success", frozenset({made.APP_ID}))
 
 
 @pytest.mark.parametrize("name", ["", " tests", "tests\n", "a\x00b", 7, "x" * 256])
@@ -164,7 +173,10 @@ def test_a_pull_request_number_of_the_wrong_shape_sends_nothing(reader, github, 
 def test_required_checks_are_given_sorted(reader, github, made):
     github.on(f"{made.REPO}{CHECKS}", made.protection("tests", "lint"))
     answer = reader.required_checks("main")
-    assert answer.value == ("lint", "tests")
+    assert answer.value == (
+        RequiredCheck("lint", made.APP_ID),
+        RequiredCheck("tests", made.APP_ID),
+    )
 
 
 def test_no_required_checks_only_when_githubs_reply_says_so(reader, github, made):
@@ -178,7 +190,7 @@ def test_a_branch_with_a_slash_is_one_path_segment(reader, github, made):
     path = f"{made.REPO}/branches/release%2F2026/protection/required_status_checks"
     github.on(path, made.protection("tests"))
     answer = reader.required_checks("release/2026")
-    assert answer.value == ("tests",)
+    assert answer.value == (RequiredCheck("tests", made.APP_ID),)
     assert github.sent[0].url.split("?")[0].endswith(path)
 
 
