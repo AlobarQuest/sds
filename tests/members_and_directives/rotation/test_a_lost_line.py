@@ -30,4 +30,3 @@ def test_a_lost_line_at_propose_still_tells_the_client_on_the_next_step(exposed)
 
     told = THE_CLIENT_IS_TOLD.read(exposed.line_at(Stage.PROPOSE).facts)
     assert told is TheClientIsTold.THE_SECRET_IS_EXPOSED
-
