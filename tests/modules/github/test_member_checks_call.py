@@ -169,6 +169,18 @@ def test_runs_github_refuses_are_couldnt_check_with_githubs_status(reader, githu
     assert (checks.answer, checks.reason, checks.status) == (Answer.COULDNT_CHECK, NOT_READ, 502)
 
 
+@pytest.mark.parametrize("refused_first", [True, False])
+def test_githubs_status_isnt_hidden_by_another_check_read_without_one(
+    reader, github, made, refused_first
+):
+    on_rule(github, made, "lint", "tests")
+    refused, unreadable = ("lint", "tests") if refused_first else ("tests", "lint")
+    made.on_check_runs(github, made.COMMIT, Reply(403, b"{}"), name=refused)
+    made.on_check_runs(github, made.COMMIT, {"check_runs": "not a list"}, name=unreadable)
+    checks = read(reader, made.COMMIT)
+    assert (checks.reason, checks.status) == (NOT_READ, 403)
+
+
 def test_the_ask_comes_back_as_its_commit():
     assert asked(ask(OTHER)) == OTHER
 

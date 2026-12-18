@@ -125,8 +125,14 @@ def read(reader: GitHubReader, commit: str) -> MemberChecks:
     if failed:
         return MemberChecks(Answer.FAILED, names, tuple(failed))
     if unsettled:
-        return next((each for each in unsettled if each.reason == NOT_READ), unsettled[0])
+        return min(unsettled, key=_said_first)
     return MemberChecks(Answer.PASSED, names)
+
+
+def _said_first(unsettled: MemberChecks) -> tuple[bool, bool]:
+    """A check whose runs couldn't be read before one that hasn't run, and of those, one GitHub
+    gave a status for, so the reason an alert says is the most telling."""
+    return unsettled.reason != NOT_READ, unsettled.status is None
 
 
 def _unread(read: GitHubAnswer[object], reason: str) -> MemberChecks:
