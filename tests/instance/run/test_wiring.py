@@ -30,6 +30,7 @@ from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.model_station.contract import ModelAnswer, Said
+from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.modules.toolchain import spec_form_call
@@ -40,6 +41,7 @@ from sds.orchestrator.entries import BrokenDown, Proposed, Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
 from sds.propose.draft_station import DraftStation
+from sds.watch_and_report.read_pause import READ_PAUSE
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
 from tests.instance.run.conftest import CREDENTIAL, START, changed
 from tests.intake.npm.conftest import CLIENT, MEMBER
@@ -90,7 +92,7 @@ class Drafts:
     def __init__(self):
         self.sends = 0
 
-    def send(self, conversation, /):
+    def send(self, conversation, /, *, most_cost=None):
         self.sends += 1
         return ModelAnswer(Said.REPLIED, 4, text=reply(tasks=list(TASKS)))
 
@@ -187,6 +189,25 @@ def test_release_reaches_the_secret_store_station_and_the_landlord(wired, record
     )
     assert reply.acted_on == (MEMBER.name,)
     assert [sent.path for sent in landlord.sent] == [DEPLOY_PATH]
+
+
+def test_a_running_commit_read_waits_the_pause_its_setting_gives(
+    tmp_path, values, outside, registry, clock
+):
+    path = tmp_path / "paused.toml"
+    paused = values | {READ_PAUSE.name: "30"}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in paused.items()))
+    wired = wire(read_the_instances_settings(path), outside, clock=clock, credential=CREDENTIAL)
+    ask = running_commit.ask("app.example.test", "/commit")
+    assert _reach(wired, Stage.RELEASE, RUNNING_COMMIT, ask) is None
+    clock.later(29)
+    assert _reach(wired, Stage.RELEASE, RUNNING_COMMIT, ask) is None
+    assert registry.sent == []
+    clock.later(1)
+    reply = _reach(wired, Stage.RELEASE, RUNNING_COMMIT, ask)
+    assert reply is not None
+    assert reply.by == Actor(ActorKind.MODULE, RUNNING_COMMIT)
+    assert [sent.url for sent in registry.sent] == ["https://app.example.test/commit"]
 
 
 def test_a_work_whose_members_repository_cant_be_read_raises_and_sends_nothing(

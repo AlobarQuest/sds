@@ -11,9 +11,10 @@ repositories.
 
 The model station is Propose's draft station (`sds.propose.draft_station`), which takes Propose's
 draft call and gives every other model call to Make's model loop (`sds.make.model_loop`). Both are
-over the adapter `Outside` gives, replying as the model the settings name; the draft station reads
-and adds to the record of work, for the draft's tries. The budget's cost is counted as that adapter
-counts it.
+over the adapter `Outside` gives, replying as the model the settings name; both read and add to the
+record of work, the draft station for the draft's tries, the loop for each send's cost. The budget's
+cost is counted as that adapter counts it, and Make's stage holds the conveyor's budget
+(`the_budget`).
 
 `Wired` holds Change Manager's credential, the one object the web application checks a call
 against, so a rotation can relist that same object.
@@ -120,6 +121,7 @@ from sds.record.work_list import WorkList
 from sds.release.stage import ReleaseStage
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.stage import VerifyStage
+from sds.watch_and_report.read_pause import READ_PAUSE, PausedReads
 from sds.watch_and_report.stage import WatchAndReportStage
 from sds.watch_and_report.wait import WAIT
 
@@ -220,12 +222,25 @@ def wire(
                 size_limit=settings.value_of(SIZE_LIMIT),
                 tries=settings.value_of(DRAFT_TRIES),
                 clock=clock,
-                others=ModelLoop(model, outside.model, secret_store, sleep=time.sleep),
+                others=ModelLoop(
+                    model,
+                    outside.model,
+                    secret_store,
+                    outside.record,
+                    clock=clock,
+                    sleep=time.sleep,
+                ),
             ),
-            modules=module_stations(outside, secret_store, clock=clock, timeout=timeout),
+            modules=module_stations(
+                outside,
+                secret_store,
+                clock=clock,
+                timeout=timeout,
+                read_pause=settings.value_of(READ_PAUSE),
+            ),
         ),
         stop=outside.stop,
-        budget=Budget(attempts=settings.value_of(MODEL_ATTEMPTS), cost=budget_cost(settings)),
+        budget=the_budget(settings),
         limits=TimeLimits(
             {
                 stage: timedelta(seconds=settings.value_of(setting))
@@ -308,6 +323,11 @@ def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
     )
 
 
+def the_budget(settings: Settings) -> Budget:
+    """Rule 37's budget, from its settings: the conveyor's, which Make's stage holds too."""
+    return Budget(attempts=settings.value_of(MODEL_ATTEMPTS), cost=budget_cost(settings))
+
+
 def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
     """Each of the seven stages, in order. Each stage declares `stage` as a class variable, which
     Pyright doesn't take as meeting the contract's `stage` attribute, so the map is cast."""
@@ -323,6 +343,7 @@ def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
                 memory_mib=settings.value_of(LAUNCH_MEMORY),
                 launch_time_limit_s=settings.value_of(LAUNCH_TIME_LIMIT),
                 install_time_limit_s=settings.value_of(INSTALL_TIME_LIMIT),
+                budget=the_budget(settings),
             ),
             Stage.VERIFY: VerifyStage(kind_checks=KIND_CHECKS),
             Stage.RELEASE: ReleaseStage(),
@@ -337,8 +358,10 @@ def module_stations(
     *,
     clock: Callable[[], datetime],
     timeout: float,
+    read_pause: int,
 ) -> Mapping[str, Station]:
-    """The one place a module's station is registered, by its module's name."""
+    """The one place a module's station is registered, by its module's name. Each running-commit
+    read waits `read_pause` seconds before it's read (`PausedReads`)."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -355,8 +378,12 @@ def module_stations(
 
     return {
         HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
-        RUNNING_COMMIT: RunningCommitStation(
-            Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+        RUNNING_COMMIT: PausedReads(
+            RunningCommitStation(
+                Actor(ActorKind.MODULE, RUNNING_COMMIT), outbound, timeout=timeout
+            ),
+            pause=read_pause,
+            clock=clock,
         ),
         GITHUB: each_members(github),
         TOOLCHAIN: each_members(toolchain),

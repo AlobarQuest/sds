@@ -31,6 +31,7 @@ from sds.orchestrator.entries import (
     LaunchLeft,
     Lifted,
     Made,
+    ModelSent,
     Moved,
     NotAccepted,
     Outcome,
@@ -244,6 +245,16 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             fingerprint=fingerprint(VERSION),
         ),
         *_calls(work),
+        ModelSent(
+            work=work,
+            stage=Stage.MAKE,
+            round=1,
+            by=MODEL,
+            at=ODD,
+            call_name='a call: "é"',
+            number=1,
+            cost=7,
+        ),
         Made(work=work, stage=Stage.MAKE, round=1, by=MODULE, at=ODD, candidate=CANDIDATE),
         LaunchLeft(
             work=work, stage=Stage.MAKE, round=1, by=INSTANCE, at=WEST, why=WhyLeft.COULDNT_CHECK

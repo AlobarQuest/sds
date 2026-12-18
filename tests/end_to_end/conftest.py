@@ -316,7 +316,7 @@ def onboarding_file():
 class NeverSent:
     """A model, which an update never calls."""
 
-    def send(self, conversation):
+    def send(self, conversation, /, *, most_cost=None):
         raise AssertionError("a model was sent a conversation")
 
 

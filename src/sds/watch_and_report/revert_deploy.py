@@ -26,7 +26,8 @@ retries):
 
 Each reply is read only when the module itself gave it (rule 16), and strictly (rule 30). The
 module's own couldn't check is asked again up to `this_round.TRIES` tries, then raised by name
-with the call's own reason. No ending here gives a done line (rule 9), and nothing asks Release or
+with the call's own reason. Each try of the running-commit read waits its pause before it's read
+(`read_pause`). No ending here gives a done line (rule 9), and nothing asks Release or
 Make again (rule 36). After the Warden's retry of stuck work, the head read and the deploy are
 asked again under new names, and the read after them too (D-158).
 """

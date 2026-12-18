@@ -1,10 +1,12 @@
 """Make for a change's model loop: the station a model call at Make reaches (D-163, D-164, D-166,
 D-169, D-170; rules 13, 21, 22, 30, 34, 37).
 
-The wiring builds it as `ModelLoop(actor, model, launch, *, sleep)`: the model's actor, which names
-the model; the model station's adapter (`sds.modules.model_station.contract.TalksToAModel`); the
-secret store station, which asks the landlord to write files into a launch and to run a command in
-it, and gives back only the answer; and how to wait between asks of a step still running.
+The wiring builds it as `ModelLoop(actor, model, launch, record, *, clock, sleep)`: the model's
+actor, which names the model; the model station's adapter
+(`sds.modules.model_station.contract.TalksToAModel`); the secret store station, which asks the
+landlord to write files into a launch and to run a command in it, and gives back only the answer;
+the record, where each send's cost is added; the clock its entries are stamped with; and how to wait
+between asks of a step still running.
 
 One call is one attempt (`attempt`): the ask names the launch, which Make started at the round's
 base and closed the network of, the approved version's content, and the commands the member picks.
@@ -21,19 +23,24 @@ rule 30), until the model says it's done or the attempt ends:
 - a landlord's answer that isn't written, finished with the network closed, or a path refused ends
   it;
 - before each send, the cost the conveyor said is left is compared with what this attempt spent,
-  and none left ends it; so does the last of `MOST_TURNS` turns (rule 37).
+  and none left ends it; so does the last of `MOST_TURNS` turns (rule 37). Each send is told the
+  cost left, the most the model station lets it cost, so no send passes the budget's cost. Each
+  send's cost is added to the record as a `ModelSent` as soon as it answers, numbered after the
+  call's sends already there, so an attempt that raises, or runs again after a restart, still has
+  its spend counted.
 
 The model is told only the version's content, Propose's tasks, which the record's screen kept free
 of a secret's shape, fixed words, the paths it named, and the launch's output; it never sees a
 secret (rule 13). What it says only acts in the launch: the round's commit
 is written by the GitHub module, once Make reads that the attempt ended done (rule 22). The reply
-is `attempt.ended_reply`, with the attempt's whole cost. The same call again gives the same reply,
-while the instance runs; after a restart, the attempt runs again in the same launch, whose steps
-the landlord answers once each, so a write or run already done answers couldn't check, and the
-attempt ends without harm (rule 21).
+is `attempt.ended_reply`, with this run's cost. The same call again gives the same reply, while the
+instance runs; after a restart, the attempt runs again in the same launch, whose steps the landlord
+answers once each, so a write or run already done answers couldn't check, and the attempt ends
+without harm (rule 21).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import Final, Protocol
 
 import structlog
@@ -56,6 +63,7 @@ from sds.modules.model_station.contract import (
 from sds.modules.toolchain.npm_commands import allowed_commands as npm_commands
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
+from sds.orchestrator.entries import Entry, ModelSent
 from sds.orchestrator.stages import Stage
 
 LOG = structlog.get_logger(__name__)
@@ -105,13 +113,24 @@ class LaunchActs(Protocol):
     ) -> RunAnswer: ...
 
 
+class KeepsSends(Protocol):
+    """The part of the record the loop uses: the work's entries, for the sends already counted, and
+    the one path that adds an entry, for a send."""
+
+    def entries(self, work: str) -> Sequence[Entry]: ...
+
+    def add(self, entry: Entry) -> None: ...
+
+
 class ModelLoop:
     def __init__(
         self,
         actor: Actor,
         model: TalksToAModel,
         launch: LaunchActs,
+        record: KeepsSends,
         *,
+        clock: Callable[[], datetime],
         sleep: Callable[[float], None],
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODEL:
@@ -119,6 +138,8 @@ class ModelLoop:
         self._actor = actor
         self._model = model
         self._launch = launch
+        self._record = record
+        self._clock = clock
         self._sleep = sleep
         self._replies: dict[tuple[str, int, str], Reply] = {}
 
@@ -131,7 +152,13 @@ class ModelLoop:
             raise ValueError("a model call at Make is told the cost left")
         key = (asking.work, asking.round, call.name)
         if key not in self._replies:
-            attempt = _Attempt(self._model, self._launch, self._sleep, attempt_asked(call.ask))
+            attempt = _Attempt(
+                self._model,
+                self._launch,
+                self._sleep,
+                attempt_asked(call.ask),
+                lambda cost: self._keep_the_send(asking, cost),
+            )
             ended = attempt.run(asking.cost_limit)
             LOG.info(
                 "a model's attempt at Make ended",
@@ -143,6 +170,25 @@ class ModelLoop:
             self._replies[key] = Reply(self._actor, ended_reply(ended), cost=attempt.spent)
         return self._replies[key]
 
+    def _keep_the_send(self, asking: Asked, cost: int) -> None:
+        name = asking.call.name
+        sent = sum(
+            type(entry) is ModelSent and (entry.round, entry.call_name) == (asking.round, name)
+            for entry in self._record.entries(asking.work)
+        )
+        self._record.add(
+            ModelSent(
+                work=asking.work,
+                stage=Stage.MAKE,
+                round=asking.round,
+                by=self._actor,
+                at=self._clock(),
+                call_name=name,
+                number=sent + 1,
+                cost=cost,
+            )
+        )
+
 
 class _Attempt:
     def __init__(
@@ -151,11 +197,13 @@ class _Attempt:
         launch: LaunchActs,
         sleep: Callable[[float], None],
         asked: AttemptAsk,
+        keep: Callable[[int], None],
     ) -> None:
         self._model = model
         self._launch = launch
         self._sleep = sleep
         self._asked = asked
+        self._keep = keep
         self._allowed = npm_commands(asked.commands)
         self._step = 0
         self.spent = 0
@@ -165,8 +213,9 @@ class _Attempt:
         for _ in range(MOST_TURNS):
             if self.spent >= cost_left:
                 return Ended.NO_COST_LEFT
-            said = self._model.send(conversation)
+            said = self._model.send(conversation, most_cost=cost_left - self.spent)
             self.spent += said.cost
+            self._keep(said.cost)
             if said.answer is Said.COULDNT_CHECK:
                 return Ended.MODEL_COULDNT_CHECK
             action = action_from(said.text)

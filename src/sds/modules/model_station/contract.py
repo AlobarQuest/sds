@@ -8,13 +8,22 @@ model sent (rule 23). The cost is a whole number, counted as the adapter counts 
 client's own key, tokens on the Warden's subscription. Couldn't check still gives the cost of
 whatever the vendor counted, so the budget counts every send (rule 37).
 
+A send may be given `most_cost`, the most it may cost. The adapter caps the reply's tokens so the
+conversation, counted at its most (`most_input_tokens`), and the reply together cost no more; when
+not even one reply token fits, it sends nothing and answers couldn't check (`NO_COST_LEFT`), at no
+cost. So no send passes the budget's cost (rule 37).
+
 The two adapters are `anthropic_api.AnthropicApi` and `claude_subscription.ClaudeSubscription`. Each
 holds the credential it sends with, read at each send, and nothing else ever does (rule 13).
 """
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import NoReturn, Protocol
+from typing import Final, NoReturn, Protocol
+
+# The most tokens the framing of the system text, or of one turn, may add to what its text holds.
+FRAMING_TOKENS: Final = 64
+NO_COST_LEFT: Final = "the cost left can't pay for a reply, so nothing was sent"
 
 
 class Speaker(Enum):
@@ -78,10 +87,17 @@ def couldnt(reason: str, cost: int = 0) -> ModelAnswer:
 
 
 class TalksToAModel(Protocol):
-    def send(self, conversation: Conversation, /) -> ModelAnswer:
-        """Send the whole conversation once, and give the model's reply. Raises nothing for the
-        vendor being down: that's couldn't check."""
+    def send(self, conversation: Conversation, /, *, most_cost: int | None = None) -> ModelAnswer:
+        """Send the whole conversation once, costing at most `most_cost` when it's given, and give
+        the model's reply. Raises nothing for the vendor being down: that's couldn't check."""
         ...
+
+
+def most_input_tokens(conversation: Conversation) -> int:
+    """The most tokens the conversation can count as: every token holds at least one byte of its
+    text, and the system text and each turn add at most `FRAMING_TOKENS` for their framing."""
+    texts = (conversation.system, *(turn.text for turn in conversation.turns))
+    return sum(len(text.encode()) + FRAMING_TOKENS for text in texts)
 
 
 def whole_number(value: object) -> int | None:

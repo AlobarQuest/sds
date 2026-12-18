@@ -8,7 +8,8 @@ over (`is_a_read`). The merged commit is the one Release's done line names, the 
 write put on the default branch in this round, read from the record (`sds.release.merged`): the
 candidate's commit, or the merge commit of its pull request. The read is asked at the address the
 footprint's Release part keeps, which the conveyor passes in; with none passed in, or one for an app
-that doesn't deploy, it raises an error by name (`deploys`). Once the read passes, the stage asks
+that doesn't deploy, it raises an error by name (`deploys`). Each try of a read, and each new read,
+also waits its pause before it's read (`read_pause`). Once the read passes, the stage asks
 the health read (`health_after`), which has no wait of its own.
 
 The merged commit gives its part of the done line. Another commit gives a new read under the next

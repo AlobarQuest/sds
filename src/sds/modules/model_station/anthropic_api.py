@@ -12,7 +12,9 @@ text block, and whose `usage` counts its input and output tokens as whole number
 text is the text blocks joined. Its cost is every token the usage counts, input, output, and
 cache, at its price, rounded up to a whole cent, so a send is never counted as free. Anything else
 is couldn't check, in fixed words: no reason repeats the vendor's text, the model's, or the key.
-With no key, nothing is sent.
+With no key, nothing is sent. A send given the most it may cost asks for at most the reply tokens
+that cost leaves after the conversation at its most (`contract.most_input_tokens`), and sends
+nothing when that's none.
 """
 
 import json
@@ -30,10 +32,12 @@ from sds.identity_and_secrets.outbound import (
 )
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.model_station.contract import (
+    NO_COST_LEFT,
     Conversation,
     ModelAnswer,
     Said,
     couldnt,
+    most_input_tokens,
     whole_number,
 )
 
@@ -70,6 +74,13 @@ class Prices:
         cents = input_tokens * self.input + output_tokens * self.output
         return math.ceil(cents / TOKENS_PRICED)
 
+    def most_output(self, input_tokens: int, most_cost: int) -> int:
+        """The most output tokens that, after `input_tokens`, cost no more than `most_cost`."""
+        left = most_cost * TOKENS_PRICED - input_tokens * self.input
+        if self.output == 0:
+            return MOST_REPLY_TOKENS if left >= 0 else 0
+        return max(left // self.output, 0)
+
 
 def permit(method: str, host: str, path: str) -> bool:
     return method == "POST" and host == HOST and path == PATH
@@ -98,7 +109,13 @@ class AnthropicApi:
     def __repr__(self) -> str:
         return f"AnthropicApi({self._model})"
 
-    def send(self, conversation: Conversation, /) -> ModelAnswer:
+    def send(self, conversation: Conversation, /, *, most_cost: int | None = None) -> ModelAnswer:
+        most_tokens = MOST_REPLY_TOKENS
+        if most_cost is not None:
+            capped = self._prices.most_output(most_input_tokens(conversation), most_cost)
+            most_tokens = min(most_tokens, capped)
+        if most_tokens < 1:
+            return couldnt(NO_COST_LEFT)
         key = self._key()
         if key is None:
             return couldnt(NO_KEY)
@@ -111,7 +128,7 @@ class AnthropicApi:
                 headers=HEADERS,
                 permit=permit,
                 credential=None,
-                body=self._body(conversation),
+                body=self._body(conversation, most_tokens),
                 timeout=self._timeout,
                 header_secret=HeaderSecret(KEY_HEADER, key),
             )
@@ -124,11 +141,11 @@ class AnthropicApi:
             return couldnt(NO_ANSWER)
         return answer_from(reply.status, reply.body, self._prices)
 
-    def _body(self, conversation: Conversation) -> bytes:
+    def _body(self, conversation: Conversation, most_tokens: int) -> bytes:
         return json.dumps(
             {
                 "model": self._model,
-                "max_tokens": MOST_REPLY_TOKENS,
+                "max_tokens": most_tokens,
                 "system": conversation.system,
                 "messages": [
                     {"role": turn.speaker.value, "content": turn.text}

@@ -18,7 +18,7 @@ class HoldsAKey:
         self.texts = list(texts)
         self.sent = []
 
-    def send(self, conversation):
+    def send(self, conversation, /, *, most_cost=None):
         self.sent.append(conversation)
         return ModelAnswer(Said.REPLIED, 1, text=self.texts.pop(0))
 

@@ -53,6 +53,7 @@ from sds.modules.toolchain import npm, spec_form_call
 from sds.modules.toolchain.npm import Refusal, SpecForm
 from sds.modules.toolchain.spec_form_read import SpecFormAnswer, SpecFormRead
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StageRaisedError, StepKind
 from sds.orchestrator.entries import (
@@ -104,6 +105,7 @@ STAGE = MakeStage(
     memory_mib=MEMORY,
     launch_time_limit_s=LAUNCH_LIMIT,
     install_time_limit_s=INSTALL_LIMIT,
+    budget=Budget(attempts=3, cost=100),
 )
 
 THE_CLIENT = Client("client-1", "made-up identification")

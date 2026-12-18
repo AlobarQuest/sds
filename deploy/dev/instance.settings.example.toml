@@ -8,6 +8,7 @@
 proposal_size_limit = 200
 propose_draft_tries = 3
 watch_and_report_wait = 60
+running_commit_read_pause = 30
 raise_held_again_after = 86400
 
 # The login service, Alobar ID (D-106, D-128): its issuer, its keys, and the audiences and logins

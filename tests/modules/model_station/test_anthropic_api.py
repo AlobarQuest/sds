@@ -12,7 +12,7 @@ from sds.modules.model_station.anthropic_api import (
     NO_USAGE,
     PATH,
 )
-from sds.modules.model_station.contract import Said
+from sds.modules.model_station.contract import NO_COST_LEFT, Said
 from tests.modules.model_station.conftest import CONVERSATION, MODEL, Sender, api, key
 
 COUNTED = {"input_tokens": 1, "output_tokens": 1}
@@ -67,3 +67,21 @@ def test_with_no_key_nothing_is_sent():
 
     assert sender.sent == []
     assert (answer.answer, answer.reason) == (Said.COULDNT_CHECK, NO_KEY)
+
+
+def test_a_send_given_the_most_it_may_cost_asks_for_no_more_reply_than_that_pays_for():
+    sender = Sender()
+    api(sender).send(CONVERSATION, most_cost=1)
+
+    # The conversation at its most: its two texts' 40 bytes and 64 tokens of framing each, 168
+    # tokens at 300 cents a million; a cent leaves 949,600 millionths, 633 tokens at 1,500.
+    [(_, _, _, body)] = sender.sent
+    assert json.loads(body)["max_tokens"] == 633
+
+
+def test_a_send_whose_cost_left_pays_for_no_reply_sends_nothing():
+    sender = Sender()
+    answer = api(sender).send(CONVERSATION, most_cost=0)
+
+    assert (answer.answer, answer.reason, answer.cost) == (Said.COULDNT_CHECK, NO_COST_LEFT, 0)
+    assert sender.sent == []
