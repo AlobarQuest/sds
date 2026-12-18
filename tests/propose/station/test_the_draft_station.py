@@ -7,8 +7,9 @@ from sds.modules.model_station.contract import Speaker
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.stages import Stage
 from sds.propose.draft import DRAFT_PARTS
-from sds.propose.draft_station import SYSTEM, DraftStation
+from sds.propose.draft_station import SYSTEM
 from sds.propose.stage import OtherWorkNotSettledError
+from tests.orchestrator.conftest import InMemoryRecord
 from tests.propose.draft.conftest import LIMIT, flag, items, reply
 from tests.propose.station.conftest import (
     MODEL,
@@ -64,12 +65,7 @@ def test_the_fixed_words_name_each_part_of_a_draft():
 
 
 def test_work_with_no_request_raises_before_anything_is_sent():
-    class NoEntries:
-        def entries(self, work):
-            return ()
-
     model = ScriptedModel(replied(reply()))
-    drafting = DraftStation(MODEL, model, NoEntries(), size_limit=LIMIT, others=Others())
     with pytest.raises(OtherWorkNotSettledError):
-        drafting.call(asked())
+        station(model, record=InMemoryRecord()).call(asked())
     assert model.sent == []

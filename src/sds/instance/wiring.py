@@ -9,8 +9,11 @@ them, the Warden's stop, the person who stands in for a module that isn't joined
 the outbound guard, the landlord caller and its restart and backup callers, and the members'
 repositories.
 
-The model station is Make's model loop (`sds.make.model_loop`), over the adapter `Outside` gives,
-replying as the model the settings name; the budget's cost is counted as that adapter counts it.
+The model station is Propose's draft station (`sds.propose.draft_station`), which takes Propose's
+draft call and gives every other model call to Make's model loop (`sds.make.model_loop`). Both are
+over the adapter `Outside` gives, replying as the model the settings name; the draft station reads
+and adds to the record of work, for the draft's tries. The budget's cost is counted as that adapter
+counts it.
 
 `Wired` holds Change Manager's credential, the one object the web application checks a call
 against, so a rotation can relist that same object.
@@ -108,6 +111,8 @@ from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station, Stations
 from sds.orchestrator.stop import WardensStop
+from sds.propose.draft_station import DraftStation
+from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.propose.stage import ProposeStage
 from sds.record.member_record import MemberRecord
@@ -201,17 +206,21 @@ def wire(
         restarts=outside.restarts,
         backups=outside.backups,
     )
+    model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
         record=outside.record,
         stages=stages(settings, outside),
         stations=Stations(
             person=outside.person,
-            model=ModelLoop(
-                Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME)),
+            model=DraftStation(
+                model,
                 outside.model,
-                secret_store,
-                sleep=time.sleep,
+                outside.record,
+                size_limit=settings.value_of(SIZE_LIMIT),
+                tries=settings.value_of(DRAFT_TRIES),
+                clock=clock,
+                others=ModelLoop(model, outside.model, secret_store, sleep=time.sleep),
             ),
             modules=module_stations(outside, secret_store, clock=clock, timeout=timeout),
         ),

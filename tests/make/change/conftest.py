@@ -5,8 +5,9 @@ model behind the real model loop. Nothing here reaches a network, Docker, or a m
 number, closes and removes them, and keeps each write and run it's asked. `GitHub` answers the head
 read with `HEAD`, and the round's write with `COMMIT` when the launch was written to, or nothing to
 write. `Model` replies with its scripted texts in turn, each costing `cost`, and keeps every
-conversation it's sent. `ChangeFlow` is the shared flow at Make with an approved change, those
-stations joined, and the member's footprint picking npm's `test` command.
+conversation it's sent. `ChangeFlow` is the shared flow at Make with an approved change and
+Propose's tasks for it, those stations joined, and the member's footprint picking npm's `test`
+command.
 """
 
 from datetime import timedelta
@@ -36,7 +37,7 @@ from sds.modules.model_station.contract import ModelAnswer, Said
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Reply
-from sds.orchestrator.entries import Proposed
+from sds.orchestrator.entries import BrokenDown, Proposed
 from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import ProposalVersion
@@ -75,6 +76,7 @@ WRITE = (
     f'{{"action": "write", "files": [{{"path": "{PATH}", "content": "prices", "mode": "100644"}}]}}'
 )
 TEST = '{"action": "run", "command": ["npm", "test"]}'
+TASKS = ("Add a price column to the menu.", "Show it on the menu page.")
 DONE = '{"action": "done"}'
 
 
@@ -183,9 +185,22 @@ class ChangeFlow(MakingFlow):
         if model is not None:
             self.model = ModelLoop(self.model_actor, model, secret_store, sleep=lambda s: None)
 
-    def run_at_make(self, steps=60):
-        """Step until the work leaves Make, or for `steps` steps. Gives back the flow."""
+    def run_at_make(self, steps=60, tasks=TASKS):
+        """Step until the work leaves Make, or for `steps` steps, with Propose's tasks for the
+        approved version, or none when `tasks` is empty. Gives back the flow."""
         self.run_to(Stage.MAKE)
+        if tasks:
+            self.record.add(
+                BrokenDown(
+                    work=self.work,
+                    stage=Stage.PROPOSE,
+                    round=1,
+                    by=self.model_actor,
+                    at=self.now,
+                    number=1,
+                    tasks=tasks,
+                )
+            )
         self.record.add(
             Proposed(
                 work=self.work,

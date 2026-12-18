@@ -115,8 +115,8 @@ def _cases():
             yield pytest.param(text, reason, id=f"{reason.name}-{number}")
 
 
-def test_rule_30_every_reason_is_reached_here():
-    assert set(REACHES) == set(Refusal)
+def test_rule_30_every_reason_but_the_model_stations_is_reached_here():
+    assert set(REACHES) == set(Refusal) - {Refusal.MODEL_COULDNT_CHECK}
 
 
 @pytest.mark.parametrize(("text", "reason"), list(_cases()))
@@ -138,6 +138,7 @@ def test_rule_30_the_reasons_are_a_closed_set_of_fixed_words():
         "what it may touch has an item of a kind only a module writes",
         "a part of the draft isn't what a proposal version holds",
         "the draft's tasks aren't one or more texts, each given once",
+        "the model station couldn't check",
     ]
 
 

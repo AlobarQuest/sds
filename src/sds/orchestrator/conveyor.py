@@ -40,9 +40,10 @@ Each stop is numbered at its place, its work, stage, and round: the step counts 
 record holds there, and the next one gets the next number, so a stop after a retry is a new entry
 and raises its own alert.
 
-At Propose, a step reads the model's draft from its stored reply, once, and adds one entry: a
-proposal version, or the request's coming to the Warden. A refused draft stops the work. Only this
-step reads a model's reply; a stage never does (rule 22).
+At Propose, a step reads the model's draft from its stored reply, once, and adds what it gives: the
+version's tasks for Make (`BrokenDown`) and then the proposal version, or the request's coming to
+the Warden. A refused draft stops the work. Only this step reads a model's reply; a stage never
+does (rule 22).
 
 For work a reported fact started, a step at Propose writes the proposal version before the stage
 runs, as the module that reported the fact (D-120): from the fact's report in the member's record,
@@ -157,6 +158,7 @@ from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
 from sds.orchestrator.entries import (
     AcceptedAsTheSameChange,
     AcceptedByCheck,
+    BrokenDown,
     Called,
     CameToTheWarden,
     Entry,
@@ -794,8 +796,9 @@ class Orchestrator:
     def _read_draft(
         self, place: Place, draft: Replied, entries: Sequence[Entry], now: datetime
     ) -> Step:
-        """Read the model's draft and add one entry: a proposal version by the model, or the
-        request's coming to the Warden, called by the model or by the size check.
+        """Read the model's draft and add what it gives: the version's tasks for Make, then the
+        proposal version, both by the model, so a step run again after the tasks finds them a
+        repeat; or the request's coming to the Warden, called by the model or by the size check.
 
         A refused draft stops the work, for a reason in fixed words that holds nothing from the
         reply. Its `Replied` stays in the record. That differs from a reply `_ask` refuses, which
@@ -812,13 +815,27 @@ class Orchestrator:
             return self._stop(place, f"the draft is refused: {answer.reason.value}", now)
         work, stage, round = place.work, place.stage, place.round
         if isinstance(answer, Drafted):
+            # A draft is the round's first version; its tasks are named by its number.
+            number, by = 1, draft.by
+            tasks = BrokenDown(
+                work=work,
+                stage=stage,
+                round=round,
+                by=by,
+                at=now,
+                number=number,
+                tasks=answer.tasks,
+            )
+            stops = self._keep(place, tasks, "the version's tasks", now)
+            if stops is not None:
+                return stops
             proposed = Proposed(
                 work=work,
                 stage=stage,
                 round=round,
-                by=draft.by,
+                by=by,
                 at=now,
-                number=1,
+                number=number,
                 version=answer.version,
             )
             stops = self._keep(place, proposed, "the proposal version", now)

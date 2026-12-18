@@ -21,10 +21,12 @@ from sds.orchestrator.entries import (
     AcceptedByCheck,
     Answer,
     Answered,
+    BrokenDown,
     Called,
     CameToTheWarden,
     Cancelled,
     Closed,
+    DraftTried,
     Entry,
     Expired,
     Happened,
@@ -54,6 +56,7 @@ from sds.orchestrator.stages import Stage
 from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
+from sds.propose.refusals import Refusal
 from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import EntryRefusedError, ItemKind, WhatItMayTouch, entry_of
 from sds.record.call_bodies import body_of_call, call_of
@@ -254,6 +257,28 @@ def _proposed(common: Common, name: str, fields: Fields) -> Entry:
     return Proposed(**common, number=int(name), version=version)
 
 
+def _broken_down_body(entry: BrokenDown) -> dict[str, object]:
+    """The tasks alone: the version's number is the entry's name."""
+    return {"tasks": list(entry.tasks)}
+
+
+def _broken_down(common: Common, name: str, fields: Fields) -> Entry:
+    return BrokenDown(**common, number=int(name), tasks=fields.texts("tasks"))
+
+
+def _draft_tried_body(entry: DraftTried) -> dict[str, object]:
+    """What the try cost, and why its draft wasn't used, or null for one that was: the try's number
+    is the entry's name."""
+    reason = None if entry.reason is None else entry.reason.value
+    return {"cost": entry.cost, "reason": reason}
+
+
+def _draft_tried(common: Common, name: str, fields: Fields) -> Entry:
+    said = fields.text_or_none("reason")
+    reason = None if said is None else Refusal(said)
+    return DraftTried(**common, number=int(name), cost=fields.number("cost"), reason=reason)
+
+
 def _dependency(fields: Fields) -> Dependency | None:
     """Null, or exactly its three texts. Its own refusal names the part and repeats nothing, so the
     row says it."""
@@ -428,6 +453,8 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
+    DraftTried: Kind(_draft_tried_body, _draft_tried),
+    BrokenDown: Kind(_broken_down_body, _broken_down),
     Proposed: Kind(_proposed_body, _proposed),
     Answered: Kind(_answered_body, _answered),
     Reminded: Kind(_no_body, _reminded),

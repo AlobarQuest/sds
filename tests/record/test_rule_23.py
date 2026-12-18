@@ -26,6 +26,7 @@ from sds.orchestrator.entries import (
     WhyRotate,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.refusals import Refusal
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
@@ -54,6 +55,7 @@ FIXED = (
             WhyLeft,
             HowOnboarded,
             WhyRotate,
+            Refusal,
         )
         for member in enumeration
     }

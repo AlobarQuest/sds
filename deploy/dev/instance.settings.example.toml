@@ -6,6 +6,7 @@
 
 # Propose, Watch and report, and holds.
 proposal_size_limit = 200
+propose_draft_tries = 3
 watch_and_report_wait = 60
 raise_held_again_after = 86400
 

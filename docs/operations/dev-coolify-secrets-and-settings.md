@@ -81,6 +81,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | Setting | Dev value | What it says |
 |---|---|---|
 | `proposal_size_limit` | `200` | The most items a proposal's list can name |
+| `propose_draft_tries` | `3` | The most times a model is asked for a draft in one round at Propose, from 1 to 3 |
 | `watch_and_report_wait` | `60` | Seconds before Watch and report reads the running commit again |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |

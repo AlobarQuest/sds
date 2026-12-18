@@ -7,9 +7,10 @@ asks attempts, in order, each in a launch of its own (`attempt`):
   at the head, numbered so no two launches of the work's round share a number;
 - the landlord's close of the launch's network, before any command runs in it (D-164);
 - the model call: one whole run of the model loop in the launch (`model_loop`), asked with the
-  version's restatement, what would change, the file paths it may touch, the commands the member's
-  footprint picks, and each command's time limit, the install's time limit setting. Its reply is
-  passed to this module's read of how the attempt ended, since a stage never reads a model's words;
+  version's restatement, what would change, Propose's tasks for it from the record, the file paths
+  it may touch, the commands the member's footprint picks, and each command's time limit, the
+  install's time limit setting. Its reply is passed to this module's read of how the attempt ended,
+  since a stage never reads a model's words;
 - when the attempt ended done, the GitHub module's write of the round's commit from the launch, on
   the head, with a message of fixed words, the work, and the round. Written gives back
   `Outcome.MADE`, resting on the write's reply; on the next run, the launch's removal, and then
@@ -29,6 +30,7 @@ After the Warden's retry, every call is asked again under a name that counts the
 head read, so the attempts start again at the first.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import count
 from typing import Final, Protocol
@@ -43,7 +45,7 @@ from sds.make.still_running import ask_names
 from sds.members_and_directives.footprint import MakePart
 from sds.modules.github.round_write import HOLDS_FILES, RoundAsk
 from sds.orchestrator.calls import ModelCall
-from sds.orchestrator.entries import Outcome, Replied, WhyLeft
+from sds.orchestrator.entries import BrokenDown, Entry, Outcome, Proposed, Replied, WhyLeft
 from sds.orchestrator.place import round_candidate
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import after_retries, retry_count
@@ -76,13 +78,14 @@ class _MadeNothing:
     left: WhyLeft | None
 
 
-def run(given: Given, version: ProposalVersion, part: MakePart, stage: Changing) -> Returned:
+def run(given: Given, approved: Proposed, part: MakePart, stage: Changing) -> Returned:
     head = answered(given, calls.head_ask(after_retries(given, HEAD)), calls.read_head)
     if isinstance(head, Returned):
         return head
+    tasks = _tasks_of(given.entries, approved)
     left: WhyLeft | None = None
     for number in count(1):
-        attempt = _Attempt(given, version, part, stage, head.answer, number)
+        attempt = _Attempt(given, approved.version, tasks, part, stage, head.answer, number)
         ended = attempt.run(left)
         if isinstance(ended, Returned):
             return ended
@@ -90,11 +93,26 @@ def run(given: Given, version: ProposalVersion, part: MakePart, stage: Changing)
     raise AssertionError("attempts are counted without end")
 
 
+def _tasks_of(entries: Sequence[Entry], approved: Proposed) -> tuple[str, ...]:
+    """Propose's tasks for the approved version, from the record; none when it holds no breakdown,
+    as for a version the Warden wrote, or one kept before tasks were."""
+    return next(
+        (
+            entry.tasks
+            for entry in entries
+            if type(entry) is BrokenDown
+            and (entry.round, entry.number) == (approved.round, approved.number)
+        ),
+        (),
+    )
+
+
 class _Attempt:
     def __init__(
         self,
         given: Given,
         version: ProposalVersion,
+        tasks: tuple[str, ...],
         part: MakePart,
         stage: Changing,
         head: str,
@@ -102,6 +120,7 @@ class _Attempt:
     ) -> None:
         self.given = given
         self.version = version
+        self.tasks = tasks
         self.part = part
         self.stage = stage
         self.head = head
@@ -139,6 +158,7 @@ class _Attempt:
             launch=launch,
             restatement=version.restatement,
             what_would_change=version.what_would_change,
+            tasks=self.tasks,
             may_touch=tuple(
                 path for kind, path in version.may_touch.items if kind is ItemKind.FILE_PATH
             ),
