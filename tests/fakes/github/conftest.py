@@ -320,6 +320,7 @@ class _Answers:
         )
 
     def _compare(self, base, head):
+        base, head = self.r.branches.get(base, base), self.r.branches.get(head, head)
         if base not in self.r.commits or head not in self.r.commits:
             return NOT_FOUND
         merge_base = next(each for each in self.r.ancestors(head) if each in self.r.ancestors(base))
