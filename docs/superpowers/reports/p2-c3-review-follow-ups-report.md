@@ -10,7 +10,7 @@ Outcome: done
    - Each send is told `most_cost`. The API adapter caps `max_tokens`, and the subscription adapter sets `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, so the conversation at its most plus the reply fit in the cost left. If not one reply token fits, nothing is sent.
 3. **Rotation.**
    - **The swap (HQ's option B).** Release's new `keep` step copies the old value into a second temporary secret, `change_manager_credential_kept`, now in the inventory as `Reached.TEMPORARY`. Its done reply names the copy's ID and the old and new fingerprints, so the record holds the swap before its first write.
-   - A switch that finds the new value in both slots finishes the swap from the copy. Watch and report deletes both temporaries, each named first (rule 25).
+   - A switch that finds the new value in both slots finishes the swap from the copy, but only once the copy's fingerprint matches the old one the keep recorded. Watch and report deletes both temporaries, each named first (rule 25).
    - **Age.** House rule 2's lane reads age from the last switch done in the record. A rotation that never switched leaves the secret due. The store's date is used only before any rotation is in the record.
 4. **`RotationLane` wired.** It is wired in `wiring.rotation_lane` with two new settings, `rotation_age` (1 to 90 days) and `rotation_lane_every` (60 s to 1 day), and runs at most once per `every`. The instance now reads secret ages from Bitwarden (`ages_for`). The runner alerts on the lane's couldn't-check and refused reports.
 5. **Landlord place ask.** An image with no `id` is now a 403 refusal, `no_id_program`, which the instance reads as `Place.REFUSED`.
@@ -21,14 +21,15 @@ Outcome: done
    - A malformed check name, or a malformed app, is couldn't check.
 
 ## Checks run
-- Touched areas locally: 15,570 passed. 501 errors, all `SDS_TEST_DATABASE` setup: no local database accepts the fixture's password logins, as C2 found. CI judges those and the end-to-end tests.
+- Touched areas locally, after the last fix: 10,059 passed. 484 errors, all `SDS_TEST_DATABASE isn't set`: no local database accepts the fixture's password logins, as C2 found. CI judges those and the end-to-end tests.
 - Own checks other than tests: lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names all passed.
-- `code-standards risk`: high-risk (secrets and auth paths). The vendor review result is below.
+- `code-standards risk`: high-risk (secrets and auth paths), so I ran the vendor review. Seats: Claude and Codex; agy is off by configuration. Codex filed five cited findings; none were dropped. I reproduced two and fixed them, each with its test: a crashed swap trusted any copy that wasn't the new value, and the read-pause check left out Watch and report's first wait. The other three are concerns below.
 
 ## Concerns
 - The station's own `Rotation` is still not wired. Once Change Manager's credential is 90 days old, the lane will start a rotation that raises at Make, and the runner alerts every pass. Wiring it needs a container name, the place ask, and the instance's path probe; the next step should do it.
 - When `Rotation` is wired, `BitwardenTemporarySecrets` will also need `change_manager_credential_kept` among its writable names. Today it only takes names that have a settings ID.
-- The cap's input bound is the conversation's bytes plus 64 tokens per turn. That is generous for the API. For the subscription, Claude Code's own hidden input isn't covered by it.
+- The cap's input bound is the conversation's bytes plus 64 tokens per turn. That is generous for the API. For the subscription, Claude Code's own hidden input isn't covered by it (vendor review).
+- A crash after a paid send and before its `ModelSent` is written loses that send's cost. Reserving the cost before the send would close this (vendor review).
 - `PausedReads` keeps first-asked times in memory. A restart only lengthens a pause.
 - I edited `src/sds/modules/model_station/` (for the cap), `src/sds/orchestrator/{entries,place,stage_contract}.py`, and the record's bodies and samples. The handoff's file list doesn't name these, but its items need them.
 - Other workers' `sds_test_hq_w_*` databases are still on the host. My one database is dropped.
