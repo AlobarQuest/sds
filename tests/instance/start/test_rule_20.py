@@ -4,6 +4,8 @@ import uuid
 
 import pytest
 
+from sds.identity_and_secrets.inventory import RECORD_PASSWORD
+from sds.instance import secret_id_settings
 from sds.instance.run_settings import MODEL_INPUT_PRICE, MODEL_NAME, MODEL_SECRET, MODEL_WAY
 from sds.modules.bitwarden.settings import CLIENT_PROJECT, ORGANIZATION, SDS_PROJECT
 from sds.propose.size_limit import SIZE_LIMIT
@@ -52,3 +54,26 @@ def test_rule_20_a_bad_setting_stops_the_cross_setting_checks(refused):
 def test_rule_20_a_bad_model_setting_refuses_and_is_named(refused, setting, value):
     (problem,) = refused(**{setting.name: value})
     assert problem.startswith(f"{setting.name}: ")
+
+
+def test_rule_20_a_secret_the_store_reads_with_no_id_setting_refuses_and_is_named(
+    refused, monkeypatch
+):
+    without = {
+        name: setting
+        for name, setting in secret_id_settings.SECRET_ID_SETTINGS.items()
+        if name != RECORD_PASSWORD
+    }
+    monkeypatch.setattr(secret_id_settings, "SECRET_ID_SETTINGS", without)
+    (problem,) = refused()
+    assert problem.startswith("secret IDs: failed")
+    assert f"{RECORD_PASSWORD}: the settings give no Bitwarden ID for it" in problem
+
+
+def test_rule_20_an_id_setting_for_a_secret_the_inventory_doesnt_list_refuses_and_is_named(
+    refused, monkeypatch
+):
+    extra = {**secret_id_settings.SECRET_ID_SETTINGS, "made_up_extra": MODEL_SECRET}
+    monkeypatch.setattr(secret_id_settings, "SECRET_ID_SETTINGS", extra)
+    (problem,) = refused()
+    assert "made_up_extra: the inventory doesn't list it" in problem

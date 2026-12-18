@@ -1,5 +1,6 @@
 """The instance's start, on a real record: its outside parts built from the settings, the placed
-Bitwarden token, the Warden's stop file, and a made-up alert-hub; one pass; then SIGTERM ends it.
+Bitwarden token, the Warden's stop file, and a made-up alert-hub; one pass; then SIGTERM, sent as
+the runner waits, ends it.
 The record is this run's own PostgreSQL test database, and Bitwarden is a fake SDK."""
 
 import os
@@ -46,33 +47,32 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     stop_file = tmp_path / "wardens-stop"
     stop_file.write_text(f"{CLEAR}\n")
 
-    def alert_hub_then_sigterm(method, url, headers, body, timeout):
-        os.kill(os.getpid(), signal.SIGTERM)
-        return hub(method, url, headers, body, timeout)
-
     outside = outside_parts(
         settings,
         token_file=bitwarden.token,
         sdk=lambda api, identity: bitwarden.sdk,
-        outbound=Outbound(alert_hub_then_sigterm, sleep=lambda seconds: None),
+        outbound=Outbound(hub, sleep=lambda seconds: None),
         stop_file=stop_file,
         landlord_credential_file=tmp_path / "landlord-credential",
     )
     previous = signal.getsignal(signal.SIGTERM)
     try:
+        ending = until_sigterm()
+
+        def sigterm_then_wait(seconds):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return ending.wait(seconds)
+
         with capture_logs() as logs:
-            Runner(wire(settings, outside, clock=clock, credential=CREDENTIAL), clock).run(
-                until_sigterm()
-            )
+            wired = wire(settings, outside, clock=clock, credential=CREDENTIAL)
+            Runner(wired, clock, wait=sigterm_then_wait).run(ending)
     finally:
         signal.signal(signal.SIGTERM, previous)
     events = [log["event"] for log in logs]
     assert "a pass raised" not in events
     assert events.count("a pass ran") == 1
     assert events[-1] == "the runner ended"
-    # No member's footprint is stored yet, so the npm reporter and house rule 5's lane, which runs
-    # at once, each couldn't check, and each is an alert.
-    npm, backups = hub.sent
-    assert npm["title"] == backups["title"] == "A report couldn't check"
-    assert "House rule 5" in backups["message"]
+    # The record holds no member, so the npm reporter and house rule 5's lane each find nothing to
+    # report: no alert is sent.
+    assert hub.sent == []
     assert settings.value_of(RECORD_PASSWORD_SECRET) in bitwarden.reads()
