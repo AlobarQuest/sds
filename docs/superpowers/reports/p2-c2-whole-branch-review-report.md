@@ -35,6 +35,7 @@ Six Opus reviewers covered all of `src/sds/`: (1) the landlord; (2) identity and
 
 ## Checks run
 - Touched areas locally: `tests/landlord` (715 passed); `tests/members_and_directives tests/orchestrator tests/propose` (4308 passed, 23 errors, all `SDS_TEST_DATABASE isn't set`); `tests/release make verify decide intake watch_and_report identity_and_secrets checks` (7097 passed, 23 database-setup errors, 2 failures in `test_make_check`, which runs `make check` and so meets the same missing database). The machine has no usable test database, as earlier reports found, so CI judges the database tests and the end-to-end tests.
+- CI on PR #267: `make check` passed (14m14s, full suite with PostgreSQL and end-to-end), and all three image builds passed.
 - Own checks, without tests: lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names all passed.
 - `code-standards risk`: normal. `/code-review` (medium): 4 findings. The round-2 claim is false, because new rounds start at Make (`next_move.py:280,310`). I fixed the constants' placement. Two nits remain, kept by design: a 503 on a hard link into `.git`, and the version-limit read happening again on the told step.
 
