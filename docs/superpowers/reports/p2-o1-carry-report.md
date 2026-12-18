@@ -45,7 +45,7 @@ Replaces #279.
   feature and who adds it.
 - New case in the record's tests: a feature that isn't a `ReadyFor` is refused.
 - `test_rule_23`: `ReadyFor`'s values are now enumeration values, so I added them to its fixed set.
-- CI: see the PR.
+- CI on PR #282: `make check` passed, and the three image builds passed (run 50374513448), with the database and end-to-end tests included.
 
 ## Concerns
 
