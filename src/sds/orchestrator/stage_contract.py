@@ -40,7 +40,7 @@ from sds.orchestrator.entries import (
 from sds.orchestrator.kind_of_work import kind_fact_problems
 from sds.orchestrator.place import Place, first_entry, round_candidate
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.work_name import WorkName, work_name
+from sds.orchestrator.work_name import WorkName, work_name_in
 
 # Where what a piece of work may act on is named, beside its member. Nothing after the decision adds
 # to it: the round branches Watch and report may delete are named by the work's `Made` entries.
@@ -120,7 +120,7 @@ class Given:
 
     def work_name(self) -> WorkName:
         """The work as SDS names it outside the record: from its id and its first entry's time."""
-        return work_name(self.work, self.entries[0].at)
+        return work_name_in(self.work, self.entries)
 
     def replies(self) -> tuple[Replied, ...]:
         """The replies to this stage's own calls."""

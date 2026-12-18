@@ -232,7 +232,7 @@ from sds.orchestrator.stage_contract import (
 from sds.orchestrator.stages import FIRST, LAST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
-from sds.orchestrator.work_name import work_name
+from sds.orchestrator.work_name import work_name_in
 from sds.propose.dependency import Dependency
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
 from sds.propose.from_a_fact import NotBuilt, happened_of, member_of, version_from_a_fact
@@ -1149,7 +1149,7 @@ class Orchestrator:
             passed=tuple(said[key] for key in call.passes),
             cost_limit=self.budget.cost - place.cost if has_budget else None,
             stands_in_for=called.stands_in_for,
-            work_name=work_name(place.work, entries[0].at),
+            work_name=work_name_in(place.work, entries),
         )
 
 

@@ -9,12 +9,30 @@ asking again names the same thing (rule 21). Each of those names is a fingerprin
 landlord's, never the text itself in a branch, so the `:` in the time is never in a branch's name.
 """
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
-from typing import NewType
+from typing import NewType, Protocol
 
 WorkName = NewType("WorkName", str)
+
+
+class _Kept(Protocol):
+    @property
+    def work(self) -> str: ...
+
+    @property
+    def at(self) -> datetime: ...
 
 
 def work_name(work: str, started: datetime) -> WorkName:
     """The work `work`, whose first entry was added at `started`, as SDS names it outside."""
     return WorkName(f"{work}@{started.astimezone(UTC).isoformat()}")
+
+
+def work_name_in(work: str, entries: Iterable[_Kept]) -> WorkName:
+    """The work's name outside, from `entries` in the order they were added: the time of the first
+    of them that is the work's own. Entries with none of its own raise `ValueError`."""
+    first = next((entry for entry in entries if entry.work == work), None)
+    if first is None:
+        raise ValueError("the entries hold none of the work's own, to name it by")
+    return work_name(work, first.at)
