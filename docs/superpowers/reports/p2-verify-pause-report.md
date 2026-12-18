@@ -10,7 +10,7 @@ Outcome: done
 
 ## Checks run
 - lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, secret names: all passed.
-- Tests against a scratch PostgreSQL: instance, end_to_end, verify, and orchestrator/verify: 2516 passed. orchestrator, modules/github, watch_and_report, landlord/dev_kit, and release: 6375 passed. checks: 1042 passed. An earlier run with no database had 1 failure among 484 database errors. Its output was cut off, so I can't name the failure, and it didn't come back once the database was there. CI runs the full `make check`.
+- Tests against a scratch PostgreSQL: instance, end_to_end, verify, and orchestrator/verify: 2516 passed. orchestrator, modules/github, watch_and_report, landlord/dev_kit, and release: 6375 passed. checks: 1042 passed. An earlier run with no database had 1 failure among 484 database errors. Its output was cut off, so I can't name the failure, and it didn't come back once the database was there. CI's full `make check` passed on the PR (#274).
 - `code-standards risk`: normal. `/code-review` (medium) gave five findings. I fixed one (a loop guard in `why_raised`). The rest are below.
 
 ## Concerns
