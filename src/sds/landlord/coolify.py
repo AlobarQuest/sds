@@ -41,16 +41,18 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   for these. The text goes back to the ask alone, never into a reason.
 - A database's engine is its `database_type` (`GET /api/v1/databases/{uuid}`, answered `200`),
   such as `standalone-postgresql`.
-- An application's source is where it's built from (`GET /api/v1/applications/{uuid}`, answered
-  `200`): its `git_repository`, as `owner/name`, its `base_directory`, and its
-  `dockerfile_location` in that folder, for an application whose `build_pack` is `dockerfile`.
+- An application's branch is where it's deployed from (`GET /api/v1/applications/{uuid}`, answered
+  `200`): its `git_repository`, as `owner/name`, and its `git_branch`, a name git allows.
+- An application's source is where it's built from, from the same one read: its branch, its
+  `base_directory`, and its `dockerfile_location` in that folder, for an application whose
+  `build_pack` is `dockerfile`.
 - An application's settings are its variables (`GET /api/v1/applications/{uuid}/envs`, answered
   `200` with a list of each one's `key`, `value`, and `real_value`, the value with Coolify's
   references resolved, used when it's given as text): each one its running container has, so not a
   preview's, and not one marked as for the build alone. Coolify's token needs its `read:sensitive`
   ability for the values. They go to the migration's container alone, never into a reason.
-- The restart, the logs, the engine, the source, and the settings are Coolify's documented API, not
-  yet run against the dev Coolify.
+- The restart, the logs, the engine, the source, the branch, and the settings are Coolify's
+  documented API, not yet run against the dev Coolify.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -63,11 +65,13 @@ from typing import Final
 from urllib.parse import quote
 
 from sds.checks.json_object import list_from, object_from
+from sds.identity_and_secrets.landlord_create_app import is_a_branch
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
 from sds.landlord.clients import APP_ID, REPOSITORY_NAME
 from sds.landlord.vendors import (
+    AppBranch,
     AppSettings,
     AppSource,
     HostEntry,
@@ -184,17 +188,20 @@ class Coolify:
         return engine
 
     def app_source(self, app: str) -> AppSource:
-        given = object_from(self._send("GET", f"{APPLICATIONS}/{app}", None, 200)) or {}
+        given = self._application(app)
         if given.get("build_pack") != "dockerfile":
             raise VendorFailed("the application isn't built from a Dockerfile")
-        repository = given.get("git_repository")
-        if not isinstance(repository, str) or REPOSITORY_NAME.fullmatch(repository) is None:
-            raise VendorFailed("Coolify's reply doesn't give the application's repository")
         folder = _relative(given.get("base_directory"))
         dockerfile = _relative(given.get("dockerfile_location"))
         if folder is None or not dockerfile:
             raise VendorFailed("Coolify's reply doesn't give the application's Dockerfile")
-        return AppSource(repository, folder, dockerfile)
+        return AppSource(_deployed_from(given), folder, dockerfile)
+
+    def app_branch(self, app: str) -> AppBranch:
+        return _deployed_from(self._application(app))
+
+    def _application(self, app: str) -> dict:
+        return object_from(self._send("GET", f"{APPLICATIONS}/{app}", None, 200)) or {}
 
     def app_settings(self, app: str) -> AppSettings:
         listed = list_from(self._send("GET", f"{APPLICATIONS}/{app}/envs", None, 200))
@@ -303,6 +310,16 @@ def _run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
     """The application's host entries, as Coolify's custom options for its container."""
     entries = " ".join(f"--add-host {each.name}:{each.address}" for each in hosts)
     return {"custom_docker_run_options": entries}
+
+
+def _deployed_from(given: dict) -> AppBranch:
+    """The repository and the branch an application's reply gives, each checked."""
+    repository, branch = given.get("git_repository"), given.get("git_branch")
+    if not isinstance(repository, str) or REPOSITORY_NAME.fullmatch(repository) is None:
+        raise VendorFailed("Coolify's reply doesn't give the application's repository")
+    if not isinstance(branch, str) or not is_a_branch(branch):
+        raise VendorFailed("Coolify's reply doesn't give the application's branch")
+    return AppBranch(repository, branch)
 
 
 def _relative(path: object) -> str | None:

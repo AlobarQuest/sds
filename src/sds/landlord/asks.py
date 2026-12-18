@@ -4,7 +4,9 @@ asks are in `launch_asks`.
 
 - `GITHUB_TOKEN_PATH` `{resource}`: `200` `{token, repository, expires_at}`, a token for the one
   repository the name stands for.
-- `DEPLOY_PATH` `{resource, commit}`: `202` with the ask echoed, once the deploy has started.
+- `DEPLOY_PATH` `{resource, commit}`: `202` with the ask echoed, once the deploy has started. A
+  commit not on the branch the hosting deploys the app from is refused, `commit_not_on_branch`,
+  and nothing is deployed (`on_branch`).
 - `SET_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value never echoed.
 - `PLACE_PATH` `{resource, name, value}`: `200` `{resource, name}`, the value placed in the app's
   container as a read-only file (`place_secret`), and never echoed.
@@ -54,6 +56,7 @@ from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
+from sds.landlord.on_branch import on_branch
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.settings import LogsCaps, MigrationSettings
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
@@ -104,6 +107,10 @@ def _deploy(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
     app = client.apps.get(resource)
     if app is None:
         return refused(resource)
+    deployed_from = landlord.hosting.app_branch(app)
+    checked = on_branch(landlord.launches.code, client, deployed_from, resource, commit)
+    if isinstance(checked, Answer):
+        return checked
     landlord.hosting.deploy(app, commit)
     return Answer(STARTED_STATUS, dict(deploy_body(resource, commit)), resource)
 

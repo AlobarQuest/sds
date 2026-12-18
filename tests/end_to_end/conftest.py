@@ -513,7 +513,7 @@ def fakes(router, login_service):
     )
     repository.branches[repository.default] = head
     app = App(head)
-    coolify = Coolify({APP_UUID: app})
+    coolify = Coolify({APP_UUID: app}, {APP_UUID: (repository.full_name, repository.default)})
     login = LoginService(login_service)
     alerts = FakeAlertHub()
     alerts.answer({"status": "accepted", "id": str(uuid.uuid4()), "outcome": "created"})

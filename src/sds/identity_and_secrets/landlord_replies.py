@@ -21,7 +21,9 @@ migration run's in `landlord_migrate`.
   client past its share of the server (`landlord_create_reply`). A backup alone may also refuse
   with `{"refused": "not_postgres"}` or `{"refused": "too_large"}` (`landlord_backup`). A place
   alone may also refuse with `{"refused": "no_id_program"}`: the container's image can't take a
-  placed secret (`landlord_place`).
+  placed secret (`landlord_place`). A deploy and a migration run alone may also refuse with
+  `{"refused": "commit_not_on_branch"}`: the commit isn't on the branch the hosting deploys the
+  app from (`landlord_deploy`, `landlord_migrate`).
 - Sending: each ask is one `POST` of its JSON body through the outbound guard, with a permit for
   its own path alone (`post_permit`), the credential only in the Authorization header
   (`send_ask`).
@@ -73,6 +75,7 @@ class Refusal(Enum):
     NOT_POSTGRES = "not_postgres"
     TOO_LARGE = "too_large"
     NO_ID_PROGRAM = "no_id_program"
+    COMMIT_NOT_ON_BRANCH = "commit_not_on_branch"
 
 
 def is_a_name(resource: object) -> TypeGuard[str]:
@@ -88,6 +91,15 @@ def read_credential(placed: PlacedCredential) -> SecretValue | str:
 def is_the_refusal(body: bytes) -> bool:
     """Whether a `403` reply's body is exactly the landlord's one refusal."""
     return object_from(body) == {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}
+
+
+def refusal_among(body: bytes, refusals: frozenset[Refusal]) -> Refusal | None:
+    """The refusal a `403` reply's body is exactly, when it's one of `refusals`; otherwise None."""
+    given = object_from(body)
+    if given is None or set(given) != {REFUSED_KEY}:
+        return None
+    refusal = refusal_named(given[REFUSED_KEY])
+    return refusal if refusal in refusals else None
 
 
 def refusal_named(value: object) -> Refusal | None:

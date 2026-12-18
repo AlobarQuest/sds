@@ -1,5 +1,6 @@
 """A fake Coolify and a fake member's app, each standing where the HTTPS sender stands. A deploy
-Coolify starts puts the commit it was pinned to live in the app at once. Nothing here is real."""
+Coolify starts puts the commit it was pinned to live in the app at once, and an application's read
+gives the repository and the branch it deploys from. Nothing here is real."""
 
 import json
 import secrets
@@ -42,10 +43,13 @@ class App:
 
 @dataclass
 class Coolify:
-    """Coolify's API for its applications, each an `App` by its uuid: a PATCH pins the commit,
-    and a deploy starts it. Each deploy started is kept, as the uuid and the commit."""
+    """Coolify's API for its applications, each an `App` by its uuid, deployed from the
+    repository (`owner/name`) and the branch `sources` gives by uuid: a GET reads those, a PATCH
+    pins the commit, and a deploy starts it. Each deploy started is kept, as the uuid and the
+    commit."""
 
     apps: dict[str, App]
+    sources: dict[str, tuple[str, str]]
     pinned: dict[str, str] = field(default_factory=dict)
     deployed: list[tuple[str, str]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -53,8 +57,12 @@ class Coolify:
     def __call__(self, method, url, headers, body, timeout):
         parts = urlsplit(url)
         with self._lock:
+            uuid = parts.path.removeprefix(APPLICATIONS)
+            if (method, parts.path) == ("GET", APPLICATIONS + uuid) and uuid in self.sources:
+                repository, branch = self.sources[uuid]
+                read = {"uuid": uuid, "git_repository": repository, "git_branch": branch}
+                return json_reply(200, read)
             if method == "PATCH" and parts.path.startswith(APPLICATIONS):
-                uuid = parts.path.removeprefix(APPLICATIONS)
                 self.pinned[uuid] = json.loads(body)["git_commit_sha"]
                 return json_reply(200, {"uuid": uuid})
             if (method, parts.path) == ("GET", DEPLOY):

@@ -75,6 +75,7 @@ class FakeDocker:
         self.process_user = (1000, 1001)
         self.builds: list[dict] = []
         self.images: set[str] = set()
+        self.image_labels: dict[str, dict[str, str]] = {}
         self.created_runs: list[tuple[str, NewRun]] = []
         self.started_runs: list[str] = []
         self.removed: list[str] = []
@@ -129,6 +130,14 @@ class FakeDocker:
         self.builds.append({"image": image, "context": context, "dockerfile": dockerfile, **limits})
         self._fail("build_image")
         self.images.add(image)
+        self.image_labels[image] = dict(limits.get("labels", {}))
+
+    def labelled_images(self, label):
+        return [
+            Container(image, labels)
+            for image, labels in self.image_labels.items()
+            if image in self.images and label in labels
+        ]
 
     def remove_image(self, image):
         self._fail("remove_image")

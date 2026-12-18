@@ -25,5 +25,10 @@ def refused(resource: str) -> Answer:
     return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}, resource)
 
 
+def off_branch(resource: str) -> Answer:
+    """The refusal of a commit not on the branch the hosting deploys the app from."""
+    return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.COMMIT_NOT_ON_BRANCH.value}, resource)
+
+
 def couldnt_check(resource: str | None, reason: str) -> Answer:
     return Answer(COULDNT_CHECK, resource=resource, reason=reason)

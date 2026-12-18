@@ -5,7 +5,7 @@ failure never holds Coolify's text or a value."""
 import pytest
 
 from sds.landlord.coolify import Coolify
-from sds.landlord.vendors import AppSource, VendorFailed
+from sds.landlord.vendors import AppBranch, AppSource, VendorFailed
 from tests.landlord.conftest import FakeSender, Placed, json_reply, outbound
 
 HOST = "coolify.example.test"
@@ -23,6 +23,7 @@ def source(**changed):
         "git_repository": "made-up-owner/a-web",
         "base_directory": "/web",
         "dockerfile_location": "/Dockerfile",
+        "git_branch": "main",
     }
     return json_reply(200, given | changed)
 
@@ -30,7 +31,7 @@ def source(**changed):
 def test_an_apps_source_is_read_from_the_one_application():
     sender = FakeSender(source())
     assert coolify(sender).app_source("appuuida1") == AppSource(
-        "made-up-owner/a-web", "web", "Dockerfile"
+        AppBranch("made-up-owner/a-web", "main"), "web", "Dockerfile"
     )
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/applications/appuuida1")
@@ -49,6 +50,8 @@ def test_an_app_built_from_the_repositorys_root_has_no_folder():
         {"base_directory": "/web/../.."},
         {"dockerfile_location": "/"},
         {"dockerfile_location": None},
+        {"git_branch": None},
+        {"git_branch": f"{MARKER}..main"},
     ],
 )
 def test_a_source_not_of_its_shape_fails(changed):

@@ -6,7 +6,9 @@ another code, gives the work out as stuck, and nothing is deployed. The run come
 import pytest
 
 from sds.identity_and_secrets import migrate_call
+from sds.identity_and_secrets.landlord_migrate import Migrate, MigrateAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.members_and_directives.footprint import MakePart
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
@@ -99,6 +101,17 @@ def test_a_run_that_exits_non_zero_is_stuck_and_nothing_is_deployed(code):
 def test_a_refused_run_is_stuck_and_nothing_after_it_is_asked():
     at = first_run().reply(run_reply(SECOND, REFUSED_RUN), name=RUN_SECOND)
     returned = run_with(at)
+    assert (returned.outcome, returned.line, returned.stuck_on) == (
+        Outcome.STUCK,
+        REFUSED_LINE,
+        RUN_SECOND,
+    )
+    assert returned.call is None
+
+
+def test_a_run_refused_for_a_commit_not_on_the_apps_branch_is_stuck_and_nothing_is_deployed():
+    off_branch = MigrateAnswer(Migrate.REFUSED, refusal=Refusal.COMMIT_NOT_ON_BRANCH)
+    returned = run_with(first_run().reply(run_reply(SECOND, off_branch), name=RUN_SECOND))
     assert (returned.outcome, returned.line, returned.stuck_on) == (
         Outcome.STUCK,
         REFUSED_LINE,

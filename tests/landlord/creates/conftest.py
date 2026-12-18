@@ -10,7 +10,7 @@ import pytest
 from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH
 from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANGE_MANAGER_PATH
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
-from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
+from sds.landlord.vendors import AppBranch, HostEntry, NewResource, NothingMade, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.conftest import LIST, PROXY, FakeHosting, FakeTokens, running_landlord
 
@@ -71,6 +71,9 @@ class CreatingHosting(FakeHosting):
             raise NothingMade("Coolify answered 422, not 201")
         uuid = f"made{kind.replace('-', '')}{len(self.created) + 1}"
         self.created.append(Created(kind, new, given, uuid))
+        if kind == "app":
+            # An app's create gives its GitHub App, repository, branch, port, and hosts.
+            self.branches[uuid] = AppBranch(str(given[1]), str(given[2]))
         if self.losing_replies:
             raise VendorFailed("Coolify gave no answer: NoAnswer")
         return uuid

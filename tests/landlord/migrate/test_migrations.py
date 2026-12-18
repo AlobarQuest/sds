@@ -71,8 +71,10 @@ def test_the_build_gets_no_setting_and_no_secret(migrating):
         "cpu_millicores",
         "memory_mib",
         "timeout",
+        "labels",
     }
     assert VALUE_MARK.encode() not in build["context"]
+    assert not any(VALUE_MARK in value for value in build["labels"].values())
 
 
 def test_a_run_that_exits_non_zero_is_done_with_its_exit_code(migrating):

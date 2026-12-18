@@ -10,8 +10,9 @@ migration's run named as `run_name` names one, and that run's image, tagged with
 other, even one with the label, is never touched. One of its own whose expiry can't be
 read couldn't check: it's left, and logged, never taken as expired.
 
-`reap` runs once at start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass
-that fails is logged, and the next pass tries again (rule 21).
+`reap`, and the image pass for a migration's image left with no run (`left_images`), run once at
+start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass that fails is logged,
+and the next pass tries again (rule 21).
 """
 
 import threading
@@ -32,6 +33,7 @@ from sds.landlord.launches import (
     is_a_launch_name,
     remove_launch,
 )
+from sds.landlord.left_images import reap_left_images
 from sds.landlord.logs import log
 from sds.landlord.migrations import is_a_run_name, remove_run, run_image
 from sds.landlord.vendors import Container, VendorFailed
@@ -100,16 +102,17 @@ def _is_past(container: Container, now: datetime) -> bool:
 
 
 def reap_every(launches: Launches, stop: threading.Event) -> None:
-    """Reaps until `stop` is set."""
+    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set."""
     while True:
-        try:
-            reap(launches)
-        except (VendorFailed, JournalError) as error:
-            # Not swallowed: logged, and the next pass tries again.
-            log("a pass of the reaper failed", reason=str(error))
-        except Exception as error:
-            # Not swallowed: logged by its type alone, since its text can quote Docker's reply, and
-            # the next pass tries again, so no error ends the time limit.
-            log("a pass of the reaper failed", error=type(error).__name__)
+        for each_pass in (reap, reap_left_images):
+            try:
+                each_pass(launches)
+            except (VendorFailed, JournalError) as error:
+                # Not swallowed: logged, and the next pass tries again.
+                log("a pass of the reaper failed", reason=str(error))
+            except Exception as error:
+                # Not swallowed: logged by its type alone, since its text can quote Docker's reply,
+                # and the next pass tries again, so no error ends the time limit.
+                log("a pass of the reaper failed", error=type(error).__name__)
         if stop.wait(REAP_EVERY_S):
             return
