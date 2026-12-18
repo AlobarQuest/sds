@@ -42,7 +42,7 @@ def test_a_step_not_done_names_nothing_acted_on(rotating, world):
     temporary = made(world)
     world.vault.main.clear()
     call = secret_store_call(
-        ask(Step.SWITCH, SECRET, temporary, NEW.fingerprint), may_act_on=(SECRET,)
+        ask(Step.SWITCH, SECRET, temporary, NEW.fingerprint, "a-copy"), may_act_on=(SECRET,)
     )
 
     reply = rotating.call(_work(call))
@@ -63,9 +63,9 @@ def test_a_step_not_done_names_nothing_acted_on(rotating, world):
 def test_a_call_that_doesnt_name_what_its_step_acts_on_is_refused(
     rotating, world, step, may_act_on, may_delete
 ):
-    new = NEW.fingerprint if step is Step.SWITCH else None
+    new, kept = (NEW.fingerprint, "a-copy") if step is Step.SWITCH else (None, None)
     call = secret_store_call(
-        ask(step, SECRET, "temporary-1", new), may_act_on=may_act_on, may_delete=may_delete
+        ask(step, SECRET, "temporary-1", new, kept), may_act_on=may_act_on, may_delete=may_delete
     )
 
     with pytest.raises(ValueError, match="rotation's step"):

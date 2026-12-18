@@ -193,5 +193,8 @@ def made(world: World) -> str:
 
 
 def switched(world: World, temporary: str) -> StepAnswer:
-    """Release's step, for the new value Make made."""
-    return world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint)
+    """Release's two steps, for the new value Make made: the old value kept aside, then the switch.
+    A keep that isn't done leaves the switch a copy that isn't there."""
+    kept = world.rotation.keep(WORK, SECRET, temporary, NEW.fingerprint)
+    copy = kept.kept or "no copy"
+    return world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, copy)

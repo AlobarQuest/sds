@@ -85,7 +85,7 @@ def check_secret_names(root: Path, inventory: tuple[Secret, ...] = INVENTORY) ->
 
 
 def _unused(secret: Secret, asked: set[str], imported: set[str]) -> list[str]:
-    if secret.reached is Reached.BY_NAME and secret.name not in asked:
+    if secret.reached in (Reached.BY_NAME, Reached.TEMPORARY) and secret.name not in asked:
         return [f"{secret.name} is in the inventory, and nothing asks the store for it"]
     places = {str(placed.path) for placed in secret.destinations}
     if secret.reached is Reached.PLACED and not places & imported:

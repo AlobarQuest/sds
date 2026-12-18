@@ -70,6 +70,35 @@ def _made(work: str, entries: Sequence[Entry]) -> StepAnswer | None:
     return found
 
 
+def kept_made(work: str, entries: Sequence[Entry]) -> str | None:
+    """The ID of the old value's copy that Release's latest done keep gave the work, or None when
+    it kept none. A reply a person gave never counts (rule 16)."""
+    keeps = {
+        (entry.round, entry.call.name): entry.call.ask
+        for entry in entries
+        if isinstance(entry, Called)
+        and (entry.work, entry.stage) == (work, Stage.RELEASE)
+        and isinstance(entry.call, ModuleCall)
+        and entry.call.module == MODULE
+        and _step_of(entry.call.ask) is Step.KEEP
+    }
+    found = None
+    for entry in entries:
+        if not (
+            isinstance(entry, Replied)
+            and entry.stage is Stage.RELEASE
+            and (entry.round, entry.call_name) in keeps
+            and entry.stood_in_for is None
+            and entry.by.kind is ActorKind.MODULE
+        ):
+            continue
+        step, secret, temporary = asked(keeps[(entry.round, entry.call_name)])
+        answer = read_reply(step, secret, temporary, entry.reply.data)
+        if answer.outcome is Outcome.DONE:
+            found = answer.kept
+    return found
+
+
 def switch_left_unsure(work: str, entries: Sequence[Entry]) -> bool:
     """Whether the work's last switch call has no reply from the module itself, or a reply other
     than done or failed: the value Change Manager holds may then be the new one while the secret

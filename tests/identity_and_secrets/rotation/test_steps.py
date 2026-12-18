@@ -258,3 +258,44 @@ def test_a_refused_place_after_a_switch_that_didnt_write_the_secret_puts_the_old
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_REFUSED)
     assert world.change_manager.placed == OLD
     assert world.instance.accepted.opens(OLD) and not world.instance.accepted.opens(NEW)
+
+
+class Crash(BaseException):
+    """The instance stopped: the write landed, and nothing after it ran. Not an `Exception`, so
+    the store's read of an answer doesn't take it as couldn't check."""
+
+
+def crash_after(world, write):
+    landed = getattr(world.vault, write)
+
+    def lands_then_crashes(*given):
+        landed(*given)
+        raise Crash
+
+    setattr(world.vault, write, lands_then_crashes)
+    return landed
+
+
+@pytest.mark.parametrize("write", ["write_value", "write_temporary"])
+def test_a_crash_after_either_of_the_swaps_writes_is_finished_by_a_retry(world, write):
+    temporary = made(world)
+    kept = world.rotation.keep(WORK, SECRET, temporary, NEW.fingerprint)
+    assert (kept.outcome, kept.new, kept.old) == (Outcome.DONE, NEW.fingerprint, OLD.fingerprint)
+    landed = crash_after(world, write)
+    with pytest.raises(Crash):
+        world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept)
+    setattr(world.vault, write, landed)
+
+    again = world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept)
+
+    assert again.outcome is Outcome.DONE
+    assert held(world, temporary) == (NEW, OLD)
+    assert world.vault.temporaries[kept.kept][2] == OLD
+
+
+def test_the_copy_of_the_old_value_is_deleted_by_its_own_step(world):
+    temporary = made(world)
+    kept = world.rotation.keep(WORK, SECRET, temporary, NEW.fingerprint)
+
+    assert world.rotation.delete_kept(WORK, SECRET, kept.kept).outcome is Outcome.DONE
+    assert kept.kept not in world.vault.temporaries

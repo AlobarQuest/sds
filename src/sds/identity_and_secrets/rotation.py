@@ -15,6 +15,10 @@ Each step is one method, asked by one stage, and each can be asked again without
   SDS can change the secret, by writing its own value back into it, which changes nothing; and the
   instance takes the new value beside the old one, which it lists both of from here until the
   switch.
+- `keep` (Release, before the switch): keeps a copy of the old value in a temporary secret of its
+  own (`KEPT`), made or found by the work and the copy's name. Its done gives the copy's ID and the
+  old and new values' fingerprints, which the record keeps, so the swap is named in the record
+  before its first write. The old value is whichever of the two the store holds isn't the new one.
 - `switch` (Release): places the new value in Change Manager, then checks at once (rule 16) that
   Change Manager is healthy, that the new value opens the instance's paths, and, once the instance
   lists the new value alone, that the old one is refused. Any check that fails or couldn't check
@@ -26,17 +30,20 @@ Each step is one method, asked by one stage, and each can be asked again without
 - `confirm` (Watch and report): Change Manager's health, read again after the set time.
 - `delete` (Watch and report): lists the secret's value alone on the instance's paths, then deletes
   the temporary secret. The call names it before (rule 25). A temporary already gone is done.
+- `delete_kept` (Watch and report): deletes the old value's copy, named before as the temporary is.
 
 The swap writes the secret first, then the temporary, and reads each back, so a write whose answer
 was lost still counts when it landed. A temporary that didn't take the old value is put back to the
 new one, and then the secret to the old, so a failed swap leaves the two as they stood, and couldn't
 check asks again. Written in this order, the new value, which is live, is never held in neither,
 and only failures in a row (the temporary's write, then putting the two back) leave the old value
-kept nowhere. The switch knows the new value by the fingerprint it's asked with, never by where
-it's held: the secret holding it means the swap's first write landed, and the temporary holding the
-other value then means the swap is done, so a switch asked again never switches back. A store that
-holds the new value in both, or in neither, gives `NOT_PUT_BACK` and places nothing, so it comes to
-the Warden.
+kept nowhere but the copy. The switch knows the new value by the fingerprint it's asked with, never
+by where it's held: the secret holding it means the swap's first write landed, and the temporary
+holding the other value then means the swap is done, so a switch asked again never switches back.
+A store that holds the new value in both means the instance stopped between the two writes: the
+switch finishes the swap from the copy, so no value is lost. One that holds it in neither, or in
+both with no copy of another value, gives `NOT_PUT_BACK` and places nothing, so it comes to the
+Warden.
 
 A secret's value goes from the store to what uses it: the landlord's place ask, the store's write,
 and the instance's listing, which holds fingerprints (rule 23). No answer, reason, or `repr` holds
@@ -50,16 +57,22 @@ from typing import Final
 from sds.change_manager.places import CREDENTIAL_FILE
 from sds.checks.result import Answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
-from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
+from sds.identity_and_secrets.inventory import (
+    CHANGE_MANAGER_CREDENTIAL,
+    CHANGE_MANAGER_CREDENTIAL_KEPT,
+)
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.rotation_call import Outcome, StepAnswer, Why, done, not_done
 from sds.identity_and_secrets.store import (
     Create,
+    CreateAnswer,
     Delete,
+    DeleteAnswer,
     Read,
     SecretStore,
     SecretWriter,
     TemporaryRead,
+    TemporaryReadAnswer,
     TemporarySecrets,
     Write,
     create_temporary,
@@ -75,6 +88,8 @@ from sds.modules.health.answers import HealthAnswer
 
 # Each secret SDS rotates, by the store's name, with the name its placed file has (D-168).
 ROTATED: Final = {CHANGE_MANAGER_CREDENTIAL: CREDENTIAL_FILE.name}
+# Each copy of an old value a swap keeps, by its temporary secret's name, with the secret it copies.
+KEPT: Final = {CHANGE_MANAGER_CREDENTIAL_KEPT: CHANGE_MANAGER_CREDENTIAL}
 # The new value's randomness, in bytes, before it's written as URL-safe text.
 NEW_VALUE_BYTES: Final = 32
 
@@ -146,13 +161,34 @@ class Rotation:
                 return not_done(Outcome.FAILED, Why.CANT_TAKE_BOTH)
         return done()
 
-    def switch(self, work: str, secret: str, temporary: str, made: Fingerprint) -> StepAnswer:
+    def keep(self, work: str, secret: str, temporary: str, made: Fingerprint) -> StepAnswer:
         """`made` is the new value's fingerprint, from Make's reply."""
         values = self._both(work, secret, temporary)
         if isinstance(values, StepAnswer):
             return values
         main, held = values
-        if (main.fingerprint == made) is (held.fingerprint == made):
+        old = main if main.fingerprint != made else held
+        if old.fingerprint == made:
+            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+        answer = self._copy(work, kept_of(secret), old)
+        if answer.answer is Create.CREATED:
+            return done(new=made, kept=answer.secret_id, old=old.fingerprint)
+        if answer.answer is Create.REFUSED:
+            return not_done(Outcome.REFUSED, Why.STORE_REFUSED)
+        return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+
+    def switch(
+        self, work: str, secret: str, temporary: str, made: Fingerprint, kept: str
+    ) -> StepAnswer:
+        """`made` is the new value's fingerprint, from Make's reply; `kept` is the old value's
+        copy, from the keep's."""
+        values = self._both(work, secret, temporary)
+        if isinstance(values, StepAnswer):
+            return values
+        main, held = values
+        if main.fingerprint == made and held.fingerprint == made:
+            return self._finished(work, secret, temporary, kept, made)
+        if main.fingerprint != made and held.fingerprint != made:
             return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
         if main.fingerprint == made:
             # The swap was done on an earlier ask: the secret holds the new value, the temporary
@@ -194,6 +230,42 @@ class Rotation:
         if deleted.answer is Delete.REFUSED:
             return not_done(Outcome.REFUSED, Why.STORE_REFUSED)
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+
+    def delete_kept(self, work: str, secret: str, kept: str) -> StepAnswer:
+        check_rotated(secret)
+        deleted = self._delete_copy(work, kept_of(secret), kept)
+        if deleted.answer in (Delete.DELETED, Delete.NOT_THERE):
+            return done()
+        if deleted.answer is Delete.REFUSED:
+            return not_done(Outcome.REFUSED, Why.STORE_REFUSED)
+        return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
+
+    def _finished(
+        self, work: str, secret: str, temporary: str, kept: str, made: Fingerprint
+    ) -> StepAnswer:
+        """The swap's second write, from the old value's copy, after the instance stopped between
+        the two: the secret and the temporary both hold the new value."""
+        copy = self._copied(work, kept_of(secret), kept)
+        if copy.answer is not TemporaryRead.THE_VALUE or copy.value is None:
+            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+        if copy.value.fingerprint == made:
+            return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
+        self._accepted.relist([made])
+        if not self._held(work, secret, temporary, copy.value):
+            return not_done(Outcome.COULDNT_CHECK, Why.TEMPORARY_NOT_WRITTEN)
+        return done()
+
+    def _copy(self, work: str, kept: str, value: SecretValue) -> CreateAnswer:
+        check_kept(kept)
+        return create_temporary(self._temporaries, self.client, work, kept, value)
+
+    def _copied(self, work: str, kept: str, copy: str) -> TemporaryReadAnswer:
+        check_kept(kept)
+        return read_temporary(self._temporaries, self.client, work, kept, copy)
+
+    def _delete_copy(self, work: str, kept: str, copy: str) -> DeleteAnswer:
+        check_kept(kept)
+        return delete_temporary(self._temporaries, self.client, work, kept, copy)
 
     def _both(
         self, work: str, secret: str, temporary: str
@@ -280,3 +352,14 @@ def check_rotated(secret: str) -> None:
     this holds, as the first statement of the function that asks the store with it."""
     if secret not in ROTATED:
         raise ValueError("SDS rotates only the secrets it makes for itself that it names")
+
+
+def check_kept(kept: str) -> None:
+    """Raises `ValueError` unless `kept` names a copy a swap keeps, as `check_rotated` does."""
+    if kept not in KEPT:
+        raise ValueError("a swap keeps only the copies it names")
+
+
+def kept_of(secret: str) -> str:
+    """The name of the copy a swap of `secret` keeps its old value in."""
+    return next(kept for kept, copied in KEPT.items() if copied == secret)
