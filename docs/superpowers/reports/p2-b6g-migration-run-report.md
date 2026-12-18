@@ -20,7 +20,7 @@ Outcome: done
 ## Checks run
 - **Static checks:** lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names all passed locally.
 - **pytest** (own DB `sds_test_hq_w_637`, since dropped): landlord 791, release 589, modules 3536, identity_and_secrets 4043, and end_to_end 2 all passed.
-- **Local DB auth errors:** instance had 447 errors and 9 failures, and orchestrator `held_updates` failed the same way, all `fe_sendauth: no password supplied` on this host's PG for the roles the harness creates. `off_the_loop` passes. My `tests/checks` run timed out locally, so I'm leaving the full `make check` to CI.
+- **Local DB auth errors:** instance had 447 errors and 9 failures, and orchestrator `held_updates` failed the same way, all `fe_sendauth: no password supplied` on this host's PG for the roles the harness creates. `off_the_loop` passes. My `tests/checks` run timed out locally. **CI `make check` on PR #275: passed** (14m25s), and the three image builds passed.
 - **`/code-review`:** risk high-risk. 5 findings; I fixed 3 (build wall-clock limit, `real_value: null`, failed-start docs) and put 2 under concerns.
 - **Vendor review:** Claude and Codex ran, agy was off by configuration, and no seat failed. Of 6 kept findings (all `cited`), I fixed 2 with tests that failed first: Docker logging off, and a left run counted after a restart. One is in For HQ, two are in concerns, and one doesn't hold (the unmerged-commit concern below).
 
