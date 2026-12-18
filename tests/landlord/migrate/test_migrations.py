@@ -7,7 +7,7 @@ from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
 from sds.landlord.created import DATABASE, created_record
 from sds.landlord.launches import CLIENT_LABEL, CPU_LABEL, KIND_MIGRATION, LABEL, MEMORY_LABEL
 from sds.landlord.migrations import run_image, run_name
-from sds.landlord.vendors import AppSettings, NewRun
+from sds.landlord.vendors import AppBranch, AppSettings, NewRun
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 from tests.landlord.conftest import COMMIT, log_lines
 from tests.landlord.migrate.conftest import (
@@ -141,6 +141,12 @@ def test_a_landlord_with_no_migration_limits_runs_nothing(tmp_path):
 
 
 def test_an_apps_repository_not_on_the_clients_list_is_refused(migrating):
-    migrating.hosting.sources["appuuida1"] = migrating.hosting.sources["appuuidb1"]
+    migrating.hosting.branches["appuuida1"] = AppBranch("made-up-owner/b-web", "main")
     assert migrating.ask(migrate_body()) == (403, {"refused": "not_on_the_list"})
+    assert migrating.code.asked == [] and migrating.docker.builds == []
+
+
+def test_an_app_built_from_another_repository_than_the_one_checked_is_couldnt_check(migrating):
+    migrating.hosting.sources["appuuida1"] = migrating.hosting.sources["appuuidb1"]
+    assert migrating.ask(migrate_body())[0] == 503
     assert migrating.code.asked == [] and migrating.docker.builds == []

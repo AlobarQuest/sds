@@ -10,20 +10,20 @@ A read that fails raises `VendorFailed`, couldn't check, and is never taken as o
 """
 
 from sds.landlord.answers import Answer, off_branch, refused
-from sds.landlord.clients import Client
+from sds.landlord.clients import Client, Repository
 from sds.landlord.vendors import Hosting, MembersCode
 
 
-def branch_refusal(
+def on_branch(
     hosting: Hosting, code: MembersCode, client: Client, app: str, resource: str, commit: str
-) -> Answer | None:
-    """None when `commit` is on the branch the hosting deploys `app` from. Otherwise the refusal
-    for `resource`: the one refusal for an app deployed from a repository not on `client`'s
-    list, or `commit_not_on_branch`."""
+) -> Repository | Answer:
+    """The `client`'s repository `app` is deployed from, when `commit` is on the branch the
+    hosting deploys it from. Otherwise the refusal for `resource`: the one refusal for an app
+    deployed from a repository not on `client`'s list, or `commit_not_on_branch`."""
     deployed_from = hosting.app_branch(app)
     repository = client.repository_named(deployed_from.repository)
     if repository is None:
         return refused(resource)
     if not code.is_on_branch(repository, deployed_from.branch, commit):
         return off_branch(resource)
-    return None
+    return repository

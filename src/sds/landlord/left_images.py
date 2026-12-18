@@ -7,7 +7,7 @@ one, its commit label the tag's commit: any other image, labelled or not, is nev
 whose run is live in this landlord (`Launches.migrating`), or whose run's container stands, is
 left: a live run removes its own, and the reaper removes a left container with its image once it's
 past its time limit. Each image is named in a log line before it's removed (rule 25); one whose
-remove fails is logged by name, and the pass goes on.
+remove, or the read of its run's container, fails is logged by name, and the pass goes on.
 """
 
 from typing import Final
@@ -31,14 +31,14 @@ def reap_left_images(launches: Launches) -> list[str]:
         # The client's lock is the one a migration holds while it claims its name in `migrating`,
         # so a run can't claim this name between the check and the remove.
         with launches.lock(f"client {image.labels[CLIENT_LABEL]}"):
-            if name in launches.migrating or docker.inspect(name) is not None:
-                continue
-            log(f"removing a migration's image: {NO_RUN}", name=image.name)
             try:
+                if name in launches.migrating or docker.inspect(name) is not None:
+                    continue
+                log(f"removing a migration's image: {NO_RUN}", name=image.name)
                 docker.remove_image(image.name)
             except VendorFailed as error:
-                # Not swallowed: logged by name with a reason that holds no secret, and the next
-                # pass tries again.
+                # Not swallowed: logged by name with a reason that holds no secret, the pass goes
+                # on to the next image, and the next pass tries this one again.
                 log("a migration's image can't be removed", name=image.name, reason=str(error))
                 continue
         removed.append(image.name)

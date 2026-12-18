@@ -9,7 +9,7 @@ from sds.landlord.launches import CLIENT_LABEL, COMMIT_LABEL, KIND_MIGRATION, LA
 from sds.landlord.left_images import reap_left_images
 from sds.landlord.migrations import run_image, run_name
 from sds.landlord.reaper import reap_every
-from sds.landlord.vendors import AppSettings, NewRun
+from sds.landlord.vendors import AppSettings, NewRun, VendorFailed
 from tests.landlord.conftest import COMMIT, OTHER_COMMIT, fake_launches
 from tests.landlord.migrate.conftest import ASK_ID, MigratingDocker, migrate_body
 
@@ -67,6 +67,23 @@ def test_a_remove_that_fails_is_logged_by_name_and_the_pass_goes_on(tmp_path, ca
     built(docker)
     docker.failing.add("remove_image")
     assert reap_left_images(launches) == []
+    assert f'"name": "{IMAGE}"' in capsys.readouterr().out
+
+
+def test_a_runs_read_that_fails_is_logged_by_name_and_the_pass_goes_on(tmp_path, capsys):
+    docker, launches = landlords(tmp_path)
+    other = run_image(run_name("client-a", "made-up-other"), COMMIT)
+    built(docker)
+    built(docker, other)
+    inspect = docker.inspect
+
+    def failing_inspect(name):
+        if name == NAME:
+            raise VendorFailed("Docker answered 500 to GET /containers/json")
+        return inspect(name)
+
+    docker.inspect = failing_inspect
+    assert reap_left_images(launches) == [other]
     assert f'"name": "{IMAGE}"' in capsys.readouterr().out
 
 

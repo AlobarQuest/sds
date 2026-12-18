@@ -83,6 +83,8 @@ class GitHubCode:
         token = self._tokens.token_for(repository).token
         given = object_from(self._get(token, path, HEADERS, query=(("per_page", "1"),))) or {}
         status, base = given.get("status"), given.get("merge_base_commit")
+        if not isinstance(status, str):
+            raise VendorFailed("GitHub's compare gives no status")
         if status in OFF_BRANCH:
             return False
         if status not in ON_BRANCH or not isinstance(base, dict) or base.get("sha") != commit:

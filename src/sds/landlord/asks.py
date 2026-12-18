@@ -56,7 +56,7 @@ from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
-from sds.landlord.on_branch import branch_refusal
+from sds.landlord.on_branch import on_branch
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.settings import LogsCaps, MigrationSettings
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
@@ -107,9 +107,9 @@ def _deploy(landlord: Landlord, client: Client, ask: dict[str, str]) -> Answer:
     app = client.apps.get(resource)
     if app is None:
         return refused(resource)
-    off = branch_refusal(landlord.hosting, landlord.launches.code, client, app, resource, commit)
-    if off is not None:
-        return off
+    checked = on_branch(landlord.hosting, landlord.launches.code, client, app, resource, commit)
+    if isinstance(checked, Answer):
+        return checked
     landlord.hosting.deploy(app, commit)
     return Answer(STARTED_STATUS, dict(deploy_body(resource, commit)), resource)
 

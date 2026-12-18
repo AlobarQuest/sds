@@ -74,6 +74,7 @@ def compare_reply(**changed):
     [
         compare_reply(status=MARKER),
         compare_reply(status=None),
+        compare_reply(status=[MARKER]),
         compare_reply(merge_base_commit={"sha": OTHER_COMMIT}),
         compare_reply(status="identical", merge_base_commit={"sha": OTHER_COMMIT}),
         compare_reply(merge_base_commit=None),
