@@ -7,7 +7,7 @@ from sds.identity_and_secrets.landlord_launch_run import Network
 from sds.instance.run_settings import MODEL_ATTEMPTS
 from sds.make.attempt import Ended, read_ended
 from sds.make.change import NUMBERS_A_RETRY
-from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST
+from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST, TASKS_LINE
 from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
@@ -22,6 +22,7 @@ from tests.make.change.conftest import (
     LIMIT,
     PART,
     PATH,
+    TASKS,
     TEST,
     WRITE,
     ChangeFlow,
@@ -64,6 +65,21 @@ def test_a_change_to_a_migration_states_each_database_it_runs_on():
         (ItemKind.DATABASE, "db-resource-1"),
         (ItemKind.DATABASE, "db-resource-2"),
     )
+
+
+def test_the_model_is_told_the_approved_versions_tasks_from_the_record():
+    model = Model(DONE)
+    ChangeFlow(model).run_at_make(steps=8)
+
+    brief = told(model, 0)
+    assert all(task in brief for task in TASKS)
+
+
+def test_a_version_with_no_tasks_in_the_record_tells_the_model_none():
+    model = Model(DONE)
+    ChangeFlow(model).run_at_make(steps=8, tasks=())
+
+    assert f"{TASKS_LINE}none" in told(model, 0)
 
 
 def test_the_model_is_told_the_commands_output():

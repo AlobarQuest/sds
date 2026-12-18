@@ -65,6 +65,7 @@ from sds.orchestrator.limit_settings import (
     TIME_LIMIT_SETTINGS,
 )
 from sds.orchestrator.stages import Stage
+from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
 
@@ -75,6 +76,7 @@ def values():
     at run time."""
     return {
         SIZE_LIMIT.name: "40",
+        DRAFT_TRIES.name: "3",
         WAIT.name: "600",
         RAISE_HELD_AGAIN_AFTER.name: "3600",
         LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',

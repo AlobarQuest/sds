@@ -1,10 +1,12 @@
 """Propose's draft station: the station a model call at Propose reaches (D-105, D-107, D-112, D-116;
 rules 13, 21, 22, 23, 30).
 
-The wiring builds it as `DraftStation(actor, model, record, *, size_limit, others)`: the model's
-actor, which names the model; the model station's adapter (`TalksToAModel`), which alone holds the
-vendor's credential (rule 13); the record, where the work's request is read; the size limit's value;
-and the station a model call at any other stage goes to, Make's model loop.
+The wiring builds it as `DraftStation(actor, model, record, *, size_limit, tries, clock, others)`:
+the model's actor, which names the model; the model station's adapter (`TalksToAModel`), which
+alone holds the vendor's credential (rule 13); the record, where the work's request and its tries
+are read, and a try is added; the size limit's value; the draft's tries' value (`draft_tries`); the
+clock a try's entry is stamped with; and the station a model call at any other stage goes to, Make's
+model loop.
 
 It takes only Propose's draft call. It sends the model `SYSTEM` and the call's ask, which is the
 stage's fixed words and the request's text, and nothing else: the model never sees a secret. It
@@ -13,15 +15,20 @@ reads it after. A reply the reader doesn't refuse, a draft or a case for the War
 as the model, with the cost of every send for that call. Nothing it replies decides: the conveyor
 reads the stored reply again, and writes the version or the case (rule 22).
 
-A reply the reader refuses, or the model station's couldn't check, is couldn't check: it gives no
-reply yet, and the next ask sends again, up to `MOST_TRIES` sends for the work's round. After the
-last, it sends no more and gives no reply, so the work waits at Propose and its time limit raises
-it as an alert (rule 21). Each such try is logged with the work, the round, the try's number, its
-cost, and a reason in fixed words, never the reply (rule 23). The same call again gives the same
-reply, while the instance runs; after a restart, a call with no stored reply has its tries again.
+Every send adds a `DraftTried` to the record, before any reply is given, with the try's number,
+its cost, and, for a reply it can't use, the refusal. A reply the reader refuses, or the model
+station's couldn't check, is couldn't check: it gives no reply yet.
+The next ask sends again, with the refusal's fixed words after the ask, never the reply (rule 30),
+until the round holds `tries` of them. After the last, it sends no more and gives no reply, so the
+work waits at Propose and its time limit raises it as an alert (rule 21). The tries are counted from
+the record, so a restart gives none again, and the station keeps nothing in memory. Each try is
+also logged with the work, the round, its number, its cost, and the refusal, never the reply (rule
+23). A reply it gave that the conveyor couldn't keep, such as when adding it failed, is asked for
+again on the next ask, as a try more, under the same count.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import Final, Protocol
 
 import structlog
@@ -29,18 +36,16 @@ import structlog
 from sds.modules.model_station.contract import Conversation, Said, Speaker, TalksToAModel, Turn
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
-from sds.orchestrator.entries import CaseForTheWarden, Entry, Requested
+from sds.orchestrator.entries import CaseForTheWarden, DraftTried, Entry, Requested
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station
 from sds.propose.draft import FLAG, Refused, check_size_limit, read_draft
+from sds.propose.draft_tries import check_draft_tries
+from sds.propose.refusals import Refusal
 from sds.propose.stage import DRAFT_CALL, request_of
 from sds.propose.what_it_may_touch import REQUEST_KINDS
 
 LOG = structlog.get_logger(__name__)
-
-# Sends for one work's round before the work waits for its time limit.
-MOST_TRIES: Final = 3
-MODEL_COULDNT_CHECK: Final = "the model station couldn't check"
 
 _ITEMS: Final = ", ".join(f'"{kind.value}"' for kind in REQUEST_KINDS)
 _CASES: Final = ", ".join(f'"{case.value}"' for case in CaseForTheWarden)
@@ -59,12 +64,17 @@ relative to the member's root and names one file, never a folder; a file to crea
 path. tasks holds one step or more.
 {{"{FLAG}": "<case>"}}
   when the request is one of: {_CASES}."""
+# After the ask, on a try after one that wasn't used: the refusal's fixed words, never the reply.
+AGAIN: Final = "Your last reply couldn't be used: {reason}. Reply again, as one JSON object."
 
 
-class ReadsEntries(Protocol):
-    """The one part of the record the station reads: the work's entries, for its request."""
+class KeepsTries(Protocol):
+    """The part of the record the station uses: the work's entries, for its request and its tries,
+    and the one path that adds an entry, for a try."""
 
     def entries(self, work: str) -> Sequence[Entry]: ...
+
+    def add(self, entry: Entry) -> None: ...
 
 
 class DraftStation:
@@ -72,22 +82,24 @@ class DraftStation:
         self,
         actor: Actor,
         model: TalksToAModel,
-        record: ReadsEntries,
+        record: KeepsTries,
         *,
         size_limit: int,
+        tries: int,
+        clock: Callable[[], datetime],
         others: Station,
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODEL:
             raise ValueError("the draft station replies as a model")
         check_size_limit(size_limit)
+        check_draft_tries(tries)
         self._actor = actor
         self._model = model
         self._record = record
         self._size_limit = size_limit
+        self._tries = tries
+        self._clock = clock
         self._others = others
-        self._replies: dict[tuple[str, int], Reply] = {}
-        self._tries: dict[tuple[str, int], int] = {}
-        self._spent: dict[tuple[str, int], int] = {}
 
     def call(self, asking: Asked, /) -> Reply | None:
         """The draft, once it's one the reader doesn't refuse; or None while there's none."""
@@ -96,37 +108,60 @@ class DraftStation:
         call = asking.call
         if not isinstance(call, ModelCall) or call.name != DRAFT_CALL:
             raise ValueError("the draft station takes only the draft call at Propose")
-        key = (asking.work, asking.round)
-        if key not in self._replies and self._tries.get(key, 0) < MOST_TRIES:
-            self._try(key, call.ask)
-        return self._replies.get(key)
-
-    def _try(self, key: tuple[str, int], ask: str) -> None:
-        work, round = key
-        # Read before the send, so work with no request raises before anything is spent.
-        request = request_of(work, self._record.entries(work))
-        said = self._model.send(Conversation(SYSTEM, (Turn(Speaker.SDS, ask),)))
-        self._spent[key] = self._spent.get(key, 0) + said.cost
-        self._tries[key] = self._tries.get(key, 0) + 1
-        reason = self._refusal(request, said.answer, said.text)
-        if reason is None:
-            self._replies[key] = Reply(self._actor, said.text, cost=self._spent[key])
-            return
-        LOG.warning(
-            "a model's draft at Propose couldn't be used",
-            work=work,
-            round=round,
-            try_number=self._tries[key],
-            most_tries=MOST_TRIES,
-            cost=said.cost,
-            reason=reason,
+        entries = self._record.entries(asking.work)
+        tried = tuple(
+            entry for entry in entries if type(entry) is DraftTried and entry.round == asking.round
         )
+        if len(tried) >= self._tries:
+            return None
+        # Read before the send, so work with no request raises before anything is spent.
+        request = request_of(asking.work, entries)
+        said = self._model.send(Conversation(SYSTEM, (Turn(Speaker.SDS, _ask(call, tried)),)))
+        reason = self._refusal(request, said.answer, said.text)
+        # Kept before the reply is given, so a reply the conveyor doesn't keep is still a try.
+        self._keep_the_try(asking, len(tried) + 1, said.cost, reason)
+        if reason is not None:
+            return None
+        spent = sum(each.cost for each in tried) + said.cost
+        return Reply(self._actor, said.text, cost=spent)
 
-    def _refusal(self, request: Requested, answer: Said, text: str) -> str | None:
-        """Why the reply can't be given to the conveyor, in fixed words; None when it can."""
+    def _refusal(self, request: Requested, answer: Said, text: str) -> Refusal | None:
+        """Why the reply can't be given to the conveyor; None when it can."""
         if answer is Said.COULDNT_CHECK:
-            return MODEL_COULDNT_CHECK
+            return Refusal.MODEL_COULDNT_CHECK
         read = read_draft(
             text, client=request.client, member=request.member, size_limit=self._size_limit
         )
-        return read.reason.value if isinstance(read, Refused) else None
+        return read.reason if isinstance(read, Refused) else None
+
+    def _keep_the_try(self, asking: Asked, number: int, cost: int, reason: Refusal | None) -> None:
+        tried = DraftTried(
+            work=asking.work,
+            stage=Stage.PROPOSE,
+            round=asking.round,
+            by=self._actor,
+            at=self._clock(),
+            number=number,
+            cost=cost,
+            reason=reason,
+        )
+        self._record.add(tried)
+        if reason is None:
+            return
+        LOG.warning(
+            "a model's draft at Propose couldn't be used",
+            work=asking.work,
+            round=asking.round,
+            try_number=number,
+            most_tries=self._tries,
+            cost=cost,
+            reason=reason.value,
+        )
+
+
+def _ask(call: ModelCall, tried: Sequence[DraftTried]) -> str:
+    """The call's ask; after a try whose draft was refused, with that refusal after it."""
+    last = tried[-1].reason if tried else None
+    if last is None:
+        return call.ask
+    return f"{call.ask}\n\n{AGAIN.format(reason=last.value)}"

@@ -17,11 +17,13 @@ from sds.orchestrator.entries import (
     AcceptedByCheck,
     Answer,
     Answered,
+    BrokenDown,
     Called,
     CameToTheWarden,
     Cancelled,
     CaseForTheWarden,
     Closed,
+    DraftTried,
     Entry,
     Expired,
     Happened,
@@ -48,6 +50,7 @@ from sds.orchestrator.stages import Stage
 from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion, fingerprint
+from sds.propose.refusals import Refusal
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import (
@@ -164,6 +167,25 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             kind="kind-made-up",
         ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
+        DraftTried(
+            work=work,
+            stage=Stage.PROPOSE,
+            round=1,
+            by=MODEL,
+            at=ODD,
+            number=1,
+            cost=3,
+            reason=Refusal.NOT_A_DRAFT,
+        ),
+        BrokenDown(
+            work=work,
+            stage=Stage.PROPOSE,
+            round=1,
+            by=MODEL,
+            at=NOON,
+            number=1,
+            tasks=('a task: "é", \U0001f600, \\, and a second\nline', "another task"),
+        ),
         Proposed(
             work=work, stage=Stage.PROPOSE, round=1, by=MODEL, at=NOON, number=1, version=VERSION
         ),

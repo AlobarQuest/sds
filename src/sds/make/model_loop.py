@@ -23,8 +23,9 @@ rule 30), until the model says it's done or the attempt ends:
 - before each send, the cost the conveyor said is left is compared with what this attempt spent,
   and none left ends it; so does the last of `MOST_TURNS` turns (rule 37).
 
-The model is told only the version's content, fixed words, the paths it named, and the launch's
-output; it never sees a secret (rule 13). What it says only acts in the launch: the round's commit
+The model is told only the version's content, Propose's tasks, which the record's screen kept free
+of a secret's shape, fixed words, the paths it named, and the launch's output; it never sees a
+secret (rule 13). What it says only acts in the launch: the round's commit
 is written by the GitHub module, once Make reads that the attempt ended done (rule 22). The reply
 is `attempt.ended_reply`, with the attempt's whole cost. The same call again gives the same reply,
 while the instance runs; after a restart, the attempt runs again in the same launch, whose steps
@@ -74,10 +75,16 @@ JSON object and nothing else, one of:
 {"action": "done"}
   ends your work; the files you wrote become the change. Checks run on it after you.
 Any other reply ends your work with no change."""
-BRIEF: Final = """The change, as the client approved it: {restatement}
+TASKS_LINE: Final = "The steps it was broken into when it was proposed: "
+BRIEF: Final = (
+    """The change, as the client approved it: {restatement}
 What would change: {what_would_change}
+"""
+    + TASKS_LINE
+    + """{tasks}
 The files you may write: {paths}
 The commands you may run: {commands}"""
+)
 WRITTEN: Final = "Written: {paths}."
 OFF_THE_LIST: Final = "Nothing was written: {path} isn't a file this change may touch."
 PATH_REFUSED: Final = "Nothing was written: the launch refused {path}."
@@ -180,6 +187,7 @@ class _Attempt:
         return BRIEF.format(
             restatement=asked.restatement,
             what_would_change=asked.what_would_change,
+            tasks="; ".join(asked.tasks) or "none",
             paths=", ".join(asked.may_touch) or "none",
             commands=", ".join(commands) or "none",
         )

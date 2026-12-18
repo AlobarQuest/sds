@@ -17,12 +17,14 @@ version's number. It never reads a model's words.
 
 The draft station (`draft_station.DraftStation`) answers the draft call through the model station's
 adapter: it sends the fixed words and the call's ask, and replies with a draft the reader doesn't
-refuse, or gives no reply yet, sending again up to its tries, after which the work waits at Propose
-for its time limit. Model calls at other stages go to the station it's given.
+refuse, or gives no reply yet, recording the try (`DraftTried`) and sending again, told why, up to
+the draft's tries (`draft_tries`, a setting), after which the work waits at Propose for its time
+limit. Model calls at other stages go to the station it's given.
 
 The draft reader, which the orchestrator calls on the stored reply, gives one of three answers: a
 proposal version, built with the client and the member it's given, with Propose's tasks for Make
-beside it, never in it; the work comes to the Warden, with the case and who called it, a model by
+beside it, never in it, which the orchestrator keeps in the record as the version's breakdown
+(`BrokenDown`); the work comes to the Warden, with the case and who called it, a model by
 its flag or the size check, a module, by its count; or refused, for a reason by name that repeats
 nothing the reply held.
 
@@ -51,9 +53,9 @@ version stored, the stage raises an error that says the orchestrator writes it f
 It holds a proposal version, the content that the client approves, and that content's fingerprint;
 the stage, its draft call, and the size check's name; the draft reader; the draft station; the
 dependency's and the advisory's types; the proposal texts' type and the builder of a fact's
-version; and the size limit's declaration. The proposal texts for npm's kinds of fact are Intake's
-(`npm_texts`). No instance's declarations hold the size limit yet: the orchestrator's caller gives
-its value.
+version; the draft's refusals and the check of its tasks; and the size limit's and the draft's
+tries' declarations, which the instance's start reads (`sds.instance.the_instances_settings`).
+The proposal texts for npm's kinds of fact are Intake's (`npm_texts`).
 
 For a rotation of one of SDS's own secrets, `rotation` builds the version from the work's
 `SecretToRotate` alone, by the module that reported it: declared texts, what it may touch the one

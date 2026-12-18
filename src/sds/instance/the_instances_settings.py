@@ -1,11 +1,11 @@
 """The instance's settings, read and checked together at its start (rules 20 and 32).
 
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
-the size limit, Watch and report's wait, how long a held change waits before it's raised again, the
-six login settings, the Bitwarden adapter's five, Make's four launch settings, each stage's time
-limit, the reminder at Decide, the runner's eleven, house rule 4's four, house rule 5's three, and
-the eleven that say where the record, alert-hub, and the landlord are. Change Manager's own settings
-aren't in it; Change Manager reads them with its own reader.
+the size limit, the draft's tries, Watch and report's wait, how long a held change waits before
+it's raised again, the six login settings, the Bitwarden adapter's five, Make's four launch
+settings, each stage's time limit, the reminder at Decide, the runner's eleven, house rule 4's
+four, house rule 5's three, and the eleven that say where the record, alert-hub, and the landlord
+are. Change Manager's own settings aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
 every setting reads does it run the eight cross-setting checks, all of them, and raise one refusal
@@ -37,11 +37,13 @@ from sds.orchestrator.limit_settings import (
     check_the_reminder_is_below_decides_limit,
     check_the_wait_is_below_watch_and_reports_limit,
 )
+from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.watch_and_report.wait import WAIT
 
 THE_INSTANCES_SETTINGS: Final = (
     SIZE_LIMIT,
+    DRAFT_TRIES,
     WAIT,
     RAISE_HELD_AGAIN_AFTER,
     *EVERY_LOGIN_SETTING,

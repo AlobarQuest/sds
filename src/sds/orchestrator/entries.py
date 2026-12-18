@@ -17,6 +17,8 @@ from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, Reply
 from sds.orchestrator.stages import ORDER, Stage
 from sds.propose.proposal_version import ProposalVersion
+from sds.propose.refusals import Refusal
+from sds.propose.tasks import check_tasks
 
 
 class Outcome(Enum):
@@ -221,6 +223,67 @@ class Proposed(Entry):
                 "a proposal version by a model, or by the Warden standing in for one, "
                 "holds no kind of change"
             )
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
+
+
+@dataclass(frozen=True, kw_only=True)
+class BrokenDown(Entry):
+    """Propose's breakdown of a proposal version into tasks, for Make (D-112).
+
+    It's kept beside the version, never in it, so the version's stored content and its fingerprint
+    don't hold the tasks. Whoever wrote the draft the version came from writes it: a model, or the
+    Warden standing in for one. The conveyor adds it before the version, so a step run again after
+    it finds it a repeat. Its name is the version's number.
+    """
+
+    by_whom = frozenset({ActorKind.MODEL, ActorKind.WARDEN})
+
+    number: int
+    tasks: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.PROPOSE:
+            raise ValueError("a breakdown is written at Propose")
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a breakdown names its proposal version's number, from 1")
+        check_tasks(self.tasks)
+
+    @property
+    def name(self) -> str:
+        return str(self.number)
+
+
+@dataclass(frozen=True, kw_only=True)
+class DraftTried(Entry):
+    """One send of Propose's draft call to a model: the try's number, what it cost, and why its
+    draft wasn't used, as a `Refusal` in fixed words, or None for a draft given to the conveyor. It
+    holds nothing from the reply (rule 23).
+
+    Propose's draft station counts a round's tries from these, every send among them, so a restart
+    or a reply the conveyor didn't keep gives none again (rule 21), and tells the model why its last
+    draft wasn't used. Its name is the try's number.
+    """
+
+    by_whom = frozenset({ActorKind.MODEL})
+
+    number: int
+    cost: int
+    reason: Refusal | None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.stage is not Stage.PROPOSE:
+            raise ValueError("a draft is tried at Propose")
+        if type(self.number) is not int or self.number < 1:
+            raise ValueError("a try's number is a whole number from 1")
+        if type(self.cost) is not int or self.cost < 0:
+            raise ValueError("a try's cost is a whole number from 0")
+        if self.reason is not None and type(self.reason) is not Refusal:
+            raise ValueError("a try says why its draft wasn't used, as a `Refusal`, or None")
 
     @property
     def name(self) -> str:

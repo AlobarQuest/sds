@@ -14,6 +14,7 @@ from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.run_settings import (
     MODEL_ATTEMPTS,
     MODEL_COST,
+    MODEL_NAME,
     MODEL_TOKEN_LIMIT,
     MODEL_WAY,
     PASS_EVERY,
@@ -28,21 +29,25 @@ from sds.make.model_loop import ModelLoop
 from sds.modules.github import head_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health.call import MODULE as HEALTH
+from sds.modules.model_station.contract import ModelAnswer, Said
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.modules.toolchain import spec_form_call
 from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall
-from sds.orchestrator.entries import Requested
+from sds.orchestrator.entries import BrokenDown, Proposed, Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
+from sds.propose.draft_station import DraftStation
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
-from tests.instance.run.conftest import CREDENTIAL, START
+from tests.instance.run.conftest import CREDENTIAL, START, changed
 from tests.intake.npm.conftest import CLIENT, MEMBER
+from tests.propose.draft.conftest import reply
 
 WORK = "work-a"
 GITHUB_HOST = "api.github.com"
+TASKS = ("Add the page.", "Link it from the menu.")
 
 
 def test_it_joins_a_stage_for_each_of_the_seven(wired):
@@ -72,10 +77,37 @@ def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):
     assert orchestrator.instance.kind is ActorKind.INSTANCE
 
 
-def test_the_model_station_is_makes_model_loop_over_the_adapter_given(wired, outside):
+def test_the_model_station_is_proposes_draft_station_then_makes_model_loop(wired, outside):
     model = wired.orchestrator.stations.model
-    assert isinstance(model, ModelLoop)
+    assert isinstance(model, DraftStation)
     assert _reaches(model, type(outside.model))
+    assert _reaches(model, ModelLoop)
+
+
+class Drafts:
+    """A made-up model adapter that drafts every request the same way, and counts its sends."""
+
+    def __init__(self):
+        self.sends = 0
+
+    def send(self, conversation, /):
+        self.sends += 1
+        return ModelAnswer(Said.REPLIED, 4, text=reply(tasks=list(TASKS)))
+
+
+def test_a_request_reaches_a_stored_proposal_version_and_its_tasks(settings, outside, clock):
+    model = Drafts()
+    wired = wire(settings, changed(outside, model=model), clock=clock, credential=CREDENTIAL)
+    _requested(outside.record)
+    for _ in range(6):
+        wired.orchestrator.step(WORK, clock())
+    entries = outside.record.entries(WORK)
+    [proposed] = [entry for entry in entries if type(entry) is Proposed]
+    [broken_down] = [entry for entry in entries if type(entry) is BrokenDown]
+    assert proposed.by == Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
+    assert (proposed.version.client, proposed.version.member) == (CLIENT.name, MEMBER.name)
+    assert (broken_down.number, broken_down.tasks) == (proposed.number, TASKS)
+    assert model.sends == 1
 
 
 def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(

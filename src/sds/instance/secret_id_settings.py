@@ -6,7 +6,10 @@ inventory's check (`sds.identity_and_secrets.secret_ids`) each secret's name wit
 gives, and refuses the start unless that check passed: a secret the inventory says the store reads
 by name that no setting here gives an ID for, or a setting here for a secret the inventory doesn't
 list, is named. The IDs of the secrets SDS makes for itself are settings too, as the record's
-password must be: the instance reads it before it can read its record.
+password's (`record_password`) must be: the instance reads it before it can read its record.
+
+`secret_ids_of` raises `KeyError` for a name that no setting here pairs with a secret: a caller asks
+only for the inventory's names.
 """
 
 from collections.abc import Mapping

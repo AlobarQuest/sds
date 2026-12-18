@@ -156,7 +156,7 @@ class MakeStage:
         part = _the_part(given)
         dependency = approved.version.dependency
         if dependency is None:
-            return change.run(given, approved.version, part, self)
+            return change.run(given, approved, part, self)
         return self._update(given, dependency, part)
 
     def _update(self, given: Given, dependency: Dependency, part: MakePart) -> Returned:
