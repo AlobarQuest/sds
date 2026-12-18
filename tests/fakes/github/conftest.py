@@ -24,6 +24,8 @@ from sds.modules.github.branch_writer import blob_id
 HOST = "api.github.com"
 NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
 TOKEN_LIFETIME = timedelta(hours=1)
+# The app that runs every required check, as the branch's rule names it.
+CHECKS_APP = 15368
 
 
 def json_reply(status, body):
@@ -357,7 +359,7 @@ class _Answers:
 
     def _required(self):
         names = list(self.r.required)
-        checks = [{"context": name, "app_id": 15368} for name in names]
+        checks = [{"context": name, "app_id": CHECKS_APP} for name in names]
         return {"strict": True, "contexts": names, "checks": checks}
 
     def _open(self, given):
@@ -416,4 +418,6 @@ def _changed(path, before, after):
 
 
 def _run(sha, name):
-    return {"id": 1, "name": name, "head_sha": sha, "status": "completed", "conclusion": "success"}
+    """A run by the app the branch's rule names, as GitHub's check runs name their app."""
+    run = {"id": 1, "name": name, "head_sha": sha, "status": "completed", "conclusion": "success"}
+    return run | {"app": {"id": CHECKS_APP}}
