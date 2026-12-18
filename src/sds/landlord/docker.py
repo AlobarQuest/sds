@@ -32,6 +32,8 @@ from sds.landlord.vendors import (
 
 API: Final = "/v1.44"
 TIMEOUT: Final = 60.0
+# The tag Docker lists for an image with none.
+UNTAGGED: Final = "<none>:<none>"
 # How long a pull may take before it's given up.
 PULL_TIMEOUT: Final = 600.0
 # Go's `os.FileMode` type bits, as Docker's path stat gives them.
@@ -126,6 +128,7 @@ class Docker:
         cpu_millicores: int,
         memory_mib: int,
         timeout: float,
+        labels: Mapping[str, str],
     ) -> None:
         query = urlencode(
             {
@@ -137,6 +140,7 @@ class Docker:
                 "memswap": memory_mib * MIB,
                 "cpuperiod": CPU_PERIOD,
                 "cpuquota": cpu_millicores * QUOTA_PER_MILLICORE,
+                "labels": json.dumps(dict(labels)),
             }
         )
         deadline = time.monotonic() + timeout
@@ -158,6 +162,16 @@ class Docker:
         if not built:
             raise VendorFailed("Docker's build of the image failed")
         self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200,))
+
+    def labelled_images(self, label: str) -> list[Container]:
+        query = urlencode({"filters": json.dumps({"label": [label]})})
+        _, body = self._call("GET", f"/images/json?{query}", None, (200,))
+        return [
+            Container(tag, _labels(each.get("Labels")))
+            for each in _list(body)
+            for tag in each.get("RepoTags") or []
+            if isinstance(tag, str) and tag != UNTAGGED
+        ]
 
     def remove_image(self, image: str) -> None:
         self._call("DELETE", f"/images/{quote(image, safe='')}?force=1", None, (200, 404))

@@ -8,6 +8,12 @@ only into the Authorization header; it never reaches a launch (rule 23).
 - A blob: `GET /repos/{owner}/{name}/git/blobs/{blob}` as raw bytes, whose git blob id must be the
   one asked (rule 30). Blobs are fetched `FETCHES_AT_ONCE` at a time, with one token for them all.
 
+- A compare: `GET /repos/{owner}/{name}/compare/{branch}...{commit}`, answered `200` with its
+  `status` and its `merge_base_commit`. The commit is on the branch when it's the branch's head or
+  behind it: `identical` or `behind`, with the commit itself as the merge base. `ahead` or
+  `diverged` isn't; any other status, or an `identical` or `behind` whose merge base isn't the
+  commit, isn't GitHub's contract.
+
 `commit_tar` gives a commit's files, or those in one of its folders, as a tar: a launch's copy of
 the member, or a migration's build context.
 
@@ -37,6 +43,8 @@ MOST_FILES: Final = 10_000
 MOST_BYTES: Final = 128 * 1024 * 1024
 FETCHES_AT_ONCE: Final = 8
 RAW: Final = HEADERS | {"Accept": "application/vnd.github.raw+json"}
+ON_BRANCH: Final = frozenset({"identical", "behind"})
+OFF_BRANCH: Final = frozenset({"ahead", "diverged"})
 
 
 class GitHubCode:
@@ -69,6 +77,17 @@ class GitHubCode:
 
         with ThreadPoolExecutor(FETCHES_AT_ONCE) as pool:
             return dict(pool.map(fetched, set(blobs)))
+
+    def is_on_branch(self, repository: Repository, branch: str, commit: str) -> bool:
+        path = f"/repos/{repository.full_name}/compare/{quote(branch)}...{commit}"
+        token = self._tokens.token_for(repository).token
+        given = object_from(self._get(token, path, HEADERS, query=(("per_page", "1"),))) or {}
+        status, base = given.get("status"), given.get("merge_base_commit")
+        if status in OFF_BRANCH:
+            return False
+        if status not in ON_BRANCH or not isinstance(base, dict) or base.get("sha") != commit:
+            raise VendorFailed("GitHub's compare isn't one of the commit with the branch")
+        return True
 
     def _blob(self, repository: Repository, token: SecretValue, blob: str) -> tuple[str, bytes]:
         path = f"/repos/{repository.full_name}/git/blobs/{quote(blob)}"

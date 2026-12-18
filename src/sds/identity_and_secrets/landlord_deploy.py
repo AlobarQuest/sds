@@ -7,7 +7,9 @@ What every ask shares, the name and the one refusal, is in `landlord_replies`.
   another shape is the caller's mistake and raises `ValueError` before anything is sent.
 - `202`: started. Exactly `{"resource", "commit"}`, each equal to what was asked: a start for
   another app or another commit isn't the start asked for.
-- `403`: the landlord's one refusal, as for every ask.
+- `403`: exactly one of `DEPLOY_REFUSALS`: the landlord's one refusal, `not_on_the_list`, as for
+  every ask, or `commit_not_on_branch`: the commit isn't on the branch the hosting deploys the app
+  from, by GitHub's compare. Either way nothing was deployed.
 - Anything else couldn't check, and the landlord's text never reaches a reason. Asking again for
   the same name and commit is safe and answers started again, since it deploys the same commit
   (rule 21); there's no "already running" answer.
@@ -24,13 +26,14 @@ from sds.identity_and_secrets.landlord_replies import (
     RESOURCE,
     Refusal,
     is_a_name,
-    is_the_refusal,
+    refusal_among,
 )
 from sds.identity_and_secrets.outbound import Permit
 
 DEPLOY_PATH: Final = "/v1/deploy"
 COMMIT_KEY: Final = "commit"
 STARTED_STATUS: Final = 202
+DEPLOY_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH})
 
 
 class Deploy(Enum):
@@ -95,9 +98,10 @@ def deploy_answer_from(status: int, body: bytes, resource: str, commit: str) -> 
             )
         return DeployAnswer(Deploy.STARTED, resource=resource, commit=commit)
     if status == REFUSED_STATUS:
-        if not is_the_refusal(body):
-            return couldnt_deploy("the landlord's 403 reply isn't the contract's one refusal")
-        return DeployAnswer(Deploy.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
+        refusal = refusal_among(body, DEPLOY_REFUSALS)
+        if refusal is None:
+            return couldnt_deploy("the landlord's 403 reply isn't one of the deploy's refusals")
+        return DeployAnswer(Deploy.REFUSED, refusal=refusal)
     return couldnt_deploy(f"the landlord answered {status}, which its contract doesn't name")
 
 

@@ -19,8 +19,10 @@
   output, which can hold a secret (rule 23). Asked again with the same ask id, the landlord gives
   the first reply and runs nothing again (rule 21). A run's container or image the landlord
   couldn't remove afterward doesn't change its answer: the landlord logs it by name.
-- `403`: the landlord's one refusal, `not_on_the_list`: the app or the database isn't on the
-  client's list, and nothing ran.
+- `403`: exactly one of `MIGRATE_REFUSALS`, and nothing ran: the landlord's one refusal,
+  `not_on_the_list`, the app or the database isn't on the client's list; or
+  `commit_not_on_branch`, the commit isn't on the branch the hosting deploys the app from, by
+  GitHub's compare.
 - Anything else couldn't check, and the landlord's text never reaches a reason. A run the landlord
   started and never saw end stays couldn't check for its ask id, so it's never run twice.
 
@@ -44,7 +46,7 @@ from sds.identity_and_secrets.landlord_replies import (
     Asker,
     Refusal,
     is_a_name,
-    is_the_refusal,
+    refusal_among,
 )
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 
@@ -57,6 +59,7 @@ EXIT_CODE_KEY: Final = "exit_code"
 ASK_KEYS: Final = frozenset({APP_KEY, RESOURCE, COMMAND_KEY, COMMIT_KEY, ASK_ID_KEY})
 DONE_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY, EXIT_CODE_KEY})
 DONE_STATUS: Final = 200
+MIGRATE_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH})
 EXIT_CODES: Final = range(256)
 # Seconds: the landlord's most for one build and one run (1800 each), and ten minutes.
 MIGRATE_TIMEOUT: Final = 4200.0
@@ -143,8 +146,9 @@ def migrate_answer_from(status: int, body: bytes, run: MigrationRun) -> MigrateA
         if not is_an_exit_code(code):
             return couldnt_migrate("the landlord's run gives no exit code from 0 to 255")
         return MigrateAnswer(Migrate.DONE, exit_code=code)
-    if status == REFUSED_STATUS and is_the_refusal(body):
-        return MigrateAnswer(Migrate.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
+    refusal = refusal_among(body, MIGRATE_REFUSALS) if status == REFUSED_STATUS else None
+    if refusal is not None:
+        return MigrateAnswer(Migrate.REFUSED, refusal=refusal)
     return couldnt_migrate(f"the landlord answered {status}, which its contract doesn't name")
 
 

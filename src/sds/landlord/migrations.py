@@ -6,6 +6,9 @@ the authority (`landlord_migrate`).
   landlord's own knowledge alone (rule 18), and so is the repository the app is built from, which
   the hosting gives for the app: any of them not on that client's list is the one refusal, and
   nothing is fetched, built, or run. The instance sends no host, database name, or credential.
+- The commit must be on the branch the hosting deploys the app from (`on_branch`): one that isn't
+  is refused, `commit_not_on_branch`, and a branch read or a compare that fails is couldn't check.
+  Either way nothing is fetched, built, or run, and nothing is journaled.
 - The command is a name the npm toolchain module declares (`MIGRATIONS`, D-166), and the commit 40
   lowercase hex characters; an ask of another shape is `400`, and nothing runs.
 - Asked again with an ask id whose run ended, it gives the first reply and runs nothing again
@@ -18,8 +21,9 @@ the authority (`landlord_migrate`).
   by the landlord itself, by the commit, with a token from its own GitHub App for the one
   repository (D-173), never from files the instance sends. Its image is built from the member's own
   Dockerfile on the server's Docker, with no build argument and no secret (Infra Brain 2), and
-  tagged with the commit, never `latest`. The migration runs from the built image, not in the
-  build (Infra Brain 6).
+  tagged with the commit, never `latest`, and labelled as a migration's, with its client and
+  commit, so an image a restart left is found by its label (`left_images`). The migration runs
+  from the built image, not in the build (Infra Brain 6).
 - The run: one container from that image, the command alone, with the app's own settings as the
   hosting gives them, its database role among them, never the hosting's own access (D-172), on the
   client's apps network. Neither the settings nor the run's output is logged or replied (rule 23).
@@ -74,6 +78,7 @@ from sds.landlord.launches import (
 )
 from sds.landlord.logs import log
 from sds.landlord.members_code import commit_tar
+from sds.landlord.on_branch import branch_refusal
 from sds.landlord.settings import MigrationSettings
 from sds.landlord.vendors import NewRun, VendorFailed
 from sds.modules.toolchain.npm_commands import MIGRATIONS
@@ -179,11 +184,12 @@ def _migrate(landlord: Landlord, limits: MigrationSettings, client: Client, run:
         return couldnt_check(resource, UNFINISHED) if code is None else _done(run, code)
     if client.hosting is None:
         return couldnt_check(resource, NO_HOSTING)
+    commit = run.asked["commit"]
+    off = branch_refusal(landlord.hosting, launches.code, client, run.app, resource, commit)
+    if off is not None:
+        return off
     source = landlord.hosting.app_source(run.app)
-    repository = next(
-        (each for each in client.repositories.values() if each.full_name == source.repository),
-        None,
-    )
+    repository = client.repository_named(source.repository)
     if repository is None:
         return refused(resource)
     name = run_name(run.client, run.ask_id)
@@ -193,7 +199,7 @@ def _migrate(landlord: Landlord, limits: MigrationSettings, client: Client, run:
             return couldnt_check(resource, over)
         launches.migrating[name] = (run.client, limits.cpu_millicores, limits.memory_mib)
     try:
-        context = commit_tar(launches.code, repository, run.asked["commit"], under=source.folder)
+        context = commit_tar(launches.code, repository, commit, under=source.folder)
         built = _Built(name, context, source.dockerfile)
         code = _build_and_run(landlord, limits, client.hosting.apps_network, run, built)
     finally:
@@ -231,6 +237,7 @@ def _build_and_run(
             cpu_millicores=limits.cpu_millicores,
             memory_mib=limits.memory_mib,
             timeout=limits.seconds,
+            labels={LABEL: KIND_MIGRATION, CLIENT_LABEL: run.client, COMMIT_LABEL: commit},
         )
         expiry = launches.now() + timedelta(seconds=limits.seconds)
         new = NewRun(

@@ -1,9 +1,10 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, a database's engine, and an app's source and
-settings (`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a database's
-dump, and a migration's build and run (`Docker`, which `docker` gives), and a client's bucket for
-its backups (`Storage`, which `r2` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, a read of logs, a database's engine, and an app's source,
+branch, and settings (`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a
+database's dump, and a migration's build and run, and its images by label (`Docker`, which
+`docker` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests give
+fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -70,6 +71,15 @@ class AppSource:
     repository: str
     folder: str
     dockerfile: str
+
+
+@dataclass(frozen=True)
+class AppBranch:
+    """What an application is deployed from, as the hosting gives it: its repository as
+    `owner/name`, and the branch of it the hosting deploys."""
+
+    repository: str
+    branch: str
 
 
 @dataclass(frozen=True, repr=False)
@@ -154,6 +164,11 @@ class Hosting(Protocol):
 
     def app_source(self, app: str) -> AppSource:
         """Where the application `app` is built from, or `VendorFailed`."""
+        ...
+
+    def app_branch(self, app: str) -> AppBranch:
+        """The repository and the branch the application `app` is deployed from, or
+        `VendorFailed`."""
         ...
 
     def app_settings(self, app: str) -> AppSettings:
@@ -255,10 +270,15 @@ class Docker(Protocol):
         cpu_millicores: int,
         memory_mib: int,
         timeout: float,
+        labels: Mapping[str, str],
     ) -> None:
         """Builds `image` from the tar `context` with the Dockerfile at `dockerfile` in it, within
-        the limits and `timeout` seconds; a build that fails raises `VendorFailed`. Nothing else
-        goes into the build: no build argument, no secret."""
+        the limits and `timeout` seconds, the image labelled with `labels`; a build that fails
+        raises `VendorFailed`. Nothing else goes into the build: no build argument, no secret."""
+        ...
+
+    def labelled_images(self, label: str) -> list[Container]:
+        """Each tag of each image that has the label `label`, as the tag and the image's labels."""
         ...
 
     def remove_image(self, image: str) -> None:
@@ -345,6 +365,10 @@ class MembersCode(Protocol):
 
     def contents(self, repository: Repository, blobs: Sequence[str]) -> dict[str, bytes]:
         """Each blob's content, by its id."""
+        ...
+
+    def is_on_branch(self, repository: Repository, branch: str, commit: str) -> bool:
+        """Whether `commit` is `branch`'s head or behind it, or `VendorFailed`."""
         ...
 
 
