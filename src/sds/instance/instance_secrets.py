@@ -2,8 +2,9 @@
 and the store for the client's other project, where the model's credential is (D-170).
 
 The store reads SDS's own project for the client, on the Bitwarden token the landlord placed
-(D-168). It knows three names, each mapped to the Bitwarden ID its setting gives: the record role's
-password, alert-hub's token, and Change Manager's credential. A secret goes from the store to the
+(D-168). It knows three names, each the secret inventory's, mapped to the Bitwarden ID its setting
+gives (`sds.instance.secret_id_settings`): the record role's password, alert-hub's token, and Change
+Manager's credential. A secret goes from the store to the
 thing that uses it and is kept nowhere else (rule 23): `TokenAtEachSend` reads alert-hub's token at
 each send and builds the sender for that send alone, `password_into` puts the record's password into
 one connection's parameters as it's opened, and `change_managers_credential` reads Change Manager's
@@ -16,17 +17,17 @@ from pathlib import Path
 from typing import Any, Final
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.inventory import (
+    ALERT_HUB_TOKEN,
+    CHANGE_MANAGER_CREDENTIAL,
+    RECORD_PASSWORD,
+)
 from sds.identity_and_secrets.model_secret import MODEL_SECRET
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
-from sds.instance.outside_settings import (
-    ALERT_HUB_TOKEN_SECRET,
-    CHANGE_MANAGER_CREDENTIAL_SECRET,
-    CLIENT_NAME,
-    RECORD_PASSWORD_SECRET,
-)
-from sds.instance.run_settings import MODEL_SECRET as MODEL_SECRET_ID
+from sds.instance.outside_settings import CLIENT_NAME
+from sds.instance.secret_id_settings import secret_ids_of
 from sds.instance.settings import Settings
 from sds.members_and_directives.people import Client
 from sds.modules.alert_hub.alert import Alert
@@ -42,9 +43,6 @@ from sds.modules.bitwarden.settings import (
 )
 from sds.modules.bitwarden.store import BitwardenStore
 
-RECORD_PASSWORD: Final = "record_password"
-ALERT_HUB_TOKEN: Final = "alert_hub_token"
-CHANGE_MANAGER_CREDENTIAL: Final = "change_manager_credential"
 # The instance reads no client's identification; a `Client` needs one, so it says where it's from.
 IDENTIFICATION: Final = "the instance's settings"
 
@@ -77,11 +75,7 @@ def store_for(
         client_of(settings),
         settings.value_of(ORGANIZATION),
         settings.value_of(SDS_PROJECT),
-        {
-            RECORD_PASSWORD: settings.value_of(RECORD_PASSWORD_SECRET),
-            ALERT_HUB_TOKEN: settings.value_of(ALERT_HUB_TOKEN_SECRET),
-            CHANGE_MANAGER_CREDENTIAL: settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET),
-        },
+        secret_ids_of(settings, (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL)),
         PlacedFile(token_file),
         settings.value_of(API_SERVER),
         settings.value_of(IDENTITY_SERVER),
@@ -98,7 +92,7 @@ def client_store_for(
         client_of(settings),
         settings.value_of(ORGANIZATION),
         settings.value_of(CLIENT_PROJECT),
-        {MODEL_SECRET: settings.value_of(MODEL_SECRET_ID)},
+        secret_ids_of(settings, (MODEL_SECRET,)),
         PlacedFile(token_file),
         settings.value_of(API_SERVER),
         settings.value_of(IDENTITY_SERVER),

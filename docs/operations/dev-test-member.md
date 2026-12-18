@@ -145,6 +145,7 @@ The footprint is in onboarding's entry in the member's record, which a person ad
 | | `health_path` | `/health` |
 | Make part, `MakePart` | `repository` | `devtest-member`, the landlord's name for its repository |
 | | `commands` | `("test",)`, the npm module's `npm test` (D-166) |
+| Databases, `Databases` | `names` | None: the test member has no database. A member that has one gives the landlord's name for each, which house rule 5 backs up (D-171) |
 
 Its toolchain is npm, and its version limits are none. Its GitHub repository is
 `AlobarQuest/sds-devtest-member`. As the file the command reads (`onboarding_file`), with S9's host:
@@ -156,6 +157,7 @@ repository = "sds-devtest-member"
 resource = "devtest-member"
 npm = true
 commands = ["test"]
+# databases = ["<the landlord's name for each database>"]   # optional; the test member has none
 
 [deploys]
 app = "devtest-member-app"
