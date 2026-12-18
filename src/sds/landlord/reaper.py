@@ -31,8 +31,6 @@ from sds.landlord.logs import log
 from sds.landlord.vendors import Container, VendorFailed
 
 REAP_EVERY_S: Final = 30.0
-
-
 PAST_ITS_TIME_LIMIT: Final = "past its time limit"
 
 

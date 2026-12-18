@@ -26,6 +26,7 @@ from sds.landlord.logs import log
 from sds.landlord.vendors import Container, Docker, MembersCode
 
 LABEL: Final = "sds.landlord"
+ENDED_OR_EXPIRED: Final = "the launch has ended or is past its time limit"
 KIND_LAUNCH: Final = "launch"
 KIND_PROBE: Final = "probe"
 CLIENT_LABEL: Final = f"{LABEL}.client"
@@ -95,9 +96,6 @@ def expiry_of(container: Container) -> datetime | None:
 def is_expired(container: Container, now: datetime) -> bool:
     expiry = expiry_of(container)
     return expiry is None or expiry <= now
-
-
-ENDED_OR_EXPIRED: Final = "the launch has ended or is past its time limit"
 
 
 def owned(launches: Launches, client: str, launch: str) -> Container | Answer:
