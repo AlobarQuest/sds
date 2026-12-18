@@ -35,6 +35,7 @@ LEAST = {
     "pull_requests": "write",
     "checks": "read",
     "metadata": "read",
+    "administration": "read",
 }
 
 

@@ -38,6 +38,9 @@ PERMISSIONS: Final = {
     "pull_requests": "write",
     "checks": "read",
     "metadata": "read",
+    # GitHub serves a branch's required status checks only with Administration read; Verify reads
+    # them (rule 10). Read only: nothing here changes a repository's settings.
+    "administration": "read",
 }
 # GitHub takes a JWT that lasts at most ten minutes; a minute back allows for clocks that differ.
 JWT_LIFETIME: Final = timedelta(minutes=9)
