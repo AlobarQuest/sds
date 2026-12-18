@@ -46,6 +46,13 @@ def test_a_token_is_issued_for_the_one_repository_and_its_expiry_is_read(app_key
     )
 
 
+def test_a_stateless_token_of_githubs_jwt_format_is_issued(app_key):
+    # GitHub's format since 2026-10-02: `ghs_<app id>_<JWT>`, about 520 characters.
+    token = "ghs_12345_" + ".".join("a" * 170 for _ in range(3))
+    issued = app(app_key[0], FakeSender(github_reply(token))).token_for(REPOSITORY)
+    assert issued.token == SecretValue(token)
+
+
 def test_the_apps_jwt_is_signed_with_its_key_names_the_app_and_lasts_minutes(app_key):
     sender = FakeSender(github_reply(made_up_token()))
     app(app_key[0], sender).token_for(REPOSITORY)
