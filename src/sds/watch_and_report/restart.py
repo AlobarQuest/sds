@@ -21,6 +21,7 @@ from sds.checks.result import Answer
 from sds.modules.health import call as health
 from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Outcome, StageLine
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
@@ -37,14 +38,16 @@ ENDED_LINE: Final = "the work ended, so the app isn't read again"
 NOT_RESTARTED_LINE: Final = "Release didn't restart the app in this round, so it isn't read again"
 
 
-class StillDownError(Exception):
+class StillDownError(WorkSaysWhyError):
     """The app failed its health check after the set time from its restart. The work waits at
-    Watch and report, and is raised to the Warden as an alert."""
+    Watch and report, and is raised to the Warden as an alert. The app's name, from the member's
+    footprint, is in the text only."""
 
     def __init__(self, work: str, app: str) -> None:
         super().__init__(
-            f"{work}: the app {app} still fails its health check after the set time from its"
-            " restart"
+            work,
+            "the app still fails its health check after the set time from its restart",
+            f": {app}",
         )
 
 

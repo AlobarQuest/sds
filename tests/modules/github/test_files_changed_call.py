@@ -85,6 +85,14 @@ def test_couldnt_check_comes_back_as_couldnt_check_with_no_paths():
     assert read.reason == COULDNT_READ
 
 
+def test_couldnt_check_comes_back_with_githubs_status_and_nothing_else_of_its():
+    told = GitHubAnswer(ASKED, Read.COULDNT_CHECK, reason="GitHub said something", status=403)
+    text = reply(BASE, COMMIT, told)
+    assert "GitHub said" not in text
+    read = read_reply(text, BASE, COMMIT)
+    assert (read.answer, read.reason, read.status) == (Read.COULDNT_CHECK, COULDNT_READ, 403)
+
+
 def test_the_same_read_gives_the_same_text():
     one = reply(BASE, COMMIT, answer(frozenset(["b", "a", "c"])))
     other = reply(BASE, COMMIT, answer(frozenset(["c", "b", "a"])))
@@ -130,6 +138,8 @@ MALFORMED = {
     "another commit": body(commit=OTHER),
     "deep nesting": '{"base": ' + "[" * 100_000 + "]" * 100_000 + "}",
     "not text at all": b"{}",
+    "a status with the answer": body(status=403),
+    "a status that isn't one": body(answer=Read.COULDNT_CHECK.value, paths=None, status="403"),
 }
 
 

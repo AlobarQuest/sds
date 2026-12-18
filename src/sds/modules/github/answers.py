@@ -3,12 +3,12 @@
 A check's `Answer` from `sds.checks.result` is passed, failed, or couldn't check, which a read
 isn't: a pull request's state is neither passed nor failed. So a read has its own three answers.
 A couldn't check holds GitHub's HTTP status where GitHub answered with one, so an alert can name
-why; never GitHub's body.
+why; never GitHub's body. `with_status` says a reason with that status, in fixed words.
 """
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, TypeGuard
 
 # The range of HTTP statuses (RFC 9110, section 15).
 FIRST_STATUS: Final = 100
@@ -24,8 +24,13 @@ class Read(Enum):
         raise TypeError("a read has three answers; compare it with `is`")
 
 
-def is_http_status(status: object) -> bool:
+def is_http_status(status: object) -> TypeGuard[int]:
     return type(status) is int and FIRST_STATUS <= status <= LAST_STATUS
+
+
+def with_status(reason: str, status: int | None) -> str:
+    """`reason`, and GitHub's HTTP status where there is one, such as "GitHub answered 403"."""
+    return reason if status is None else f"{reason}: GitHub answered {status}"
 
 
 @dataclass(frozen=True)

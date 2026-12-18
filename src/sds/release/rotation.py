@@ -24,15 +24,16 @@ from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator import this_round
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, SecretToRotate, StageLine
 from sds.orchestrator.kind_of_work import WHY_RELEASE_FAILED, WhyReleaseFailed
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 
 
-class NotReadyError(Exception):
-    """The rotation isn't ready for Release in this round. The message names why."""
+class NotReadyError(WorkSaysWhyError):
+    """The rotation isn't ready for Release in this round. The message names why, in fixed words."""
 
     def __init__(self, work: str, why: str) -> None:
-        super().__init__(f"{work}: the rotation isn't ready for Release: {why}")
+        super().__init__(work, f"the rotation isn't ready for Release: {why}")
 
 
 def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:

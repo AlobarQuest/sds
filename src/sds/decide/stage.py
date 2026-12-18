@@ -52,6 +52,7 @@ from sds.orchestrator.calls import PersonCall
 from sds.orchestrator.entries import Answer, Answered, Expired, Outcome, Proposed
 from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.place import proposed_here, where_it_stands
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
@@ -59,57 +60,62 @@ from sds.propose.proposal_version import fingerprint
 APPROVAL_CALL: Final = "approval"
 
 
-class CouldntCheckError(Exception):
-    """A fact the stage needs can't be read. The message says which."""
+class CouldntCheckError(WorkSaysWhyError):
+    """A fact the stage needs can't be read. The message says which, and `detail`, a reason the
+    stage was given, goes in the message only."""
 
-    def __init__(self, work: str, what: str) -> None:
-        super().__init__(f"{work}: Decide couldn't check, because {what}")
+    def __init__(self, work: str, what: str, detail: str = "") -> None:
+        super().__init__(work, f"Decide couldn't check, because {what}", detail)
 
 
-class VersionNotOfTheDoorError(Exception):
+class VersionNotOfTheDoorError(WorkSaysWhyError):
     """The stored version's writer isn't the one its door allows: a module, for work that came in
     because something happened, and a model or the Warden for a request."""
 
     def __init__(self, work: str, stored: Proposed, door: Door) -> None:
         super().__init__(
-            f"{work}: proposal version {stored.number} is by {stored.by.kind.value}, and the "
-            f"work came in because {door.value}"
+            work,
+            f"proposal version {stored.number} is by {stored.by.kind.value}, and the work came in "
+            f"because {door.value}",
         )
 
 
-class UndeclaredKindError(Exception):
-    """The stored version's kind of change isn't one SDS's code declares."""
+class UndeclaredKindError(WorkSaysWhyError):
+    """The stored version's kind of change isn't one SDS's code declares. The kind, which a model
+    can write, goes in the message only."""
 
     def __init__(self, work: str, stored: Proposed) -> None:
         super().__init__(
-            f"{work}: proposal version {stored.number}'s kind of change "
-            f"{stored.version.kind!r} isn't declared"
+            work,
+            f"proposal version {stored.number}'s kind of change isn't declared",
+            f": {stored.version.kind!r}",
         )
 
 
-class AnsweredWithNoCallError(Exception):
+class AnsweredWithNoCallError(WorkSaysWhyError):
     """The record holds the client's answer to work that came in because something happened, with
     no call from Decide to the client before it in its round."""
 
     def __init__(self, work: str) -> None:
         super().__init__(
-            f"{work}: the client's answer to work that came in because something happened has no "
-            "call before it"
+            work,
+            "the client's answer to work that came in because something happened has no call "
+            "before it",
         )
 
 
-class NotTheStoredVersionError(Exception):
+class NotTheStoredVersionError(WorkSaysWhyError):
     """The answer's or the expiry's fingerprint isn't the one computed from the stored version."""
 
     def __init__(self, work: str, number: int, what: str = "answer") -> None:
-        super().__init__(f"{work}: the {what}'s fingerprint isn't proposal version {number}'s")
+        super().__init__(work, f"the {what}'s fingerprint isn't proposal version {number}'s")
 
 
-class ReplyIsNotAnApprovalError(Exception):
+class ReplyIsNotAnApprovalError(WorkSaysWhyError):
     """A station replied to the call to the client, and the client hasn't answered."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: a reply to the call {APPROVAL_CALL} is never an approval")
+        super().__init__(work, f"a reply to the call {APPROVAL_CALL} is never an approval")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -145,7 +151,8 @@ class DecideStage:
         member, known = self._whats_known(given, stored, stored.version.member)
         covers = what_covers(member, kind, known)
         if covers.answer is Coverage.COULDNT_CHECK:
-            raise CouldntCheckError(given.work, covers.reason)
+            what = "what covers the work can't be read"
+            raise CouldntCheckError(given.work, what, f": {covers.reason}")
         if covers.answer is Coverage.NOT_COVERED:
             return _call_the_client(given, stored)
         return _covered(stored, covers.by)
@@ -155,7 +162,7 @@ class DecideStage:
         names = (stored.version.client, name)
         match self.reads.read(*names):
             case Unread(reason=reason):
-                raise CouldntCheckError(given.work, f"what's known of the member: {reason}")
+                raise CouldntCheckError(given.work, "what's known of the member", f": {reason}")
             case (Member() as member, Known() as known):
                 if (member.client.name, member.name) != names:
                     raise CouldntCheckError(given.work, "what's known is of another member")

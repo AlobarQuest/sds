@@ -19,8 +19,9 @@ older than a night (house rule 5). Each
 alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its
 key is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is
 one JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which
-can hold a secret (Code Brain 5, 8). A step's error that says why in SDS's own words
-(`sds.orchestrator.says_why`) is named with those reasons too.
+can hold a secret (Code Brain 5, 8). An error that says why in SDS's own words
+(`sds.orchestrator.says_why`), raised by a pass, a reporter, a read, or a step, is named with those
+reasons too.
 """
 
 import threading
@@ -49,7 +50,7 @@ from sds.intake.restart_lane import RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.place import where_it_stands
-from sds.orchestrator.says_why import why_raised
+from sds.orchestrator.says_why import named, why_raised
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
 
@@ -88,14 +89,13 @@ class Runner:
         try:
             self.one_pass()
         except Exception as error:
-            # Not swallowed: logged and raised as an alert, by the error's type alone, and the
-            # loop goes on to the next pass.
-            kind = type(error).__name__
-            LOG.error("a pass raised", error=kind)
+            # Not swallowed: logged and raised as an alert, by the error's type and the reasons
+            # it says in SDS's own words, and the loop goes on to the next pass.
+            _log_raised("a pass raised", error)
             self._alert(
                 pass_key(self._wired.instance),
                 RunnerAlert.PASS_RAISED,
-                f"A pass of the instance's runner raised {kind}.",
+                f"A pass of the instance's runner raised {named(error)}.",
             )
 
     def one_pass(self) -> None:
@@ -127,14 +127,13 @@ class Runner:
         try:
             reports = reporter.report(now)
         except Exception as error:
-            # Not swallowed: logged and raised as an alert, by the error's type alone, and the
-            # pass goes on to step the works and run the alarm.
-            kind = type(error).__name__
-            LOG.error("a reporter raised", error=kind)
+            # Not swallowed: logged and raised as an alert, by the error's type and the reasons
+            # it says in SDS's own words, and the pass goes on to step the works and run the alarm.
+            _log_raised("a reporter raised", error)
             self._alert(
                 reporter_key(self._wired.instance),
                 RunnerAlert.REPORTER_RAISED,
-                f"A reporter of the instance's runner raised {kind}.",
+                f"A reporter of the instance's runner raised {named(error)}.",
             )
             return
         self._reported(reports)
@@ -145,13 +144,13 @@ class Runner:
         try:
             return where_it_stands(work, self._wired.orchestrator.record.entries(work)) is not None
         except Exception as error:
-            # Not swallowed: logged and raised as an alert for the work, by the error's type alone.
-            kind = type(error).__name__
-            LOG.error("a work couldn't be read", work=work, error=kind)
+            # Not swallowed: logged and raised as an alert for the work, by the error's type and
+            # the reasons it says in SDS's own words.
+            _log_raised("a work couldn't be read", error, work=work)
             self._alert(
                 read_key(self._wired.instance, work),
                 RunnerAlert.READ_FAILED,
-                f"The record of {work} couldn't be read for the alarm: {kind}.",
+                f"The record of {work} couldn't be read for the alarm: {named(error)}.",
             )
             return False
 
@@ -164,15 +163,12 @@ class Runner:
                     break
         except Exception as error:
             # Not swallowed: logged and raised as an alert for the work, by the error's type and
-            # the reasons it says in SDS's own words (`why_raised`), never its text.
-            kind = type(error).__name__
-            why = why_raised(error)
-            LOG.error("a step raised", work=work, error=kind, why=list(why))
-            because = "".join(f"; {reason}" for reason in why)
+            # the reasons it says in SDS's own words, never its text.
+            _log_raised("a step raised", error, work=work)
             self._alert(
                 step_key(self._wired.instance, work),
                 RunnerAlert.STEP_RAISED,
-                f"A step of {work} raised {kind}{because}.",
+                f"A step of {work} raised {named(error)}.",
             )
             return None
         return step
@@ -251,3 +247,8 @@ class Runner:
 
     def _alert(self, key: str, alert: RunnerAlert, message: str) -> None:
         send_alert(self._wired.sender, key, alert, message)
+
+
+def _log_raised(event: str, error: Exception, **fields: str) -> None:
+    """One log line for an error: its type, and the reasons it says in SDS's own words."""
+    LOG.error(event, **fields, error=type(error).__name__, why=list(why_raised(error)))

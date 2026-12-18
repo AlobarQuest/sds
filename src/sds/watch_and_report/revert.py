@@ -47,6 +47,7 @@ from sds.modules.github.revert_answers import Revert, RevertAnswer
 from sds.modules.github.revert_writer import Rollback
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.place import first_entry
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES, chain_after_retries, try_name
 from sds.watch_and_report.calls import Answered, Ask, CouldntCheckError, ReadReply, answered
@@ -159,19 +160,17 @@ def _read(given: Given, data: object, rollback: Rollback, member: str) -> ReadRe
     return ReadReply(answer, answer.answer is Revert.COULDNT_CHECK, acted_on)
 
 
-class NoMemberError(Exception):
+class NoMemberError(WorkSaysWhyError):
     """The work names no member, so there's nothing the rollback may act on."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: the rollback has no member to act on: the work names none")
+        super().__init__(work, "the rollback has no member to act on: the work names none")
 
 
-class UnplacedStuckError(Exception):
+class UnplacedStuckError(WorkSaysWhyError):
     """Work stuck at Watch and report names a call that isn't the rollback, the head read before the
     revert's deploy, or the revert's deploy, or names one of the last two and the record holds no
     revert the rollback wrote."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(
-            f"{work}: the call the work is stuck on has no place in the rollback's chain"
-        )
+        super().__init__(work, "the call the work is stuck on has no place in the rollback's chain")

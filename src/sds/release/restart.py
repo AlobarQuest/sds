@@ -38,6 +38,7 @@ from sds.modules.health import call as health
 from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import AcceptedByCheck, Happened, Outcome, Replied, StageLine
 from sds.orchestrator.place import proposed_here
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, after_retries, retry_count
@@ -67,11 +68,11 @@ READ_TRIES_USED: Final = (
 )
 
 
-class NotReadyError(Exception):
-    """The restart isn't ready for Release in this round. The message names why."""
+class NotReadyError(WorkSaysWhyError):
+    """The restart isn't ready for Release in this round. The message names why, in fixed words."""
 
     def __init__(self, work: str, why: str) -> None:
-        super().__init__(f"{work}: the restart isn't ready for Release: {why}")
+        super().__init__(work, f"the restart isn't ready for Release: {why}")
 
 
 def release_a_restart(given: Given, restart: Happened) -> Returned:

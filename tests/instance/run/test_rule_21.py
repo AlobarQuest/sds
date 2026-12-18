@@ -10,7 +10,9 @@ from structlog.testing import capture_logs
 from sds.instance.runner import Runner
 from sds.orchestrator.conveyor import StageRaisedError
 from sds.orchestrator.entries import Moved, Proposed
+from sds.orchestrator.says_why import SaysWhyError
 from sds.orchestrator.stages import Stage
+from sds.release.stage import NOTHING_MADE, NotReleasableError
 from sds.verify.stage import CouldntCheckError
 from tests.instance.conftest import INSTANCE
 
@@ -134,5 +136,44 @@ def test_rule_21_a_step_that_raises_for_a_reason_names_it_and_not_its_text(
     [alert] = [alert for alert in hub.sent if "work-verify" in alert["message"]]
     assert alert["message"] == (
         "A step of work-verify raised StageRaisedError; a check isn't completed."
+    )
+    assert "zz-text-of-the-error" not in str(hub.sent) + str(logs)
+
+
+def test_rule_21_a_stages_own_error_reaches_the_alert_with_its_reason_not_only_its_class(
+    wired, record, clock, hub
+):
+    record.add(Moved(work="work-release", stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
+
+    class Raising:
+        def __init__(self, orchestrator):
+            self.record = orchestrator.record
+
+        def step(self, work, now):
+            try:
+                raise NotReleasableError(work, NOTHING_MADE)
+            except NotReleasableError as error:
+                raise StageRaisedError(f"{work}: Release raised") from error
+
+    runner = Runner(replace(wired, orchestrator=Raising(wired.orchestrator)), clock)
+    runner.one_pass()
+    [alert] = [alert for alert in hub.sent if "work-release" in alert["message"]]
+    assert alert["message"] == (
+        "A step of work-release raised StageRaisedError; "
+        f"Release can't put this round's candidate live: {NOTHING_MADE}."
+    )
+
+
+def test_rule_21_a_pass_that_raises_for_a_reason_names_it_and_not_its_text(
+    wired, record, clock, hub
+):
+    record.raises = SaysWhyError("zz-text-of-the-error", ("the record's database can't be read",))
+    with capture_logs() as logs:
+        Runner(wired, clock, wait=lambda seconds: True).run(threading.Event())
+    [raised] = [log for log in logs if log["event"] == "a pass raised"]
+    assert raised["why"] == ["the record's database can't be read"]
+    [alert] = [alert for alert in hub.sent if alert["title"] == "An instance's pass raised"]
+    assert alert["message"] == (
+        "A pass of the instance's runner raised SaysWhyError; the record's database can't be read."
     )
     assert "zz-text-of-the-error" not in str(hub.sent) + str(logs)

@@ -27,6 +27,7 @@ from sds.identity_and_secrets.landlord_backup import BackedUp, Backup, BackupAns
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.orchestrator.entries import AcceptedByCheck, Happened, Outcome, Replied, StageLine
 from sds.orchestrator.place import proposed_here
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, after_retries, by_the_module
@@ -38,11 +39,11 @@ WHAT: Final = "the backup"
 TRIES_USED: Final = f"the secret store module couldn't check the backup in any of its {TRIES} tries"
 
 
-class NotReadyError(Exception):
-    """The backup isn't ready for Release in this round. The message names why."""
+class NotReadyError(WorkSaysWhyError):
+    """The backup isn't ready for Release in this round. The message names why, in fixed words."""
 
     def __init__(self, work: str, why: str) -> None:
-        super().__init__(f"{work}: the backup isn't ready for Release: {why}")
+        super().__init__(work, f"the backup isn't ready for Release: {why}")
 
 
 def release_a_backup(given: Given, backup: Happened) -> Returned:

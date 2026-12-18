@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from sds.orchestrator import this_round
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.entries import Outcome
+from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 
 
@@ -92,48 +93,50 @@ def answered[T](
     raise CouldntCheckError(given.work, ask.tries_used, ask.what)
 
 
-class NotByTheModuleError(Exception):
+class NotByTheModuleError(WorkSaysWhyError):
     """A person, or anyone but the module itself, replied to Watch and report's call (rule 16)."""
 
     def __init__(self, work: str, of: str) -> None:
         super().__init__(
-            f"{work}: {of}'s reply isn't by its module itself, and SDS doesn't take a person's "
-            "word for what it says"
+            work,
+            f"{of}'s reply isn't by its module itself, and SDS doesn't take a person's word for "
+            "what it says",
         )
 
 
-class CouldntCheckError(Exception):
+class CouldntCheckError(WorkSaysWhyError):
     """A reply to Watch and report's call can't be read, or is about something it didn't ask, or
-    the module couldn't check the call in any of its tries."""
+    the module couldn't check the call in any of its tries. `case` is fixed words: the read's own
+    reason, or the tries used."""
 
     def __init__(self, work: str, case: str, of: str) -> None:
-        super().__init__(f"{work}: Watch and report couldn't check {of}'s reply, because {case}")
+        super().__init__(work, f"Watch and report couldn't check {of}'s reply, because {case}")
 
 
-class ActedOnError(Exception):
+class ActedOnError(WorkSaysWhyError):
     """A reply to Watch and report's call acted on or deleted something other than what its answer
     did (rule 25)."""
 
     def __init__(self, work: str, of: str) -> None:
         super().__init__(
-            f"{work}: {of}'s reply acted on or deleted something other than what its answer did"
+            work, f"{of}'s reply acted on or deleted something other than what its answer did"
         )
 
 
-class NoReleasePartError(Exception):
+class NoReleasePartError(WorkSaysWhyError):
     """Release deployed the work's app, and Watch and report was given no footprint Release part
     that keeps the address of the running-commit read: the conveyor reads it, and the stage never
     does."""
 
     def __init__(self, work: str) -> None:
         super().__init__(
-            f"{work}: Watch and report was given no footprint Release part for an app that deploys"
+            work, "Watch and report was given no footprint Release part for an app that deploys"
         )
 
 
-class NothingMergedError(Exception):
+class NothingMergedError(WorkSaysWhyError):
     """Release's done line after a deploy is in this round, and the record holds no commit this
     round made, so there's no merged commit to read for."""
 
     def __init__(self, work: str) -> None:
-        super().__init__(f"{work}: Release deployed, and this round made no commit")
+        super().__init__(work, "Release deployed, and this round made no commit")

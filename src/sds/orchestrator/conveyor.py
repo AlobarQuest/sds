@@ -220,6 +220,7 @@ from sds.orchestrator.place import (
     where_it_stands,
 )
 from sds.orchestrator.record import Record
+from sds.orchestrator.says_why import named
 from sds.orchestrator.stage_contract import (
     Given,
     Returned,
@@ -967,10 +968,9 @@ class Orchestrator:
             about_the_member = tuple(members.entries(member_of(happened)))
         except Exception as error:
             # Not swallowed: refused, so a later step tries again (rule 21), naming the error's
-            # type. Not its text, which can repeat what the member's record holds.
-            return Step(
-                StepKind.REFUSED, f"the member's record couldn't be read: {type(error).__name__}"
-            )
+            # type and its reasons in SDS's own words. Not its text, which can repeat what the
+            # member's record holds.
+            return Step(StepKind.REFUSED, f"the member's record couldn't be read: {named(error)}")
         version = version_from_a_fact(happened, about_the_member, facts, texts)
         if isinstance(version, NotBuilt):
             reason = f"the proposal version from the fact isn't written: {version.value}"
@@ -1045,10 +1045,9 @@ class Orchestrator:
             limits = tuple(limits)
         except Exception as error:
             # Not swallowed: refused, so a later step asks again and Propose's time limit raises
-            # the work (rule 21), naming the error's type. Not its text, which can repeat a limit.
-            return Step(
-                StepKind.REFUSED, f"the version limits couldn't be read: {type(error).__name__}"
-            )
+            # the work (rule 21), naming the error's type and its reasons in SDS's own words. Not
+            # its text, which can repeat a limit.
+            return Step(StepKind.REFUSED, f"the version limits couldn't be read: {named(error)}")
         if not isinstance(member, Member) or MemberName.of(member) != expected:
             return Step(StepKind.REFUSED, "the version limits read are for another member")
         result = run_check(
@@ -1078,11 +1077,9 @@ class Orchestrator:
             )
         except Exception as error:
             # Not swallowed: refused, so a later step asks again and Propose's time limit raises
-            # the work (rule 21), naming the error's type. Not its text, which can repeat a hold's
-            # work, round, or version.
-            return Step(
-                StepKind.REFUSED, f"the held updates couldn't be read: {type(error).__name__}"
-            )
+            # the work (rule 21), naming the error's type and its reasons in SDS's own words. Not
+            # its text, which can repeat a hold's work, round, or version.
+            return Step(StepKind.REFUSED, f"the held updates couldn't be read: {named(error)}")
         if not theirs:
             return Step(StepKind.REFUSED, NOT_THE_MEMBERS_HOLDS)
         try:
@@ -1172,9 +1169,10 @@ def _footprint_part[Part: (ReleasePart, MakePart)](
         member, part = read(expected)
     except Exception as error:
         # Not swallowed: refused, so a later step asks again and the stage's time limit raises the
-        # work (rule 21), naming the error's type. Not its text, which can repeat the footprint.
+        # work (rule 21), naming the error's type and its reasons in SDS's own words. Not its
+        # text, which can repeat the footprint.
         return Step(
-            StepKind.REFUSED, f"the footprint {which} part couldn't be read: {type(error).__name__}"
+            StepKind.REFUSED, f"the footprint {which} part couldn't be read: {named(error)}"
         )
     if (
         not isinstance(member, Member)

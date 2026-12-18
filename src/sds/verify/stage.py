@@ -61,8 +61,9 @@ something happened to start, or whose door can't be read, makes no call.
 Each line and error names checks, their answers, and how many things each examined, and nothing a
 check found: no path, no statement item, no check's own words, and no reply's reason (rule 23). An
 error raised because a check couldn't check also says why (`SaysWhyError.why`): each read's check
-that couldn't check, with the read's reason, such as a required check that hasn't completed. Those
-reasons are SDS's own fixed words, so the runner's alert may name them.
+that couldn't check, with the read's reason, such as a required check that hasn't completed, and
+GitHub's HTTP status where the read's reply holds one, such as "GitHub answered 403". Those
+reasons are SDS's own fixed words and a number, so the runner's alert may name them.
 """
 
 from collections.abc import Callable
@@ -79,7 +80,7 @@ from sds.modules.github import (
     same_change_call,
     scripts_call,
 )
-from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.answers import GitHubAnswer, Read, with_status
 from sds.modules.github.files_changed_call import ASKED, COULDNT_READ, MODULE, ask, read_reply
 from sds.modules.github.same_change import Compared
 from sds.modules.github.same_change_call import Rounds
@@ -208,7 +209,8 @@ def _first(tried: this_round.Tries) -> str:
 def _approved(given: Given) -> Proposed:
     stored = proposed_here(given.entries, Stage.PROPOSE, PROPOSED_IN)
     if stored is None:
-        raise CouldntCheckError(given.work, f"no proposal version of round {PROPOSED_IN} is stored")
+        what = f"no proposal version of round {PROPOSED_IN} is stored"
+        raise CouldntCheckError(given.work, what, (what,))
     return stored
 
 
@@ -246,7 +248,7 @@ def _files_check(approved: Proposed, replied: Replied, base: str, commit: str) -
     check."""
     read = _files_read(replied, base, commit)
     if read.answer is not Read.THE_ANSWER or read.value is None:
-        return _couldnt_read(read.reason)
+        return _couldnt_read(with_status(read.reason, read.status))
     return touched_files.check_touched_files(approved.version.may_touch, read.value)
 
 
@@ -292,7 +294,11 @@ def _checks_untouched(given: Given, base: str, commit: str) -> Returned | _Check
     files = _tries(given, FILES_READ).replied
     paths = None if files is None else _files_read(files, base, commit)
     if paths is None or paths.answer is not Read.THE_ANSWER or paths.value is None:
-        reason = "the files read has no reply" if paths is None else paths.reason
+        reason = (
+            "the files read has no reply"
+            if paths is None
+            else with_status(paths.reason, paths.status)
+        )
         return _Checked([checks_untouched.couldnt_check(reason)])
     if not checks_untouched.asks_for_scripts(paths.value):
         return _Checked([checks_untouched.check_checks_untouched(paths.value, None)])

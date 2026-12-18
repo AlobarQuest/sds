@@ -6,6 +6,7 @@ import json
 import pytest
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.member_checks_call import (
     COULDNT_READ,
     NO_CHECKS,
@@ -155,6 +156,31 @@ def test_runs_that_cant_be_read_are_couldnt_check(reader, github, made):
     assert read(reader, made.COMMIT).answer is Answer.COULDNT_CHECK
 
 
+def test_a_default_branch_github_refuses_is_couldnt_check_with_githubs_status(reader, github, made):
+    github.on(made.REPO, Reply(403, b'{"message": "Resource not accessible"}'))
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.status) == (Answer.COULDNT_CHECK, 403)
+
+
+def test_runs_github_refuses_are_couldnt_check_with_githubs_status(reader, github, made):
+    on_rule(github, made, "tests")
+    made.on_check_runs(github, made.COMMIT, Reply(502, b"{}"), name="tests")
+    checks = read(reader, made.COMMIT)
+    assert (checks.answer, checks.reason, checks.status) == (Answer.COULDNT_CHECK, NOT_READ, 502)
+
+
+@pytest.mark.parametrize("refused_first", [True, False])
+def test_githubs_status_isnt_hidden_by_another_check_read_without_one(
+    reader, github, made, refused_first
+):
+    on_rule(github, made, "lint", "tests")
+    refused, unreadable = ("lint", "tests") if refused_first else ("tests", "lint")
+    made.on_check_runs(github, made.COMMIT, Reply(403, b"{}"), name=refused)
+    made.on_check_runs(github, made.COMMIT, {"check_runs": "not a list"}, name=unreadable)
+    checks = read(reader, made.COMMIT)
+    assert (checks.reason, checks.status) == (NOT_READ, 403)
+
+
 def test_the_ask_comes_back_as_its_commit():
     assert asked(ask(OTHER)) == OTHER
 
@@ -190,6 +216,24 @@ def test_couldnt_check_comes_back_with_the_reads_own_fixed_reason(why):
     assert read_reply(sent, OTHER) == MemberChecks(Answer.COULDNT_CHECK, reason=why)
 
 
+@pytest.mark.parametrize("why", [NOT_READ, "GitHub answered 403"])
+def test_couldnt_check_comes_back_with_githubs_status(why):
+    sent = reply(OTHER, MemberChecks(Answer.COULDNT_CHECK, reason=why, status=403))
+    told = why if why == NOT_READ else COULDNT_READ
+    assert read_reply(sent, OTHER) == MemberChecks(Answer.COULDNT_CHECK, reason=told, status=403)
+
+
+@pytest.mark.parametrize("status", [True, 99, 600, "403"])
+def test_a_status_that_isnt_an_http_status_is_refused(status):
+    with pytest.raises(ValueError):
+        MemberChecks(Answer.COULDNT_CHECK, reason=NOT_READ, status=status)
+
+
+def test_only_couldnt_check_holds_a_status():
+    with pytest.raises(ValueError):
+        MemberChecks(Answer.PASSED, ("tests",), status=403)
+
+
 def body(**changed):
     whole = {"checks_at": OTHER, "answer": "passed", "required": ["tests"], "failed": []}
     whole |= changed
@@ -212,6 +256,8 @@ UNREADABLE = {
     "a reason that isn't the read's": body(
         answer="couldn't check", required=None, failed=None, reason="GitHub said this"
     ),
+    "a status with passed": body(status=403),
+    "a status that isn't one": body(answer="couldn't check", required=None, failed=None, status=1),
 }
 
 

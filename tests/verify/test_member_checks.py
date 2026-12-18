@@ -32,3 +32,9 @@ def test_couldnt_check_is_couldnt_check_with_the_reads_reason():
 def test_anything_but_the_read_is_refused(given):
     with pytest.raises(ValueError):
         check_member_checks(given)
+
+
+def test_couldnt_check_says_githubs_status_where_the_read_holds_one():
+    read = MemberChecks(Answer.COULDNT_CHECK, reason="the read failed", status=403)
+    result = check_member_checks(read)
+    assert result.reason == "the read failed: GitHub answered 403"
