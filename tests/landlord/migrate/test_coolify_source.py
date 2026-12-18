@@ -64,6 +64,7 @@ def test_an_apps_settings_are_its_running_containers_variables():
         {"key": "PREVIEW_ONLY", "value": "p", "is_preview": True},
         {"key": "BUILD_ONLY", "value": "b", "is_runtime": False},
         {"key": "EMPTY", "value": ""},
+        {"key": "UNRESOLVED", "value": "kept", "real_value": None},
     ]
     sender = FakeSender(json_reply(200, variables))
     settings = coolify(sender).app_settings("appuuida1")
@@ -71,6 +72,7 @@ def test_an_apps_settings_are_its_running_containers_variables():
         "DATABASE_URL": "postgres://made-up",
         "THEME": "dark",
         "EMPTY": "",
+        "UNRESOLVED": "kept",
     }
     assert sender.sent[0].url == f"https://{HOST}/api/v1/applications/appuuida1/envs"
 

@@ -9,8 +9,10 @@ the authority (`landlord_migrate`).
 - The command is a name the npm toolchain module declares (`MIGRATIONS`, D-166), and the commit 40
   lowercase hex characters; an ask of another shape is `400`, and nothing runs.
 - Asked again with an ask id whose run ended, it gives the first reply and runs nothing again
-  (rule 21); one whose run was started and never seen to end is couldn't check each time, since it
-  may have run; an ask id recorded for another run is `400` (`journal`). One client's migrations
+  (rule 21); one whose container's start was asked and whose end was never seen, a start Docker
+  failed among them, is couldn't check each time, since it may have run; one that failed before
+  the start was asked is tried whole again; an ask id recorded for another run is `400`
+  (`journal`). One client's migrations
   take turns, so one ask id asked twice at once runs once.
 - The build: the commit's files, in the folder the hosting builds the app from, fetched from GitHub
   by the landlord itself, by the commit, with a token from its own GitHub App for the one
@@ -23,9 +25,10 @@ the authority (`landlord_migrate`).
   client's apps network. Neither the settings nor the run's output is logged or replied (rule 23).
 - Limits: the build and the run each take the landlord's migration limits (`MigrationSettings`),
   CPU, memory, and a time limit, which count against the client's share while either goes on
-  (D-155). One that would pass the share, or a client with no share or no hosting listed, is
-  couldn't check. The container's labels give it a time limit, so a run the landlord left, by a
-  restart, is removed by the reaper.
+  (D-155); a build past its time limit is ended by closing its connection to Docker. One that would
+  pass the share, or a client with no share or no hosting listed, is couldn't check. The
+  container's labels give it a time limit, so a run the landlord left, by a restart, is removed by
+  the reaper.
 - Afterward, also on failure, the container and the image are removed, each named in a log line
   before it is (rule 25). A remove that fails is logged by name, and the answer stands.
 
@@ -77,7 +80,7 @@ NO_MIGRATIONS: Final = "the landlord has no migration limits set"
 NO_SHARE: Final = "the client's list gives it no share of the server"
 OVER_SHARE: Final = "the migration would pass the client's share of the server"
 NO_HOSTING: Final = "the client's list gives it no hosting, so no apps network"
-UNFINISHED: Final = "a run of this ask id was started and never seen to end: it may have run"
+UNFINISHED: Final = "a run of this ask id was asked to start and never seen to end: it may have run"
 NOT_AN_EXIT_CODE: Final = "Docker gave the run an exit code outside 0 to 255"
 # A run's name, as `run_name` gives it.
 MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")

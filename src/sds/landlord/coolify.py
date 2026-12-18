@@ -45,7 +45,7 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   `dockerfile_location` in that folder, for an application whose `build_pack` is `dockerfile`.
 - An application's settings are its variables (`GET /api/v1/applications/{uuid}/envs`, answered
   `200` with a list of each one's `key`, `value`, and `real_value`, the value with Coolify's
-  references resolved, used when it's given): each one its running container has, so not a
+  references resolved, used when it's given as text): each one its running container has, so not a
   preview's, and not one marked as for the build alone. Coolify's token needs its `read:sensitive`
   ability for the values. They go to the migration's container alone, never into a reason.
 - The restart, the logs, the engine, the source, and the settings are Coolify's documented API, not
@@ -204,7 +204,8 @@ class Coolify:
         for each in variables:
             if each.get("is_preview") is True or each.get("is_runtime") is False:
                 continue
-            key, value = each.get("key"), each.get("real_value", each.get("value"))
+            key, resolved = each.get("key"), each.get("real_value")
+            value = resolved if isinstance(resolved, str) else each.get("value")
             if not isinstance(key, str) or not is_a_variable_name(key) or key in settings:
                 raise VendorFailed("Coolify's list holds a variable that isn't named once")
             if not isinstance(value, str):

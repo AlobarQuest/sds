@@ -27,9 +27,12 @@ An instance's Release asks `POST /v1/migrate` with
    that fails is logged by name (`a migration's container can't be removed`, `a migration's image
    can't be removed`) and the answer stands: remove the one named by hand.
 7. Answers `200` with the exit code alone. Asked again with the same ask id, it gives the first
-   answer and runs nothing. A run it started and never saw end (a restart of the landlord, or a run
-   past its time limit) is couldn't check for that ask id from then on; the reaper removes its
-   container and image once past its time limit, and the Warden decides what to do with the work.
+   answer and runs nothing. A run whose start it asked and whose end it never saw (a start Docker
+   failed, a restart of the landlord, or a run past its time limit) is couldn't check for that ask
+   id from then on, since it may have run; the reaper removes its container and image once past
+   its time limit, and the Warden decides what to do with the work. One that failed before its
+   start was asked (the fetch, the build, or the container's create) is tried whole again.
+   A build past its time limit is ended by closing its connection to Docker, which cancels it.
 
 Its record of each run is in `<state>/migrations/<client>.<ask id>.json`.
 

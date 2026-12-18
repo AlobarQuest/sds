@@ -53,6 +53,9 @@ STDERR: Final = 2
 # The most of a streamed exec's standard error kept: its end.
 ERRORS_CAP: Final = 4096
 STARTED: Final = {"Detach": False, "Tty": False}
+# The most of one line of a build's output read at once; a longer line is read in pieces.
+BUILD_LINE_CAP: Final = 64 * 1024
+BUILD_PAST_ITS_LIMIT: Final = "the build ran past its time limit"
 type Body = Mapping[str, object] | None
 
 
@@ -136,12 +139,23 @@ class Docker:
                 "cpuquota": cpu_millicores * QUOTA_PER_MILLICORE,
             }
         )
-        _, body = self._call(
-            "POST", f"/build?{query}", context, (200,), timeout, content_type="application/x-tar"
-        )
-        # Docker answers 200 once the build begins, and a failure is a line of its stream.
-        lines = [object_from(line) for line in body.splitlines() if line.strip()]
-        if any(line is None or "error" in line or "errorDetail" in line for line in lines):
+        deadline = time.monotonic() + timeout
+        connection = UnixConnection(self._socket, timeout)
+        try:
+            headers = {"Content-Type": "application/x-tar"}
+            connection.request("POST", f"{API}/build?{query}", body=context, headers=headers)
+            reply = connection.getresponse()
+            if reply.status != 200:
+                raise VendorFailed(f"Docker answered {reply.status} to POST /build")
+            built = _build_output(connection, reply, deadline)
+        except TimeoutError:
+            raise VendorFailed(BUILD_PAST_ITS_LIMIT) from None
+        except (OSError, http.client.HTTPException) as error:
+            raise VendorFailed(f"Docker gave no answer: {type(error).__name__}") from None
+        finally:
+            # Closing the connection ends a build that's still going: Docker cancels it.
+            connection.close()
+        if not built:
             raise VendorFailed("Docker's build of the image failed")
         self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200,))
 
@@ -381,6 +395,29 @@ def _kind(header: str | None) -> PathKind:
     if mode & GO_FOLDER:
         return PathKind.FOLDER
     return PathKind.OTHER if mode & GO_TYPES else PathKind.FILE
+
+
+def _build_output(
+    connection: http.client.HTTPConnection, reply: IO[bytes], deadline: float
+) -> bool:
+    """Reads a build's output, a JSON object a line, until it ends, keeping none of it: whether
+    the build passed, which a line naming an error, or one that isn't JSON, says it didn't.
+    `VendorFailed` past `deadline`, by the monotonic clock, however its output comes."""
+    passed, piece_of_a_long_line = True, False
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise VendorFailed(BUILD_PAST_ITS_LIMIT)
+        if connection.sock is not None:
+            connection.sock.settimeout(left)
+        line = reply.readline(BUILD_LINE_CAP)
+        if not line:
+            return passed
+        whole = line.endswith(b"\n")
+        if not piece_of_a_long_line and whole and line.strip():
+            read = object_from(line)
+            passed = passed and read is not None and not {"error", "errorDetail"} & set(read)
+        piece_of_a_long_line = not whole
 
 
 def _tail(reply: IO[bytes], cap: int) -> tuple[bytes, bool]:

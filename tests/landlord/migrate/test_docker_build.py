@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from sds.landlord.docker import API, Docker
+from sds.landlord.docker import API, BUILD_LINE_CAP, Docker
 from sds.landlord.vendors import AppSettings, NewRun, VendorFailed
 
 IMAGE = "migration-0123:0123456789abcdef0123456789abcdef01234567"
@@ -83,3 +83,20 @@ def test_a_runs_container_has_the_apps_settings_as_its_environment_and_its_limit
     assert (created["Entrypoint"], created["Cmd"]) == (["npm"], ["run", "migrate"])
     assert created["HostConfig"]["NetworkMode"] == "client-a-apps"
     assert created["HostConfig"]["NanoCpus"] == 1_000_000_000
+
+
+def test_a_build_past_its_time_limit_is_vendor_failed_however_its_output_comes(
+    docker_api, monkeypatch
+):
+    """Its output keeps coming, but the clock has passed the limit after the first line."""
+    clock = iter([0.0, 1.0, 31.0])
+    monkeypatch.setattr("sds.landlord.docker.time.monotonic", lambda: next(clock))
+    docker_api.replies.append((200, b'{"stream": "Step 1/2"}\n' * 3))
+    with pytest.raises(VendorFailed, match="past its time limit"):
+        build(docker_api)
+
+
+def test_a_long_line_of_a_builds_output_is_read_in_pieces_and_never_judged(docker_api):
+    long_line = b'{"stream": "' + b"x" * (BUILD_LINE_CAP * 2) + b'"}\n'
+    docker_api.replies += [(200, long_line + b'{"stream": "done"}\n'), (200, b"{}")]
+    build(docker_api)

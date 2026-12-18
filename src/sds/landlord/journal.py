@@ -28,11 +28,13 @@ credential. Each is kept, as a restart's is.
 
 A migration's record is in `migrations/`, named as a restart's is, `<client>.<ask id>`:
 `{"app", "resource", "command", "commit", "exit_code"}`, what the run was asked for and its
-command's exit code, null until the run has ended. It's written just before the run's container
-starts, and again once it ended, so a migration asked again with that id is never run twice
-(rule 21): an ended one gives its exit code again, and one left unfinished, by a failure or a
-restart of the landlord, is couldn't check each time, since it may have run. One that failed
-before its container started has no record, so asking again tries it whole again. Each is kept, as
+command's exit code, null until the run has ended. It's written just before Docker is asked to
+start the run's container, and again once it ended, so a migration asked again with that id is
+never run twice (rule 21): an ended one gives its exit code again, and one left unfinished, by a
+failure from the start on, a start Docker failed among them, or a restart of the landlord, is
+couldn't check each time, since it may have run. One that failed before its start was asked, in
+the fetch, the build, or the container's create, has no record, so asking again tries it whole
+again. Each is kept, as
 a restart's is. It holds no setting's value and no output of the run.
 
 A record that can't be read or written raises `JournalError`, which the asks answer as couldn't

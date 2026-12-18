@@ -34,3 +34,11 @@ def test_rule_21_an_ask_id_asked_again_for_another_run_is_malformed(migrating):
     assert migrating.ask(migrate_body())[0] == 200
     assert migrating.ask(migrate_body(commit="f" * 40))[0] == 400
     assert len(migrating.docker.started_runs) == 1
+
+
+def test_rule_21_a_start_docker_failed_is_never_run_again_since_it_may_have_started(migrating):
+    migrating.docker.failing.add("start")
+    assert migrating.ask(migrate_body())[0] == 503
+    migrating.docker.failing.clear()
+    assert migrating.ask(migrate_body())[0] == 503
+    assert migrating.docker.started_runs == [] and len(migrating.docker.builds) == 1
