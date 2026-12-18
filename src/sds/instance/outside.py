@@ -3,15 +3,20 @@ D-168).
 
 The record is the instance's PostgreSQL database, at the host, port, database, and role its settings
 name; the role's password is read from the store as each connection is opened, and kept in no
-address or setting. Alerts go to alert-hub at the host its setting names, with the token read from
-the store at each send. The Warden's stop is the file at the path given, read at every ask. The
-landlord caller asks the landlord at the host its setting names, with the credential placed at the
-path given, read at each ask; its restart and backup callers ask the same landlord with the same
-credential, the backup caller waiting as long as the landlord's backup may take.
-The parts nothing stores yet, the members' repositories among them,
-are `not_yet`'s. Building them reaches nothing: the first connection, the first read, and the first
-send are each made when they're needed. The model station's adapter is the one the settings pick,
-reading the model's credential from the client's other project at each send.
+address or setting. The client's members, and each one's parts, are read from that record by
+`MembersOnTheRecord`, the one reader of onboarding's entry and the client's entries: the members,
+what's known of each, their version limits, their footprints' Release parts, Make parts, and
+databases, their repositories, and which name npm. A read that can't reach the record is couldn't
+check, never none. The npm members' locked versions are read through `NpmOnTheRecord`, which the
+wiring builds on the secret store station. Alerts go to alert-hub at the host its setting names,
+with the token read from the store at each send. The Warden's stop is the file at the path given,
+read at every ask. The landlord caller asks the landlord at the host its setting names, with the
+credential placed at the path given, read at each ask; its restart and backup callers ask the same
+landlord with the same credential, the backup caller waiting as long as the landlord's backup may
+take. The person's station is `not_yet`'s. Building them reaches nothing: the first connection, the
+first read, and the first send are each made when they're needed. The model station's adapter is
+the one the settings pick, reading the model's credential from the client's other project at each
+send.
 """
 
 from collections.abc import Callable
@@ -35,7 +40,7 @@ from sds.instance.instance_secrets import (
     password_into,
     store_for,
 )
-from sds.instance.not_yet import NoReplyYet, NotStoredYet
+from sds.instance.not_yet import NoReplyYet
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     LANDLORD_HOST,
@@ -55,6 +60,8 @@ from sds.instance.run_settings import (
 from sds.instance.settings import Settings
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import Outside
+from sds.members_and_directives.npm_on_the_record import NpmOnTheRecord
+from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.sdk import Sdk
 from sds.modules.model_station.anthropic_api import AnthropicApi, Prices
@@ -63,7 +70,12 @@ from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
 from sds.record.engine import open_engine
-from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord, PostgresWorkList
+from sds.record.postgres_record import (
+    PostgresMemberList,
+    PostgresMemberRecord,
+    PostgresRecord,
+    PostgresWorkList,
+)
 
 
 class PostgresRecordOfWork:
@@ -101,12 +113,13 @@ def outside_parts(
     )
 
     timeout = settings.value_of(READ_TIMEOUT)
-    not_yet = NotStoredYet()
+    member_record = PostgresMemberRecord(engine)
+    members = MembersOnTheRecord(member_record, PostgresMemberList(engine), client)
     return Outside(
         record=PostgresRecordOfWork(engine),
         engine=engine,
-        member_record=PostgresMemberRecord(engine),
-        members=not_yet.members,
+        member_record=member_record,
+        members=members.members,
         stop=StopFile(stop_file),
         person=NoReplyYet(),
         sender=TokenAtEachSend(
@@ -117,12 +130,12 @@ def outside_parts(
             timeout,
         ),
         outbound=outbound,
-        npm=not_yet,
-        whats_known=not_yet,
-        version_limits=not_yet,
-        release_parts=not_yet,
-        make_parts=not_yet,
-        databases=not_yet,
+        npm=lambda tokens, clock: NpmOnTheRecord(members, tokens, outbound, clock, timeout=timeout),
+        whats_known=members,
+        version_limits=members,
+        release_parts=members,
+        make_parts=members,
+        databases=members,
         launch_image=NPM_LAUNCH_IMAGE,
         landlord=LandlordCaller(
             settings.value_of(LANDLORD_HOST),
@@ -146,7 +159,7 @@ def outside_parts(
                 timeout=BACKUP_TIMEOUT,
             )
         ),
-        repositories=not_yet,
+        repositories=members,
         model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
 

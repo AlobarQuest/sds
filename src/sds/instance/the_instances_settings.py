@@ -8,12 +8,13 @@ the eleven that say where the record, alert-hub, and the landlord are. Change Ma
 aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
-every setting reads does it run the seven cross-setting checks, all of them, and raise one refusal
+every setting reads does it run the eight cross-setting checks, all of them, and raise one refusal
 holding every problem from each: the logins' problems first, then the projects', then the install's
 time limit not below the launch's, then Watch and report's wait not below its time limit, then the
 reminder at Decide not below Decide's time limit, then alert-hub's host and the landlord's, then a
-model way that picks more than one. No
-problem holds a value. Nothing here imports Change Manager, and Change Manager imports nothing here.
+model way that picks more than one, then the secret IDs checked against the secret inventory
+(`sds.instance.secret_id_settings`). No problem holds a value. Nothing here imports Change
+Manager, and Change Manager imports nothing here.
 """
 
 from pathlib import Path
@@ -24,6 +25,7 @@ from sds.instance.declarations import Declarations
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.outside_settings import OUTSIDE_SETTINGS, check_the_hosts
 from sds.instance.run_settings import RUN_SETTINGS, check_one_model_way
+from sds.instance.secret_id_settings import check_the_secret_ids
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
 from sds.intake.backup_settings import BACKUP_SETTINGS
 from sds.intake.restart_settings import RESTART_SETTINGS
@@ -62,6 +64,7 @@ _CROSS_SETTING_CHECKS: Final = (
     check_the_reminder_is_below_decides_limit,
     check_the_hosts,
     check_one_model_way,
+    check_the_secret_ids,
 )
 
 

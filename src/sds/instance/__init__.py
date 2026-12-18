@@ -27,7 +27,7 @@ The kinds a setting can be: a whole number, one that can be none, choices, a swi
 name, an https address, and a name of listed characters. Every declared setting, checked, or a
 refusal that names each bad one. From its own start read: the instance's settings (the size limit,
 the login settings, and the Bitwarden adapter's), checked one at a time and, when each passes,
-checked for the pairs that must differ; or one refusal that names each bad setting, or each pair
+checked for the pairs that must differ and for the secret IDs the inventory needs; or one refusal that names each bad setting, or each pair
 that doesn't differ. It also gives out whether the settings in use differ from the record: passed,
 failed, or couldn't check.
 
@@ -40,8 +40,8 @@ stop holds Intake, each work stepped until it waits, and the alarm run; one JSON
 thing that happened, and one firing alert for a pass or a step that raised, and for a report that
 couldn't check or was refused. From its outside parts: the record on PostgreSQL, its role's password
 read from the store at each new connection; alerts sent with alert-hub's token read at each send;
-the Warden's stop, clear only for the file's exact text `clear`; and couldn't-check readers for
-what nothing stores yet. From `sds-instance` with a bad setting: one log line naming each bad
+the Warden's stop, clear only for the file's exact text `clear`; and the readers of the client's
+members and each one's parts on the record, which answer couldn't check when it can't be read. From `sds-instance` with a bad setting: one log line naming each bad
 setting, and exit code 2; otherwise the loop, until SIGTERM, and exit code 0.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or

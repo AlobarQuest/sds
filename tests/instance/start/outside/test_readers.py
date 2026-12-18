@@ -116,7 +116,7 @@ def test_the_members_and_each_ones_parts_are_read_from_the_record(on_the_record)
 
     member, known = outside.whats_known.read(CLIENT_A, MEMBER.name)
     assert member == Member(MEMBER.name, Client(CLIENT_A, member.client.identification))
-    assert [directive.kind for directive in known.directives] == [WITHIN_ITS_MAJOR_VERSION.name]
+    assert [directive.kind for directive in known.directives] == [WITHIN_ITS_MAJOR_VERSION]
     _, limits = outside.version_limits.limits(MEMBER)
     assert [(limit.dependency, limit.below) for limit in limits] == [("left-pad", "2.0.0")]
     assert outside.release_parts.release_part(MEMBER)[1].app == "app-resource-1"
