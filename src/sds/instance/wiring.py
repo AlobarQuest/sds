@@ -18,7 +18,12 @@ cost is counted as that adapter counts it, and Make's stage holds the conveyor's
 (`the_budget`).
 
 `Wired` holds Change Manager's credential, the one object the web application checks a call
-against, so a rotation can relist that same object.
+against, so a rotation can relist that same object. The secret store station is joined to house
+rule 2's rotation of Change Manager's credential (`rotation`), which reads, writes, and keeps its
+temporaries in SDS's own project for the client through `Outside`'s store, writer, and
+temporaries, places the new value in Change Manager's container through the landlord caller's place
+ask, reads Change Manager's health at the host its setting names, and asks that same credential
+whether a value opens the instance's paths.
 
 `module_stations` is the one place a module's station is registered, keyed by its module's name.
 A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
@@ -35,16 +40,23 @@ from typing import Protocol, cast
 
 from sqlalchemy import Engine
 
+from sds.change_manager.sign_in_parts import LIVE_PATH
+from sds.checks.result import Answer
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.rotation import Rotation
 from sds.identity_and_secrets.secret_ages import ReadsAges
+from sds.identity_and_secrets.store import SecretStore, SecretWriter, TemporarySecrets
+from sds.identity_and_secrets.values import SecretValue
 from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
+from sds.instance.instance_secrets import client_of
 from sds.instance.member_stations import EachMembersStation, ReadsRepositories
+from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
 from sds.instance.run_settings import (
     INSTANCE_NAME,
     MODEL_ATTEMPTS,
@@ -154,7 +166,10 @@ class Outside:
     store station is handed. `databases` gives each member's footprint's databases. `npm` builds
     the npm members' reader from where it asks for a GitHub token and the clock that token's
     expiry is checked against: `wire` gives it the secret store station, never the landlord
-    caller. `ages` reads when each secret SDS rotates last changed, for house rule 2's lane."""
+    caller. `ages` reads when each secret SDS rotates last changed, for house rule 2's lane.
+    `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the secrets SDS
+    rotates, in SDS's own project for the client, for house rule 2's rotation; only the secret store
+    station is handed them."""
 
     record: RecordOfWork
     engine: Engine
@@ -176,6 +191,9 @@ class Outside:
     backups: BacksUpDatabases
     repositories: ReadsRepositories
     ages: ReadsAges
+    store: SecretStore
+    writer: SecretWriter
+    temporaries: TemporarySecrets
     model: TalksToAModel
 
 
@@ -211,6 +229,7 @@ def wire(
         Actor(ActorKind.MODULE, SECRET_STORE),
         outside.landlord,
         clock=clock,
+        rotation=rotation(settings, outside, credential, timeout),
         restarts=outside.restarts,
         backups=outside.backups,
     )
@@ -345,6 +364,35 @@ def rotation_lane(settings: Settings, outside: Outside) -> RotationLane:
         by=Actor(ActorKind.MODULE, SECRET_STORE),
         rotation_age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
         every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
+    )
+
+
+def rotation(
+    settings: Settings, outside: Outside, credential: ChangeManagerCredential, timeout: float
+) -> Rotation:
+    """House rule 2's rotation of Change Manager's credential, for the client the settings name, as
+    the store, the writer, and the temporaries serve it. It places the new value in the container
+    the landlord names as its setting gives, reads Change Manager's live health at its host, and
+    asks `credential`, the listing every one of the instance's paths checks, whether a value opens
+    them."""
+    host = settings.value_of(CHANGE_MANAGER_HOST)
+
+    def health() -> HealthAnswer:
+        return HealthReader(host, LIVE_PATH, outside.outbound, timeout=timeout).read()
+
+    def opens(value: SecretValue) -> Answer:
+        return Answer.PASSED if credential.opens(value) else Answer.FAILED
+
+    return Rotation(
+        client=client_of(settings),
+        store=outside.store,
+        writer=outside.writer,
+        temporaries=outside.temporaries,
+        place=outside.landlord.place_secret,
+        container=settings.value_of(CHANGE_MANAGER_CONTAINER),
+        accepted=credential,
+        opens=opens,
+        health=health,
     )
 
 

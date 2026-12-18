@@ -1,9 +1,10 @@
 """The secret store module's station: what a module call to the secret store module reaches (D-126,
 D-130, D-163, D-164, D-165; rules 11, 18, 21, 23, 25, 30).
 
-The wiring builds it as `SecretStoreStation(actor, landlord, *, clock)`: the module's actor; the
-landlord caller, which reads the landlord credential at each ask and holds the outbound guard and
-its own timeout; and the clock a launch's start is checked against. It keys it by `MODULE`.
+The wiring builds it as `SecretStoreStation(actor, landlord, *, clock, rotation, restarts,
+backups)`: the module's actor; the landlord caller, which reads the landlord credential at each ask
+and holds the outbound guard and its own timeout; the clock a launch's start is checked against;
+and the rotation, restart caller, and backup caller below. It keys it by `MODULE`.
 
 Release, Make, and Watch and report ask it six things, each the landlord's: a deploy, a set, and a
 launch's start, run, network close, and removal. Which one a call is, its ask's keys say, and the

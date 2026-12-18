@@ -3,10 +3,13 @@
 
 A `BitwardenTemporarySecrets` is a `TemporarySecrets`, built, like the writer, on SDS's own project
 for the client, with the map of SDS's own secrets' names to their IDs and the set of names it may
-rotate. Make creates the temporary secret, Release reads it and writes into it by its ID, and Watch
-and report deletes it. Each step names the work and the main secret's name, which must be in the
-set; any other name is refused before Bitwarden is asked. It never reads or writes a main secret:
-the store and the writer, built on SDS's own project, do that by name.
+rotate. It may also be built with `copies`: the names of the copies a swap keeps of an old value,
+each with the name it may rotate that it copies. A copy is a temporary secret too, so its name has
+no ID in the map, and it's never a name the writer may write. Make creates the temporary secret,
+Release reads it and writes into it by its ID, and Watch and report deletes it. Each step names the
+work and the main secret's name, which must be in the set or be a copy's; any other name is refused
+before Bitwarden is asked. It never reads or writes a main secret: the store and the writer, built
+on SDS's own project, do that by name.
 
 The temporary secret's key is `temporary_key(work, name)`: the main secret's name and the work's
 fingerprint. It holds no value and nothing the work's name holds, and a retry gives the same key.
@@ -38,6 +41,7 @@ failure is couldn't check, never refused, because it may have landed.
 """
 
 from collections.abc import Callable, Mapping, Set
+from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
@@ -53,6 +57,7 @@ from sds.identity_and_secrets.store import (
     WriteAnswer,
 )
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
+from sds.instance.setting_names import is_a_name
 from sds.members_and_directives.people import Client
 from sds.modules.bitwarden.account import Account, NotThere, is_an_id
 from sds.modules.bitwarden.replies import (
@@ -78,6 +83,23 @@ NOT_LISTED: Final = "Bitwarden's list after the create didn't show the new secre
 CREATED_A_MAIN_SECRET: Final = "Bitwarden's reply to the create named a main secret"
 
 
+def checked_copies(
+    copies: object, rotated: frozenset[str], ids: Mapping[str, str]
+) -> frozenset[str]:
+    """The names of `copies`, once each is a secret's name with no ID in `ids` that copies a name
+    in `rotated`; otherwise `ValueError`, naming the part."""
+    if not isinstance(copies, Mapping):
+        raise ValueError("the copies a swap keeps aren't a map of names")
+    for copy, copied in copies.items():
+        if not isinstance(copy, str) or not is_a_name(copy):
+            raise ValueError("a copy a swap keeps isn't a secret's name")
+        if copy in ids:
+            raise ValueError(f"{copy}, a copy a swap keeps, has an ID in the map")
+        if copied not in rotated:
+            raise ValueError(f"{copy} copies a secret it may not write")
+    return frozenset(copies)
+
+
 def temporary_key(work: str, name: str) -> str:
     """The key of the temporary secret for `work` and the main secret `name`."""
     return f"sds-temporary-{name}-{fingerprint_of(work).sha256}"
@@ -101,12 +123,14 @@ class BitwardenTemporarySecrets:
         api_url: str,
         identity_url: str,
         sdk: Callable[[str, str], Sdk] = real_sdk,
+        copies: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
         self._account = Account(
             client, organization_id, project_id, ids, token, api_url, identity_url, sdk
         )
         self.client = client
-        self._writable = checked_writable(writable, self._account.ids)
+        rotated = checked_writable(writable, self._account.ids)
+        self._writable = rotated | checked_copies(copies, rotated, self._account.ids)
 
     def create_temporary(self, work: str, name: str, value: SecretValue) -> CreateAnswer:
         if name not in self._writable:

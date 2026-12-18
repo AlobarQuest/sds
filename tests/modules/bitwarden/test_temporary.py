@@ -647,3 +647,43 @@ def test_the_temporary_secrets_part_never_reads_by_name_or_writes_by_name(made):
     assert not hasattr(made.store(), "create_temporary")
     assert not hasattr(made.writer(), "delete_temporary")
     assert made.token.reveal() not in repr(temporary)
+
+
+# A copy's temporary secret: named by a copy of a writable secret, with no ID in the map.
+
+COPY = "database_password_kept"
+
+
+def test_a_copy_of_a_writable_secret_is_made_read_written_and_deleted(made, new_value):
+    temporary = made.temporary(copies={COPY: NAME})
+
+    created = create_temporary(temporary, made.client, WORK, COPY, new_value)
+    assert created.answer is Create.CREATED
+    assert created.secret_id is not None
+    read_back = read_temporary(temporary, made.client, WORK, COPY, created.secret_id)
+    assert read_back.value == new_value
+    other = SecretValue("made-up-other-value")
+    written = write_temporary(temporary, made.client, WORK, COPY, created.secret_id, other)
+    assert written.answer is Write.WRITTEN
+    deleted = delete_temporary(temporary, made.client, WORK, COPY, created.secret_id)
+    assert deleted.answer is Delete.DELETED
+
+
+def test_a_copy_isnt_a_name_the_writer_may_write(made, new_value):
+    made.temporary(copies={COPY: NAME})
+    with pytest.raises(ValueError, match="isn't in the map"):
+        made.writer(writable={NAME, COPY})
+
+
+@pytest.mark.parametrize(
+    ("copies", "named"),
+    [
+        ({COPY: "api_key"}, "copies a secret it may not write"),
+        ({NAME: NAME}, "has an ID in the map"),
+        ({"Database-Copy": NAME}, "isn't a secret's name"),
+        ([COPY], "map of names"),
+    ],
+)
+def test_a_bad_copy_is_refused_by_naming_the_part(made, copies, named):
+    with pytest.raises(ValueError, match=named):
+        made.temporary(copies=copies)

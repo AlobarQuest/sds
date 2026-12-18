@@ -18,7 +18,7 @@ from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.values import fingerprint_of
-from sds.instance.instance_secrets import store_for
+from sds.instance.instance_secrets import store_for, temporaries_for, writer_for
 from sds.instance.member_stations import MemberRepository
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
@@ -216,7 +216,18 @@ def landlord_caller(landlord):
 
 
 @pytest.fixture
-def outside(record, member_record, stop, sender, registry, dependencies, landlord, landlord_caller):
+def outside(
+    record,
+    member_record,
+    stop,
+    sender,
+    registry,
+    dependencies,
+    landlord,
+    landlord_caller,
+    settings,
+    bitwarden,
+):
     known = NotRead()
     return Outside(
         record=record,
@@ -247,6 +258,9 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
         ),
         repositories=OneRepository(),
         ages=FreshAges(),
+        store=bitwarden.store(settings),
+        writer=writer_for(settings, bitwarden.token, sdk=bitwarden.factory),
+        temporaries=temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory),
         model=NeverSent(),
     )
 
@@ -300,8 +314,11 @@ class MadeUpBitwarden:
     def reads(self):
         return [call[1][0] for call in self.sdk.calls if call[0] == "get"]
 
+    def factory(self, api, identity):
+        return self.sdk
+
     def store(self, settings):
-        return store_for(settings, self.token, sdk=lambda api, identity: self.sdk)
+        return store_for(settings, self.token, sdk=self.factory)
 
 
 @pytest.fixture
