@@ -12,6 +12,7 @@ from typing import Any, TypedDict
 
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate, CandidateRefusedError
+from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
@@ -482,12 +483,25 @@ def _onboarded_body(entry: Onboarded) -> dict[str, object]:
         "commands": list(entry.commands),
         "databases": list(entry.databases),
         "deploys": None if at is None else asdict(at),
+        "migrations": _migrations_body(entry.migrations),
+    }
+
+
+def _migrations_body(migrations: Migrations | None) -> dict[str, object] | None:
+    if migrations is None:
+        return None
+    return {
+        "command": migrations.command,
+        "path": migrations.path,
+        "databases": list(migrations.databases),
     }
 
 
 def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
-    """A body kept before the footprint named databases has none, and reads as naming none."""
+    """A body kept before the footprint named databases, or migrations, has none, and reads as
+    naming none."""
     databases = fields.texts("databases") if fields.has("databases") else ()
+    migrations = _migrations(fields) if fields.has("migrations") else None
     deploys = fields.fields_or_none("deploys")
     at = None
     if deploys is not None:
@@ -503,7 +517,17 @@ def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
         commands=fields.texts("commands"),
         databases=databases,
         deploys=at,
+        migrations=migrations,
     )
+
+
+def _migrations(fields: Fields) -> Migrations | None:
+    given = fields.fields_or_none("migrations")
+    if given is None:
+        return None
+    migrations = Migrations(given.text("command"), given.text("path"), given.texts("databases"))
+    given.end()
+    return migrations
 
 
 def _directive_set(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:

@@ -14,8 +14,10 @@ Otherwise it puts live this round's candidate, the one Verify checked (rule 27):
 this round says done, and Make's `Made` is in the record. Release reached with nothing made, a
 candidate with no commit, and a work that names no member are each refused by name, with no call:
 work that changes only a setting isn't released until the Warden decides it (D-160). A statement may
-name settings, and nothing else: one that names a database, whose act isn't built (D-121), is
-refused by name, since putting the files alone live would be a partial Release. Each setting's value
+name settings, and nothing else: one that names a database, as Make's does when a round changes a
+migration (D-172), is refused by name, since putting the files alone live would be a partial
+Release. The landlord's migration run, and so Release's call to it, wait on where the merged
+commit's image comes from (D-173). Each setting's value
 is the approved proposal version's (D-160), read with the record helper Verify reads it with: a
 statement setting with no value there broke Verify's guarantee and raises, and nothing blank is ever
 set. A setting whose name isn't one the landlord can set, and a setting for a member whose app

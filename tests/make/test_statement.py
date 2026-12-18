@@ -46,7 +46,12 @@ def test_a_changed_migration_states_each_of_the_footprints_databases_once(paths)
 
 @pytest.mark.parametrize(
     "paths",
-    [[], ["app/menu.py"], ["db/migrations-old/0001.sql", "db/migrations"], ["x/db/migrations/1.sql"]],
+    [
+        [],
+        ["app/menu.py"],
+        ["db/migrations-old/0001.sql", "db/migrations"],
+        ["x/db/migrations/1.sql"],
+    ],
 )
 def test_no_changed_migration_states_nothing(paths):
     assert migrations_statement(PART, paths) == ()

@@ -49,9 +49,10 @@ def test_migrations_of_another_shape_are_refused_without_repeating_a_value(wrong
     assert MARKED not in str(refused.value).lower()
 
 
-def test_a_make_parts_migrations_are_migrations_or_none(member):
+@pytest.mark.parametrize("wrong", [("migrate", "db/migrations"), "migrate"])
+def test_a_make_parts_migrations_are_migrations_or_none(member, wrong):
     with pytest.raises(ValueError):
-        MakePart(member, "app-a-repository", migrations=("migrate", "db/migrations"))
+        MakePart(member, "app-a-repository", migrations=wrong)
 
 
 def test_migrations_cant_be_changed():

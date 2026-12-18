@@ -55,9 +55,7 @@ def test_a_run_of_another_shape_is_the_callers_mistake(migrations, landlord, wro
     assert landlord.sent == []
 
 
-def test_a_credential_not_placed_is_couldnt_check_and_nothing_is_sent(
-    migrations, landlord, placed
-):
+def test_a_credential_not_placed_is_couldnt_check_and_nothing_is_sent(migrations, landlord, placed):
     placed.answer = CredentialAnswer(Read.NOT_THERE)
     assert migrations.migrate(RUN).answer is Migrate.COULDNT_CHECK
     assert landlord.sent == []

@@ -48,7 +48,7 @@ def test_the_files_databases_are_the_entrys_in_order():
 
 
 def test_the_files_migrations_are_the_entrys():
-    text = FOOTPRINT.replace('npm = true', 'npm = true\ndatabases = ["db-resource-1"]')
+    text = FOOTPRINT.replace("npm = true", 'npm = true\ndatabases = ["db-resource-1"]')
     entry = read(
         text + '\n[migrations]\ncommand = "migrate"\npath = "db/migrations"\n'
         'databases = ["db-resource-1"]\n'
