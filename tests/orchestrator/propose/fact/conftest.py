@@ -19,8 +19,7 @@ from sds.propose.proposal_texts import DependencyValues, ProposalText, ProposalT
 from sds.propose.stage import ProposeStage
 from sds.propose.what_it_may_touch import ItemKind
 from sds.record.member_entries import MemberName, Reported
-from tests.orchestrator.conftest import Flow
-from tests.orchestrator.held_updates.conftest import InMemoryWorkList
+from tests.orchestrator.conftest import Flow, InMemoryRecord
 
 CLIENT = "client-1"
 MEMBER = "member-1"
@@ -121,7 +120,7 @@ class FactFlow(Flow):
 
     def __init__(self, record=None):
         super().__init__()
-        self.record = InMemoryWorkList() if record is None else record
+        self.record = InMemoryRecord() if record is None else record
         self.stages[Stage.INTAKE].script = lambda given: Returned(
             Outcome.DONE, "a fact started the work", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)
         )

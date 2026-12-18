@@ -54,7 +54,6 @@ from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.dependency_move import checked
 from sds.verify.kind_check import check_kind
 from tests.orchestrator.conftest import Flow, InMemoryRecord
-from tests.orchestrator.held_updates.conftest import InMemoryWorkList
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -109,7 +108,7 @@ class HouseRule7Flow(Flow):
 
     def __init__(self, known, limits=(), registry=None, held=None):
         super().__init__()
-        self.record = InMemoryWorkList()
+        self.record = InMemoryRecord()
         self.member_record = InMemoryMemberRecord()
         reporter = NpmReporter(
             dependencies=OneDependency(),

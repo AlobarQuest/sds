@@ -28,6 +28,20 @@ def test_the_migrations_hold_a_file_under_their_folder_and_no_other():
 
 
 @pytest.mark.parametrize(
+    "path",
+    [
+        "db/migrations/../src/app.js",
+        "./db/migrations/0001_start.sql",
+        "db/migrations/./0001_start.sql",
+        "db/migrations//0001_start.sql",
+        "db/migrations/old/",
+    ],
+)
+def test_a_path_with_a_dot_segment_or_one_check_path_refuses_isnt_held(path):
+    assert not MIGRATIONS.holds(path)
+
+
+@pytest.mark.parametrize(
     "wrong",
     [
         ("test", "db/migrations", ("db-resource-1",)),

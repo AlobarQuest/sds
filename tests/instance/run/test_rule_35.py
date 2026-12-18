@@ -1,15 +1,27 @@
 """Rule 35, the runner's part: the Warden's stop is read on every pass and stops all acting. No
-reporter runs and no work moves while it's on; the alarm, which only reports, still runs."""
+reporter runs and no work moves while it's on; the alarm, which only reports, still runs. A pass
+never waits on a backup's ask: a stop set while one is in flight holds every lane by the next pass,
+and the ask's reply is still kept."""
+
+import threading
+from dataclasses import replace
 
 import pytest
 from structlog.testing import capture_logs
 
+from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.instance.alarm import Alarm
+from sds.instance.alert_keys import WorkAlerts
+from sds.instance.off_the_loop import BackupsOffTheLoop
 from sds.instance.runner import Runner
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import wire
+from sds.orchestrator.entries import Replied
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
+from tests.instance.conftest import HELD_EVERY
 from tests.instance.run.conftest import CREDENTIAL, changed
+from tests.members_and_directives.backup.conftest import BackupFlow
 
 
 @pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])
@@ -87,3 +99,54 @@ def test_rule_35_a_stop_turned_on_during_a_report_admits_no_further_fact(
     ).one_pass()
     assert record.kept == []
     assert [sent.url for sent in registry.sent] == [f"https://{HOST}/is-odd/latest"]
+
+
+def test_rule_35_a_stop_during_a_backups_ask_holds_every_lane_by_the_next_pass_and_keeps_its_reply(
+    wired, clock, stop, registry
+):
+    flow = BackupFlow()
+    flow.stop = stop
+    flow.lane = flow.a_lane()
+    gate, answered, threads = threading.Event(), threading.Event(), []
+    back_up = flow.backups.back_up
+
+    def gated(resource, ask_id):
+        gate.wait(5)
+        answer = back_up(resource, ask_id)
+        answered.set()
+        return answer
+
+    def on_a_thread(run):
+        threads.append(threading.Thread(target=run, daemon=True))
+        threads[-1].start()
+
+    flow.backups.back_up = gated
+    flow.modules = {SECRET_STORE: BackupsOffTheLoop(flow.modules[SECRET_STORE], start=on_a_thread)}
+    orchestrator = flow.orchestrator
+    runner = Runner(
+        replace(
+            wired,
+            orchestrator=orchestrator,
+            alarm=Alarm(orchestrator, wired.sender, WorkAlerts("instance-1"), HELD_EVERY),
+            reporters=(*wired.reporters, flow.lane),
+            works=flow.record,
+            stop=stop,
+        ),
+        clock,
+    )
+
+    runner.one_pass()
+    assert not answered.is_set()
+    assert len(threads) == 1
+    stop.switch = Switch.STOPPED
+    gate.set()
+    threads[0].join(5)
+    asked = len(registry.sent)
+    clock.later(60)
+    runner.one_pass()
+
+    replies = [entry for entry in flow.of(Replied) if entry.stage is Stage.RELEASE]
+    assert [entry.at for entry in replies] == [clock.now]
+    assert len(flow.backups.asked) == 1
+    assert len(threads) == 1
+    assert len(registry.sent) == asked

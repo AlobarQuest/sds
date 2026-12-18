@@ -37,8 +37,7 @@ from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.stage import VerifyStage
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.make.stage.conftest import STAGE as MAKE
-from tests.orchestrator.conftest import Flow
-from tests.orchestrator.held_updates.conftest import InMemoryWorkList
+from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 17, 12, tzinfo=UTC)
@@ -150,7 +149,7 @@ class RestartFlow(Flow):
 
     def __init__(self):
         super().__init__()
-        self.record = InMemoryWorkList()
+        self.record = InMemoryRecord()
         self.member_record = InMemoryMemberRecord()
         self.now = NOW
         self.app = MadeUpApp()
@@ -202,6 +201,7 @@ class RestartFlow(Flow):
             facts=KINDS_OF_FACT,
             texts=FACT_TEXTS,
             release_parts=Footprints(),
+            works=self.record,
         )
 
     def report(self):
