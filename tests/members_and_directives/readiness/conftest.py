@@ -91,16 +91,6 @@ class FakeRepository:
 
 
 @dataclass
-class FakeLandlordsList:
-    answers: dict[str, object] = field(default_factory=dict)
-    asked: list[str] = field(default_factory=list)
-
-    def on_the_list(self, database):
-        self.asked.append(database)
-        return self.answers.get(database, Answer.PASSED)
-
-
-@dataclass
 class FakeApp:
     """The app's two addresses. Each read records the host and path it was asked."""
 
@@ -125,20 +115,14 @@ def repository():
 
 
 @pytest.fixture
-def landlords_list():
-    return FakeLandlordsList()
-
-
-@pytest.fixture
 def app():
     return FakeApp()
 
 
 @pytest.fixture
-def readers(repository, landlords_list, app):
+def readers(repository, app):
     return Readers(
         repository=repository,
-        landlords_list=landlords_list,
         running_commit=app.read_running_commit,
         health=app.read_health,
     )

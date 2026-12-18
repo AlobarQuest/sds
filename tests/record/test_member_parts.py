@@ -8,11 +8,18 @@ import pytest
 from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy, Migrations
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.people import Client, Member
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.github.repository import Repository
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.errors import UnreadableEntryError
 from sds.record.member_entries import MemberName
-from sds.record.member_parts import ONBOARDING, DirectiveSet, Onboarded, VersionLimitSet
+from sds.record.member_parts import (
+    ONBOARDING,
+    DirectiveSet,
+    HowOnboarded,
+    Onboarded,
+    VersionLimitSet,
+)
 from sds.record.rows import MEMBER_ROWS, is_same_entry
 from sds.record.samples import CLIENT, NOON, WARDEN, onboarded
 
@@ -137,6 +144,43 @@ def test_an_onboarding_row_with_no_migrations_holds_no_migrations_key():
     assert isinstance(body, dict) and "migrations" not in body
 
 
+def test_onboarding_by_the_command_comes_back_with_the_features_on():
+    entry = replace(onboarded(MEMBER), features=(ReadyFor.UPDATE, ReadyFor.BACKUPS))
+    row = MEMBER_ROWS.row_of(entry)
+    body = row["body"]
+    assert isinstance(body, dict) and body["features"] == ["Update", "Backups"]
+    assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
+
+
+def test_an_onboarding_row_done_by_hand_holds_no_features_and_reads_as_none_on():
+    """So the reader before the command, which refuses a key it doesn't know, still reads it."""
+    entry = replace(onboarded(MEMBER), how=HowOnboarded.BY_HAND, features=())
+    row = MEMBER_ROWS.row_of(entry)
+    assert isinstance(row["body"], dict) and "features" not in row["body"]
+    kept = MEMBER_ROWS.entry_of(row | {"number": 1})
+    assert isinstance(kept, Onboarded) and kept.features == ()
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        (ReadyFor.UPDATE, ReadyFor.UPDATE),
+        (ReadyFor.BACKUPS, ReadyFor.UPDATE),
+        ("Update",),
+        [ReadyFor.UPDATE],
+    ],
+    ids=str,
+)
+def test_onboarding_names_each_feature_on_once_in_their_order(features):
+    with pytest.raises(ValueError, match="feature"):
+        replace(onboarded(MEMBER), features=features)
+
+
+def test_onboarding_done_by_hand_names_no_feature_on():
+    with pytest.raises(ValueError, match="by hand"):
+        replace(onboarded(MEMBER), how=HowOnboarded.BY_HAND)
+
+
 def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
     row = MEMBER_ROWS.row_of(onboarded(MEMBER))
     kept = row["body"]
@@ -150,6 +194,8 @@ def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
     "body",
     [
         {"how": "by mail"},
+        {"features": ["Flying"]},
+        {"features": "Update"},
         {"npm": "true"},
         {"deploys": {"app": "app-resource-1"}},
         {"commands": "test"},
