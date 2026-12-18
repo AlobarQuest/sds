@@ -34,7 +34,9 @@ Outcome: done
   included.
 - New tests: 5 rule tests in `tests/orchestrator/verify_waiting/`, all of which fail on the old
   code; 4 who-may-act tests at Verify; 8 deploy-pause tests; 7 rule 20 tests; 1 wiring test.
-- `make check`: MAKE_CHECK_RESULT
+- `SDS_TEST_DATABASE=<local throwaway sds_test_hq_w_641> make check`: `all checks: passed`, 20116
+  tests collected and 20116 passed (main's last count, in #276's report, was 20093). A first run
+  failed on one pyright error in a new test (`account` may be None), which is now fixed.
 - `code-standards risk`: `normal`. `/code-review` (medium): 3 nits, none changed (see Concerns).
 
 ## Concerns
