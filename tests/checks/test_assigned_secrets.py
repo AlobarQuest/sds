@@ -1,0 +1,85 @@
+"""Each value here is joined from pieces shorter than the shape's shortest value when the tests run,
+so that this file holds none: the secrets check examines it too."""
+
+import pytest
+
+from sds.checks.assigned_secrets import holds_an_assigned_secret
+
+# A 32-hex provider key, and a mixed password, neither with a prefix of its own.
+HEX_KEY = "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
+MIXED = "Xk9fL2pQ" + "7mR4vT8w"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "API" + "_KEY=" + HEX_KEY,
+        "export GITHUB" + "_TOKEN=" + HEX_KEY,
+        "password" + ' = "' + MIXED + '"',
+        "db_pass" + "word: " + MIXED,
+        '{"client' + '_secret": "' + MIXED + '"}',
+        "const apiKey" + " = '" + MIXED + "';",
+        "SECRET" + "_KEY := `" + HEX_KEY + "`",
+    ],
+    ids=["env", "export", "python", "yaml", "json", "javascript", "go"],
+)
+def test_a_secret_named_key_assigned_a_random_literal_is_found(text):
+    assert holds_an_assigned_secret(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "password" + ' = ""',
+        "API" + "_KEY=${API" + "_KEY}",
+        "password: {{ vault" + ".db }}",
+        "API" + "_KEY=<your" + "-key>",
+        "password" + ' = "change' + 'me12345678"',
+        "api" + '_key = "your-api-' + 'key-here-1"',
+        "TOKEN" + "=example" + "Token1234",
+        "password" + ' = "test' + 'Pass12345"',
+        "password" + ' = "dummy' + 'Value12345"',
+        "SECRET" + "=xxxxxxxx" + "xxxx1234",
+    ],
+    ids=[
+        "empty",
+        "variable",
+        "template",
+        "angle",
+        "changeme",
+        "your",
+        "example",
+        "test",
+        "dummy",
+        "x",
+    ],
+)
+def test_a_placeholder_is_left_alone(text):
+    assert not holds_an_assigned_secret(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "password" + ' = "Ab1' + 'cD2"',
+        "TOKEN" + "=aaaa1111" + "aaaa1111",
+        "token" + " = self.github" + "_token_value",
+        "password" + ' = os.environ["DB' + '_PASSWORD"]',
+        "api" + "_key = settings" + ".get('key1')",
+        "version" + " = " + HEX_KEY,
+        "tokenizer" + ' = "' + MIXED + '"',
+        "if token" + ' == "' + MIXED + '":',
+    ],
+    ids=[
+        "short",
+        "low entropy",
+        "no digit",
+        "a lookup",
+        "a call",
+        "not secret-named",
+        "longer name",
+        "comparison",
+    ],
+)
+def test_what_isnt_a_literal_secret_is_left_alone(text):
+    assert not holds_an_assigned_secret(text)
