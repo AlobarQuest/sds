@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy
+from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy, Migrations
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.people import Client, Member
 from sds.modules.github.repository import Repository
@@ -17,6 +17,7 @@ from sds.record.rows import MEMBER_ROWS, is_same_entry
 from sds.record.samples import CLIENT, NOON, WARDEN, onboarded
 
 MEMBER = MemberName(client="client-1", name="app-1")
+MIGRATIONS = Migrations("migrate", "db/migrations", ("db-resource-1",))
 OF = Member("app-1", Client("client-1", "a passkey"))
 
 
@@ -39,6 +40,27 @@ def test_onboarding_gives_out_its_databases_none_by_default():
     assert onboarded(MEMBER).databases_part(OF) == Databases(OF)
     entry = replace(onboarded(MEMBER), databases=("db-resource-1",))
     assert entry.databases_part(OF).names == ("db-resource-1",)
+
+
+def test_onboarding_gives_its_migrations_to_the_make_part_none_by_default():
+    assert onboarded(MEMBER).make_part(OF).migrations is None
+    entry = replace(onboarded(MEMBER), databases=("db-resource-1",), migrations=MIGRATIONS)
+    assert entry.make_part(OF).migrations == MIGRATIONS
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"migrations": MIGRATIONS},
+        {"databases": ("db-resource-1",), "migrations": MIGRATIONS, "deploys": None},
+        {"databases": ("db-resource-2",), "migrations": MIGRATIONS},
+        {"databases": ("db-resource-1",), "migrations": ("migrate", "db/migrations")},
+    ],
+    ids=["a database not its own", "an app that doesn't deploy", "another database", "a tuple"],
+)
+def test_onboarding_refuses_migrations_not_for_its_app_and_databases(wrong):
+    with pytest.raises(ValueError):
+        replace(onboarded(MEMBER), **wrong)
 
 
 def test_an_app_with_nowhere_to_be_found_doesnt_deploy():
@@ -103,6 +125,18 @@ def test_onboarding_comes_back_from_its_row(deploys):
     assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
 
 
+def test_onboarding_with_migrations_comes_back_from_its_row():
+    entry = replace(onboarded(MEMBER), databases=("db-resource-1",), migrations=MIGRATIONS)
+    row = MEMBER_ROWS.row_of(entry)
+    assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
+
+
+def test_an_onboarding_row_with_no_migrations_holds_no_migrations_key():
+    """So the reader before migrations, which refuses a key it doesn't know, still reads it."""
+    body = MEMBER_ROWS.row_of(onboarded(MEMBER))["body"]
+    assert isinstance(body, dict) and "migrations" not in body
+
+
 def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
     row = MEMBER_ROWS.row_of(onboarded(MEMBER))
     kept = row["body"]
@@ -120,6 +154,9 @@ def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
         {"deploys": {"app": "app-resource-1"}},
         {"commands": "test"},
         {"databases": "db-resource-1"},
+        {"migrations": {"command": "migrate"}},
+        {"migrations": "migrate"},
+        {"migrations": None},
         {"extra": 1},
     ],
     ids=str,

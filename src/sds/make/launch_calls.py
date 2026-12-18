@@ -24,6 +24,7 @@ from sds.make import stuck
 from sds.make.asking import Answered, Ask, answered
 from sds.make.candidate import Candidate
 from sds.make.errors import CouldntCheckError
+from sds.make.statement import migrations_statement
 from sds.make.still_running import latest
 from sds.members_and_directives.footprint import MakePart
 from sds.modules.github import head_call, round_write_call
@@ -156,8 +157,11 @@ def written(
     return stuck_on(stuck.WRITE_STUCK[written.answer.answer], written)
 
 
-def made(written: Answered[RoundWriteAnswer], head: str) -> Returned:
-    candidate = Candidate(commit=written.answer.commit, base=head)
+def made(written: Answered[RoundWriteAnswer], head: str, part: MakePart) -> Returned:
+    """`MADE`, with the round's commit on `head` and the statement its files give (`statement`)."""
+    paths = (each.path for each in written.answer.files or ())
+    statement = migrations_statement(part, paths)
+    candidate = Candidate(commit=written.answer.commit, base=head, statement=statement)
     return Returned(
         Outcome.MADE,
         f"the round's commit {candidate.commit} is written",

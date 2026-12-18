@@ -5,7 +5,8 @@ ask's own contract is in its own file: the GitHub token's in `landlord`, the dep
 `landlord_launch`, its run and close in `landlord_launch_run`, its read-out in
 `landlord_launch_read`, its write in `landlord_launch_write`, the creates' in
 `landlord_create_reply` and the three `landlord_create_*` files it names, the restart's in
-`landlord_restart`, the logs' in `landlord_logs`, and the backup's in `landlord_backup`.
+`landlord_restart`, the logs' in `landlord_logs`, the backup's in `landlord_backup`, and the
+migration run's in `landlord_migrate`.
 
 - The module: the landlord caller is part of the secret store module (D-130), so a call that asks
   the landlord is a module call to `MODULE`. Each call's reply names its answer by its value as

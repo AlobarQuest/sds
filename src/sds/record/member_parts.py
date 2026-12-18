@@ -4,8 +4,9 @@ version limits (D-102; rules 7, 11). Each is added through the record's one path
 `Onboarded` is onboarding's entry. It holds the member's GitHub repository, the landlord's name for
 it, whether the member's footprint names npm, the commands it picks for a model to run, the
 landlord's names for its databases, and, for an app that deploys, where the app is and reports
-itself. It says how onboarding was done: until B7's
-onboarding asks exist, a person does it by hand, and the entry names them. Its name is
+itself, and its migrations, if it has any to run: their databases are among its own (D-172). It
+says how onboarding was done: until B7's onboarding asks exist, a person does it by hand, and the
+entry names them. Its name is
 `ONBOARDING`, so a member has one, and a second that differs is a conflict.
 
 `DirectiveSet` is a directive for one declared kind of change, and `VersionLimitSet` a version limit
@@ -26,6 +27,7 @@ from sds.members_and_directives.footprint import (
     Deploys,
     DoesntDeploy,
     MakePart,
+    Migrations,
     ReleasePart,
 )
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
@@ -58,7 +60,8 @@ class AppAt:
 @dataclass(frozen=True, kw_only=True)
 class Onboarded(MemberEntry):
     """`deploys` is None for an app that doesn't deploy. `commands` and `databases` are in the
-    member's order."""
+    member's order. `migrations` is None for a member with none to run; it's only for an app that
+    deploys, on the member's own databases."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
@@ -70,6 +73,7 @@ class Onboarded(MemberEntry):
     commands: tuple[str, ...] = ()
     databases: tuple[str, ...] = ()
     deploys: AppAt | None = None
+    migrations: Migrations | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -81,11 +85,22 @@ class Onboarded(MemberEntry):
             raise ValueError("onboarding's entry holds its commands as a tuple")
         if self.deploys is not None and type(self.deploys) is not AppAt:
             raise ValueError("onboarding's entry holds where the app is, or nothing")
+        self._check_migrations()
         self.github()
         member = _checked(self)
         self.release_part(member)
         self.make_part(member)
         self.databases_part(member)
+
+    def _check_migrations(self) -> None:
+        if self.migrations is None:
+            return
+        if type(self.migrations) is not Migrations:
+            raise ValueError("onboarding's entry holds the member's migrations, or nothing")
+        if self.deploys is None:
+            raise ValueError("onboarding's entry holds migrations only for an app that deploys")
+        if not set(self.migrations.databases) <= set(self.databases):
+            raise ValueError("onboarding's entry runs migrations only on the member's databases")
 
     @property
     def name(self) -> str:
@@ -108,7 +123,7 @@ class Onboarded(MemberEntry):
         )
 
     def make_part(self, member: Member) -> MakePart:
-        return MakePart(member, self.resource, commands=self.commands)
+        return MakePart(member, self.resource, commands=self.commands, migrations=self.migrations)
 
     def databases_part(self, member: Member) -> Databases:
         return Databases(member, self.databases)

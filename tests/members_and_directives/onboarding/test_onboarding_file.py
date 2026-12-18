@@ -3,6 +3,7 @@ doesn't deploy. A refusal never repeats a value."""
 
 import pytest
 
+from sds.members_and_directives.footprint import Migrations
 from sds.members_and_directives.onboarding_file import OnboardingFileError, onboarding_from
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
@@ -46,10 +47,23 @@ def test_the_files_databases_are_the_entrys_in_order():
     assert entry.databases == ("db-resource-2", "db-resource-1")
 
 
+def test_the_files_migrations_are_the_entrys():
+    text = FOOTPRINT.replace("npm = true", 'npm = true\ndatabases = ["db-resource-1"]')
+    entry = read(
+        text + '\n[migrations]\ncommand = "migrate"\npath = "db/migrations"\n'
+        'databases = ["db-resource-1"]\n'
+    )
+    assert entry.migrations == Migrations("migrate", "db/migrations", ("db-resource-1",))
+    assert read(FOOTPRINT).migrations is None
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "made-up-text = [",
+        NO_DEPLOY + 'migrations = "made-up-text"\n',
+        NO_DEPLOY + '[migrations]\ncommand = "migrate"\npath = "db/migrations"\n',
+        NO_DEPLOY + '[migrations]\ncommand = 7\npath = "db"\ndatabases = []\n',
         NO_DEPLOY + 'made-up-text = "x"\n',
         NO_DEPLOY.replace('member = "app-a"\n', ""),
         NO_DEPLOY.replace('"example-owner"', "7"),

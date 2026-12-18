@@ -15,6 +15,7 @@ from sds.modules.model_station.allowed_commands import AllowedCommand, check
 from sds.modules.toolchain import npm_commands
 from sds.modules.toolchain.npm_commands import (
     DECLARED,
+    MIGRATIONS,
     NotDeclaredCommandsError,
     allowed_commands,
 )
@@ -55,3 +56,19 @@ def test_rule_34_every_pick_together_allows_only_the_declared_commands():
     assert set(allowed.entries) == set(DECLARED.values())
     for asked in (["npm", "install", "x"], ["sh", "-c", "npm test"], ["npm", "test", "--watch"]):
         assert check(allowed, asked).result.answer is Answer.FAILED
+
+
+def test_rule_34_a_migration_command_is_never_one_a_model_may_run():
+    leads = {each.lead for each in DECLARED.values()}
+    assert leads.isdisjoint(MIGRATIONS.values())
+    for pick in MIGRATIONS:
+        with pytest.raises(NotDeclaredCommandsError):
+            allowed_commands((pick,))
+    allowed = allowed_commands(tuple(DECLARED))
+    for command in MIGRATIONS.values():
+        assert check(allowed, list(command)).result.answer is Answer.FAILED
+
+
+def test_rule_34_the_migration_declaration_cant_be_added_to_at_run_time():
+    with pytest.raises(TypeError):
+        cast("MutableMapping[str, tuple[str, ...]]", MIGRATIONS)["sh"] = ("sh", "-c", "x")

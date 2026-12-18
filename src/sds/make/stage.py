@@ -198,7 +198,7 @@ class MakeStage:
             return _nothing_changed(given, names, dependency, head.answer, launch, part)
         made = round_candidate(given.entries, given.round)
         if made is None:
-            return calls.made(written, head.answer)
+            return calls.made(written, head.answer, part)
         removed = calls.removed(given, names[REMOVE][0], launch, part)
         if isinstance(removed, Returned):
             return removed
