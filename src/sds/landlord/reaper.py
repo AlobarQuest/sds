@@ -1,10 +1,12 @@
 """The time limit (D-163): every launch past its expiry is removed, found by the landlord's own
 labels, so a launch an instance left behind, or one started before the landlord restarted, never
-runs on. A probe left behind, and a launch's network left without its container, go the same way.
-Each removal is named in the log before it's done (rule 25).
+runs on. A probe left behind, a launch's network left without its container, and a migration's run
+the landlord left, by a restart, with its image, go the same way. Each removal is named in the log
+before it's done (rule 25).
 
 The reaper acts only on what is the landlord's own by its label and its name both: a launch, or
-its network, named as `launch_name` names one, or a probe named as `launch_network` names one. Any
+its network, named as `launch_name` names one, a probe named as `launch_network` names one, or a
+migration's run named as `run_name` names one, and that run's image, tagged with its commit. Any
 other, even one with the label, is never touched. One of its own whose expiry can't be
 read couldn't check: it's left, and logged, never taken as expired.
 
@@ -16,10 +18,13 @@ import threading
 from datetime import datetime
 from typing import Final
 
+from sds.identity_and_secrets.landlord_deploy import is_a_commit
 from sds.landlord.journal import JournalError
 from sds.landlord.launch_network import CONTROL_PREFIX, PROBE_PREFIX
 from sds.landlord.launches import (
+    COMMIT_LABEL,
     KIND_LAUNCH,
+    KIND_MIGRATION,
     KIND_PROBE,
     LABEL,
     Launches,
@@ -28,6 +33,7 @@ from sds.landlord.launches import (
     remove_launch,
 )
 from sds.landlord.logs import log
+from sds.landlord.migrations import is_a_run_name, remove_run, run_image
 from sds.landlord.vendors import Container, VendorFailed
 
 REAP_EVERY_S: Final = 30.0
@@ -41,9 +47,15 @@ def reap(launches: Launches) -> list[str]:
     for container in docker.containers(LABEL):
         if not _is_its_own(container) or not _is_past(container, now):
             continue
-        if container.labels.get(LABEL) == KIND_LAUNCH:
+        kind = container.labels.get(LABEL)
+        commit = container.labels.get(COMMIT_LABEL)
+        if kind == KIND_LAUNCH:
             with launches.lock(container.name):
                 remove_launch(launches, container, PAST_ITS_TIME_LIMIT)
+        elif kind == KIND_MIGRATION and is_a_commit(commit):
+            assert commit is not None
+            image = run_image(container.name, commit)
+            remove_run(launches, container.name, image, PAST_ITS_TIME_LIMIT)
         else:
             log(f"removing: {PAST_ITS_TIME_LIMIT}", name=container.name)
             docker.remove_container(container.name)
@@ -67,6 +79,8 @@ def _is_its_own(container: Container) -> bool:
     kind, name = container.labels.get(LABEL), container.name
     if kind == KIND_LAUNCH:
         return is_a_launch_name(name)
+    if kind == KIND_MIGRATION:
+        return is_a_run_name(name)
     if kind == KIND_PROBE:
         return any(
             name.startswith(prefix) and is_a_launch_name(name.removeprefix(prefix))

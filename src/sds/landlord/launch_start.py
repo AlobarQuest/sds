@@ -21,8 +21,6 @@ the reaper removes it. One whose container went is gone (410): its record is kep
 and marked ended.
 """
 
-import io
-import tarfile
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -61,7 +59,7 @@ from sds.landlord.launches import (
     remove_launch,
 )
 from sds.landlord.logs import log
-from sds.landlord.members_code import SYMLINK_MODE
+from sds.landlord.members_code import commit_tar
 from sds.landlord.vendors import NewContainer, VendorFailed
 
 STOPPED: Final = "the launch stopped after a step was done, so it can't be made again"
@@ -179,29 +177,4 @@ def _new(
 
 def members_copy(launches: Launches, repository: Repository, commit: str) -> bytes:
     """A tar of the commit's files under the member's copy's folder."""
-    tree = launches.code.tree(repository, commit)
-    contents = launches.code.contents(repository, [entry.blob for entry in tree.values()])
-    copied = io.BytesIO()
-    folder = MEMBERS_COPY.lstrip("/")
-    with tarfile.open(fileobj=copied, mode="w", format=tarfile.PAX_FORMAT) as tar:
-        tar.addfile(_folder(folder))
-        for path, entry in sorted(tree.items()):
-            member = tarfile.TarInfo(f"{folder}/{path}")
-            content = contents[entry.blob]
-            if entry.mode == SYMLINK_MODE:
-                target = content.decode("utf-8", "surrogateescape")
-                member.type, member.linkname = tarfile.SYMTYPE, target
-                tar.addfile(member)
-            else:
-                member.mode, member.size = (
-                    (0o755 if entry.mode == "100755" else 0o644),
-                    len(content),
-                )
-                tar.addfile(member, io.BytesIO(content))
-    return copied.getvalue()
-
-
-def _folder(name: str) -> tarfile.TarInfo:
-    folder = tarfile.TarInfo(name)
-    folder.type, folder.mode = tarfile.DIRTYPE, 0o755
-    return folder
+    return commit_tar(launches.code, repository, commit, into=MEMBERS_COPY.lstrip("/"))

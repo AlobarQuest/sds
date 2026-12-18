@@ -1,9 +1,9 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, and a database's engine (`Hosting`, which
-`coolify` gives), Docker for a launch, a placed secret, and a database's dump (`Docker`, which
-`docker` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests give
-fakes of each.
+a deploy, a set, a create, a restart, a read of logs, a database's engine, and an app's source and
+settings (`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a database's
+dump, and a migration's build and run (`Docker`, which `docker` gives), and a client's bucket for
+its backups (`Storage`, which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -59,6 +59,28 @@ class NewResource:
     destination: str
     cpu_millicores: int
     memory_mib: int
+
+
+@dataclass(frozen=True)
+class AppSource:
+    """Where an application is built from, as the hosting gives it: its repository as
+    `owner/name`, the folder in it the build starts from, and its Dockerfile's path in that
+    folder, each relative to the repository's root with no leading slash; the root is ``."""
+
+    repository: str
+    folder: str
+    dockerfile: str
+
+
+@dataclass(frozen=True, repr=False)
+class AppSettings:
+    """An application's own variables, each value by its name. A value may be a secret, or empty,
+    so none is ever shown: not in a repr, a log line, or a reason (rule 23)."""
+
+    values: Mapping[str, str]
+
+    def __repr__(self) -> str:
+        return f"AppSettings({len(self.values)} variables)"
 
 
 @dataclass(frozen=True)
@@ -130,6 +152,15 @@ class Hosting(Protocol):
         """The engine of the database `database`, as Coolify names it, or `VendorFailed`."""
         ...
 
+    def app_source(self, app: str) -> AppSource:
+        """Where the application `app` is built from, or `VendorFailed`."""
+        ...
+
+    def app_settings(self, app: str) -> AppSettings:
+        """The application `app`'s own variables, as its running container has them, or
+        `VendorFailed`."""
+        ...
+
 
 class PathKind(Enum):
     FILE = "a regular file"
@@ -161,6 +192,24 @@ class NewContainer:
     cpu_millicores: int
     memory_mib: int
     folder: str
+
+
+@dataclass(frozen=True)
+class NewRun:
+    """What a migration's container is created with: the image built for it, the command, the app's
+    own settings as its environment, which may hold secrets (D-172), its labels, the network, and
+    its limits."""
+
+    image: str
+    command: tuple[str, ...]
+    environment: AppSettings
+    labels: Mapping[str, str]
+    network: str
+    cpu_millicores: int
+    memory_mib: int
+
+    def __repr__(self) -> str:
+        return f"NewRun({self.image}, {self.command})"
 
 
 @dataclass(frozen=True)
@@ -196,6 +245,27 @@ class Docker(Protocol):
         ...
 
     def create_container(self, name: str, new: NewContainer) -> None: ...
+
+    def build_image(
+        self,
+        image: str,
+        context: bytes,
+        dockerfile: str,
+        *,
+        cpu_millicores: int,
+        memory_mib: int,
+        timeout: float,
+    ) -> None:
+        """Builds `image` from the tar `context` with the Dockerfile at `dockerfile` in it, within
+        the limits and `timeout` seconds; a build that fails raises `VendorFailed`. Nothing else
+        goes into the build: no build argument, no secret."""
+        ...
+
+    def remove_image(self, image: str) -> None:
+        """Removes the image; one that isn't there is already removed."""
+        ...
+
+    def create_run(self, name: str, new: NewRun) -> None: ...
 
     def start(self, name: str) -> None: ...
 

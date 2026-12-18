@@ -24,6 +24,7 @@ from sds.landlord.vendors import (
     Container,
     Executed,
     NewContainer,
+    NewRun,
     PastCap,
     PathKind,
     VendorFailed,
@@ -38,6 +39,9 @@ GO_FOLDER: Final = 1 << 31
 GO_SYMLINK: Final = 1 << 27
 GO_TYPES: Final = GO_FOLDER | GO_SYMLINK | (1 << 26) | (1 << 25) | (1 << 24) | (1 << 21) | (1 << 19)
 NANO_PER_MILLICORE: Final = 1_000_000
+# A build's CPU limit is a quota of microseconds in each period: a millicore is 100 of 100000.
+CPU_PERIOD: Final = 100_000
+QUOTA_PER_MILLICORE: Final = CPU_PERIOD // 1000
 MIB: Final = 1024 * 1024
 # The most processes one container may run at once, so a command can't take the server's.
 MOST_PROCESSES: Final = 4096
@@ -99,6 +103,58 @@ class Docker:
             "Env": [],
             "Labels": dict(new.labels),
             "WorkingDir": new.folder,
+            "HostConfig": {
+                "NanoCpus": new.cpu_millicores * NANO_PER_MILLICORE,
+                "Memory": new.memory_mib * MIB,
+                "MemorySwap": new.memory_mib * MIB,
+                "NetworkMode": new.network,
+                "SecurityOpt": ["no-new-privileges"],
+                "PidsLimit": MOST_PROCESSES,
+            },
+        }
+        self._call("POST", "/containers/create?" + urlencode({"name": name}), body, (201,))
+
+    def build_image(
+        self,
+        image: str,
+        context: bytes,
+        dockerfile: str,
+        *,
+        cpu_millicores: int,
+        memory_mib: int,
+        timeout: float,
+    ) -> None:
+        query = urlencode(
+            {
+                "t": image,
+                "dockerfile": dockerfile,
+                "rm": "1",
+                "forcerm": "1",
+                "memory": memory_mib * MIB,
+                "memswap": memory_mib * MIB,
+                "cpuperiod": CPU_PERIOD,
+                "cpuquota": cpu_millicores * QUOTA_PER_MILLICORE,
+            }
+        )
+        _, body = self._call(
+            "POST", f"/build?{query}", context, (200,), timeout, content_type="application/x-tar"
+        )
+        # Docker answers 200 once the build begins, and a failure is a line of its stream.
+        lines = [object_from(line) for line in body.splitlines() if line.strip()]
+        if any(line is None or "error" in line or "errorDetail" in line for line in lines):
+            raise VendorFailed("Docker's build of the image failed")
+        self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200,))
+
+    def remove_image(self, image: str) -> None:
+        self._call("DELETE", f"/images/{quote(image, safe='')}?force=1", None, (200, 404))
+
+    def create_run(self, name: str, new: NewRun) -> None:
+        body = {
+            "Image": new.image,
+            "Entrypoint": list(new.command[:1]),
+            "Cmd": list(new.command[1:]),
+            "Env": [f"{key}={value}" for key, value in new.environment.values.items()],
+            "Labels": dict(new.labels),
             "HostConfig": {
                 "NanoCpus": new.cpu_millicores * NANO_PER_MILLICORE,
                 "Memory": new.memory_mib * MIB,

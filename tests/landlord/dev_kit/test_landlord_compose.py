@@ -25,7 +25,7 @@ def test_each_landlord_setting_is_passed_through_by_its_own_name():
         name for name, _ in READERS.values()
     }
     assert {name for name, found in passed.items() if found["rule"] == ":-"} == {
-        name for name, _ in OPTIONAL.values()
+        name for group in OPTIONAL for name, _ in group.values()
     }
 
 

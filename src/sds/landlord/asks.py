@@ -55,7 +55,7 @@ from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.place_secret import is_placeable, place
-from sds.landlord.settings import LogsCaps
+from sds.landlord.settings import LogsCaps, MigrationSettings
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 
 
@@ -75,6 +75,7 @@ class Landlord:
     client_names: ClientNames
     proxy: str
     backups: Backups | None = None
+    migrations: MigrationSettings | None = None
 
 
 @dataclass(frozen=True)

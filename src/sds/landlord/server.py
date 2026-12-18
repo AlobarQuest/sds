@@ -5,7 +5,7 @@ which ends TLS. One request on each connection; nothing is ever redirected.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
-  `backups`): the
+  `backups`, `migrations`): the
   credential is checked first (`credentials`), and one it doesn't know is `401`; a hashes file
   that can't be read is `503`.
   The body is then read: a length not given plainly as `Content-Length`, or a `Transfer-Encoding`,
@@ -30,6 +30,7 @@ from typing import Final
 from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
 from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
+from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer
 from sds.landlord.asks import ASKS, Landlord, answer_ask
 from sds.landlord.backups import answer_backup_ask
@@ -38,6 +39,7 @@ from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
 from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
 from sds.landlord.logs import log
+from sds.landlord.migrations import answer_migrate_ask
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
 __all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
@@ -51,7 +53,9 @@ READ_TIMEOUT: Final = 30
 HEALTH: Final = "/health"
 VERSION: Final = "/version"
 DIGITS: Final = frozenset("0123456789")
-ASK_PATHS: Final = frozenset({*ASKS, *LAUNCH_ASKS, *CREATE_ASKS, *HOSTING_ASKS, BACKUP_PATH})
+ASK_PATHS: Final = frozenset(
+    {*ASKS, *LAUNCH_ASKS, *CREATE_ASKS, *HOSTING_ASKS, BACKUP_PATH, MIGRATE_PATH}
+)
 
 
 @dataclass(frozen=True)
@@ -174,6 +178,8 @@ def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:
         return answer_hosting_ask
     if path == BACKUP_PATH:
         return answer_backup_ask
+    if path == MIGRATE_PATH:
+        return answer_migrate_ask
     return answer_ask
 
 

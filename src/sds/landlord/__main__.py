@@ -90,6 +90,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             settings=backups,
             dumps=settings.state / DUMPS,
         ),
+        migrations=settings.migrations,
     )
 
 

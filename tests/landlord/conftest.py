@@ -192,11 +192,17 @@ def write_hashes(path, credentials):
 
 @contextmanager
 def running_landlord(
-    tmp_path, tokens, hosting, launches=None, logs_caps=DEFAULT_LOGS_CAPS, backups=None
+    tmp_path,
+    tokens,
+    hosting,
+    launches=None,
+    logs_caps=DEFAULT_LOGS_CAPS,
+    backups=None,
+    migrations=None,
 ):
     """A landlord served on 127.0.0.1 with `tokens`, `hosting`, and `launches` (a fake Docker and
-    a fake member's code unless given), its list, its caps on logs, what its backups need, none
-    unless given, and a credential for each of two clients."""
+    a fake member's code unless given), its list, its caps on logs, what its backups need and its
+    migrations' limits, each none unless given, and a credential for each of two clients."""
     credentials = {"client-a": made_up_credential(), "client-b": made_up_credential()}
     clients, hashes = tmp_path / "clients.toml", tmp_path / "hashes.json"
     clients.write_text(LIST)
@@ -212,6 +218,7 @@ def running_landlord(
         client_names=CLIENT_NAMES,
         proxy=PROXY,
         backups=backups,
+        migrations=migrations,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)

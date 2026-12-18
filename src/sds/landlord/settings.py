@@ -33,8 +33,16 @@ process's user alone (D-168's shape), read at each ask.
   how long a backup is kept, each a whole number no more than the code's own most
   (`backup_settings`); its default there when unset.
 
+- `SDS_LANDLORD_MIGRATION_CPU_MILLICORES`, `SDS_LANDLORD_MIGRATION_MEMORY_MIB`, and
+  `SDS_LANDLORD_MIGRATION_SECONDS`: the CPU and memory limits on a member app's migration, each of
+  its image's build and its run, which count against the client's share (D-155), and the time
+  limit on each, each a whole number no more than the code's own most (`MOST_MIGRATION`), set
+  together or not at all, with no default. Unset, no migration is run: the migrate ask is couldn't
+  check.
+
 A path is absolute. A setting missing or of the wrong shape raises `SettingError`, which names
-each one and never its value; so does one of the two backup settings set without the other.
+each one and never its value; so does one of a group of settings set together set without the
+others.
 """
 
 import re
@@ -81,6 +89,19 @@ class LogsCaps:
 DEFAULT_LOGS_CAPS: Final = LogsCaps(most_lines=1000, most_bytes=262_144)
 
 
+@dataclass(frozen=True)
+class MigrationSettings:
+    """The limits on one migration's build and its run, each: CPU, memory, and seconds."""
+
+    cpu_millicores: int
+    memory_mib: int
+    seconds: int
+
+
+# The code's own most for each migration setting: a server's whole, and half an hour.
+MOST_MIGRATION: Final = MigrationSettings(cpu_millicores=64_000, memory_mib=262_144, seconds=1800)
+
+
 class SettingError(Exception):
     def __init__(self, settings: tuple[str, ...]) -> None:
         super().__init__(f"these settings are missing or of the wrong shape: {', '.join(settings)}")
@@ -112,6 +133,9 @@ class Settings:
     backup_retention_days: int
     r2_host: str | None = None
     backup_buckets: Path | None = None
+    migration_cpu_millicores: int | None = None
+    migration_memory_mib: int | None = None
+    migration_seconds: int | None = None
 
     @property
     def logs_caps(self) -> LogsCaps:
@@ -128,6 +152,18 @@ class Settings:
             self.backup_seconds,
             self.backup_retention_days,
         )
+
+    @property
+    def migrations(self) -> MigrationSettings | None:
+        """The migrations' limits, or none when migrations aren't set."""
+        cpu, memory, seconds = (
+            self.migration_cpu_millicores,
+            self.migration_memory_mib,
+            self.migration_seconds,
+        )
+        if cpu is None or memory is None or seconds is None:
+            return None
+        return MigrationSettings(cpu, memory, seconds)
 
 
 def _matching(pattern: re.Pattern[str]) -> Callable[[str], str | None]:
@@ -193,11 +229,25 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "backup_seconds": ("SDS_LANDLORD_BACKUP_SECONDS", _at_most(MOST_DUMP_SECONDS)),
     "backup_retention_days": ("SDS_LANDLORD_BACKUP_RETENTION_DAYS", _at_most(MOST_RETENTION_DAYS)),
 }
-# Set together or not at all: unset, no database is backed up.
-OPTIONAL: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
-    "r2_host": ("SDS_LANDLORD_R2_HOST", _matching(HOST)),
-    "backup_buckets": ("SDS_LANDLORD_BACKUP_BUCKETS", _absolute),
-}
+# Each group is set together or not at all: unset, no database is backed up, and no migration is
+# run.
+OPTIONAL: Final[tuple[dict[str, tuple[str, Callable[[str], object]]], ...]] = (
+    {
+        "r2_host": ("SDS_LANDLORD_R2_HOST", _matching(HOST)),
+        "backup_buckets": ("SDS_LANDLORD_BACKUP_BUCKETS", _absolute),
+    },
+    {
+        "migration_cpu_millicores": (
+            "SDS_LANDLORD_MIGRATION_CPU_MILLICORES",
+            _at_most(MOST_MIGRATION.cpu_millicores),
+        ),
+        "migration_memory_mib": (
+            "SDS_LANDLORD_MIGRATION_MEMORY_MIB",
+            _at_most(MOST_MIGRATION.memory_mib),
+        ),
+        "migration_seconds": ("SDS_LANDLORD_MIGRATION_SECONDS", _at_most(MOST_MIGRATION.seconds)),
+    },
+)
 DEFAULTS: Final = {
     "SDS_LANDLORD_PORT": str(DEFAULT_PORT),
     "SDS_LANDLORD_PROXY": DEFAULT_PROXY,
@@ -216,14 +266,27 @@ def settings_from(environment: Mapping[str, str]) -> Settings:
         if value is None:
             bad.append(name)
         read[field] = value
-    given = {field: name for field, (name, _) in OPTIONAL.items() if environment.get(name)}
-    for field in given:
-        name, reader = OPTIONAL[field]
-        read[field] = reader(environment[name])
-        if read[field] is None:
-            bad.append(name)
-    if given and len(given) != len(OPTIONAL):
-        bad.extend(name for name, _ in OPTIONAL.values() if name not in bad)
+    for group in OPTIONAL:
+        bad.extend(_read_group(group, environment, read))
     if bad:
         raise SettingError(tuple(bad))
     return Settings(**read)
+
+
+def _read_group(
+    group: dict[str, tuple[str, Callable[[str], object]]],
+    environment: Mapping[str, str],
+    read: dict[str, object],
+) -> list[str]:
+    """Reads a group set together into `read`; the names of its bad settings, each of them when
+    some are set and some aren't."""
+    given = [field for field, (name, _) in group.items() if environment.get(name)]
+    bad = []
+    for field in given:
+        name, reader = group[field]
+        read[field] = reader(environment[name])
+        if read[field] is None:
+            bad.append(name)
+    if given and len(given) != len(group):
+        bad.extend(name for name, _ in group.values() if name not in bad)
+    return bad

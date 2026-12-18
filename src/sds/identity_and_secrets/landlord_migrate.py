@@ -17,13 +17,18 @@
   the command's exit code, a whole number from 0 to 255. Done is the run's end, whatever its exit
   code: the caller reads a code other than 0 as a failed run. The reply never holds the command's
   output, which can hold a secret (rule 23). Asked again with the same ask id, the landlord gives
-  the first reply and runs nothing again (rule 21).
+  the first reply and runs nothing again (rule 21). A run's container or image the landlord
+  couldn't remove afterward doesn't change its answer: the landlord logs it by name.
 - `403`: the landlord's one refusal, `not_on_the_list`: the app or the database isn't on the
   client's list, and nothing ran.
-- Anything else couldn't check, and the landlord's text never reaches a reason.
+- Anything else couldn't check, and the landlord's text never reaches a reason. A run the landlord
+  started and never saw end stays couldn't check for its ask id, so it's never run twice.
 
-The landlord's run, and where the merged commit's image comes from, wait on the Warden's decision
-(D-173), so nothing calls this caller yet.
+The landlord builds the merged commit's image from the member's own Dockerfile, then runs the
+command from it (D-173), and answers only once the run has ended, which can take as long as its own
+time limits on the build and the run. So the caller's `Asker` is given `MIGRATE_TIMEOUT`, longer
+than the landlord's code allows both together, with room for fetching the commit. The landlord's
+area can't be imported here, so its tests hold the timeout above its limits.
 """
 
 from dataclasses import dataclass
@@ -49,9 +54,12 @@ COMMAND_KEY: Final = "command"
 COMMIT_KEY: Final = "commit"
 ASK_ID_KEY: Final = "ask_id"
 EXIT_CODE_KEY: Final = "exit_code"
+ASK_KEYS: Final = frozenset({APP_KEY, RESOURCE, COMMAND_KEY, COMMIT_KEY, ASK_ID_KEY})
 DONE_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY, EXIT_CODE_KEY})
 DONE_STATUS: Final = 200
 EXIT_CODES: Final = range(256)
+# Seconds: the landlord's most for one build and one run (1800 each), and ten minutes.
+MIGRATE_TIMEOUT: Final = 4200.0
 
 
 class Migrate(Enum):
