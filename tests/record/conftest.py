@@ -133,6 +133,24 @@ class Database:
         self.engines = {}
 
 
+def started_record(stack, password):
+    """A migrated record of its own, whose running role signs in with `password`: its server's
+    address, its database, and the running role's name."""
+    server = Server(read_test_address(os.environ))
+    stack.callback(server.drop_everything)
+    server.make_roles()
+    for role in (server.owner, server.running):
+        server.run(f"ALTER ROLE {role} PASSWORD '{password}'")
+    database = server.make_database()
+    owner = server.url.set(database=database.name, username=server.owner, password=password)
+    engine = open_engine(owner.render_as_string(hide_password=False))
+    migrate(engine)
+    with engine.begin() as connection:
+        let_read_and_add(connection, server.running)
+    engine.dispose()
+    return server.url, database.name, server.running
+
+
 @pytest.fixture
 def read_address():
     return read_test_address
