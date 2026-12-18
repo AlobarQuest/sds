@@ -25,7 +25,7 @@ This replaces PR #269. The branch merges `origin/hq/p2-c4-rotation-wired` (W-632
   - Ruff and format are clean; Pyright on the touched areas reports 0 errors.
 - `/code-review`: no bugs. Two nits (ordering, already covered by the real-instance test; a cached reply from a proxy, which the `no-store` reply guards against).
 - Vendor review: `high-risk`. Claude and Codex ran; agy was off by configuration. Two kept findings, both reproduced outside the repo; see concerns 1 and 2.
-- CI `make check`: see the PR.
+- CI `make check` passed (21m27s), including the database and end-to-end tests.
 
 ## Concerns
 
