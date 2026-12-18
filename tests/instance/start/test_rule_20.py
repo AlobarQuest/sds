@@ -73,7 +73,7 @@ def test_rule_20_a_secret_the_store_reads_with_no_id_setting_refuses_and_is_name
 def test_rule_20_an_id_setting_for_a_secret_the_inventory_doesnt_list_refuses_and_is_named(
     refused, monkeypatch
 ):
-    extra = secret_id_settings.SECRET_ID_SETTINGS | {"made_up_extra": MODEL_SECRET}
+    extra = {**secret_id_settings.SECRET_ID_SETTINGS, "made_up_extra": MODEL_SECRET}
     monkeypatch.setattr(secret_id_settings, "SECRET_ID_SETTINGS", extra)
     (problem,) = refused()
     assert "made_up_extra: the inventory doesn't list it" in problem
