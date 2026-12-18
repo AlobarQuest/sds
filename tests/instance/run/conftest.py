@@ -37,6 +37,7 @@ from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
 from sds.record.engine import open_engine
 from sds.record.member_entries import MemberName
+from sds.record.onboardings import Onboardings
 from tests.fakes.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.identity_and_secrets.landlord.conftest import (
     EXPECTED,
@@ -235,6 +236,7 @@ def outside(
         engine=open_engine(UNOPENED),
         member_record=member_record,
         members=lambda: Portfolio(CLIENT, [MEMBER]),
+        onboardings=Onboardings(CLIENT.name, member_record, member_record),
         stop=stop,
         person=NoReplyYet(),
         sender=sender,

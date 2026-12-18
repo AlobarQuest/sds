@@ -17,8 +17,10 @@ from sqlalchemy.engine import make_url
 
 from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
+from sds.record.errors import RefusedOnboardingError
 from sds.record.member_entries import MemberName, is_repeat
 from sds.record.migrate import migrate
+from sds.record.onboarding_approval import refusal_of_onboarding
 from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord
 from sds.record.rows import MEMBER_ROWS
 from sds.record.samples import about_member, every_kind
@@ -394,7 +396,14 @@ class InMemoryMemberRecord:
         self.screen(entry)
         if self.is_repeat(entry):
             return
+        self.check_onboarding(entry)
         self.keep(entry)
+
+    def check_onboarding(self, entry):
+        kept = [each for each in self.kept if each.member == entry.member]
+        refusal = refusal_of_onboarding(kept, entry)
+        if refusal is not None:
+            raise RefusedOnboardingError(f"{MEMBER_ROWS.about(entry)}, is refused: {refusal}")
 
     def check_kind(self, entry):
         MEMBER_ROWS.check_kind(entry)

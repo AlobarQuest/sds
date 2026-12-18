@@ -7,9 +7,10 @@ instance's web framework, the record, Decide, or the orchestrator.
 
 - The headers: Change Manager's credential in `CREDENTIAL_HEADER`, and the login token in
   `Authorization` with the `BEARER` scheme, in any case.
-- The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, or the client's
-  acceptance of a round, told apart by `ROUND`), and `REQUESTS` (add a request), with the fields
-  each POST takes; and `WARDENS_RECORD`, the Warden's read, whose reply is the read's.
+- The paths: `RECORD` (read), `ANSWERS` (add an answer to a proposal version, the client's
+  acceptance of a round, told apart by `ROUND`, or the client's answer to an onboarding proposed,
+  told apart by `MEMBER`), and `REQUESTS` (add a request), with the fields each POST takes; and
+  `WARDENS_RECORD`, the Warden's read, whose reply is the read's.
 - The statuses: each answer's own (`STATUSES`), and `CREDENTIAL_REFUSED` when the credential
   doesn't open the paths.
 - The keys of an answer's reply (`TAKEN`, `REFUSAL`) and of the read's reply, as
@@ -17,7 +18,9 @@ instance's web framework, the record, Decide, or the orchestrator.
   (`MAY_ANSWER`), and a work's place whether the client may accept its round (`MAY_ACCEPT`), each
   beside a `REFUSAL`. A work's place also says whether its record says it was merged but not
   deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was changed but not deployed
-  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check.
+  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check. The read also gives the
+  client's onboardings (`ONBOARDINGS`): each member's onboarding proposed last, with its content,
+  its fingerprint, the client's answer to it or null, and whether the client may answer it.
 """
 
 from types import MappingProxyType
@@ -56,10 +59,14 @@ ACCEPTANCE_FIELDS: Final = frozenset({WORK, ROUND, ANSWER, REASON})
 ACCEPT: Final = "accept"
 NOT_ACCEPT: Final = "not_accept"
 
+# The client's answer to an onboarding proposed, told from the others by `MEMBER` (D-174). Its
+# choices are an answer's.
+MEMBER: Final = "member"
+ONBOARDING_ANSWER_FIELDS: Final = frozenset({MEMBER, FINGERPRINT, ANSWER, REASON})
+
 # A request's fields.
 NAME: Final = "name"
 TEXT: Final = "text"
-MEMBER: Final = "member"
 REQUEST_FIELDS: Final = frozenset({NAME, TEXT, MEMBER})
 
 # An answer's reply.
@@ -85,3 +92,7 @@ CANCELLED: Final = "cancelled"
 CLOSED: Final = "closed"
 MERGED_BUT_NOT_DEPLOYED: Final = "merged_but_not_deployed"
 SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"
+# An onboarding in the read: `MEMBER`, `CONTENT`, `FINGERPRINT`, `ANSWER`, and `MAY_ANSWER`. Its
+# answer is null, or `ANSWER`, `REASON`, and `BY`, the name of the person who gave it.
+ONBOARDINGS: Final = "onboardings"
+BY: Final = "by"

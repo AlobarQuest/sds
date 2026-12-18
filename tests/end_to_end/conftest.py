@@ -10,7 +10,8 @@ each serving HTTP on a localhost port of its own, with fakes for everything outs
   parts are built by its start's `outside_parts`, from the placed Bitwarden token, the placed
   landlord credential, and the Warden's stop file (D-168), and they read the client's members and
   each one's parts from the record: the one npm member is onboarded there from its footprint file,
-  as the Warden onboards it by hand, and its locked version is read from its repository at GitHub.
+  as the Warden onboards it by hand, once its onboarding is proposed and the client's approval of it
+  is on the record, and its locked version is read from its repository at GitHub.
   Only the model is given here, which an update never calls. It's wired by `wire`, and its runner's
   loop runs on a thread. Its paths are the web application its start's `instance_application`
   builds from that wiring, served by uvicorn.
@@ -84,6 +85,7 @@ from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, MANIFEST
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.modules.toolchain.npm import LOCK_ONLY
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.record.samples import approval_of
 from sds.watch_and_report.wait import WAIT
 from tests.change_manager.conftest import (
     CHANGE_MANAGER_ADDRESS_VALUE,
@@ -463,7 +465,10 @@ def started_instance(stack, folder, router, settings, sdk, credential):
         landlord_credential_file=folder / "landlord-credential",
     )
     warden = Actor(ActorKind.WARDEN, "the Warden")
-    outside.member_record.add(onboarding_from(onboarding_file(), CLIENT.name, warden, now()))
+    onboarding = onboarding_from(onboarding_file(), CLIENT.name, warden, now())
+    # The client approves the footprint before onboarding's entry is added (D-174).
+    for entry in (*approval_of(onboarding), onboarding):
+        outside.member_record.add(entry)
     outside = replace(outside, model=NeverSent())
     assert outside.launch_image == NPM_LAUNCH_IMAGE
     listed = ChangeManagerCredential([fingerprint_of(credential)])

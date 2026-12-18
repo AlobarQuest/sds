@@ -80,7 +80,8 @@ class TakesAConflictAsARepeat(InMemoryMemberRecord):
 
 class KeepsTheNewestAtAKey(InMemoryMemberRecord):
     def is_repeat(self, entry):
-        self.kept = [kept for kept in self.kept if kept.name != entry.name]
+        key = (type(entry), entry.name)
+        self.kept = [kept for kept in self.kept if (type(kept), kept.name) != key]
         return False
 
 

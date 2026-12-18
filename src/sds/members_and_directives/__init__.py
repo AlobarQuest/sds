@@ -16,7 +16,9 @@ for its databases; a reader of them takes in the member's name. The readers on t
 (`on_the_record`, `npm_on_the_record`) take in the member's record, the instance's client, and, for
 the npm members' locked versions, the secret store's GitHub tokens, the outbound guard, and a clock.
 The hand-add command (`onboard_by_hand`) takes in the instance's settings file, a footprint file
-(`onboarding_file`), and the name of the person adding it.
+(`onboarding_file`), and the name of the person adding it. An onboarding proposed
+(`onboarding_proposal`) takes in a footprint, what's missing for each feature with who adds it, and
+each feature's readiness: passed, failed, or couldn't check.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -37,5 +39,6 @@ give out the client's members, what's known of each, its version limits, its foo
 repository, the npm members, and each one's locked versions at its default branch, from the entries
 stored: none stored is none, and a record or reply that can't be read is couldn't check. The
 hand-add command adds onboarding's entry once, naming who added it, and refuses a footprint that
-fails its checks.
+fails its checks or that the client hasn't approved. An onboarding proposed gives out its stored
+content's encoding and the fingerprint of it, refusing content without exactly its parts.
 """

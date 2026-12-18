@@ -40,6 +40,11 @@ class RefusedCancelledError(RecordError):
     hold the Warden lifted (D-156)."""
 
 
+class RefusedOnboardingError(RecordError):
+    """An answer to an onboarding that isn't the one proposed last, or onboarding's entry before the
+    client approved its footprint (D-174)."""
+
+
 class NotAddedError(RecordError):
     """The database refused the entry, or gave no answer. Adding it again is safe either way."""
 

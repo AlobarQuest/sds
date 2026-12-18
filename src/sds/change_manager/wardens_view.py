@@ -12,7 +12,9 @@ the client's works or answer forms (rule 26).
 to the Warden's sign-in, and reads nothing. Signed in as the Warden, it reads the instance's
 Warden's read (`Caller.wardens_read`) with the Warden's token, and shows every work of this client,
 each with its record: its member, where it stands, each proposal version's fingerprint and parts,
-and what happened, then each work that couldn't be read. It has no form but sign-out, and nothing
+and what happened, then each work that couldn't be read. Before them it shows each onboarding
+proposed (D-174): its fingerprint, footprint, what's missing, each feature's readiness, and the
+client's answer, or that there's none, with no form. It has no form but sign-out, and nothing
 that answers, approves, accepts, closes, retries, or lifts: in Phase 2 the Warden's view is for
 viewing. A login the instance refuses ends the Warden's session and clears its cookie; another
 refusal is fixed text; a read that couldn't check is a 503 that lists no work, never an empty list.
@@ -25,7 +27,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from sds.change_manager import page_text as text
-from sds.change_manager.caller import Caller, Work
+from sds.change_manager.caller import Caller, Onboarding, Work
+from sds.change_manager.onboarding_pages import wardens_onboarding
 from sds.change_manager.pages import (
     entries_shown,
     escaped,
@@ -63,7 +66,7 @@ def wardens_page_routes(caller: Caller, sessions: Sessions) -> APIRouter:
             return _signed_out(200, text.WARDENS_SIGNED_OUT)
         read = caller.wardens_read(token)
         if read.taken is Taken.STORED:
-            return _all_work(read.works, read.unread)
+            return _all_work(read.works, read.unread, read.onboardings)
         if read.refusal is Refusal.LOGIN_REFUSED:
             sessions.end(session_id)
             response = _signed_out(403, text.WARDENS_LOGIN_ENDED)
@@ -82,11 +85,16 @@ def _signed_out(status: int, said: str) -> Response:
     return page(status, text.WARDENS_TITLE, body, signed_in=False)
 
 
-def _all_work(works: tuple[Work, ...], unread: tuple[UnreadWork, ...]) -> Response:
+def _all_work(
+    works: tuple[Work, ...], unread: tuple[UnreadWork, ...], onboardings: tuple[Onboarding, ...]
+) -> Response:
     shown = "".join(_work(work) for work in works)
     if not works and not unread:
         shown = f"<p>{text.WARDENS_NO_WORKS}</p>"
-    return page(200, text.WARDENS_TITLE, shown + unread_list(unread), signed_in=True)
+    proposed = "".join(wardens_onboarding(onboarding) for onboarding in onboardings)
+    proposed = proposed or f"<p>{text.WARDENS_NO_ONBOARDINGS}</p>"
+    body = f"<h2>{text.WARDENS_ONBOARDINGS}</h2>{proposed}{shown}{unread_list(unread)}"
+    return page(200, text.WARDENS_TITLE, body, signed_in=True)
 
 
 def _work(work: Work) -> str:

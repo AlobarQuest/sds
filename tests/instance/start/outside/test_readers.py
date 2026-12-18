@@ -29,7 +29,7 @@ from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.repository import Repository
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import DirectiveSet, VersionLimitSet
-from sds.record.samples import CLIENT, NOON, onboarded
+from sds.record.samples import CLIENT, NOON, approval_of, onboarded
 from tests.fakes.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.record.conftest import started_record
 
@@ -97,8 +97,10 @@ def on_the_record(outside_over):
     with ExitStack() as stack:
         password = secrets.token_urlsafe(16)
         outside = outside_over(started_record(stack, password), password)
+        onboarding = replace(onboarded(MEMBER), databases=(DATABASE,))
         for entry in (
-            replace(onboarded(MEMBER), databases=(DATABASE,)),
+            *approval_of(onboarding),
+            onboarding,
             DirectiveSet(member=MEMBER, kind=WITHIN_ITS_MAJOR_VERSION.name, by=CLIENT, at=NOON),
             VersionLimitSet(
                 member=MEMBER, dependency="left-pad", below="2.0.0", by=CLIENT, at=NOON

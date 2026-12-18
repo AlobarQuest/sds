@@ -25,7 +25,7 @@ from tests.record.reading.conftest import PORTFOLIO
 
 
 def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
-    record, at_decide, wardens_token, credential_text
+    record, onboardings, at_decide, wardens_token, credential_text
 ):
     at_decide("work-made-up-1")
     kept = list(record.kept)
@@ -45,6 +45,7 @@ def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
         members=lambda: PORTFOLIO,
+        onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
     )

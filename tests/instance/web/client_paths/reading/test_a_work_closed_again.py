@@ -38,7 +38,7 @@ def test_the_reply_says_a_work_closed_again_is_closed_and_not_stopped(how):
         place=where_it_stands(work, entries),
         versions=(),
     )
-    [replied] = reply_of((shown,))["works"]
+    [replied] = reply_of((shown,), ())["works"]
     what_it_says(replied["place"], how)
 
 

@@ -34,6 +34,8 @@ class Refusal(Enum):
     `sds.decide.answering.CantAnswer`.
     An acceptance the client can't give gives `CANT_ACCEPT`, and its detail is the reason, from
     `sds.orchestrator.accepting.CantAccept`.
+    An answer to an onboarding gives `NO_ONBOARDING`, `NOT_THE_ONBOARDING`, or
+    `ANOTHER_ONBOARDING_ANSWER` (D-174).
     """
 
     NOT_WHOLE = "it isn't a whole reported fact"
@@ -59,6 +61,9 @@ class Refusal(Enum):
     NOT_ITS_VALUES = "its values aren't the ones its kind of fact names"
     NOT_BY_A_MODULE = "a fact with a kind is reported by a module"
     A_FACTS_NAME = "its name is kept for the work a reported fact starts"
+    NO_ONBOARDING = "no onboarding is proposed for its member"
+    NOT_THE_ONBOARDING = "its fingerprint isn't the onboarding proposed last"
+    ANOTHER_ONBOARDING_ANSWER = "another answer is stored for its onboarding"
 
 
 @dataclass(frozen=True)

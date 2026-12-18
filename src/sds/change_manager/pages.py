@@ -50,9 +50,14 @@ NO_LINK_NAMES: Final = frozenset({"", ".", ".."})
 
 def link_to(work: str) -> str | None:
     """The path of `work`'s page, or None for a name no link can hold."""
-    if work in NO_LINK_NAMES or _shown_text(work) != work:
+    return link_under(WORKS_PATH, work)
+
+
+def link_under(path: str, name: str) -> str | None:
+    """`path` and `name`, percent-escaped whole, or None for a name no link can hold."""
+    if name in NO_LINK_NAMES or _shown_text(name) != name:
         return None
-    return f"{WORKS_PATH}/{quote(work, safe='')}"
+    return f"{path}/{quote(name, safe='')}"
 
 
 def answer_path(work_link: str, number: int) -> str:
@@ -102,11 +107,14 @@ def signed_out_home() -> HTMLResponse:
     return page(200, text.TITLE, body, signed_in=False)
 
 
-def works_page(works: tuple[Work, ...], unread: tuple[UnreadWork, ...]) -> HTMLResponse:
-    """Every work, each linked to its page, and each work that couldn't be read."""
+def works_page(
+    works: tuple[Work, ...], unread: tuple[UnreadWork, ...], onboardings: str = ""
+) -> HTMLResponse:
+    """Every work, each linked to its page, and each work that couldn't be read, after
+    `onboardings`, the list of the client's onboardings, already escaped."""
     listed = "".join(f"<li>{_work_item(work)}</li>" for work in works)
     body = f"<ul>{listed}</ul>" if works else f"<p>{text.NO_WORKS}</p>"
-    return page(200, text.YOUR_WORKS, body + unread_list(unread), signed_in=True)
+    return page(200, text.YOUR_WORKS, onboardings + body + unread_list(unread), signed_in=True)
 
 
 def unread_list(unread: tuple[UnreadWork, ...]) -> str:

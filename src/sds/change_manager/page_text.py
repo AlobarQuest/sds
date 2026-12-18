@@ -15,6 +15,10 @@ and a name the map doesn't hold gets fixed text too.
   `CantAccept` name and `CouldntRead`.
 - `UNREAD_TEXT`: why a work couldn't be read, by its `sds.record.read_the_record.Unreadable`
   member's name, held the same way.
+- `FOOTPRINT_LABELS`, `ADDED_BY_TEXT`, `READINESS_TEXT`, and `ONBOARDING_ANSWERED_TEXT`: an
+  onboarding's page's labels and plain words, by the names and values its content and answer hold
+  (`sds.members_and_directives.onboarding_proposal`, D-174). A value the map doesn't hold is shown
+  as it is.
 - `REFUSED`: for each of Intake's `Refusal` members, built by going through them all, so no new
   member falls through, the page's status and its text: 403 for a refused login, 409 for the rest.
 """
@@ -101,6 +105,11 @@ _REFUSED_TEXT: Final = {
     Refusal.NOT_THE_VERSION: "This version changed after you saw it. Read it again and answer.",
     Refusal.ANOTHER_ANSWER: "This version has an answer already.",
     Refusal.CANT_ACCEPT: "This work can't be accepted now, so nothing was recorded.",
+    Refusal.NO_ONBOARDING: "There's no onboarding waiting for that member.",
+    Refusal.NOT_THE_ONBOARDING: (
+        "This onboarding changed after you saw it. Read it again and answer."
+    ),
+    Refusal.ANOTHER_ONBOARDING_ANSWER: "This onboarding has an answer already.",
 }
 REFUSED_OTHERWISE: Final = "The instance refused this, so nothing was recorded."
 REFUSED: Final = MappingProxyType(
@@ -165,3 +174,62 @@ WARDENS_COULDNT_READ: Final = "The client's work couldn't be read. Try again in 
 WARDENS_LOGIN_ENDED: Final = "The Warden's sign-in wasn't accepted, so it has ended."
 WARDENS_REFUSED: Final = "The instance refused this read."
 WARDENS_THE_INSTANCE: Final = "the client's instance of SDS"
+
+# An onboarding's page (D-174).
+ONBOARDINGS: Final = "Onboarding waiting for you"
+ONBOARDING: Final = "Onboarding"
+ONBOARDING_ASKED: Final = (
+    "SDS asks you to approve this member's footprint and the list of what's missing, once. Nothing"
+    " is onboarded until you approve both."
+)
+ONBOARDING_FOOTPRINT: Final = "What the member needs to run"
+ONBOARDING_MISSING: Final = "What's missing"
+NOTHING_MISSING: Final = "Nothing is missing."
+ONBOARDING_READINESS: Final = "Each feature's readiness"
+NO_READINESS: Final = "No feature's readiness was checked."
+ONBOARDING_YOUR_ANSWER: Final = "Your answer"
+ANSWERED_BY: Final = "Answered by"
+NO_SUCH_ONBOARDING: Final = "There's no onboarding waiting for that member."
+ONBOARDING_CHANGED: Final = (
+    "This onboarding changed after you saw it, so your answer wasn't sent. Read it again and"
+    " answer."
+)
+FOOTPRINT_LABELS: Final = MappingProxyType(
+    {
+        "repository": "Its GitHub repository",
+        "resource": "Its repository on the hosting side",
+        "npm": "It uses npm",
+        "commands": "Commands SDS may run",
+        "databases": "Its databases",
+        "deploys": "Where it runs",
+        "migrations": "Its migrations",
+    }
+)
+YES: Final = "Yes"
+NO: Final = "No"
+NONE: Final = "None"
+DOESNT_DEPLOY: Final = "It doesn't deploy."
+APP: Final = "App"
+RUNNING_COMMIT_AT: Final = "It reports its running commit at"
+HEALTH_AT: Final = "Its health is at"
+MIGRATION_COMMAND: Final = "Command"
+MIGRATIONS_IN: Final = "in"
+MIGRATIONS_ON: Final = "on"
+ADDED_BY_TEXT: Final = MappingProxyType(
+    {
+        "onboarding creates it": "Onboarding creates it.",
+        "added outside SDS": "It's added outside SDS.",
+    }
+)
+READINESS_TEXT: Final = MappingProxyType(
+    {"passed": "Ready", "failed": "Not ready", "couldn't check": "Couldn't be checked"}
+)
+ONBOARDING_ANSWERED_TEXT: Final = MappingProxyType(
+    {"approve": "You approved this onboarding.", "refuse": "You refused this onboarding."}
+)
+WARDENS_ONBOARDINGS: Final = "Onboardings"
+WARDENS_NO_ONBOARDINGS: Final = "No onboarding is proposed."
+WARDENS_ONBOARDING_ANSWERED_TEXT: Final = MappingProxyType(
+    {"approve": "The client approved this onboarding.", "refuse": "The client refused it."}
+)
+WARDENS_NOT_ANSWERED: Final = "The client hasn't answered it."
