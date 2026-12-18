@@ -115,7 +115,7 @@ class Rotation:
         self._new_value = new_value
 
     def make(self, work: str, secret: str) -> StepAnswer:
-        _check_rotated(secret)
+        check_rotated(secret)
         value = self._new_value()
         answer = create_temporary(self._temporaries, self.client, work, secret, value)
         if answer.answer is Create.CREATED:
@@ -125,6 +125,7 @@ class Rotation:
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
 
     def check(self, work: str, secret: str, temporary: str) -> StepAnswer:
+        check_rotated(secret)
         values = self._both(work, secret, temporary)
         if isinstance(values, StepAnswer):
             return values
@@ -172,7 +173,7 @@ class Rotation:
         return self._swapped(work, secret, temporary, old, new)
 
     def confirm(self, secret: str) -> StepAnswer:
-        _check_rotated(secret)
+        check_rotated(secret)
         health = self._health()
         if health.answer is Answer.PASSED:
             return done()
@@ -181,7 +182,7 @@ class Rotation:
         return not_done(Outcome.COULDNT_CHECK, Why.HEALTH_COULDNT_CHECK)
 
     def delete(self, work: str, secret: str, temporary: str) -> StepAnswer:
-        _check_rotated(secret)
+        check_rotated(secret)
         main = read(self._store, self.client, secret)
         if main.answer is not Read.THE_VALUE:
             return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
@@ -198,7 +199,7 @@ class Rotation:
         self, work: str, secret: str, temporary: str
     ) -> tuple[SecretValue, SecretValue] | StepAnswer:
         """The secret's value and its temporary's, or the answer when the store gives less."""
-        _check_rotated(secret)
+        check_rotated(secret)
         main = read(self._store, self.client, secret)
         if main.answer is Read.NOT_THERE:
             return not_done(Outcome.FAILED, Why.NO_MAIN_VALUE)
@@ -261,17 +262,21 @@ class Rotation:
 
     def _holds(self, secret: str, value: SecretValue) -> bool:
         """Writes `value` into the secret: whether the store then holds it, read back."""
+        check_rotated(secret)
         write(self._writer, self.client, secret, value)
         read_back = read(self._store, self.client, secret)
         return read_back.answer is Read.THE_VALUE and read_back.value == value
 
     def _held(self, work: str, secret: str, temporary: str, value: SecretValue) -> bool:
         """Writes `value` into the temporary secret: whether it then holds it, read back."""
+        check_rotated(secret)
         write_temporary(self._temporaries, self.client, work, secret, temporary, value)
         read_back = read_temporary(self._temporaries, self.client, work, secret, temporary)
         return read_back.answer is TemporaryRead.THE_VALUE and read_back.value == value
 
 
-def _check_rotated(secret: str) -> None:
+def check_rotated(secret: str) -> None:
+    """Raises `ValueError` unless SDS rotates `secret`. The secret names check follows a name
+    this holds, as the first statement of the function that asks the store with it."""
     if secret not in ROTATED:
         raise ValueError("SDS rotates only the secrets it makes for itself that it names")

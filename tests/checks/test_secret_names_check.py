@@ -117,7 +117,7 @@ def test_an_entry_used_by_a_part_that_isnt_there_is_failed(tree):
     assert checked.reason == "made_up_token is used by sds.somewhere.gone, which isn't there"
 
 
-def test_an_ask_whose_name_comes_from_its_caller_is_noted(tree):
+def test_an_ask_whose_name_comes_from_its_caller_is_couldnt_check(tree):
     passed_on = """
         from sds.identity_and_secrets.store import read
 
@@ -125,13 +125,64 @@ def test_an_ask_whose_name_comes_from_its_caller_is_noted(tree):
             return read(store, client, secret)
     """
     checked = result(tree(passed_on=passed_on))
-    assert checked.answer is Answer.PASSED
-    assert checked.examined.startswith("1 asks of the secret store")
-    assert checked.notes == (
-        "1 more take the secret's name from a parameter or a local name, which this check"
-        " doesn't follow:"
-        " src/sds/somewhere/passed_on.py (1)",
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert checked.reason == (
+        "src/sds/somewhere/passed_on.py:5 takes the secret's name from a parameter or a local"
+        " name that no guard holds to a list, which this check can't follow"
     )
+
+
+GUARDED = """
+    from sds.identity_and_secrets.store import read
+
+    NAMES = {"made_up_token": "its file"}
+
+    def asks(store, client, secret):
+        \"\"\"A docstring comes before the guard.\"\"\"
+        GUARD
+        return read(store, client, secret)
+"""
+
+
+def test_a_parameter_a_guard_holds_to_a_list_is_followed(tree):
+    inline = GUARDED.replace("GUARD", "if secret not in NAMES:\n            raise ValueError")
+    checked = result(tree(guarded=inline))
+    assert checked.answer is Answer.PASSED
+    assert checked.examined.startswith("2 asks of the secret store")
+
+
+def test_a_guard_function_imported_from_another_module_is_followed(tree):
+    guards = """
+        NAMES = ("made_up_token", "made_up_unlisted")
+
+        def check_named(name):
+            if name not in NAMES:
+                raise ValueError("not named")
+    """
+    called = GUARDED.replace("GUARD", "check_named(secret)").replace(
+        "NAMES = {", "from sds.somewhere.guards import check_named\n    UNUSED = {"
+    )
+    checked = result(tree(guarded=called, guards=guards))
+    assert checked.answer is Answer.FAILED
+    assert checked.reason == (
+        "src/sds/somewhere/guarded.py:10 asks the secret store for made_up_unlisted,"
+        " which the inventory doesn't list"
+    )
+
+
+@pytest.mark.parametrize(
+    "guard",
+    [
+        "print(secret)\n        if secret not in NAMES:\n            raise ValueError",
+        "if secret not in NAMES:\n            pass",
+        "if secret not in NAMES:\n            raise ValueError\n        secret = 'made_up_other'",
+        "if secret not in names():\n            raise ValueError",
+    ],
+)
+def test_a_guard_that_doesnt_hold_the_name_isnt_followed(tree, guard):
+    checked = result(tree(guarded=GUARDED.replace("GUARD", guard)))
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert "src/sds/somewhere/guarded.py" in checked.reason
 
 
 def test_a_name_with_a_secrets_shape_isnt_repeated(tree):
@@ -160,7 +211,8 @@ def test_no_asks_is_couldnt_check(tree):
 
 
 def test_this_repository_passes():
-    assert check_secret_names(ROOT).problems == ()
+    found = check_secret_names(ROOT)
+    assert (found.problems, found.unchecked) == ((), ())
 
 
 @pytest.mark.parametrize(
@@ -189,8 +241,8 @@ def test_a_parameter_named_as_a_constant_isnt_followed(tree):
             return read(store, client, TOKEN)
     """
     checked = result(tree(shadows=shadows))
-    assert checked.answer is Answer.PASSED
-    assert "src/sds/somewhere/shadows.py (1)" in checked.notes[0]
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert "src/sds/somewhere/shadows.py:7 takes the secret's name" in checked.reason
 
 
 def test_a_name_read_off_an_imported_module_is_followed(tree):

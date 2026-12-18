@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 
-from sds.identity_and_secrets.rotation import ROTATED
+from sds.identity_and_secrets.rotation import ROTATED, check_rotated
 from sds.identity_and_secrets.secret_ages import Changed, ReadsAges, changed_at
 from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.rotation import RotationFact, RotationWorks, a_secret_to_rotate
@@ -66,6 +66,7 @@ class RotationLane:
         return tuple(self._report(secret, now) for secret in ROTATED)
 
     def _report(self, secret: str, now: datetime) -> RotationReport:
+        check_rotated(secret)
         stop = read_stop(self.stop, Stage.INTAKE)
         if stop.switch is not Switch.CLEAR:
             return RotationReport(secret, couldnt_check(stop.reason))

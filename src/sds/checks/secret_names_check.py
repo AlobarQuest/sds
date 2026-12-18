@@ -12,7 +12,6 @@ be there. A name that may be a value is never repeated: each secret's shape is r
 """
 
 import ast
-from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +37,9 @@ NAME = "name"
 ASKING_MODULES = frozenset(module for module, _ in ASKS)
 
 
+type Function = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+
+
 @dataclass(frozen=True)
 class _Module:
     path: Path
@@ -51,21 +53,24 @@ def check_secret_names(root: Path, inventory: tuple[Secret, ...] = INVENTORY) ->
     listed = {secret.name for secret in inventory}
     asked: set[str] = set()
     problems: list[str] = []
-    unfollowed: Counter[Path] = Counter()
+    unfollowed: list[str] = []
     followed = 0
     for name, module in modules.items():
-        for line, argument in _asks(module):
-            value = _text(modules, name, argument, set())
-            if value is None:
-                unfollowed[module.path] += 1
+        for line, values in _asks(modules, name):
+            if values is None:
+                unfollowed.append(
+                    f"{module.path}:{line} takes the secret's name from a parameter or a local"
+                    " name that no guard holds to a list, which this check can't follow"
+                )
                 continue
             followed += 1
-            asked.add(value)
-            if value not in listed:
-                problems.append(
-                    f"{module.path}:{line} asks the secret store for {value},"
-                    " which the inventory doesn't list"
-                )
+            asked.update(values)
+            problems += [
+                f"{module.path}:{line} asks the secret store for {value},"
+                " which the inventory doesn't list"
+                for value in values
+                if value not in listed
+            ]
     imported = _imported(modules, {secret.__module__ for secret in inventory})
     problems += [problem for secret in inventory for problem in _unused(secret, asked, imported)]
     problems += [
@@ -76,18 +81,7 @@ def check_secret_names(root: Path, inventory: tuple[Secret, ...] = INVENTORY) ->
     ]
     things = f"asks of the secret store, against {len(inventory)} secrets in the inventory"
     problems = [redacted(problem) for problem in problems]
-    return Found(followed, things, tuple(problems), notes=_notes(unfollowed))
-
-
-def _notes(unfollowed: Counter[Path]) -> tuple[str, ...]:
-    if not unfollowed:
-        return ()
-    where = ", ".join(f"{path} ({count})" for path, count in sorted(unfollowed.items()))
-    total = unfollowed.total()
-    return (
-        f"{total} more take the secret's name from a parameter or a local name, which this check"
-        f" doesn't follow: {where}",
-    )
+    return Found(followed, things, tuple(problems), tuple(unfollowed))
 
 
 def _unused(secret: Secret, asked: set[str], imported: set[str]) -> list[str]:
@@ -129,17 +123,21 @@ def _bindings(tree: ast.Module) -> dict[str, ast.expr | tuple[str, str]]:
     return bound
 
 
-def _asks(module: _Module) -> Iterator[tuple[int, ast.expr | None]]:
-    """Each ask's line and the expression that gives its name, or None when it gives none or the
-    name is one its function binds, such as a parameter."""
-    functions, modules = _asking_names(module.tree)
-    for bound, call in _calls(module.tree, frozenset()):
-        position = _position(call.func, functions, modules)
+def _asks(modules: dict[str, _Module], name: str) -> Iterator[tuple[int, tuple[str, ...] | None]]:
+    """Each ask's line and the texts its name can be, or None when they can't be followed."""
+    module = modules[name]
+    functions, asking = _asking_names(module.tree)
+    for function, bound, call in _calls(module.tree, None, frozenset()):
+        position = _position(call.func, functions, asking)
         if position is None:
             continue
         named = [keyword.value for keyword in call.keywords if keyword.arg == NAME]
         given = call.args[position] if len(call.args) > position else next(iter(named), None)
-        yield call.lineno, None if isinstance(given, ast.Name) and given.id in bound else given
+        if isinstance(given, ast.Name) and given.id in bound:
+            yield call.lineno, _guarded(modules, name, function, given.id)
+        else:
+            text = _text(modules, name, given, set())
+            yield call.lineno, None if text is None else (text,)
 
 
 def _asking_names(tree: ast.Module) -> tuple[dict[str, int], dict[str, str]]:
@@ -180,27 +178,133 @@ def _dotted(node: ast.expr) -> str | None:
     return None
 
 
-def _calls(node: ast.AST, bound: frozenset[str]) -> Iterator[tuple[frozenset[str], ast.Call]]:
-    """Each call under `node`, with the names its enclosing functions bind."""
+def _calls(
+    node: ast.AST, function: Function | None, bound: frozenset[str]
+) -> Iterator[tuple[Function | None, frozenset[str], ast.Call]]:
+    """Each call under `node`, with its innermost function and the names its functions bind."""
     for child in ast.iter_child_nodes(node):
-        inner = bound
+        inner, names = function, bound
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            inner = bound | _bound_in(child)
+            inner, names = child, bound | _bound_in(child)
         elif isinstance(child, ast.Call):
-            yield bound, child
-        yield from _calls(child, inner)
+            yield function, bound, child
+        yield from _calls(child, inner, names)
 
 
-def _bound_in(function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> frozenset[str]:
+def _guarded(
+    modules: dict[str, _Module], module: str, function: Function | None, name: str
+) -> tuple[str, ...] | None:
+    """The texts a guard at the start of `function` holds its parameter `name` to, or None."""
+    if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    if name not in _parameters(function) or name in _stored(function):
+        return None
+    first = next(iter(_statements(function)), None)
+    listed = _guard(first, name)
+    if listed is not None:
+        return _texts(modules, module, listed, set())
+    if not isinstance(first, ast.Expr) or not isinstance(first.value, ast.Call):
+        return None
+    call = first.value
+    if call.keywords or len(call.args) != 1 or not isinstance(call.args[0], ast.Name):
+        return None
+    if call.args[0].id != name or not isinstance(call.func, ast.Name):
+        return None
+    found = _function(modules, module, call.func.id, set())
+    if found is None:
+        return None
+    where, guard = found
+    parameters = _parameters(guard)
+    statements = _statements(guard)
+    if len(parameters) != 1 or len(statements) != 1:
+        return None
+    listed = _guard(statements[0], parameters[0])
+    return None if listed is None else _texts(modules, where, listed, set())
+
+
+def _guard(statement: ast.stmt | None, name: str) -> ast.expr | None:
+    """The list in `if <name> not in <list>: raise ...`, when `statement` is that."""
+    if not isinstance(statement, ast.If) or statement.orelse or len(statement.body) != 1:
+        return None
+    test = statement.test
+    if not isinstance(statement.body[0], ast.Raise) or not isinstance(test, ast.Compare):
+        return None
+    if not isinstance(test.left, ast.Name) or test.left.id != name:
+        return None
+    if len(test.ops) != 1 or not isinstance(test.ops[0], ast.NotIn):
+        return None
+    return test.comparators[0]
+
+
+def _function(
+    modules: dict[str, _Module], module: str, name: str, seen: set[tuple[str, str]]
+) -> tuple[str, ast.FunctionDef | ast.AsyncFunctionDef] | None:
+    """The module-level function `name` is in `module`, followed through imports, with its
+    module."""
+    if (module, name) in seen or module not in modules:
+        return None
+    for statement in modules[module].tree.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if statement.name == name:
+                return module, statement
+    bound = modules[module].bound.get(name)
+    if isinstance(bound, tuple):
+        return _function(modules, bound[0], bound[1], seen | {(module, name)})
+    return None
+
+
+def _texts(
+    modules: dict[str, _Module], module: str, node: ast.expr, seen: set[tuple[str, str]]
+) -> tuple[str, ...] | None:
+    """The texts a list is: a dict's keys, or a tuple's, list's, or set's items, each followed as
+    `_text` follows it, through module-level names. None when any can't be followed."""
+    if isinstance(node, ast.Name):
+        if (module, node.id) in seen or module not in modules:
+            return None
+        bound = modules[module].bound.get(node.id)
+        seen = seen | {(module, node.id)}
+        if isinstance(bound, tuple):
+            return _texts(modules, bound[0], ast.Name(bound[1]), seen)
+        return None if bound is None else _texts(modules, module, bound, seen)
+    items: list[ast.expr | None]
+    if isinstance(node, ast.Dict):
+        items = list(node.keys)
+    elif isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        items = list(node.elts)
+    else:
+        return None
+    texts = [_text(modules, module, item, set()) for item in items]
+    if not texts or any(text is None for text in texts):
+        return None
+    return tuple(text for text in texts if text is not None)
+
+
+def _parameters(function: Function) -> list[str]:
     arguments = function.args
     every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
     every += [each for each in (arguments.vararg, arguments.kwarg) if each is not None]
-    stored = (
+    return [argument.arg for argument in every]
+
+
+def _stored(function: Function) -> set[str]:
+    return {
         node.id
         for node in ast.walk(function)
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    )
-    return frozenset({argument.arg for argument in every} | set(stored))
+    }
+
+
+def _statements(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.stmt]:
+    """The function's body, without its docstring."""
+    body = function.body
+    first = body[0] if body else None
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+        return body[1:] if isinstance(first.value.value, str) else body
+    return body
+
+
+def _bound_in(function: Function) -> frozenset[str]:
+    return frozenset(_parameters(function)) | _stored(function)
 
 
 def _text(
