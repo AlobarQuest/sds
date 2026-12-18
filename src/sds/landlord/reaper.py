@@ -3,17 +3,32 @@ labels, so a launch an instance left behind, or one started before the landlord 
 runs on. A probe left behind, and a launch's network left without its container, go the same way.
 Each removal is named in the log before it's done (rule 25).
 
+The reaper acts only on what is the landlord's own by its label and its name both: a launch, or
+its network, named as `launch_name` names one, or a probe named as `launch_network` names one. Any
+other, even one with the label, is never touched. One of its own whose expiry can't be
+read couldn't check: it's left, and logged, never taken as expired.
+
 `reap` runs once at start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass
 that fails is logged, and the next pass tries again (rule 21).
 """
 
 import threading
+from datetime import datetime
 from typing import Final
 
 from sds.landlord.journal import JournalError
-from sds.landlord.launches import KIND_LAUNCH, LABEL, Launches, is_expired, remove_launch
+from sds.landlord.launch_network import CONTROL_PREFIX, PROBE_PREFIX
+from sds.landlord.launches import (
+    KIND_LAUNCH,
+    KIND_PROBE,
+    LABEL,
+    Launches,
+    expiry_of,
+    is_a_launch_name,
+    remove_launch,
+)
 from sds.landlord.logs import log
-from sds.landlord.vendors import VendorFailed
+from sds.landlord.vendors import Container, VendorFailed
 
 REAP_EVERY_S: Final = 30.0
 
@@ -23,7 +38,7 @@ def reap(launches: Launches) -> list[str]:
     now, docker = launches.now(), launches.docker
     removed = []
     for container in docker.containers(LABEL):
-        if not is_expired(container, now):
+        if not _is_its_own(container) or not _is_past(container, now):
             continue
         log("removing past its time limit", name=container.name)
         if container.labels.get(LABEL) == KIND_LAUNCH:
@@ -34,11 +49,39 @@ def reap(launches: Launches) -> list[str]:
         removed.append(container.name)
     standing = {container.name for container in docker.containers(LABEL)}
     for network in docker.networks(LABEL):
-        if network.name not in standing and is_expired(network, now):
+        if (
+            network.labels.get(LABEL) == KIND_LAUNCH
+            and is_a_launch_name(network.name)
+            and network.name not in standing
+            and _is_past(network, now)
+        ):
             log("removing past its time limit", name=network.name)
             docker.remove_network(network.name)
             removed.append(network.name)
     return removed
+
+
+def _is_its_own(container: Container) -> bool:
+    """Whether the container is a launch or a probe the landlord named, by its label and name."""
+    kind, name = container.labels.get(LABEL), container.name
+    if kind == KIND_LAUNCH:
+        return is_a_launch_name(name)
+    if kind == KIND_PROBE:
+        return any(
+            name.startswith(prefix) and is_a_launch_name(name.removeprefix(prefix))
+            for prefix in (PROBE_PREFIX, CONTROL_PREFIX)
+        )
+    return False
+
+
+def _is_past(container: Container, now: datetime) -> bool:
+    """Whether the container or network is past its expiry; one whose expiry can't be read is
+    logged and taken as not past, so it's left."""
+    expiry = expiry_of(container)
+    if expiry is None:
+        log("its time limit can't be read, so it's left", name=container.name)
+        return False
+    return expiry <= now
 
 
 def reap_every(launches: Launches, stop: threading.Event) -> None:

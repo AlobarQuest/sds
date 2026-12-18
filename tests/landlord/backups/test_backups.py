@@ -12,6 +12,7 @@ import pytest
 from sds.identity_and_secrets.landlord_backup import object_key
 from sds.landlord.backups import pg_dump_command
 from tests.landlord.backups.conftest import ASK_ID, MOST_BYTES, backup_body, place
+from tests.landlord.conftest import log_lines
 
 BEGAN = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
 
@@ -44,6 +45,39 @@ def test_a_dump_that_fails_is_couldnt_check_stores_nothing_and_leaves_no_file(ba
     assert backing.ask(backup_body()) == (503, b"")
     assert backing.storage.buckets == {}
     assert list(backing.dumps.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("errors", "reason"),
+    [
+        (
+            b'pg_dump: error: connection to server on socket "/run/x" failed: made-up\n',
+            "pg_dump exited 1: it couldn't connect to the database",
+        ),
+        (
+            b"pg_dump: error: query failed: ERROR:  permission denied for table made_up\n",
+            "pg_dump exited 1: it was refused part of the database",
+        ),
+        (
+            b"pg_dump: error: aborting because of server version mismatch\n",
+            "pg_dump exited 1: its version doesn't match the database's",
+        ),
+        (b"pg_dump: error: made-up words no list names\n", "pg_dump exited 1"),
+        (b"", "pg_dump exited 1"),
+    ],
+)
+def test_a_dump_that_fails_logs_a_fixed_reason_for_what_pg_dump_wrote(
+    backing, capsys, errors, reason
+):
+    backing.docker.programs["sh"] = lambda root, arguments: (1, b"", errors)
+    assert backing.ask(backup_body()) == (503, b"")
+    [line] = log_lines(capsys.readouterr())
+    assert line["reason"] == reason
+
+
+def test_a_dump_that_wrote_errors_but_exited_0_is_stored(backing):
+    backing.docker.programs["sh"] = lambda root, arguments: (0, backing.dump, b"a warning\n")
+    assert backing.ask(backup_body())[0] == 200
 
 
 def test_a_dump_docker_cant_run_is_couldnt_check(backing):

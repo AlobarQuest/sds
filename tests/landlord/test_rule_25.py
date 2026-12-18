@@ -1,18 +1,24 @@
 """Rule 25: the landlord acts only on what the ask names. A GitHub token reaches the one repository
 the name stands for, with the least a round needs; a deploy or a set reaches the one application. A
-launch ask acts on the one launch named, and the reaper names each launch before it removes it."""
+launch ask acts on the one launch named. The reaper removes only what the landlord's own names and
+labels say is its own, with an expiry it can read, and names each before it removes it."""
 
 import json
 from datetime import UTC, datetime
+
+import pytest
 
 from sds.identity_and_secrets.landlord_launch import REMOVE_PATH
 from sds.identity_and_secrets.landlord_launch_run import CLOSE_PATH
 from sds.landlord.clients import Repository
 from sds.landlord.coolify import Coolify
 from sds.landlord.github_app import GitHubApp
+from sds.landlord.launches import EXPIRES_LABEL, KIND_LAUNCH, KIND_PROBE, LABEL
 from sds.landlord.reaper import reap
+from sds.landlord.vendors import NewContainer
 from tests.landlord.conftest import (
     COMMIT,
+    PINNED_IMAGE,
     FakeSender,
     Placed,
     log_lines,
@@ -79,6 +85,52 @@ def test_rule_25_the_reaper_names_each_launch_in_the_log_before_it_removes_it(la
     reap(landlord.launches)
     assert removed == [(expiring, [expiring])]
     assert standing in docker.containers_
+
+
+def landlords_label(name, kind, expires, network="someone-elses"):
+    """A container `name` with the landlord's label as `kind`, expiring at `expires`."""
+    return (
+        name,
+        NewContainer(
+            PINNED_IMAGE, ("x",), {LABEL: kind, EXPIRES_LABEL: expires}, network, 1, 1, "/"
+        ),
+    )
+
+
+PAST = "2026-12-15T19:00:00+00:00"
+
+
+@pytest.mark.parametrize("kind", [KIND_LAUNCH, KIND_PROBE, "made-up-kind"])
+def test_rule_25_the_reaper_never_removes_a_container_not_named_as_the_landlords(landlord, kind):
+    docker = landlord.launches.docker
+    docker.networks_["someone-elses"] = ("172.30.0.0/24", {})
+    docker.create_container(*landlords_label("someone-elses-app", kind, PAST))
+    assert reap(landlord.launches) == []
+    assert "someone-elses-app" in docker.containers_
+
+
+@pytest.mark.parametrize("expires", ["", "not-a-time", "2026-12-15T19:00:00"])
+def test_rule_25_a_container_whose_expiry_the_reaper_cant_read_is_left_and_logged(
+    landlord, capfd, expires
+):
+    docker = landlord.launches.docker
+    docker.networks_["someone-elses"] = ("172.30.0.0/24", {})
+    probe = "probe-launch-" + "a" * 32
+    docker.create_container(*landlords_label(probe, KIND_PROBE, expires))
+    capfd.readouterr()
+    assert reap(landlord.launches) == []
+    assert probe in docker.containers_
+    [line] = log_lines(capfd.readouterr())
+    assert (line["event"], line["name"]) == ("its time limit can't be read, so it's left", probe)
+
+
+def test_rule_25_a_network_whose_expiry_the_reaper_cant_read_is_left(landlord):
+    docker = landlord.launches.docker
+    network = "launch-" + "b" * 32
+    docker.networks_[network] = ("10.240.9.0/28", {LABEL: KIND_LAUNCH, EXPIRES_LABEL: "never"})
+    docker.networks_["someone-elses"] = ("10.240.8.0/28", {LABEL: KIND_LAUNCH, EXPIRES_LABEL: PAST})
+    assert reap(landlord.launches) == []
+    assert {network, "someone-elses"} <= set(docker.networks_)
 
 
 def test_rule_25_a_launchs_copy_is_fetched_for_the_one_repository_and_commit_asked(landlord):

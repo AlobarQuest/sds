@@ -1,6 +1,7 @@
 """Rule 18, the creates' part: the landlord creates only for the asking client, on its own
 knowledge. Another client's network or repository is the one refusal, as is a name another client
-holds; nothing is created."""
+holds; nothing is created. An unfinished create is finished only with a resource in the client's
+own Coolify project and environment."""
 
 import json
 import time
@@ -9,8 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.landlord.create_asks import SETTLE
+from sds.landlord.vendors import NewResource
 from tests.landlord.conftest import COMMIT
-from tests.landlord.creates.conftest import ASKS, app_body
+from tests.landlord.creates.conftest import ASKS, Created, app_body
 
 REFUSAL = {"refused": "not_on_the_list"}
 
@@ -87,3 +90,19 @@ def test_rule_18_a_create_asked_again_for_a_client_taken_off_the_list_is_refused
     status, reply = creating.ask(ASKS["app"][0], app_body())
     assert (status, json.loads(reply)) == (403, REFUSAL)
     assert len(creating.hosting.created) == 1
+
+
+def test_rule_18_an_unfinished_create_never_takes_a_resource_of_its_name_from_another_project(
+    creating,
+):
+    hosting = creating.hosting
+    hosting.failing_creates = True
+    creating.ask(ASKS["app"][0], app_body())
+    hosting.failing_creates = False
+    elsewhere = NewResource("a-new-app", "projectb", "production", "serverone", "d", 1, 1)
+    hosting.created.append(Created("app", elsewhere, (), "someoneelses1"))
+    creating.launches.now.move(SETTLE.total_seconds() + 1)
+    assert creating.ask(ASKS["app"][0], app_body())[0] == 200
+    record = creating.launches.journal.read_created()["a-new-app"]
+    assert record["uuid"] != "someoneelses1"
+    assert [each.new.project for each in hosting.created] == ["projectb", "projecta"]

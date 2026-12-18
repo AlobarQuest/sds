@@ -48,13 +48,15 @@ def test_a_landlord_started_later_reaps_by_the_labels_alone(landlord, docker, tm
 def test_only_the_landlords_own_expired_containers_and_networks_are_reaped(landlord, docker):
     standing = started(landlord, time_limit_s=600)
     docker.networks_["someone-elses"] = ("172.30.0.0/24", {})
-    docker.networks_["left-behind"] = (
+    left_behind = "launch-" + "e" * 32
+    docker.networks_[left_behind] = (
         "10.240.9.0/28",
         {LABEL: KIND_LAUNCH, EXPIRES_LABEL: "2026-12-15T19:00:00+00:00"},
     )
     docker.networks_["someone-elses-app"] = ("172.31.0.0/24", {})
+    probe = "probe-launch-" + "f" * 32
     docker.create_container(
-        "a-probe-left",
+        probe,
         NewContainer(
             "i@sha256:" + "0" * 64,
             ("x",),
@@ -71,7 +73,7 @@ def test_only_the_landlords_own_expired_containers_and_networks_are_reaped(landl
             "i@sha256:" + "0" * 64, ("x",), {CLIENT_LABEL: "client-a"}, "someone-elses", 1, 1, "/"
         ),
     )
-    assert sorted(reap(landlord.launches)) == ["a-probe-left", "left-behind"]
+    assert sorted(reap(landlord.launches)) == sorted([left_behind, probe])
     assert set(docker.containers_) == {standing, "not-the-landlords"}
     assert set(docker.networks_) == {standing, "someone-elses", "someone-elses-app"}
 

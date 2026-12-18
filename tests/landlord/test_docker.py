@@ -11,8 +11,8 @@ from ipaddress import IPv4Address
 
 import pytest
 
-from sds.landlord.docker import API, Docker
-from sds.landlord.vendors import PastCap, PathKind, VendorFailed
+from sds.landlord.docker import API, ERRORS_CAP, Docker
+from sds.landlord.vendors import Executed, PastCap, PathKind, VendorFailed
 from tests.landlord.conftest import PINNED_IMAGE
 
 
@@ -170,22 +170,38 @@ def test_the_subnets_in_use_and_the_landlords_networks_are_listed(docker_api):
     assert (listed.name, listed.labels) == ("launch-x", {"sds.landlord": "launch"})
 
 
-def test_a_streamed_exec_writes_its_standard_output_alone_and_gives_its_exit_code(docker_api):
+def test_a_streamed_exec_writes_its_standard_output_and_gives_its_errors_and_exit_code(docker_api):
     docker_api.replies += [
         (201, b'{"Id": "abc123"}'),
-        (200, frames((1, b"PGDMP "), (1, b"rest"))),
+        (200, frames((1, b"PGDMP "), (2, b"a warning\n"), (1, b"rest"))),
         (200, b'{"ExitCode": 0, "Running": false}'),
     ]
     into = io.BytesIO()
-    assert Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], into, 30, 64) == 0
+    ran = Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], into, 30, 64)
+    assert ran == Executed(0, b"a warning\n", False)
     assert into.getvalue() == b"PGDMP rest"
     created = json.loads(docker_api.asked[0][2])
-    assert created == {"Cmd": ["pg_dump"], "AttachStdout": True}
+    assert created == {"Cmd": ["pg_dump"], "AttachStdout": True, "AttachStderr": True}
     assert [path for _, path, _ in docker_api.asked] == [
         f"{API}/containers/dbuuida1/exec",
         f"{API}/exec/abc123/start",
         f"{API}/exec/abc123/json",
     ]
+
+
+def test_a_streamed_execs_errors_past_their_cap_keep_their_end_and_never_reach_the_output(
+    docker_api,
+):
+    errors = b"e" * 10 + b"x" * ERRORS_CAP
+    docker_api.replies += [
+        (201, b'{"Id": "abc123"}'),
+        (200, frames((1, b"PGDM"), (2, errors), (1, b"P!"))),
+        (200, b'{"ExitCode": 1, "Running": false}'),
+    ]
+    into = io.BytesIO()
+    ran = Docker(docker_api.path).execute_into("dbuuida1", ["pg_dump"], into, 30, 1024)
+    assert ran == Executed(1, b"x" * ERRORS_CAP, True)
+    assert into.getvalue() == b"PGDMP!"
 
 
 def test_a_streamed_exec_past_its_cap_stops_with_past_cap(docker_api):

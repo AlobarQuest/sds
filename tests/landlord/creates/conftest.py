@@ -10,7 +10,7 @@ import pytest
 from sds.identity_and_secrets.landlord_create_app import CREATE_APP_PATH
 from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANGE_MANAGER_PATH
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
-from sds.landlord.vendors import HostEntry, NewResource, VendorFailed
+from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.conftest import LIST, PROXY, FakeHosting, FakeTokens, running_landlord
 
@@ -52,18 +52,46 @@ class Created:
 
 @dataclass
 class CreatingHosting(FakeHosting):
-    """The fake hosting, which also creates: each create gives a new uuid, or raises
-    `VendorFailed` while `failing_creates`."""
+    """The fake hosting, which also creates: each create gives a new uuid. While
+    `failing_creates` it makes nothing and raises `VendorFailed`; while `refusing_creates` it makes
+    nothing and raises `NothingMade`; while `losing_replies` it makes the resource and then raises
+    `VendorFailed`, as a reply lost on the way would. It finds what it made by name, or raises
+    `VendorFailed` while `failing_lookups`."""
 
     created: list[Created] = field(default_factory=list)
     failing_creates: bool = False
+    refusing_creates: bool = False
+    losing_replies: bool = False
+    failing_lookups: bool = False
 
     def _create(self, kind: str, new: NewResource, *given: object) -> str:
         if self.failing_creates:
             raise VendorFailed("Coolify answered 500, not 201")
+        if self.refusing_creates:
+            raise NothingMade("Coolify answered 422, not 201")
         uuid = f"made{kind.replace('-', '')}{len(self.created) + 1}"
         self.created.append(Created(kind, new, given, uuid))
+        if self.losing_replies:
+            raise VendorFailed("Coolify gave no answer: NoAnswer")
         return uuid
+
+    def _named(self, kinds: set[str], project: str, environment: str, name: str) -> str | None:
+        if self.failing_lookups:
+            raise VendorFailed("Coolify answered 500, not 200")
+        found = [
+            each.uuid
+            for each in self.created
+            if each.kind in kinds
+            and (each.new.project, each.new.environment, each.new.name)
+            == (project, environment, name)
+        ]
+        return found[0] if found else None
+
+    def app_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named({"app", "image-app"}, project, environment, name)
+
+    def database_named(self, project: str, environment: str, name: str) -> str | None:
+        return self._named({"database"}, project, environment, name)
 
     def create_app(
         self,
