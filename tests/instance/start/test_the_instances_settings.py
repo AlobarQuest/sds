@@ -21,13 +21,14 @@ from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
 from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTINGS
 from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
+from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
 from sds.watch_and_report.read_pause import READ_PAUSE
 from sds.watch_and_report.wait import WAIT
 
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_sixty_one(read):
+def test_good_settings_read_and_name_all_sixty_two(read):
     settings = read()
     expected = tuple(
         s.name
@@ -36,6 +37,7 @@ def test_good_settings_read_and_name_all_sixty_one(read):
             DRAFT_TRIES,
             WAIT,
             READ_PAUSE,
+            MEMBER_CHECKS_PAUSE,
             RAISE_HELD_AGAIN_AFTER,
             *EVERY_LOGIN_SETTING,
             *BITWARDEN_SETTINGS,
@@ -50,11 +52,12 @@ def test_good_settings_read_and_name_all_sixty_one(read):
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 61
+    assert len(settings.names) == 62
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(DRAFT_TRIES) == 3
     assert settings.value_of(WAIT) == 600
     assert settings.value_of(READ_PAUSE) == 0
+    assert settings.value_of(MEMBER_CHECKS_PAUSE) == 0
     assert settings.value_of(RAISE_HELD_AGAIN_AFTER) == 3600
 
 
@@ -64,6 +67,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         DRAFT_TRIES,
         WAIT,
         READ_PAUSE,
+        MEMBER_CHECKS_PAUSE,
         RAISE_HELD_AGAIN_AFTER,
         *EVERY_LOGIN_SETTING,
         *BITWARDEN_SETTINGS,

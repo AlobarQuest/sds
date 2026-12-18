@@ -28,7 +28,7 @@ from sds.intake.restart_lane import RestartLane
 from sds.intake.rotation_lane import RotationLane
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.model_loop import ModelLoop
-from sds.modules.github import head_call
+from sds.modules.github import head_call, member_checks_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.model_station.contract import ModelAnswer, Said
@@ -43,6 +43,8 @@ from sds.orchestrator.entries import BrokenDown, Proposed, Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
 from sds.propose.draft_station import DraftStation
+from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
+from sds.verify.stage import MEMBER_CHECKS
 from sds.watch_and_report.read_pause import READ_PAUSE
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
 from tests.instance.run.conftest import CREDENTIAL, START, changed
@@ -212,6 +214,42 @@ def test_a_running_commit_read_waits_the_pause_its_setting_gives(
     assert reply is not None
     assert reply.by == Actor(ActorKind.MODULE, RUNNING_COMMIT)
     assert [sent.url for sent in registry.sent] == ["https://app.example.test/commit"]
+
+
+def test_a_member_checks_read_at_verify_waits_the_pause_its_setting_gives(
+    tmp_path, values, outside, record, landlord, clock
+):
+    _requested(record)
+    # The stand-in landlord's tokens expire an hour after its own time.
+    clock.now = NOW
+    path = tmp_path / "paused.toml"
+    paused = values | {MEMBER_CHECKS_PAUSE.name: "30"}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in paused.items()))
+    wired = wire(read_the_instances_settings(path), outside, clock=clock, credential=CREDENTIAL)
+    call = ModuleCall(name=MEMBER_CHECKS, ask=member_checks_call.ask(MERGED), module=GITHUB)
+    asked = Asked(work=WORK, stage=Stage.VERIFY, round=1, call=call)
+    station = wired.orchestrator.stations.taking(call, None)
+    assert station is not None
+    assert station.call(asked) is None
+    clock.later(29)
+    assert station.call(asked) is None
+    assert landlord.sent == []
+    clock.later(1)
+    reply = station.call(asked)
+    assert reply is not None
+    assert reply.by == Actor(ActorKind.MODULE, GITHUB)
+
+
+def test_another_github_call_isnt_held_by_the_member_checks_pause(
+    tmp_path, values, outside, record, clock
+):
+    _requested(record)
+    clock.now = NOW
+    path = tmp_path / "paused.toml"
+    paused = values | {MEMBER_CHECKS_PAUSE.name: "30"}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in paused.items()))
+    wired = wire(read_the_instances_settings(path), outside, clock=clock, credential=CREDENTIAL)
+    assert _reach(wired, Stage.MAKE, GITHUB, head_call.ask_no_commit()) is not None
 
 
 def test_a_work_whose_members_repository_cant_be_read_raises_and_sends_nothing(

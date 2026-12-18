@@ -8,8 +8,10 @@ from dataclasses import replace
 from structlog.testing import capture_logs
 
 from sds.instance.runner import Runner
+from sds.orchestrator.conveyor import StageRaisedError
 from sds.orchestrator.entries import Moved, Proposed
 from sds.orchestrator.stages import Stage
+from sds.verify.stage import CouldntCheckError
 from tests.instance.conftest import INSTANCE
 
 
@@ -107,3 +109,30 @@ def test_rule_21_a_work_that_cant_be_read_is_alerted_and_the_alarm_still_runs(
     assert "An instance couldn't read a work" in titles
     assert any(title.startswith("Work waiting for the client's approval") for title in titles)
     assert "a pass raised" not in [log["event"] for log in logs]
+
+
+def test_rule_21_a_step_that_raises_for_a_reason_names_it_and_not_its_text(
+    wired, record, clock, hub
+):
+    record.add(Moved(work="work-verify", stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
+
+    class Raising:
+        def __init__(self, orchestrator):
+            self.record = orchestrator.record
+
+        def step(self, work, now):
+            try:
+                raise CouldntCheckError(work, "zz-text-of-the-error", ("a check isn't completed",))
+            except CouldntCheckError as error:
+                raise StageRaisedError(f"{work}: Verify raised") from error
+
+    runner = Runner(replace(wired, orchestrator=Raising(wired.orchestrator)), clock)
+    with capture_logs() as logs:
+        runner.one_pass()
+    [raised] = [log for log in logs if log.get("work") == "work-verify"]
+    assert raised["why"] == ["a check isn't completed"]
+    [alert] = [alert for alert in hub.sent if "work-verify" in alert["message"]]
+    assert alert["message"] == (
+        "A step of work-verify raised StageRaisedError; a check isn't completed."
+    )
+    assert "zz-text-of-the-error" not in str(hub.sent) + str(logs)

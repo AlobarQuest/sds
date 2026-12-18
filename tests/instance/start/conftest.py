@@ -70,6 +70,7 @@ from sds.orchestrator.limit_settings import (
 from sds.orchestrator.stages import Stage
 from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
+from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
 from sds.watch_and_report.read_pause import READ_PAUSE
 from sds.watch_and_report.wait import WAIT
 
@@ -84,6 +85,7 @@ def values():
         WAIT.name: "600",
         # Zero, so every time limit, down to its lowest, holds its tries.
         READ_PAUSE.name: "0",
+        MEMBER_CHECKS_PAUSE.name: "0",
         RAISE_HELD_AGAIN_AFTER.name: "3600",
         LOGIN_SERVICE.name: '"https://id.example.test/application/o/sds/"',
         PUBLISHED_KEYS.name: '"https://id.example.test/application/o/sds/jwks/"',

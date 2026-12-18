@@ -10,6 +10,7 @@ from sds.modules.github.member_checks_call import (
     COULDNT_READ,
     NO_CHECKS,
     NOT_DONE,
+    NOT_READ,
     NOT_RUN,
     MemberChecks,
     ask,
@@ -183,6 +184,12 @@ def test_couldnt_check_comes_back_with_the_fixed_reason_and_none_of_githubs_word
     assert read_reply(sent, OTHER) == MemberChecks(Answer.COULDNT_CHECK, reason=COULDNT_READ)
 
 
+@pytest.mark.parametrize("why", [NO_CHECKS, NOT_DONE, NOT_READ, NOT_RUN])
+def test_couldnt_check_comes_back_with_the_reads_own_fixed_reason(why):
+    sent = reply(OTHER, MemberChecks(Answer.COULDNT_CHECK, reason=why))
+    assert read_reply(sent, OTHER) == MemberChecks(Answer.COULDNT_CHECK, reason=why)
+
+
 def body(**changed):
     whole = {"checks_at": OTHER, "answer": "passed", "required": ["tests"], "failed": []}
     whole |= changed
@@ -202,6 +209,9 @@ UNREADABLE = {
     "a check named twice": body(required=["tests", "tests"]),
     "a check name that isn't one": body(required=[" tests"]),
     "couldn't check with checks": body(answer="couldn't check"),
+    "a reason that isn't the read's": body(
+        answer="couldn't check", required=None, failed=None, reason="GitHub said this"
+    ),
 }
 
 
