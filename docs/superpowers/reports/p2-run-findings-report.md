@@ -4,90 +4,70 @@ Outcome: done
 
 ## What changed
 
-- **Close and retry at Verify.** Work at Verify with no line, past Verify's time limit, now counts
-  as waiting (`waiting.WAITS_AT` gains Verify). Work at Verify with its line waits for the client's
-  acceptance, not for the Warden, so it doesn't count. The Warden may close waiting work, and the
-  close is Verify's account (D-151). The work goes on to Watch and report, which names each round
-  branch before it deletes it (D-148, rule 25). The Warden may retry waiting work as at Release:
-  the retry names the latest reply (`RETRY_NAMES[VERIFY] = (Replied,)`). After it, every Verify read
-  is asked again under the retry's name (`this_round.after_retries`), with its own tries, so the
-  check runs again, and Verify's limit counts from the retry (D-135). A retry is refused after a
-  close (closed) or a stop (stopped). Closing work stopped at Verify already worked (D-150).
-- **`this_round.try_of`** reads which try of a call a name is, under any number of retries.
-  Verify's member-checks pause now uses it too, so that pause still applies after a retry.
-- **Release's deploy pause.** New setting `deploy_try_pause` in `src/sds/release/deploy_pause.py`:
-  no default, 0 to 600 s. The wiring wraps the secret store station in `PausedReads`, inside
-  `BackupsOffTheLoop`, and pauses only tries 2 and 3 of Release's deploy ask. At start, a check
-  refuses the setting, naming it, unless 2 deploy pauses plus 3 `running_commit_read_pause` fit
-  below `release_time_limit` (rules 20, 21, 32). The running-commit read already paused through
-  `running_commit_read_pause`, so it's unchanged.
-- **Runbook.** P1 now waits, in the same shell, until the container is running. There's a new R1:
-  restarting the landlord service is stop, pull, start. In S12 the Warden's stop is placed before
-  the token. S9 and S15 say the member's entry in the services file holds no commit. S0 lists the
-  service tools. The secrets doc says the landlord is a "service" and has a row for
-  `deploy_try_pause`. The example settings file has the new setting.
+- **Verify.** Work at Verify past its limit with no line now waits (`WAITS_AT`). Work with Verify's
+  line waits for the client, not the Warden. The Warden's close is Verify's account (D-151), and
+  Watch and report then names each round branch before deleting it (D-148, rule 25). The retry names
+  the latest reply (`RETRY_NAMES[VERIFY] = (Replied,)`). After it, every read is asked again under
+  the retry's name with its own tries, and Verify's limit restarts (D-135). A retry after a close or
+  a stop is refused. `this_round.try_of` reads a try's number under any retries, so the
+  member-checks pause still applies after a retry.
+- **Release.** New setting `deploy_try_pause`, with no default and a ceiling of 600 s. The secret
+  store station (`PausedReads` inside `BackupsOffTheLoop`) pauses tries 2 and 3 of the deploy ask.
+  At start, 2 deploy pauses plus 3 `running_commit_read_pause` must be below `release_time_limit`,
+  or the instance refuses to start and names the setting. The running-commit read already paused.
+- **Runbook.** P1 waits in its own shell until the container runs. New R1: a restart of the
+  landlord service is stop, pull, start. In S12 the Warden's stop now comes before the token. S9
+  and S15 say the member's entry holds no commit. S0 lists the service tools. The secrets doc says
+  "service" and has a row for `deploy_try_pause`; the example settings file has the setting.
 
 ## Checks
 
-- Touched areas (`orchestrator`, `verify`, `release`, `instance`, `record`, `watch_and_report`,
-  `end_to_end`, `landlord/dev_kit`) against a local throwaway PostgreSQL: 8064 passed, end-to-end
-  included.
-- New tests: 5 rule tests in `tests/orchestrator/verify_waiting/`, all of which fail on the old
-  code; 4 who-may-act tests at Verify; 8 deploy-pause tests; 7 rule 20 tests; 1 wiring test.
-- `SDS_TEST_DATABASE=<local throwaway sds_test_hq_w_641> make check`: `all checks: passed`, 20116
-  tests collected and 20116 passed (main's last count, in #276's report, was 20093). A first run
-  failed on one pyright error in a new test (`account` may be None), which is now fixed.
-- `code-standards risk`: `normal`. `/code-review` (medium): 3 nits, none changed (see Concerns).
+- `make check`, run locally against a throwaway `sds_test_hq_w_641`: `all checks: passed`. 20116
+  tests were collected and 20116 passed, end-to-end included. #276 had 20093.
+- The 5 new rule tests in `tests/orchestrator/verify_waiting/` fail on the old code. Also new:
+  4 Verify who-may-act tests, 8 deploy-pause tests, 7 rule 20 tests, and 1 wiring test.
+- `code-standards risk`: `normal`. `/code-review` (medium) gave 3 nits; I changed nothing, see
+  Concerns.
 
 ## Concerns
 
-- The deploy-pause fit check counts only the pauses, not the time Release's other calls spend.
-  That matches #274's checks. It also leaves a read pause that alone doesn't fit to the read
-  pause's own check.
-- Rewrapping docstrings after the edits makes the diff of a few paragraphs bigger than their
-  change.
+- The deploy-pause fit check counts pauses only, not other calls' time, as #274's checks do.
+- Rewrapped docstrings make a few paragraphs' diffs larger than their change.
 
 ## For HQ
 
-- `src/sds/record/retried_check.py`'s docstring still lists the stages as Make, Release, and Watch
-  and report. Its code reads `RETRY_NAMES`, so it takes a retry at Verify, and its refusal text now
-  says "Make, Verify, Release, or Watch and report". I didn't edit it (record isn't mine). I did
-  update `tests/record/test_retried.py`'s expected stages and text, which this change breaks.
-- The Warden's `POST /retries` and `/closes` still have no caller outside tests (the run's
-  finding); this piece doesn't add one.
+- `src/sds/record/retried_check.py`'s docstring still names Make, Release, and Watch and report. It
+  reads `RETRY_NAMES`, so it already takes a Verify retry. I left it, since record isn't mine. I did
+  update `tests/record/test_retried.py`, which this change breaks.
+- The Warden's `/retries` and `/closes` still have no caller outside tests.
 
 ## Calls
 
-- Waiting at Verify means no line: work with Verify's line waits for the client, not the Warden.
-- A retry at Verify asks every read afresh, not from the retried read on: "reruns Verify's check".
-- The deploy pause holds tries 2 and 3, not the first: "a pause between tries".
-- Setting name `deploy_try_pause`, ceiling 600 s, as `running_commit_read_pause`.
-- In S12 I only reordered the stop and pointed the wait at P1. The onboarding bullet and S13 are
-  as they were.
-- The test database is `sds_test_hq_w_641`: this repo's tests take only `sds_test*` names.
+- Waiting at Verify means no line; with a line the work waits for the client's acceptance.
+- A Verify retry asks every read again, since the handoff says "reruns Verify's check".
+- The deploy pause holds tries 2 and 3 and not the first, for "a pause between tries".
+- The name `deploy_try_pause` and its 600 s ceiling match `running_commit_read_pause`.
+- In S12 I only moved the stop and pointed its wait at P1; onboarding and S13 are unchanged.
+- The test database is named `sds_test_hq_w_641`, since this repo's tests take only `sds_test*`.
 
 ## Rules followed
 
-- 5: nothing returns to Decide; a close goes forward to Watch and report.
-- 6: a close at Verify is Verify's account; the later stages add their nothing-needed lines.
-- 21: the retry restarts Verify's limit; a repeat adds nothing; Release's pauses fit its limit.
+- 5, 6: a close goes forward; at Verify it's the stage's account, and later stages say nothing was
+  needed.
+- 21: a retry restarts Verify's limit, a repeat adds nothing, and Release's pauses fit its limit.
 - 25: after a close at Verify, the delete names its one branch before GitHub is asked.
-- 30: the retry's fields and round are checked as before; nothing new arrives from outside.
-- 9, 10, 16, 27, 34: Verify's checks are unchanged; a retry only asks the same reads again.
-- 36: no change to holds.
-- 11: the retry and the close name the Warden from the token checker.
-- 28: only entries are added.
-- 18: the deploy still goes through the landlord; the pause wraps the station.
-- 23: no secret in the new setting, logs, or runbook commands; P1 still pipes values.
+- 30, 11, 28: the retry's fields are checked as before, the Warden is named from the token, and
+  entries are only added.
+- 9, 10, 16, 27, 34, 36: Verify's checks and the holds are unchanged; a retry asks the same reads
+  again.
+- 18, 23: the deploy still goes through the landlord; no secret is in the setting, the logs, or the
+  runbook's arguments.
 - 20, 32: `deploy_try_pause` has no default and a ceiling, and the instance refuses to start on a
-  bad value, naming it.
+  bad one, naming it.
 - 35: the runbook places the Warden's stop before the token.
 
 ## Standards followed
 
-- Code Brain 3: no new logging.
-- Code Brain 4: no exception swallowed.
-- Code Brain 5: no secret, token, or body logged; the refusal names settings, not values.
-- Infra Brain 2, 591-593, and the BWS standards: no secret in git; the runbook moves values by ID
-  through pipes.
-- Memory: only the touched areas' tests and `make check` ran locally; CI runs the full suite.
+- Code Brain 3, 4, 5: no new logging, no exception swallowed, and no secret or value in a refusal.
+- Infra Brain 2, 591-593, BWS: no secret in git; the runbook moves values by ID through pipes.
+- Memory: I ran the touched areas' tests and one `make check` at a time; CI runs the full suite.
