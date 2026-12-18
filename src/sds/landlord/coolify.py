@@ -6,7 +6,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
-  (`GET /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid). A pin that
+  (`POST /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid; Coolify 4.7.11
+  answers a `GET` there `405`). A pin that
   fails starts nothing. Two deploys of one application take turns, so neither starts the other's
   commit. Asking again pins the same commit and starts it again (rule 21).
 - A set creates the variable or updates it (`PATCH /api/v1/applications/{uuid}/envs/bulk` with the
@@ -111,7 +112,7 @@ class Coolify:
         pinned = self._send("PATCH", f"{APPLICATIONS}/{app}", {"git_commit_sha": commit}, 200)
         if object_from(pinned) != {"uuid": app}:
             raise VendorFailed("Coolify didn't pin the application to the commit")
-        started = object_from(self._send("GET", DEPLOY, None, 200, query=(("uuid", app),))) or {}
+        started = object_from(self._send("POST", DEPLOY, None, 200, query=(("uuid", app),))) or {}
         deployments = started.get("deployments")
         if not isinstance(deployments, list) or not any(
             _is_a_deployment_of(each, app) for each in deployments
