@@ -27,12 +27,14 @@ after them, by name. The read adds nothing to the record (rule 28).
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import cast
 
 from sds.checks.secret_shapes import kinds_in
 from sds.decide.answering import CantAnswer, refusal_to_answer_version
 from sds.identity_and_secrets.values import Fingerprint
 from sds.intake.members import CantReadMembers, members_in
 from sds.members_and_directives.coverage import Unread
+from sds.members_and_directives.people import Portfolio
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry, Proposed
 from sds.orchestrator.exposures import Exposure, exposure_of
@@ -151,21 +153,42 @@ def the_instances_own_works(
     return tuple(work for _, work in sorted(own, key=_order))
 
 
-def the_exposures(record: WorkList) -> tuple[ShownExposure, ...] | Unread:
+def the_exposures(record: WorkList, members: object) -> tuple[ShownExposure, ...] | Unread:
     """Every exposure's notice, in the order `read_the_record` gives works, or unread with the
-    reason, as `the_instances_own_works` gives it. A notice that can't be read is left to
-    `read_the_record`, which names it."""
+    reason. `members` is the client's members, as for `read_the_record`. A notice that names another
+    client, or a member that isn't the client's, makes the whole read unread, as a work's name that
+    holds a secret's shape does. A notice that can't be read is left to `read_the_record`, which
+    names it."""
+    try:
+        theirs = members_in(members)
+    except CantReadMembers as error:
+        # Not swallowed: the answer is unread, and its reason is the error's.
+        return Unread(str(error))
+    client = cast(Portfolio, members).client.name  # `members_in` took it as a `Portfolio`.
     every = _every_work(record)
     if isinstance(every, Unread):
         return every
     secret_names, read = every
-    if secret_names:
-        return Unread(
-            f"the record holds {secret_names} {'work' if secret_names == 1 else 'works'}"
-            " whose name holds a secret's shape"
-        )
     shown = [(at, work) for at, work in _shown_works(read) if type(work) is ShownExposure]
+    foreign = sum(1 for _, shown_one in shown if not _theirs(shown_one, client, theirs))
+    problems = [
+        f"{count} {'work' if count == 1 else 'works'} {case}"
+        for count, case in (
+            (secret_names, "whose name holds a secret's shape"),
+            (foreign, "about another client or a member that isn't one of the client's"),
+        )
+        if count
+    ]
+    if problems:
+        return Unread(f"the record holds {' and '.join(problems)}")
     return tuple(work for _, work in sorted(shown, key=_order))
+
+
+def _theirs(shown: ShownExposure, client: str, members: frozenset[MemberName]) -> bool:
+    exposed = shown.exposure.exposed
+    if exposed.client != client:
+        return False
+    return exposed.member is None or MemberName(client=client, name=exposed.member) in members
 
 
 type _Shown = ShownWork | ShownInstancesWork | ShownExposure

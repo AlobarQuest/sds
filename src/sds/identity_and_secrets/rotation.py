@@ -62,8 +62,6 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.inventory import (
     CHANGE_MANAGER_CREDENTIAL,
     CHANGE_MANAGER_CREDENTIAL_KEPT,
-    INVENTORY,
-    Reached,
 )
 from sds.identity_and_secrets.landlord_place import Place, PlaceAnswer
 from sds.identity_and_secrets.rotation_call import Outcome, StepAnswer, Why, done, not_done
@@ -92,14 +90,6 @@ from sds.modules.health.answers import HealthAnswer
 
 # Each secret SDS rotates, by the store's name, with the name its placed file has (D-168).
 ROTATED: Final = {CHANGE_MANAGER_CREDENTIAL: CREDENTIAL_FILE.name}
-# Each secret SDS can't rotate: every other one the inventory names that outlasts one work. One
-# reported exposed is raised to its client and the Warden until the client marks it rotated (rule
-# 24; `sds.orchestrator.exposures`).
-NOT_ROTATED: Final = frozenset(
-    secret.name
-    for secret in INVENTORY
-    if secret.name not in ROTATED and secret.reached is not Reached.TEMPORARY
-)
 # Each copy of an old value a swap keeps, by its temporary secret's name, with the secret it copies.
 KEPT: Final = {CHANGE_MANAGER_CREDENTIAL_KEPT: CHANGE_MANAGER_CREDENTIAL}
 # The new value's randomness, in bytes, before it's written as URL-safe text.

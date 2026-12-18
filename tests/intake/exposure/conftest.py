@@ -8,6 +8,7 @@ import pytest
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL, MODEL_SECRET
 from sds.intake.exposure_lane import ExposureLane
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import WhyRotate
 from sds.orchestrator.exposures import MarkedRotated, exposure_of
@@ -15,6 +16,8 @@ from sds.orchestrator.stages import Stage
 from tests.orchestrator.conftest import InMemoryRecord
 
 CLIENT = "client-made-up"
+THE_CLIENT = Client(name=CLIENT, identification="a passkey")
+PORTFOLIO = Portfolio(THE_CLIENT, [Member(name="member-1", client=THE_CLIENT)])
 NOW = datetime(2026, 12, 18, 9, tzinfo=UTC)
 A_DAY = timedelta(days=1)
 STORE = Actor(ActorKind.MODULE, "the secret store module")

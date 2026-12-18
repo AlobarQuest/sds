@@ -17,9 +17,10 @@ another work's rotation open is couldn't check instead: that work may have switc
 that's exposed, and its client isn't told of this exposure (rule 24), so the exposure is reported
 again once it ends. No answer repeats what the fact held.
 
-An exposed secret SDS can't rotate (`NOT_ROTATED`) starts no rotation: it starts an exposure's
-notice (`sds.intake.exposure`), which SDS raises to the client and the Warden until the client marks
-it rotated (rule 24). Only such a fact may name a member, the one the exposed credential is for.
+An exposed secret of the client's own at the client's vendors (`CLIENTS_SECRETS`), which only the
+client or the Warden can rotate, starts no rotation: it starts an exposure's notice
+(`sds.intake.exposure`), which SDS raises to the client and the Warden until the client marks it
+rotated (rule 24). Only such a fact may name a member, the one the exposed credential is for.
 """
 
 import json
@@ -28,7 +29,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sds.identity_and_secrets.rotation import NOT_ROTATED, ROTATED
+from sds.identity_and_secrets.inventory import CLIENTS_SECRETS
+from sds.identity_and_secrets.rotation import ROTATED
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
 from sds.intake.exposure import an_exposure
 from sds.intake.keeping import (
@@ -89,7 +91,7 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         return refused(Refusal.NOT_WHOLE, wrong)
     if reported.by.kind is not ActorKind.MODULE:
         return refused(Refusal.NOT_BY_A_MODULE)
-    if reported.secret in NOT_ROTATED:
+    if reported.secret in CLIENTS_SECRETS:
         return an_exposure(
             works,
             client=reported.client,
@@ -126,7 +128,7 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
 def _not_whole(reported: RotationFact) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
     by = reported.by
-    exposed = reported.why is WhyRotate.EXPOSED and reported.secret in NOT_ROTATED
+    exposed = reported.why is WhyRotate.EXPOSED and reported.secret in CLIENTS_SECRETS
     return wrong_or_blank(
         ("its client", is_text(reported.client)),
         ("its secret", reported.secret in ROTATED or exposed),

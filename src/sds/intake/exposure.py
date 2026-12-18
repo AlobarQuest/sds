@@ -1,7 +1,8 @@
 """Intake's "something happened" door for an exposed credential SDS can't rotate (rules 4, 21, 24,
 and 30; the model's "Secrets": "An exposed credential SDS can't rotate").
 
-`sds.intake.rotation`'s door checks the fact, and gives one whose secret SDS can't rotate here. It
+`sds.intake.rotation`'s door checks the fact, and gives one whose secret is the client's own at the
+client's vendors (`CLIENTS_SECRETS`) here. It
 starts the exposure's notice (`sds.orchestrator.exposures`), whose first entry is the fact, an
 `Exposed`: named from the client and the fact's own name, so the same fact sent again finds the
 notice it started and adds nothing (rule 21). A notice of the same secret, for the same member, that

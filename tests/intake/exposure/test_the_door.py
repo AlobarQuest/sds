@@ -3,6 +3,7 @@ it refuses."""
 
 import pytest
 
+from sds.identity_and_secrets.inventory import RECORD_PASSWORD
 from sds.intake.answers import Refusal, Taken
 from sds.orchestrator.entries import WhyRotate
 from sds.orchestrator.exposures import Exposed
@@ -50,10 +51,17 @@ def test_a_new_exposure_after_the_mark_starts_a_new_notice(record, report, mark)
     [
         {"why": WhyRotate.PAST_ITS_AGE},
         {"secret": "a_secret_the_inventory_doesnt_name"},
+        {"secret": RECORD_PASSWORD},
         {"secret": ROTATES, "member": "member-1"},
         {"member": "   "},
     ],
-    ids=["past its age", "not the inventory's", "a member on a rotation", "a blank member"],
+    ids=[
+        "past its age",
+        "not the inventory's",
+        "not the client's to rotate",
+        "a member on a rotation",
+        "a blank member",
+    ],
 )
 def test_a_fact_that_isnt_whole_is_refused_and_starts_nothing(record, report, changes):
     answer = report(**changes)

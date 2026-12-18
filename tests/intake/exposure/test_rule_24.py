@@ -8,7 +8,7 @@ from sds.intake.answers import Taken
 from sds.orchestrator.entries import SecretToRotate
 from sds.orchestrator.exposures import Exposed, ToldOfExposure, is_an_exposure
 from sds.record.read_the_record import the_exposures
-from tests.intake.exposure.conftest import A_DAY, CANT_ROTATE, NOW, ROTATES
+from tests.intake.exposure.conftest import A_DAY, CANT_ROTATE, NOW, PORTFOLIO, ROTATES
 
 
 def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_warden_at_once(
@@ -24,7 +24,7 @@ def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_
         1,
         True,
     )
-    shown_all = the_exposures(record)
+    shown_all = the_exposures(record, PORTFOLIO)
     assert isinstance(shown_all, tuple)
     [shown] = shown_all
     assert shown.exposure.exposed.secret == CANT_ROTATE

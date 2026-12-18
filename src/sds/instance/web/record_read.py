@@ -78,8 +78,9 @@ def read_for(
     if isinstance(who, IntakeAnswer):
         return reply(prefix, path, who)
     try:
-        works = read_the_record(record, members_of(prefix, path, members))
-        exposures = the_exposures(record)
+        theirs = members_of(prefix, path, members)
+        works = read_the_record(record, theirs)
+        exposures = the_exposures(record, theirs)
         shown = onboardings.shown()
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
