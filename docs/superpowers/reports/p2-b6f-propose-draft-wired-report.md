@@ -22,7 +22,7 @@ Measured locally with `--durations`:
 ## Checks run
 - Local Postgres (a private trust-auth cluster on port 5629, removed after): record, instance, propose, make, orchestrator, end_to_end, and the dev kit's settings tests, 7535 passed.
 - `make check` on the reviewed tree: every check passed (tests: 19709 collected, 19709 passed; recorded failures: 0).
-- Final local `make check` on the head: 19717 of 19719 passed. Neither failure was from the code. The clean-tree proof's nested pyright was killed for memory on this host (exit 247), and tests and every other check passed in that copy. The copy-contents proof saw this report, which I wrote during the run. CI is the judge of the final run.
+- Final local `make check` on the head: 19717 of 19719 passed. Neither failure was from the code. The clean-tree proof's nested pyright was killed for memory on this host (exit 247), and tests and every other check passed in that copy. The copy-contents proof saw this report, which I wrote during the run. CI (#266): `make check` passed in 14m0s, and the three image builds passed.
 - `/code-review` (medium): 5 findings. I fixed the docstring and the single number, and added the re-run test. The other two are concerns below.
 - `code-standards risk`: high-risk (secrets: `secret_id_settings.py`, which got a docstring note and a test). `vendor-review` ran Claude and Codex (agy off by configuration), with 3 findings kept and none dropped. Both seats found that a good reply was outside the try count; fixed (every send is now a try). A pre-change attempt ask was unreadable; fixed and tested. Refused tries' cost is never budgeted; kept as a concern. I didn't rerun the vendor review on the fixes.
 
