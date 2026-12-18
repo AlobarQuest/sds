@@ -7,6 +7,8 @@ import subprocess
 
 import pytest
 
+from sds.checks import secrets_check
+from sds.checks.assigned_secrets import KIND as ASSIGNED
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
@@ -246,3 +248,67 @@ def test_another_repository_inside_the_tree_is_left_to_its_own_check(tree):
     (inner / "part.txt").write_text(VALUES[1][1])
     commit(inner)
     assert result(tree).answer is Answer.PASSED
+
+
+# A 32-hex provider key, with no prefix of its own, joined from pieces when the tests run.
+HEX_KEY = "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
+
+
+def test_a_secret_named_key_assigned_a_literal_is_failed_and_named(tree):
+    (tree / "settings.env").write_text("API" + "_KEY=" + HEX_KEY + "\n")
+    finding = f"settings.env holds a secret's shape: {ASSIGNED}"
+    assert_failed_without_the_value(tree, HEX_KEY, finding)
+
+
+def test_a_secret_named_key_assigned_a_literal_in_the_history_is_failed(tree):
+    (tree / "settings.env").write_text("API" + "_KEY=" + HEX_KEY + "\n")
+    added = commit(tree)
+    (tree / "settings.env").write_text("API" + "_KEY=${API" + "_KEY}\n")
+    commit(tree)
+    finding = f"settings.env in commit {added[:12]} holds a secret's shape: {ASSIGNED}"
+    assert_failed_without_the_value(tree, HEX_KEY, finding)
+
+
+def test_a_placeholder_assigned_to_a_secret_named_key_is_passed(tree):
+    (tree / "settings.env").write_text("API" + "_KEY=${API" + '_KEY}\npassword = ""\n')
+    assert result(tree).answer is Answer.PASSED
+
+
+def cut_halfway(monkeypatch):
+    """git's object listing cut off halfway through, as a read that dies partway gives it."""
+
+    def cut(root, *arguments, **options):
+        done = real_git(root, *arguments, **options)
+        if arguments[:2] == ("cat-file", "--batch"):
+            done.stdout = done.stdout[: len(done.stdout) // 2]
+        return done
+
+    real_git = secrets_check.git
+    monkeypatch.setattr(secrets_check, "git", cut)
+
+
+def test_a_history_read_that_ends_partway_is_couldnt_check(tree, monkeypatch):
+    for number in range(4):
+        (tree / f"part{number}.txt").write_text(f"part {number}\n" * 50)
+        commit(tree)
+    cut_halfway(monkeypatch)
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert "git's output ended after" in checked.reason
+
+
+def test_a_scanner_that_dies_halfway_is_couldnt_check(tree, monkeypatch):
+    for number in range(4):
+        (tree / f"part{number}.txt").write_text(f"part {number}\n")
+    seen = []
+
+    def dies_on_the_third(text):
+        seen.append(text)
+        if len(seen) == 3:
+            raise MemoryError("made up")
+        return []
+
+    monkeypatch.setattr(secrets_check, "kinds_in", dies_on_the_third)
+    checked = result(tree)
+    assert checked.answer is Answer.COULDNT_CHECK
+    assert len(seen) == 3

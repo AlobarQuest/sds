@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from sds.checks.result import Answer
+from sds.checks.result import Answer, combine
 from sds.checks.run_check import Found
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue
@@ -22,6 +22,8 @@ from sds.modules.github.reader import LOCK_FILE, MANIFEST, GitHubReader
 from sds.modules.github.repository import Repository
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
+from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
+from sds.record.secret_samples import SECRET_SAMPLES
 from sds.verify import checks_untouched
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.dependency_move import (
@@ -32,6 +34,7 @@ from sds.verify.dependency_move import (
     to_read,
 )
 from sds.verify.kind_check import KindCheck, KindChecks, check_kind
+from sds.verify.touched_files import check_touched_files
 from tests.modules.github.conftest import MADE_UP_TOKEN, TIMEOUT, FakeGitHub, Made
 from tests.verify.conftest import CANDIDATES, FIRST, KINDS, SECOND, Recording, of_kind, result_of
 
@@ -163,18 +166,42 @@ def scripts_read(at_base: str, at_commit: str) -> GitHubAnswer[bool]:
         {".github/workflows/ci.yml", MANIFEST},
     ],
 )
-def test_rule_34_a_candidate_that_changes_a_workflow_file_fails(paths):
+def test_rule_34_a_candidate_that_changes_a_workflow_file_fails_naming_it(paths):
     assert not checks_untouched.asks_for_scripts(paths)
     result = checks_untouched.check_checks_untouched(paths, None)
-    assert (result.answer, result.reason) == (Answer.FAILED, checks_untouched.CHANGES_WORKFLOWS)
+    named = ", ".join(sorted(path for path in paths if path.startswith(".github")))
+    assert (result.answer, result.reason) == (
+        Answer.FAILED,
+        f"{checks_untouched.CHANGES_WORKFLOWS}: {named}",
+    )
 
 
-def test_rule_34_a_candidate_that_changes_a_script_fails():
+def test_rule_34_a_workflow_file_on_the_approved_list_still_fails():
+    workflow = ".github/workflows/ci.yml"
+    approved = WhatItMayTouch(((ItemKind.FILE_PATH, workflow),))
+    touched = check_touched_files(approved, frozenset({workflow}))
+    untouched = checks_untouched.check_checks_untouched({workflow}, None)
+    assert touched.answer is Answer.PASSED
+    assert untouched.answer is Answer.FAILED
+    assert workflow in untouched.reason
+    assert combine("Verify", [touched, untouched]).answer is Answer.FAILED
+
+
+def test_rule_34_a_workflow_files_name_never_repeats_a_secrets_shape():
+    kind, value = SECRET_SAMPLES[2]
+    result = checks_untouched.check_checks_untouched({f".github/{value}.yml"}, None)
+    assert result.answer is Answer.FAILED
+    assert value not in result.reason
+    assert f".github/<{kind}>.yml" in result.reason
+
+
+def test_rule_34_a_candidate_that_changes_a_script_fails_naming_the_manifest():
     paths = {MANIFEST, "app/menu.py"}
     assert checks_untouched.asks_for_scripts(paths)
     read = scripts_read(manifest(), manifest(test_script="true"))
     result = checks_untouched.check_checks_untouched(paths, read)
     assert (result.answer, result.reason) == (Answer.FAILED, checks_untouched.CHANGES_SCRIPTS)
+    assert MANIFEST in result.reason
 
 
 def test_rule_34_a_manifest_whose_only_change_is_a_dependencys_version_passes():
@@ -193,3 +220,10 @@ def test_rule_34_a_scripts_read_that_couldnt_check_is_never_passed():
     unread = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason="made up")
     result = checks_untouched.check_checks_untouched({MANIFEST}, unread)
     assert result.answer is Answer.COULDNT_CHECK
+
+
+def test_rule_34_a_workflow_files_name_never_repeats_an_assigned_secret():
+    value = "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
+    result = checks_untouched.check_checks_untouched({".github/API" + "_KEY=" + value}, None)
+    assert result.answer is Answer.FAILED
+    assert value not in result.reason
