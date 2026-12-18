@@ -1,7 +1,8 @@
-"""Onboarding's entry, from the TOML file a person writes for one member until B7's onboarding asks
-exist (rule 30: what a person types is checked before it's used).
+"""Onboarding's entry, and what onboarding asks the landlord to create, from the TOML file the
+Warden writes for one member and gives the onboarding command (rule 30: what a person types is
+checked before it's used).
 
-The file names the member and its footprint, and nothing else:
+The file names the member, its footprint, and what onboarding creates, and nothing else:
 
     member = "app-a"
     owner = "example-owner"              # the member's GitHub repository: its owner,
@@ -23,15 +24,30 @@ The file names the member and its footprint, and nothing else:
     path = "db/migrations"               # the folder in the member that holds them
     databases = ["database-resource-1"]  # the databases they run on, among its own
 
+    [creates]                            # what onboarding asks the landlord for
+    instance_network = "instance-net"    # the client's instance network, for Change Manager
+    apps_network = "apps-net"            # the client's apps network, for the app and databases
+    change_manager = { port = 8000, cpu_millicores = 500, memory_mib = 256 }
+    app = { branch = "main", port = 3000, cpu_millicores = 500, memory_mib = 256 }
+    databases = { database-resource-1 = { cpu_millicores = 250, memory_mib = 256 } }
+
+In `[creates]`, `app` is only for an app onboarding creates, by the name `[deploys]` gives it, from
+the repository `resource` names; `databases` names, among the footprint's, those it creates. Each is
+optional: an app or database the footprint names that onboarding doesn't create already exists.
+The client's Change Manager is always asked for, by the name the instance's settings give it.
+
 A key missing, a key of another name, or a value of another type is refused, and so is a footprint
 that fails its checks. `OnboardingFileError` names what's wrong and never repeats a value.
 """
 
 import tomllib
-from dataclasses import fields
+from dataclasses import dataclass, fields
 from datetime import datetime
-from typing import Final
+from typing import Final, cast
 
+from sds.identity_and_secrets.landlord_create_app import AppAsk
+from sds.identity_and_secrets.landlord_create_change_manager import ChangeManagerAsk
+from sds.identity_and_secrets.landlord_create_database import DatabaseAsk
 from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.actors import Actor
 from sds.record.member_entries import MemberName
@@ -45,21 +61,47 @@ DEPLOYS: Final = "deploys"
 MIGRATIONS: Final = "migrations"
 MIGRATIONS_KEYS: Final = frozenset({"command", "path", "databases"})
 APP_AT: Final = tuple(each.name for each in fields(AppAt))
+CREATES: Final = "creates"
+NETWORKS: Final = ("instance_network", "apps_network")
+CHANGE_MANAGER: Final = "change_manager"
+APP: Final = "app"
+LIMITS: Final = ("cpu_millicores", "memory_mib")
+SERVES: Final = ("port", *LIMITS)
 
 
 class OnboardingFileError(ValueError):
     """The file isn't onboarding's entry. The message names what's wrong, never a value."""
 
 
+@dataclass(frozen=True)
+class Creates:
+    """The landlord's asks onboarding makes: the client's Change Manager, and the member's app and
+    databases it creates, if any."""
+
+    change_manager: ChangeManagerAsk
+    app: AppAsk | None
+    databases: tuple[DatabaseAsk, ...]
+
+    @property
+    def names(self) -> frozenset[str]:
+        """The landlord's names of the member's app and databases onboarding creates."""
+        app = () if self.app is None else (self.app.resource,)
+        return frozenset({*app, *(each.resource for each in self.databases)})
+
+
 def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarded:
-    """Onboarding's entry, done by hand by `by`, for `client`'s member the file names."""
+    """Onboarding's entry, by the command run by `by`, for `client`'s member the file names. It
+    names no feature on: the command names them once the landlord has created what it asks."""
     try:
         given = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         # Not swallowed: refused in fixed words, since the parse's message can repeat the text.
         raise OnboardingFileError("the file isn't TOML") from None
     _exactly(
-        given, {*TEXTS, NPM, COMMANDS, DATABASES, DEPLOYS, MIGRATIONS}, {*TEXTS, NPM}, "the file"
+        given,
+        {*TEXTS, NPM, COMMANDS, DATABASES, DEPLOYS, MIGRATIONS, CREATES},
+        {*TEXTS, NPM},
+        "the file",
     )
     texts = {key: _text(given[key], key) for key in TEXTS}
     if type(given[NPM]) is not bool:
@@ -73,7 +115,7 @@ def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarde
             member=MemberName(client=client, name=texts["member"]),
             by=by,
             at=at,
-            how=HowOnboarded.BY_HAND,
+            how=HowOnboarded.BY_THE_COMMAND,
             owner=texts["owner"],
             repository=texts["repository"],
             resource=texts["resource"],
@@ -129,3 +171,65 @@ def _migrations(value: object) -> tuple[str, str, tuple[str, ...]] | None:
         _text(value["path"], f"{MIGRATIONS}.path"),
         _names(value["databases"], f"{MIGRATIONS}.databases"),
     )
+
+
+def creates_from(text: str, footprint: Onboarded, change_manager: str) -> Creates:
+    """The asks the file's `[creates]` gives for `footprint`, the entry `onboarding_from` gives
+    for the same text; `change_manager` is the landlord's name for the client's Change Manager."""
+    given = tomllib.loads(text)
+    if CREATES not in given:
+        raise OnboardingFileError(f"the file has no {CREATES}")
+    table = _table(given[CREATES], f"the file's {CREATES}")
+    allowed, required = {*NETWORKS, CHANGE_MANAGER, APP, DATABASES}, {*NETWORKS, CHANGE_MANAGER}
+    _exactly(table, allowed, required, f"the file's {CREATES}")
+    instance_network, apps_network = (_text(table[key], f"{CREATES}.{key}") for key in NETWORKS)
+    try:
+        return Creates(
+            change_manager=ChangeManagerAsk(
+                change_manager, instance_network, *_whole(table[CHANGE_MANAGER], SERVES)
+            ),
+            app=_app(table.get(APP), footprint, apps_network),
+            databases=_databases(table.get(DATABASES, {}), footprint, apps_network),
+        )
+    except ValueError as error:
+        if type(error) is OnboardingFileError:
+            raise
+        # Not swallowed: refused with the ask's own words, which never repeat a value.
+        raise OnboardingFileError(f"the file's {CREATES} is refused: {error}") from None
+
+
+def _app(value: object, footprint: Onboarded, network: str) -> AppAsk | None:
+    if value is None:
+        return None
+    if footprint.deploys is None:
+        raise OnboardingFileError(f"the file's {CREATES} has an app, but it doesn't deploy")
+    table = _table(value, f"the file's {CREATES}.{APP}")
+    port, cpu, memory = _whole(table, SERVES, frozenset({"branch"}))
+    branch = _text(table["branch"], f"{CREATES}.{APP}.branch")
+    resource = footprint.deploys.app
+    return AppAsk(resource, footprint.resource, branch, network, port, cpu, memory)
+
+
+def _databases(value: object, footprint: Onboarded, network: str) -> tuple[DatabaseAsk, ...]:
+    table = _table(value, f"the file's {CREATES}.{DATABASES}")
+    if not set(table) <= set(footprint.databases):
+        raise OnboardingFileError(f"the file's {CREATES} has a database the footprint doesn't")
+    return tuple(DatabaseAsk(name, network, *_whole(table[name], LIMITS)) for name in table)
+
+
+def _whole(
+    value: object, keys: tuple[str, ...], more: frozenset[str] = frozenset()
+) -> tuple[int, ...]:
+    """The table's whole numbers under `keys`, in their order, beside the keys `more` names;
+    their bounds are the ask's."""
+    table = _table(value, f"the file's {CREATES}")
+    _exactly(table, {*keys, *more}, {*keys, *more}, f"a table in the file's {CREATES}")
+    if not all(type(table[key]) is int for key in keys):
+        raise OnboardingFileError(f"a table in the file's {CREATES} holds a number not whole")
+    return tuple(cast(int, table[key]) for key in keys)
+
+
+def _table(value: object, what: str) -> dict[str, object]:
+    if type(value) is not dict:
+        raise OnboardingFileError(f"{what} isn't a table")
+    return cast(dict[str, object], value)

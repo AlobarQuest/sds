@@ -1,16 +1,16 @@
-"""Rule 11: the record names who acted. Onboarding's entry added by hand says it was done by hand,
-and names the person who did it."""
+"""Rule 11: the record names who acted. The onboarding command's proposal and onboarding's entry
+name the Warden who ran it, and say onboarding was done by the command."""
 
-from sds.members_and_directives.onboard_by_hand import ON_THE_RECORD
-from sds.orchestrator.actors import Actor, ActorKind
-from sds.record.member_entries import MemberName
 from sds.record.member_parts import HowOnboarded, Onboarded
-from tests.members_and_directives.onboarding.conftest import NOW, PERSON
+from sds.record.onboarding_entries import OnboardingProposed
+from tests.members_and_directives.onboarding.conftest import MEMBER, WARDEN, answer
 
 
-def test_rule_11_the_hand_added_onboarding_names_the_person_who_added_it(run, record):
-    assert run() == ON_THE_RECORD
-    *_, entry = record.entries(MemberName(client="client-a", name="app-a"))
-    assert type(entry) is Onboarded
-    assert entry.by == Actor(ActorKind.WARDEN, PERSON)
-    assert (entry.how, entry.at) == (HowOnboarded.BY_HAND, NOW)
+def test_rule_11_the_proposal_and_onboardings_entry_name_the_warden_who_ran_it(run, record):
+    run()
+    answer(record)
+    run()
+    proposed, _, onboarded = record.entries(MEMBER)
+    assert (type(proposed), type(onboarded)) == (OnboardingProposed, Onboarded)
+    assert proposed.by == onboarded.by == WARDEN
+    assert onboarded.how is HowOnboarded.BY_THE_COMMAND

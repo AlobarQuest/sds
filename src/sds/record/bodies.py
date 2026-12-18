@@ -536,18 +536,25 @@ def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
 
 
 def _onboarded_body(entry: Onboarded) -> dict[str, object]:
-    """A member with no migrations holds no `migrations` key, so the reader before them, which
-    refuses a key it doesn't know, still reads its row."""
+    """A member with no migrations holds no `migrations` key, and onboarding done by hand no
+    `features` key, so the reader before them, which refuses a key it doesn't know, still reads its
+    row."""
     body: dict[str, object] = {"how": entry.how.value, **entry.footprint()}
     if entry.migrations is None:
         del body["migrations"]
+    if entry.how is not HowOnboarded.BY_HAND:
+        body["features"] = [each.value for each in entry.features]
     return body
 
 
 def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
-    """Onboarding's body holds no `migrations` key for none, never null."""
+    """Onboarding's body holds no `migrations` key for none, never null, and a body with no
+    `features` key names none on."""
+    how = HowOnboarded(fields.text("how"))
+    features = fields.texts("features") if fields.has("features") else ()
     footprint = _footprint(fields, null_migrations=False)
-    return Onboarded(**common, how=HowOnboarded(fields.text("how")), **footprint)
+    on = tuple(ReadyFor(each) for each in features)
+    return Onboarded(**common, how=how, features=on, **footprint)
 
 
 def _footprint(fields: Fields, *, null_migrations: bool) -> dict[str, Any]:

@@ -1,9 +1,9 @@
 """Rule 30: what a person types is checked before it's used. A footprint file that fails its checks
-is refused, and nothing is added."""
+is refused before the command asks the landlord anything or adds anything."""
 
 import pytest
 
-from sds.members_and_directives.onboard_by_hand import REFUSED
+from sds.members_and_directives.onboarding_file import OnboardingFileError
 from tests.members_and_directives.onboarding.conftest import FOOTPRINT
 
 WRONG = {
@@ -12,13 +12,18 @@ WRONG = {
     "a health host that isn't a host": FOOTPRINT.replace(
         'health_host = "app.example.test"', 'health_host = "made-up-text/x"'
     ),
+    "a port that isn't one": FOOTPRINT.replace("port = 3000", "port = 0"),
+    "a database to create that the footprint doesn't name": FOOTPRINT.replace(
+        'databases = ["database-resource-1"]\n', ""
+    ),
 }
 
 
 @pytest.mark.parametrize("footprint", WRONG.values(), ids=WRONG.keys())
-def test_rule_30_a_footprint_that_fails_its_checks_is_refused_and_adds_nothing(
-    run, record, approval, footprint, capsys
+def test_rule_30_a_footprint_file_that_fails_its_checks_is_refused_and_nothing_is_done(
+    run, record, landlord, footprint
 ):
-    assert run(footprint) == REFUSED
-    assert record.kept == approval
-    assert "made-up-text" not in capsys.readouterr().out
+    with pytest.raises(OnboardingFileError) as refused:
+        run(footprint)
+    assert "made-up-text" not in str(refused.value)
+    assert (record.kept, landlord.asked) == ([], [])

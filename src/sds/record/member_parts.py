@@ -5,10 +5,11 @@ version limits (D-102; rules 7, 11). Each is added through the record's one path
 repository, the landlord's name for it, whether the footprint names npm, the commands it picks for a
 model to run, the landlord's names for its databases, and, for an app that deploys, where the app is
 and reports itself, and its migrations, if it has any to run: their databases are among its own
-(D-172). It says how onboarding was done: until B7's onboarding asks exist, a person does it by
-hand, and the entry names them. Its name is `ONBOARDING`, so a member has one, and a second that
-differs is a conflict. The record adds it only once the client has approved its footprint (D-174;
-`sds.record.onboarding_approval`).
+(D-172). It says how onboarding was done, and names the Warden who did it: by the onboarding
+command, which also names the features that are on for the member (D-174), or, for an entry kept
+from before the command, by hand, which names none on. Its name is `ONBOARDING`, so a member has
+one, and a second that differs is a conflict. The record adds it only once the client has approved
+its footprint (D-174; `sds.record.onboarding_approval`).
 
 `DirectiveSet` is a directive for one declared kind of change, and `VersionLimitSet` a version limit
 for one dependency; only a person at the client sets either. Each is named by its kind or its
@@ -33,6 +34,7 @@ from sds.members_and_directives.footprint import (
 )
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.members_and_directives.people import Client, Member
+from sds.members_and_directives.readiness import ReadyFor
 from sds.members_and_directives.version_limits import VersionLimit
 from sds.modules.github.repository import Repository
 from sds.orchestrator.actors import ActorKind
@@ -44,6 +46,7 @@ CHECKED_AT_ADD: Final = "the member's record, as an entry is made"
 
 
 class HowOnboarded(Enum):
+    BY_THE_COMMAND = "by the onboarding command"
     BY_HAND = "by hand"
 
 
@@ -151,16 +154,27 @@ FOOTPRINT_FIELDS: Final = tuple(
 
 @dataclass(frozen=True, kw_only=True)
 class Onboarded(FootprintEntry):
-    """Onboarding's entry: the footprint, and how onboarding was done. The record adds it only once
-    the client has approved that footprint (`sds.record.onboarding_approval`)."""
+    """Onboarding's entry: the footprint, how onboarding was done, and the features on for the
+    member, each once, in `ReadyFor`'s order. The record adds it only once the client has approved
+    that footprint (`sds.record.onboarding_approval`)."""
 
     by_whom = frozenset({ActorKind.WARDEN})
 
     how: HowOnboarded
+    features: tuple[ReadyFor, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.how) is not HowOnboarded:
             raise ValueError("onboarding's entry says how it was done")
+        order = list(ReadyFor)
+        if type(self.features) is not tuple or not all(
+            type(each) is ReadyFor for each in self.features
+        ):
+            raise ValueError("onboarding's entry names the features on as a tuple of features")
+        if list(self.features) != sorted(set(self.features), key=order.index):
+            raise ValueError("onboarding's entry names each feature on once, in their order")
+        if self.how is HowOnboarded.BY_HAND and self.features:
+            raise ValueError("onboarding done by hand names no feature on")
         super().__post_init__()
 
     @property

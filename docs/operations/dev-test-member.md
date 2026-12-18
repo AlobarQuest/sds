@@ -132,9 +132,9 @@ branch forward to the commit Verify checked ("How Release merges"). Step S4 sets
 
 ## Its footprint
 
-The footprint is in onboarding's entry in the member's record, which a person adds by hand until B7
-(`sds.members_and_directives.onboard_by_hand`; the runbook's S12). It holds these, in the shapes
-`src/sds/members_and_directives/footprint.py` gives:
+The footprint is in onboarding's entry in the member's record, which the onboarding command
+`sds-onboard` adds once the test client approves it (the runbook's S13b). It holds these, in the
+shapes `src/sds/members_and_directives/footprint.py` gives:
 
 | Part | Field | Value |
 |---|---|---|
@@ -165,4 +165,12 @@ running_commit_host = "<the app's host, from S9>"
 running_commit_path = "/running-commit"
 health_host = "<the app's host, from S9>"
 health_path = "/health"
+
+[creates]
+instance_network = "sds-devtest-instance"
+apps_network = "sds-devtest-apps"
+change_manager = { port = 8000, cpu_millicores = 500, memory_mib = 256 }
 ```
+
+Its `[creates]` names no app or database: the app exists (S9), and the member has none. The landlord
+answers the Change Manager ask with the one S13 listed by hand.

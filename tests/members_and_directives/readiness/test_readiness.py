@@ -21,6 +21,7 @@ from sds.members_and_directives.readiness_checks import (
     MIGRATIONS_ITEM,
     NOT_YET,
     NPM_ITEM,
+    TAKING_IT_OVER,
     readiness_of,
 )
 from sds.modules.github.answers import GitHubAnswer, Read
@@ -44,6 +45,8 @@ from tests.members_and_directives.readiness.conftest import (
 EVERYTHING = footprint(NO_DEPLOY + DEPLOYS + MIGRATIONS)
 NOT_DEPLOYED = footprint(NO_DEPLOY)
 NOT_THERE = GitHubAnswer("a file", Read.NOT_THERE)
+CREATED_APP = Missing(APP_ITEM, AddedBy.ONBOARDING)
+CREATED_DATABASE = Missing(f"the database {DATABASE}", AddedBy.ONBOARDING)
 
 
 def feature(readiness, which):
@@ -51,17 +54,17 @@ def feature(readiness, which):
     return found
 
 
-def test_a_ready_member_that_deploys_passes_every_feature_and_has_them_all_on(readers):
-    readiness = readiness_of(EVERYTHING, frozenset(), readers)
-    assert readiness.on == (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS, ReadyFor.MIGRATIONS)
-    assert readiness.missing == ()
+def test_a_ready_member_onboarding_creates_has_update_and_migrations_on(readers):
+    readiness = readiness_of(EVERYTHING, frozenset({APP, DATABASE}), readers)
+    assert readiness.on == (ReadyFor.UPDATE, ReadyFor.MIGRATIONS)
+    assert readiness.missing == (CREATED_APP, CREATED_DATABASE)
 
 
 def test_a_member_that_doesnt_deploy_is_checked_for_update_and_backups_alone(readers, app):
-    readiness = readiness_of(NOT_DEPLOYED, frozenset(), readers)
+    readiness = readiness_of(NOT_DEPLOYED, frozenset({DATABASE}), readers)
     assert [each.feature for each in readiness.features] == [ReadyFor.UPDATE, ReadyFor.BACKUPS]
-    assert readiness.on == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
-    assert readiness.missing == ()
+    assert readiness.on == (ReadyFor.UPDATE,)
+    assert readiness.missing == (CREATED_DATABASE,)
     assert app.asked == []
 
 
@@ -139,23 +142,21 @@ def test_no_dockerfile_fails_deploy(readers, repository):
     repository.files["Dockerfile"] = NOT_THERE
     deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.FAILED
-    assert deploy.missing == (Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS),)
+    assert Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS) in deploy.missing
 
 
 def test_a_health_address_that_fails_fails_deploy(readers, app):
     app.health = HealthAnswer(Answer.FAILED, reason="the app answered 500, not 200")
     deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.FAILED
-    assert deploy.missing == (Missing(HEALTH_ITEM, AddedBy.OUTSIDE_SDS),)
+    assert Missing(HEALTH_ITEM, AddedBy.OUTSIDE_SDS) in deploy.missing
 
 
 def test_a_pull_request_branch_that_takes_one_behind_it_fails_deploy(readers, repository):
     loose = BranchRule(pull_request=True, behind_refused=False)
     repository.protected = answer("rule", Protection(loose, CHECKED.required))
     readiness = readiness_of(EVERYTHING, frozenset(), readers)
-    assert feature(readiness, ReadyFor.DEPLOY).missing == (
-        Missing(BEHIND_ITEM, AddedBy.OUTSIDE_SDS),
-    )
+    assert Missing(BEHIND_ITEM, AddedBy.OUTSIDE_SDS) in feature(readiness, ReadyFor.DEPLOY).missing
     assert ReadyFor.UPDATE in readiness.on
 
 
@@ -163,7 +164,7 @@ def test_a_branch_that_requires_no_pull_request_needs_no_rule_for_one(readers, r
     unreviewed = BranchRule(pull_request=False, behind_refused=False)
     repository.protected = answer("rule", Protection(unreviewed, CHECKED.required))
     deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
-    assert deploy.answer is Answer.PASSED
+    assert Missing(BEHIND_ITEM, AddedBy.OUTSIDE_SDS) not in deploy.missing
 
 
 def test_a_running_commit_that_cant_be_read_is_couldnt_check(readers, app):
@@ -171,7 +172,7 @@ def test_a_running_commit_that_cant_be_read_is_couldnt_check(readers, app):
     app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason=reason)
     deploy = feature(readiness_of(EVERYTHING, frozenset(), readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.COULDNT_CHECK
-    assert deploy.unread == (Unread("the app's running commit", reason),)
+    assert deploy.unread[0] == Unread("the app's running commit", reason)
 
 
 def test_a_health_read_that_gets_no_answer_is_couldnt_check(readers, app):
@@ -184,14 +185,23 @@ def test_an_app_onboarding_creates_is_couldnt_check_and_never_read(readers, app)
     readiness = readiness_of(EVERYTHING, frozenset({APP}), readers)
     deploy = feature(readiness, ReadyFor.DEPLOY)
     assert deploy.answer is Answer.COULDNT_CHECK
-    assert deploy.missing == (Missing(APP_ITEM, AddedBy.ONBOARDING),)
+    assert deploy.missing == (CREATED_APP,)
     assert deploy.unread == (
         Unread("the app's running commit", NOT_YET),
         Unread("the app's health", NOT_YET),
     )
     assert app.asked == []
     assert ReadyFor.DEPLOY not in readiness.on
-    assert readiness.missing == (Missing(APP_ITEM, AddedBy.ONBOARDING),)
+    assert CREATED_APP in readiness.missing
+
+
+def test_an_app_that_exists_is_never_passed_and_taking_it_over_is_missing(readers):
+    deploy = feature(readiness_of(EVERYTHING, frozenset({DATABASE}), readers), ReadyFor.DEPLOY)
+    assert deploy.answer is Answer.COULDNT_CHECK
+    assert deploy.missing == (
+        Missing(f"the app {APP}, which exists: {TAKING_IT_OVER}", AddedBy.OUTSIDE_SDS),
+    )
+    assert Unread(f"whether the app {APP} is SDS's", TAKING_IT_OVER) in deploy.unread
 
 
 def test_an_app_onboarding_creates_with_no_dockerfile_fails_and_still_lists_the_app(
@@ -200,36 +210,24 @@ def test_an_app_onboarding_creates_with_no_dockerfile_fails_and_still_lists_the_
     repository.files["Dockerfile"] = NOT_THERE
     deploy = feature(readiness_of(EVERYTHING, frozenset({APP}), readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.FAILED
-    assert deploy.missing == (
-        Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS),
-        Missing(APP_ITEM, AddedBy.ONBOARDING),
-    )
+    assert deploy.missing == (Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS), CREATED_APP)
 
 
 # Backups.
 
 
-def test_a_database_off_the_landlords_list_fails_backups(readers, landlords_list):
-    landlords_list.answers[DATABASE] = Answer.FAILED
+def test_a_database_that_exists_is_couldnt_check_and_taking_it_over_is_missing(readers):
     backups = feature(readiness_of(NOT_DEPLOYED, frozenset(), readers), ReadyFor.BACKUPS)
-    assert backups.answer is Answer.FAILED
+    assert backups.answer is Answer.COULDNT_CHECK
     assert backups.missing == (
-        Missing(f"the database {DATABASE} on the landlord's list", AddedBy.OUTSIDE_SDS),
+        Missing(f"the database {DATABASE}, which exists: {TAKING_IT_OVER}", AddedBy.OUTSIDE_SDS),
     )
 
 
-def test_a_landlords_list_that_cant_be_read_is_couldnt_check(readers, landlords_list):
-    landlords_list.answers[DATABASE] = Answer.COULDNT_CHECK
-    backups = feature(readiness_of(NOT_DEPLOYED, frozenset(), readers), ReadyFor.BACKUPS)
-    assert backups.answer is Answer.COULDNT_CHECK
-    assert backups.missing == ()
-
-
-def test_a_database_onboarding_creates_is_missing_and_never_asked(readers, landlords_list):
+def test_a_database_onboarding_creates_is_missing_and_couldnt_check(readers):
     backups = feature(readiness_of(NOT_DEPLOYED, frozenset({DATABASE}), readers), ReadyFor.BACKUPS)
     assert backups.answer is Answer.COULDNT_CHECK
-    assert backups.missing == (Missing(f"the database {DATABASE}", AddedBy.ONBOARDING),)
-    assert landlords_list.asked == []
+    assert backups.missing == (CREATED_DATABASE,)
 
 
 def test_a_member_with_no_database_passes_backups(readers):
@@ -265,8 +263,8 @@ def test_the_missing_list_holds_each_item_once_in_feature_order(readers, reposit
     assert readiness.missing == (
         Missing(LOCK_FILE_ITEM, AddedBy.OUTSIDE_SDS),
         Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS),
-        Missing(APP_ITEM, AddedBy.ONBOARDING),
-        Missing(f"the database {DATABASE}", AddedBy.ONBOARDING),
+        CREATED_APP,
+        CREATED_DATABASE,
     )
     assert readiness.on == (ReadyFor.MIGRATIONS,)
 
