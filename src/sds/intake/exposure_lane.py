@@ -4,11 +4,14 @@ can't rotate"; rule 21).
 
 On each run, for each exposure's notice (`sds.orchestrator.exposures`) the client hasn't marked
 rotated, it adds the instance's next `ToldOfExposure`: the first at once, and each after it once the
-interval has passed since the last. Change Manager shows the client each one from the record, and
-the runner raises it to the Warden as an alert when the telling says so. The interval is the
-member's own setting, or the instance's; the Warden is told unless the instance's switch is off or
-the member is named in `exposure_warden_not_told_for` (`sds.intake.exposure_settings`). A notice
-with its mark adds nothing, so nothing is raised after the client marks it. SDS stops nothing.
+interval has passed since the last. Change Manager shows the client each one from the record. When
+the Warden is told, the alert is sent first (`raise_to_warden`), and the telling is kept only once
+it was sent: a send that fails keeps nothing and is couldn't check, so the next run raises it
+again, and an alert sent twice has one key, which alert-hub counts as a repeat (rule 21). The
+interval is the member's own setting, or the instance's; the Warden is told unless the instance's
+switch is off or the member is named in `exposure_warden_not_told_for`
+(`sds.intake.exposure_settings`). A notice with its mark adds nothing, so nothing is raised after
+the client marks it. SDS stops nothing.
 
 A telling's name is its number, so a run asked again after a telling was kept adds nothing (rule
 21). A notice whose entries can't be read, or that the record can't add a telling to, is couldn't
@@ -17,7 +20,7 @@ store's name, and never its value: the notice's name holds the fact's own name, 
 refused if it held a secret's shape (rule 23).
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -43,10 +46,12 @@ class ExposureReport:
 
 @dataclass(kw_only=True)
 class ExposureLane:
-    """`by` is the instance, which tells. `every_for` holds a member's own interval."""
+    """`by` is the instance, which tells. `raise_to_warden` sends the Warden's alert for a telling
+    and says whether it was sent. `every_for` holds a member's own interval."""
 
     works: ExposureWorks
     by: Actor
+    raise_to_warden: Callable[[ExposureReport], bool]
     every: timedelta
     every_for: Mapping[str, timedelta] = field(default_factory=dict)
     tells_the_warden: bool = True
@@ -78,6 +83,11 @@ class ExposureLane:
         exposed = exposure.exposed
         warden = self.tells_the_warden and exposed.member not in self.warden_not_told_for
         number = exposure.told[-1].number + 1 if exposure.told else 1
+        report = ExposureReport(
+            work=work, secret=exposed.secret, member=exposed.member, number=number, warden=warden
+        )
+        if warden and not self.raise_to_warden(report):
+            return _couldnt_check(work, "the Warden's alert wasn't sent; the next run raises it")
         told = ToldOfExposure(
             work=work, stage=Stage.INTAKE, round=1, by=self.by, at=now, number=number, warden=warden
         )
@@ -88,9 +98,7 @@ class ExposureLane:
             return _couldnt_check(
                 work, f"the record didn't take its telling: {type(error).__name__}"
             )
-        return ExposureReport(
-            work=work, secret=exposed.secret, member=exposed.member, number=number, warden=warden
-        )
+        return report
 
     def _due(self, exposure: Exposure, now: datetime) -> bool:
         if not exposure.told:

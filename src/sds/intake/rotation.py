@@ -16,11 +16,6 @@ once: stopped or stuck work is open, and the Warden is raised to it already. An 
 another work's rotation open is couldn't check instead: that work may have switched to the value
 that's exposed, and its client isn't told of this exposure (rule 24), so the exposure is reported
 again once it ends. No answer repeats what the fact held.
-
-An exposed secret of the client's own at the client's vendors (`CLIENTS_SECRETS`), which only the
-client or the Warden can rotate, starts no rotation: it starts an exposure's notice
-(`sds.intake.exposure`), which SDS raises to the client and the Warden until the client marks it
-rotated (rule 24). Only such a fact may name a member, the one the exposed credential is for.
 """
 
 import json
@@ -29,10 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sds.identity_and_secrets.inventory import CLIENTS_SECRETS
 from sds.identity_and_secrets.rotation import ROTATED
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
-from sds.intake.exposure import an_exposure
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
     WORK_KEYS,
@@ -53,9 +46,9 @@ from sds.orchestrator.stages import Stage
 
 @dataclass(frozen=True)
 class RotationFact:
-    """A fact that a secret is due to be rotated, as it arrives. `fact` is the fact's own name, such
-    as when it was found exposed; `member` names the member an exposed secret SDS can't rotate is
-    for, or None. Nothing here is checked until the door checks it."""
+    """A fact that a secret SDS makes for itself is due to be rotated, as it arrives. `fact` is the
+    fact's own name, such as when it was found exposed; nothing here is checked until the door
+    checks it."""
 
     client: str
     secret: str
@@ -63,7 +56,6 @@ class RotationFact:
     fact: str
     by: Actor
     at: datetime
-    member: str | None = None
 
 
 class RotationWorks(Protocol):
@@ -91,16 +83,6 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         return refused(Refusal.NOT_WHOLE, wrong)
     if reported.by.kind is not ActorKind.MODULE:
         return refused(Refusal.NOT_BY_A_MODULE)
-    if reported.secret in CLIENTS_SECRETS:
-        return an_exposure(
-            works,
-            client=reported.client,
-            secret=reported.secret,
-            fact=reported.fact,
-            member=reported.member,
-            by=reported.by,
-            at=reported.at,
-        )
     first = _first(reported)
     if isinstance(first, IntakeAnswer):
         return first
@@ -128,12 +110,10 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
 def _not_whole(reported: RotationFact) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
     by = reported.by
-    exposed = reported.why is WhyRotate.EXPOSED and reported.secret in CLIENTS_SECRETS
     return wrong_or_blank(
         ("its client", is_text(reported.client)),
-        ("its secret", reported.secret in ROTATED or exposed),
+        ("its secret", reported.secret in ROTATED),
         ("why", type(reported.why) is WhyRotate),
-        ("its member", reported.member is None or (exposed and is_text(reported.member))),
         ("its name", is_text(reported.fact)),
         ("its actor", type(by) is Actor and type(by.kind) is ActorKind and is_text(by.name)),
         ("its time", type(reported.at) is datetime and has_a_zone(reported.at)),

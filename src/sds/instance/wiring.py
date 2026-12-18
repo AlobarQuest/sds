@@ -40,6 +40,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Protocol, cast
 
 from sqlalchemy import Engine
@@ -71,6 +72,7 @@ from sds.instance.run_settings import (
     READ_TIMEOUT,
     budget_cost,
 )
+from sds.instance.runner_alerts import raise_exposure
 from sds.instance.settings import Settings
 from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
@@ -412,6 +414,7 @@ def exposure_lane(settings: Settings, outside: Outside, instance: str) -> Exposu
     return ExposureLane(
         works=outside.record,
         by=Actor(ActorKind.INSTANCE, instance),
+        raise_to_warden=partial(raise_exposure, outside.sender, instance),
         every=timedelta(seconds=settings.value_of(EXPOSURE_RAISED_AGAIN_EVERY)),
         every_for={member: timedelta(seconds=every) for member, every in every_for.items()},
         tells_the_warden=settings.value_of(EXPOSURE_TELLS_THE_WARDEN),

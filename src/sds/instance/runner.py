@@ -260,8 +260,8 @@ class Runner:
         self._alert(key, report_alert(answer.taken), message)
 
     def _exposure_reported(self, report: ExposureReport) -> None:
-        """A telling is logged, and alerted when the Warden is told; a notice that couldn't check is
-        an alert. Each is keyed by the notice, and names the secret by the store's name."""
+        """A telling is logged: the lane has already raised it to the Warden when the Warden is
+        told. A notice that couldn't check is an alert, keyed by the notice."""
         key = exposure_key(self._wired.instance, report.work)
         if report.number is None:
             message = f"An exposed credential's notice {report.work}: {report.reason}"
@@ -273,14 +273,6 @@ class Runner:
             number=report.number,
             warden=report.warden,
         )
-        if not report.warden:
-            return
-        who = "the client" if report.member is None else f"the client's member {report.member}"
-        message = (
-            f"The credential {report.secret}, of {who}, is exposed, and SDS can't rotate it."
-            f" Raised {report.number} times until the client marks it rotated in Change Manager."
-        )
-        self._alert(key, RunnerAlert.EXPOSED_CREDENTIAL, message)
 
     def _client_age_reported(self, report: ClientAgeReport) -> None:
         """A client's own secret past its age is an alert, and so is one whose age couldn't check;

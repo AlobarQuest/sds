@@ -5,7 +5,8 @@ import pytest
 
 from sds.identity_and_secrets.inventory import RECORD_PASSWORD
 from sds.intake.answers import Refusal, Taken
-from sds.orchestrator.entries import WhyRotate
+from sds.members_and_directives.coverage import Unread
+from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.exposures import Exposed
 from tests.intake.exposure.conftest import ROTATES
 
@@ -49,25 +50,42 @@ def test_a_new_exposure_after_the_mark_starts_a_new_notice(record, report, mark)
 @pytest.mark.parametrize(
     "changes",
     [
-        {"why": WhyRotate.PAST_ITS_AGE},
         {"secret": "a_secret_the_inventory_doesnt_name"},
         {"secret": RECORD_PASSWORD},
-        {"secret": ROTATES, "member": "member-1"},
+        {"secret": ROTATES},
         {"member": "   "},
     ],
-    ids=[
-        "past its age",
-        "not the inventory's",
-        "not the client's to rotate",
-        "a member on a rotation",
-        "a blank member",
-    ],
+    ids=["not the inventory's", "not the client's to rotate", "one SDS rotates", "a blank member"],
 )
 def test_a_fact_that_isnt_whole_is_refused_and_starts_nothing(record, report, changes):
     answer = report(**changes)
 
     assert (answer.taken, answer.refusal) == (Taken.REFUSED, Refusal.NOT_WHOLE)
     assert record.kept == []
+
+
+def test_a_fact_a_person_reports_is_refused(record, report):
+    answer = report(by=Actor(ActorKind.PERSON_AT_THE_CLIENT, "a-login-made-up"))
+
+    assert answer.refusal is Refusal.NOT_BY_A_MODULE and record.kept == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"client": "another-client"}, {"member": "member-not-the-clients"}],
+    ids=["another client", "another member"],
+)
+def test_a_fact_about_anyone_but_the_clients_members_is_refused(record, report, changes):
+    answer = report(**changes)
+
+    assert answer.refusal is Refusal.NOT_A_MEMBER and record.kept == []
+    assert "member-not-the-clients" not in answer.reason
+
+
+def test_members_that_cant_be_read_are_couldnt_check_and_keep_nothing(record, report):
+    answer = report(members=Unread("made-up reason"))
+
+    assert answer.taken is Taken.COULDNT_CHECK and record.kept == []
 
 
 def test_a_notice_the_record_cant_list_is_couldnt_check(record, report):

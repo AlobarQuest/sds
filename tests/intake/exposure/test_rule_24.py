@@ -4,15 +4,24 @@ client marks it rotated; a credential SDS can rotate still goes to rotation work
 
 from datetime import timedelta
 
-from sds.intake.answers import Taken
-from sds.orchestrator.entries import SecretToRotate
+from sds.intake.answers import Refusal, Taken
+from sds.intake.rotation import RotationFact, a_secret_to_rotate
+from sds.orchestrator.entries import SecretToRotate, WhyRotate
 from sds.orchestrator.exposures import Exposed, ToldOfExposure, is_an_exposure
 from sds.record.read_the_record import the_exposures
-from tests.intake.exposure.conftest import A_DAY, CANT_ROTATE, NOW, PORTFOLIO, ROTATES
+from tests.intake.exposure.conftest import (
+    A_DAY,
+    CANT_ROTATE,
+    CLIENT,
+    NOW,
+    PORTFOLIO,
+    ROTATES,
+    STORE,
+)
 
 
 def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_warden_at_once(
-    record, report, lane
+    record, report, lane, warden
 ):
     answer = report()
 
@@ -24,6 +33,7 @@ def test_rule_24_an_exposed_credential_sds_cant_rotate_tells_the_client_and_the_
         1,
         True,
     )
+    assert warden.raised == [told]
     shown_all = the_exposures(record, PORTFOLIO)
     assert isinstance(shown_all, tuple)
     [shown] = shown_all
@@ -41,6 +51,20 @@ def test_rule_24_it_is_raised_again_after_the_interval_and_not_before(report, la
     assert again.number == 2
 
 
+def test_rule_24_an_alert_that_isnt_sent_keeps_no_telling_and_is_raised_on_the_next_run(
+    report, lane, warden, exposure
+):
+    work = report().work
+    raising = lane()
+    warden.sends = False
+
+    [unsent] = raising.report(NOW)
+    assert unsent.number is None and exposure(work).told == ()
+    warden.sends = True
+    [told] = raising.report(NOW)
+    assert told.number == 1 and len(warden.raised) == 2
+
+
 def test_rule_24_nothing_is_raised_after_the_client_marks_it_rotated(report, lane, mark):
     work = report().work
     raising = lane()
@@ -50,12 +74,13 @@ def test_rule_24_nothing_is_raised_after_the_client_marks_it_rotated(report, lan
     assert raising.report(NOW + 10 * A_DAY) == ()
 
 
-def test_rule_24_the_warden_isnt_told_when_the_setting_says_no(report, lane):
+def test_rule_24_the_warden_isnt_told_when_the_setting_says_no(report, lane, warden):
     report()
     report(fact="another made-up log", member="member-1")
 
     first, second = lane(tells_the_warden=False).report(NOW)
     assert (first.warden, second.warden) == (False, False)
+    assert warden.raised == []
 
 
 def test_rule_24_a_member_named_in_the_setting_is_raised_to_the_client_alone(record, report, lane):
@@ -78,7 +103,11 @@ def test_rule_24_a_members_own_interval_is_used_in_place_of_the_instances(report
 
 
 def test_rule_24_a_credential_sds_can_rotate_still_goes_to_rotation_work(record, report):
-    answer = report(secret=ROTATES)
+    assert report(secret=ROTATES).refusal is Refusal.NOT_WHOLE
+    fact = RotationFact(
+        client=CLIENT, secret=ROTATES, why=WhyRotate.EXPOSED, fact="found", by=STORE, at=NOW
+    )
+    answer = a_secret_to_rotate(record, fact)
 
     assert answer.taken is Taken.STORED and not is_an_exposure(answer.work)
     [first] = record.entries(answer.work)

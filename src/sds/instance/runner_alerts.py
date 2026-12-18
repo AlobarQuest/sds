@@ -12,7 +12,9 @@ from typing import Final
 import structlog
 
 from sds.instance.alarm import SendsAlerts
+from sds.instance.alert_keys import exposure_key
 from sds.intake.answers import Taken
+from sds.intake.exposure_lane import ExposureReport
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send
 
@@ -55,8 +57,8 @@ def report_alert(taken: Taken) -> RunnerAlert:
     return _ABOUT_A_REPORT[taken]
 
 
-def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) -> None:
-    """Send `alert` as firing, with `message`, and log whether it was sent."""
+def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) -> bool:
+    """Send `alert` as firing, with `message`, log whether it was sent, and say whether it was."""
     sending = Alert(
         key=key, severity=alert.severity, status="firing", title=alert.title, message=message
     )
@@ -65,8 +67,21 @@ def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) 
     except Exception as error:
         # Not swallowed: logged by the error's type; there's no other way left to raise it.
         LOG.error("an alert couldn't be sent", key=key, error=type(error).__name__)
-        return
+        return False
     if sent.answer is Send.SENT:
         LOG.info("an alert was sent", key=key)
-    else:
-        LOG.error("an alert couldn't be sent", key=key, reason=sent.reason)
+        return True
+    LOG.error("an alert couldn't be sent", key=key, reason=sent.reason)
+    return False
+
+
+def raise_exposure(sender: SendsAlerts, instance: str, report: ExposureReport) -> bool:
+    """Raise a telling of an exposed credential to the Warden, keyed by its notice, naming the
+    secret by the store's name, and say whether it was sent."""
+    who = "the client" if report.member is None else f"the client's member {report.member}"
+    message = (
+        f"The credential {report.secret}, of {who}, is exposed, and SDS can't rotate it."
+        f" Raised {report.number} times until the client marks it rotated in Change Manager."
+    )
+    key = exposure_key(instance, report.work)
+    return send_alert(sender, key, RunnerAlert.EXPOSED_CREDENTIAL, message)

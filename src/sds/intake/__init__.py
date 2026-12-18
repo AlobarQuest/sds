@@ -42,14 +42,16 @@ each, none for a secret within its age, or couldn't check for a read that failed
 and how often the lane runs are settings whose defaults the lane declares. The stage's line for a
 rotation names its secret.
 
-Through the same door, an exposed secret of the client's own at the client's vendors, which SDS
-can't rotate (`exposure`, rule 24): checked, it starts no rotation. It starts one exposure's notice,
+Its exposure door (`exposure`, rules 24 and 30) takes an exposed secret of the client's own at the
+client's vendors, which SDS can't rotate, from a module: checked whole, and its client and member
+checked against the client's members, it starts no rotation. It starts one exposure's notice,
 which never moves through the flow, whose first entry is the fact, naming the client, the secret,
 and the member it's for or none; a notice of the same secret and member that isn't marked rotated
 finds that notice. Its exposure lane (`exposure_lane`) adds the instance's telling to each notice
 not marked rotated, at once and then at the setting's interval, the instance's or the member's own,
-and gives a report for each, which the runner raises to the Warden unless the setting says the
-Warden isn't told (`exposure_settings`). Its client ages lane (`client_ages_lane`), given the
+and raises it to the Warden first unless the setting says the Warden isn't told
+(`exposure_settings`); an alert that isn't sent keeps no telling, so the next run raises it again.
+Its client ages lane (`client_ages_lane`), given the
 store's reader of when each of the client's own secrets last changed, in the client's other project,
 gives passed, failed for a secret at the rotation age or older, or couldn't check, for each.
 
