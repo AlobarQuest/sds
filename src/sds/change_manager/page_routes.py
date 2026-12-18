@@ -1,9 +1,10 @@
-"""Change Manager's pages: the client's works, one work's page, the answer to a proposal version,
-and the client's acceptance of a round (HQ decisions D-106, D-129, and D-132; rules 10, 23, 30, and
-31).
+"""Change Manager's pages: the client's works and onboardings, one work's page, the answer to a
+proposal version, the client's acceptance of a round, and an onboarding's page and its answer (HQ
+decisions D-106, D-129, D-132, and D-174; rules 10, 23, 30, and 31).
 
-- `GET /`: signed out, a page with a link to sign in. Signed in, every work the read gives, each
-  linked to its page, and each work the instance couldn't read.
+- `GET /`: signed out, a page with a link to sign in. Signed in, each onboarding the read gives,
+  linked to its page, then every work, each linked to its page, and each work the instance couldn't
+  read.
 - `GET /works/{work}`: one work's page, from the same read. A name the read doesn't hold is a 404
   page.
 - `POST /works/{work}/versions/{number}/answer`: approve or refuse, with a reason or none. In this
@@ -22,16 +23,23 @@ and the client's acceptance of a round (HQ decisions D-106, D-129, and D-132; ru
   the work moved on, and nothing is sent. Whether the client may accept is the instance's to judge,
   so the route doesn't hold back on what the read says: a second submit is sent too, and the
   instance answers the same answer stored, adding nothing.
+- `GET /onboarding/{member}`: the onboarding proposed for the member, from the same read
+  (`onboarding_pages`, D-174). A member the read holds no onboarding for is a 404 page.
+- `POST /onboarding/{member}/answer`: approve or refuse it, with a reason or none, as an answer
+  form, through the answer's checks in the answer's order; then the record is read again, and the
+  answer is sent only when the posted fingerprint is the fingerprint of the onboarding the read
+  gives for that member (rule 31). Otherwise it's a 409 saying the onboarding changed, and nothing
+  is sent; with none, a 404. Stored is a 303 to the onboarding's page.
 
-Signed out, with no session or one that ended, a work's page, the answer, and the acceptance are
-the same 401 page, whether the work exists or not, and read and send nothing. A read, an answer, or
-an acceptance the instance refuses as `LOGIN_REFUSED` ends the session and clears its cookie: the
-token expired, or the person isn't the client's login, and Change Manager can't tell which. Any
-other refusal is its fixed text (`page_text.REFUSED`). A read that couldn't check is a 503, never
-an empty list or a 404; an answer or an acceptance that couldn't check, or whose read again
-couldn't, is a 503 saying it wasn't recorded, and it's never sent again. No page repeats the posted
-reason, the token, or the session's id, and the routes log nothing: the caller logs each call's
-path, status, and answer.
+Signed out, with no session or one that ended, a work's page, an onboarding's page, the answers, and
+the acceptance are the same 401 page, whether the work exists or not, and read and send nothing. A
+read, an answer, or an acceptance the instance refuses as `LOGIN_REFUSED` ends the session and
+clears its cookie: the token expired, or the person isn't the client's login, and Change Manager
+can't tell which. Any other refusal is its fixed text (`page_text.REFUSED`). A read that couldn't
+check is a 503, never an empty list or a 404; an answer or an acceptance that couldn't check, or
+whose read again couldn't, is a 503 saying it wasn't recorded, and it's never sent again. No page
+repeats the posted reason, the token, or the session's id, and the routes log nothing: the caller
+logs each call's path, status, and answer.
 """
 
 from typing import Final
@@ -43,7 +51,13 @@ from starlette.concurrency import run_in_threadpool
 from sds.change_manager import page_text as text
 from sds.change_manager.acceptance_form import PostedAcceptance, posted_acceptance
 from sds.change_manager.answer_form import Posted, body_under_the_cap, is_a_form, posted_answer
-from sds.change_manager.caller import Caller, ReadAnswer
+from sds.change_manager.caller import Caller, Onboarding, ReadAnswer
+from sds.change_manager.onboarding_pages import (
+    onboarding_link,
+    onboarding_page,
+    onboardings_list,
+    shown_onboarding_fingerprint,
+)
 from sds.change_manager.pages import (
     PAGE_HEADERS,
     link_to,
@@ -55,7 +69,12 @@ from sds.change_manager.pages import (
 )
 from sds.change_manager.reading import Version, Work
 from sds.change_manager.sessions import Sessions
-from sds.change_manager.sign_in_parts import HOME_PATH, WORKS_PATH, from_its_own_origin
+from sds.change_manager.sign_in_parts import (
+    HOME_PATH,
+    ONBOARDING_PATH,
+    WORKS_PATH,
+    from_its_own_origin,
+)
 from sds.change_manager.sign_in_routes import SESSION_COOKIE, clear_cookie
 from sds.identity_and_secrets.values import SecretValue
 from sds.intake.answers import IntakeAnswer, Refusal, Taken
@@ -63,6 +82,8 @@ from sds.intake.answers import IntakeAnswer, Refusal, Taken
 WORK_PAGE: Final = f"{WORKS_PATH}/{{work:path}}"
 ANSWER: Final = f"{WORK_PAGE}/versions/{{number}}/answer"
 ACCEPTANCE: Final = f"{WORK_PAGE}/rounds/{{round}}/acceptance"
+ONBOARDING_PAGE: Final = f"{ONBOARDING_PATH}/{{member:path}}"
+ONBOARDING_ANSWER: Final = f"{ONBOARDING_PAGE}/answer"
 
 
 def page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
@@ -74,6 +95,8 @@ def page_routes(caller: Caller, sessions: Sessions, origin: str) -> APIRouter:
     routes.add_api_route(WORK_PAGE, pages.one_work, methods=["GET"])
     routes.add_api_route(ANSWER, pages.answer, methods=["POST"])
     routes.add_api_route(ACCEPTANCE, pages.acceptance, methods=["POST"])
+    routes.add_api_route(ONBOARDING_PAGE, pages.one_onboarding, methods=["GET"])
+    routes.add_api_route(ONBOARDING_ANSWER, pages.onboarding_answer, methods=["POST"])
     return routes
 
 
@@ -91,7 +114,7 @@ class _Pages:
         read = self._caller.read(token)
         if read.taken is not Taken.STORED:
             return self._not_read(read, session_id)
-        return works_page(read.works, read.unread)
+        return works_page(read.works, read.unread, onboardings_list(read.onboardings))
 
     def one_work(self, request: Request) -> Response:
         session_id = request.cookies.get(SESSION_COOKIE)
@@ -105,6 +128,30 @@ class _Pages:
         if work is None:
             return message(404, text.NO_SUCH_WORK, signed_in=True)
         return work_page(work)
+
+    def one_onboarding(self, request: Request) -> Response:
+        session_id = request.cookies.get(SESSION_COOKIE)
+        token = self._sessions.token_of(session_id)
+        if token is None:
+            return _signed_out()
+        read = self._caller.read(token)
+        if read.taken is not Taken.STORED:
+            return self._not_read(read, session_id)
+        onboarding = _onboarding_of(read.onboardings, request.path_params["member"])
+        if onboarding is None:
+            return message(404, text.NO_SUCH_ONBOARDING, signed_in=True)
+        return onboarding_page(onboarding)
+
+    async def onboarding_answer(self, request: Request) -> Response:
+        given = await self._form_body(request)
+        if isinstance(given, Response):
+            return given
+        token, session_id, body = given
+        posted = posted_answer(body)
+        if posted is None:
+            return message(400, text.NOT_A_FORM, signed_in=True)
+        member = request.path_params["member"]
+        return await run_in_threadpool(self._onboarding_answered, token, session_id, member, posted)
 
     async def answer(self, request: Request) -> Response:
         given = await self._form_body(request)
@@ -154,16 +201,32 @@ class _Pages:
     ) -> Response:
         """The record read again, and the answer sent only to the version it names, when the
         posted fingerprint is that version's."""
-        works = self._works_again(token, session_id)
-        if isinstance(works, Response):
-            return works
-        version = _version_of(_work_named(works, work), number)
+        read = self._read_again(token, session_id)
+        if isinstance(read, Response):
+            return read
+        version = _version_of(_work_named(read.works, work), number)
         if version is None:
             return message(404, text.NO_SUCH_VERSION, signed_in=True)
         if posted.fingerprint != shown_fingerprint(version):
             return message(409, text.VERSION_CHANGED, signed_in=True)
         given = self._caller.answer(token, version, posted.choice, posted.reason)
-        return self._sent(given, work, session_id)
+        return self._sent(given, link_to(work), session_id)
+
+    def _onboarding_answered(
+        self, token: SecretValue, session_id: str | None, member: str, posted: Posted
+    ) -> Response:
+        """The record read again, and the answer sent only to the onboarding the read gives for
+        `member`, when the posted fingerprint is that onboarding's."""
+        read = self._read_again(token, session_id)
+        if isinstance(read, Response):
+            return read
+        onboarding = _onboarding_of(read.onboardings, member)
+        if onboarding is None:
+            return message(404, text.NO_SUCH_ONBOARDING, signed_in=True)
+        if posted.fingerprint != shown_onboarding_fingerprint(onboarding):
+            return message(409, text.ONBOARDING_CHANGED, signed_in=True)
+        given = self._caller.answer_onboarding(token, onboarding, posted.choice, posted.reason)
+        return self._sent(given, onboarding_link(member), session_id)
 
     def _accepted(
         self,
@@ -175,10 +238,10 @@ class _Pages:
     ) -> Response:
         """The record read again, and the acceptance sent only when the posted round is the one the
         work stands in. Whether the client may accept it is the instance's to judge."""
-        works = self._works_again(token, session_id)
-        if isinstance(works, Response):
-            return works
-        named = _work_named(works, work)
+        read = self._read_again(token, session_id)
+        if isinstance(read, Response):
+            return read
+        named = _work_named(read.works, work)
         if named is None:
             return message(404, text.NO_SUCH_WORK, signed_in=True)
         if named.place is None or posted_round != str(named.place.round):
@@ -186,25 +249,23 @@ class _Pages:
         given = self._caller.accept(
             token, named, named.place.round, posted.acceptance, posted.reason
         )
-        return self._sent(given, work, session_id)
+        return self._sent(given, link_to(work), session_id)
 
-    def _works_again(
-        self, token: SecretValue, session_id: str | None
-    ) -> tuple[Work, ...] | Response:
-        """The works, read again before anything is sent; or a 503 saying nothing was recorded, or
-        the refusal's page."""
+    def _read_again(self, token: SecretValue, session_id: str | None) -> ReadAnswer | Response:
+        """The record, read again before anything is sent; or a 503 saying nothing was recorded,
+        or the refusal's page."""
         read = self._caller.read(token)
         if read.taken is Taken.COULDNT_CHECK:
             return message(503, text.NOT_RECORDED, signed_in=True)
         if read.taken is Taken.REFUSED:
             return self._refused(read.refusal, session_id)
-        return read.works
+        return read
 
-    def _sent(self, given: IntakeAnswer, work: str, session_id: str | None) -> Response:
-        """Stored is a 303 to the work's page; refused is its page; couldn't check is a 503 saying
-        it wasn't recorded."""
+    def _sent(self, given: IntakeAnswer, back: str | None, session_id: str | None) -> Response:
+        """Stored is a 303 to `back`, the page answered from, or home; refused is its page;
+        couldn't check is a 503 saying it wasn't recorded."""
         if given.taken is Taken.STORED:
-            return RedirectResponse(link_to(work) or HOME_PATH, 303, headers=PAGE_HEADERS)
+            return RedirectResponse(back or HOME_PATH, 303, headers=PAGE_HEADERS)
         if given.taken is Taken.REFUSED:
             return self._refused(given.refusal, session_id)
         return message(503, text.NOT_RECORDED, signed_in=True)
@@ -237,6 +298,13 @@ def _work_named(works: tuple[Work, ...], name: str) -> Work | None:
     if link_to(name) is None:
         return None
     return next((work for work in works if work.work == name), None)
+
+
+def _onboarding_of(onboardings: tuple[Onboarding, ...], member: str) -> Onboarding | None:
+    """The onboarding the read gives for `member`, when it has a page."""
+    if onboarding_link(member) is None:
+        return None
+    return next((each for each in onboardings if each.member == member), None)
 
 
 def _version_of(work: Work | None, number: str) -> Version | None:

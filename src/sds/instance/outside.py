@@ -77,6 +77,7 @@ from sds.modules.model_station.contract import TalksToAModel
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from sds.orchestrator.entries import Entry
 from sds.record.engine import open_engine
+from sds.record.onboardings import Onboardings
 from sds.record.postgres_record import (
     PostgresMemberList,
     PostgresMemberRecord,
@@ -121,12 +122,14 @@ def outside_parts(
 
     timeout = settings.value_of(READ_TIMEOUT)
     member_record = PostgresMemberRecord(engine)
-    members = MembersOnTheRecord(member_record, PostgresMemberList(engine), client)
+    listed = PostgresMemberList(engine)
+    members = MembersOnTheRecord(member_record, listed, client)
     return Outside(
         record=PostgresRecordOfWork(engine),
         engine=engine,
         member_record=member_record,
         members=members.members,
+        onboardings=Onboardings(client.name, member_record, listed),
         stop=StopFile(stop_file),
         person=NoReplyYet(),
         sender=TokenAtEachSend(

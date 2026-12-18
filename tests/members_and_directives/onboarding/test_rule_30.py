@@ -17,8 +17,8 @@ WRONG = {
 
 @pytest.mark.parametrize("footprint", WRONG.values(), ids=WRONG.keys())
 def test_rule_30_a_footprint_that_fails_its_checks_is_refused_and_adds_nothing(
-    run, record, footprint, capsys
+    run, record, approval, footprint, capsys
 ):
     assert run(footprint) == REFUSED
-    assert record.kept == []
+    assert record.kept == approval
     assert "made-up-text" not in capsys.readouterr().out

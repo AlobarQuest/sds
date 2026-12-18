@@ -37,7 +37,9 @@ from sds.instance.web.server_error_answer import ServerErrorAnswer
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stages import Stage
+from sds.record.onboardings import Onboardings
 from tests.orchestrator.conftest import InMemoryRecord
+from tests.record.conftest import InMemoryMemberRecord
 
 
 def _record_fixtures():
@@ -170,6 +172,13 @@ def members():
 
 
 @pytest.fixture
+def onboardings():
+    """The client's onboardings, on a member record in memory that holds none."""
+    member_record = InMemoryMemberRecord()
+    return Onboardings("client-unused", member_record, member_record)
+
+
+@pytest.fixture
 def clock():
     return lambda: datetime.now(UTC)
 
@@ -180,7 +189,7 @@ def limits():
 
 
 @pytest.fixture
-def path_inputs(checker, wardens_checker, credential, record, members, clock, limits):
+def path_inputs(checker, wardens_checker, credential, record, members, onboardings, clock, limits):
     """The client's paths' and the Warden's path's inputs, by the factory's names for them."""
     return {
         "checker": checker,
@@ -188,6 +197,7 @@ def path_inputs(checker, wardens_checker, credential, record, members, clock, li
         "credential": credential,
         "record": record,
         "members": members,
+        "onboardings": onboardings,
         "clock": clock,
         "limits": limits,
     }

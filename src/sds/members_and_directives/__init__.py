@@ -19,7 +19,8 @@ The hand-add command (`onboard_by_hand`) takes in the instance's settings file, 
 (`onboarding_file`), and the name of the person adding it. Onboarding's readiness checks
 (`readiness_checks`) take in onboarding's entry, the landlord's names of the app and databases
 onboarding creates, and readers of the member's repository, the landlord's list, and the app's two
-addresses.
+addresses. An onboarding proposed (`onboarding_proposal`) takes in a footprint and the readiness
+checks' result: each feature's answer, and what's missing for it with who adds it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -40,7 +41,8 @@ give out the client's members, what's known of each, its version limits, its foo
 repository, the npm members, and each one's locked versions at its default branch, from the entries
 stored: none stored is none, and a record or reply that can't be read is couldn't check. The
 hand-add command adds onboarding's entry once, naming who added it, and refuses a footprint that
-fails its checks. The readiness checks give out each feature's readiness (`readiness`): passed,
-failed, or couldn't check, what's missing and who adds it, what couldn't be read and why, and which
-features are on.
+fails its checks or that the client hasn't approved. The readiness checks give out each feature's
+readiness (`readiness`): passed, failed, or couldn't check, what's missing and who adds it, what
+couldn't be read and why, and which features are on. An onboarding proposed gives out its stored
+content's encoding and the fingerprint of it, refusing content without exactly its parts.
 """

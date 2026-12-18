@@ -5,14 +5,17 @@
 """
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from dataclasses import fields as dataclass_fields
 from datetime import datetime
 from typing import Any, TypedDict
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate, CandidateRefusedError
 from sds.members_and_directives.footprint import Migrations
+from sds.members_and_directives.onboarding_proposal import FeatureAnswer, FeatureMissing
+from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
@@ -65,6 +68,7 @@ from sds.record.call_bodies import body_of_call, call_of
 from sds.record.fields import FieldError, Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
+from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 
 
 class Common(TypedDict):
@@ -534,56 +538,97 @@ def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
 def _onboarded_body(entry: Onboarded) -> dict[str, object]:
     """A member with no migrations holds no `migrations` key, so the reader before them, which
     refuses a key it doesn't know, still reads its row."""
-    at = entry.deploys
-    body: dict[str, object] = {
-        "how": entry.how.value,
-        "owner": entry.owner,
-        "repository": entry.repository,
-        "resource": entry.resource,
-        "npm": entry.npm,
-        "commands": list(entry.commands),
-        "databases": list(entry.databases),
-        "deploys": None if at is None else asdict(at),
-    }
-    migrations = entry.migrations
-    if migrations is not None:
-        body["migrations"] = {
-            "command": migrations.command,
-            "path": migrations.path,
-            "databases": list(migrations.databases),
-        }
+    body: dict[str, object] = {"how": entry.how.value, **entry.footprint()}
+    if entry.migrations is None:
+        del body["migrations"]
     return body
 
 
 def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
-    """A body kept before the footprint named databases has none, and reads as naming none; a body
-    with no migrations has no `migrations` key."""
+    """Onboarding's body holds no `migrations` key for none, never null."""
+    footprint = _footprint(fields, null_migrations=False)
+    return Onboarded(**common, how=HowOnboarded(fields.text("how")), **footprint)
+
+
+def _footprint(fields: Fields, *, null_migrations: bool) -> dict[str, Any]:
+    """A footprint's fields. A body kept before the footprint named databases has none, and reads
+    as naming none; a body with no migrations has no `migrations` key, or, where
+    `null_migrations`, holds null."""
     databases = fields.texts("databases") if fields.has("databases") else ()
-    migrations = _migrations(fields) if fields.has("migrations") else None
+    migrations = None
+    if fields.has("migrations"):
+        if null_migrations:
+            given = fields.fields_or_none("migrations")
+        else:
+            given = Fields(fields.take("migrations", dict))
+        migrations = None if given is None else _migrations(given)
     deploys = fields.fields_or_none("deploys")
     at = None
     if deploys is not None:
         at = AppAt(**{each.name: deploys.text(each.name) for each in dataclass_fields(AppAt)})
         deploys.end()
-    return Onboarded(
-        **common,
-        how=HowOnboarded(fields.text("how")),
-        owner=fields.text("owner"),
-        repository=fields.text("repository"),
-        resource=fields.text("resource"),
-        npm=fields.take("npm", bool),
-        commands=fields.texts("commands"),
-        databases=databases,
-        deploys=at,
-        migrations=migrations,
-    )
+    return {
+        "owner": fields.text("owner"),
+        "repository": fields.text("repository"),
+        "resource": fields.text("resource"),
+        "npm": fields.take("npm", bool),
+        "commands": fields.texts("commands"),
+        "databases": databases,
+        "deploys": at,
+        "migrations": migrations,
+    }
 
 
-def _migrations(fields: Fields) -> Migrations:
-    given = Fields(fields.take("migrations", dict))
+def _migrations(given: Fields) -> Migrations:
     migrations = Migrations(given.text("command"), given.text("path"), given.texts("databases"))
     given.end()
     return migrations
+
+
+def _onboarding_proposed_body(entry: OnboardingProposed) -> dict[str, object]:
+    """The proposal's stored content, and nothing more: its fingerprint is the entry's name."""
+    return entry.content()
+
+
+def _onboarding_proposed(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    footprint = Fields(fields.take("footprint", dict))
+    proposed = OnboardingProposed(
+        **common,
+        **_footprint(footprint, null_migrations=True),
+        missing=fields.each("missing", _missing),
+        readiness=fields.each("readiness", _readiness),
+    )
+    footprint.end()
+    return proposed
+
+
+def _missing(value: object) -> FeatureMissing:
+    held = Fields(value)
+    feature = ReadyFor(held.text("feature"))
+    missing = Missing(held.text("missing"), AddedBy(held.text("added_by")))
+    held.end()
+    return feature, missing
+
+
+def _readiness(value: object) -> FeatureAnswer:
+    held = Fields(value)
+    answer = ReadyFor(held.text("feature")), CheckAnswer(held.text("answer"))
+    held.end()
+    return answer
+
+
+def _onboarding_answered_body(entry: OnboardingAnswered) -> dict[str, object]:
+    """Its fingerprint is the entry's name."""
+    return {"answer": entry.answer.value, "reason": entry.reason}
+
+
+def _onboarding_answered(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
+    return OnboardingAnswered(
+        **common,
+        fingerprint=Fingerprint(name),
+        answer=Answer(fields.text("answer")),
+        reason=fields.text_or_none("reason"),
+    )
 
 
 def _directive_set(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
@@ -603,6 +648,8 @@ def _version_limit_set(common: MemberCommon, name: str, fields: Fields) -> Membe
 MEMBER_KINDS: dict[type[MemberEntry], Kind[MemberCommon, MemberEntry]] = {
     Reported: Kind(_reported_body, _reported),
     Onboarded: Kind(_onboarded_body, _onboarded),
+    OnboardingProposed: Kind(_onboarding_proposed_body, _onboarding_proposed),
+    OnboardingAnswered: Kind(_onboarding_answered_body, _onboarding_answered),
     DirectiveSet: Kind(_no_member_body, _directive_set),
     VersionLimitSet: Kind(_version_limit_set_body, _version_limit_set),
 }

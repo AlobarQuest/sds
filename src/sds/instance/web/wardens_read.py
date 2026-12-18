@@ -25,6 +25,7 @@ from sds.instance.web.record_read import read_for
 from sds.instance.web.wire import WARDENS_RECORD
 from sds.intake.keeping import ChecksALogin
 from sds.orchestrator.actors import ActorKind
+from sds.record.onboardings import Onboardings
 from sds.record.work_list import WorkList
 
 PREFIX: Final = "Warden's path"
@@ -35,9 +36,10 @@ def wardens_read(
     credential: ChangeManagerCredential,
     record: WorkList,
     members: Callable[[], object],
+    onboardings: Onboardings,
 ) -> APIRouter:
     """`checker` checks the Warden's login token; `members` gives the client's members, a
-    `Portfolio` or `Unread`."""
+    `Portfolio` or `Unread`; `onboardings` is the client's member record, read only."""
     if type(credential) is not ChangeManagerCredential:
         raise ValueError("the Warden's read is opened only by Change Manager's credential check")
     routes = APIRouter()
@@ -45,6 +47,9 @@ def wardens_read(
 
     @routes.get(WARDENS_RECORD)
     def read(token: Annotated[SecretValue | None, Depends(token_of)]) -> JSONResponse:
-        return read_for(PREFIX, WARDENS_RECORD, checker, ActorKind.WARDEN, record, members, token)
+        expects = ActorKind.WARDEN
+        return read_for(
+            PREFIX, WARDENS_RECORD, checker, expects, record, members, onboardings, token
+        )
 
     return routes

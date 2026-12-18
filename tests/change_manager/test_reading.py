@@ -120,7 +120,7 @@ def test_a_place_and_a_version_whose_may_agrees_with_its_refusal_are_read(read_b
     work = read_body[wire.WORKS][0]
     work[wire.PLACE] = PLACE | {wire.MAY_ACCEPT: may, wire.REFUSAL: refusal}
     work[wire.VERSIONS][0] |= {wire.MAY_ANSWER: may, wire.REFUSAL: refusal}
-    [read], _unread = works_of(read_body)
+    [read] = works_of(read_body).works
     assert read.place is not None
     assert (read.place.may_accept, read.place.refusal) == (may, refusal)
     assert (read.versions[0].may_answer, read.versions[0].refusal) == (may, refusal)

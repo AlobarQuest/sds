@@ -1,13 +1,14 @@
 """The entries that hold a member's parts: onboarding's first entry, and the client's directives and
 version limits (D-102; rules 7, 11). Each is added through the record's one path and never changed.
 
-`Onboarded` is onboarding's entry. It holds the member's GitHub repository, the landlord's name for
-it, whether the member's footprint names npm, the commands it picks for a model to run, the
-landlord's names for its databases, and, for an app that deploys, where the app is and reports
-itself, and its migrations, if it has any to run: their databases are among its own (D-172). It
-says how onboarding was done: until B7's onboarding asks exist, a person does it by hand, and the
-entry names them. Its name is
-`ONBOARDING`, so a member has one, and a second that differs is a conflict.
+`Onboarded` is onboarding's entry. It holds the member's footprint (`FootprintEntry`): its GitHub
+repository, the landlord's name for it, whether the footprint names npm, the commands it picks for a
+model to run, the landlord's names for its databases, and, for an app that deploys, where the app is
+and reports itself, and its migrations, if it has any to run: their databases are among its own
+(D-172). It says how onboarding was done: until B7's onboarding asks exist, a person does it by
+hand, and the entry names them. Its name is `ONBOARDING`, so a member has one, and a second that
+differs is a conflict. The record adds it only once the client has approved its footprint (D-174;
+`sds.record.onboarding_approval`).
 
 `DirectiveSet` is a directive for one declared kind of change, and `VersionLimitSet` a version limit
 for one dependency; only a person at the client sets either. Each is named by its kind or its
@@ -17,7 +18,7 @@ Each entry is checked as it's made, by the same checks the part it gives out mak
 the record holds always gives its part. A refusal names the fact that's wrong, never its value.
 """
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 from enum import Enum
 from typing import Final
 
@@ -58,14 +59,13 @@ class AppAt:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Onboarded(MemberEntry):
-    """`deploys` is None for an app that doesn't deploy. `commands` and `databases` are in the
+class FootprintEntry(MemberEntry):
+    """What onboarding's entry and an onboarding proposed both hold: the member's footprint.
+
+    `deploys` is None for an app that doesn't deploy. `commands` and `databases` are in the
     member's order. `migrations` is None for a member with none to run; it's only for an app that
     deploys, on the member's own databases."""
 
-    by_whom = frozenset({ActorKind.WARDEN})
-
-    how: HowOnboarded
     owner: str
     repository: str
     resource: str
@@ -77,14 +77,12 @@ class Onboarded(MemberEntry):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if type(self.how) is not HowOnboarded:
-            raise ValueError("onboarding's entry says how it was done")
         if type(self.npm) is not bool:
-            raise ValueError("onboarding's entry says whether the footprint names npm")
+            raise ValueError("the footprint says whether it names npm")
         if type(self.commands) is not tuple:
-            raise ValueError("onboarding's entry holds its commands as a tuple")
+            raise ValueError("the footprint holds its commands as a tuple")
         if self.deploys is not None and type(self.deploys) is not AppAt:
-            raise ValueError("onboarding's entry holds where the app is, or nothing")
+            raise ValueError("the footprint holds where the app is, or nothing")
         self._check_migrations()
         self.github()
         member = _checked(self)
@@ -96,15 +94,31 @@ class Onboarded(MemberEntry):
         if self.migrations is None:
             return
         if type(self.migrations) is not Migrations:
-            raise ValueError("onboarding's entry holds the member's migrations, or nothing")
+            raise ValueError("the footprint holds the member's migrations, or nothing")
         if self.deploys is None:
-            raise ValueError("onboarding's entry holds migrations only for an app that deploys")
+            raise ValueError("the footprint holds migrations only for an app that deploys")
         if not set(self.migrations.databases) <= set(self.databases):
-            raise ValueError("onboarding's entry runs migrations only on the member's databases")
+            raise ValueError("the footprint runs migrations only on the member's databases")
 
-    @property
-    def name(self) -> str:
-        return ONBOARDING
+    def footprint(self) -> dict[str, object]:
+        """The footprint as stored content, with each of `onboarding_proposal.FOOTPRINT_PARTS`."""
+        at, migrations = self.deploys, self.migrations
+        return {
+            "owner": self.owner,
+            "repository": self.repository,
+            "resource": self.resource,
+            "npm": self.npm,
+            "commands": list(self.commands),
+            "databases": list(self.databases),
+            "deploys": None if at is None else asdict(at),
+            "migrations": None
+            if migrations is None
+            else {
+                "command": migrations.command,
+                "path": migrations.path,
+                "databases": list(migrations.databases),
+            },
+        }
 
     def github(self) -> Repository:
         return Repository(self.owner, self.repository)
@@ -127,6 +141,31 @@ class Onboarded(MemberEntry):
 
     def databases_part(self, member: Member) -> Databases:
         return Databases(member, self.databases)
+
+
+# The footprint's fields, by name, which an onboarding proposed copies from onboarding's entry.
+FOOTPRINT_FIELDS: Final = tuple(
+    each.name for each in fields(FootprintEntry) if each.name not in {"member", "by", "at"}
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Onboarded(FootprintEntry):
+    """Onboarding's entry: the footprint, and how onboarding was done. The record adds it only once
+    the client has approved that footprint (`sds.record.onboarding_approval`)."""
+
+    by_whom = frozenset({ActorKind.WARDEN})
+
+    how: HowOnboarded
+
+    def __post_init__(self) -> None:
+        if type(self.how) is not HowOnboarded:
+            raise ValueError("onboarding's entry says how it was done")
+        super().__post_init__()
+
+    @property
+    def name(self) -> str:
+        return ONBOARDING
 
 
 @dataclass(frozen=True, kw_only=True)

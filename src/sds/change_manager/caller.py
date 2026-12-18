@@ -1,15 +1,16 @@
 """Change Manager's caller: the one part that calls its instance, to read the record, to add an
-answer to a proposal version, to add the client's acceptance of a round, or that they don't accept
-it, and to read the record for the Warden's view (HQ decisions D-105, D-128, D-129, and D-132).
+answer to a proposal version or to an onboarding proposed, to add the client's acceptance of a
+round, or that they don't accept it, and to read the record for the Warden's view (HQ decisions
+D-105, D-128, D-129, D-132, and D-174).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
 `GET` of `RECORD`, a `GET` of `WARDENS_RECORD`, and a `POST` of `ANSWERS` there, and nothing else
-(rule 25): an answer and an acceptance both go to `ANSWERS`, told apart by their fields, and the
-Warden's acts aren't among them. The Warden's read (`wardens_read`) is the client's read at the
-Warden's path, with the Warden's login token: its reply has the same closed form, and is judged the
-same way. Every call sends two secrets, and each
-goes only in its own header (rule 23): the signed-in person's login token as the guard's
+(rule 25): an answer, an onboarding's answer, and an acceptance all go to `ANSWERS`, told apart
+by their fields, and the Warden's acts aren't among them. The Warden's read (`wardens_read`) is
+the client's read at the Warden's path, with the Warden's login token: its reply has the same
+closed form, and is judged the same way. Every call sends two secrets, and each goes only in its
+own header (rule 23): the signed-in person's login token as the guard's
 credential, sent as `Authorization: Bearer`, and Change Manager's credential, good only at its own
 instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held
 by an answer the caller gives back; every reason is scrubbed of both.
@@ -31,9 +32,9 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
   guard's refusal or `NoAnswer`, named by the error's type. A read's reply that holds either
   secret couldn't check too, before it's read, so no work given back holds one.
 
-An answer or an acceptance is sent once. With no reply it's couldn't check, and the caller never
-sends it again: the person is told it wasn't recorded. A read is a `GET`, which the guard may try
-again.
+An answer, an onboarding's answer, or an acceptance is sent once. With no reply it's couldn't check,
+and the caller never sends it again: the person is told it wasn't recorded. A read is a `GET`, which
+the guard may try again.
 
 `check_credential` is rule 16's check, for a rotation, that the instance takes Change Manager's
 credential as it's placed now: one read of `RECORD` with the credential and no login token. The
@@ -49,7 +50,15 @@ from typing import Final, NoReturn
 
 import structlog
 
-from sds.change_manager.reading import NotItsForm, Place, UnreadWork, Version, Work, works_of
+from sds.change_manager.reading import (
+    NotItsForm,
+    Onboarding,
+    Place,
+    UnreadWork,
+    Version,
+    Work,
+    works_of,
+)
 from sds.checks.json_object import object_from as _object_from
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import (
@@ -72,6 +81,7 @@ from sds.instance.web.wire import (
     CREDENTIAL_REFUSED,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
+    MEMBER,
     NOT_ACCEPT,
     NUMBER,
     REASON,
@@ -90,6 +100,7 @@ __all__ = [
     "Acceptance",
     "Caller",
     "Choice",
+    "Onboarding",
     "Place",
     "ReadAnswer",
     "UnreadWork",
@@ -127,18 +138,19 @@ class Acceptance(Enum):
 
 @dataclass(frozen=True)
 class ReadAnswer:
-    """Stored gives the works and the unread ones; refused names its refusal; refused and couldn't
-    check give a reason, and no works."""
+    """Stored gives the works, the unread ones, and the onboardings; refused names its refusal;
+    refused and couldn't check give a reason, and no works."""
 
     taken: Taken
     works: tuple[Work, ...] = ()
     unread: tuple[UnreadWork, ...] = ()
+    onboardings: tuple[Onboarding, ...] = ()
     refusal: Refusal | None = None
     reason: str = ""
 
     def __post_init__(self) -> None:
         answer = IntakeAnswer(self.taken, self.refusal, self.reason)
-        if answer.taken is not Taken.STORED and (self.works or self.unread):
+        if answer.taken is not Taken.STORED and (self.works or self.unread or self.onboardings):
             raise ValueError("only stored gives works")
 
     def __bool__(self) -> NoReturn:
@@ -205,7 +217,7 @@ class Caller:
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason=HOLDS_A_SECRET)
             return self._logged(path, given.status, answer)
         try:
-            works, unread = works_of(_object_from(given.body))
+            read = works_of(_object_from(given.body))
         except NotItsForm as error:
             # Not swallowed: a reply not in its form couldn't check, naming where, never a value.
             reason = scrub(f"the read's reply: {error}", held)
@@ -214,7 +226,8 @@ class Caller:
             # Not swallowed: a reply nested too deep to read couldn't check.
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")
             return self._logged(path, given.status, answer)
-        return self._logged(path, given.status, ReadAnswer(Taken.STORED, works, unread))
+        answer = ReadAnswer(Taken.STORED, read.works, read.unread, read.onboardings)
+        return self._logged(path, given.status, answer)
 
     def check_credential(self) -> Answer:
         """Whether the instance takes Change Manager's credential as it's placed now: passed,
@@ -248,6 +261,30 @@ class Caller:
             WORK: version.work,
             NUMBER: version.number,
             FINGERPRINT: FINGERPRINT_PREFIX + version.fingerprint.sha256,
+            ANSWER: choice.value,
+            REASON: reason,
+        }
+        return self._posted(token, body)
+
+    def answer_onboarding(
+        self,
+        token: SecretValue,
+        onboarding: Onboarding,
+        choice: Choice,
+        reason: str | None = None,
+    ) -> IntakeAnswer:
+        """The person's answer to `onboarding`, which the read gave: stored, refused, or couldn't
+        check. It's sent once."""
+        _check_token(token)
+        if type(onboarding) is not Onboarding:
+            raise ValueError("an answer is to an onboarding the read gave")
+        if type(choice) is not Choice:
+            raise ValueError("an answer's choice is a `Choice`")
+        if reason is not None and type(reason) is not str:
+            raise ValueError("an answer's reason is text, or none")
+        body = {
+            MEMBER: onboarding.member,
+            FINGERPRINT: FINGERPRINT_PREFIX + onboarding.fingerprint.sha256,
             ANSWER: choice.value,
             REASON: reason,
         }

@@ -10,8 +10,10 @@ from typing import Any
 
 import pytest
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.checks.secret_shapes import kinds_in, redacted
 from sds.identity_and_secrets.values import Fingerprint
+from sds.members_and_directives.readiness import AddedBy, ReadyFor
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall
 from sds.orchestrator.entries import (
@@ -32,6 +34,7 @@ from sds.record.bodies import KINDS, MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, SecretInEntryError
 from sds.record.member_entries import Reported
 from sds.record.member_parts import ONBOARDING, HowOnboarded, VersionLimitSet
+from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import MEMBER_ROWS, row_of
 from sds.record.samples import INSTANCE, NOON, about_member, every_kind, reported_about
 from sds.record.secret_samples import SECRET_SAMPLES
@@ -54,6 +57,9 @@ FIXED = (
             Answer,
             WhyLeft,
             HowOnboarded,
+            ReadyFor,
+            AddedBy,
+            CheckAnswer,
             WhyRotate,
             Refusal,
         )
@@ -181,6 +187,8 @@ def _checked_when_made_about_member(entry, text):
     if type(entry) is Reported:
         return False
     free = (entry.member.client, entry.member.name, entry.by.name)
+    if type(entry) is OnboardingProposed:
+        free += tuple(texts_of((*entry.missing, *entry.readiness)))
     return text not in free and not (type(entry) is VersionLimitSet and text == entry.dependency)
 
 
@@ -268,7 +276,9 @@ def either_about_members(request):
 def test_rule_23_every_string_a_member_row_holds_is_one_these_tests_put_a_secret_in(member):
     for entry in about_member(member):
         row = MEMBER_ROWS.row_of(entry)
-        given = {*texts_of(entry), row["zone"], *keys_of(row)}
+        given = {*texts_of(entry), *hexes_of(entry), row["zone"], *keys_of(row)}
+        if type(entry) is OnboardingProposed:
+            given.add(entry.name)
         free = set(texts_in(row)) - given - FIXED
         assert free == set(), entry.name
 

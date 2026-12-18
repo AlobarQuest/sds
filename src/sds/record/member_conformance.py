@@ -12,10 +12,10 @@ from sds.checks.result import Result
 from sds.checks.run_check import run_check
 from sds.orchestrator.entries import ConflictError
 from sds.record.conformance import WORDS, are_same, check_points, refused, screened
-from sds.record.errors import UnknownKindError
+from sds.record.errors import RefusedOnboardingError, UnknownKindError
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
-from sds.record.samples import about_member, reported_about
+from sds.record.samples import about_member, onboarded, onboarding_approved, reported_about
 from sds.record.secret_samples import SECRET_SAMPLES
 
 
@@ -113,6 +113,30 @@ def _a_secret_is_refused(record: MemberRecord, member: MemberName) -> list[str]:
     return problems
 
 
+def _onboarding_waits_for_the_clients_approval(
+    record: MemberRecord, member: MemberName
+) -> list[str]:
+    """Onboarding's entry is refused until the client approves the onboarding proposed last, and an
+    answer to any other onboarding is refused."""
+    proposed, approval = onboarding_approved(member)
+    entry = onboarded(member)
+    problems = refused(
+        record, entry, RefusedOnboardingError, "onboarding's entry with none proposed"
+    )
+    record.add(proposed)
+    problems += refused(record, entry, RefusedOnboardingError, "onboarding's entry not approved")
+    other = replace(proposed, npm=not proposed.npm)
+    stale = replace(approval, fingerprint=other.fingerprint)
+    problems += refused(record, stale, RefusedOnboardingError, "an answer to another onboarding")
+    record.add(approval)
+    changed = replace(entry, commands=())
+    problems += refused(record, changed, RefusedOnboardingError, "a footprint not approved")
+    record.add(entry)
+    if not are_same(record.entries(member), (proposed, approval, entry)):
+        problems.append("onboarding's entry, once approved, isn't what comes back")
+    return problems
+
+
 POINTS: tuple[Callable[[MemberRecord, MemberName], list[str]], ...] = (
     _no_entries,
     _each_comes_back,
@@ -121,4 +145,5 @@ POINTS: tuple[Callable[[MemberRecord, MemberName], list[str]], ...] = (
     _a_conflict_raises,
     _an_unknown_kind_is_refused,
     _a_secret_is_refused,
+    _onboarding_waits_for_the_clients_approval,
 )

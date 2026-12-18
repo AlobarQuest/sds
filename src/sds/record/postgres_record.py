@@ -11,12 +11,14 @@ from sds.record.cancelled_check import refusal_of_cancelled
 from sds.record.errors import (
     NotAddedError,
     RefusedCancelledError,
+    RefusedOnboardingError,
     RefusedReplyError,
     RefusedRetriedError,
     RefusedStuckError,
 )
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_entries import is_repeat as is_repeat_about_member
+from sds.record.onboarding_approval import refusal_of_onboarding
 from sds.record.reply_check import refusal_of
 from sds.record.retried_check import refusal_of_retried
 from sds.record.rows import MEMBER_ROWS, WORK_ROWS, Rows
@@ -80,7 +82,13 @@ class PostgresMemberRecord:
 
     def add(self, entry: MemberEntry) -> None:
         def check(connection: Connection) -> bool:
-            return not is_repeat_about_member(member_entries_of(connection, entry.member), entry)
+            kept = member_entries_of(connection, entry.member)
+            if is_repeat_about_member(kept, entry):
+                return False
+            refusal = refusal_of_onboarding(kept, entry)
+            if refusal is not None:
+                raise RefusedOnboardingError(f"{MEMBER_ROWS.about(entry)}, is refused: {refusal}")
+            return True
 
         _add(
             self._engine,

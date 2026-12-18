@@ -8,7 +8,7 @@ import pytest
 from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.members_and_directives.people import Client
 from sds.record.member_entries import MemberName
-from sds.record.samples import onboarded, reported_about
+from sds.record.samples import approval_of, onboarded, reported_about
 from tests.record.conftest import InMemoryMemberRecord
 
 CLIENT = Client("client-a", "the instance's settings")
@@ -42,7 +42,9 @@ def onboard(record):
 
     def add(name=MEMBER.name, **changed):
         member = MemberName(client=CLIENT.name, name=name)
-        record.add(replace(onboarded(member), **changed))
+        entry = replace(onboarded(member), **changed)
+        for each in (*approval_of(entry), entry):
+            record.add(each)
         return member
 
     return add

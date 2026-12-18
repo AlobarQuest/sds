@@ -86,7 +86,7 @@ def test_a_post_that_meets_a_gateway_error_is_sent_once(caller, instance, token,
 
 
 def test_a_read_is_a_get_with_both_secrets_and_no_body(caller, instance, token, credential_text):
-    instance.replies(200, {wire.WORKS: [], wire.UNREAD: []})
+    instance.replies(200, {wire.WORKS: [], wire.UNREAD: [], wire.ONBOARDINGS: []})
     caller.read(token)
     [(method, url, headers, body)] = instance.sent
     assert (method, url, body) == ("GET", f"https://{INSTANCE}{wire.RECORD}", None)

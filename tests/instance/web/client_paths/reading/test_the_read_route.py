@@ -38,7 +38,10 @@ def only(response):
 
 def test_an_empty_record_gives_no_work(read):
     response = read()
-    assert (response.status_code, response.json()) == (200, {"works": [], "unread": []})
+    assert (response.status_code, response.json()) == (
+        200,
+        {"works": [], "unread": [], "onboardings": []},
+    )
 
 
 def test_works_come_in_read_the_records_order_with_their_member(read, make_flow):

@@ -140,6 +140,7 @@ from sds.propose.draft_tries import DRAFT_TRIES
 from sds.propose.size_limit import SIZE_LIMIT
 from sds.propose.stage import ProposeStage
 from sds.record.member_record import MemberRecord
+from sds.record.onboardings import Onboardings
 from sds.record.work_list import WorkList
 from sds.release.deploy_pause import DEPLOY_PAUSE, is_a_later_deploy_try
 from sds.release.stage import ReleaseStage
@@ -166,7 +167,8 @@ class Reporter(Protocol):
 class Outside:
     """What the instance reaches outside itself. `engine` opens the record's database as the
     running part, which health reads. `members` gives the client's members, a `Portfolio` or
-    `Unread`. `person` is the station a person answers at, which stands in for a
+    `Unread`. `onboardings` is the client's member record, as the paths read and answer its
+    onboardings. `person` is the station a person answers at, which stands in for a
     module that isn't joined. `launch_image` is the image Make's launches start from, pinned by its
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
@@ -184,6 +186,7 @@ class Outside:
     engine: Engine
     member_record: MemberRecord
     members: Callable[[], object]
+    onboardings: Onboardings
     stop: WardensStop
     person: Station
     sender: SendsAlerts
