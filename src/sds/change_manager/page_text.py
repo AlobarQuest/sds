@@ -110,6 +110,8 @@ _REFUSED_TEXT: Final = {
         "This onboarding changed after you saw it. Read it again and answer."
     ),
     Refusal.ANOTHER_ONBOARDING_ANSWER: "This onboarding has an answer already.",
+    Refusal.NO_EXPOSURE: "There's no exposed credential by that name.",
+    Refusal.ANOTHER_MARK: "Someone else marked this credential rotated already.",
 }
 REFUSED_OTHERWISE: Final = "The instance refused this, so nothing was recorded."
 REFUSED: Final = MappingProxyType(
@@ -233,3 +235,15 @@ WARDENS_ONBOARDING_ANSWERED_TEXT: Final = MappingProxyType(
     {"approve": "The client approved this onboarding.", "refuse": "The client refused it."}
 )
 WARDENS_NOT_ANSWERED: Final = "The client hasn't answered it."
+
+# An exposed credential SDS can't rotate (rule 24).
+EXPOSURES: Final = "Exposed credentials SDS can't rotate"
+EXPOSED: Final = (
+    "is exposed. SDS can't rotate it: rotate it at its vendor, then mark it rotated here. Until"
+    " you do, SDS raises it again at an interval, and stops nothing."
+)
+EXPOSED_FOR: Final = "for the member"
+TIMES_RAISED: Final = "Times raised"
+MARK_ROTATED: Final = "Mark it rotated"
+MARKED_BY: Final = "Marked rotated by"
+NO_SUCH_EXPOSURE: Final = "There's no exposed credential by that name."

@@ -57,6 +57,7 @@ from sds.orchestrator.entries import (
     stop_a_close_ends,
     stop_number,
 )
+from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure
 from sds.orchestrator.stages import Stage
 from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
@@ -237,6 +238,38 @@ def _secret_to_rotate(common: Common, name: str, fields: Fields) -> Entry:
         fact=fields.text("fact"),
         kind=fields.text("kind"),
     )
+
+
+def _exposed_body(entry: Exposed) -> dict[str, object]:
+    return {
+        "client": entry.client,
+        "secret": entry.secret,
+        "fact": entry.fact,
+        "member": entry.member,
+    }
+
+
+def _exposed(common: Common, name: str, fields: Fields) -> Entry:
+    return Exposed(
+        **common,
+        client=fields.text("client"),
+        secret=fields.text("secret"),
+        fact=fields.text("fact"),
+        member=fields.text_or_none("member"),
+    )
+
+
+def _told_of_exposure_body(entry: ToldOfExposure) -> dict[str, object]:
+    """Its number is the entry's name."""
+    return {"warden": entry.warden}
+
+
+def _told_of_exposure(common: Common, name: str, fields: Fields) -> Entry:
+    return ToldOfExposure(**common, number=int(name), warden=fields.take("warden", bool))
+
+
+def _marked_rotated(common: Common, name: str, fields: Fields) -> Entry:
+    return MarkedRotated(**common)
 
 
 def _proposed_body(entry: Proposed) -> dict[str, object]:
@@ -483,6 +516,9 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Requested: Kind(_requested_body, _requested),
     Happened: Kind(_happened_body, _happened),
     SecretToRotate: Kind(_secret_to_rotate_body, _secret_to_rotate),
+    Exposed: Kind(_exposed_body, _exposed),
+    ToldOfExposure: Kind(_told_of_exposure_body, _told_of_exposure),
+    MarkedRotated: Kind(_no_body, _marked_rotated),
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),

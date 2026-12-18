@@ -16,6 +16,10 @@ first entry isn't a request, a reported fact, or a secret to rotate, is given ou
 unread, with the reason by name and never its entries. An entry that holds a secret's shape makes
 its work unread, so no entry given out holds one (rule 23).
 
+An exposure's notice (`sds.orchestrator.exposures`), which names the client and no member and never
+moves through the flow, is the client's too: `the_exposures` gives each out, and `read_the_record`
+leaves it out. One that can't be read is given out by `read_the_record` as unread, as a work is.
+
 Works come in the order their first entry was added, by its time, then by name; unread works come
 after them, by name. The read adds nothing to the record (rule 28).
 """
@@ -31,6 +35,7 @@ from sds.intake.members import CantReadMembers, members_in
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry, Proposed
+from sds.orchestrator.exposures import Exposure, exposure_of
 from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
@@ -69,6 +74,14 @@ class ShownInstancesWork:
     entries: tuple[Entry, ...]
     place: Place | None
     versions: tuple[ShownVersion, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ShownExposure:
+    """An exposure's notice, as its entries say it."""
+
+    work: str
+    exposure: Exposure
 
 
 class Unreadable(Enum):
@@ -138,7 +151,25 @@ def the_instances_own_works(
     return tuple(work for _, work in sorted(own, key=_order))
 
 
-type _Read = tuple[datetime, ShownWork | ShownInstancesWork] | UnreadWork
+def the_exposures(record: WorkList) -> tuple[ShownExposure, ...] | Unread:
+    """Every exposure's notice, in the order `read_the_record` gives works, or unread with the
+    reason, as `the_instances_own_works` gives it. A notice that can't be read is left to
+    `read_the_record`, which names it."""
+    every = _every_work(record)
+    if isinstance(every, Unread):
+        return every
+    secret_names, read = every
+    if secret_names:
+        return Unread(
+            f"the record holds {secret_names} {'work' if secret_names == 1 else 'works'}"
+            " whose name holds a secret's shape"
+        )
+    shown = [(at, work) for at, work in _shown_works(read) if type(work) is ShownExposure]
+    return tuple(work for _, work in sorted(shown, key=_order))
+
+
+type _Shown = ShownWork | ShownInstancesWork | ShownExposure
+type _Read = tuple[datetime, _Shown] | UnreadWork
 
 
 def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
@@ -153,7 +184,7 @@ def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
     return secret_names, [_read(record, name) for name in names if not kinds_in(name)]
 
 
-def _shown_works(read: list[_Read]) -> list[tuple[datetime, ShownWork | ShownInstancesWork]]:
+def _shown_works(read: list[_Read]) -> list[tuple[datetime, _Shown]]:
     return [work for work in read if isinstance(work, tuple)]
 
 
@@ -180,6 +211,9 @@ def _read(record: WorkList, work: str) -> _Read:
             work=work, client=rotation.client, entries=entries, place=place, versions=versions
         )
         return rotation.at, own
+    exposure = exposure_of(work, entries)
+    if exposure is not None:
+        return exposure.exposed.at, ShownExposure(work=work, exposure=exposure)
     return UnreadWork(work=work, why=Unreadable.FIRST_ENTRY, error=None)
 
 
@@ -192,7 +226,7 @@ def _shown(place: Place | None, entries: tuple[Entry, ...], version: Proposed) -
     )
 
 
-def _order(shown: tuple[datetime, ShownWork | ShownInstancesWork]) -> tuple[datetime, str]:
+def _order(shown: tuple[datetime, _Shown]) -> tuple[datetime, str]:
     """When its first entry was added, then its name."""
     at, work = shown
     return at, work.work

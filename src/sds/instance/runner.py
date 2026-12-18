@@ -15,7 +15,8 @@ goes on to the next. A reporter that raises is logged and alerted, and the pass 
 works. A step that raises, or a work the alarm can't read, is logged and alerted for its work, and
 the other works go on. A report that couldn't check, or that Intake refused, is an alert, and so are
 an app whose restarts are past their limit (house rule 4) and a member whose last good backup is
-older than a night (house rule 5). Each
+older than a night (house rule 5). Each telling of an exposed credential SDS can't rotate is an
+alert when the Warden is told too, and so is a client's own secret past its rotation age. Each
 alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its
 key is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is
 one JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which
@@ -31,9 +32,12 @@ from typing import Final
 
 import structlog
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.instance.alarm import Answer
 from sds.instance.alert_keys import (
     backup_key,
+    client_age_key,
+    exposure_key,
     pass_key,
     read_key,
     report_key,
@@ -46,9 +50,12 @@ from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
 from sds.instance.wiring import Report, Reporter, Wired
 from sds.intake.answers import Taken
 from sds.intake.backup_lane import BackupMissed, BackupReport
+from sds.intake.client_ages_lane import ClientAgeReport
+from sds.intake.exposure_lane import ExposureReport
 from sds.intake.restart_lane import RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.orchestrator.conveyor import Step, StepKind
+from sds.orchestrator.exposures import is_an_exposure
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.says_why import named, why_raised
 from sds.orchestrator.stages import Stage
@@ -107,7 +114,8 @@ class Runner:
                 self._report(reporter, now)
         else:
             LOG.info("the Warden's stop holds the reporters", reason=held.reason)
-        works = sorted(wired.works.works())
+        # An exposure's notice never moves through the flow: its lane raises it.
+        works = sorted(work for work in wired.works.works() if not is_an_exposure(work))
         steps = {work: step for work in works if (step := self._step(work, now)) is not None}
         entered = [work for work in works if self._has_entered(work)]
         steps = {work: step for work, step in steps.items() if work in entered}
@@ -184,6 +192,12 @@ class Runner:
             if isinstance(report, BackupReport | BackupMissed):
                 self._backup_reported(report)
                 continue
+            if isinstance(report, ExposureReport):
+                self._exposure_reported(report)
+                continue
+            if isinstance(report, ClientAgeReport):
+                self._client_age_reported(report)
+                continue
             answer = report.answer
             if answer.taken is Taken.STORED:
                 LOG.info("a fact was reported", work=answer.work)
@@ -244,6 +258,46 @@ class Runner:
         key = backup_key(self._wired.instance, report.member, missed=False)
         message = f"House rule 5's report for {who}: {answer.reason}"
         self._alert(key, report_alert(answer.taken), message)
+
+    def _exposure_reported(self, report: ExposureReport) -> None:
+        """A telling is logged, and alerted when the Warden is told; a notice that couldn't check is
+        an alert. Each is keyed by the notice, and names the secret by the store's name."""
+        key = exposure_key(self._wired.instance, report.work)
+        if report.number is None:
+            message = f"An exposed credential's notice {report.work}: {report.reason}"
+            self._alert(key, RunnerAlert.REPORT_COULDNT_CHECK, message)
+            return
+        LOG.info(
+            "an exposed credential was told",
+            work=report.work,
+            number=report.number,
+            warden=report.warden,
+        )
+        if not report.warden:
+            return
+        who = "the client" if report.member is None else f"the client's member {report.member}"
+        message = (
+            f"The credential {report.secret}, of {who}, is exposed, and SDS can't rotate it."
+            f" Raised {report.number} times until the client marks it rotated in Change Manager."
+        )
+        self._alert(key, RunnerAlert.EXPOSED_CREDENTIAL, message)
+
+    def _client_age_reported(self, report: ClientAgeReport) -> None:
+        """A client's own secret past its age is an alert, and so is one whose age couldn't check;
+        each keyed by the secret."""
+        if report.answer is CheckAnswer.PASSED:
+            return
+        key = client_age_key(self._wired.instance, report.secret)
+        if report.answer is CheckAnswer.FAILED and report.changed is not None:
+            message = (
+                f"The client's own secret {report.secret} last changed at"
+                f" {report.changed.isoformat()}, its rotation age or more ago. Only the Warden or"
+                " the client can rotate it."
+            )
+            self._alert(key, RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE, message)
+            return
+        message = f"The age of the client's own secret {report.secret}: {report.reason}"
+        self._alert(key, RunnerAlert.REPORT_COULDNT_CHECK, message)
 
     def _alert(self, key: str, alert: RunnerAlert, message: str) -> None:
         send_alert(self._wired.sender, key, alert, message)

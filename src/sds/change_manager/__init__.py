@@ -18,7 +18,8 @@ query and the state cookie, and a sign-out with the session cookie and its `Orig
 answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its
 `Origin`; a work's name and a round in the path, and an acceptance form (`acceptance_form`): accept
 or don't accept, and a reason or none, with its `Origin`; and a member's name in the path, and an
-answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174). The Warden's sign-in
+answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174); and the mark's form,
+an exposed credential's notice by name, with its `Origin` (`exposure_pages`). The Warden's sign-in
 and page (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
 pending sign-ins and sessions, and the Warden's session cookie.
 
@@ -46,8 +47,10 @@ with each proposal version's parts, its fingerprint, what happened, and the answ
 the client may answer; and, where the client may accept the round the work stands in, a form to
 accept it and one not to accept it with a reason; each onboarding proposed, listed on the client's
 home, and its page with the footprint in plain words, what's missing, each feature's readiness, and
-the client's answer, or the answer form while it has none. An answer or an acceptance gives a 303 to
-the page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the
+the client's answer, or the answer form while it has none; and each exposed credential SDS can't
+rotate, listed on the client's home with how many times it was raised, and the form to mark it
+rotated while no one has, or who marked it. An answer, an acceptance, or a mark gives a 303 to the
+page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the
 version changed or the work moved on, the form refused, or it wasn't recorded. A login the instance
 refuses ends the session and clears its cookie. Signed in as the Warden, the Warden's page gives
 every work of the client, each with its record, and each onboarding proposed with the client's

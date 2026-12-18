@@ -36,6 +36,7 @@ class Refusal(Enum):
     `sds.orchestrator.accepting.CantAccept`.
     An answer to an onboarding gives `NO_ONBOARDING`, `NOT_THE_ONBOARDING`, or
     `ANOTHER_ONBOARDING_ANSWER` (D-174).
+    A mark that an exposed credential is rotated gives `NO_EXPOSURE` or `ANOTHER_MARK`.
     """
 
     NOT_WHOLE = "it isn't a whole reported fact"
@@ -64,6 +65,8 @@ class Refusal(Enum):
     NO_ONBOARDING = "no onboarding is proposed for its member"
     NOT_THE_ONBOARDING = "its fingerprint isn't the onboarding proposed last"
     ANOTHER_ONBOARDING_ANSWER = "another answer is stored for its onboarding"
+    NO_EXPOSURE = "no exposed credential goes by its name"
+    ANOTHER_MARK = "another person's mark is stored for the exposed credential"
 
 
 @dataclass(frozen=True)

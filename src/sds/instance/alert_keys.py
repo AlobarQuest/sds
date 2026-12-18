@@ -95,6 +95,16 @@ def rotation_key(instance: str, secret: str) -> str:
     return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"
 
 
+def exposure_key(instance: str, work: str) -> str:
+    """One key for each exposure's notice, raised each time it's told, or when it couldn't check."""
+    return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
+
+
+def client_age_key(instance: str, secret: str) -> str:
+    """One key for each of the client's own secrets past its age, or whose age couldn't check."""
+    return f"sds:{key_part(instance)}:client-age:{key_part(secret)}"
+
+
 def report_key(instance: str, member: MemberName | None, dependency: str | None) -> str:
     """One key for each member and dependency a report couldn't check, or was refused for."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])

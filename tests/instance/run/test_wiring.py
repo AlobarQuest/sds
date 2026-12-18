@@ -23,6 +23,8 @@ from sds.instance.run_settings import (
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import wire
 from sds.intake.backup_lane import BackupLane
+from sds.intake.client_ages_lane import ClientAgesLane
+from sds.intake.exposure_lane import ExposureLane
 from sds.intake.npm_updates import NpmReporter
 from sds.intake.restart_lane import RestartLane
 from sds.intake.rotation_lane import RotationLane
@@ -132,7 +134,7 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
 
 
 def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
-    npm, restarts, backups, rotations = wired.reporters
+    npm, restarts, backups, rotations, exposures, client_ages = wired.reporters
     assert type(npm) is NpmReporter
     assert type(restarts) is RestartLane
     assert (restarts.off, restarts.every, restarts.attempts) == (
@@ -144,6 +146,11 @@ def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
     assert (backups.off, backups.at, backups.grace) == (frozenset(), 120, timedelta(hours=2))
     assert type(rotations) is RotationLane
     assert (rotations.rotation_age, rotations.every) == (timedelta(days=90), timedelta(hours=1))
+    assert type(exposures) is ExposureLane
+    assert (exposures.every, exposures.every_for) == (timedelta(days=1), {})
+    assert (exposures.tells_the_warden, exposures.warden_not_told_for) == (True, frozenset())
+    assert type(client_ages) is ClientAgesLane
+    assert (client_ages.age, client_ages.every) == (timedelta(days=90), timedelta(hours=1))
 
 
 def _requested(record):

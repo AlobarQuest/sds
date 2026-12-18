@@ -1,19 +1,20 @@
 """Change Manager's caller: the one part that calls its instance, to read the record, to add an
 answer to a proposal version or to an onboarding proposed, to add the client's acceptance of a
-round, or that they don't accept it, and to read the record for the Warden's view (HQ decisions
-D-105, D-128, D-129, D-132, and D-174).
+round, or that they don't accept it, to add the client's mark that an exposed credential is
+rotated, and to read the record for the Warden's view (HQ decisions D-105, D-128, D-129, D-132,
+and D-174).
 
 Each call goes through the outbound guard (`sds.identity_and_secrets.outbound`), the estate's one
 way out, to the instance's address, which the caller is given with the guard. Its permit allows a
 `GET` of `RECORD`, a `GET` of `WARDENS_RECORD`, and a `POST` of `ANSWERS` there, and nothing else
-(rule 25): an answer, an onboarding's answer, and an acceptance all go to `ANSWERS`, told apart
-by their fields, and the Warden's acts aren't among them. The Warden's read (`wardens_read`) is
-the client's read at the Warden's path, with the Warden's login token: its reply has the same
-closed form, and is judged the same way. Every call sends two secrets, and each goes only in its
-own header (rule 23): the signed-in person's login token as the guard's
-credential, sent as `Authorization: Bearer`, and Change Manager's credential, good only at its own
-instance, as the second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held
-by an answer the caller gives back; every reason is scrubbed of both.
+(rule 25): an answer, an onboarding's answer, an acceptance, and a mark all go to `ANSWERS`, told
+apart by their fields, and the Warden's acts aren't among them. The Warden's read (`wardens_read`)
+is the client's read at the Warden's path, with the Warden's login token: its reply has the same
+closed form, and is judged the same way. Every call sends two secrets, and each goes only in its own
+header (rule 23): the signed-in person's login token as the guard's credential, sent as
+`Authorization: Bearer`, and Change Manager's credential, good only at its own instance, as the
+second secret under `CREDENTIAL_HEADER`. Neither is logged, put in a body, or held by an answer the
+caller gives back; every reason is scrubbed of both.
 
 The caller holds where Change Manager's credential is placed (D-168), never the credential: each
 read, answer, and acceptance reads the placed source once, before anything is sent, and uses that
@@ -51,6 +52,7 @@ from typing import Final, NoReturn
 import structlog
 
 from sds.change_manager.reading import (
+    Exposure,
     NotItsForm,
     Onboarding,
     Place,
@@ -79,6 +81,7 @@ from sds.instance.web.wire import (
     APPROVE,
     CREDENTIAL_HEADER,
     CREDENTIAL_REFUSED,
+    EXPOSURE,
     FINGERPRINT,
     FINGERPRINT_PREFIX,
     MEMBER,
@@ -88,6 +91,7 @@ from sds.instance.web.wire import (
     RECORD,
     REFUSAL,
     REFUSE,
+    ROTATED,
     ROUND,
     STATUSES,
     TAKEN,
@@ -100,6 +104,7 @@ __all__ = [
     "Acceptance",
     "Caller",
     "Choice",
+    "Exposure",
     "Onboarding",
     "Place",
     "ReadAnswer",
@@ -138,19 +143,21 @@ class Acceptance(Enum):
 
 @dataclass(frozen=True)
 class ReadAnswer:
-    """Stored gives the works, the unread ones, and the onboardings; refused names its refusal;
-    refused and couldn't check give a reason, and no works."""
+    """Stored gives the works, the unread ones, the onboardings, and the exposed credentials;
+    refused names its refusal; refused and couldn't check give a reason, and no works."""
 
     taken: Taken
     works: tuple[Work, ...] = ()
     unread: tuple[UnreadWork, ...] = ()
     onboardings: tuple[Onboarding, ...] = ()
+    exposures: tuple[Exposure, ...] = ()
     refusal: Refusal | None = None
     reason: str = ""
 
     def __post_init__(self) -> None:
         answer = IntakeAnswer(self.taken, self.refusal, self.reason)
-        if answer.taken is not Taken.STORED and (self.works or self.unread or self.onboardings):
+        given = self.works or self.unread or self.onboardings or self.exposures
+        if answer.taken is not Taken.STORED and given:
             raise ValueError("only stored gives works")
 
     def __bool__(self) -> NoReturn:
@@ -226,7 +233,7 @@ class Caller:
             # Not swallowed: a reply nested too deep to read couldn't check.
             answer = ReadAnswer(Taken.COULDNT_CHECK, reason="the read's reply is nested too deep")
             return self._logged(path, given.status, answer)
-        answer = ReadAnswer(Taken.STORED, read.works, read.unread, read.onboardings)
+        answer = ReadAnswer(Taken.STORED, read.works, read.unread, read.onboardings, read.exposures)
         return self._logged(path, given.status, answer)
 
     def check_credential(self) -> Answer:
@@ -289,6 +296,14 @@ class Caller:
             REASON: reason,
         }
         return self._posted(token, body)
+
+    def mark_rotated(self, token: SecretValue, exposure: Exposure) -> IntakeAnswer:
+        """The person's mark that `exposure`, which the read gave, is rotated: stored, refused, or
+        couldn't check. It's sent once."""
+        _check_token(token)
+        if type(exposure) is not Exposure:
+            raise ValueError("a mark is of an exposed credential the read gave")
+        return self._posted(token, {EXPOSURE: exposure.work, ANSWER: ROTATED})
 
     def accept(
         self,

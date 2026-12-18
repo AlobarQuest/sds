@@ -2,8 +2,9 @@
 
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
-reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), and house rule 2's
-(`rotation_lane`). What the
+reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), house rule 2's
+(`rotation_lane`), the lane that raises an exposed credential SDS can't rotate (`exposure_lane`),
+and the lane that tracks the age of the client's own secrets (`client_ages_lane`). What the
 instance reaches outside itself, and what needs a secret to reach, comes in as `Outside`: the
 record, and its database opened as the running part, the client's members and what's known of
 them, the Warden's stop, the person who stands in for a module that isn't joined, the alert sender,
@@ -73,6 +74,14 @@ from sds.instance.run_settings import (
 from sds.instance.settings import Settings
 from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
+from sds.intake.client_ages_lane import ClientAgeReport, ClientAgesLane
+from sds.intake.exposure_lane import ExposureLane, ExposureReport
+from sds.intake.exposure_settings import (
+    EXPOSURE_RAISED_AGAIN_EVERY,
+    EXPOSURE_RAISED_AGAIN_EVERY_FOR,
+    EXPOSURE_TELLS_THE_WARDEN,
+    EXPOSURE_WARDEN_NOT_TOLD_FOR,
+)
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
@@ -156,7 +165,15 @@ class RecordOfWork(Record, WorkList, Protocol):
     """The record of work, which the orchestrator adds to, and which lists every work it holds."""
 
 
-type Report = NpmReport | RestartReport | BackupReport | BackupMissed | RotationReport
+type Report = (
+    NpmReport
+    | RestartReport
+    | BackupReport
+    | BackupMissed
+    | RotationReport
+    | ExposureReport
+    | ClientAgeReport
+)
 
 
 class Reporter(Protocol):
@@ -178,7 +195,8 @@ class Outside:
     databases. `npm` builds the npm members' reader from where it asks for a GitHub token and the
     clock that token's expiry is checked against: `wire` gives it the secret store station, never
     the landlord caller. `ages` reads when each secret SDS rotates last changed, for house rule
-    2's lane. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
+    2's lane, and `client_ages` when each of the client's own secrets did, in the client's other
+    project. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
     secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only the
     secret store station is handed them."""
 
@@ -204,6 +222,7 @@ class Outside:
     migrations: RunsMigrations
     repositories: ReadsRepositories
     ages: ReadsAges
+    client_ages: ReadsAges
     store: SecretStore
     writer: SecretWriter
     temporaries: TemporarySecrets
@@ -322,6 +341,8 @@ def wire(
             restart_lane(settings, outside, timeout),
             backup_lane(settings, outside),
             rotation_lane(settings, outside),
+            exposure_lane(settings, outside, name),
+            client_ages_lane(settings, outside),
         ),
         works=outside.record,
         stop=outside.stop,
@@ -380,6 +401,31 @@ def rotation_lane(settings: Settings, outside: Outside) -> RotationLane:
         stop=outside.stop,
         by=Actor(ActorKind.MODULE, SECRET_STORE),
         rotation_age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
+        every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
+    )
+
+
+def exposure_lane(settings: Settings, outside: Outside, instance: str) -> ExposureLane:
+    """The lane that raises each exposed credential SDS can't rotate, as the instance, from its
+    settings."""
+    every_for = settings.value_of(EXPOSURE_RAISED_AGAIN_EVERY_FOR)
+    return ExposureLane(
+        works=outside.record,
+        by=Actor(ActorKind.INSTANCE, instance),
+        every=timedelta(seconds=settings.value_of(EXPOSURE_RAISED_AGAIN_EVERY)),
+        every_for={member: timedelta(seconds=every) for member, every in every_for.items()},
+        tells_the_warden=settings.value_of(EXPOSURE_TELLS_THE_WARDEN),
+        warden_not_told_for=settings.value_of(EXPOSURE_WARDEN_NOT_TOLD_FOR),
+    )
+
+
+def client_ages_lane(settings: Settings, outside: Outside) -> ClientAgesLane:
+    """The lane that tracks the age of the client's own secrets, at house rule 2's rotation age,
+    as often as house rule 2's lane runs."""
+    return ClientAgesLane(
+        client=outside.client_ages.client,
+        ages=outside.client_ages,
+        age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
         every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
     )
 

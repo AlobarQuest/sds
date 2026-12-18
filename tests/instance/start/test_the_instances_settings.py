@@ -14,6 +14,7 @@ from sds.instance.outside_settings import OUTSIDE_SETTINGS
 from sds.instance.run_settings import RUN_SETTINGS
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
 from sds.intake.backup_settings import BACKUP_SETTINGS
+from sds.intake.exposure_settings import EXPOSURE_SETTINGS
 from sds.intake.restart_settings import RESTART_SETTINGS
 from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS
@@ -50,11 +51,12 @@ def test_good_settings_read_and_name_all_sixty_three(read):
             *RESTART_SETTINGS,
             *BACKUP_SETTINGS,
             *ROTATION_SETTINGS,
+            *EXPOSURE_SETTINGS,
             *OUTSIDE_SETTINGS,
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 63
+    assert len(settings.names) == 67
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(DRAFT_TRIES) == 3
     assert settings.value_of(WAIT) == 600
@@ -82,6 +84,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         *RESTART_SETTINGS,
         *BACKUP_SETTINGS,
         *ROTATION_SETTINGS,
+        *EXPOSURE_SETTINGS,
         *OUTSIDE_SETTINGS,
     )
     counts = Counter(setting.name for setting in THE_INSTANCES_SETTINGS)

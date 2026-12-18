@@ -31,6 +31,8 @@ class RunnerAlert(Enum):
     REPORT_REFUSED = "A report was refused"
     RESTARTS_PAST_THE_LIMIT = "An app's restarts are past their limit"
     BACKUP_MISSED = "A member's last good backup is older than a night"
+    EXPOSED_CREDENTIAL = "A credential SDS can't rotate is exposed"
+    CLIENTS_SECRET_PAST_ITS_AGE = "A client's own secret is past its rotation age"
 
     @property
     def title(self) -> str:

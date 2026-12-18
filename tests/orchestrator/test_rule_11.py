@@ -8,6 +8,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Called, Entry, Moved, Outcome, Replied, StageLine, Stopped
+from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure
 from sds.orchestrator.stages import Stage
 
 
@@ -123,7 +124,8 @@ def test_rule_11_the_orchestrator_acts_as_an_instance(flow, instance):
 
 def test_rule_11_every_kind_of_entry_says_which_actors_it_accepts():
     kinds = Entry.__subclasses__()
-    assert len(kinds) == 29
+    assert {Exposed, MarkedRotated, ToldOfExposure} <= set(kinds)
+    assert len(kinds) == 32
     assert all(kind.by_whom and kind.by_whom <= set(ActorKind) for kind in kinds)
 
 

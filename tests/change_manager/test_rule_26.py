@@ -26,6 +26,7 @@ def test_rule_26_the_caller_offers_only_its_calls(caller):
         "answer",
         "answer_onboarding",
         "check_credential",
+        "mark_rotated",
         "read",
         "wardens_read",
     ]

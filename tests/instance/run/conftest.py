@@ -26,13 +26,14 @@ from sds.instance.outside_settings import (
     CHANGE_MANAGER_CREDENTIAL_SECRET,
     RECORD_PASSWORD_SECRET,
 )
+from sds.instance.run_settings import MODEL_SECRET
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.footprint import Databases
 from sds.members_and_directives.house_rules import HOUSE_RULES
 from sds.members_and_directives.people import Portfolio
-from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
+from sds.modules.bitwarden.settings import CLIENT_PROJECT, ORGANIZATION, SDS_PROJECT
 from sds.modules.github.repository import Repository
 from sds.orchestrator.stop import Switch
 from sds.record.engine import open_engine
@@ -139,7 +140,8 @@ class OneRepository:
 
 
 class FreshAges:
-    """Every secret SDS rotates changed just now, so house rule 2's lane reports none."""
+    """Every secret changed just now, so neither house rule 2's lane nor the client ages lane
+    reports one."""
 
     client = CLIENT
 
@@ -266,6 +268,7 @@ def outside(
         ),
         repositories=OneRepository(),
         ages=FreshAges(),
+        client_ages=FreshAges(),
         store=bitwarden.store(settings),
         writer=writer_for(settings, bitwarden.token, sdk=bitwarden.factory),
         temporaries=temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory),
@@ -302,8 +305,8 @@ def logging_as_it_was():
 class MadeUpBitwarden:
     """A made-up Bitwarden for the instance's three secrets, under the real `BitwardenStore`: a
     fake SDK that holds the record's password, alert-hub's token, and Change Manager's credential
-    in SDS's own project for the client, read with a made-up token placed in `directory` as the
-    landlord places it."""
+    in SDS's own project for the client, and the model's credential in the client's other project,
+    changed just now, read with a made-up token placed in `directory` as the landlord places it."""
 
     def __init__(self, settings, directory):
         self.organization = settings.value_of(ORGANIZATION)
@@ -315,6 +318,10 @@ class MadeUpBitwarden:
         self.hold(settings.value_of(RECORD_PASSWORD_SECRET), MADE_UP_PASSWORD)
         self.hold(settings.value_of(ALERT_HUB_TOKEN_SECRET), MADE_UP_TOKEN)
         self.hold(settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET), MADE_UP_CREDENTIAL)
+        model_id = settings.value_of(MODEL_SECRET)
+        self.sdk.replies[model_id] = secret(
+            model_id, self.organization, settings.value_of(CLIENT_PROJECT)
+        )
 
     def hold(self, secret_id, value):
         self.sdk.replies[secret_id] = secret(secret_id, self.organization, self.project, value)

@@ -1,8 +1,11 @@
-"""When a secret SDS makes for itself last changed, at Bitwarden (house rule 2; rules 12 and 30).
+"""When a secret last changed, at Bitwarden (house rule 2; App Wardens' security standards; rules
+12, 26, and 30).
 
 A `BitwardenAges` is a `ReadsAges`: `changed_at` asks Bitwarden for the secret by the ID its map
-gives the name, in SDS's own project for the client, and gives the date Bitwarden says it last
-changed. It never reads or gives the value. Its parts, login, and calls are its `account.Account`'s.
+gives the name, in the project it's given, and gives the date Bitwarden says it last changed. The
+instance gives one SDS's own project for the client, for the secrets SDS rotates, and one the
+client's other project, for the client's own secrets, which the instance's token only reads. It
+never reads or gives the value. Its parts, login, and calls are its `account.Account`'s.
 """
 
 from collections.abc import Callable, Mapping

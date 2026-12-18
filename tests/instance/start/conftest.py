@@ -42,6 +42,12 @@ from sds.instance.run_settings import (
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
+from sds.intake.exposure_settings import (
+    EXPOSURE_RAISED_AGAIN_EVERY,
+    EXPOSURE_RAISED_AGAIN_EVERY_FOR,
+    EXPOSURE_TELLS_THE_WARDEN,
+    EXPOSURE_WARDEN_NOT_TOLD_FOR,
+)
 from sds.intake.restart_settings import (
     HOUSE_RULE_4_OFF,
     RESTART_ATTEMPTS,
@@ -123,6 +129,10 @@ def values():
         RESTART_WINDOW.name: "3600",
         ROTATION_AGE.name: "7776000",
         ROTATION_LANE_EVERY.name: "3600",
+        EXPOSURE_RAISED_AGAIN_EVERY.name: "86400",
+        EXPOSURE_RAISED_AGAIN_EVERY_FOR.name: "{}",
+        EXPOSURE_TELLS_THE_WARDEN.name: "true",
+        EXPOSURE_WARDEN_NOT_TOLD_FOR.name: "[]",
         HOUSE_RULE_5_OFF.name: "[]",
         BACKUP_AT.name: "120",
         BACKUP_GRACE.name: "7200",

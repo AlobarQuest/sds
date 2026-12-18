@@ -81,7 +81,12 @@ INVENTORY: Final = (
         Reached.TEMPORARY,
         ("sds.identity_and_secrets.rotation",),
     ),
-    Secret(MODEL_SECRET, Kind.CLIENTS, Reached.BY_NAME, ("sds.identity_and_secrets.model_secret",)),
+    Secret(
+        MODEL_SECRET,
+        Kind.CLIENTS,
+        Reached.BY_NAME,
+        ("sds.identity_and_secrets.model_secret", "sds.intake.client_ages_lane"),
+    ),
     Secret(
         BITWARDEN_TOKEN,
         Kind.APP_WARDENS,
@@ -97,3 +102,8 @@ INVENTORY: Final = (
         (Placed(INSTANCES_CONTAINER, LANDLORD_CREDENTIAL_FILE),),
     ),
 )
+
+# Each client's secret at the client's own vendors, in the client's other project: every entry of
+# `Kind.CLIENTS`, written out so that the secret names check can follow it. SDS doesn't rotate one;
+# it tracks each one's age, and raises it to the Warden at SDS's own rotation age.
+CLIENTS_SECRETS: Final = (MODEL_SECRET,)

@@ -15,7 +15,9 @@ from a name by its form, and fits a `BoundedName`.
 
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final
 
 from sds.checks.secret_shapes import kinds_in
@@ -326,6 +328,49 @@ class Names(Setting[frozenset[str]]):
 
 
 @dataclass(frozen=True, kw_only=True)
+class NumbersByName(Setting[Mapping[str, int]]):
+    """A whole number for each of some names, as a `Names` holds them, such as one member's own
+    value in place of the instance's. A file says so with an inline table, which is empty for
+    none. Each number is in the same range, which the code fixes, and zero is never one."""
+
+    longest: int
+    lowest: int
+    highest: int
+
+    def _declaration_problem(self) -> str | None:
+        if type(self.longest) is not int or not 1 <= self.longest <= LONGEST_NAME:
+            return f"it doesn't say its longest, as a whole number from 1 to {LONGEST_NAME}"
+        if type(self.lowest) is not int or type(self.highest) is not int:
+            return "it doesn't say its lowest and highest value as whole numbers"
+        if not 0 < self.lowest <= self.highest:
+            return "its lowest value isn't above zero and at most its highest"
+        return None
+
+    def typed(self, value: object) -> Mapping[str, int]:
+        if type(value) is not dict:
+            raise WrongTypeError("it isn't a table of names and whole numbers")
+        if not all(type(name) is str and type(number) is int for name, number in value.items()):
+            raise WrongTypeError("it isn't a table of names and whole numbers")
+        return MappingProxyType(dict(value))
+
+    def allows(self, value: Mapping[str, int]) -> bool:
+        return all(
+            len(name) <= self.longest
+            and _NAME.fullmatch(name) is not None
+            and not kinds_in(name)
+            and self.lowest <= number <= self.highest
+            for name, number in value.items()
+        )
+
+    @property
+    def limit(self) -> str:
+        return (
+            f"none or more names, each from 1 to {self.longest} of {NAME_CHARACTERS}, with no"
+            f" secret's shape, each with a whole number from {self.lowest} to {self.highest}"
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class BitwardenId(Setting[str]):
     """One Bitwarden ID, such as an organization's or a project's: a UUID in lowercase hex."""
 
@@ -360,5 +405,6 @@ KINDS = (
     HttpsAddress,
     BoundedName,
     Names,
+    NumbersByName,
     BitwardenId,
 )
