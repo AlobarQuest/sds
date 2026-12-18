@@ -14,7 +14,15 @@ from sds.record.bodies import MEMBER_KINDS
 from sds.record.errors import CantBeKeptError, NotAddedError, UnknownKindError, UnreadableEntryError
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.rows import MEMBER_ROWS, is_same_entry
-from sds.record.samples import INSTANCE, MODULE, NOON, about_member, reported_about
+from sds.record.samples import (
+    INSTANCE,
+    MODULE,
+    NOON,
+    about_member,
+    onboarded,
+    onboarding_approved,
+    reported_about,
+)
 
 NUMBERS = range(len(about_member(MemberName("a", "b"))))
 
@@ -68,7 +76,10 @@ def test_an_entry_about_a_member_comes_back_as_it_was_added(member_record, membe
 
 
 def test_entries_come_back_in_the_order_they_were_added(database, member_record, member):
-    entries = about_member(member)[::-1]
+    # Reversed, all but onboarding's entry after the client's approval, which the record requires.
+    chain = (*onboarding_approved(member), onboarded(member))
+    others = tuple(entry for entry in about_member(member) if entry not in chain)
+    entries = (*others[::-1], *chain)
     for entry in entries:
         member_record.add(entry)
     assert member_record.entries(member) == entries
