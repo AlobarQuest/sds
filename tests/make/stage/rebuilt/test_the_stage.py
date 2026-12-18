@@ -38,6 +38,7 @@ from tests.make.stage.conftest import (
     SPEC_FORM,
     START_CALL,
     WORK,
+    WORK_NAME,
     WRITE,
     lock_ask,
     lock_reply,
@@ -128,7 +129,7 @@ def test_no_ask_in_round_2_names_round_1s_base_or_branch():
 def test_the_rounds_write_names_round_2_and_its_message(rebuilt):
     write = round_write_call.asked(rebuilt.to_the_write().call().ask)
     assert (write.work, write.round, write.base, write.message) == (
-        WORK,
+        WORK_NAME,
         2,
         NEW_HEAD,
         "SDS's update for work-1, round 2",

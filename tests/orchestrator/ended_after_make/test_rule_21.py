@@ -64,7 +64,7 @@ def test_rule_21_finished_work_runs_again_without_adding(how):
 def test_rule_21_a_delete_that_couldnt_check_after_the_tries_alerts_past_the_limit(how):
     watching = ended_at(Stage.MAKE, how)
     flow = watching.flow
-    watching.deletes = {round_branch(flow.work, 1): (BranchDelete.COULDNT_CHECK, None)}
+    watching.deletes = {round_branch(flow.work_name(), 1): (BranchDelete.COULDNT_CHECK, None)}
     assert flow.step().kind is StepKind.MOVED
     for _ in range(TRIES):
         assert flow.step().kind is StepKind.RAN

@@ -34,7 +34,7 @@ def closed_again(ending):
 
 def test_rule_6_a_branch_whose_head_moved_and_one_never_answered_are_named_as_left():
     ending = ended_on_round_2()
-    ending.watching.deletes = {round_branch(ending.flow.work, 1): (BranchDelete.LEFT, HEAD)}
+    ending.watching.deletes = {round_branch(ending.flow.work_name(), 1): (BranchDelete.LEFT, HEAD)}
     ending.stop()
     account = closed_again(ending)
     assert account == left(ending.flow, 1, 2)
@@ -44,7 +44,7 @@ def test_rule_6_a_branch_whose_head_moved_and_one_never_answered_are_named_as_le
 @pytest.mark.parametrize("answer", [BranchDelete.DELETED, BranchDelete.ALREADY_GONE])
 def test_rule_6_a_branch_deleted_or_already_gone_isnt_named(answer):
     ending = ended_on_round_2()
-    ending.watching.deletes = {round_branch(ending.flow.work, 1): (answer, None)}
+    ending.watching.deletes = {round_branch(ending.flow.work_name(), 1): (answer, None)}
     ending.stop()
     assert closed_again(ending) == left(ending.flow, 2)
 
@@ -61,7 +61,7 @@ def test_rule_6_a_branch_never_asked_is_named_as_left(how):
 @pytest.mark.parametrize("how", ENDINGS)
 def test_rule_6_a_branch_whose_delete_couldnt_check_is_named_as_left(how):
     ending = Ending(how, refusals=0)
-    branch = round_branch(ending.flow.work, 1)
+    branch = round_branch(ending.flow.work_name(), 1)
     ending.watching.deletes = {branch: (BranchDelete.COULDNT_CHECK, None)}
     with pytest.raises(StageRaisedError):
         ending.watching.run()

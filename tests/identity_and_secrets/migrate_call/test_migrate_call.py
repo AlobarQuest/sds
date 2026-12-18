@@ -2,6 +2,7 @@
 reply's strict read (rule 30), and the one ask id for each run a work asks (rule 21)."""
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,8 +14,10 @@ from sds.identity_and_secrets.landlord_migrate import (
     couldnt_migrate,
 )
 from sds.identity_and_secrets.landlord_replies import Refusal, is_a_name
+from sds.orchestrator.work_name import work_name
 
-WORK = "work-1"
+STARTED = datetime(2026, 12, 17, 2, 0, tzinfo=UTC)
+WORK = work_name("work-1", STARTED)
 COMMIT = "c" * 40
 DATABASE = "member-a-db"
 ASK_ID = migrate_call.ask_id_of(WORK, COMMIT, DATABASE)
@@ -29,7 +32,12 @@ def test_a_runs_ask_id_is_a_landlord_name_and_the_same_for_the_work_commit_and_d
     assert migrate_call.ask_id_of(WORK, COMMIT, DATABASE) == ASK_ID
     assert migrate_call.ask_id_of(WORK, "d" * 40, DATABASE) != ASK_ID
     assert migrate_call.ask_id_of(WORK, COMMIT, "member-a-cache") != ASK_ID
-    assert migrate_call.ask_id_of("work-2", COMMIT, DATABASE) != ASK_ID
+    assert migrate_call.ask_id_of(work_name("work-2", STARTED), COMMIT, DATABASE) != ASK_ID
+
+
+def test_a_work_recreated_under_the_same_id_asks_with_another_ask_id():
+    recreated = work_name("work-1", datetime(2026, 12, 18, 9, 30, tzinfo=UTC))
+    assert migrate_call.ask_id_of(recreated, COMMIT, DATABASE) != ASK_ID
 
 
 def test_the_ask_is_read_back_as_it_was_written_and_isnt_a_backups():

@@ -52,7 +52,7 @@ def test_an_app_that_doesnt_deploy_gives_the_done_line_then_watch_and_report_run
     assert flow.visits()[-1] == (Stage.WATCH_AND_REPORT, 1)
     assert flow.step().kind is StepKind.RAN
     [called] = [entry for entry in flow.of(Called) if entry.stage is Stage.WATCH_AND_REPORT]
-    assert called.call.name == asked_to_delete(round_branch(flow.work, 1), COMMIT)
+    assert called.call.name == asked_to_delete(round_branch(flow.work_name(), 1), COMMIT)
     assert releasing.reader.asked == [MemberName.of(THE_MEMBER)] * 2
 
 

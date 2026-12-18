@@ -41,7 +41,7 @@ def test_rule_35_a_stop_during_a_backups_ask_keeps_its_reply_and_sends_nothing_n
 
     flow.stop.switch = Switch.STOPPED
     held.waiting.pop()()
-    ask_id = backup_call.ask_id_of(flow.work, DATABASES[0])
+    ask_id = backup_call.ask_id_of(flow.work_name(), DATABASES[0])
     assert flow.backups.asked == [(DATABASES[0], ask_id)]
     step = flow.step()
 

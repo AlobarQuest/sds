@@ -73,7 +73,7 @@ def the_runs(
             database=database,
             command=to_migrate.command,
             commit=commit,
-            ask_id=migrate_call.ask_id_of(given.work, commit, database),
+            ask_id=migrate_call.ask_id_of(given.work_name(), commit, database),
         )
         done = asked(
             given,

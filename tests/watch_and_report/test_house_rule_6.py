@@ -60,7 +60,7 @@ ENDINGS = {
 def _written(flow):
     """The round branches SDS wrote: one for each round whose `Made` holds a commit."""
     return {
-        round_branch(flow.work, made.round)
+        round_branch(flow.work_name(), made.round)
         for made in flow.of(Made)
         if made.candidate.commit is not None
     }
@@ -88,7 +88,7 @@ def test_house_rule_6_a_round_branch_someone_else_moved_is_left():
     watching = Watching()
     flow = watching.flow
     ends_out_of_date(flow)
-    watching.deletes = {round_branch(flow.work, 1): (BranchDelete.LEFT, OTHER)}
+    watching.deletes = {round_branch(flow.work_name(), 1): (BranchDelete.LEFT, OTHER)}
 
     assert watching.run().kind is StepKind.FINISHED
 

@@ -34,7 +34,7 @@ from tests.release.conftest import (
     MEMBER,
     MODULE_ACTOR,
     THE_MEMBER,
-    WORK,
+    WORK_NAME,
     AtRelease,
     candidate,
     put_reply,
@@ -54,7 +54,7 @@ def run_name(database):
 RUN_FIRST, RUN_SECOND = run_name(FIRST), run_name(SECOND)
 
 
-def the_run(database=FIRST, commit=COMMIT, work=WORK):
+def the_run(database=FIRST, commit=COMMIT, work=WORK_NAME):
     """The run Release asks for `database`, at `commit`, with the ask id written out."""
     return MigrationRun(
         app=APP,

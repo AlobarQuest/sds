@@ -43,6 +43,7 @@ from sds.modules.github.branch_writer import (
 )
 from sds.modules.github.repository import COMMIT, a_branch, a_commit, a_count
 from sds.modules.github.write_answers import check_githubs_reason
+from sds.orchestrator.work_name import WorkName
 from sds.propose.what_it_may_touch import check_text
 
 # The writer refuses a change or a message before anything is sent; its words can name a path.
@@ -75,18 +76,19 @@ type ReadOutFiles = Callable[[str], ReadAnswer]
 
 @dataclass(frozen=True)
 class RoundAsk:
-    """What Make asks: the work, its round, the landlord's name for the round's launch, the commit
-    the launch was started from, and the commit's message. A value of another shape is refused with
-    `ValueError`, in words that don't repeat it."""
+    """What Make asks: the work, as SDS names it outside the record (`Given.work_name`), its round,
+    the landlord's name for the round's launch, the commit the launch was started from, and the
+    commit's message. A value of another shape is refused with `ValueError`, in words that don't
+    repeat it."""
 
-    work: str
+    work: WorkName
     round: int
     launch: str
     base: str
     message: str
 
     def __post_init__(self) -> None:
-        check_text(self.work, "a work's id")
+        check_text(self.work, "a work's name")
         a_count(self.round, "a round")
         if not is_a_name(self.launch):
             raise ValueError("a round's write names the landlord's name for its launch")

@@ -10,8 +10,8 @@ each serving HTTP on a localhost port of its own, with fakes for everything outs
   parts are built by its start's `outside_parts`, from the placed Bitwarden token, the placed
   landlord credential, and the Warden's stop file (D-168), and they read the client's members and
   each one's parts from the record: the one npm member is onboarded there from its footprint file,
-  as the Warden onboards it by hand, once its onboarding is proposed and the client's approval of it
-  is on the record, and its locked version is read from its repository at GitHub.
+  as the onboarding command's entry, once its onboarding is proposed and the client's approval of
+  it is on the record, and its locked version is read from its repository at GitHub.
   Only the model is given here, which an update never calls. It's wired by `wire`, and its runner's
   loop runs on a thread. Its paths are the web application its start's `instance_application`
   builds from that wiring, served by uvicorn.
@@ -305,7 +305,7 @@ class Browser:
 
 
 def onboarding_file():
-    """The member's footprint file, as the Warden writes it to onboard the member by hand: an npm
+    """The member's footprint, as the Warden writes it in the onboarding command's file: an npm
     member whose app deploys, with no database."""
     return (
         f'member = "{MEMBER.name}"\nowner = "{OWNER}"\nrepository = "{NAME}"\n'

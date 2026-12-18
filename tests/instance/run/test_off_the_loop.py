@@ -4,6 +4,7 @@ call gives its reply or raises what the station raised, and `finished` gives a d
 sending anything. Every other ask goes to the station as it is."""
 
 import threading
+from datetime import UTC, datetime
 
 import pytest
 
@@ -14,12 +15,16 @@ from sds.instance.off_the_loop import BackupsOffTheLoop
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import work_name
 
 BY = Actor(ActorKind.MODULE, SECRET_STORE)
+STARTED = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 
 
 def asked(work="work-1", database="db-1", ask=None):
-    ask = ask or backup_call.ask(database, backup_call.ask_id_of(work, database))
+    ask = ask or backup_call.ask(
+        database, backup_call.ask_id_of(work_name(work, STARTED), database)
+    )
     call = ModuleCall(name="a backup", ask=ask, module=SECRET_STORE, may_act_on=("member-1",))
     return Asked(work=work, stage=Stage.RELEASE, round=1, call=call)
 

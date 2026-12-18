@@ -22,7 +22,8 @@ there; the delete's names the branch as acted on and deleted only when it's dele
 safe (rule 21), since each writer checks before it writes: the put lands only while the default
 branch is at the verified commit, and finds the candidate already there, or, for a default branch
 that requires a pull request, the round's branch's pull request merged (`round_branch` names it from
-the call's work and round); the rollback writes only
+the work's name outside the record, which the conveyor gives as `Asked.work_name`, and the call's
+round; a put asked without it is refused); the rollback writes only
 while the head is the merged commit, and finds its revert already there; the delete deletes only at
 SDS's commit, and finds the branch already gone; and a round written again is already there.
 """
@@ -72,6 +73,7 @@ from sds.orchestrator.calls import Asked, ModuleCall, Reply
 NOT_ITS_ASK: Final = "the GitHub station takes no ask of this shape"
 NOT_THE_MEMBER: Final = "a write's call doesn't name the member whose repository this is"
 DELETES_NOTHING: Final = "only a branch delete's call names something to delete"
+NO_WORK_NAME: Final = "a put needs the work's name outside the record, to name its round's branch"
 NOT_NAMED: Final = "a branch delete's call doesn't name its branch to act on and delete"
 REVERTED: Final = frozenset({Revert.DONE, Revert.ALREADY_THERE})
 
@@ -121,7 +123,9 @@ class GitHubStation:
         if call.may_delete and answer != self._delete:
             raise ValueError(DELETES_NOTHING)
         if answer == self._put:
-            return self._put(call, round_branch(asking.work, asking.round))
+            if asking.work_name is None:
+                raise ValueError(NO_WORK_NAME)
+            return self._put(call, round_branch(asking.work_name, asking.round))
         return answer(call)
 
     def _head(self, call: ModuleCall) -> Reply:

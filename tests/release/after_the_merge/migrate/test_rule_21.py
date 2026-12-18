@@ -21,7 +21,7 @@ from tests.release.after_the_merge.migrate.conftest import (
     run_reply,
     run_with,
 )
-from tests.release.conftest import WORK
+from tests.release.conftest import WORK, WORK_NAME
 
 
 def test_rule_21_a_couldnt_check_is_asked_again_with_the_same_ask_then_raises():
@@ -64,4 +64,4 @@ def test_rule_21_the_wardens_retry_of_a_failed_run_asks_with_the_same_ask_id():
     migrating.steps_to(retried(RUN_FIRST, 1))
     assert flow.step().kind is StepKind.REPLIED
     first, again = migrating.runs_placed()
-    assert first.ask_id == again.ask_id == migrate_call.ask_id_of(WORK, first.commit, FIRST)
+    assert first.ask_id == again.ask_id == migrate_call.ask_id_of(WORK_NAME, first.commit, FIRST)

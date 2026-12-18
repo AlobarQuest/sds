@@ -507,12 +507,13 @@ def reported_about(member: MemberName) -> tuple[Reported, ...]:
 
 
 def onboarded(member: MemberName) -> Onboarded:
-    """Onboarding's entry, done by hand, for an npm member whose app deploys."""
+    """Onboarding's entry, by the command, for an npm member whose app deploys, with Update on."""
     return Onboarded(
         member=member,
         by=WARDEN,
         at=NOON,
-        how=HowOnboarded.BY_HAND,
+        how=HowOnboarded.BY_THE_COMMAND,
+        features=(ReadyFor.UPDATE,),
         owner="example-owner",
         repository="example-app",
         resource="repository-resource-1",

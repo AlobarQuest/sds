@@ -6,7 +6,9 @@ import pytest
 
 from sds.identity_and_secrets import migrate_call
 from sds.orchestrator.calls import Reply
+from sds.orchestrator.work_name import work_name
 from sds.release.calls import CouldntCheckError, NotByTheModuleError
+from tests.orchestrator.conftest import START
 from tests.release.after_the_merge.migrate.conftest import (
     FIRST,
     RUN_FIRST,
@@ -30,7 +32,9 @@ MARKER = "zz-run-marker"
         Reply(by=run_reply().by, data=f"not json {MARKER}", acted_on=(MEMBER,)),
         Reply(
             by=run_reply().by,
-            data=migrate_call.reply(the_run(FIRST, work="another-work"), exited()),
+            data=migrate_call.reply(
+                the_run(FIRST, work=work_name("another-work", START)), exited()
+            ),
             acted_on=(MEMBER,),
         ),
     ],

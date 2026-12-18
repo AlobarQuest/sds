@@ -12,6 +12,7 @@ import pytest
 from sds.identity_and_secrets.outbound import Refused
 from sds.modules.github.branch_writer import GitHubBranchWriter, permit_for_branch, round_branch
 from sds.modules.github.repository import API_HOST
+from tests.modules.github.branch.conftest import WORK
 
 REPO = "/repos/example-owner/example-app"
 
@@ -57,7 +58,7 @@ def test_rule_25_a_heads_read_is_allowed_only_for_the_head_named(repository, a_r
         ("GET", "/repos/example-owner/other-app/git/commits/" + "a" * 40),
         ("GET", f"{REPO}/git/commits/" + "6" * 40),
         ("GET", f"{REPO}/git/ref/heads/main"),
-        ("GET", f"{REPO}/git/refs/heads/" + round_branch("add a request: the contact form", 1)),
+        ("GET", f"{REPO}/git/refs/heads/" + round_branch(WORK, 1)),
         ("GET", f"{REPO}/commits/" + "a" * 40),
         ("POST", f"{REPO}/git/refs/heads/main"),
         ("POST", f"{REPO}/git/tags"),

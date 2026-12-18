@@ -8,7 +8,8 @@ from sds.members_and_directives.onboarding_file import OnboardingFileError, onbo
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_entries import MemberName
 from sds.record.member_parts import AppAt, HowOnboarded
-from tests.members_and_directives.onboarding.conftest import FOOTPRINT, NOW
+from tests.members_and_directives.onboarding.conftest import ENTRY as FOOTPRINT
+from tests.members_and_directives.onboarding.conftest import NOW
 
 BY = Actor(ActorKind.WARDEN, "Made-up Warden")
 NO_DEPLOY = FOOTPRINT.split("[deploys]")[0]
@@ -21,7 +22,8 @@ def read(text):
 def test_the_file_gives_onboardings_entry_for_the_clients_member():
     entry = read(FOOTPRINT)
     assert entry.member == MemberName(client="client-a", name="app-a")
-    assert (entry.by, entry.at, entry.how) == (BY, NOW, HowOnboarded.BY_HAND)
+    assert (entry.by, entry.at, entry.how) == (BY, NOW, HowOnboarded.BY_THE_COMMAND)
+    assert entry.features == ()
     assert (entry.owner, entry.repository, entry.resource) == (
         "example-owner",
         "example-app",

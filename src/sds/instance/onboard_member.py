@@ -1,0 +1,171 @@
+"""`main`, the console script `sds-onboard`: onboards one of the client's members from the footprint
+file the Warden writes (HQ decision D-174; rules 11, 21, 23, 30). Run it in the instance's
+container, as the instance's user, with the instance's settings:
+
+    sds-onboard --settings /etc/sds/settings.toml --footprint <file> --by "<the Warden's name>"
+
+It reads the instance's settings and the footprint file (`onboarding_file`), and does the next step
+of the member's onboarding (`sds.members_and_directives.onboard`) as the Warden named `--by`
+(rule 11). The first run asks the landlord for the client's Change Manager, proposes the onboarding,
+and stops; the Warden runs it again once the client has answered in Change Manager. It never waits
+in a loop, and a second run does no harm (rule 21).
+
+It reaches the record, the landlord, GitHub, and the app as the instance does: the record through
+the instance's role, the landlord with the credential placed in the container, and GitHub on a
+short-lived token for the member's one repository, asked of the landlord (rule 23). No secret is
+on its command line or in a log line.
+
+Each run ends in one JSON log line on stdout, which names the step and never repeats the file's
+text, a setting's value, or a row. Proposed or awaiting the client's answer, it gives the address
+of the member's onboarding page in Change Manager. It exits 0 when onboarding's entry is on the
+record, 4 when the client's answer is awaited, 2 when onboarding is refused (the file, the
+settings, the landlord, the record, or the client), and 3 when it couldn't check.
+"""
+
+import argparse
+import time
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final
+
+import structlog
+
+from sds.change_manager.onboarding_pages import onboarding_link
+from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
+from sds.identity_and_secrets.landlord_create_caller import CreateCaller
+from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.instance.json_logs import configure_logging
+from sds.instance.outside import outside_parts
+from sds.instance.outside_settings import (
+    CHANGE_MANAGER_CONTAINER,
+    CHANGE_MANAGER_HOST,
+    CLIENT_NAME,
+    LANDLORD_HOST,
+)
+from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
+from sds.instance.run_settings import READ_TIMEOUT
+from sds.instance.settings import Settings, SettingsRefusedError
+from sds.instance.the_instances_settings import read_the_instances_settings
+from sds.members_and_directives.onboard import Onboarding, Outcome, Step, onboard
+from sds.members_and_directives.onboarding_file import (
+    OnboardingFileError,
+    creates_from,
+    onboarding_from,
+)
+from sds.members_and_directives.readiness_checks import Readers
+from sds.modules.bitwarden.sdk import real_sdk
+from sds.modules.github.reader import GitHubReader
+from sds.modules.github.repository_token import RepositoryToken
+from sds.modules.health.reader import HealthReader
+from sds.modules.running_commit.reader import RunningCommitReader
+from sds.orchestrator.actors import Actor, ActorKind
+from sds.record.member_parts import Onboarded
+
+LOG = structlog.get_logger(__name__)
+
+ON_THE_RECORD: Final = 0
+REFUSED: Final = 2
+COULDNT_CHECK: Final = 3
+AWAITING_THE_CLIENT: Final = 4
+EXIT_CODES: Final = {
+    Step.ONBOARDED: ON_THE_RECORD,
+    Step.ALREADY_ONBOARDED: ON_THE_RECORD,
+    Step.PROPOSED: AWAITING_THE_CLIENT,
+    Step.AWAITING: AWAITING_THE_CLIENT,
+    Step.REFUSED_BY_THE_CLIENT: REFUSED,
+    Step.REFUSED: REFUSED,
+    Step.COULDNT_CHECK: COULDNT_CHECK,
+}
+
+
+def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) -> Onboarding:
+    """The member record, the landlord's creates, and the readers, as the instance builds them.
+    Building them reaches nothing; the first read or ask connects."""
+    outbound = Outbound(HttpsSender(no_redirect_opener()), sleep=time.sleep)
+    outside = outside_parts(
+        settings,
+        token_file=BITWARDEN_TOKEN_FILE,
+        sdk=real_sdk,
+        outbound=outbound,
+        stop_file=WARDENS_STOP_FILE,
+        landlord_credential_file=LANDLORD_CREDENTIAL_FILE,
+    )
+    timeout = settings.value_of(READ_TIMEOUT)
+    creates = CreateCaller(
+        settings.value_of(LANDLORD_HOST),
+        PlacedFile(LANDLORD_CREDENTIAL_FILE),
+        outbound,
+        timeout=timeout,
+    )
+
+    def readers(footprint: Onboarded) -> Readers | None:
+        repository = footprint.github()
+        token = RepositoryToken(
+            footprint.member.name, repository, footprint.resource, outside.landlord, clock
+        ).token()
+        if token is None:
+            return None
+        return Readers(
+            repository=GitHubReader(repository, token, outbound, timeout=timeout),
+            running_commit=lambda host, path: RunningCommitReader(
+                host, path, outbound, timeout=timeout
+            ).read(),
+            health=lambda host, path: HealthReader(host, path, outbound, timeout=timeout).read(),
+        )
+
+    return Onboarding(outside.member_record, creates, readers)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    parts_of: Callable[[Settings, Callable[[], datetime]], Onboarding] = the_instances_onboarding,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
+    parser = argparse.ArgumentParser(
+        prog="sds-onboard", description="Do the next step of onboarding one member."
+    )
+    parser.add_argument("--settings", type=Path, required=True, help="the instance's settings")
+    parser.add_argument("--footprint", type=Path, required=True, help="the footprint's file")
+    parser.add_argument("--by", required=True, help="the name of the Warden running it")
+    arguments = parser.parse_args(argv)
+    configure_logging()
+    try:
+        settings = read_the_instances_settings(arguments.settings)
+        text = arguments.footprint.read_text()
+        by = Actor(ActorKind.WARDEN, arguments.by)
+        footprint = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())
+        creates = creates_from(text, footprint, settings.value_of(CHANGE_MANAGER_CONTAINER))
+    except SettingsRefusedError as refusal:
+        LOG.error("onboarding is refused: the settings", problems=list(refusal.problems))
+        return REFUSED
+    except (OSError, UnicodeError) as error:
+        # Not swallowed: refused, logged by the error's type alone.
+        why = f"the footprint file can't be read: {type(error).__name__}"
+        LOG.error(Step.REFUSED.value, reason=why)
+        return REFUSED
+    except ValueError as error:
+        # Not swallowed: refused, logged by the file's own words, which repeat no value, or by the
+        # error's type alone.
+        why = str(error) if type(error) is OnboardingFileError else type(error).__name__
+        LOG.error(Step.REFUSED.value, reason=why)
+        return REFUSED
+    outcome = onboard(footprint, creates, parts_of(settings, now))
+    _log(outcome, footprint.member.name, by.name, settings.value_of(CHANGE_MANAGER_HOST))
+    return EXIT_CODES[outcome.step]
+
+
+def _log(outcome: Outcome, member: str, by: str, change_manager_host: str) -> None:
+    said = {"member": member, "by": by}
+    if outcome.reason:
+        said["reason"] = outcome.reason
+    if outcome.step in (Step.PROPOSED, Step.AWAITING):
+        link = onboarding_link(member)
+        if link is not None:
+            said["approve_at"] = f"https://{change_manager_host}{link}"
+    if outcome.step in (Step.REFUSED, Step.REFUSED_BY_THE_CLIENT, Step.COULDNT_CHECK):
+        LOG.error(outcome.step.value, **said)
+    else:
+        LOG.info(outcome.step.value, **said)

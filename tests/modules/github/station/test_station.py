@@ -2,6 +2,7 @@
 token asked for at that call, and replies as the module in the text its call reads back."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -42,6 +43,7 @@ from tests.modules.github.station.conftest import (
     NO_TOKEN,
     NOW,
     RESOURCE,
+    WORK_NAME,
     asking,
     github_call,
     writing,
@@ -151,7 +153,8 @@ def test_the_put_is_done_and_acts_on_the_member(station, github):
 def test_a_put_for_a_branch_that_requires_a_pull_request_opens_it_from_the_rounds_branch(
     station, github
 ):
-    """The station names the round's branch from the call's work and round."""
+    """The station names the round's branch from the work's name outside the record and the call's
+    round."""
     Write.on_default_branch(github, protected=True)
     protection = {
         "required_status_checks": {"strict": True, "contexts": []},
@@ -163,7 +166,16 @@ def test_a_put_for_a_branch_that_requires_a_pull_request_opens_it_from_the_round
     Write.on_ancestry(github, Write.VERIFIED, Write.CANDIDATE, is_ancestor=True)
     station.call(writing(put_call.ask(Write.CANDIDATE, Write.VERIFIED)))
     [listed] = [sent for sent in github.sent if sent.path == f"{Write.REPO}/pulls"]
-    assert listed.query["head"] == f"example-owner:{round_branch('work-1', 1)}"
+    assert listed.query["head"] == f"example-owner:{round_branch(WORK_NAME, 1)}"
+
+
+def test_a_put_asked_without_the_works_name_outside_is_refused_before_anything_is_sent(
+    station, github
+):
+    put = replace(writing(put_call.ask(Write.CANDIDATE, Write.VERIFIED)), work_name=None)
+    with pytest.raises(ValueError, match="the work's name outside"):
+        station.call(put)
+    assert github.sent == []
 
 
 def test_the_rollback_is_done_and_acts_on_the_member(station, github):

@@ -9,10 +9,10 @@ module tells them apart. The reply holds the same five and the run's `answer` by
 done, the command's `exit_code`; for refused, the refusal's value as `refused`. The same answer
 gives the same text.
 
-`ask_id_of` is the one place a run's ask id is made: from the work's name, the merged commit, and
-the database's name, so every ask for that run, the Warden's retries among them, holds the same
-one, and the landlord runs it at most once (rule 21). A later round merges another commit, so its
-run is a new one.
+`ask_id_of` is the one place a run's ask id is made: from the work's name outside the record
+(`work_name`), the merged commit, and the database's name, so every ask for that run, the Warden's
+retries among them, holds the same one, and the landlord runs it at most once (rule 21). A later
+round merges another commit, so its run is a new one.
 
 A reply never holds a couldn't check's reason, which can come from what the landlord said, or the
 command's output. `read_reply` is strict (rule 30) and never raises on the reply: text of any other
@@ -40,6 +40,7 @@ from sds.identity_and_secrets.landlord_migrate import (
 )
 from sds.identity_and_secrets.landlord_replies import ANSWER, REFUSED_KEY, is_a_name, refusal_named
 from sds.identity_and_secrets.named import named
+from sds.orchestrator.work_name import WorkName
 
 DATABASE: Final = "database"
 ASK_KEYS: Final = frozenset({APP_KEY, DATABASE, COMMAND_KEY, COMMIT_KEY, ASK_ID_KEY})
@@ -70,9 +71,10 @@ REASONS: Final = frozenset(
 )
 
 
-def ask_id_of(work: str, commit: str, database: str) -> str:
+def ask_id_of(work: WorkName, commit: str, database: str) -> str:
     """The ask id of the work's run of its migrations at `commit` on `database`: the same for each
-    ask the work makes of it."""
+    ask the work makes of it. `work` is the work's name outside, so a recreated work's ask id is
+    never the old one's."""
     digest = hashlib.sha256(f"{work}\n{commit}\n{database}".encode()).hexdigest()
     return ASK_ID_PREFIX + digest[:32]
 

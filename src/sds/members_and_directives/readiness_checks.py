@@ -13,12 +13,16 @@ caller gives; this module reads nothing on its own and asks nothing of the landl
 
 `creates` names, by the landlord's names, the app and databases onboarding will create. An app it
 creates has nothing at its addresses yet, so their checks are couldn't check, never passed, and the
-app is missing, onboarding creating it; a database it creates is missing the same way, and the
-landlord's list isn't asked about it. Every other missing item is added outside SDS.
+app is missing, onboarding creating it; a database it creates is missing the same way, until the
+landlord's reply to its create names it. An app or database the footprint names that onboarding
+doesn't create already exists, and onboarding doesn't take it over: taking it over onto the
+landlord's list is the Warden's decision (D-174), so it's missing, added outside SDS, and its check
+is couldn't check, never passed. So Backups passes only for a member with no database, and Deploy
+never passes at onboarding. Nothing here asks the landlord. Every other missing item is added
+outside SDS.
 
-What GitHub and the app return is checked by their modules before it gets here (rule 30); the
-landlord's list's reader is the caller's, so an answer from it that isn't passed, failed, or
-couldn't check is couldn't check. GitHub's couldn't check holds its HTTP status into `Unread`.
+What GitHub and the app return is checked by their modules before it gets here (rule 30). GitHub's
+couldn't check holds its HTTP status into `Unread`.
 """
 
 from collections.abc import Callable, Sequence
@@ -53,8 +57,7 @@ MIGRATIONS_ITEM: Final = "a migration command the npm toolchain module declares,
 RUNNING_COMMIT: Final = "the app's running commit"
 HEALTH: Final = "the app's health"
 NOT_YET: Final = "it isn't there until onboarding creates it"
-LIST_UNREAD: Final = "the landlord's list couldn't be read"
-LIST_UNKNOWN: Final = "the landlord's list gave no answer SDS reads"
+TAKING_IT_OVER: Final = "taking it over is the Warden's decision (D-174)"
 
 
 class ReadsTheRepository(Protocol):
@@ -66,20 +69,11 @@ class ReadsTheRepository(Protocol):
     def protection(self, branch: str) -> GitHubAnswer[Protection]: ...
 
 
-class ReadsTheLandlordsList(Protocol):
-    def on_the_list(self, database: str) -> Answer:
-        """Passed when the landlord's list holds the database its name names, failed when it
-        doesn't, couldn't check when the list can't be read; a list it can't read is never an
-        error it raises."""
-        ...
-
-
 @dataclass(frozen=True)
 class Readers:
     """`running_commit` and `health` each read the app at the host and path they're given."""
 
     repository: ReadsTheRepository
-    landlords_list: ReadsTheLandlordsList
     running_commit: Callable[[str, str], RunningCommitAnswer]
     health: Callable[[str, str], HealthAnswer]
 
@@ -106,7 +100,7 @@ def readiness_of(footprint: Onboarded, creates: frozenset[str], readers: Readers
     if footprint.deploys is not None:
         deploy = _deploy(footprint.deploys, creates, readers, head, protection)
         features.append(_feature(ReadyFor.DEPLOY, deploy))
-    backups = [_backup(name, creates, readers.landlords_list) for name in footprint.databases]
+    backups = [_backup(name, creates) for name in footprint.databases]
     features.append(_feature(ReadyFor.BACKUPS, backups))
     if footprint.deploys is not None:
         features.append(_feature(ReadyFor.MIGRATIONS, [_migrations(footprint)]))
@@ -153,6 +147,7 @@ def _deploy(
         addresses = [
             _running_commit(readers.running_commit(at.running_commit_host, at.running_commit_path)),
             _health(readers.health(at.health_host, at.health_path)),
+            _already_there(f"the app {at.app}"),
         ]
     if isinstance(protection, _Found):
         return [dockerfile, *addresses, protection]
@@ -160,17 +155,23 @@ def _deploy(
     return [dockerfile, *addresses, _lacks(BEHIND_ITEM) if loose else PASSED]
 
 
-def _backup(name: str, creates: frozenset[str], landlords_list: ReadsTheLandlordsList) -> _Found:
-    asked = f"whether the database {name} is on the landlord's list"
+def _backup(name: str, creates: frozenset[str]) -> _Found:
     if name in creates:
-        return _Found(Missing(f"the database {name}", AddedBy.ONBOARDING), Unread(asked, NOT_YET))
-    said = landlords_list.on_the_list(name)
-    if said is Answer.PASSED:
-        return PASSED
-    if said is Answer.FAILED:
-        return _lacks(f"the database {name} on the landlord's list")
+        asked = f"whether the database {name} is on the landlord's list"
+        return _Found(Missing(database_item(name), AddedBy.ONBOARDING), Unread(asked, NOT_YET))
+    return _already_there(f"the database {name}")
+
+
+def database_item(name: str) -> str:
+    """What's missing for a database onboarding creates, by the landlord's name for it."""
+    return f"the database {name}"
+
+
+def _already_there(what: str) -> _Found:
+    """An app or database that exists, which onboarding doesn't create or take over (D-174)."""
     return _Found(
-        unread=Unread(asked, LIST_UNREAD if said is Answer.COULDNT_CHECK else LIST_UNKNOWN)
+        Missing(f"{what}, which exists: {TAKING_IT_OVER}", AddedBy.OUTSIDE_SDS),
+        Unread(f"whether {what} is SDS's", TAKING_IT_OVER),
     )
 
 

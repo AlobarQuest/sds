@@ -24,7 +24,7 @@ NONE_LEFT = "Watch and report left no round branch"
 def left(flow, *rounds):
     """The account that names the round branch of each of `rounds` as left."""
     return "; ".join(
-        f"Watch and report left the round branch {round_branch(flow.work, round)}"
+        f"Watch and report left the round branch {round_branch(flow.work_name(), round)}"
         for round in rounds
     )
 

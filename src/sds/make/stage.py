@@ -188,7 +188,7 @@ class MakeStage:
         if closed is not None:
             return closed
         asked = RoundAsk(
-            work=given.work,
+            work=given.work_name(),
             round=given.round,
             launch=launch,
             base=head.answer,

@@ -65,7 +65,7 @@ def test_house_rule_5_each_backups_time_size_checksum_and_key_are_in_the_record(
     flow.run()
 
     for database in DATABASES:
-        ask_id = backup_call.ask_id_of(flow.work, database)
+        ask_id = backup_call.ask_id_of(flow.work_name(), database)
         [replied] = [
             entry
             for entry in flow.of(Replied)

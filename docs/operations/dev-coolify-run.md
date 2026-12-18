@@ -32,7 +32,7 @@ one names it.
    Release part, Make part, and databases), and repositories to the record through
    `MembersOnTheRecord`, and the npm members and their locked versions through `NpmOnTheRecord`,
    which asks the secret store station for a GitHub token. A member is one whose record holds
-   onboarding's entry (S12); a record that can't be read is couldn't check, never none.
+   onboarding's entry (S13b); a record that can't be read is couldn't check, never none.
 6. **The landlord's onboarding asks (B7)**: creating a member's app and database, the instance, and
    Change Manager, and placing the instance's Bitwarden token. S9 to S13 stand in for them.
 7. **The infraops tools for a Coolify destination, a volume, a bind mount, and a file mount aren't
@@ -384,19 +384,6 @@ orb -m local-dev-ops-vm sudo docker exec <landlord container> rm /var/lib/sds-la
   check passes for each
   placed file; and `verify.py` with the instance's entry and its commit gives `passed`: its
   `/health/live` gives the running commit, and `/health/ready` answers 200 once S11 has run.
-- A person stands in for onboarding: onboarding's entry for the test member, from the file in
-  [the test member's page](dev-test-member.md#its-footprint), added as the Warden by name (rule 11).
-  A second run by the same name adds nothing; by another name it's refused, and changes nothing.
-
-```sh
-orb -m local-dev-ops-vm sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml
-orb -m local-dev-ops-vm sudo docker exec <instance container> /app/.venv/bin/python -m sds.members_and_directives.onboard_by_hand \
-  --settings /etc/sds/settings.toml --footprint /tmp/footprint.toml --by "<the Warden's name>"
-```
-
-  Check: its last log line is `"onboarding's entry is on the record"`, and
-  `select kind, name, by_kind, by_name from record.member_entries` on the record gives `Onboarded`,
-  `onboarding`, `the Warden`, and that name.
 
 **S13. Change Manager.** A person stands in for onboarding's create-Change-Manager ask.
 `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-instance>", instance="dev")`,
@@ -411,12 +398,41 @@ Change Manager's container, reaches `https://instance.<dev domain>/health/live`:
 `vps_exec(instance="dev", command="sudo docker exec <change manager container> python3 -c \"import urllib.request; print(urllib.request.urlopen('https://instance.dev.alobar.net/health/live', timeout=10).status)\"")`
 prints `200`.
 
+**S13b. Onboard the test member.** `sds-onboard`, in the instance's container, with the file in
+[the test member's page](dev-test-member.md#its-footprint), as the Warden by name (rule 11). Each
+run does the next step and stops, so a second run does no harm (rule 21). The first asks the
+landlord for the client's Change Manager, which answers the name S13 listed by hand
+(`devtest-change-manager`, the instance's `change_manager_container`), runs the readiness checks,
+and proposes the onboarding; the test client approves it in Change Manager; the next run adds
+onboarding's entry. The member's app exists already (S9), so the file creates nothing but Change
+Manager, and its Deploy readiness is couldn't check: taking the app over is the Warden's decision
+(D-174). Nothing reads the features on yet, so Release still deploys it in S15.
+
+```sh
+orb -m local-dev-ops-vm sudo docker exec -i <instance container> sh -c 'cat > /tmp/footprint.toml' < footprint.toml
+orb -m local-dev-ops-vm sudo docker exec <instance container> /app/.venv/bin/sds-onboard \
+  --settings /etc/sds/settings.toml --footprint /tmp/footprint.toml --by "<the Warden's name>"
+```
+
+- The first run exits 4, its last log line `"the onboarding is proposed: the client approves it in
+  Change Manager"`, with `approve_at`, the member's onboarding page in Change Manager. A run before
+  the client answers exits 4, `"the client hasn't answered the onboarding proposed last"`, and
+  asks and adds nothing.
+- The test client opens `approve_at`, signed in at Alobar ID, and approves.
+- The next run exits 0, `"onboarding's entry is on the record"`; a run after it,
+  `"onboarding's entry is already on the record"`, adding nothing. Exit 2 is refused (the file,
+  the settings, the landlord, the record, or the client) and 3 couldn't check, each with its
+  `reason`.
+- Check: `select kind, name, by_kind, by_name from record.member_entries` on the record gives
+  `OnboardingProposed`, `OnboardingAnswered`, and `Onboarded`, `onboarding`, `the Warden`, and
+  that name.
+
 **S14. Let the instance act.** Only when the gate says go:
 `printf 'clear\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop'`.
 Check: the next pass's log lines show the reporters ran.
 
 **S15. One Update work through the seven stages.** The npm reporter reads the member onboarded
-in S12 from the record, and reports `ms` behind; Intake takes it in; Propose writes the proposal;
+in S13b from the record, and reports `ms` behind; Intake takes it in; Propose writes the proposal;
 the test client approves it in Change Manager, signed in at Alobar ID; Make builds the candidate in
 a launch; Verify reads the required check `test`; Release moves `main` and asks the landlord to
 deploy `devtest-member-app`; Watch and report reads the running commit and health after its wait. Check at the source:

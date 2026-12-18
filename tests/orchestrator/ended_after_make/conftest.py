@@ -63,4 +63,4 @@ def lines_at(flow, stage):
 
 
 def deleted(flow, round=1):
-    return f"the round branch {round_branch(flow.work, round)} was deleted"
+    return f"the round branch {round_branch(flow.work_name(), round)} was deleted"

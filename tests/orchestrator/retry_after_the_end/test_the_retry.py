@@ -54,7 +54,7 @@ def test_the_rerun_asks_again_only_the_delete_with_no_kept_reply():
     stopping.stop()
     assert stopping.retry(round=2) == STORED
     assert stopping.watching.run().kind is StepKind.FINISHED
-    first, second = (round_branch(stopping.flow.work, round) for round in (1, 2))
+    first, second = (round_branch(stopping.flow.work_name(), round) for round in (1, 2))
     assert stopping.asked.count(first) == 1
     assert stopping.asked.count(second) == 2
     [line] = stopping.watching.lines()

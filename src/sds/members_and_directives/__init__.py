@@ -15,12 +15,14 @@ part takes in the member's name. A footprint's databases take in a member and th
 for its databases; a reader of them takes in the member's name. The readers on the record
 (`on_the_record`, `npm_on_the_record`) take in the member's record, the instance's client, and, for
 the npm members' locked versions, the secret store's GitHub tokens, the outbound guard, and a clock.
-The hand-add command (`onboard_by_hand`) takes in the instance's settings file, a footprint file
-(`onboarding_file`), and the name of the person adding it. Onboarding's readiness checks
+A footprint file (`onboarding_file`) takes in the Warden's TOML text, the client's name, the Warden,
+and the landlord's name for the client's Change Manager. The onboarding command's steps (`onboard`)
+take in onboarding's entry and its creates from that file, the member's record, the landlord's
+creates, readers for the readiness checks, and a clock. Onboarding's readiness checks
 (`readiness_checks`) take in onboarding's entry, the landlord's names of the app and databases
-onboarding creates, and readers of the member's repository, the landlord's list, and the app's two
-addresses. An onboarding proposed (`onboarding_proposal`) takes in a footprint and the readiness
-checks' result: each feature's answer, and what's missing for it with who adds it.
+onboarding creates, and readers of the member's repository and the app's two addresses. An
+onboarding proposed (`onboarding_proposal`) takes in a footprint and the readiness checks' result:
+each feature's answer, and what's missing for it with who adds it.
 
 Gives out: What covers the act: covered, naming each directive and house rule that covers it; not
 covered, with a reason; or couldn't check, with a reason. It also gives out clients, members, a
@@ -39,10 +41,13 @@ landlord's names for the member's databases, each once, or none, refusing a name
 their reader gives out the member and them, or raises as the others do. The readers on the record
 give out the client's members, what's known of each, its version limits, its footprint's parts, its
 repository, the npm members, and each one's locked versions at its default branch, from the entries
-stored: none stored is none, and a record or reply that can't be read is couldn't check. The
-hand-add command adds onboarding's entry once, naming who added it, and refuses a footprint that
-fails its checks or that the client hasn't approved. The readiness checks give out each feature's
-readiness (`readiness`): passed, failed, or couldn't check, what's missing and who adds it, what
-couldn't be read and why, and which features are on. An onboarding proposed gives out its stored
-content's encoding and the fingerprint of it, refusing content without exactly its parts.
+stored: none stored is none, and a record or reply that can't be read is couldn't check. A footprint
+file gives out onboarding's entry and the landlord's asks onboarding makes, refusing a file that
+fails its checks. The onboarding command's steps give out where a run stopped: Change Manager asked
+for and the onboarding proposed; the client's answer awaited; refused, by the client or with a
+reason; couldn't check, with a reason; or onboarding's entry on the record, once, with the features
+on, after the client's approval and the landlord's creates. The readiness checks give out each
+feature's readiness (`readiness`): passed, failed, or couldn't check, what's missing and who adds
+it, what couldn't be read and why, and which features are on. An onboarding proposed gives out its
+stored content's encoding and the fingerprint of it, refusing content without exactly its parts.
 """

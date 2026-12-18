@@ -25,7 +25,7 @@ def test_rule_25_the_close_deletes_only_the_round_branch_the_record_names_named_
     flow = watching.flow
     assert close(watching) == STORED
     assert watching.run().kind is StepKind.FINISHED
-    branch = round_branch(flow.work, 1)
+    branch = round_branch(flow.work_name(), 1)
 
     deletes = [
         entry

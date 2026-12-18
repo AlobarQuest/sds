@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from sds.orchestrator.actors import PEOPLE, Actor, ActorKind
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import WorkName
 
 
 class EntryKey(NamedTuple):
@@ -54,7 +55,8 @@ class Asked:
     """Everything a station is told.
 
     `cost_limit` is the most a model may spend, where a budget applies. `stands_in_for` is the
-    module that a person stands in for.
+    module that a person stands in for. `work_name` is the work as SDS names it outside the record
+    (`work_name`), which the conveyor gives, for a station that names something from the work.
     """
 
     work: str
@@ -64,6 +66,7 @@ class Asked:
     passed: tuple[str, ...] = ()
     cost_limit: int | None = None
     stands_in_for: str | None = None
+    work_name: WorkName | None = None
 
 
 @dataclass(frozen=True)
