@@ -1,11 +1,15 @@
 """The hand-add command, run on a made-up instance settings file and footprint file, adding to a
 member record in memory. Every name and value here is made up."""
 
+import tomllib
 from datetime import UTC, datetime
 
 import pytest
 
+from sds.instance.outside_settings import CLIENT_NAME
 from sds.members_and_directives.onboard_by_hand import main
+from sds.members_and_directives.onboarding_file import onboarding_from
+from sds.record.samples import WARDEN, approval_of
 from tests.instance.start.conftest import values
 from tests.record.conftest import InMemoryMemberRecord
 
@@ -31,8 +35,19 @@ health_path = "/health"
 
 
 @pytest.fixture
-def record():
-    return InMemoryMemberRecord()
+def approval(values):
+    """The onboarding of `FOOTPRINT` proposed, and the client's approval of it."""
+    client = tomllib.loads(f"name = {values[CLIENT_NAME.name]}")["name"]
+    return list(approval_of(onboarding_from(FOOTPRINT, client, WARDEN, NOW)))
+
+
+@pytest.fixture
+def record(approval):
+    """A member record that holds `approval`, and nothing more."""
+    record = InMemoryMemberRecord()
+    for entry in approval:
+        record.add(entry)
+    return record
 
 
 @pytest.fixture

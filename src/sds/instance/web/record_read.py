@@ -4,10 +4,11 @@ D-128 and D-129).
 
 The token is checked with `sds.intake.keeping.who_asked` before the members or the record are read,
 so a refused token, or one that couldn't be checked, reads neither (rule 30). The checker is the
-path's own, and the person it names must be the kind the path expects: a person at the client on
-the client's read, and the Warden on the Warden's. The instance holds one client, so both reads give
-the same works: every work the record holds, as `sds.record.read_the_record` gives them, in the form
-`sds.instance.web.record_reply` states. A read adds nothing to the record.
+path's own, and the person it names must be the kind the path expects: a person at the client on the
+client's read, and the Warden on the Warden's. The instance holds one client, so both reads give the
+same works: every work the record holds, as `sds.record.read_the_record` gives them, and the same
+onboardings, as `sds.record.onboardings` gives them, in the form `sds.instance.web.record_reply`
+states. A read adds nothing to the record.
 
 A read gives the works with 200, and its reply says that no cache may keep it. Its token refused is
 400, naming the `Refusal` member. Couldn't check is 503: a checker that couldn't check, members or a
@@ -32,6 +33,7 @@ from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.keeping import ChecksALogin, who_asked
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.actors import ActorKind
+from sds.record.onboardings import Onboardings, ShownOnboarding
 from sds.record.read_the_record import ShownWork, UnreadWork, read_the_record
 from sds.record.work_list import WorkList
 
@@ -59,6 +61,7 @@ def read_for(
     expects: ActorKind,
     record: WorkList,
     members: Callable[[], object],
+    onboardings: Onboardings,
     token: SecretValue | None,
 ) -> JSONResponse:
     """The record read for the person `checker` names, when they're the kind `expects` names."""
@@ -69,6 +72,7 @@ def read_for(
         return reply(prefix, path, who)
     try:
         works = read_the_record(record, members_of(prefix, path, members))
+        shown = onboardings.shown()
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
         # the answer is couldn't check.
@@ -77,13 +81,18 @@ def read_for(
     if isinstance(works, Unread):
         LOG.warning(f"{prefix} record unread", path=path, reason=works.reason)
         return reply(prefix, path, NOT_READ)
-    return _reply_with(prefix, path, works)
+    return _reply_with(prefix, path, works, shown)
 
 
-def _reply_with(prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...]) -> JSONResponse:
-    """The works, or couldn't check when one can't go on the wire."""
+def _reply_with(
+    prefix: str,
+    path: str,
+    works: tuple[ShownWork | UnreadWork, ...],
+    onboardings: tuple[ShownOnboarding, ...],
+) -> JSONResponse:
+    """The works and the onboardings, or couldn't check when one can't go on the wire."""
     try:
-        response = JSONResponse(reply_of(works), headers=NOT_CACHED)
+        response = JSONResponse(reply_of(works, onboardings), headers=NOT_CACHED)
     except Exception as error:
         # Not swallowed: logged by the error's type, never its text, which can repeat an entry;
         # the answer is couldn't check.
@@ -94,5 +103,8 @@ def _reply_with(prefix: str, path: str, works: tuple[ShownWork | UnreadWork, ...
     for work in unread:
         # The work's name is in the reply; its error goes only here, by its type's name.
         LOG.warning(f"{prefix} work unread", path=path, why=work.why.name, error=work.error)
-    LOG.info(f"{prefix} read", path=path, works=len(works) - len(unread), unread=len(unread))
+    given = len(works) - len(unread)
+    LOG.info(
+        f"{prefix} read", path=path, works=given, unread=len(unread), onboardings=len(onboardings)
+    )
     return response

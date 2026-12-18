@@ -18,6 +18,12 @@ read route's log line.
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
 
+`onboardings` lists the client's onboardings, as `sds.record.onboardings` gives them (D-174): each
+member's name, its onboarding proposed last as its stored content
+(`sds.members_and_directives.onboarding_proposal`), its fingerprint as `sha256:<hex>`, the client's
+answer to it, or null, and whether the client may answer it: only while it has no answer. An answer
+gives approve or refuse, its reason or null, and the name of the person who gave it.
+
 `CouldntRead` is named by its class name alone, since its reason can repeat what the record holds.
 """
 
@@ -25,6 +31,8 @@ from typing import Any
 
 from sds.decide.answering import CantAnswer
 from sds.instance.web.wire import (
+    ANSWER,
+    BY,
     CANCELLED,
     CLIENT,
     CLOSED,
@@ -38,7 +46,9 @@ from sds.instance.web.wire import (
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
+    ONBOARDINGS,
     PLACE,
+    REASON,
     REFUSAL,
     ROUND,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
@@ -54,19 +64,36 @@ from sds.orchestrator.accepting import CantAccept, refusal_to_accept
 from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Entry
 from sds.orchestrator.place import Place
+from sds.record.onboardings import ShownOnboarding
 from sds.record.read_the_record import ShownVersion, ShownWork, UnreadWork
 from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
 
 
-def reply_of(works: tuple[ShownWork | UnreadWork, ...]) -> dict[str, Any]:
+def reply_of(
+    works: tuple[ShownWork | UnreadWork, ...], onboardings: tuple[ShownOnboarding, ...]
+) -> dict[str, Any]:
     """Raises what `row_of` raises for an entry that can't be put in a row."""
     return {
         WORKS: [_work(work) for work in works if type(work) is ShownWork],
         UNREAD: [
             {WORK: work.work, WHY: work.why.name} for work in works if type(work) is UnreadWork
         ],
+        ONBOARDINGS: [_onboarding(onboarding) for onboarding in onboardings],
+    }
+
+
+def _onboarding(onboarding: ShownOnboarding) -> dict[str, object]:
+    proposed, answer = onboarding.proposed, onboarding.answer
+    return {
+        MEMBER: proposed.member.name,
+        CONTENT: proposed.content(),
+        FINGERPRINT: str(proposed.fingerprint),
+        ANSWER: None
+        if answer is None
+        else {ANSWER: answer.answer.value, REASON: answer.reason, BY: answer.by.name},
+        MAY_ANSWER: answer is None,
     }
 
 

@@ -9,7 +9,9 @@ It reads the instance's settings for its client and its record, reads onboarding
 footprint file (`onboarding_file`), and adds it through the member's record's one path, as done by
 hand by the Warden named `--by`. The same entry added again, by the same name, adds nothing, so a
 second run does no harm; an entry that differs from the one kept, or the same footprint by another
-name, is refused as a conflict, and nothing changes: the entry names who did it (rule 11).
+name, is refused as a conflict, and nothing changes: the entry names who did it (rule 11). The
+record adds it only once the client has approved the onboarding proposed last, with this footprint
+(D-174; `sds.record.onboarding_approval`); otherwise it's refused, and nothing changes.
 
 Each outcome is one JSON log line, which never repeats the file's text or a setting's value. It
 exits 0 when the entry is on the record, 2 when it's refused, and 1 when the record couldn't be
@@ -37,6 +39,7 @@ from sds.members_and_directives.onboarding_file import OnboardingFileError, onbo
 from sds.modules.bitwarden.sdk import real_sdk
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import ConflictError
+from sds.record.errors import RefusedOnboardingError
 from sds.record.member_record import MemberRecord
 
 LOG = structlog.get_logger(__name__)
@@ -95,6 +98,10 @@ def main(
     except ConflictError:
         # Not swallowed: refused, and the entry kept stays as it was.
         LOG.error("onboarding's entry is refused: another is on the record for the member")
+        return REFUSED
+    except RefusedOnboardingError:
+        # Not swallowed: refused, and nothing is added before the client's approval.
+        LOG.error("onboarding's entry is refused: the client hasn't approved this footprint")
         return REFUSED
     except Exception as error:
         # Not swallowed: not added, logged by the error's type alone, which repeats no row.

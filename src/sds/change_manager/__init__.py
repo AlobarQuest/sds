@@ -7,19 +7,20 @@ and where Change Manager's credential, good only at that instance, is placed, wh
 each call; each call takes the person's login token. Its settings (`settings`) take the
 configuration file's path. Its entry point (`run`), the console script `sds-change-manager`, takes
 `--settings`, the build's commit where the image writes it, and Change Manager's credential where
-the landlord places it. Its sign-in (`sign_in`) is built from those settings and the outbound
-guard (`sign_in_parts`), with the login service's two sign-in addresses, and keeps its pending
-sign-ins in memory (`pending_sign_ins`); its finish takes the login service's callback: the
-callback's state, the browser's state, and the one-use code. Its application is given the sign-in's
-parts, its pending sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its
-caller; its sign-in's routes (`sign_in_routes`) take the browser's start, the login service's
-callback with its query and the state cookie, and a sign-out with the session cookie and its
-`Origin`. Its pages (`page_routes`) take the session cookie, a work's name and a version's number in
-the path, and an answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or
-none, with its `Origin`; and a work's name and a round in the path, and an acceptance form
-(`acceptance_form`): accept or don't accept, and a reason or none, with its `Origin`. The Warden's
-sign-in and page (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with
-its own pending sign-ins and sessions, and the Warden's session cookie.
+the landlord places it. Its sign-in (`sign_in`) is built from those settings and the outbound guard
+(`sign_in_parts`), with the login service's two sign-in addresses, and keeps its pending sign-ins in
+memory (`pending_sign_ins`); its finish takes the login service's callback: the callback's state,
+the browser's state, and the one-use code. Its application is given the sign-in's parts, its pending
+sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its caller; its
+sign-in's routes (`sign_in_routes`) take the browser's start, the login service's callback with its
+query and the state cookie, and a sign-out with the session cookie and its `Origin`. Its pages
+(`page_routes`) take the session cookie, a work's name and a version's number in the path, and an
+answer form (`answer_form`): a fingerprint, approve or refuse, and a reason or none, with its
+`Origin`; a work's name and a round in the path, and an acceptance form (`acceptance_form`): accept
+or don't accept, and a reason or none, with its `Origin`; and a member's name in the path, and an
+answer form to its onboarding, with its `Origin` (`onboarding_pages`, D-174). The Warden's sign-in
+and page (`wardens_view`) take the same of the Warden: a sign-in as the Warden's view, with its own
+pending sign-ins and sessions, and the Warden's session cookie.
 
 Gives out:
 Each work by its member, or, for the client's instance's own work, which names no member, such as a
@@ -43,11 +44,14 @@ it ends, and gives it to whatever holds the session's id. Its pages (`pages`) gi
 a link to sign in, or a 401; signed in, the client's works and the unread ones, and one work's page
 with each proposal version's parts, its fingerprint, what happened, and the answer form only where
 the client may answer; and, where the client may accept the round the work stands in, a form to
-accept it and one not to accept it with a reason. An answer or an acceptance gives a 303 to the
-work's page when it's stored, or a page in fixed text (`page_text`): refused, the version changed or
-the work moved on, the form refused, or it wasn't recorded. A login the instance refuses ends the
-session and clears its cookie. Signed in as the Warden, the Warden's page gives every work of the
-client, each with its record, read through the instance's Warden's read, with no form but sign-out.
+accept it and one not to accept it with a reason; each onboarding proposed, listed on the client's
+home, and its page with the footprint in plain words, what's missing, each feature's readiness, and
+the client's answer, or the answer form while it has none. An answer or an acceptance gives a 303 to
+the page it was given on when it's stored, or a page in fixed text (`page_text`): refused, the
+version changed or the work moved on, the form refused, or it wasn't recorded. A login the instance
+refuses ends the session and clears its cookie. Signed in as the Warden, the Warden's page gives
+every work of the client, each with its record, and each onboarding proposed with the client's
+answer, read through the instance's Warden's read, with no form but sign-out.
 
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.

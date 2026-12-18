@@ -14,6 +14,12 @@ check too, naming the work, and the version's number for a version.
 
 A version holds its content's encoding, and gives its content and its fingerprint from it each
 time, so no fingerprint a person types can stand for the one the caller computed.
+
+Each onboarding in the reply (D-174) is checked the same way: its content must have exactly an
+onboarding proposed's parts (`sds.members_and_directives.onboarding_proposal.encoding_of`), and
+its fingerprint must be the one the caller computes from that content; its answer is null or an
+object of exactly its keys, and the client may answer it only while it has none. Otherwise the read
+couldn't check, naming the member. An onboarding holds its content's encoding as a version does.
 """
 
 import json
@@ -24,6 +30,8 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
 from sds.instance.web.wire import (
+    ANSWER,
+    BY,
     CANCELLED,
     CLIENT,
     CLOSED,
@@ -38,7 +46,9 @@ from sds.instance.web.wire import (
     MERGED_BUT_NOT_DEPLOYED,
     NAME,
     NUMBER,
+    ONBOARDINGS,
     PLACE,
+    REASON,
     REFUSAL,
     ROUND,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
@@ -50,11 +60,12 @@ from sds.instance.web.wire import (
     WORK,
     WORKS,
 )
+from sds.members_and_directives.onboarding_proposal import encoding_of as onboarding_encoding_of
 from sds.propose.proposal_version import encoding_of
 
 # Each object's keys, and the types its value may have. `int` is never a `bool` here.
 type Form = Mapping[str, tuple[type, ...]]
-REPLY_FORM: Final[Form] = {WORKS: (list,), UNREAD: (list,)}
+REPLY_FORM: Final[Form] = {WORKS: (list,), UNREAD: (list,), ONBOARDINGS: (list,)}
 WORK_FORM: Final[Form] = {
     WORK: (str,),
     MEMBER: (dict,),
@@ -84,6 +95,14 @@ VERSION_FORM: Final[Form] = {
     REFUSAL: (str, NoneType),
 }
 UNREAD_FORM: Final[Form] = {WORK: (str,), WHY: (str,)}
+ONBOARDING_FORM: Final[Form] = {
+    MEMBER: (str,),
+    CONTENT: (dict,),
+    FINGERPRINT: (str,),
+    ANSWER: (dict, NoneType),
+    MAY_ANSWER: (bool,),
+}
+ONBOARDING_ANSWER_FORM: Final[Form] = {ANSWER: (str,), REASON: (str, NoneType), BY: (str,)}
 
 
 class NotItsForm(ValueError):
@@ -142,6 +161,37 @@ class Work:
 
 
 @dataclass(frozen=True, kw_only=True)
+class OnboardingAnswer:
+    """The client's answer to an onboarding, as the instance gives it: `answer` is approve or
+    refuse, and `by` names the person who gave it."""
+
+    answer: str
+    reason: str | None
+    by: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Onboarding:
+    """The onboarding proposed last for `member`, the client's answer to it, or None, and whether
+    the person may answer it now."""
+
+    member: str
+    encoding: str
+    answer: OnboardingAnswer | None
+    may_answer: bool
+
+    @property
+    def content(self) -> dict[str, Any]:
+        """The stored content, new each time, so changing it changes nothing held."""
+        content: dict[str, Any] = json.loads(self.encoding)
+        return content
+
+    @property
+    def fingerprint(self) -> Fingerprint:
+        return fingerprint_of(self.encoding)
+
+
+@dataclass(frozen=True, kw_only=True)
 class UnreadWork:
     """A work the instance couldn't read, by its name and the `Unreadable` member's name."""
 
@@ -149,7 +199,16 @@ class UnreadWork:
     why: str
 
 
-def works_of(reply: object) -> tuple[tuple[Work, ...], tuple[UnreadWork, ...]]:
+@dataclass(frozen=True)
+class Read:
+    """What the read gives: the works, the works that couldn't be read, and the onboardings."""
+
+    works: tuple[Work, ...]
+    unread: tuple[UnreadWork, ...]
+    onboardings: tuple[Onboarding, ...]
+
+
+def works_of(reply: object) -> Read:
     """Raises `NotItsForm` for a reply that isn't in its closed form, or a fingerprint that isn't
     its content's."""
     fields = _fields(reply, REPLY_FORM, "the reply")
@@ -157,7 +216,28 @@ def works_of(reply: object) -> tuple[tuple[Work, ...], tuple[UnreadWork, ...]]:
     unread = tuple(
         UnreadWork(**_fields(given, UNREAD_FORM, "an unread work")) for given in fields[UNREAD]
     )
-    return works, unread
+    return Read(works, unread, tuple(_onboarding(given) for given in fields[ONBOARDINGS]))
+
+
+def _onboarding(given: object) -> Onboarding:
+    fields = _fields(given, ONBOARDING_FORM, "an onboarding")
+    where = f"member {fields[MEMBER]}'s onboarding"
+    try:
+        encoding = onboarding_encoding_of(fields[CONTENT])
+    except ValueError:
+        # Not swallowed: content without exactly its parts couldn't check, named by where it is.
+        raise NotItsForm(f"{where} doesn't hold its parts") from None
+    if fields[FINGERPRINT] != FINGERPRINT_PREFIX + fingerprint_of(encoding).sha256:
+        raise NotItsForm(f"{where}: its fingerprint isn't its content's")
+    given_answer = fields[ANSWER]
+    answer = None
+    if given_answer is not None:
+        answer = OnboardingAnswer(**_fields(given_answer, ONBOARDING_ANSWER_FORM, "an answer"))
+    if fields[MAY_ANSWER] is not (answer is None):
+        raise NotItsForm(f"{where}: its {MAY_ANSWER} disagrees with its {ANSWER}")
+    return Onboarding(
+        member=fields[MEMBER], encoding=encoding, answer=answer, may_answer=fields[MAY_ANSWER]
+    )
 
 
 def _work(given: object) -> Work:

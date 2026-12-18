@@ -9,9 +9,11 @@ For its web application: the build it runs (or None when that's unknown), an eng
 record's database as the running part, an alert sender, and the caller's key and severity for a
 server error, from the route template and the exception's type name. For the client's paths, which
 Change Manager calls: a login token checker, Change Manager's credential check, the record, the
-client's members (a portfolio, or unread), and a clock. The record both adds entries and lists
+client's members (a portfolio, or unread), the client's member record for its onboardings, and a
+clock. The record both adds entries and lists
 every work it holds. Each call to a path brings Change Manager's credential and the client's login
-token in headers, and an answer's or a request's fields as a JSON body; a read brings no body.
+token in headers, and an answer's, an onboarding's answer's, or a request's fields as a JSON body;
+a read brings no body.
 For its wiring: the instance's checked settings, and its outside parts: the record of work, which
 lists every work, the member's record, the client's members, what's known of each, their version
 limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
@@ -62,6 +64,8 @@ doesn't open them is refused (403) before the token or the body is read. Otherwi
 path's: stored (200), refused (400, naming the refusal), or couldn't check (503). A read gives the
 client's works (200) as one JSON object, each with its member, its entries as the record's rows,
 where it stands, and its proposal versions, with whether the client may answer each now; and the
-works that couldn't be read, by name and why. A refused token reads neither the members nor the
-record. No reply or log line holds either secret, a reason, or what arrived.
+works that couldn't be read, by name and why; and each onboarding proposed, with its content, its
+fingerprint, and the client's answer or none. An answer to an onboarding is stored as the client's,
+tied to the fingerprint of the onboarding proposed last, or refused. A refused token reads neither
+the members nor the record. No reply or log line holds either secret, a reason, or what arrived.
 """

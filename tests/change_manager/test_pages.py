@@ -155,7 +155,7 @@ def test_signed_in_home_lists_the_clients_works_each_linked_to_its_page(
 
 
 def test_signed_in_home_with_no_works_says_so(change_manager, instance, session):
-    instance.replies(200, {wire.WORKS: [], wire.UNREAD: []})
+    instance.replies(200, {wire.WORKS: [], wire.UNREAD: [], wire.ONBOARDINGS: []})
     response = got(change_manager, HOME_PATH, session)
     assert response.status_code == 200
     assert [link for link in Page(response.text).links if link.startswith(WORKS_PATH)] == []
@@ -319,7 +319,7 @@ def test_a_work_cancelled_stopped_and_closed_again_shows_closed(
         place=where_it_stands(ending.flow.work, entries),
         versions=(),
     )
-    [replied] = reply_of((shown,))[wire.WORKS]
+    [replied] = reply_of((shown,), ())[wire.WORKS]
     read_body[wire.WORKS][0][wire.PLACE] = replied[wire.PLACE]
     instance.replies(200, read_body)
     text = Page(got(change_manager, work_path(), session).text).text

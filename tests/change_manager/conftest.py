@@ -74,6 +74,7 @@ from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
+from sds.record.onboardings import Onboardings
 from sds.record.read_the_record import ShownVersion, ShownWork
 from sds.record.samples import VERSION
 from tests.decide.conftest import KnowsOneToken, proposed, requested
@@ -93,6 +94,7 @@ from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
 from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup, Failing
 from tests.orchestrator.conftest import Flow, InMemoryRecord
+from tests.record.conftest import InMemoryMemberRecord
 from tests.record.reading.conftest import PORTFOLIO
 
 __all__ = ["Failing", "login_service"]
@@ -191,7 +193,7 @@ def shown_work(work=WORK, version=VERSION):
 @pytest.fixture
 def read_body():
     """The read's 200 body for one work, as the instance makes it, for a test to change."""
-    return json.loads(json.dumps(reply_of((shown_work(),))))
+    return json.loads(json.dumps(reply_of((shown_work(),), ())))
 
 
 # The real instance's.
@@ -222,6 +224,17 @@ class ToTheApplication:
 @pytest.fixture
 def record():
     return ListsItsWorks()
+
+
+@pytest.fixture
+def member_record():
+    return InMemoryMemberRecord()
+
+
+@pytest.fixture
+def onboardings(member_record):
+    """The client's onboardings, on the member record in memory."""
+    return Onboardings(PORTFOLIO.client.name, member_record, member_record)
 
 
 @pytest.fixture
@@ -257,7 +270,7 @@ def waiting_for_acceptance(at_decide):
 
 
 @pytest.fixture
-def real_caller(record, token, credential_text, placed):
+def real_caller(record, onboardings, token, credential_text, placed):
     """The caller, over the guard, to the real web application on `record`, with its credential
     read from `placed`, which the instance takes until a test places another value."""
     alerts = AlertSender(
@@ -276,6 +289,7 @@ def real_caller(record, token, credential_text, placed):
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
         members=lambda: PORTFOLIO,
+        onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
     )
@@ -284,7 +298,7 @@ def real_caller(record, token, credential_text, placed):
 
 
 @pytest.fixture
-def real_caller_checking_logins(record, credential_text, login_service):
+def real_caller_checking_logins(record, onboardings, credential_text, login_service):
     """The caller, over the guard, to the real web application on `record`, whose login check is
     the real one, over the made-up login service's published keys: a token that service signs for
     `LOGIN` names that person."""
@@ -314,6 +328,7 @@ def real_caller_checking_logins(record, credential_text, login_service):
         credential=ChangeManagerCredential([fingerprint_of(credential_text)]),
         record=record,
         members=lambda: PORTFOLIO,
+        onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
     )

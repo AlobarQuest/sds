@@ -30,5 +30,5 @@ def place_in_the_reply(entries):
         place=where_it_stands(WORK, entries),
         versions=(),
     )
-    [work] = reply_of((shown,))["works"]
+    [work] = reply_of((shown,), ())["works"]
     return work["place"]

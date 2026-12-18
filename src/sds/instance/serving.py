@@ -68,6 +68,7 @@ def instance_application(
         credential=wired.credential,
         record=outside.record,
         members=outside.members,
+        onboardings=outside.onboardings,
         clock=clock,
         limits=wired.orchestrator.limits,
     )

@@ -7,8 +7,10 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.make.candidate import Candidate
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
+from sds.members_and_directives.onboarding_proposal import AddedBy, Missing, Readiness
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -62,6 +64,7 @@ from sds.record.member_parts import (
     Onboarded,
     VersionLimitSet,
 )
+from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
 
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
 CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
@@ -437,10 +440,12 @@ def replied(work: str, call_name: str, reply: Reply, stood_in_for: str | None = 
 
 
 def about_member(member: MemberName) -> tuple[MemberEntry, ...]:
-    """An entry of each kind about a member: the facts `reported_about` gives, onboarding's entry, a
-    directive, and a version limit."""
+    """An entry of each kind about a member: the facts `reported_about` gives, the onboarding
+    proposed and the client's approval of it, onboarding's entry, a directive, and a version
+    limit."""
     return (
         *reported_about(member),
+        *onboarding_approved(member),
         onboarded(member),
         DirectiveSet(member=member, kind=WITHIN_ITS_MAJOR_VERSION.name, by=CLIENT, at=ODD),
         VersionLimitSet(member=member, dependency="left-pad", below="2.0.0", by=CLIENT, at=WEST),
@@ -497,6 +502,39 @@ def onboarded(member: MemberName) -> Onboarded:
             health_path="/health",
         ),
     )
+
+
+def onboarding_proposed(member: MemberName) -> OnboardingProposed:
+    """The onboarding of `onboarded`'s footprint, proposed."""
+    return approval_of(onboarded(member))[0]
+
+
+def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, OnboardingAnswered]:
+    """`onboarding_proposed`, and the client's approval of it."""
+    return approval_of(onboarded(member))
+
+
+def approval_of(entry: Onboarded) -> tuple[OnboardingProposed, OnboardingAnswered]:
+    """The onboarding of `entry`'s footprint, proposed, and the client's approval of it, after which
+    the record adds `entry`. Its health address is missing, for the Warden to add outside SDS, and
+    its databases' backups couldn't be checked."""
+    proposed = OnboardingProposed.of(
+        entry,
+        missing=(Missing("Deploy", "a health address", AddedBy.OUTSIDE_SDS),),
+        readiness=(
+            Readiness("Update", CheckAnswer.PASSED),
+            Readiness("Deploy", CheckAnswer.FAILED),
+            Readiness("Backups", CheckAnswer.COULDNT_CHECK),
+        ),
+    )
+    answered = OnboardingAnswered(
+        member=entry.member,
+        by=CLIENT,
+        at=WEST,
+        fingerprint=proposed.fingerprint,
+        answer=Answer.APPROVE,
+    )
+    return proposed, answered
 
 
 def _reported(member: MemberName, fact: str, happened: str, by: Actor, at: datetime) -> Reported:

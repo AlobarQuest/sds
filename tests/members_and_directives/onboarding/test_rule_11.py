@@ -10,7 +10,7 @@ from tests.members_and_directives.onboarding.conftest import NOW, PERSON
 
 def test_rule_11_the_hand_added_onboarding_names_the_person_who_added_it(run, record):
     assert run() == ON_THE_RECORD
-    [entry] = record.entries(MemberName(client="client-a", name="app-a"))
+    *_, entry = record.entries(MemberName(client="client-a", name="app-a"))
     assert type(entry) is Onboarded
     assert entry.by == Actor(ActorKind.WARDEN, PERSON)
     assert (entry.how, entry.at) == (HowOnboarded.BY_HAND, NOW)
