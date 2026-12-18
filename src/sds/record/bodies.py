@@ -34,6 +34,7 @@ from sds.orchestrator.entries import (
     LaunchLeft,
     Lifted,
     Made,
+    ModelSendStarted,
     ModelSent,
     Moved,
     NotAccepted,
@@ -280,6 +281,20 @@ def _draft_tried(common: Common, name: str, fields: Fields) -> Entry:
     return DraftTried(**common, number=int(name), cost=fields.number("cost"), reason=reason)
 
 
+def _model_send_started_body(entry: ModelSendStarted) -> dict[str, object]:
+    """The call, the send's number, and the most it may cost: the name is made of the first two."""
+    return {"call_name": entry.call_name, "number": entry.number, "most_cost": entry.most_cost}
+
+
+def _model_send_started(common: Common, name: str, fields: Fields) -> Entry:
+    return ModelSendStarted(
+        **common,
+        call_name=fields.text("call_name"),
+        number=fields.number("number"),
+        most_cost=fields.number("most_cost"),
+    )
+
+
 def _model_sent_body(entry: ModelSent) -> dict[str, object]:
     """The call, the send's number, and its cost: the name is made of the first two."""
     return {"call_name": entry.call_name, "number": entry.number, "cost": entry.cost}
@@ -469,6 +484,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Called: Kind(_called_body, _called),
     Replied: Kind(_replied_body, _replied),
     DraftTried: Kind(_draft_tried_body, _draft_tried),
+    ModelSendStarted: Kind(_model_send_started_body, _model_send_started),
     ModelSent: Kind(_model_sent_body, _model_sent),
     BrokenDown: Kind(_broken_down_body, _broken_down),
     Proposed: Kind(_proposed_body, _proposed),

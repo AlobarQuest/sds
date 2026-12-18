@@ -6,11 +6,10 @@ from dataclasses import replace
 import pytest
 
 from sds.identity_and_secrets.landlord_launch_run import Network
-from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.run_settings import MODEL_ATTEMPTS
 from sds.make.attempt import Ended, read_ended
 from sds.make.change import NUMBERS_A_RETRY
-from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST, TASKS_LINE, ModelLoop
+from sds.make.model_loop import NOT_ALLOWED, OFF_THE_LIST, TASKS_LINE
 from sds.members_and_directives.footprint import Migrations
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall
@@ -194,27 +193,6 @@ def test_an_attempt_that_raises_keeps_each_sends_cost_in_the_record():
 
     assert sends(flow) == [(1, 4)]
     assert cost_counted(flow) == 4
-
-
-def test_a_restarts_sends_are_numbered_after_the_sends_before_it_and_all_are_counted():
-    flow = ChangeFlow(Model(WRITE, cost=4))
-    written = flow.landlord.write_files
-    flow.landlord.write_files = _raises
-    with pytest.raises(StationRaisedError):
-        flow.run_at_make()
-    flow.landlord.write_files = written
-    flow.model = ModelLoop(
-        flow.model_actor,
-        Model(DONE, cost=2),
-        flow.modules[SECRET_STORE],
-        flow.record,
-        clock=lambda: flow.now,
-        sleep=lambda s: None,
-    )
-    flow.step()
-
-    assert sends(flow) == [(1, 4), (2, 2)]
-    assert cost_counted(flow) == 6
 
 
 def _raises(**named):

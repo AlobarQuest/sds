@@ -291,12 +291,48 @@ class DraftTried(Entry):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ModelSendStarted(Entry):
+    """A send to a model in a model call at Make that has started: the call's name, the send's
+    number in that call, counted over every run of the call, and the most it may cost. Make's model
+    loop adds it before the send, so a send the instance never heard back from still counts its
+    `most_cost` (rule 37). The `ModelSent` with the same call and number settles it (rule 28). Its
+    name is the call's name and the send's number.
+    """
+
+    by_whom = frozenset({ActorKind.MODEL})
+
+    call_name: str
+    number: int
+    most_cost: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _check_send(self.stage, self.call_name, self.number)
+        if type(self.most_cost) is not int or self.most_cost < 0:
+            raise ValueError("the most a send may cost is a whole number from 0")
+
+    @property
+    def name(self) -> str:
+        return f"{self.call_name}: send {self.number}"
+
+
+def _check_send(stage: Stage, call_name: object, number: object) -> None:
+    if stage is not Stage.MAKE:
+        raise ValueError("a model call's send is counted at Make")
+    if type(call_name) is not str or not call_name.strip():
+        raise ValueError("a send names its model call")
+    if type(number) is not int or number < 1:
+        raise ValueError("a send's number is a whole number from 1")
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelSent(Entry):
     """One send to a model in a model call at Make: the call's name, the send's number in that
     call, counted over every run of the call, and what the send cost. Make's model loop adds it as
-    soon as the send answers, so the spend is in the record even when the attempt then raises or
-    the instance restarts, and the budget counts it (rule 37). It holds nothing the model said
-    (rule 23). Its name is the call's name and the send's number.
+    soon as the send answers, settling the send's `ModelSendStarted`, so the spend is in the record
+    even when the attempt then raises or the instance restarts, and the budget counts it (rule 37).
+    A cost the model station couldn't read is kept as the most the send was allowed. Neither entry
+    holds anything the model said (rule 23). Its name is the call's name and the send's number.
     """
 
     by_whom = frozenset({ActorKind.MODEL})
@@ -307,12 +343,7 @@ class ModelSent(Entry):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.stage is not Stage.MAKE:
-            raise ValueError("a model call's send is counted at Make")
-        if type(self.call_name) is not str or not self.call_name.strip():
-            raise ValueError("a send names its model call")
-        if type(self.number) is not int or self.number < 1:
-            raise ValueError("a send's number is a whole number from 1")
+        _check_send(self.stage, self.call_name, self.number)
         if type(self.cost) is not int or self.cost < 0:
             raise ValueError("a send's cost is a whole number from 0")
 

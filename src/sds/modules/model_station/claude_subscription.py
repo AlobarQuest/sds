@@ -36,6 +36,7 @@ from sds.modules.model_station.contract import (
     Said,
     Speaker,
     Turn,
+    cost_unread,
     couldnt,
     most_input_tokens,
     whole_number,
@@ -181,7 +182,7 @@ def answer_from(ran: Ran) -> ModelAnswer:
     if ran.exit_code != 0:
         return couldnt(FAILED, cost or 0)
     if cost is None:
-        return couldnt(NO_USAGE)
+        return cost_unread(NO_USAGE)
     if (
         type(parsed) is not dict
         or parsed.get("type") != "result"

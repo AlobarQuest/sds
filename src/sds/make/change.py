@@ -17,8 +17,8 @@ asks attempts, in order, each in a launch of its own (`attempt`):
   Make's done line, as for a dependency update;
 - otherwise, or when the write had nothing to write, the launch's removal, and the next attempt.
 
-Rule 37's budget is the conveyor's, counted from the record, where each send's cost is kept
-(`ModelSent`): before an attempt starts its launch, `Budget.refuses_a_model_call` compares the
+Rule 37's budget is the conveyor's, counted from the record, where each send's start and cost are
+kept (`sends`): before an attempt starts its launch, `Budget.refuses_a_model_call` compares the
 work's model calls and cost with the budget, and past either Make's line is failed, naming why,
 with no launch started; the conveyor then stops the work after Make and it's raised to the Warden
 (D-150). The conveyor asks the budget again before it places each model call. Each model call is

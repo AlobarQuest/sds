@@ -6,7 +6,9 @@ sends it whole each time, so it keeps nothing between sends. Its answer is the r
 cost, or couldn't check, with a reason in fixed words that never repeats what the vendor or the
 model sent (rule 23). The cost is a whole number, counted as the adapter counts it: US cents on a
 client's own key, tokens on the Warden's subscription. Couldn't check still gives the cost of
-whatever the vendor counted, so the budget counts every send (rule 37).
+whatever the vendor counted, so the budget counts every send (rule 37). A reply whose usage can't
+be read is couldn't check with `cost_unread`, and a cost of 0: the vendor may have counted
+anything, so whoever holds a budget counts the most the send was allowed.
 
 A send may be given `most_cost`, the most it may cost. The adapter caps the reply's tokens so the
 conversation, counted at its most (`most_input_tokens`), and the reply together cost no more; when
@@ -62,13 +64,15 @@ class Said(Enum):
 
 @dataclass(frozen=True)
 class ModelAnswer:
-    """Replied gives the reply's text; couldn't check gives a reason. Both give the cost. The text
-    is left out of the `repr`, since a model wrote it."""
+    """Replied gives the reply's text; couldn't check gives a reason. Both give the cost, except
+    couldn't check with `cost_unread`, whose cost is 0. The text is left out of the `repr`, since a
+    model wrote it."""
 
     answer: Said
     cost: int
     text: str = field(default="", repr=False)
     reason: str = ""
+    cost_unread: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.answer, Said) or type(self.cost) is not int or self.cost < 0:
@@ -77,6 +81,10 @@ class ModelAnswer:
             raise ValueError("couldn't check gives a reason; replied gives none")
         if self.answer is Said.COULDNT_CHECK and self.text:
             raise ValueError("couldn't check gives no text")
+        if type(self.cost_unread) is not bool:
+            raise ValueError("whether the cost was read is true or false")
+        if self.cost_unread and (self.answer is not Said.COULDNT_CHECK or self.cost != 0):
+            raise ValueError("a cost that wasn't read is couldn't check, with a cost of 0")
 
     def __bool__(self) -> NoReturn:
         raise TypeError("a send has two answers; compare its `answer` with `is`")
@@ -84,6 +92,11 @@ class ModelAnswer:
 
 def couldnt(reason: str, cost: int = 0) -> ModelAnswer:
     return ModelAnswer(Said.COULDNT_CHECK, cost, reason=reason)
+
+
+def cost_unread(reason: str) -> ModelAnswer:
+    """Couldn't check for a reply whose usage can't be read."""
+    return ModelAnswer(Said.COULDNT_CHECK, 0, reason=reason, cost_unread=True)
 
 
 class TalksToAModel(Protocol):

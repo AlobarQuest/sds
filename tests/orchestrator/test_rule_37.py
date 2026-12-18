@@ -1,11 +1,14 @@
 """Rule 37, the conveyor's part: a fixed number of attempts and a fixed cost, both enforced."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import ModelCall, Reply
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Called, Outcome, Replied, Stopped
+from sds.orchestrator.place import Place
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 
@@ -135,3 +138,16 @@ def test_rule_37_a_larger_budget_does_not_start_stopped_work_again(flow):
     flow.budget = Budget(attempts=10, cost=100)
     assert flow.run().kind is StepKind.STOPPED
     assert rounds(flow, Stage.MAKE) == [1, 2, 3]
+
+
+@pytest.mark.parametrize("spent", [100, 101])
+def test_rule_37_a_round_with_no_model_calls_and_a_spent_cost_is_refused(spent):
+    place = Place(
+        work="w",
+        stage=Stage.VERIFY,
+        round=1,
+        arrived_at=datetime(2026, 12, 18, tzinfo=UTC),
+        model_calls=0,
+        cost=spent,
+    )
+    assert Budget(attempts=3, cost=100).refuses_a_round(place) is not None
