@@ -220,3 +220,10 @@ def test_rule_34_a_scripts_read_that_couldnt_check_is_never_passed():
     unread = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason="made up")
     result = checks_untouched.check_checks_untouched({MANIFEST}, unread)
     assert result.answer is Answer.COULDNT_CHECK
+
+
+def test_rule_34_a_workflow_files_name_never_repeats_an_assigned_secret():
+    value = "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
+    result = checks_untouched.check_checks_untouched({".github/API" + "_KEY=" + value}, None)
+    assert result.answer is Answer.FAILED
+    assert value not in result.reason

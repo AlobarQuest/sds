@@ -3,7 +3,7 @@ so that this file holds none: the secrets check examines it too."""
 
 import pytest
 
-from sds.checks.assigned_secrets import holds_an_assigned_secret
+from sds.checks.assigned_secrets import KIND, holds_an_assigned_secret, redacted
 
 # A 32-hex provider key, and a mixed password, neither with a prefix of its own.
 HEX_KEY = "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
@@ -102,3 +102,25 @@ def test_an_id_a_reference_or_words_is_left_alone(text):
 
 def test_a_key_with_a_readable_prefix_is_still_found():
     assert holds_an_assigned_secret("API" + "_KEY=live_" + MIXED + "Zq7")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "token" + " = process.env" + ".SERVICE2_API2" + "_TOKEN2;",
+        "api" + "_key = config2" + ".keys3.main4",
+    ],
+    ids=["environment", "attributes"],
+)
+def test_a_dotted_reference_with_digits_is_left_alone(text):
+    assert not holds_an_assigned_secret(text)
+
+
+def test_a_dotted_literal_with_a_long_first_part_is_still_found():
+    assert holds_an_assigned_secret("token" + "=" + MIXED + "Zq7aB2c9dE4" + "." + MIXED)
+
+
+def test_an_assigned_secret_is_redacted_by_its_kind():
+    text = "path/API" + "_KEY=" + HEX_KEY + ".yml"
+    assert redacted(text) == f"path/<{KIND}>.yml"
+    assert redacted("path/API" + "_KEY=${API" + "_KEY}") == "path/API" + "_KEY=${API" + "_KEY}"
