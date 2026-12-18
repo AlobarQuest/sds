@@ -65,9 +65,11 @@ from sds.landlord.journal import EXIT_CODE, MIGRATION_KEYS, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
     COMMIT_LABEL,
+    CPU_LABEL,
     EXPIRES_LABEL,
     KIND_MIGRATION,
     LABEL,
+    MEMORY_LABEL,
     Launches,
 )
 from sds.landlord.logs import log
@@ -240,6 +242,8 @@ def _build_and_run(
                 CLIENT_LABEL: run.client,
                 COMMIT_LABEL: commit,
                 EXPIRES_LABEL: expiry.isoformat(),
+                CPU_LABEL: str(limits.cpu_millicores),
+                MEMORY_LABEL: str(limits.memory_mib),
             },
             network=network,
             cpu_millicores=limits.cpu_millicores,

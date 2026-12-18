@@ -30,6 +30,7 @@ from sds.landlord.launches import (
     CLIENT_LABEL,
     CPU_LABEL,
     KIND_LAUNCH,
+    KIND_MIGRATION,
     LABEL,
     MEMORY_LABEL,
     Launches,
@@ -99,11 +100,18 @@ def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
 def is_over_share(
     launches: Launches, name: str, share: Share, cpu_millicores: int, memory_mib: int
 ) -> bool:
-    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`."""
+    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`.
+
+    A migration this landlord is running counts from `launches.migrating`, whose limits hold from
+    the build on; one left from before a restart counts from its container's labels."""
     standing = [
         each
         for each in launches.docker.containers(LABEL)
-        if each.labels.get(CLIENT_LABEL) == name and each.labels.get(LABEL) == KIND_LAUNCH
+        if each.labels.get(CLIENT_LABEL) == name
+        and (
+            each.labels.get(LABEL) == KIND_LAUNCH
+            or (each.labels.get(LABEL) == KIND_MIGRATION and each.name not in launches.migrating)
+        )
     ]
     created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
     migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]

@@ -5,8 +5,9 @@ whatever happens, and answers done with the exit code alone."""
 
 from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
 from sds.landlord.created import DATABASE, created_record
-from sds.landlord.launches import CLIENT_LABEL, KIND_MIGRATION, LABEL
+from sds.landlord.launches import CLIENT_LABEL, CPU_LABEL, KIND_MIGRATION, LABEL, MEMORY_LABEL
 from sds.landlord.migrations import run_image, run_name
+from sds.landlord.vendors import AppSettings, NewRun
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 from tests.landlord.conftest import COMMIT, log_lines
 from tests.landlord.migrate.conftest import (
@@ -113,6 +114,17 @@ def test_a_migration_that_would_pass_the_clients_share_is_couldnt_check(migratin
     clients.write_text(
         clients.read_text().replace("cpu_millicores = 4000", "cpu_millicores = 999", 1)
     )
+    assert migrating.ask(migrate_body())[0] == 503
+    assert migrating.docker.builds == []
+
+
+def test_a_run_left_from_before_a_restart_still_counts_against_the_clients_share(migrating):
+    """The landlord's own count of its runs starts empty; the left run's labels still count."""
+    labels = {LABEL: KIND_MIGRATION, CLIENT_LABEL: "client-a", CPU_LABEL: "3500", MEMORY_LABEL: "1"}
+    earlier = run_name("client-a", "an-earlier-ask")
+    left = NewRun(run_image(earlier, COMMIT), ("npm",), AppSettings({}), labels, "apps", 3500, 1)
+    migrating.docker.images.add(left.image)
+    migrating.docker.create_run(earlier, left)
     assert migrating.ask(migrate_body())[0] == 503
     assert migrating.docker.builds == []
 

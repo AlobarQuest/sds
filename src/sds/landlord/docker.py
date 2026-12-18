@@ -176,6 +176,8 @@ class Docker:
                 "NetworkMode": new.network,
                 "SecurityOpt": ["no-new-privileges"],
                 "PidsLimit": MOST_PROCESSES,
+                # Rule 23: the run's output can hold a setting, so Docker keeps none of it.
+                "LogConfig": {"Type": "none"},
             },
         }
         self._call("POST", "/containers/create?" + urlencode({"name": name}), body, (201,))

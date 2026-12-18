@@ -22,7 +22,7 @@ An instance's Release asks `POST /v1/migrate` with
 5. Reads the app's own variables from Coolify (`GET /api/v1/applications/{uuid}/envs`; the token
    needs `read:sensitive`), and runs the command once from the image, with those variables as its
    environment, on the client's apps network, within the limits. Neither the variables nor the
-   run's output is logged or replied.
+   run's output is logged or replied, and the container's log driver is `none`, so Docker keeps none.
 6. Removes the container and the image, each named in a log line first, also on failure. A remove
    that fails is logged by name (`a migration's container can't be removed`, `a migration's image
    can't be removed`) and the answer stands: remove the one named by hand.

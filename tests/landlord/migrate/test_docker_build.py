@@ -85,6 +85,22 @@ def test_a_runs_container_has_the_apps_settings_as_its_environment_and_its_limit
     assert created["HostConfig"]["NanoCpus"] == 1_000_000_000
 
 
+def test_a_runs_output_is_never_kept_by_docker(docker_api):
+    """Rule 23: a migration that prints a setting leaves it in no Docker log."""
+    docker_api.replies.append((201, b'{"Id": "abc"}'))
+    new = NewRun(
+        image=IMAGE,
+        command=("npm", "run", "migrate"),
+        environment=AppSettings({}),
+        labels={},
+        network="client-a-apps",
+        cpu_millicores=1000,
+        memory_mib=256,
+    )
+    Docker(docker_api.path).create_run("migration-0123", new)
+    assert json.loads(docker_api.asked[0][2])["HostConfig"]["LogConfig"] == {"Type": "none"}
+
+
 def test_a_build_past_its_time_limit_is_vendor_failed_however_its_output_comes(
     docker_api, monkeypatch
 ):
