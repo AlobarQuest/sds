@@ -25,6 +25,7 @@ from sds.orchestrator.entries import (
     LaunchLeft,
     Lifted,
     Made,
+    ModelSendStarted,
     ModelSent,
     Moved,
     NotAccepted,
@@ -633,8 +634,8 @@ def _model_calls(entries: Sequence[Entry]) -> int:
 
 
 def _cost(entries: Sequence[Entry]) -> int:
-    """Each model call at Make costs what its sends in the record cost, or its reply's cost when
-    that's more, as from a station that keeps no sends (rule 37)."""
+    """Each model call at Make costs what its sends in the record count (`sends_cost`), or its
+    reply's cost when that's more, as from a station that keeps no sends (rule 37)."""
     names = {
         (entry.round, entry.name)
         for entry in entries
@@ -642,11 +643,30 @@ def _cost(entries: Sequence[Entry]) -> int:
         and entry.stage is Stage.MAKE
         and isinstance(entry.call, ModelCall)
     }
-    sent: Counter[tuple[int, str]] = Counter()
+    sent = sends_cost(entries)
     replied: Counter[tuple[int, str]] = Counter()
     for entry in entries:
-        if isinstance(entry, ModelSent):
-            sent[(entry.round, entry.call_name)] += entry.cost
-        elif isinstance(entry, Replied) and entry.stage is Stage.MAKE:
+        if isinstance(entry, Replied) and entry.stage is Stage.MAKE:
             replied[(entry.round, entry.name)] += entry.reply.cost
     return sum(max(sent[name], replied[name]) for name in names)
+
+
+def sends_cost(entries: Sequence[Entry]) -> Counter[tuple[int, str]]:
+    """What each model call's sends count, by round and call name: each settled send's cost, and
+    the most each send may cost that started and was never settled, as when the instance stopped
+    before it heard back (rule 37)."""
+    settled = {
+        (entry.round, entry.call_name, entry.number)
+        for entry in entries
+        if isinstance(entry, ModelSent)
+    }
+    counted: Counter[tuple[int, str]] = Counter()
+    for entry in entries:
+        if isinstance(entry, ModelSent):
+            counted[(entry.round, entry.call_name)] += entry.cost
+        elif (
+            isinstance(entry, ModelSendStarted)
+            and (entry.round, entry.call_name, entry.number) not in settled
+        ):
+            counted[(entry.round, entry.call_name)] += entry.most_cost
+    return counted

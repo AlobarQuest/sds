@@ -57,6 +57,8 @@ def test_a_run_of_any_other_shape_is_couldnt_check_in_fixed_words(ran, reason):
     answer = subscription(Cli(ran)).send(CONVERSATION)
 
     assert (answer.answer, answer.reason) == (Said.COULDNT_CHECK, reason)
+    # Only a run whose usage can't be read leaves the budget to count the most it allowed.
+    assert answer.cost_unread is (reason == NO_USAGE)
 
 
 def test_with_no_token_the_cli_isnt_run():

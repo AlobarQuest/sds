@@ -36,6 +36,7 @@ from sds.modules.model_station.contract import (
     Conversation,
     ModelAnswer,
     Said,
+    cost_unread,
     couldnt,
     most_input_tokens,
     whole_number,
@@ -166,7 +167,7 @@ def answer_from(status: int, body: bytes, prices: Prices) -> ModelAnswer:
     if status != 200:
         return couldnt(f"Anthropic's API answered {status}", cost or 0)
     if cost is None:
-        return couldnt(NO_USAGE)
+        return cost_unread(NO_USAGE)
     text = _text(parsed)
     if text is None:
         return couldnt(NO_TEXT, cost)

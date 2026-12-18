@@ -46,6 +46,8 @@ class Ended(Enum):
     NO_COST_LEFT = "the model's cost was used before the attempt ended"
     NO_TURNS_LEFT = "the model took every turn an attempt has"
     LAUNCH_ENDED = "the landlord's launch couldn't go on"
+    OVERSPENT = "a send cost more than the most it was allowed"
+    CUT_SHORT = "the attempt was cut short after a send, and how it ended isn't known"
 
     def __bool__(self) -> NoReturn:
         raise TypeError("an attempt ends one of several ways; compare it with `is`")
