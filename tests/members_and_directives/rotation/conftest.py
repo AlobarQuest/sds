@@ -26,8 +26,7 @@ from tests.identity_and_secrets.rotation.conftest import SECRET
 from tests.identity_and_secrets.rotation.conftest import client as client
 from tests.identity_and_secrets.rotation.conftest import world as world
 from tests.make.stage.conftest import STAGE as MAKE
-from tests.orchestrator.conftest import Flow
-from tests.orchestrator.held_updates.conftest import InMemoryWorkList
+from tests.orchestrator.conftest import Flow, InMemoryRecord
 
 NOW = datetime(2026, 12, 16, 12, tzinfo=UTC)
 STORE_MODULE = Actor(ActorKind.MODULE, "the secret store module")
@@ -50,7 +49,7 @@ class RotationFlow(Flow):
     def __init__(self, world):
         super().__init__()
         self.world = world
-        self.record = InMemoryWorkList()
+        self.record = InMemoryRecord()
         self.now = NOW
         self.make_parts = None
         station = SecretStoreStation(

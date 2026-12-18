@@ -129,7 +129,14 @@ class Migrations:
             raise ValueError("a footprint's migrations name each database once")
 
     def holds(self, path: str) -> bool:
-        """Whether `path`, from the member's root, is a file in the migrations folder."""
+        """Whether `path`, from the member's root, is a file in the migrations folder. A path
+        `check_path` refuses, such as one with a `.` or `..` segment, is held by no folder."""
+        try:
+            check_path(path, "a changed file's path")
+        except ValueError:
+            # Not swallowed: a path that names no file in the member is in no folder, which False
+            # says; Verify still checks the path against what the approved version may touch.
+            return False
         return path.startswith(f"{self.path}/")
 
 

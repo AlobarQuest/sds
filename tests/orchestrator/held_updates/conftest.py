@@ -117,13 +117,6 @@ def held_update_work(work, member=MEMBER, dependency=DEPENDENCY):
     return (requested(work, member), proposed(work, dependency=dependency), held(work))
 
 
-class InMemoryWorkList(InMemoryRecord):
-    """The in-memory record, which also lists every work it holds, as `PostgresWorkList` does."""
-
-    def works(self):
-        return tuple(dict.fromkeys(entry.work for entry in self.kept))
-
-
 class OnPostgres:
     """A record on PostgreSQL that adds, and lists every work through `PostgresWorkList`."""
 
@@ -146,7 +139,7 @@ class OnPostgres:
 def work_list(request):
     """A work list that holds only what the test adds."""
     if request.param == "in memory":
-        return InMemoryWorkList()
+        return InMemoryRecord()
     return OnPostgres(request.getfixturevalue("new_database")().in_service())
 
 

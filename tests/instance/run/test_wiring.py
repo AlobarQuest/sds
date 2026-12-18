@@ -11,6 +11,7 @@ from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.instance.off_the_loop import BackupsOffTheLoop
 from sds.instance.run_settings import (
     MODEL_ATTEMPTS,
     MODEL_COST,
@@ -264,7 +265,10 @@ def _reaches(start, kind):
 
 def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, record, landlord):
     modules = wired.orchestrator.stations.modules
-    assert _reaches(vars(modules[SECRET_STORE]), LandlordCaller)
+    off = modules[SECRET_STORE]
+    assert isinstance(off, BackupsOffTheLoop)
+    [secret_store] = [held for held in vars(off).values() if isinstance(held, SecretStoreStation)]
+    assert _reaches(vars(secret_store), LandlordCaller)
     for module, station in modules.items():
         if module != SECRET_STORE:
             assert not _reaches(station, LandlordCaller), module

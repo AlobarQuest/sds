@@ -1,7 +1,9 @@
 """Move one piece of work along, one act at a time.
 
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
-stage, or one call to a station. Running a step again is safe at every point. Work the client
+stage, or one call to a station. Running a step again is safe at every point. Under the Warden's
+stop, a step acts on nothing, and only keeps the reply to an ask a station sent before the stop and
+holds now (`KeepsReplies`), so the record says what happened. Work the client
 cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
 act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
 Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
@@ -99,6 +101,12 @@ report, as the running-commit read does. At Release, each of a restart's health 
 first waits the set time after the reply to the read before it (`sds.release.restart`), so a
 restarting app isn't read without a pause; the work waits under Release's limit, with no alert.
 
+At Release, before the first ask of work that names its member, a step reads the record through
+`works`: a restart waits while the member's other unfinished work is at Release, and other work
+waits while a restart of the member has asked there (`sds.orchestrator.beside_a_restart`). The work
+waits under Release's limit, with no alert, and past the limit the alarm raises it (rule 21). With
+no `works` joined, the step is refused by name and adds nothing.
+
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
@@ -133,6 +141,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Protocol, runtime_checkable
 
 from sds.checks.result import Answer
 from sds.checks.run_check import CouldntCheckError, run_check
@@ -153,8 +162,9 @@ from sds.members_and_directives.kinds_of_change import SECURITY_PATCH
 from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.beside_a_restart import why_it_waits
 from sds.orchestrator.budget import Budget
-from sds.orchestrator.calls import Asked, Call, ModelCall, reply_problem
+from sds.orchestrator.calls import Asked, Call, ModelCall, Reply, reply_problem
 from sds.orchestrator.entries import (
     AcceptedAsTheSameChange,
     AcceptedByCheck,
@@ -230,6 +240,7 @@ from sds.propose.version_limit import check_version_limits
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
+from sds.record.work_list import WorkList
 from sds.release.restart import read_waits_from
 from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.health_after import is_the_health_read
@@ -252,6 +263,7 @@ NO_MAKE_PARTS = "Make needs the member's footprint Make part"
 ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member, or isn't one"
 NO_HELD_UPDATES = "checking the holds needs the member's held updates"
 NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
+NO_WORKS = "Release needs the record's list of works, to see the member's other work there"
 
 
 class StepKind(Enum):
@@ -297,6 +309,16 @@ class Step:
         return self.kind in alerts or self.waits_for_the_client
 
 
+@runtime_checkable
+class KeepsReplies(Protocol):
+    """A station that may hold the reply to an ask it sent before, such as a backup's ask sent off
+    the runner's loop (`sds.instance.off_the_loop`)."""
+
+    def finished(self, asked: Asked) -> Reply | None:
+        """The reply to `asked`, when it's done, or None. Sends nothing."""
+        ...
+
+
 class StageRaisedError(Exception):
     """A stage raised in place of giving back an outcome. The message names the stage."""
 
@@ -316,7 +338,9 @@ class Orchestrator:
     only for a version that updates a dependency.
     `release_parts` reads the member's footprint Release part; it's needed only at Release, on
     every step, and at Watch and report, for work Release deployed. `make_parts` reads the member's
-    footprint Make part; it's needed only at Make, on every step.
+    footprint Make part; it's needed only at Make, on every step. `works` lists every work the
+    record holds; it's needed at Release, before the first ask of work that names its member, to
+    see whether it waits beside a restart (`sds.orchestrator.beside_a_restart`).
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
@@ -342,6 +366,7 @@ class Orchestrator:
     held_updates: ReadsHeldUpdates | None = None
     release_parts: ReadsReleaseParts | None = None
     make_parts: ReadsMakeParts | None = None
+    works: WorkList | None = None
     decide_reminder_after: timedelta | None = None
 
     def __post_init__(self) -> None:
@@ -380,7 +405,8 @@ class Orchestrator:
             return Step(StepKind.FINISHED)
         stop = read_stop(self.stop, FIRST if place is None else place.stage)
         if stop.switch is not Switch.CLEAR:
-            return Step(StepKind.HELD, stop.reason)
+            stopped = None if place is None else self._keep_a_finished_reply(place, entries, now)
+            return stopped or Step(StepKind.HELD, stop.reason)
         if place is None:
             return self._move(work, FIRST, 1, now)
         if place.ended is not None and place.stage is not LAST:
@@ -608,6 +634,10 @@ class Orchestrator:
         overspent = None if place.ended is not None else self.budget.is_overspent(place)
         if overspent is not None:
             return self._stop(place, overspent, now)
+        if place.stage is Stage.RELEASE:
+            beside = self._beside_a_restart(place, entries)
+            if beside is not None:
+                return beside
         stage = self.stages.get(place.stage)
         if stage is None:
             return Step(StepKind.REFUSED, f"{place.stage.value} isn't joined")
@@ -662,6 +692,18 @@ class Orchestrator:
         line = self._line(place, place.stage, returned, now)
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
+
+    def _beside_a_restart(self, place: Place, entries: Sequence[Entry]) -> Step | None:
+        """The wait at Release of a restart beside the member's other work there, or of other work
+        beside a restart that has asked there; None when the work doesn't wait, and for a backup,
+        which doesn't touch the app. With no list of works joined, other work that names its member
+        is refused, so a later step asks again."""
+        if first_entry(place.work, entries) is None or backup_of(place.work, entries) is not None:
+            return None
+        if self.works is None:
+            return Step(StepKind.REFUSED, NO_WORKS)
+        why = why_it_waits(place.work, entries, place.round, self.works)
+        return None if why is None else Step(StepKind.WAITING, why)
 
     @staticmethod
     def _needs_the_release_part(place: Place, given: Given) -> bool:
@@ -806,6 +848,29 @@ class Orchestrator:
                 f"{call.name} has no reply yet",
                 waits_for_the_client=asks_the_client_at_decide(called),
             )
+        return self._add_reply(place, called, asked, reply, now) or Step(StepKind.REPLIED)
+
+    def _keep_a_finished_reply(
+        self, place: Place, entries: Sequence[Entry], now: datetime
+    ) -> Step | None:
+        """Under the Warden's stop, keep the reply to the work's ask that a station sent before the
+        stop and holds now, so the record says what happened (rule 6). Nothing is sent. The step
+        when the reply stops the work; None otherwise."""
+        called = place.unanswered
+        if called is None:
+            return None
+        station = self.stations.taking(called.call, called.stands_in_for)
+        if not isinstance(station, KeepsReplies):
+            return None
+        asked = self._what_is_asked(place, called, entries)
+        reply = station.finished(asked)
+        return None if reply is None else self._add_reply(place, called, asked, reply, now)
+
+    def _add_reply(
+        self, place: Place, called: Called, asked: Asked, reply: Reply, now: datetime
+    ) -> Step | None:
+        """Add the station's reply. The step when it stops the work; None once it's added."""
+        call = called.call
         problem = reply_problem(asked, reply)
         if problem is not None:
             return self._stop(place, f"the reply to {call.name} is refused: {problem}", now)
@@ -819,8 +884,7 @@ class Orchestrator:
             reply=reply,
             stood_in_for=called.stands_in_for,
         )
-        stops = self._keep(place, replied, f"the reply to {call.name}", now)
-        return stops or Step(StepKind.REPLIED)
+        return self._keep(place, replied, f"the reply to {call.name}", now)
 
     def _read_draft(
         self, place: Place, draft: Replied, entries: Sequence[Entry], now: datetime

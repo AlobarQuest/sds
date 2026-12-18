@@ -30,7 +30,9 @@ credential whether a value opens the instance's paths.
 A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
 store station is handed the landlord caller (D-130, rule 26): the GitHub and toolchain stations are
 handed the secret store station, and ask it for a GitHub token, or a launch's files read out, and
-get back only that. They're built for each call's member (`sds.instance.member_stations`).
+get back only that. They're built for each call's member (`sds.instance.member_stations`). A
+backup's ask reaches the secret store station off the runner's loop
+(`sds.instance.off_the_loop`), so the loop never waits on a dump.
 """
 
 import time
@@ -58,6 +60,7 @@ from sds.instance.change_manager_check import credential_taken
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.instance_secrets import client_of
 from sds.instance.member_stations import EachMembersStation, ReadsRepositories
+from sds.instance.off_the_loop import BackupsOffTheLoop
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
 from sds.instance.run_settings import (
     INSTANCE_NAME,
@@ -284,6 +287,7 @@ def wire(
         held_updates=HeldUpdatesOnTheRecord(outside.record),
         release_parts=outside.release_parts,
         make_parts=outside.make_parts,
+        works=outside.record,
     )
     alarm = Alarm(
         orchestrator,
@@ -468,6 +472,6 @@ def module_stations(
         ),
         GITHUB: each_members(github),
         TOOLCHAIN: each_members(toolchain),
-        SECRET_STORE: secret_store,
+        SECRET_STORE: BackupsOffTheLoop(secret_store),
         MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
     }

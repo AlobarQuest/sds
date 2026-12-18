@@ -5,7 +5,10 @@ next, until the loop's `ending` is set, which ends it after the pass it's in.
 The Warden's stop is read on every pass (rule 35). Read at Intake, anything but clear holds the
 reporters, so no fact enters, and a reporter asks it again before each dependency and each fact;
 each step reads it again for its own stage, so no work acts. The alarm only reports, so it runs
-whatever the stop says.
+whatever the stop says. A pass never waits on a backup's ask, which can take as long as a dump: the
+ask goes to the landlord off the loop (`sds.instance.off_the_loop`), so the loop goes on reading the
+stop and running the other lanes. Its reply is kept at the work's first step once it's done, even
+under the stop, since an ask already sent can't be taken back.
 
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
 goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the

@@ -63,6 +63,10 @@ class InMemoryRecord:
     def entries(self, work):
         return tuple(entry for entry in self.kept if entry.work == work)
 
+    def works(self):
+        """Every work it holds, as `PostgresWorkList` lists them."""
+        return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
     def add(self, entry):
         self.check_kind(entry)
         self.screen(entry)
@@ -226,6 +230,7 @@ class Flow:
             size_limit=self.size_limit,
             wait=self.wait,
             make_parts=self.make_parts,
+            works=self.record,
             decide_reminder_after=self.decide_reminder_after,
         )
 

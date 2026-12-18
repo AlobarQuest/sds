@@ -1,7 +1,8 @@
 """House rule 4's failure paths: a refused restart is stuck at Release with the refusal in the
 record; a restart asked again restarts the app once; a lane run again starts no second restart;
 restarts past their limit start none and are reported for an alert; and an app still failing after
-its restart waits at Release, or raises at Watch and report, for an alert."""
+its restart waits at Release, or raises at Watch and report, for an alert; and a restart waits at
+Release while the member's deploy is there."""
 
 from datetime import timedelta
 
@@ -10,7 +11,7 @@ import pytest
 from sds.identity_and_secrets import restart_call
 from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import RESTART_READ_WAITS, StageRaisedError, StepKind
-from sds.orchestrator.entries import Outcome, Replied, Retried, Stuck
+from sds.orchestrator.entries import Happened, Moved, Outcome, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
 from sds.release.restart import MOST_READS
 from sds.watch_and_report.restart import StillDownError
@@ -220,3 +221,37 @@ def test_a_health_read_that_raises_is_couldnt_check_for_its_member_alone(flow):
     assert report.member == NAME
     assert report.answer.taken is Taken.COULDNT_CHECK
     assert "zz-reader-said" not in report.answer.reason
+
+
+def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_leaves(flow):
+    flow.report()
+    standing = "reported fact: a deploy of member-a"
+    flow.record.add(
+        Happened(
+            work=standing,
+            stage=Stage.INTAKE,
+            round=1,
+            by=flow.module_actor,
+            at=flow.now,
+            client=NAME.client,
+            member=NAME.name,
+            fact="a deploy",
+            kind="a security patch",
+        )
+    )
+    flow.record.add(
+        Moved(work=standing, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now)
+    )
+
+    step = flow.run()
+
+    assert step.kind is StepKind.WAITING
+    assert standing in step.reason
+    assert flow.restarts.asked == []
+
+    flow.record.add(
+        Moved(work=standing, stage=Stage.WATCH_AND_REPORT, round=1, by=flow.instance, at=flow.now)
+    )
+
+    assert flow.run().kind is StepKind.FINISHED
+    assert len(flow.restarts.asked) == 1

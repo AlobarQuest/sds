@@ -32,6 +32,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import StageLine
 from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.stations import Station
 from sds.orchestrator.stop import Switch
 from sds.propose.stage import ProposeStage
 from sds.record.member_entries import MemberName
@@ -40,8 +41,7 @@ from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.stage import VerifyStage
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.make.stage.conftest import STAGE as MAKE
-from tests.orchestrator.conftest import Flow
-from tests.orchestrator.held_updates.conftest import InMemoryWorkList
+from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
 
 # 03:00 UTC: an hour past the backup's time, 02:00.
@@ -127,14 +127,14 @@ class BackupFlow(Flow):
 
     def __init__(self):
         super().__init__()
-        self.record = InMemoryWorkList()
+        self.record = InMemoryRecord()
         self.member_record = InMemoryMemberRecord()
         self.now = NOW
         self.backups = MadeUpBackups()
         self.footprints = Footprints()
         self.stop = Clear()
         self.make_parts = None
-        self.modules = {
+        self.modules: dict[str, Station] = {
             SECRET_STORE: SecretStoreStation(
                 Actor(ActorKind.MODULE, SECRET_STORE),
                 NoLandlord(),
