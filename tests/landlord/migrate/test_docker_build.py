@@ -12,16 +12,23 @@ from sds.landlord.docker import API, BUILD_LINE_CAP, Docker
 from sds.landlord.vendors import AppSettings, NewRun, VendorFailed
 
 IMAGE = "migration-0123:0123456789abcdef0123456789abcdef01234567"
+LABELS = {"sds.landlord": "migration", "sds.landlord.client": "client-a"}
 MARKER = "zz-docker-marker"
 
 
 def build(docker_api):
     Docker(docker_api.path).build_image(
-        IMAGE, b"made-up tar", "Dockerfile", cpu_millicores=1500, memory_mib=512, timeout=30
+        IMAGE,
+        b"made-up tar",
+        "Dockerfile",
+        cpu_millicores=1500,
+        memory_mib=512,
+        timeout=30,
+        labels=LABELS,
     )
 
 
-def test_a_build_is_sent_with_its_limits_and_no_build_argument(docker_api):
+def test_a_build_is_sent_with_its_limits_and_labels_and_no_build_argument(docker_api):
     docker_api.replies += [(200, b'{"stream": "Step 1/2"}\r\n{"stream": "done"}\r\n'), (200, b"{}")]
     build(docker_api)
     method, path, body = docker_api.asked[0]
@@ -37,6 +44,7 @@ def test_a_build_is_sent_with_its_limits_and_no_build_argument(docker_api):
         "memswap": str(512 * 1024 * 1024),
         "cpuperiod": "100000",
         "cpuquota": "150000",
+        "labels": json.dumps(LABELS),
     }
     assert docker_api.asked[1][:2] == ("GET", f"{API}/images/{IMAGE.replace(':', '%3A')}/json")
 
@@ -116,3 +124,25 @@ def test_a_long_line_of_a_builds_output_is_read_in_pieces_and_never_judged(docke
     long_line = b'{"stream": "' + b"x" * (BUILD_LINE_CAP * 2) + b'"}\n'
     docker_api.replies += [(200, long_line + b'{"stream": "done"}\n'), (200, b"{}")]
     build(docker_api)
+
+
+def test_each_tag_of_each_labelled_image_is_listed_with_the_images_labels(docker_api):
+    listed = [
+        {"RepoTags": [IMAGE], "Labels": LABELS},
+        {"RepoTags": None, "Labels": LABELS},
+        {"RepoTags": ["<none>:<none>"], "Labels": LABELS},
+    ]
+    docker_api.replies.append((200, json.dumps(listed).encode()))
+    images = Docker(docker_api.path).labelled_images("sds.landlord")
+    assert [(each.name, each.labels) for each in images] == [(IMAGE, LABELS)]
+    method, path, _ = docker_api.asked[0]
+    asked = urlsplit(path)
+    assert (method, asked.path) == ("GET", f"{API}/images/json")
+    assert parse_qs(asked.query) == {"filters": [json.dumps({"label": ["sds.landlord"]})]}
+
+
+@pytest.mark.parametrize("reply", [(500, b"{}"), (200, b"{}"), (200, b"[7]")])
+def test_an_image_list_not_of_dockers_contract_is_vendor_failed(docker_api, reply):
+    docker_api.replies.append(reply)
+    with pytest.raises(VendorFailed):
+        Docker(docker_api.path).labelled_images("sds.landlord")

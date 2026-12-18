@@ -32,6 +32,7 @@ from sds.landlord.launches import Launches, LaunchSettings
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.settings import DEFAULT_LOGS_CAPS
 from sds.landlord.vendors import (
+    AppBranch,
     IssuedToken,
     TreeEntry,
     VendorFailed,
@@ -59,6 +60,11 @@ CLIENT_NAMES = ClientNames(
     },
 )
 PROXY = "made-up-proxy"
+# The branch the hosting deploys each app from, by its uuid.
+BRANCHES = {
+    "appuuida1": AppBranch("made-up-owner/a-web", "main"),
+    "appuuidb1": AppBranch("made-up-owner/b-web", "main"),
+}
 
 LIST = """
 [clients.client-a.repositories.a-web]
@@ -115,6 +121,15 @@ class FakeHosting:
     logs: str = "made-up line one\nmade-up line two\n"
     engines: dict[str, str] = field(default_factory=dict)
     failing: bool = False
+    branches: dict[str, AppBranch] = field(default_factory=lambda: dict(BRANCHES))
+    branch_failing: bool = False
+    branches_read: list[str] = field(default_factory=list)
+
+    def app_branch(self, app: str) -> AppBranch:
+        self.branches_read.append(app)
+        if self.branch_failing:
+            raise VendorFailed("Coolify answered 500, not 200")
+        return self.branches[app]
 
     def deploy(self, app: str, commit: str) -> None:
         self.deployed.append((app, commit))
@@ -329,11 +344,21 @@ class Clock:
 
 @dataclass
 class FakeCode:
-    """A member's code at one commit: each path's mode and content."""
+    """A member's code at one commit: each path's mode and content. Every commit is on every
+    branch but those in `off_branch`; a compare raises when `compare_failing`."""
 
     files: dict[str, tuple[str, bytes]] = field(default_factory=lambda: dict(MEMBERS_FILES))
     asked: list[tuple[str, str]] = field(default_factory=list)
     failing: bool = False
+    off_branch: set[str] = field(default_factory=set)
+    compare_failing: bool = False
+    compared: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def is_on_branch(self, repository, branch, commit):
+        self.compared.append((repository.full_name, branch, commit))
+        if self.compare_failing:
+            raise VendorFailed("GitHub answered 500, not 200")
+        return commit not in self.off_branch
 
     def tree(self, repository, commit):
         self.asked.append((repository.full_name, commit))

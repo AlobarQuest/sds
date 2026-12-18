@@ -13,12 +13,18 @@ An instance's Release asks `POST /v1/migrate` with
    It reads the app's source from Coolify (`GET /api/v1/applications/{uuid}`: its `git_repository`,
    `base_directory`, and `dockerfile_location`, for an app whose build pack is `dockerfile`), and
    refuses a repository not on the client's list.
+   It refuses a commit that isn't on the app's branch, `{"refused": "commit_not_on_branch"}`: it
+   reads the branch from Coolify (the app's `git_branch`) and asks GitHub's compare of the branch
+   with the commit, with its own App's token. The commit must be the branch's head or behind it. A
+   branch read or a compare that fails is couldn't check. Either way nothing is fetched, built, or
+   run. The deploy ask (`POST /v1/deploy`) makes the same check before it deploys.
 2. Refuses a command the npm toolchain module doesn't declare, or a commit that isn't 40 lowercase
    hex characters (`400`).
 3. Checks the run's limits fit the client's share, with its launches and created resources.
 4. Fetches the commit's files from GitHub itself, by the commit, with its own App's token for the
    one repository, and builds the image from the app's folder with its Dockerfile on the server's
-   Docker, tagged `migration-<fingerprint>:<commit>`. No build argument and no secret go in.
+   Docker, tagged `migration-<fingerprint>:<commit>` and labelled `sds.landlord=migration` with its
+   client and commit. No build argument and no secret go in.
 5. Reads the app's own variables from Coolify (`GET /api/v1/applications/{uuid}/envs`; the token
    needs `read:sensitive`), and runs the command once from the image, with those variables as its
    environment, on the client's apps network, within the limits. Neither the variables nor the
@@ -33,6 +39,10 @@ An instance's Release asks `POST /v1/migrate` with
    its time limit, and the Warden decides what to do with the work. One that failed before its
    start was asked (the fetch, the build, or the container's create) is tried whole again.
    A build past its time limit is ended by closing its connection to Docker, which cancels it.
+   An image with that label and name whose run is neither live nor has a container, such as one
+   built just before a restart, is removed by the reaper at start and on each pass after, named
+   first in a log line (`removing a migration's image: no run owns it`). An image built before the
+   label existed isn't found: remove it by hand.
 
 Its record of each run is in `<state>/migrations/<client>.<ask id>.json`.
 

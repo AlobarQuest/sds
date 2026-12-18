@@ -247,8 +247,9 @@ def test_each_answer_has_its_one_shape():
     )
 
 
-def test_the_refusals_are_the_contracts_six():
+def test_the_refusals_are_the_contracts_seven():
     assert {refusal.value for refusal in Refusal} == {
+        "commit_not_on_branch",
         "not_on_the_list",
         "not_a_name",
         "over_share",

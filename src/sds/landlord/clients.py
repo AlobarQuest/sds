@@ -111,6 +111,12 @@ class Client:
         networks = () if self.hosting is None else self.hosting.networks()
         return (*self.repositories, *self.apps, *self.databases, *networks)
 
+    def repository_named(self, full_name: str) -> Repository | None:
+        """The client's repository whose full name is `full_name`, or None when it has none."""
+        return next(
+            (each for each in self.repositories.values() if each.full_name == full_name), None
+        )
+
 
 # A client with nothing on the list: every name it asks for is refused.
 NOBODYS: Final = Client(repositories={}, apps={})

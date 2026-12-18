@@ -148,9 +148,24 @@ def test_a_status_the_contract_doesnt_name_couldnt_check(deploy, landlord, statu
     assert result.commit is None
 
 
-def test_the_refusal_is_the_one_the_contract_gives(deploy, landlord):
-    landlord.answer(reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value}))
-    assert deploy().refusal is Refusal.NOT_ON_THE_LIST
+@pytest.mark.parametrize("refusal", [Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH])
+def test_each_refusal_the_contract_gives_is_refused_by_name(deploy, landlord, refusal):
+    landlord.answer(reply(REFUSED_STATUS, {REFUSED_KEY: refusal.value}))
+    answer = deploy()
+    assert (answer.answer, answer.refusal) == (Deploy.REFUSED, refusal)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {REFUSED_KEY: Refusal.OVER_SHARE.value},
+        {REFUSED_KEY: Refusal.COMMIT_NOT_ON_BRANCH.value, RESOURCE: RESOURCE_NAME},
+        {REFUSED_KEY: "made-up"},
+    ],
+)
+def test_a_403_that_isnt_one_of_the_deploys_refusals_couldnt_check(deploy, landlord, body):
+    landlord.answer(reply(REFUSED_STATUS, body))
+    assert deploy().answer is Deploy.COULDNT_CHECK
 
 
 def test_a_start_echoed_exactly_is_started(deploy, landlord):

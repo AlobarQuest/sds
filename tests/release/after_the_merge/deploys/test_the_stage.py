@@ -1,7 +1,9 @@
 """Release's stage alone, after the merge, for an app that deploys: the head read, then the deploy,
 then reads of the running commit until the app reports the candidate's commit."""
 
+from sds.identity_and_secrets.landlord_deploy import Deploy, DeployAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.calls import ModuleCall
@@ -88,6 +90,17 @@ def test_refused_gives_the_work_out_as_stuck_on_the_deploys_reply():
     assert (returned.line, returned.stuck_on) == (REFUSED_LINE, DEPLOY)
     assert (returned.call, returned.names, returned.facts) == (None, (), ())
     assert "GitHub" not in returned.line
+
+
+def test_a_commit_not_on_the_apps_branch_gives_the_work_out_as_stuck_on_the_deploys_reply():
+    off_branch = DeployAnswer(Deploy.REFUSED, refusal=Refusal.COMMIT_NOT_ON_BRANCH)
+    returned = run(headed().reply(deploy_reply(off_branch), name=DEPLOY))
+    assert (returned.outcome, returned.line, returned.stuck_on) == (
+        Outcome.STUCK,
+        REFUSED_LINE,
+        DEPLOY,
+    )
+    assert returned.call is None
 
 
 def test_the_candidates_commit_reported_gives_the_done_line_naming_it():
