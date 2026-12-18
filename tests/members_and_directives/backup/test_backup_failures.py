@@ -35,10 +35,10 @@ def test_a_refused_backup_is_stuck_at_release_with_the_refusal(flow):
     assert replied.call_name == stuck.call_name
     database = DATABASES[0]
     read = backup_call.read_reply(
-        replied.reply.data, database, backup_call.ask_id_of(flow.work, database)
+        replied.reply.data, database, backup_call.ask_id_of(flow.work_name(), database)
     )
     assert read.refusal is Refusal.TOO_LARGE
-    assert flow.backups.asked == [(database, backup_call.ask_id_of(flow.work, database))]
+    assert flow.backups.asked == [(database, backup_call.ask_id_of(flow.work_name(), database))]
 
 
 def test_a_backup_asked_again_after_couldnt_check_dumps_each_database_once(flow):
@@ -48,8 +48,8 @@ def test_a_backup_asked_again_after_couldnt_check_dumps_each_database_once(flow)
     assert flow.run().kind is StepKind.FINISHED
 
     first, second, third = flow.backups.asked
-    assert first == second == (DATABASES[0], backup_call.ask_id_of(flow.work, DATABASES[0]))
-    assert third == (DATABASES[1], backup_call.ask_id_of(flow.work, DATABASES[1]))
+    assert first == second == (DATABASES[0], backup_call.ask_id_of(flow.work_name(), DATABASES[0]))
+    assert third == (DATABASES[1], backup_call.ask_id_of(flow.work_name(), DATABASES[1]))
     assert len(flow.backups.dumped) == 2
 
 
@@ -89,7 +89,7 @@ def test_the_wardens_retry_asks_with_the_same_ask_id_and_never_dumps_a_stored_ba
     assert flow.run().kind is StepKind.FINISHED
 
     asked = [ask_id for _, ask_id in flow.backups.asked]
-    first, second = (backup_call.ask_id_of(flow.work, database) for database in DATABASES)
+    first, second = (backup_call.ask_id_of(flow.work_name(), database) for database in DATABASES)
     assert asked == [first, second, second, second, first, second]
     assert len(flow.backups.dumped) == 2
 

@@ -5,12 +5,13 @@ It runs only on SDS's own check's acceptance in this round, after Verify's line 
 for the databases the approved version may touch (`approved_databases`, rule 25); otherwise it
 raises by name. It gives back one call a run, each asked until its reply is in this round, through
 `sds.release.asking`: for each database in turn, the backup ask, to the secret store module, whose
-backup caller makes it (rule 18). Its ask id is made from the work's name and the database's
-(`backup_call.ask_id_of`), so an ask made again, by SDS's tries or the Warden's retry, never dumps a
-database the landlord already stored (rule 21). The reply, which the record keeps, holds the
-backup's time, size, checksum, and key. Backed up goes on to the next database, and once each is
-backed up, the done line names them. Refused gives the work out as stuck, naming the database and
-the landlord's refusal, so it comes to the Warden (as D-143).
+backup caller makes it (rule 18). Its ask id is made from the work's name outside the record, its id
+and its first entry's time, and the database's (`backup_call.ask_id_of`), so an ask made again, by
+SDS's tries or the Warden's retry, never dumps a database the landlord already stored (rule 21), and
+a work that arrives again under a deleted work's id never reads the old work's backup. The reply,
+which the record keeps, holds the backup's time, size, checksum, and key. Backed up goes on to the
+next database, and once each is backed up, the done line names them. Refused gives the work out as
+stuck, naming the database and the landlord's refusal, so it comes to the Warden (as D-143).
 
 Each reply is read only when the module itself gave it (rule 16), and strictly: one about another
 database or ask id is couldn't check, raised by name (rule 30). A backup acted on the work's member
@@ -91,7 +92,7 @@ def backed_up_in_round(given: Given) -> tuple[BackedUp, ...]:
     ]
     found = []
     for database in approved_databases(given):
-        ask_id = backup_call.ask_id_of(given.work, database)
+        ask_id = backup_call.ask_id_of(given.work_name(), database)
         answers = (backup_call.read_reply(each.reply.data, database, ask_id) for each in replies)
         backed = [each.backup for each in answers if each.backup is not None]
         if backed:
@@ -117,7 +118,7 @@ def _backup(given: Given, database: str, member: str) -> Ask:
         name=after_retries(given, f"the backup of the database {database}"),
         what=WHAT,
         module=SECRET_STORE,
-        ask=backup_call.ask(database, backup_call.ask_id_of(given.work, database)),
+        ask=backup_call.ask(database, backup_call.ask_id_of(given.work_name(), database)),
         may_act_on=(member,),
         line=f"the secret store module is asked to back up the database {database}",
         tries_used=TRIES_USED,
@@ -125,7 +126,9 @@ def _backup(given: Given, database: str, member: str) -> Ask:
 
 
 def _read(given: Given, data: object, database: str, member: str) -> ReadReply[BackupAnswer]:
-    answer = backup_call.read_reply(data, database, backup_call.ask_id_of(given.work, database))
+    answer = backup_call.read_reply(
+        data, database, backup_call.ask_id_of(given.work_name(), database)
+    )
     couldnt_check = answer.answer is Backup.COULDNT_CHECK
     if couldnt_check and answer.reason != backup_call.COULDNT_BACK_UP:
         # The reply itself can't be read: its reason is the call module's, in fixed words.

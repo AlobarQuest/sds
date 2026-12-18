@@ -19,6 +19,7 @@ from sds.modules.github.station import GitHubStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import work_name
 from tests.modules.github.conftest import MADE_UP_TOKEN, TIMEOUT
 from tests.modules.github.round_write.conftest import StandInReadOut, read
 
@@ -32,6 +33,9 @@ A_TOKEN = GitHubTokenAnswer(
     repository="example-owner/example-app",
     expires_at=NOW + timedelta(hours=1),
 )
+# The work as the conveyor gives it: its id, and its name outside the record.
+WORK = "work-1"
+WORK_NAME = work_name(WORK, NOW)
 NO_TOKEN = GitHubTokenAnswer(GitHubToken.COULDNT_CHECK, reason="the landlord gave no answer")
 
 
@@ -48,7 +52,7 @@ class StandInTokens:
 
 
 def asking(call: Call) -> Asked:
-    return Asked(work="work-1", stage=Stage.RELEASE, round=1, call=call)
+    return Asked(work=WORK, stage=Stage.RELEASE, round=1, call=call, work_name=WORK_NAME)
 
 
 def github_call(

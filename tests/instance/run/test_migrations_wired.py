@@ -30,7 +30,7 @@ from tests.release.after_the_merge.migrate.conftest import (
     the_run,
 )
 from tests.release.conftest import START as AT_RELEASE
-from tests.release.conftest import THE_MEMBER, WORK
+from tests.release.conftest import THE_MEMBER, WORK, WORK_NAME
 
 REFUSED = reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
 UNNAMED = reply(500, {"error": "made-up"})
@@ -82,7 +82,7 @@ def test_a_run_reaches_the_landlords_migrate_ask_with_the_works_ask_id(
     [sent] = stepped(settings, outside, clock, landlord, REFUSED)
     run = the_run(FIRST)
     assert json.loads(sent.body) == migrate_body(run)
-    assert run.ask_id == migrate_call.ask_id_of(WORK, run.commit, FIRST)
+    assert run.ask_id == migrate_call.ask_id_of(WORK_NAME, run.commit, FIRST)
 
 
 def test_a_refused_run_is_stuck_at_release_and_nothing_is_deployed(

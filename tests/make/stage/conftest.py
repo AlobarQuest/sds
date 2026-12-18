@@ -16,7 +16,7 @@ or the commit's message.
 """
 
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -80,6 +80,7 @@ from sds.orchestrator.kind_of_work import (
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import given_to_a_stage
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import work_name
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
@@ -87,8 +88,8 @@ from tests.orchestrator.conftest import START
 from tests.orchestrator.make_part.conftest import MakingFlow, Reader, gives
 
 WORK = "work-1"
-# The work as a launch's start names it: its id and the time its first entry was added, in UTC.
-LAUNCH_WORK = f"{WORK}@{START.astimezone(UTC).isoformat()}"
+# The work as SDS names it outside the record, a launch's start and a round's branch among them.
+WORK_NAME = work_name(WORK, START)
 MEMBER = "member-1"
 # Distinctive, so a test can show none reaches a line, an error, or the record's words.
 MARKER = "zz-make-marker-w5"
@@ -176,7 +177,7 @@ def form_reply(answer=FORM, head=HEAD, name=DEPENDENCY.name):
 
 def start_asked(number=1, head=HEAD, round=1):
     return StartAsk(
-        work=LAUNCH_WORK,
+        work=WORK_NAME,
         round=round,
         number=number,
         image=IMAGE,
@@ -250,13 +251,13 @@ def close_reply(answer=CLOSE_ANSWERS["closed"], launch=LAUNCH):
 
 
 def round_asked(launch=LAUNCH, base=HEAD, round=1):
-    return RoundAsk(work=WORK, round=round, launch=launch, base=base, message=message(round))
+    return RoundAsk(work=WORK_NAME, round=round, launch=launch, base=base, message=message(round))
 
 
 # A path named with the marker, so a test can show no line holds a path the reply names.
 MARKED_PATH = f"{MARKER}/app/menu.json"
 FILES = (WrittenBlob(MARKED_PATH, "100644", "f" * 40),)
-BRANCH = round_branch(WORK, 1)
+BRANCH = round_branch(WORK_NAME, 1)
 WRITE_ANSWERS = {
     "written": RoundWriteAnswer(RoundWrite.WRITTEN, commit=COMMIT, branch=BRANCH, files=FILES),
     "already there": RoundWriteAnswer(

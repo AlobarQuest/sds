@@ -15,6 +15,7 @@ from sds.modules.secret_store.station import SecretStoreStation
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.work_name import work_name
 from tests.identity_and_secrets.landlord.conftest import (
     NOW,
     caller,
@@ -28,6 +29,8 @@ __all__ = ["caller", "landlord", "landlord_outbound", "placed"]
 
 ACTOR = Actor(ActorKind.MODULE, "secret store module")
 MEMBER = "example-member"
+# The work as SDS names it outside the record, which each ask id is made from.
+WORK_NAME = work_name("work-1", NOW)
 RUN = RunAsk(launch=LAUNCH, step=1, command=("npm", "install", "left-pad@1.3.1"), time_limit_s=600)
 
 

@@ -58,8 +58,9 @@ time after the one before; past Release's time limit the work is an alert.
 
 For a backup of the member's databases (`backup`, house rule 5), with SDS's check's acceptance in
 this round, the stage asks the secret store module to back up each database the approved version
-names, in turn, with an ask id made from the work's name and the database's, so asking again never
-dumps a stored backup twice (rule 21). Each reply, with the backup's time, size, checksum, and key,
-is in the record. A refusal gives the work out as stuck; couldn't check after the tries waits, and
-past Release's time limit the work is an alert.
+names, in turn, with an ask id made from the work's name outside the record, its id and its first
+entry's time, and the database's, so asking again never dumps a stored backup twice (rule 21). Each
+reply, with the backup's time, size, checksum, and key, is in the record. A refusal gives the work
+out as stuck; couldn't check after the tries waits, and past Release's time limit the work is an
+alert.
 """

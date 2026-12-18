@@ -15,9 +15,12 @@ from sds.identity_and_secrets.landlord_backup import (
     object_key,
 )
 from sds.identity_and_secrets.landlord_replies import Refusal, is_a_name
+from sds.orchestrator.work_name import work_name
 
 DATABASE = "member-a-db"
-WORK = 'reported fact: ["client-a", "member-a", "backup due at 2026-12-17T02:00:00+00:00"]'
+ID = 'reported fact: ["client-a", "member-a", "backup due at 2026-12-17T02:00:00+00:00"]'
+STARTED = datetime(2026, 12, 17, 2, 0, tzinfo=UTC)
+WORK = work_name(ID, STARTED)
 ASK_ID = backup_call.ask_id_of(WORK, DATABASE)
 TIME = datetime(2026, 12, 17, 2, 1, tzinfo=UTC)
 BACKED_UP = BackedUp(DATABASE, TIME, 4096, "ab" * 32, object_key(DATABASE, TIME, ASK_ID))
@@ -26,8 +29,13 @@ BACKED_UP = BackedUp(DATABASE, TIME, 4096, "ab" * 32, object_key(DATABASE, TIME,
 def test_a_databases_ask_id_is_a_landlord_name_and_the_same_for_the_work_and_database():
     assert is_a_name(ASK_ID)
     assert backup_call.ask_id_of(WORK, DATABASE) == ASK_ID
-    assert backup_call.ask_id_of(WORK + " again", DATABASE) != ASK_ID
+    assert backup_call.ask_id_of(work_name(ID + " again", STARTED), DATABASE) != ASK_ID
     assert backup_call.ask_id_of(WORK, "member-a-cache") != ASK_ID
+
+
+def test_a_work_recreated_under_the_same_id_asks_with_another_ask_id():
+    recreated = work_name(ID, datetime(2026, 12, 18, 9, 30, tzinfo=UTC))
+    assert backup_call.ask_id_of(recreated, DATABASE) != ASK_ID
 
 
 def test_the_ask_is_read_back_as_it_was_written_and_isnt_a_restarts():

@@ -9,10 +9,10 @@ the two apart. The reply holds the same two and the backup's `answer` by its val
 the backup's `time`, `size`, `sha256`, and `key`, as the landlord gave them, so the record keeps
 them; for refused, the refusal's value as `refused`. The same answer gives the same text.
 
-`ask_id_of` is the one place a backup's ask id is made: from the work's name and the database's, so
-every ask for that database in the work, the Warden's retries among them, holds the same one, and
-the landlord dumps it at most once (rule 21). The landlord keeps only a stored backup's reply, so
-an ask id it couldn't check is dumped again whole when asked again.
+`ask_id_of` is the one place a backup's ask id is made: from the work's name outside the record
+(`work_name`) and the database's, so every ask for that database in the work, the Warden's retries
+among them, holds the same one, and the landlord dumps it at most once (rule 21). The landlord keeps
+only a stored backup's reply, so an ask id it couldn't check is dumped again whole when asked again.
 
 A reply never holds a couldn't check's reason, which can come from what the landlord said.
 `read_reply` is strict (rule 30) and never raises on the reply: text of any other shape, an unknown
@@ -45,6 +45,7 @@ from sds.identity_and_secrets.landlord_replies import (
     refusal_named,
 )
 from sds.identity_and_secrets.named import named
+from sds.orchestrator.work_name import WorkName
 
 DATABASE: Final = "database"
 ASK_KEYS: Final = frozenset({DATABASE, ASK_ID_KEY})
@@ -77,8 +78,9 @@ REASONS: Final = frozenset(
 )
 
 
-def ask_id_of(work: str, database: str) -> str:
-    """The ask id of the work's backup of `database`: the same for each ask the work makes of it."""
+def ask_id_of(work: WorkName, database: str) -> str:
+    """The ask id of the work's backup of `database`: the same for each ask the work makes of it.
+    `work` is the work's name outside, so a recreated work's ask id is never the old one's."""
     digest = hashlib.sha256(f"{work}\n{database}".encode()).hexdigest()
     return ASK_ID_PREFIX + digest[:32]
 

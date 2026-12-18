@@ -56,4 +56,9 @@ which lifts the stop and runs the stage again, or closed by the Warden a second 
 second close is Watch and report's account, naming each round branch left; it ends the work where it
 stands, with no stage run and no call placed, it's never past its limit, and no retry or close after
 it is taken.
+
+Each station is told the work's name outside the record with its call: its id and its first entry's
+time (`work_name`). Every name SDS makes from a work for something outside the record, a launch, an
+ask id, or a round's branch, is made from it, so a work that arrives again under a deleted work's id
+never takes the old one's.
 """

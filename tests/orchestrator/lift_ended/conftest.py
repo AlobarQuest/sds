@@ -36,4 +36,4 @@ def moves_to_make(flow):
 
 
 def branch_of(flow):
-    return round_branch(flow.work, 1)
+    return round_branch(flow.work_name(), 1)

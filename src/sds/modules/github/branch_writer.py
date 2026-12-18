@@ -1,12 +1,13 @@
 """The GitHub branch writer: one write, a round's candidate made one commit on a new branch.
 
 `round_write.write_round_from_launch` calls `write_round`, with the files a launch read out. The
-round's branch is named by `round_branch`, from the work and the round. The write reads the
-base commit, for its tree; creates one blob for each file added or changed; creates a tree on the
-base's tree, with each removed file an entry whose `sha` is null; creates one commit of that tree,
-with the base as its one parent; and creates the branch's reference at that commit. GitHub's docs
-don't give a removed file's entry its other fields, so it's sent with mode `100644` and type `blob`.
-It never sends a PATCH or a DELETE, and never `force`: a branch is only ever made, never moved.
+round's branch is named by `round_branch`, from the work's name outside the record and the round.
+The write reads the base commit, for its tree; creates one blob for each file added or changed;
+creates a tree on the base's tree, with each removed file an entry whose `sha` is null; creates one
+commit of that tree, with the base as its one parent; and creates the branch's reference at that
+commit. GitHub's docs don't give a removed file's entry its other fields, so it's sent with mode
+`100644` and type `blob`. It never sends a PATCH or a DELETE, and never `force`: a branch is only
+ever made, never moved.
 
 Blobs and trees are content-addressed, so making them again does no harm. The reference request is
 sent once, never again (rule 21). When GitHub refuses it, or its outcome isn't known, the branch
@@ -35,6 +36,7 @@ from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.branch_answers import BranchAnswer, BranchWrite, Why
 from sds.modules.github.repository import API_HOST, Repository, a_branch, a_commit, a_count
 from sds.modules.github.writer import REFUSALS, WRITE_HEADERS, WRITER_HEADERS, GitHubWriter
+from sds.orchestrator.work_name import WorkName
 from sds.propose.what_it_may_touch import check_path, check_text
 
 # A regular file's modes: the only ones this write makes. Git's others are refused by name.
@@ -46,10 +48,12 @@ CREATED: Final = 201
 WORK_DIGITS: Final = 20
 
 
-def round_branch(work: str, round: int) -> str:
-    """The round's branch: `sds/<the work's fingerprint, cut short>/round-<round>`. A work's id is
-    free text, so its fingerprint, not its text, is the branch's segment."""
-    check_text(work, "a work's id")
+def round_branch(work: WorkName, round: int) -> str:
+    """The round's branch: `sds/<the work's fingerprint, cut short>/round-<round>`. `work` is the
+    work's name outside the record, its id and its first entry's time, so a work that arrives again
+    under a deleted work's id never writes on the old one's branch. It's free text, holding a `:`,
+    so its fingerprint, not its text, is the branch's segment; the branch's form is unchanged."""
+    check_text(work, "a work's name")
     a_count(round, "a round")
     return a_branch(f"sds/{fingerprint_of(work).sha256[:WORK_DIGITS]}/round-{round}")
 
@@ -157,7 +161,7 @@ class GitHubBranchWriter:
 
     def write_round(
         self,
-        work: str,
+        work: WorkName,
         round: int,
         base: str,
         message: str,
