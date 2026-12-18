@@ -37,7 +37,7 @@ Outcome: done
 - Local: 9221 passed across instance, modules, identity_and_secrets, house rule 2 and 16, the dev
   kit, and the names, areas, words, and exception-text checks. The only errors were tests needing
   `SDS_TEST_DATABASE`, which I have no local access to; CI runs those. Ruff is clean, and Pyright
-  on the touched areas is clean. The CI `make check` is on the PR.
+  on the touched areas is clean. CI `make check` passed (14m54s), with the database tests.
 - `/code-review`: no bugs, three nits (below). Vendor review (`high-risk`; Claude and Codex ran,
   agy off by configuration) kept two findings. (1) Both seats, Codex rating it high: the `opens`
   gap below, not fixed here. (2) Codex: the put-back test passed even with nothing placed. I
