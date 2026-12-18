@@ -47,7 +47,8 @@ resource; the member's footprint and the instance use these names, never Coolify
 
 Environment variables on the landlord's Coolify application (`src/sds/landlord/settings.py`),
 from `deploy/dev/landlord.environment.example.toml`. Backups to R2 are off until their two settings
-are set; `landlord-backups.md` says how.
+are set; `landlord-backups.md` says how. A member's migrations are off until the three
+`SDS_LANDLORD_MIGRATION_*` settings are set; `landlord-migrations.md` says how.
 
 | Setting | Dev value | What it says |
 |---|---|---|
@@ -72,6 +73,9 @@ are set; `landlord-backups.md` says how.
 | `SDS_LANDLORD_BACKUP_BYTES` | `"268435456"` | The most bytes one database's dump may be; the default when unset |
 | `SDS_LANDLORD_BACKUP_SECONDS` | `"900"` | The time limit on one dump, in seconds; the default when unset |
 | `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | `"14"` | How many days a backup is kept in R2; the default when unset |
+| `SDS_LANDLORD_MIGRATION_CPU_MILLICORES` | unset | The CPU limit on one migration's build and on its run, in millicores, at most 64000; set all three migration settings or none, with no default. Unset, a migrate ask is couldn't check |
+| `SDS_LANDLORD_MIGRATION_MEMORY_MIB` | unset | The memory limit on one migration's build and on its run, in MiB, at most 262144; set with the other two |
+| `SDS_LANDLORD_MIGRATION_SECONDS` | unset | The time limit on one migration's build and on its run, each, in seconds, at most 1800; set with the other two |
 
 ## The instance's settings
 

@@ -118,6 +118,7 @@ from sds.modules.secret_store.station import (
     BacksUpDatabases,
     LandlordAsks,
     RestartsApps,
+    RunsMigrations,
     SecretStoreStation,
 )
 from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
@@ -169,14 +170,14 @@ class Outside:
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
     `model` is the model station's adapter the settings pick, which alone holds its credential.
-    `restarts` and `backups` are the landlord's restart and backup callers, which only the secret
-    store station is handed. `databases` gives each member's footprint's databases. `npm` builds
-    the npm members' reader from where it asks for a GitHub token and the clock that token's
-    expiry is checked against: `wire` gives it the secret store station, never the landlord
-    caller. `ages` reads when each secret SDS rotates last changed, for house rule 2's lane.
-    `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the secrets SDS
-    rotates, in SDS's own project for the client, for house rule 2's rotation; only the secret store
-    station is handed them."""
+    `restarts`, `backups`, and `migrations` are the landlord's restart, backup, and migrate callers,
+    which only the secret store station is handed. `databases` gives each member's footprint's
+    databases. `npm` builds the npm members' reader from where it asks for a GitHub token and the
+    clock that token's expiry is checked against: `wire` gives it the secret store station, never
+    the landlord caller. `ages` reads when each secret SDS rotates last changed, for house rule
+    2's lane. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
+    secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only the
+    secret store station is handed them."""
 
     record: RecordOfWork
     engine: Engine
@@ -196,6 +197,7 @@ class Outside:
     landlord: LandlordAsks
     restarts: RestartsApps
     backups: BacksUpDatabases
+    migrations: RunsMigrations
     repositories: ReadsRepositories
     ages: ReadsAges
     store: SecretStore
@@ -239,6 +241,7 @@ def wire(
         rotation=rotation(settings, outside, credential, timeout),
         restarts=outside.restarts,
         backups=outside.backups,
+        migrations=outside.migrations,
     )
     model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
     orchestrator = Orchestrator(

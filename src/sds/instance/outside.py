@@ -11,10 +11,11 @@ check, never none. The npm members' locked versions are read through `NpmOnTheRe
 wiring builds on the secret store station. Alerts go to alert-hub at the host its setting names,
 with the token read from the store at each send. The Warden's stop is the file at the path given,
 read at every ask. The landlord caller asks the landlord at the host its setting names, with the
-credential placed at the path given, read at each ask; its restart and backup callers ask the same
-landlord with the same credential, the backup caller waiting as long as the landlord's backup may
-take. The person's station is `not_yet`'s. Building them reaches nothing: the first connection, the
-first read, and the first send are each made when they're needed. The model station's adapter is
+credential placed at the path given, read at each ask; its restart, backup, and migrate callers ask
+the same landlord with the same credential, the backup caller waiting as long as the landlord's
+backup may take, and the migrate caller as long as its build and run of a member's migrations may.
+The person's station is `not_yet`'s. Building them reaches nothing: the first connection, the first
+read, and the first send are each made when they're needed. The model station's adapter is
 the one the settings pick, reading the model's credential from the client's other project at each
 send. When each secret SDS rotates last changed is read from SDS's own project, for house rule 2's
 lane, and a rotation reads, writes, and keeps its temporaries there through the store, the writer,
@@ -29,6 +30,7 @@ from sqlalchemy import URL, Engine, event
 
 from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.landlord_backup import BACKUP_TIMEOUT, BackupCaller
+from sds.identity_and_secrets.landlord_migrate import MIGRATE_TIMEOUT, MigrateCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.model_secret import ModelSecret
@@ -162,6 +164,14 @@ def outside_parts(
                 PlacedFile(landlord_credential_file),
                 outbound,
                 timeout=BACKUP_TIMEOUT,
+            )
+        ),
+        migrations=MigrateCaller(
+            Asker(
+                settings.value_of(LANDLORD_HOST),
+                PlacedFile(landlord_credential_file),
+                outbound,
+                timeout=MIGRATE_TIMEOUT,
             )
         ),
         repositories=members,
