@@ -41,8 +41,12 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall
 from sds.orchestrator.entries import BrokenDown, Proposed, Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
+from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.this_round import try_name
 from sds.propose.draft_station import DraftStation
+from sds.release.deploy import DEPLOY
+from sds.release.deploy_pause import DEPLOY_PAUSE
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
 from sds.verify.stage import MEMBER_CHECKS
 from sds.watch_and_report.read_pause import READ_PAUSE
@@ -197,6 +201,32 @@ def test_release_reaches_the_secret_store_station_and_the_landlord(wired, record
     assert [sent.path for sent in landlord.sent] == [DEPLOY_PATH]
 
 
+def test_a_later_try_of_releases_deploy_waits_the_pause_its_setting_gives(
+    tmp_path, values, outside, record, landlord, clock
+):
+    _requested(record)
+    path = tmp_path / "paused.toml"
+    paused = values | {DEPLOY_PAUSE.name: "30"}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in paused.items()))
+    wired = wire(read_the_instances_settings(path), outside, clock=clock, credential=CREDENTIAL)
+    ask = deploy_call.ask(RESOURCE_NAME, MERGED)
+    call = ModuleCall(
+        name=try_name(DEPLOY, 2), ask=ask, module=SECRET_STORE, may_act_on=(MEMBER.name,)
+    )
+    asked = Asked(work=WORK, stage=Stage.RELEASE, round=1, call=call)
+    station = wired.orchestrator.stations.taking(call, None)
+    assert station is not None
+    assert station.call(asked) is None
+    clock.later(29)
+    assert station.call(asked) is None
+    assert landlord.sent == []
+    clock.later(1)
+    reply = station.call(asked)
+    assert reply is not None
+    assert reply.acted_on == (MEMBER.name,)
+    assert [sent.path for sent in landlord.sent] == [DEPLOY_PATH]
+
+
 def test_a_running_commit_read_waits_the_pause_its_setting_gives(
     tmp_path, values, outside, registry, clock
 ):
@@ -305,7 +335,10 @@ def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, r
     modules = wired.orchestrator.stations.modules
     off = modules[SECRET_STORE]
     assert isinstance(off, BackupsOffTheLoop)
-    [secret_store] = [held for held in vars(off).values() if isinstance(held, SecretStoreStation)]
+    [paused] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
+    [secret_store] = [
+        held for held in vars(paused).values() if isinstance(held, SecretStoreStation)
+    ]
     assert _reaches(vars(secret_store), LandlordCaller)
     for module, station in modules.items():
         if module != SECRET_STORE:

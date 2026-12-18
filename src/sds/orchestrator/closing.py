@@ -15,8 +15,9 @@ and report raises work as stuck after a failed health check when the rollback is
 when the default branch's head moved off the revert before its deploy, or when the landlord refuses
 the revert's deploy (D-162). A close of work stuck at Watch and report says where the rollback stood
 (`sds.orchestrator.stage_account`), and the work ends there as other closed work at Watch and report
-does (D-152). And the Warden may close work waiting at Make, at Release, or at Watch and report,
-past its time limit (`sds.orchestrator.waiting`), whether or not a call there is still out. The
+does (D-152). And the Warden may close work waiting at Make, at Verify, at Release, or at Watch and
+report, past its time limit (`sds.orchestrator.waiting`), whether or not a call there is still out;
+a close at Verify goes on to Watch and report, which deletes any round branch (D-148). The
 Warden may close held work too, inside Watch and report's limit or past it: work SDS holds at Watch
 and report, its change rolled back, or with nothing rolled back for a release that changed a setting
 (D-154 addition 3), whose hold the Warden hasn't lifted (D-156). It stays held until the lift, and

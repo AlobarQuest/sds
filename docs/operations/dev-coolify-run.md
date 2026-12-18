@@ -61,17 +61,25 @@ calls it). Bitwarden is read as SDS HQ's account, as sds-hq's page on HQ's own i
 
 **Placing a file by hand (P1).** Until B7, a session places a secret file the landlord would place
 (D-168): the value goes from Bitwarden through pipes to the file, and is never in an argument, a
-log, or the transcript (rule 23):
+log, or the transcript (rule 23). Docker refuses `docker exec` into a restarting container, and a
+container that refuses to start without the file restarts until it's there, so the command first
+waits, in the same shell, until the container runs:
 
 ```sh
 bws secret get <secret id> --output json --color no | jq -j .value \
-  | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <container> sh -c \
-    'umask 077 && cat > /run/sds/<name> && chown "$(stat -c %u:%g /run/sds)" /run/sds/<name> && chmod 0400 /run/sds/<name>'
+  | orb -m local-dev-ops-vm sudo sh -c 'until [ "$(docker inspect -f "{{.State.Running}} {{.State.Restarting}}" <container>)" = "true false" ]; do sleep 1; done
+    exec docker exec -i -u 0 <container> sh -c "umask 077 && cat > /run/sds/<name> && chown \"\$(stat -c %u:%g /run/sds)\" /run/sds/<name> && chmod 0400 /run/sds/<name>"'
 ```
 
 Check: `vps_exec(instance="dev", command="sudo docker exec <container> stat -c '%a %U %s' /run/sds/<name>")`
 gives `400`, the process's user, and a size above 0. A file in a container is gone when Coolify
-makes a new container, so P1 runs again after each redeploy of that service.
+makes a new container, so P1 runs again after each redeploy or restart (R1) of that service.
+
+**Restarting the landlord (R1).** The landlord is a Coolify service (S8), and Coolify's restart of a
+service can delete its image, so a restart, as after a change to its environment, is three acts:
+`coolify_control(resource_type="services", uuid="<landlord uuid>", action="stop", instance="dev")`;
+`vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-landlord:<commit>")`;
+then the same `coolify_control` with `action="start"`. Then P1 for its two files, and S8's check.
 
 **Host entries by hand (H1).** Until B7, a session gives each container it creates on a client
 network the entries the landlord would (gap 8), by the network it joins, from
@@ -113,7 +121,8 @@ The steps:
 each of these is there and takes the arguments named: `coolify_create_project`,
 `coolify_create_application_dockerimage` and `coolify_create_application_public` (with
 `destination_uuid`), `coolify_create_database` (with `destination_uuid` and `image`),
-`coolify_create_app_env`, `coolify_deploy`, `coolify_get_application`, and a tool for a volume, a
+`coolify_create_app_env`, `coolify_deploy`, `coolify_get_application`, `coolify_create_service`,
+`coolify_bulk_update_service_envs`, `coolify_control`, and a tool for a volume, a
 bind mount, a file mount, and a destination. Why: gap 7. Check: the list is in the gate's report.
 
 **S1. Read the dev server's facts.**
@@ -276,7 +285,9 @@ socket's group, which Coolify drops from Custom Docker Options (gap 7), and hold
 `coolify_create_application_public(project="sds-devtest", git_repository="https://github.com/AlobarQuest/sds-devtest-member", git_branch="main", build_pack="dockerfile", ports_exposes="3000", domains="https://member.<dev domain>", destination_uuid="<sds-devtest-apps destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-apps>", instance="dev")`,
 then `coolify_deploy(uuid="<app uuid>", instance="dev")`. Why: Release deploys it through the
 landlord, by the name `devtest-member-app`. Check: `verify.py` with the member's entry gives
-`passed`, and its commit is `git ls-remote https://github.com/AlobarQuest/sds-devtest-member main`'s.
+`passed`, and the commit it reports is
+`git ls-remote https://github.com/AlobarQuest/sds-devtest-member main`'s. The services file's member
+entry holds no commit, since Release changes it.
 Before the first deploy, set the app's "Source commit availability" (the Advanced tab in Coolify
 4.7.11) to "Available during build" (W6): the member's Dockerfile takes `SOURCE_COMMIT` as a build
 argument, and Coolify gives it only at runtime by default. A 503 from `/running-commit` means the
@@ -346,11 +357,12 @@ gives `0002_member_entries`.
   with S11's `settings.toml` as a host file mount (W6: Coolify's "Host file mount", from
   `/opt/sds-dev/devtest/settings.toml`) at `/etc/sds/settings.toml`. The domain is the host
   Change Manager's `instance_address` names; the instance serves its paths and health there.
-- Deploy it. P1 for `devtest-bitwarden-token` to `bitwarden-token`. Until the token is there the
-  instance refuses to start and Coolify restarts it, and Docker refuses `docker exec` into a
-  restarting container. So the `orb -m local-dev-ops-vm sudo sh -c '...'` that runs P1's `docker exec`
-  first waits until `docker inspect -f '{{.State.Running}} {{.State.Restarting}}' <instance container>`
-  gives `true false`; the window between restarts is short.
+- Deploy it. Until the token is there the instance refuses to start and Coolify restarts it, so
+  each file below waits for it to run, as P1 does; the window between restarts is short.
+- The Warden's stop, held, before the token, so the instance never runs a pass without it:
+  `orb -m local-dev-ops-vm sudo sh -c 'until [ "$(docker inspect -f "{{.State.Running}} {{.State.Restarting}}" <instance container>)" = "true false" ]; do sleep 1; done; printf "stop\n" | docker exec -i -u 0 <instance container> sh -c "cat > /run/sds/wardens-stop && chown \"\$(stat -c %u:%g /run/sds)\" /run/sds/wardens-stop"'`.
+  Why: the instance acts on nothing until S14 (rule 35).
+- P1 for `devtest-bitwarden-token` to `bitwarden-token`.
 - The landlord credential (D-126), made in the landlord's container and moved from file to file:
 
 ```sh
@@ -362,8 +374,6 @@ orb -m local-dev-ops-vm sudo docker exec <landlord container> cat /var/lib/sds-l
 orb -m local-dev-ops-vm sudo docker exec <landlord container> rm /var/lib/sds-landlord/devtest-credential
 ```
 
-- The Warden's stop, held: `printf 'stop\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 <instance container> sh -c 'cat > /run/sds/wardens-stop && chown "$(stat -c %u:%g /run/sds)" /run/sds/wardens-stop'`.
-  Why: the instance acts on nothing until S14 (rule 35).
 - The instance reads Change Manager's credential, `devtest-change-manager-credential`, from
   Bitwarden once at its start, and refuses to start without it, naming
   `change_manager_credential`: it starts only once the Bitwarden token is placed. Coolify restarts
@@ -415,7 +425,7 @@ deploy `devtest-member-app`; Watch and report reads the running commit and healt
   gives a line for each of the seven stages, Decide's naming the client's approval;
 - `gh api repos/AlobarQuest/sds-devtest-member/commits/main --jq .sha` is the merged commit, and its
   lock file holds `ms` `2.1.3`;
-- `verify.py` gives `passed` for the member, reporting that commit.
+- `verify.py` gives `passed` for the member, reporting that commit (its entry holds none).
 
 ## The by-hand log
 

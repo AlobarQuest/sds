@@ -1,26 +1,27 @@
 """The Warden's retry: the Warden retries Make on work that SDS raised as stuck there (D-165),
-Release on work that SDS raised as stuck there, or on work waiting at Release past its time limit
-(HQ decisions D-127, D-128, D-144, and D-145), and Watch and report on work SDS raised as stuck
-there after a failed health check, because the rollback was refused (D-158), the default branch's
-head moved off the revert before its deploy, or the landlord refused the revert's deploy (D-162), on
-work waiting there past its time limit on a failed health check after the release that SDS couldn't
-say was failing before the merge, for a candidate with no statement (D-157 A), or on work closed or
+Verify on work waiting there past its time limit (D-135 and D-145, read for Verify), Release on work
+that SDS raised as stuck there, or on work waiting at Release past its time limit (HQ decisions
+D-127, D-128, D-144, and D-145), and Watch and report on work SDS raised as stuck there after a
+failed health check, because the rollback was refused (D-158), the default branch's head moved off
+the revert before its deploy, or the landlord refused the revert's deploy (D-162), on work waiting
+there past its time limit on a failed health check after the release that SDS couldn't say was
+failing before the merge, for a candidate with no statement (D-157 A), or on work closed or
 cancelled that SDS stopped there (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
 a token the checker names the Warden for is taken; then the retry's fields (rule 30), then the
 record is read, then the round, which is a whole number from 1 or the retry isn't a whole request,
-and which must be the round where the work stands, then whether the Warden may retry the work at
-the retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one
-entry is added: a `Retried`, at the stage and round where the work stands, naming the Warden the
-token checker names (rule 11) and a name read from the record, never from what arrived. For stuck
-work it's the call name of the stuck entry that stands there; for waiting work, that of the latest
-reply at the stage in the round, at Release, or at Watch and report the failed health read's,
-which restarts Watch and report's time limit (D-146) and after which the stage asks for the
-rollback and the hold; for a stop on ended work, the stop's name. It adds no approval, no
-answer, and no directive (rule 7), and touches nothing outside the record. The steps it shares with
-the client's cancel and the Warden's close are `sds.orchestrator.one_act`'s.
+and which must be the round where the work stands, then whether the Warden may retry the work at the
+retry's time, against the time limits it's given (`sds.orchestrator.retrying`), and then one entry
+is added: a `Retried`, at the stage and round where the work stands, naming the Warden the token
+checker names (rule 11) and a name read from the record, never from what arrived. For stuck work
+it's the call name of the stuck entry that stands there; for waiting work, that of the latest reply
+at the stage in the round, at Verify or at Release, or at Watch and report the failed health read's,
+which restarts Watch and report's time limit (D-146) and after which the stage asks for the rollback
+and the hold; for a stop on ended work, the stop's name. It adds no approval, no answer, and no
+directive (rule 7), and touches nothing outside the record. The steps it shares with the client's
+cancel and the Warden's close are `sds.orchestrator.one_act`'s.
 
 The read and the add are two acts, so between them the Warden can close or stop the work, and
 another retry can come in. The earlier entry in the record wins, so the path reads the record again

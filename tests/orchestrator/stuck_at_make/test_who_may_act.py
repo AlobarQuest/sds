@@ -89,8 +89,8 @@ def test_nothing_replied_at_make_refuses_the_retry_of_waiting_work(flow, retry):
 
 def test_the_refusals_name_make():
     assert CantRetry.NOT_STUCK_OR_WAITING.value.startswith(
-        "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make or Release "
-        "past its time limit, "
+        "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make, "
+        "Verify, or Release past its time limit, "
     )
     assert CantRetry.NOTHING_REPLIED.value == "nothing has replied in this round where it waits"
     assert "Make" in NAMES_NOTHING_TO_RETRY

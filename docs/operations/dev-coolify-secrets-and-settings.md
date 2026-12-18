@@ -45,7 +45,7 @@ resource; the member's footprint and the instance use these names, never Coolify
 
 ## The landlord's settings
 
-Environment variables on the landlord's Coolify application (`src/sds/landlord/settings.py`),
+Environment variables on the landlord's Coolify service (`src/sds/landlord/settings.py`),
 from `deploy/dev/landlord.environment.example.toml`. Backups to R2 are off until their two settings
 are set; `landlord-backups.md` says how. A member's migrations are off until the three
 `SDS_LANDLORD_MIGRATION_*` settings are set; `landlord-migrations.md` says how.
@@ -89,6 +89,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `watch_and_report_wait` | `60` | Seconds before Watch and report reads the running commit again |
 | `running_commit_read_pause` | `30` | Seconds each try of a running-commit read waits, at Release and Watch and report, from 0 to 600; 3 of them must be below `release_time_limit` and `watch_and_report_time_limit` |
 | `member_checks_read_pause` | `30` | Seconds each try of Verify's read of the member's checks waits, from 0 to 900; 3 of them must be below `verify_time_limit` |
+| `deploy_try_pause` | `30` | Seconds each try of Release's deploy ask after the first waits, from 0 to 600; 2 of them and 3 of `running_commit_read_pause` must be below `release_time_limit` |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |

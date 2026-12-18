@@ -6,7 +6,8 @@ The flow is `tests/orchestrator/conftest.py`'s. The kinds of change and their ch
 here for `verifying` and `asked_for`, as `tests/verify/` makes up its own. `updating` is a
 dependency update, with SDS's own kinds of change and their checks.
 
-The station answers each try of a call (`this_round.try_name`) and raises on any other name. A
+The station answers each try of a call (`this_round.try_name`), after any of the Warden's retries,
+and raises on any other name. A
 try whose number is in `read_by_try`, `locked_by_try`, `checks_by_try`, or `scripts_by_try` gets
 that text, or no reply for None; every other try gets `read`, `locked`, `checks`, or `scripts`, or
 the read of the ask's own commits. The member's checks pass and the scripts don't differ unless a
@@ -33,7 +34,7 @@ from sds.orchestrator.entries import Called, Made, Outcome, Proposed, Replied, S
 from sds.orchestrator.kind_of_work import DOOR, Door
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import TRIES, try_name
+from sds.orchestrator.this_round import TRIES, try_name, try_of
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion
 from sds.propose.setting_value import SettingValue
@@ -99,10 +100,9 @@ def version(kind=None, may_touch=MAY_TOUCH, dependency=None):
 
 
 def try_number(known, name):
-    """The number of the try of the call named `known` that `name` names. Any other name raises."""
-    number = next(
-        (number for number in range(1, TRIES + 1) if try_name(known, number) == name), None
-    )
+    """The number of the try of the call named `known` that `name` names, after any of the Warden's
+    retries. Any other name raises."""
+    number = try_of(name, known)
     if number is None:
         raise AssertionError("the station has no answer for this call")
     return number

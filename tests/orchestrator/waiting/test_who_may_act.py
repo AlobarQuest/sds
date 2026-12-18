@@ -1,10 +1,10 @@
-"""Who may retry or close work waiting at Release or at Watch and report, read from where it stands
-and whether it's past its limit (HQ decisions D-144, D-145, and D-152).
+"""Who may retry or close work waiting at Verify, at Release, or at Watch and report, read from
+where it stands and whether it's past its limit (HQ decisions D-135, D-144, D-145, and D-152).
 
-Work is waiting when it stands at Release, or at Watch and report, past that stage's limit, and
-isn't stuck, finished, closed, cancelled, or stopped. The Warden may close it, and may retry it at
-Release only. A retry is refused while a call at Release has no reply, and when nothing at Release
-has replied in the round; a close isn't.
+Work is waiting when it stands at Verify, at Release, or at Watch and report, past that stage's
+limit, and isn't stuck, finished, closed, cancelled, or stopped; at Verify, with no line. The Warden
+may close it, and may retry it at Verify and at Release. A retry is refused while a call at Release
+has no reply, and when nothing at Release has replied in the round; a close isn't.
 """
 
 from dataclasses import replace
@@ -19,6 +19,7 @@ from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place
 from sds.orchestrator.retrying import CantRetry, refusal_to_retry
 from sds.orchestrator.stages import LAST, Stage
+from sds.orchestrator.waiting import WAITS_AT
 from tests.orchestrator.close.conftest import closed
 from tests.orchestrator.stuck.conftest import stuck_entry
 
@@ -102,6 +103,42 @@ def test_work_waiting_at_watch_and_report_may_be_closed_and_is_refused_a_retry(f
     assert refusal_to_retry(place, past_there, ()) is CantRetry.NOT_STUCK_OR_WAITING
 
 
+def test_work_waiting_at_verify_may_be_retried_and_closed(flow):
+    place = waiting_place(flow, stage=Stage.VERIFY)
+    past_there = past(flow, Stage.VERIFY)
+    assert refusal_to_retry(place, past_there, ()) is None
+    assert refusal_to_close(place, past_there) is None
+
+
+def test_work_at_verify_within_its_limit_is_refused_both_acts(flow):
+    place = waiting_place(flow, stage=Stage.VERIFY)
+    assert refusal_to_retry(place, None, ()) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_close(place, None) is CantClose.DIDNT_COME_TO_THE_WARDEN
+
+
+def test_work_with_verifys_line_waits_for_the_client_and_is_refused_both_acts(flow):
+    line = StageLine(
+        work=flow.work,
+        stage=Stage.VERIFY,
+        round=1,
+        by=flow.instance,
+        at=flow.now,
+        outcome=Outcome.DONE,
+        line="done",
+    )
+    place = waiting_place(flow, stage=Stage.VERIFY, line=line)
+    past_there = past(flow, Stage.VERIFY)
+    assert refusal_to_retry(place, past_there, ()) is CantRetry.NOT_STUCK_OR_WAITING
+    assert refusal_to_close(place, past_there) is CantClose.DIDNT_COME_TO_THE_WARDEN
+
+
+def test_work_stopped_at_verify_may_be_closed_and_is_refused_a_retry(flow):
+    place = waiting_place(flow, stage=Stage.VERIFY, stopped=stop(flow))
+    past_there = past(flow, Stage.VERIFY)
+    assert refusal_to_retry(place, past_there, ()) is CantRetry.STOPPED
+    assert refusal_to_close(place, past_there) is None
+
+
 def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
     place = waiting_place(flow, stage=Stage.WATCH_AND_REPORT)
     assert refusal_to_retry(place, None, ()) is CantRetry.NOT_STUCK_OR_WAITING
@@ -110,7 +147,7 @@ def test_work_at_watch_and_report_within_its_limit_is_refused_both_acts(flow):
 
 @pytest.mark.parametrize(
     "stage",
-    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
+    [stage for stage in Stage if stage not in WAITS_AT],
 )
 def test_work_past_its_limit_at_another_stage_is_refused_both_acts(flow, stage):
     place = waiting_place(flow, stage=stage)
@@ -164,10 +201,10 @@ def test_stuck_work_past_its_limit_is_retried_as_stuck(flow):
 
 def test_the_new_refusals_say_their_own_text():
     assert CantRetry.NOT_STUCK_OR_WAITING.value == (
-        "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make or Release "
-        "past its time limit, or waiting at Watch and report past its time limit on a failed "
-        "health check SDS couldn't say was failing before the merge, for a candidate with no "
-        "statement"
+        "the work isn't stuck at Make, Release, or Watch and report, or waiting at Make, "
+        "Verify, or Release past its time limit, or waiting at Watch and report past its time "
+        "limit on a failed health check SDS couldn't say was failing before the merge, for a "
+        "candidate with no statement"
     )
     assert CantRetry.A_CALL_IS_OUT.value == "a call is still out; the conveyor asks it again"
     assert CantRetry.NOTHING_REPLIED.value == "nothing has replied in this round where it waits"
