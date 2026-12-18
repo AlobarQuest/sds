@@ -29,6 +29,7 @@ LABEL: Final = "sds.landlord"
 ENDED_OR_EXPIRED: Final = "the launch has ended or is past its time limit"
 KIND_LAUNCH: Final = "launch"
 KIND_PROBE: Final = "probe"
+KIND_MIGRATION: Final = "migration"
 CLIENT_LABEL: Final = f"{LABEL}.client"
 WORK_LABEL: Final = f"{LABEL}.work"
 ROUND_LABEL: Final = f"{LABEL}.round"
@@ -64,6 +65,8 @@ class Launches:
     now: Callable[[], datetime]
     # The step running in each launch, if any, in this process.
     running: dict[str, int] = field(default_factory=dict)
+    # Each migration this process is building or running, by its name: its client and limits.
+    migrating: dict[str, tuple[str, int, int]] = field(default_factory=dict)
     _locks: dict[str, threading.Lock] = field(default_factory=dict)
     _locks_lock: threading.Lock = field(default_factory=threading.Lock)
     networks_lock: threading.Lock = field(default_factory=threading.Lock)

@@ -14,14 +14,17 @@ Otherwise it puts live this round's candidate, the one Verify checked (rule 27):
 this round says done, and Make's `Made` is in the record. Release reached with nothing made, a
 candidate with no commit, and a work that names no member are each refused by name, with no call:
 work that changes only a setting isn't released until the Warden decides it (D-160). A statement may
-name settings, and nothing else: one that names a database, as Make's does when a round changes a
-migration (D-172), is refused by name, since putting the files alone live would be a partial
-Release. The landlord's migration run, and so Release's call to it, wait on where the merged
-commit's image comes from (D-173). Each setting's value is the approved proposal version's (D-160),
-read with the record helper Verify reads it with: a statement setting with no value there broke
-Verify's guarantee and raises, and nothing blank is ever set. A setting whose name isn't one the
-landlord can set, and a setting for a member whose app doesn't deploy, so there's no app to set it
-on, are refused by name before the write.
+name settings and databases, and nothing else; anything else is refused by name. Each setting's
+value is the approved proposal version's (D-160), read with the record helper Verify reads it with:
+a statement setting with no value there broke Verify's guarantee and raises, and nothing blank is
+ever set. A database is one Make named because the round changes a migration (D-172): after the
+merge and the sets, and before the deploy, Release asks the landlord to run the member's migration
+command on each (`sds.release.migrations`), with the command the member's footprint Make part picks,
+which the conveyor passes in for such work. A setting whose name isn't one the landlord can set, a
+setting or a database for a member whose app doesn't deploy, so there's no app to set it on or to
+run its migrations from, and a database for a member whose footprint names no migrations, are
+refused by name before the write; a database with no Make part given raises an error by name, since
+the stage never reads one.
 
 Every step is given the member's footprint Release part, which the conveyor reads and passes in;
 with none, the stage raises an error by name, since it never reads one. Before the write is first
@@ -55,9 +58,10 @@ a done or already there reply names, which can be a later one; or, merged, the m
 its tree is the candidate's tree, so the files put live are the ones Verify checked (rule 27). A
 merge commit whose tree isn't the candidate's gives the work out as stuck, and nothing is said to be
 live. For an app that doesn't deploy, Release's done line names that commit. For an app that
-deploys, `sds.release.deploy` reads the head, sets the statement's settings and reads the head
-again when there are any, deploys, and reads the commit the app runs, each with that commit, and
-gives the done line only once the app reports it running.
+deploys, `sds.release.deploy` reads the head, sets the statement's settings, runs the member's
+migrations on its databases, and reads the head again when there are any, deploys, and reads the
+commit the app runs, each with that commit, and gives the done line only once the app reports it
+running.
 
 GitHub's refusal because the default branch moved, or the pull request was behind it or its head
 moved, gives a failed line, with the fact that says so, and no call: the work goes round again at
@@ -76,7 +80,7 @@ from typing import ClassVar, Final
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.make.candidate import Candidate
-from sds.members_and_directives.footprint import DoesntDeploy, ReleasePart
+from sds.members_and_directives.footprint import DoesntDeploy, MakePart, ReleasePart
 from sds.modules.github import put_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE
@@ -107,6 +111,7 @@ from sds.propose.what_it_may_touch import ItemKind
 from sds.release import deploy, health_before
 from sds.release.backup import release_a_backup
 from sds.release.calls import ActedOnError, CouldntCheckError, NotByTheModuleError
+from sds.release.migrations import ToMigrate
 from sds.release.restart import release_a_restart
 from sds.release.rotation import release_a_rotation
 from sds.verify.stage import PROPOSED_IN
@@ -127,11 +132,16 @@ NO_COMMIT: Final = (
     "the candidate has no commit, and work that changes only a setting isn't released until the "
     "Warden decides it"
 )
-A_DATABASE: Final = "the candidate's statement names a database, whose act isn't built"
+NOT_ITS_KIND: Final = (
+    "the candidate's statement names something that's neither a setting nor a database"
+)
 NOT_A_NAME: Final = "the candidate's statement names a setting whose name the landlord can't set"
 NO_APP: Final = (
-    "the candidate's statement names a setting, and the member's app doesn't deploy, so there's no "
-    "app to set it on"
+    "the candidate's statement names a setting or a database, and the member's app doesn't deploy, "
+    "so there's no app to set it on or to run its migrations from"
+)
+NO_MIGRATIONS: Final = (
+    "the candidate's statement names a database, and the member's footprint names no migrations"
 )
 NO_MEMBER: Final = "the work names no member"
 
@@ -183,6 +193,15 @@ class BrokenGuaranteeError(Exception):
         super().__init__(f"{work}: {case}")
 
 
+class NoMakePartError(Exception):
+    """The stage was given no footprint Make part to name the member's migration command, for a
+    candidate whose statement names a database: the conveyor reads it, and the stage never
+    does."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(f"{work}: Release was given no footprint Make part to run migrations")
+
+
 class NoReleasePartError(Exception):
     """The stage was given no footprint Release part to say whether the app is read before the
     write, or what Release gives out after the merge: the conveyor reads it, and the stage never
@@ -209,7 +228,7 @@ class ReleaseStage:
         write = _the_write(given)
         if write.read is None:
             part = _the_part(given)
-            _check_an_app(given, part, write.settings)
+            _check_an_app(given, part, write)
             before = health_before.before_the_write(given, part)
             return _put(write.name, write) if before is None else before
         replied, answer = write.read
@@ -233,14 +252,15 @@ def merged_in_this_round(given: Given) -> bool:
 @dataclass(frozen=True)
 class _Write:
     """This round's write: its call's name, what it puts and on whose branch, the settings it sets
-    after the merge, its tries, and the latest try's reply with its answer, or None while no try has
-    a reply."""
+    and the databases it migrates after the merge, its tries, and the latest try's reply with its
+    answer, or None while no try has a reply."""
 
     name: str
     commit: str
     base: str
     member: str
     settings: tuple[SettingValue, ...]
+    databases: tuple[str, ...]
     tried: Tries
     read: tuple[Replied, PutAnswer] | None
 
@@ -252,13 +272,15 @@ def _the_write(given: Given) -> _Write:
     candidate = _candidate(given)
     commit, base = _releasable(given, candidate)
     settings = _settings(given, candidate)
+    databases = tuple(item for kind, item in candidate.statement if kind is ItemKind.DATABASE)
     member = _member(given)
     name = _call_name(given)
     tried = this_round.tries(given, name)
     if tried.replied is None:
-        return _Write(name, commit, base, member, settings, tried, None)
+        return _Write(name, commit, base, member, settings, databases, tried, None)
     answer = _read(given, tried.replied, member, commit, base)
-    return _Write(name, commit, base, member, settings, tried, (tried.replied, answer))
+    read = (tried.replied, answer)
+    return _Write(name, commit, base, member, settings, databases, tried, read)
 
 
 def _call_name(given: Given) -> str:
@@ -322,15 +344,15 @@ def _releasable(given: Given, candidate: Candidate) -> tuple[str, str]:
     saw there."""
     if candidate.commit is None or candidate.base is None:
         raise NotReleasableError(given.work, NO_COMMIT)
-    if any(kind is not ItemKind.SETTING for kind, _ in candidate.statement):
-        raise NotReleasableError(given.work, A_DATABASE)
+    if any(kind not in (ItemKind.SETTING, ItemKind.DATABASE) for kind, _ in candidate.statement):
+        raise NotReleasableError(given.work, NOT_ITS_KIND)
     return candidate.commit, candidate.base
 
 
 def _settings(given: Given, candidate: Candidate) -> tuple[SettingValue, ...]:
     """Each setting the candidate's statement names, in its order, with the value the approved
     proposal version holds for it (D-160). A statement with no settings reads no version."""
-    names = [item for _, item in candidate.statement]
+    names = [item for kind, item in candidate.statement if kind is ItemKind.SETTING]
     if not names:
         return ()
     if not all(is_a_variable_name(name) for name in names):
@@ -344,11 +366,26 @@ def _settings(given: Given, candidate: Candidate) -> tuple[SettingValue, ...]:
     return tuple(values[name] for name in names)
 
 
-def _check_an_app(given: Given, part: ReleasePart, settings: tuple[SettingValue, ...]) -> None:
-    """A setting is set on the member's app, so a member whose app doesn't deploy has none to set
-    it on, and is refused by name."""
-    if settings and isinstance(part, DoesntDeploy):
+def _check_an_app(given: Given, part: ReleasePart, write: _Write) -> None:
+    """A setting is set on the member's app, and a migration runs from it, so a member whose app
+    doesn't deploy has none to set it on or run it from, and is refused by name; so is a database
+    for a member whose footprint names no migrations."""
+    if (write.settings or write.databases) and isinstance(part, DoesntDeploy):
         raise NotReleasableError(given.work, NO_APP)
+    _to_migrate(given, write)
+
+
+def _to_migrate(given: Given, write: _Write) -> ToMigrate | None:
+    """The statement's databases, with the migration command the member's footprint picks; None
+    for a statement that names none."""
+    if not write.databases:
+        return None
+    make_part: MakePart | None = given.make_part
+    if make_part is None:
+        raise NoMakePartError(given.work)
+    if make_part.migrations is None:
+        raise NotReleasableError(given.work, NO_MIGRATIONS)
+    return ToMigrate(make_part.migrations.command, write.databases)
 
 
 def _member(given: Given) -> str:
@@ -409,8 +446,9 @@ def _after_the_merge(given: Given, write: _Write, commit: str) -> Returned:
     commit whose files are the candidate's (rule 27). A done or already there reply's commit can be
     a later one on the default branch, so it's never the one named."""
     part = _the_part(given)
-    _check_an_app(given, part, write.settings)
+    _check_an_app(given, part, write)
     if isinstance(part, DoesntDeploy):
         named = "candidate's commit" if commit == write.commit else "merge commit"
         return Returned(Outcome.DONE, f"the {named} {commit} {DOESNT_DEPLOY}")
-    return deploy.after_the_merge(given, part, write.member, commit, write.settings)
+    to_migrate = _to_migrate(given, write)
+    return deploy.after_the_merge(given, part, write.member, commit, write.settings, to_migrate)

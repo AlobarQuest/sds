@@ -8,10 +8,15 @@ only into the Authorization header; it never reaches a launch (rule 23).
 - A blob: `GET /repos/{owner}/{name}/git/blobs/{blob}` as raw bytes, whose git blob id must be the
   one asked (rule 30). Blobs are fetched `FETCHES_AT_ONCE` at a time, with one token for them all.
 
+`commit_tar` gives a commit's files, or those in one of its folders, as a tar: a launch's copy of
+the member, or a migration's build context.
+
 A commit past `MOST_FILES` files or `MOST_BYTES` bytes isn't fetched. Anything else raises
 `VendorFailed`, whose reason never holds GitHub's text or the token.
 """
 
+import io
+import tarfile
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
@@ -23,7 +28,7 @@ from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.clients import Repository
 from sds.landlord.github_app import GITHUB, HEADERS
-from sds.landlord.vendors import TokenIssuer, TreeEntry, VendorFailed
+from sds.landlord.vendors import MembersCode, TokenIssuer, TreeEntry, VendorFailed
 from sds.modules.github.branch_writer import FILE_MODES, blob_id
 
 TIMEOUT: Final = 60.0
@@ -114,3 +119,38 @@ def _entry(entry: dict) -> tuple[str, TreeEntry]:
     if type(size) is not int or len(blob) != 40:
         raise VendorFailed("an entry in GitHub's tree has no size or blob id")
     return path, TreeEntry(str(mode), blob)
+
+
+def commit_tar(
+    code: MembersCode, repository: Repository, commit: str, *, into: str = "", under: str = ""
+) -> bytes:
+    """A tar of the files the commit holds in its folder `under`, the whole commit for ``, each
+    put in the folder `into`, the tar's root for ``. Neither has a slash at either end."""
+    tree = code.tree(repository, commit)
+    if under:
+        tree = {
+            path.removeprefix(f"{under}/"): entry
+            for path, entry in tree.items()
+            if path.startswith(f"{under}/")
+        }
+    contents = code.contents(repository, [entry.blob for entry in tree.values()])
+    copied = io.BytesIO()
+    with tarfile.open(fileobj=copied, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        if into:
+            folder = tarfile.TarInfo(into)
+            folder.type, folder.mode = tarfile.DIRTYPE, 0o755
+            tar.addfile(folder)
+        for path, entry in sorted(tree.items()):
+            member = tarfile.TarInfo(f"{into}/{path}" if into else path)
+            content = contents[entry.blob]
+            if entry.mode == SYMLINK_MODE:
+                target = content.decode("utf-8", "surrogateescape")
+                member.type, member.linkname = tarfile.SYMTYPE, target
+                tar.addfile(member)
+            else:
+                member.mode, member.size = (
+                    (0o755 if entry.mode == "100755" else 0o644),
+                    len(content),
+                )
+                tar.addfile(member, io.BytesIO(content))
+    return copied.getvalue()

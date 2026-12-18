@@ -25,3 +25,5 @@ SDS_LANDLORD_LOGS_BYTES = "262144"
 SDS_LANDLORD_BACKUP_BYTES = "268435456"
 SDS_LANDLORD_BACKUP_SECONDS = "900"
 SDS_LANDLORD_BACKUP_RETENTION_DAYS = "14"
+# Migrations stay off until the three SDS_LANDLORD_MIGRATION_* settings are set together, with no
+# default (docs/operations/landlord-migrations.md).

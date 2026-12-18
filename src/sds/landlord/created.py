@@ -11,8 +11,9 @@ hold, so it's on no list and never asked for again; so is a record for a client 
 longer gives. A record of another shape raises
 `JournalError`, and a name that the list file gives too raises `ListError`.
 
-The share a client uses is the limits of its standing launches and of every resource the landlord
-created for it, finished or not. An app listed by hand has no limits here, so it isn't counted.
+The share a client uses is the limits of its standing launches, of each migration this process is
+building or running for it (`Launches.migrating`), and of every resource the landlord created for
+it, finished or not. An app listed by hand has no limits here, so it isn't counted.
 """
 
 from collections.abc import Mapping
@@ -29,6 +30,7 @@ from sds.landlord.launches import (
     CLIENT_LABEL,
     CPU_LABEL,
     KIND_LAUNCH,
+    KIND_MIGRATION,
     LABEL,
     MEMORY_LABEL,
     Launches,
@@ -98,15 +100,25 @@ def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
 def is_over_share(
     launches: Launches, name: str, share: Share, cpu_millicores: int, memory_mib: int
 ) -> bool:
-    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`."""
+    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`.
+
+    A migration this landlord is running counts from `launches.migrating`, whose limits hold from
+    the build on; one left from before a restart counts from its container's labels."""
     standing = [
         each
         for each in launches.docker.containers(LABEL)
-        if each.labels.get(CLIENT_LABEL) == name and each.labels.get(LABEL) == KIND_LAUNCH
+        if each.labels.get(CLIENT_LABEL) == name
+        and (
+            each.labels.get(LABEL) == KIND_LAUNCH
+            or (each.labels.get(LABEL) == KIND_MIGRATION and each.name not in launches.migrating)
+        )
     ]
     created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
+    migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]
     cpu = sum(int(each.labels.get(CPU_LABEL, 0)) for each in standing)
     memory = sum(int(each.labels.get(MEMORY_LABEL, 0)) for each in standing)
+    cpu += sum(each_cpu for each_cpu, _ in migrating)
+    memory += sum(each_memory for _, each_memory in migrating)
     cpu += cpu_millicores + sum(record[CPU_KEY] for record in created)
     memory += memory_mib + sum(record[MEMORY_KEY] for record in created)
     return cpu > share.cpu_millicores or memory > share.memory_mib

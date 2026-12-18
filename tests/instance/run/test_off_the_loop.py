@@ -1,13 +1,14 @@
-"""A backup's ask goes to the secret store station off the runner's loop, at most one in flight for
-the instance: its first call starts it and gives no reply, a later call gives its reply or raises
-what the station raised, and `finished` gives a done reply without sending anything. Every other ask
-goes to the station as it is."""
+"""A backup's ask, and a migrations' run's ask, go to the secret store station off the runner's
+loop, at most one in flight for the instance: its first call starts it and gives no reply, a later
+call gives its reply or raises what the station raised, and `finished` gives a done reply without
+sending anything. Every other ask goes to the station as it is."""
 
 import threading
 
 import pytest
 
-from sds.identity_and_secrets import backup_call
+from sds.identity_and_secrets import backup_call, migrate_call
+from sds.identity_and_secrets.landlord_migrate import MigrationRun
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.off_the_loop import BackupsOffTheLoop
 from sds.orchestrator.actors import Actor, ActorKind
@@ -116,6 +117,19 @@ def test_finished_gives_a_done_reply_once_and_never_sends(off, station, held):
     assert off.finished(asked()) is None
     assert len(station.asked) == 1
     assert held.waiting == []
+
+
+def test_a_migrations_run_goes_off_the_loop_as_a_backup_does(off, station, held):
+    run = MigrationRun(
+        app="app-1", database="db-1", command="migrate", commit="c" * 40, ask_id="migrate-1"
+    )
+    migrating = asked(ask=migrate_call.ask(run))
+
+    assert off.call(migrating) is None
+    assert off.call(asked()) is None
+    held.finish()
+    assert off.call(migrating).data == migrating.call.ask
+    assert len(held.waiting) == 0 and len(station.asked) == 1
 
 
 def test_any_other_ask_goes_to_the_station_as_it_is(off, station, held):

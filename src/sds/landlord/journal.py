@@ -26,6 +26,17 @@ written only then, so a backup asked again with that id gives the same reply and
 again, and one that failed is tried whole again (rule 21). It holds no dump content and no
 credential. Each is kept, as a restart's is.
 
+A migration's record is in `migrations/`, named as a restart's is, `<client>.<ask id>`:
+`{"app", "resource", "command", "commit", "exit_code"}`, what the run was asked for and its
+command's exit code, null until the run has ended. It's written just before Docker is asked to
+start the run's container, and again once it ended, so a migration asked again with that id is
+never run twice (rule 21): an ended one gives its exit code again, and one left unfinished, by a
+failure from the start on, a start Docker failed among them, or a restart of the landlord, is
+couldn't check each time, since it may have run. One that failed before its start was asked, in
+the fetch, the build, or the container's create, has no record, so asking again tries it whole
+again. Each is kept, as
+a restart's is. It holds no setting's value and no output of the run.
+
 A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
 check.
 """
@@ -48,6 +59,10 @@ UNKNOWN: Final = "unknown"
 CREATED: Final = "created"
 RESTARTS: Final = "restarts"
 BACKUPS: Final = "backups"
+MIGRATIONS: Final = "migrations"
+EXIT_CODE: Final = "exit_code"
+# What a migration's record holds beside its exit code: what the run was asked for.
+MIGRATION_KEYS: Final = frozenset({"app", "resource", "command", "commit"})
 RESOURCE: Final = "resource"
 STARTED: Final = "started"
 
@@ -165,6 +180,39 @@ class Journal:
     def write_backup(self, client: str, ask_id: str, reply: dict[str, Any]) -> None:
         """Records the reply to `client`'s backup ask `ask_id`, once its dump is stored."""
         self._write_in(BACKUPS, f"{client}.{ask_id}", reply, "a backup's record")
+
+    def read_migration(self, client: str, ask_id: str) -> dict[str, Any] | None:
+        """What `client`'s migration ask `ask_id` was for, with its exit code, null until its run
+        ended, or None when no run was started for it."""
+        path = self._folder / MIGRATIONS / f"{client}.{ask_id}.json"
+        try:
+            text = path.read_text()
+        except FileNotFoundError:
+            # Not swallowed: no record is a run never started, which None says.
+            return None
+        except (OSError, UnicodeDecodeError) as error:
+            raise JournalError(
+                f"a migration's record can't be read: {type(error).__name__}"
+            ) from None
+        record = object_from(text) or {}
+        code = record.get(EXIT_CODE)
+        if set(record) != MIGRATION_KEYS | {EXIT_CODE} or not all(
+            isinstance(record[key], str) for key in MIGRATION_KEYS
+        ):
+            raise JournalError("a migration's record isn't one JSON object with what it was for")
+        if code is not None and type(code) is not int:
+            raise JournalError("a migration's record doesn't say how its run ended")
+        return record
+
+    def write_migration(
+        self, client: str, ask_id: str, asked: dict[str, str], exit_code: int | None
+    ) -> None:
+        """Records `client`'s migration ask `ask_id`, what it was for, and its exit code once its
+        run ended."""
+        if set(asked) != MIGRATION_KEYS:
+            raise ValueError("a migration's record holds what the run was asked for")
+        record = {**asked, EXIT_CODE: exit_code}
+        self._write_in(MIGRATIONS, f"{client}.{ask_id}", record, "a migration's record")
 
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
         folder = self._folder / folder_name

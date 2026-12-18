@@ -22,12 +22,15 @@ and a merge commit whose files aren't the candidate's (rule 27). After done, mer
 there, the merge landed, and the footprint Release part says what Release gives out: for an app
 that doesn't deploy, Release's done line names the candidate's commit, or the merge commit. For an
 app that deploys, `deploy.after_the_merge` reads the head, sets each setting the candidate's
-statement names to its approved value and reads the head again (`sets`, D-160), deploys, and reads
-the commit the app runs. It gives the work out as stuck too, naming the call
-whose reply holds why, when the head moved past the merge (D-147), or the landlord refused a set
-or the deploy (D-143). A candidate refused as off its base raises an error by name. A candidate
-with no commit, a statement that names a database, and a setting for an app that doesn't deploy
-are refused by name before the write.
+statement names to its approved value (`sets`, D-160), asks the landlord to run the member's
+migrations on each database the statement names (`migrations`, D-172), reads the head again after
+any set or run, deploys, and reads the commit the app runs. It gives the work out as stuck too,
+naming the call whose reply holds why, when the head moved past the merge (D-147), the landlord
+refused a set, a run, or the deploy (D-143), or a run exited with a code other than 0, with nothing
+deployed. A candidate refused as off its base raises an error by name. A candidate with no commit, a
+statement that names anything but settings and databases, a setting or a database for an app that
+doesn't deploy, and a database for a member whose footprint names no migrations are refused by name
+before the write.
 
 `add_an_acceptance` is the path that takes the client's acceptance, or their not accepting, of a
 round of work they asked for, and adds it to the record at Release (D-132).

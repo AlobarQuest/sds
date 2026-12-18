@@ -1,9 +1,12 @@
-"""A backup's ask, off the runner's loop (house rule 5; rules 6, 21, 35).
+"""A backup's ask and a migrations' run's ask, off the runner's loop (house rule 5; D-172; rules 6,
+21, 35).
 
 The landlord answers a backup's ask only once the dump is stored, which can take as long as
-`landlord_backup.BACKUP_TIMEOUT`. So the runner's loop never waits on one: `BackupsOffTheLoop`
-stands in front of the secret store station, and sends a backup's ask to it off the loop, at most
-one in flight for the instance. Every other ask goes to the station as it is.
+`landlord_backup.BACKUP_TIMEOUT`, and a run's ask only once the image is built and the run ended,
+which can take as long as `landlord_migrate.MIGRATE_TIMEOUT`. So the runner's loop never waits on
+one: `BackupsOffTheLoop` stands in front of the secret store station, and sends each such ask to it
+off the loop, at most one in flight for the instance. Every other ask goes to the station as it
+is. Below, "a backup's ask" is either.
 
 - The first call for a backup's ask starts it, through `start`, and replies None, so the step waits
   and the loop goes on: it reads the Warden's stop and runs the other lanes. While one is in flight,
@@ -16,14 +19,14 @@ one in flight for the instance. Every other ask goes to the station as it is.
 
 By default an ask runs on a daemon thread, so the instance can end while one is in flight. Its reply
 is then lost, and the next step after the start asks again with the same ask id, which the landlord
-answers with its first reply, dumping nothing again (rule 21).
+answers with its first reply, dumping or running nothing again (rule 21).
 """
 
 import threading
 from collections.abc import Callable
 
 from sds.checks.json_object import object_from
-from sds.identity_and_secrets import backup_call
+from sds.identity_and_secrets import backup_call, migrate_call
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
 from sds.orchestrator.stations import Station
 
@@ -89,11 +92,11 @@ class BackupsOffTheLoop:
 
 
 def _backup_key(asked: Asked) -> tuple[str, str] | None:
-    """The work and the ask, for a backup's ask; None for any other."""
+    """The work and the ask, for a backup's or a run's ask; None for any other."""
     call = asked.call
     if not isinstance(call, ModuleCall) or type(call.ask) is not str:
         return None
     body = object_from(call.ask)
-    if body is None or frozenset(body) != backup_call.ASK_KEYS:
+    if body is None or frozenset(body) not in (backup_call.ASK_KEYS, migrate_call.ASK_KEYS):
         return None
     return asked.work, call.ask

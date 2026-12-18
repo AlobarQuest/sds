@@ -40,8 +40,16 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   for these. The text goes back to the ask alone, never into a reason.
 - A database's engine is its `database_type` (`GET /api/v1/databases/{uuid}`, answered `200`),
   such as `standalone-postgresql`.
-- The restart, the logs, and the engine are Coolify's documented API, not yet run against the dev
-  Coolify.
+- An application's source is where it's built from (`GET /api/v1/applications/{uuid}`, answered
+  `200`): its `git_repository`, as `owner/name`, its `base_directory`, and its
+  `dockerfile_location` in that folder, for an application whose `build_pack` is `dockerfile`.
+- An application's settings are its variables (`GET /api/v1/applications/{uuid}/envs`, answered
+  `200` with a list of each one's `key`, `value`, and `real_value`, the value with Coolify's
+  references resolved, used when it's given as text): each one its running container has, so not a
+  preview's, and not one marked as for the build alone. Coolify's token needs its `read:sensitive`
+  ability for the values. They go to the migration's container alone, never into a reason.
+- The restart, the logs, the engine, the source, and the settings are Coolify's documented API, not
+  yet run against the dev Coolify.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -54,10 +62,18 @@ from typing import Final
 from urllib.parse import quote
 
 from sds.checks.json_object import list_from, object_from
+from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
-from sds.landlord.clients import APP_ID
-from sds.landlord.vendors import HostEntry, NewResource, NothingMade, VendorFailed
+from sds.landlord.clients import APP_ID, REPOSITORY_NAME
+from sds.landlord.vendors import (
+    AppSettings,
+    AppSource,
+    HostEntry,
+    NewResource,
+    NothingMade,
+    VendorFailed,
+)
 
 TIMEOUT: Final = 30.0
 HEADERS: Final = {"Content-Type": "application/json", "User-Agent": "sds-landlord/1"}
@@ -166,6 +182,37 @@ class Coolify:
             raise VendorFailed("Coolify's reply doesn't give the database's engine")
         return engine
 
+    def app_source(self, app: str) -> AppSource:
+        given = object_from(self._send("GET", f"{APPLICATIONS}/{app}", None, 200)) or {}
+        if given.get("build_pack") != "dockerfile":
+            raise VendorFailed("the application isn't built from a Dockerfile")
+        repository = given.get("git_repository")
+        if not isinstance(repository, str) or REPOSITORY_NAME.fullmatch(repository) is None:
+            raise VendorFailed("Coolify's reply doesn't give the application's repository")
+        folder = _relative(given.get("base_directory"))
+        dockerfile = _relative(given.get("dockerfile_location"))
+        if folder is None or not dockerfile:
+            raise VendorFailed("Coolify's reply doesn't give the application's Dockerfile")
+        return AppSource(repository, folder, dockerfile)
+
+    def app_settings(self, app: str) -> AppSettings:
+        listed = list_from(self._send("GET", f"{APPLICATIONS}/{app}/envs", None, 200))
+        variables = [each for each in listed or [] if isinstance(each, dict)]
+        if listed is None or len(variables) != len(listed):
+            raise VendorFailed("Coolify's reply doesn't list the application's variables")
+        settings: dict[str, str] = {}
+        for each in variables:
+            if each.get("is_preview") is True or each.get("is_runtime") is False:
+                continue
+            key, resolved = each.get("key"), each.get("real_value")
+            value = resolved if isinstance(resolved, str) else each.get("value")
+            if not isinstance(key, str) or not is_a_variable_name(key) or key in settings:
+                raise VendorFailed("Coolify's list holds a variable that isn't named once")
+            if not isinstance(value, str):
+                raise VendorFailed("Coolify's list holds a variable with no value")
+            settings[key] = value
+        return AppSettings(settings)
+
     def app_named(self, project: str, environment: str, name: str) -> str | None:
         return self._named(project, environment, "applications", name)
 
@@ -255,6 +302,17 @@ def _run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
     """The application's host entries, as Coolify's custom options for its container."""
     entries = " ".join(f"--add-host {each.name}:{each.address}" for each in hosts)
     return {"custom_docker_run_options": entries}
+
+
+def _relative(path: object) -> str | None:
+    """A path Coolify gives from the repository's root, relative, with no leading or trailing
+    slash: `` for the root. None for one that isn't a plain path in the repository."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return None
+    parts = [part for part in path.split("/") if part]
+    if any(part in (".", "..") for part in parts):
+        return None
+    return "/".join(parts)
 
 
 def _is_a_deployment_of(deployment: object, app: str) -> bool:

@@ -216,6 +216,7 @@ from sds.orchestrator.place import (
     first_entry,
     restart_of,
     rotation_of,
+    round_candidate,
     where_it_stands,
 )
 from sds.orchestrator.record import Record
@@ -237,6 +238,7 @@ from sds.propose.proposal_texts import ProposalTexts
 from sds.propose.rotation import version_for_a_rotation
 from sds.propose.stage import DRAFT_CALL, SIZE_CHECK, request_of
 from sds.propose.version_limit import check_version_limits
+from sds.propose.what_it_may_touch import ItemKind
 from sds.record.errors import SecretInEntryError
 from sds.record.member_entries import MemberName
 from sds.record.member_record import MemberRecord
@@ -338,7 +340,9 @@ class Orchestrator:
     only for a version that updates a dependency.
     `release_parts` reads the member's footprint Release part; it's needed only at Release, on
     every step, and at Watch and report, for work Release deployed. `make_parts` reads the member's
-    footprint Make part; it's needed only at Make, on every step. `works` lists every work the
+    footprint Make part; it's needed only at Make, on every step, and at Release, on every step of
+    work whose round's candidate names a database to migrate, for the member's migration command
+    (D-172). `works` lists every work the
     record holds; it's needed at Release, before the first ask of work that names its member, to
     see whether it waits beside a restart (`sds.orchestrator.beside_a_restart`).
 
@@ -726,11 +730,18 @@ class Orchestrator:
     @staticmethod
     def _needs_the_make_part(place: Place, given: Given) -> bool:
         """At Make, on every step of work whose first entry names its member: a launch's ask names
-        the member's repository by the landlord's name for it (D-163). A restart and a backup make
-        nothing, so they need none."""
+        the member's repository by the landlord's name for it (D-163). At Release, on every step of
+        such work whose round's candidate names a database to migrate: the run's ask names the
+        member's migration command (D-172). A restart and a backup make nothing, so they need
+        none."""
         if any(of(given.work, given.entries) is not None for of in (restart_of, backup_of)):
             return False
-        return place.stage is Stage.MAKE and first_entry(given.work, given.entries) is not None
+        if first_entry(given.work, given.entries) is None:
+            return False
+        if place.stage is Stage.RELEASE:
+            made = round_candidate(given.entries, given.round)
+            return made is not None and any(kind is ItemKind.DATABASE for kind, _ in made.statement)
+        return place.stage is Stage.MAKE
 
     def _read_waits(self, place: Place, given: Given, call: Call, now: datetime) -> bool:
         """Whether the call is Watch and report's running-commit read, a rotation's confirm, or a

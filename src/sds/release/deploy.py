@@ -1,5 +1,6 @@
 """Release after the merge, for a member's app that deploys: read the head, set the statement's
-settings and read the head again, deploy, then read the commit the app runs.
+settings, run the member's migrations on the statement's databases, read the head again, deploy,
+then read the commit the app runs.
 
 Every call uses one commit, the one the write put live (`sds.release.merged`): the candidate's, the
 one Verify checked, or the merge commit whose files are the candidate's (rule 27), never the commit
@@ -13,9 +14,13 @@ each call asked until its reply is in this round:
    round: going round again would let a rebuild say live a change that never ran.
 2. For a candidate whose statement names settings, each set, in the statement's order
    (`sds.release.sets`): a refused set gives the work out as stuck, and nothing is asked after it.
-   After the last set, the head is read again, under its own name, as in 1: the sets can span
-   steps, so the deploy is asked only while the head is still the candidate's commit (D-140). A
-   candidate with no settings asks no set and no second head read.
+   Then, for a candidate whose statement names databases, the run of the member's migrations on
+   each, in the statement's order (`sds.release.migrations`, D-172), after the sets, so a run has
+   the settings the new code needs: a refused run, or one that exits with a code other than 0,
+   gives the work out as stuck, and nothing is deployed. After the last set or run, the head is read
+   again, under its own name, as in 1: the sets and runs can span steps, so the deploy is asked only
+   while the head is still the candidate's commit (D-140). A candidate with neither asks no set, no
+   run, and no second head read.
 3. The deploy ask, to the secret store module, whose landlord caller makes it (rule 18). Started
    goes on to the read. Refused gives the work out as stuck, naming the deploy's reply, which holds
    the landlord's refusal (D-143).
@@ -62,11 +67,12 @@ from sds.orchestrator.this_round import TRIES, after_retries
 from sds.propose.setting_value import SettingValue
 from sds.release.asking import Ask, ReadReply, asked
 from sds.release.calls import CouldntCheckError
+from sds.release.migrations import ToMigrate, the_runs
 from sds.release.sets import the_sets
 
 # Each call's name is what it asks.
 HEAD: Final = head_call.ASKED
-HEAD_AGAIN: Final = f"{HEAD}, read again after the sets"
+HEAD_AGAIN: Final = f"{HEAD}, read again before the deploy"
 DEPLOY: Final = "the deploy of the member's app at the candidate's commit"
 READ: Final = "the commit the member's app reports it runs"
 
@@ -91,20 +97,22 @@ READ_TRIES_USED: Final = (
 
 
 def after_the_merge(
-    given: Given, part: Deploys, member: str, commit: str, settings: Sequence[SettingValue]
+    given: Given,
+    part: Deploys,
+    member: str,
+    commit: str,
+    settings: Sequence[SettingValue],
+    to_migrate: ToMigrate | None = None,
 ) -> Returned:
     """What Release gives back after the merge for an app that deploys. `commit` is the
-    candidate's, and `settings` the statement's, each with its approved value."""
+    candidate's, `settings` the statement's, each with its approved value, and `to_migrate` the
+    statement's databases with the member's migration command, or None when it names none."""
     moved = _head_moved(given, HEAD, commit)
     if moved is not None:
         return moved
-    if settings:
-        unset = the_sets(given, part, member, settings)
-        if unset is not None:
-            return unset
-        moved = _head_moved(given, HEAD_AGAIN, commit)
-        if moved is not None:
-            return moved
+    before = _before_the_deploy(given, part, member, commit, settings, to_migrate)
+    if before is not None:
+        return before
     deploy = asked(
         given,
         _deploy(given, part, member, commit),
@@ -127,6 +135,27 @@ def after_the_merge(
         if read[1] == commit:
             return Returned(Outcome.DONE, f"the candidate's commit {commit} {RUNNING}")
         number += 1
+
+
+def _before_the_deploy(
+    given: Given,
+    part: Deploys,
+    member: str,
+    commit: str,
+    settings: Sequence[SettingValue],
+    to_migrate: ToMigrate | None,
+) -> Returned | None:
+    """The sets, the runs, and the head read again after them, when there are any; None once each
+    is done and the head is still `commit`."""
+    if not settings and to_migrate is None:
+        return None
+    unset = the_sets(given, part, member, settings) if settings else None
+    if unset is not None:
+        return unset
+    unrun = None if to_migrate is None else the_runs(given, part, member, commit, to_migrate)
+    if unrun is not None:
+        return unrun
+    return _head_moved(given, HEAD_AGAIN, commit)
 
 
 def _head_moved(given: Given, name: str, commit: str) -> Returned | None:

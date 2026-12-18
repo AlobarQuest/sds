@@ -1,5 +1,5 @@
 """What Release refuses by name before the merge, with no call (D-160): work that changes only a
-setting, a statement that names a database, a setting whose name the landlord can't set, and a
+setting, a statement that names an app, a setting whose name the landlord can't set, and a
 setting for a member whose app doesn't deploy, so there's no app to set it on."""
 
 import pytest
@@ -8,10 +8,10 @@ from sds.make.candidate import Candidate
 from sds.orchestrator.entries import Called
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release.stage import (
-    A_DATABASE,
     NO_APP,
     NO_COMMIT,
     NOT_A_NAME,
+    NOT_ITS_KIND,
     PUT,
     NotReleasableError,
 )
@@ -29,10 +29,10 @@ from tests.release.conftest import THE_MEMBER, WORK, candidate
 
 CASES = {
     "only a setting": (Candidate(statement=STATEMENT), THE_PART, NO_COMMIT),
-    "a database": (
-        candidate(statement=(*STATEMENT, (ItemKind.DATABASE, "app-db"))),
+    "an app": (
+        candidate(statement=(*STATEMENT, (ItemKind.APP, "app-a-web"))),
         THE_PART,
-        A_DATABASE,
+        NOT_ITS_KIND,
     ),
     "a name the landlord can't set": (
         candidate(statement=((ItemKind.SETTING, "page size"),)),

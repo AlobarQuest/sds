@@ -2,9 +2,10 @@
 D-130, D-163, D-164, D-165; rules 11, 18, 21, 23, 25, 30).
 
 The wiring builds it as `SecretStoreStation(actor, landlord, *, clock, rotation, restarts,
-backups)`: the module's actor; the landlord caller, which reads the landlord credential at each ask
-and holds the outbound guard and its own timeout; the clock a launch's start is checked against;
-and the rotation, restart caller, and backup caller below. It keys it by `MODULE`.
+backups, migrations)`: the module's actor; the landlord caller, which reads the landlord credential
+at each ask and holds the outbound guard and its own timeout; the clock a launch's start is checked
+against; and the rotation, restart caller, backup caller, and migrate caller below. It keys it by
+`MODULE`.
 
 Release, Make, and Watch and report ask it six things, each the landlord's: a deploy, a set, and a
 launch's start, run, network close, and removal. Which one a call is, its ask's keys say, and the
@@ -44,6 +45,13 @@ work's member as what it may act on, and its reply names it only when the databa
 holding the backup's time, size, checksum, and key. Asking again with the same ask id dumps nothing
 more (rule 21). With no backup caller joined, a backup's ask is refused with `ValueError`.
 
+Release also asks it to run the member app's migrations on one of its databases (`migrate_call`,
+D-172), when the wiring joins the landlord's migrate caller (`landlord_migrate.MigrateCaller`). The
+call names the work's member as what it may act on, and its reply names it only when the run is
+done, whatever its exit code, since a run that failed may still have changed the database. Asking
+again with the same ask id runs nothing more (rule 21). With no migrate caller joined, a run's ask
+is refused with `ValueError`.
+
 Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
 the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds
 the client's store at Bitwarden and the landlord's place ask. A step that acts names the secret it
@@ -63,6 +71,7 @@ from sds.identity_and_secrets import (
     deploy_call,
     launch_call,
     launch_run_call,
+    migrate_call,
     restart_call,
     set_call,
 )
@@ -86,6 +95,7 @@ from sds.identity_and_secrets.landlord_launch_run import (
     RunAnswer,
 )
 from sds.identity_and_secrets.landlord_launch_write import WriteAnswer
+from sds.identity_and_secrets.landlord_migrate import Migrate, MigrateAnswer, MigrationRun
 from sds.identity_and_secrets.landlord_place import PlaceAnswer
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.identity_and_secrets.landlord_restart import Restart, RestartAnswer
@@ -108,6 +118,7 @@ DELETES_NOTHING: Final = "only a launch's remove names something to delete"
 NO_ROTATION: Final = "the secret store station has no rotation joined"
 NO_RESTARTS: Final = "the secret store station has no restart caller joined"
 NO_BACKUPS: Final = "the secret store station has no backup caller joined"
+NO_MIGRATIONS: Final = "the secret store station has no migrate caller joined"
 NOT_THE_ROTATIONS: Final = (
     "a rotation's step names its secret to act on, the delete its temporary secret to act on and"
     " delete, and the confirm nothing"
@@ -166,6 +177,12 @@ class BacksUpDatabases(Protocol):
     def back_up(self, resource: str, ask_id: str) -> BackupAnswer: ...
 
 
+class RunsMigrations(Protocol):
+    """What the station needs of the landlord's migrate caller."""
+
+    def migrate(self, run: MigrationRun) -> MigrateAnswer: ...
+
+
 class SecretStoreStation:
     def __init__(
         self,
@@ -176,6 +193,7 @@ class SecretStoreStation:
         rotation: Rotation | None = None,
         restarts: RestartsApps | None = None,
         backups: BacksUpDatabases | None = None,
+        migrations: RunsMigrations | None = None,
     ) -> None:
         if type(actor) is not Actor or actor.kind is not ActorKind.MODULE:
             raise ValueError("the secret store station replies as a module")
@@ -189,11 +207,13 @@ class SecretStoreStation:
         self._rotation = rotation
         self._restarts = restarts
         self._backups = backups
+        self._migrations = migrations
         self._asks: Mapping[frozenset[str], Callable[[ModuleCall], Reply]] = {
             deploy_call.ASK_KEYS: self._deploy,
             set_call.ASK_KEYS: self._set,
             restart_call.ASK_KEYS: self._restart,
             backup_call.ASK_KEYS: self._backup,
+            migrate_call.ASK_KEYS: self._migrate,
             START_KEYS: self._start,
             RUN_KEYS: self._run,
             frozenset({LAUNCH_KEY}): self._close_or_remove,
@@ -273,6 +293,14 @@ class SecretStoreStation:
         answer = self._backups.back_up(database, ask_id)
         data = backup_call.reply(database, ask_id, answer)
         return self._reply(data, call, answer.answer is Backup.BACKED_UP)
+
+    def _migrate(self, call: ModuleCall) -> Reply:
+        run = migrate_call.asked(call.ask)
+        _check_names_what_it_acts_on(call)
+        if self._migrations is None:
+            raise ValueError(NO_MIGRATIONS)
+        answer = self._migrations.migrate(run)
+        return self._reply(migrate_call.reply(run, answer), call, answer.answer is Migrate.DONE)
 
     def _start(self, call: ModuleCall) -> Reply:
         asked = launch_call.start_asked(call.ask)
