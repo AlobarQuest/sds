@@ -83,3 +83,22 @@ def test_a_placeholder_is_left_alone(text):
 )
 def test_what_isnt_a_literal_secret_is_left_alone(text):
     assert not holds_an_assigned_secret(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "OBSERVER" + '_SECRET = "' + "3f2a9c1e-" + "7b4d-4e8a-" + "9c1f-" + "2d8e6a4b0c9f" + '"',
+        "const token" + " = process.env" + ".APP_TOKEN_V2;",
+        "lease" + "_token=lease1" + ".other_thing",
+        "CSRF" + '_SECRET="dev-only-' + 'csrf-value-32"',
+    ],
+    ids=["a secret's id", "a dotted reference", "an attribute", "words"],
+)
+def test_an_id_a_reference_or_words_is_left_alone(text):
+    """A secret's id is how the estate names a secret in code, not the secret."""
+    assert not holds_an_assigned_secret(text)
+
+
+def test_a_key_with_a_readable_prefix_is_still_found():
+    assert holds_an_assigned_secret("API" + "_KEY=live_" + MIXED + "Zq7")
