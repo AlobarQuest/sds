@@ -128,6 +128,7 @@ from sds.orchestrator.conveyor import Orchestrator
 from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTING_OF
 from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.record import Record
 from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
@@ -141,8 +142,9 @@ from sds.record.member_record import MemberRecord
 from sds.record.work_list import WorkList
 from sds.release.stage import ReleaseStage
 from sds.verify.dependency_kinds import KIND_CHECKS
+from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE, is_a_member_checks_read
 from sds.verify.stage import VerifyStage
-from sds.watch_and_report.read_pause import READ_PAUSE, PausedReads
+from sds.watch_and_report.read_pause import READ_PAUSE
 from sds.watch_and_report.stage import WatchAndReportStage
 from sds.watch_and_report.wait import WAIT
 
@@ -267,6 +269,7 @@ def wire(
                 clock=clock,
                 timeout=timeout,
                 read_pause=settings.value_of(READ_PAUSE),
+                member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
             ),
         ),
         stop=outside.stop,
@@ -444,9 +447,11 @@ def module_stations(
     clock: Callable[[], datetime],
     timeout: float,
     read_pause: int,
+    member_checks_pause: int,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
-    read waits `read_pause` seconds before it's read (`PausedReads`)."""
+    read waits `read_pause` seconds before it's read, and each try of Verify's member's checks read
+    `member_checks_pause` (`PausedReads`)."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -470,7 +475,12 @@ def module_stations(
             pause=read_pause,
             clock=clock,
         ),
-        GITHUB: each_members(github),
+        GITHUB: PausedReads(
+            each_members(github),
+            pause=member_checks_pause,
+            clock=clock,
+            pausing=is_a_member_checks_read,
+        ),
         TOOLCHAIN: each_members(toolchain),
         SECRET_STORE: BackupsOffTheLoop(secret_store),
         MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),

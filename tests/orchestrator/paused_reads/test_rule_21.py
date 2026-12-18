@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
+from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.stages import Stage
-from sds.watch_and_report.read_pause import PausedReads
 
 START = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 PAUSE = 30
@@ -88,3 +88,13 @@ def test_rule_21_a_pause_of_zero_reads_at_once():
     paused = PausedReads(station, pause=0, clock=Clock())
     assert paused.call(_asked("read")) is REPLY
     assert len(station.asked) == 1
+
+
+def test_rule_21_a_call_the_pause_doesnt_name_is_asked_at_once():
+    clock, station = Clock(), Station()
+    paused = PausedReads(
+        station, pause=PAUSE, clock=clock, pausing=lambda asked: asked.call.name == "read"
+    )
+    assert paused.call(_asked("another read")) is REPLY
+    assert paused.call(_asked("read")) is None
+    assert [asked.call.name for asked in station.asked] == ["another read"]

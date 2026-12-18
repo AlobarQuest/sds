@@ -57,7 +57,10 @@ answer never changes the line's outcome or its checks. Any other line says no su
 something happened to start, or whose door can't be read, makes no call.
 
 Each line and error names checks, their answers, and how many things each examined, and nothing a
-check found: no path, no statement item, no check's own words, and no reply's reason (rule 23).
+check found: no path, no statement item, no check's own words, and no reply's reason (rule 23). An
+error raised because a check couldn't check also says why (`SaysWhyError.why`): each read's check
+that couldn't check, with the read's reason, such as a required check that hasn't completed. Those
+reasons are SDS's own fixed words, so the runner's alert may name them.
 """
 
 from collections.abc import Callable
@@ -89,6 +92,7 @@ from sds.orchestrator.kind_of_work import (
     WhyTheWorkEnds,
 )
 from sds.orchestrator.place import accepted_round, proposed_here, round_candidate, where_it_stands
+from sds.orchestrator.says_why import SaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import MakesLineError as MakesLineError
@@ -109,11 +113,12 @@ COMMIT_CHECKED: Final = "the commit checked"
 PROPOSED_IN: Final = 1
 
 
-class CouldntCheckError(Exception):
-    """A check, or a fact the stage needs, couldn't be read. The message says which."""
+class CouldntCheckError(SaysWhyError):
+    """A check, or a fact the stage needs, couldn't be read. The message says which, and `why`
+    names each read's check that couldn't check with the read's reason."""
 
-    def __init__(self, work: str, what: str) -> None:
-        super().__init__(f"{work}: Verify couldn't check, because {what}")
+    def __init__(self, work: str, what: str, why: tuple[str, ...] = ()) -> None:
+        super().__init__(f"{work}: Verify couldn't check, because {what}", why)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -140,6 +145,7 @@ class VerifyStage:
             if isinstance(part, Returned):
                 return part
             checked.add(part)
+        why = _why(checked.results)
         version = approved.version
         for answer in (
             check_statement(version, candidate),
@@ -147,7 +153,7 @@ class VerifyStage:
         ):
             if isinstance(answer, Result):
                 checked.results.append(answer)
-        judged = _judged(given, checked, candidate.commit)
+        judged = _judged(given, checked, candidate.commit, why)
         return _with_the_rebuilt_change(given, candidate, judged)
 
 
@@ -247,7 +253,7 @@ def _member_checks(given: Given, commit: str) -> Returned | _Checked:
         reason = NOT_BY_THE_MODULE.format("the member's checks read")
         return _Checked([member_checks.couldnt_check(reason)])
     read = member_checks_call.read_reply(tried.replied.reply.data, commit)
-    its_own = read.answer is Answer.COULDNT_CHECK and read.reason == member_checks_call.COULDNT_READ
+    its_own = read.answer is Answer.COULDNT_CHECK and read.reason in member_checks_call.ITS_OWN
     again = tried.asked_again(its_own)
     return _Checked(
         [member_checks.check_member_checks(read)],
@@ -428,10 +434,10 @@ def _couldnt_read(reason: str) -> Result:
     return run_check.run_check(touched_files.CHECK, read)
 
 
-def _judged(given: Given, checked: _Checked, commit: str | None) -> Returned:
+def _judged(given: Given, checked: _Checked, commit: str | None, why: tuple[str, ...]) -> Returned:
     """A failed check fails the round, whatever else couldn't check (D-110). Otherwise a check that
-    couldn't check asks the first read asked again, or raises once none is. A done line names the
-    commit it checked, when the candidate has one (rule 27)."""
+    couldn't check asks the first read asked again, or raises once none is, with `why`. A done line
+    names the commit it checked, when the candidate has one (rule 27)."""
     results = checked.results
     combined = combine(VERIFIED, results)
     if combined.answer is Answer.FAILED:
@@ -439,9 +445,19 @@ def _judged(given: Given, checked: _Checked, commit: str | None) -> Returned:
     if combined.answer is Answer.COULDNT_CHECK:
         if checked.asked_again:
             return checked.asked_again[0]
-        raise CouldntCheckError(given.work, f"{combined.reason} couldn't check")
+        raise CouldntCheckError(given.work, f"{combined.reason} couldn't check", why)
     checked_at = "" if commit is None else f"; {COMMIT_CHECKED}: {commit}"
     return Returned(Outcome.DONE, _line(results) + checked_at)
+
+
+def _why(read_results: list[Result]) -> tuple[str, ...]:
+    """Each read's check that couldn't check, with the read's reason. A read's reason is fixed
+    words of SDS's own, never a reply's or GitHub's, so an alert may show it (rule 23)."""
+    return tuple(
+        f"{result.check}: {result.reason}"
+        for result in read_results
+        if result.answer is Answer.COULDNT_CHECK
+    )
 
 
 def _why_the_work_ends(results: list[Result]) -> tuple[tuple[str, str], ...]:

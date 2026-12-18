@@ -18,8 +18,9 @@ an app whose restarts are past their limit (house rule 4) and a member whose las
 older than a night (house rule 5). Each
 alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its
 key is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is
-one JSON object on stdout (Code Brain 3), and names an error by its type alone, never its text,
-which can hold a secret (Code Brain 5, 8).
+one JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which
+can hold a secret (Code Brain 5, 8). A step's error that says why in SDS's own words
+(`sds.orchestrator.says_why`) is named with those reasons too.
 """
 
 import threading
@@ -48,6 +49,7 @@ from sds.intake.restart_lane import RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.place import where_it_stands
+from sds.orchestrator.says_why import why_raised
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
 
@@ -161,13 +163,16 @@ class Runner:
                 if step.kind not in GOING_ON:
                     break
         except Exception as error:
-            # Not swallowed: logged and raised as an alert for the work, by the error's type alone.
+            # Not swallowed: logged and raised as an alert for the work, by the error's type and
+            # the reasons it says in SDS's own words (`why_raised`), never its text.
             kind = type(error).__name__
-            LOG.error("a step raised", work=work, error=kind)
+            why = why_raised(error)
+            LOG.error("a step raised", work=work, error=kind, why=list(why))
+            because = "".join(f"; {reason}" for reason in why)
             self._alert(
                 step_key(self._wired.instance, work),
                 RunnerAlert.STEP_RAISED,
-                f"A step of {work} raised {kind}.",
+                f"A step of {work} raised {kind}{because}.",
             )
             return None
         return step

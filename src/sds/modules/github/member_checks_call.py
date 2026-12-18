@@ -17,10 +17,12 @@ exact commit (rule 27). The answer is one of three (build quality 2):
 
 A call's ask and a reply's data are text, so each is a JSON object. The reply holds `checks_at`
 and the `answer` by its value; for passed and failed, `required` and `failed`, each sorted, so the
-same read gives the same text. `read_reply` is strict: text of any other shape, and a reply about
-another commit, are couldn't check, with a reason in fixed words that never repeats the reply
-(rules 23 and 30). A reply of couldn't check holds no reason, so none of GitHub's words reaches the
-record through it.
+same read gives the same text. A reply of couldn't check holds its `reason` only when it's one of
+the read's own fixed reasons (`TOLD`), so none of GitHub's words reaches the record through it
+(rule 23). `read_reply` is strict: text of any other shape, a reason that isn't one of `TOLD`, and a
+reply about another commit, are couldn't check, with a reason in fixed words that never repeats the
+reply (rule 30). The module's own couldn't check is read with its told reason, or `COULDNT_READ`
+for a reply with none; `ITS_OWN` holds each.
 """
 
 from dataclasses import dataclass
@@ -49,8 +51,14 @@ DIDNT_RUN: Final = frozenset({"skipped", "neutral"})
 # How many pages of a check's runs at one commit are read before it's couldn't check.
 PAGE_LIMIT: Final = 10
 
+# The reasons a reply of couldn't check may tell, and every reason of the module's own couldn't
+# check as `read_reply` gives it.
+TOLD: Final = frozenset({NO_CHECKS, NOT_DONE, NOT_READ, NOT_RUN})
+ITS_OWN: Final = TOLD | {COULDNT_READ}
+
 ASK_KEYS: Final = frozenset({"checks_at"})
 REPLY_KEYS: Final = frozenset({"checks_at", "answer"})
+WITH_REASON: Final = REPLY_KEYS | {"reason"}
 WITH_CHECKS: Final = REPLY_KEYS | {"required", "failed"}
 
 
@@ -142,7 +150,8 @@ def reply(commit: str, checks: MemberChecks) -> str:
     """The reply's text for the member's checks at `commit`."""
     body: dict[str, object] = {"checks_at": a_commit(commit), "answer": checks.answer.value}
     if checks.answer is Answer.COULDNT_CHECK:
-        return compact_text(body)
+        told = {"reason": checks.reason} if checks.reason in TOLD else {}
+        return compact_text(body | told)
     return compact_text(
         body | {"required": sorted(checks.required), "failed": sorted(checks.failed)}
     )
@@ -166,13 +175,24 @@ def _checks_in(text: object, commit: str) -> MemberChecks:
     answer = next((each for each in Answer if each.value == said), None)
     if type(said) is not str or answer is None:
         raise CouldntCheck("the reply's answer isn't a check's answer")
-    if set(body) != (REPLY_KEYS if answer is Answer.COULDNT_CHECK else WITH_CHECKS):
+    keys = (REPLY_KEYS, WITH_REASON) if answer is Answer.COULDNT_CHECK else (WITH_CHECKS,)
+    if set(body) not in keys:
         raise CouldntCheck("the reply's keys aren't the member's checks read's for its answer")
     if commit_in(body, "checks_at", WHAT) != commit:
         raise CouldntCheck("the reply is about a commit that isn't the candidate's")
     if answer is Answer.COULDNT_CHECK:
-        return MemberChecks(answer, reason=COULDNT_READ)
+        return MemberChecks(answer, reason=_told(body))
     return MemberChecks(answer, _names(body["required"]), _names(body["failed"]))
+
+
+def _told(body: dict[str, object]) -> str:
+    """The reason a reply of couldn't check tells, or `COULDNT_READ` when it tells none."""
+    if "reason" not in body:
+        return COULDNT_READ
+    told = body["reason"]
+    if type(told) is not str or told not in TOLD:
+        raise CouldntCheck("the reply's reason isn't one the member's checks read tells")
+    return told
 
 
 def _names(listed: object) -> tuple[str, ...]:
