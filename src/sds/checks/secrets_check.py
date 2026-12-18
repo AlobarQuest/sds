@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sds.checks.assigned_secrets import KIND as ASSIGNED
-from sds.checks.assigned_secrets import holds_an_assigned_secret
+from sds.checks.assigned_secrets import holds_an_assigned_secret, redacted
 from sds.checks.git import confirm_the_repository, git
 from sds.checks.run_check import CouldntCheckError, Found
-from sds.checks.secret_shapes import kinds_in, redacted
+from sds.checks.secret_shapes import kinds_in
 
 OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 

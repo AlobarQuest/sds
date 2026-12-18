@@ -16,9 +16,9 @@ script, and a path's secret's shape is replaced by its kind (rule 23).
 from collections.abc import Collection
 from typing import Final
 
+from sds.checks.assigned_secrets import redacted
 from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
-from sds.checks.secret_shapes import redacted
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.reader import MANIFEST
 
