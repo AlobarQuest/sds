@@ -106,11 +106,11 @@ class NotByTheModuleError(WorkSaysWhyError):
 
 class CouldntCheckError(WorkSaysWhyError):
     """A reply to Watch and report's call can't be read, or is about something it didn't ask, or
-    the module couldn't check the call in any of its tries. `case`, which can be a reply's reason,
-    is in the text only."""
+    the module couldn't check the call in any of its tries. `case` is fixed words: the read's own
+    reason, or the tries used."""
 
     def __init__(self, work: str, case: str, of: str) -> None:
-        super().__init__(work, f"Watch and report couldn't check {of}'s reply", f", because {case}")
+        super().__init__(work, f"Watch and report couldn't check {of}'s reply, because {case}")
 
 
 class ActedOnError(WorkSaysWhyError):

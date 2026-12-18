@@ -3,8 +3,8 @@
 Every call Release makes in a round takes the same suffix after the Warden's retries at Release in
 that round (`this_round.after_retries`), so a retry asks each call afresh, with `this_round.TRIES`
 tries of its own, and never reads a reply to a call made before it. Each error names the work and
-whose reply it is, never the reply's text (rule 23). Each says why (`sds.orchestrator.says_why`); a
-case given from a reply is in its text only.
+whose reply it is, never the reply's text (rule 23), and says it as why
+(`sds.orchestrator.says_why`), so an alert names it.
 """
 
 from typing import Final
@@ -27,10 +27,11 @@ class NotByTheModuleError(WorkSaysWhyError):
 
 class CouldntCheckError(WorkSaysWhyError):
     """A reply to Release's call can't be read, or is about something it didn't ask, or the module
-    couldn't check the call in any of its tries."""
+    couldn't check the call in any of its tries. `case` is fixed words: the read's own reason, or
+    the tries used."""
 
     def __init__(self, work: str, case: str, of: str = WRITE) -> None:
-        super().__init__(work, f"Release couldn't check {of}'s reply", f", because {case}")
+        super().__init__(work, f"Release couldn't check {of}'s reply, because {case}")
 
 
 class ActedOnError(WorkSaysWhyError):

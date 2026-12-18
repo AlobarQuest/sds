@@ -1,6 +1,6 @@
 """What Make's stage raises in place of an outcome. Each error names the work and its case in fixed
-words, never a reply's text, the dependency, the change, or the member's repository (rule 23). Each
-says why (`sds.orchestrator.says_why`); a case given from a reply is in its text only.
+words, never a reply's text, the dependency, the change, or the member's repository (rule 23), and
+says it as why (`sds.orchestrator.says_why`), so an alert names it.
 
 The conveyor takes any raise from a stage as the stage's raise and adds nothing, so the work stays
 at Make, where its time limit raises it (rule 21).
@@ -10,10 +10,10 @@ from sds.orchestrator.says_why import WorkSaysWhyError
 
 
 class CouldntCheckError(WorkSaysWhyError):
-    """The module couldn't check Make's call in any of its tries."""
+    """The module couldn't check Make's call in any of its tries. `case` is fixed words."""
 
     def __init__(self, work: str, case: str, of: str) -> None:
-        super().__init__(work, f"Make couldn't check {of}'s reply", f", because {case}")
+        super().__init__(work, f"Make couldn't check {of}'s reply, because {case}")
 
 
 class NotByTheModuleError(WorkSaysWhyError):
