@@ -11,7 +11,10 @@ from sds.checks.recorded_failures import LIST, read_recorded_failures
 from sds.checks.run_check import CouldntCheckError, Found
 from sds.checks.tool import Output, run_tool
 
-SECONDS = 1200
+# pytest's time limit. The suite runs `make check` again inside it, in copies of the tree
+# (`tests/checks/test_make_check.py`), which is most of its time. It stays well inside the job's
+# `timeout-minutes`, which `tests/checks/test_pytest_time_limit.py` checks.
+SECONDS = 1500
 PLUGIN = "sds.checks.pytest_report"
 REPORT_OPTION = "--sds-report"
 NOT_TEST_FILES = ("conftest.py", "__init__.py")
