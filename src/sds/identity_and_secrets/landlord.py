@@ -171,7 +171,10 @@ TOKEN_STATUS: Final = 200
 TOKEN: Final = "token"
 REPOSITORY: Final = "repository"
 TOKEN_CHARACTERS: Final = re.compile(r"[\x21-\x7e]+")
-LONGEST_TOKEN: Final = 255
+# GitHub's installation tokens are stateless JWTs since its 2026-10-02 rollout: about 520
+# characters, and longer as what they hold grows. The bound keeps a reply finite; it isn't the
+# token's shape.
+LONGEST_TOKEN: Final = 2048
 # GitHub's installation token lasts an hour; five minutes more allows for clocks that differ.
 LONGEST_LIFETIME: Final = timedelta(minutes=65)
 

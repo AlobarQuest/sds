@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
+from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LONGEST_TOKEN
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_launch import REMOVE_PATH, START_PATH
 from sds.identity_and_secrets.landlord_launch_read import READ_PATH
@@ -109,7 +109,7 @@ NOW = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
         Reply(201, b"not json"),
         github_reply(None),
         github_reply("has space"),
-        github_reply("x" * 256),
+        github_reply("x" * (LONGEST_TOKEN + 1)),
         github_reply(made_up_token(), expires_at="2026-12-15T21:00:00"),
         github_reply(made_up_token(), expires_at="2026-12-15T19:59:00Z"),
         github_reply(made_up_token(), expires_at="2026-12-15T21:06:00Z"),
