@@ -31,6 +31,11 @@ then, or with a Coolify that can't be asked, it stays unfinished, couldn't check
 its ask's contract is `400`; a list, a record, or a vendor that fails is `503`, with the reason
 logged.
 
+An app is served at the domains its ask names, each one of its client's apps' names, and a Change
+Manager at its client's own instance network's names alone (`client_names`); any other domain is
+the one refusal (rule 18). Each is served over HTTPS alone, plain HTTP redirected (`coolify`). A
+name the client already holds answers that resource and changes none of its domains.
+
 An app gets one host entry for each name its client's apps network calls, and a Change Manager one
 for each its client's instance network calls, at the proxy's address on that network, read from
 Docker (`client_names`); an address Docker doesn't give is couldn't check, before anything is
@@ -145,7 +150,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     network, destination = _network(hosting, create.kind)
     if ask.network != network:
         return refused(resource)
-    if isinstance(ask, AppAsk) and ask.repository not in client.repositories:
+    if not _names_its_own(landlord.client_names, name, client, create.kind, ask):
         return refused(resource)
     if is_over_share(landlord.launches, name, client.share, ask.cpu_millicores, ask.memory_mib):
         return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.OVER_SHARE.value}, resource)
@@ -224,6 +229,18 @@ def _called(names: ClientNames, client: str, kind: str) -> tuple[str, ...]:
     return names.on_apps_network(client)
 
 
+def _names_its_own(names: ClientNames, name: str, client: Client, kind: str, ask: Any) -> bool:
+    """Whether the ask's repository, for an app, and its domains, for an app or a Change Manager,
+    are the client's own: a Change Manager's among its instance network's hosts, and an app's
+    among its apps'."""
+    if isinstance(ask, AppAsk) and ask.repository not in client.repositories:
+        return False
+    if kind == DATABASE:
+        return True
+    owned = names.instance_hosts(name) if kind == CHANGE_MANAGER else names.on_apps_network(name)
+    return set(ask.domains) <= set(owned)
+
+
 def _app(
     landlord: Landlord,
     client: Client,
@@ -234,7 +251,7 @@ def _app(
 ) -> str:
     repository = client.repositories[ask.repository].full_name
     return landlord.hosting.create_app(
-        new, hosting.github_app, repository, ask.branch, ask.port, hosts
+        new, hosting.github_app, repository, ask.branch, ask.port, ask.domains, hosts
     )
 
 
@@ -257,7 +274,8 @@ def _change_manager(
     ask: ChangeManagerAsk,
     hosts: _Hosts,
 ) -> str:
-    return landlord.hosting.create_image_app(new, hosting.change_manager_image, ask.port, hosts)
+    image = hosting.change_manager_image
+    return landlord.hosting.create_image_app(new, image, ask.port, ask.domains, hosts)
 
 
 CREATE_ASKS: Final = {

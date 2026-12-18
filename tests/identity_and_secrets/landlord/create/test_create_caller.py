@@ -6,7 +6,7 @@ import pytest
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.identity_and_secrets.landlord_replies import Refusal
 from tests.identity_and_secrets.landlord.conftest import CREDENTIAL, HOST, reply
-from tests.identity_and_secrets.landlord.create.conftest import KINDS, app_ask
+from tests.identity_and_secrets.landlord.create.conftest import KINDS, app_ask, change_manager_ask
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
@@ -30,6 +30,7 @@ def test_an_apps_body_holds_each_value_under_the_contracts_keys():
         "port": 3000,
         "cpu_millicores": 500,
         "memory_mib": 256,
+        "domains": ["web-a.example.test"],
     }
 
 
@@ -59,11 +60,23 @@ def test_a_name_not_of_the_shape_is_refused_before_anything_is_sent(creates, lan
         {"branch": "-main"},
         {"branch": "a..b"},
         {"branch": ""},
+        {"domains": ()},
+        {"domains": ("http://web-a.example.test",)},
+        {"domains": ("https://web-a.example.test",)},
+        {"domains": ("web-a.example.test", "web-a.example.test")},
+        {"domains": "web-a.example.test"},
     ],
 )
 def test_a_value_not_of_the_contracts_shape_raises_before_anything_is_sent(landlord, changed):
     with pytest.raises(ValueError):
         app_ask(**changed)
+    assert landlord.sent == []
+
+
+@pytest.mark.parametrize("domains", [(), ("http://change-manager-a.example.test",)])
+def test_a_change_managers_domains_are_checked_as_an_apps_are(landlord, domains):
+    with pytest.raises(ValueError):
+        change_manager_ask(domains=domains)
     assert landlord.sent == []
 
 

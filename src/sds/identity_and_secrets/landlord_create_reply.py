@@ -8,12 +8,16 @@
   landlord's name, and its CPU and memory limits, each a whole number from 1 to the contract's
   most. A name of another shape is refused, `not_a_name`, before anything is sent; any other value
   of another shape is the caller's mistake and raises `ValueError` before anything is sent.
+- An app and a Change Manager also name their public domains (`DOMAINS_KEY`): a list of at least
+  one host, each once, each a lowercase DNS name with no scheme and no port. The landlord serves
+  each over HTTPS alone, plain HTTP redirected to it; a scheme, `http://` or `https://`, is the
+  caller's mistake.
 - `200`: created. Exactly `{"resource": "<name>"}`, the name asked, which the landlord now has on
   the client's list for its later asks. Asking again with the same name answers the same, and
   creates nothing second (rule 21).
-- `403`: refused, exactly `{"refused": <refusal>}`: `not_on_the_list` for a network or a repository
-  not the client's, or a name the client can't have; `over_share` for limits that would take the
-  client past its share of the server (D-155).
+- `403`: refused, exactly `{"refused": <refusal>}`: `not_on_the_list` for a network, a repository,
+  or a domain not the client's, or a name the client can't have; `over_share` for limits that
+  would take the client past its share of the server (D-155).
 - Anything else couldn't check, and the landlord's text never reaches a reason.
 """
 
@@ -38,10 +42,12 @@ from sds.identity_and_secrets.landlord_replies import (
     Refusal,
     is_a_name,
 )
+from sds.identity_and_secrets.outbound import HOST
 
 CREATED_STATUS: Final = 200
 NETWORK_KEY: Final = "network"
 PORT_KEY: Final = "port"
+DOMAINS_KEY: Final = "domains"
 LARGEST_PORT: Final = 65535
 LIMITS_KEYS: Final = frozenset({NETWORK_KEY, CPU_KEY, MEMORY_KEY})
 # The refusals a create's 403 may give; `not_a_name` is the caller's alone.
@@ -104,6 +110,19 @@ def check_limits(cpu_millicores: object, memory_mib: object) -> None:
 
 def check_port(port: object) -> None:
     check_whole(port, "a port", LARGEST_PORT)
+
+
+def checked_domains(domains: object) -> tuple[str, ...]:
+    """`domains` as a tuple, given as a list or a tuple of at least one host, each once, each a
+    lowercase DNS name with no scheme and no port; else `ValueError`, which repeats none."""
+    if not isinstance(domains, list | tuple) or not domains:
+        raise ValueError("a resource's domains are a list of at least one host")
+    given = tuple(domains)
+    if not all(type(each) is str and HOST.fullmatch(each) is not None for each in given):
+        raise ValueError("a domain is a lowercase DNS name, with no scheme and no port")
+    if len(set(given)) != len(given):
+        raise ValueError("a resource names each of its domains once")
+    return given
 
 
 def check_texts(*given: object) -> None:

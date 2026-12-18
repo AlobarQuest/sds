@@ -34,7 +34,13 @@ def test_a_member_app_is_created_from_the_clients_repository_on_its_apps_network
         cpu_millicores=500,
         memory_mib=256,
     )
-    assert created.given[:-1] == ("githubappone", "made-up-owner/a-web", "main", 3000)
+    assert created.given[:-1] == (
+        "githubappone",
+        "made-up-owner/a-web",
+        "main",
+        3000,
+        ("web-a.example.test",),
+    )
 
 
 def test_a_database_is_created_from_the_listed_image_on_the_apps_network(creating):
@@ -55,7 +61,7 @@ def test_change_manager_is_created_from_the_listed_image_on_the_instance_network
     assert (created.kind, created.new.destination, created.given[:-1]) == (
         "image-app",
         "destinationa2",
-        (CHANGE_MANAGER_IMAGE, 8000),
+        (CHANGE_MANAGER_IMAGE, 8000, ("change-manager-a.example.test",)),
     )
 
 
@@ -143,6 +149,10 @@ def test_a_create_whose_end_is_unknown_holds_its_name_and_share_until_asked_agai
         app_body(repository="made-up-owner/a-web"),
         {key: value for key, value in app_body().items() if key != "branch"},
         app_body(extra=1),
+        app_body(domains=[]),
+        app_body(domains=["http://web-a.example.test"]),
+        app_body(domains=["https://web-a.example.test"]),
+        app_body(domains="web-a.example.test"),
     ],
 )
 def test_an_app_ask_not_of_the_contracts_shape_is_400(creating, body):
@@ -155,6 +165,7 @@ def test_an_app_ask_not_of_the_contracts_shape_is_400(creating, body):
     [
         (ASKS["database"][0], database_body(image=POSTGRES_IMAGE)),
         (ASKS["change manager"][0], change_manager_body(port=True)),
+        (ASKS["change manager"][0], change_manager_body(domains=["http://cm.example.test"])),
     ],
 )
 def test_a_database_or_change_manager_ask_not_of_the_contracts_shape_is_400(creating, path, body):

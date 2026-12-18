@@ -15,6 +15,7 @@ from sds.members_and_directives.onboarding_file import (
 from tests.members_and_directives.onboarding.conftest import (
     APP,
     CHANGE_MANAGER,
+    CHANGE_MANAGER_HOST,
     CLIENT,
     CREATES,
     DATABASE,
@@ -26,15 +27,29 @@ from tests.members_and_directives.onboarding.conftest import (
 
 
 def creates(text):
-    return creates_from(text, onboarding_from(text, CLIENT, WARDEN, NOW), CHANGE_MANAGER)
+    footprint = onboarding_from(text, CLIENT, WARDEN, NOW)
+    return creates_from(text, footprint, CHANGE_MANAGER, CHANGE_MANAGER_HOST)
 
 
 def test_the_file_gives_change_managers_the_apps_and_each_databases_ask():
     asks = creates(FOOTPRINT)
-    assert asks.change_manager == ChangeManagerAsk(CHANGE_MANAGER, "instance-net", 8000, 500, 256)
-    assert asks.app == AppAsk(APP, "repository-resource-1", "main", "apps-net", 3000, 500, 256)
+    assert asks.change_manager == ChangeManagerAsk(
+        CHANGE_MANAGER, "instance-net", 8000, 500, 256, (CHANGE_MANAGER_HOST,)
+    )
+    assert asks.app == AppAsk(
+        APP, "repository-resource-1", "main", "apps-net", 3000, 500, 256, ("app.example.test",)
+    )
     assert asks.databases == (DatabaseAsk(DATABASE, "apps-net", 250, 256),)
     assert asks.names == frozenset({APP, DATABASE})
+
+
+def test_the_apps_domains_are_each_host_its_footprint_reads_it_at_once():
+    text = FOOTPRINT.replace(
+        'health_host = "app.example.test"', 'health_host = "health.app.example.test"'
+    )
+    asks = creates(text)
+    assert asks.app is not None
+    assert asks.app.domains == ("app.example.test", "health.app.example.test")
 
 
 def test_with_no_app_or_databases_onboarding_creates_change_manager_alone():

@@ -34,6 +34,14 @@ HOSTS = (
     HostEntry("landlord.example.test", IPv4Address("10.240.250.2")),
     HostEntry("change-manager.example.test", IPv4Address("10.240.250.2")),
 )
+DOMAINS = ("web-a.example.test", "www.web-a.example.test")
+# Each domain served over HTTPS by Coolify's proxy, plain HTTP redirected, and none other.
+SERVED = {
+    "domains": "https://web-a.example.test,https://www.web-a.example.test",
+    "is_force_https_enabled": True,
+    "autogenerate_domain": False,
+    "force_domain_override": False,
+}
 RUN_OPTIONS = {
     "custom_docker_run_options": "--add-host landlord.example.test:10.240.250.2"
     " --add-host change-manager.example.test:10.240.250.2"
@@ -42,9 +50,9 @@ RUN_OPTIONS = {
 
 def test_an_app_is_created_from_the_repository_through_the_github_app():
     sender = FakeSender(json_reply(201, {"uuid": "madeapp1", "domains": "made-up"}))
-    assert coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, HOSTS) == (
-        "madeapp1"
-    )
+    assert coolify(sender).create_app(
+        NEW, "githubappone", "owner/a-web", "main", 3000, DOMAINS, HOSTS
+    ) == ("madeapp1")
     [sent] = sender.sent
     assert (sent.method, sent.url) == (
         "POST",
@@ -62,6 +70,7 @@ def test_an_app_is_created_from_the_repository_through_the_github_app():
             "ports_exposes": "3000",
             "instant_deploy": False,
         }
+        | SERVED
         | RUN_OPTIONS
     )
 
@@ -80,7 +89,9 @@ def test_a_database_is_created_as_postgres_from_the_image_and_started():
 
 def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
     sender = FakeSender(json_reply(201, {"uuid": "madecm1"}))
-    assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, HOSTS) == "madecm1"
+    assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS, HOSTS) == (
+        "madecm1"
+    )
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/applications/dockerimage")
     name, digest = CHANGE_MANAGER_IMAGE.split("@")
@@ -93,6 +104,7 @@ def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
             "ports_exposes": "8000",
             "instant_deploy": True,
         }
+        | SERVED
         | RUN_OPTIONS
     )
 
@@ -154,5 +166,5 @@ def test_a_create_coolify_refuses_outright_made_nothing(status):
 def test_a_create_coolify_answers_otherwise_may_have_made_it(status):
     sender = FakeSender(json_reply(status, {"message": "made-up"}))
     with pytest.raises(VendorFailed) as failed:
-        coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, HOSTS)
+        coolify(sender).create_app(NEW, "githubappone", "owner/a-web", "main", 3000, DOMAINS, HOSTS)
     assert not isinstance(failed.value, NothingMade)

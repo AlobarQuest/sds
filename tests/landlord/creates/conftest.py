@@ -72,7 +72,7 @@ class CreatingHosting(FakeHosting):
         uuid = f"made{kind.replace('-', '')}{len(self.created) + 1}"
         self.created.append(Created(kind, new, given, uuid))
         if kind == "app":
-            # An app's create gives its GitHub App, repository, branch, port, and hosts.
+            # An app's create gives its GitHub App, repository, branch, port, domains, and hosts.
             self.branches[uuid] = AppBranch(str(given[1]), str(given[2]))
         if self.losing_replies:
             raise VendorFailed("Coolify gave no answer: NoAnswer")
@@ -103,17 +103,25 @@ class CreatingHosting(FakeHosting):
         repository: str,
         branch: str,
         port: int,
+        domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create("app", new, github_app, repository, branch, port, tuple(hosts))
+        return self._create(
+            "app", new, github_app, repository, branch, port, tuple(domains), tuple(hosts)
+        )
 
     def create_database(self, new: NewResource, image: str) -> str:
         return self._create("database", new, image)
 
     def create_image_app(
-        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+        self,
+        new: NewResource,
+        image: str,
+        port: int,
+        domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create("image-app", new, image, port, tuple(hosts))
+        return self._create("image-app", new, image, port, tuple(domains), tuple(hosts))
 
 
 @pytest.fixture
@@ -140,6 +148,7 @@ def app_body(**changed: object) -> dict[str, object]:
         "port": 3000,
         "cpu_millicores": 500,
         "memory_mib": 256,
+        "domains": ["web-a.example.test"],
     } | changed
 
 
@@ -159,6 +168,7 @@ def change_manager_body(**changed: object) -> dict[str, object]:
         "port": 8000,
         "cpu_millicores": 500,
         "memory_mib": 256,
+        "domains": ["change-manager-a.example.test"],
     } | changed
 
 

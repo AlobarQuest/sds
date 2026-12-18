@@ -8,8 +8,8 @@ the host and path its caller gives, with a permit for that method, host, and pat
 nothing from the app but the reply. The app holds no SDS secret, so the reader holds none and
 sends none: every GET goes with no credential.
 
-The outbound guard sends `https://` only, with no port. This is what the guard can send, not a
-rule about the footprint's address: HTTPS for a public domain is on the model's not-settled list.
+The outbound guard sends `https://` only, with no port, as the model has it: every public domain is
+served over HTTPS (the Warden, 2026-12-18).
 
 The read gives the commit the app reports, or couldn't check with a reason that names an error's
 type, never the app's text. It doesn't compare the commit with any expected one: that comparison,

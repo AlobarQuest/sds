@@ -19,7 +19,11 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
   deploy pins its commit; a Postgres database (`POST /api/v1/databases/postgresql`, answered
   `200`), started; and an application from an image, its digest given as the image's tag
-  (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application's host
+  (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application is served at
+  its domains, each as `https://<host>` in `domains`, with `is_force_https_enabled`, so Coolify's
+  proxy serves it over HTTPS and redirects plain HTTP there; Coolify neither makes up a domain
+  (`autogenerate_domain`) nor takes one another resource holds (`force_domain_override`). An
+  application's host
   entries go in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
   Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
   of their own. These endpoints are
@@ -65,6 +69,7 @@ from typing import Final
 from urllib.parse import quote
 
 from sds.checks.json_object import list_from, object_from
+from sds.identity_and_secrets.address_characters import HTTPS_SCHEME
 from sds.identity_and_secrets.landlord_create_app import is_a_branch
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
@@ -138,6 +143,7 @@ class Coolify:
         repository: str,
         branch: str,
         port: int,
+        domains: Sequence[str],
         hosts: Sequence[HostEntry],
     ) -> str:
         built = {
@@ -149,14 +155,20 @@ class Coolify:
             "instant_deploy": False,
         }
         path = f"{APPLICATIONS}/private-github-app"
-        return self._create(path, _placed(new) | built | _run_options(hosts), 201)
+        body = _placed(new) | built | _served(domains) | _run_options(hosts)
+        return self._create(path, body, 201)
 
     def create_database(self, new: NewResource, image: str) -> str:
         database = {"image": image, "is_public": False, "instant_deploy": True}
         return self._create(f"{DATABASES}/postgresql", _placed(new) | database, 200)
 
     def create_image_app(
-        self, new: NewResource, image: str, port: int, hosts: Sequence[HostEntry]
+        self,
+        new: NewResource,
+        image: str,
+        port: int,
+        domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
         name, digest = image.split("@")
         pulled = {
@@ -166,7 +178,8 @@ class Coolify:
             "instant_deploy": True,
         }
         path = f"{APPLICATIONS}/dockerimage"
-        return self._create(path, _placed(new) | pulled | _run_options(hosts), 201)
+        body = _placed(new) | pulled | _served(domains) | _run_options(hosts)
+        return self._create(path, body, 201)
 
     def restart(self, app: str) -> None:
         given = object_from(self._send("POST", f"{APPLICATIONS}/{app}/restart", None, 200)) or {}
@@ -303,6 +316,17 @@ def _placed(new: NewResource) -> dict[str, object]:
         "destination_uuid": new.destination,
         "limits_cpus": f"{new.cpu_millicores / 1000:g}",
         "limits_memory": f"{new.memory_mib}m",
+    }
+
+
+def _served(domains: Sequence[str]) -> dict[str, object]:
+    """The application's domains, each served over HTTPS by Coolify's proxy, plain HTTP
+    redirected there, and no other."""
+    return {
+        "domains": ",".join(f"{HTTPS_SCHEME}{each}" for each in domains),
+        "is_force_https_enabled": True,
+        "autogenerate_domain": False,
+        "force_domain_override": False,
     }
 
 

@@ -59,6 +59,7 @@ from sds.modules.bitwarden.sdk import real_sdk
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.health.reader import HealthReader
+from sds.modules.https_redirect.reader import read_redirect
 from sds.modules.running_commit.reader import RunningCommitReader
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.record.member_parts import Onboarded
@@ -113,6 +114,7 @@ def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) 
                 host, path, outbound, timeout=timeout
             ).read(),
             health=lambda host, path: HealthReader(host, path, outbound, timeout=timeout).read(),
+            https=lambda host: read_redirect(host, timeout=timeout),
         )
 
     return Onboarding(outside.member_record, creates, readers)
@@ -137,7 +139,12 @@ def main(
         text = arguments.footprint.read_text()
         by = Actor(ActorKind.WARDEN, arguments.by)
         footprint = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())
-        creates = creates_from(text, footprint, settings.value_of(CHANGE_MANAGER_CONTAINER))
+        creates = creates_from(
+            text,
+            footprint,
+            settings.value_of(CHANGE_MANAGER_CONTAINER),
+            settings.value_of(CHANGE_MANAGER_HOST),
+        )
     except SettingsRefusedError as refusal:
         LOG.error("onboarding is refused: the settings", problems=list(refusal.problems))
         return REFUSED

@@ -4,8 +4,11 @@ caller gives; this module reads nothing on its own and asks nothing of the landl
 - Update: the footprint names npm; npm's lock file is at the default branch's head; and the default
   branch requires at least one check, which is how SDS knows the member's checks run in its CI.
 - Deploy, only for an app that deploys: a Dockerfile at the default branch's head; the app reports
-  its running commit, as a valid commit (D-142), and answers its health check with 200 (D-154); and,
-  where the default branch requires a pull request, its rule refuses one that's behind it.
+  its running commit, as a valid commit (D-142), and answers its health check with 200 (D-154);
+  each public host it's read at, its running commit's and its health's, each once, redirects plain
+  HTTP to itself over HTTPS (the Warden, 2026-12-18); and, where the default branch requires a pull
+  request, its rule refuses one that's behind it. The footprint keeps each host as a bare DNS name,
+  so a host given as `http://` is refused before it's kept.
 - Backups: the landlord's list holds each of the member's databases (D-171). A member with none has
   nothing to back up, so passes.
 - Migrations, only for an app that deploys: the footprint names npm and picks a migration command;
@@ -21,7 +24,8 @@ is couldn't check, never passed. So Backups passes only for a member with no dat
 never passes at onboarding. Nothing here asks the landlord. Every other missing item is added
 outside SDS.
 
-What GitHub and the app return is checked by their modules before it gets here (rule 30). GitHub's
+What GitHub and the app return is checked by their modules before it gets here (rule 30); the
+redirect's read gives a check's `Result`. GitHub's
 couldn't check holds its HTTP status into `Unread`.
 """
 
@@ -29,7 +33,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from sds.checks.result import Answer
+from sds.checks.result import Answer, Result
 from sds.members_and_directives.readiness import (
     AddedBy,
     FeatureReadiness,
@@ -56,6 +60,7 @@ BEHIND_ITEM: Final = "the default branch's rule refusing a pull request that's b
 MIGRATIONS_ITEM: Final = "a migration command the npm toolchain module declares, in the footprint"
 RUNNING_COMMIT: Final = "the app's running commit"
 HEALTH: Final = "the app's health"
+HTTPS: Final = "the app's HTTPS"
 NOT_YET: Final = "it isn't there until onboarding creates it"
 TAKING_IT_OVER: Final = "taking it over is the Warden's decision (D-174)"
 
@@ -71,11 +76,13 @@ class ReadsTheRepository(Protocol):
 
 @dataclass(frozen=True)
 class Readers:
-    """`running_commit` and `health` each read the app at the host and path they're given."""
+    """`running_commit` and `health` each read the app at the host and path they're given, and
+    `https` whether plain HTTP to the host it's given is redirected to it over HTTPS."""
 
     repository: ReadsTheRepository
     running_commit: Callable[[str, str], RunningCommitAnswer]
     health: Callable[[str, str], HealthAnswer]
+    https: Callable[[str], Result]
 
 
 @dataclass(frozen=True)
@@ -142,11 +149,14 @@ def _deploy(
         addresses = [
             _Found(app, Unread(RUNNING_COMMIT, NOT_YET)),
             _Found(app, Unread(HEALTH, NOT_YET)),
+            _Found(app, Unread(HTTPS, NOT_YET)),
         ]
     else:
+        hosts = dict.fromkeys((at.running_commit_host, at.health_host))
         addresses = [
             _running_commit(readers.running_commit(at.running_commit_host, at.running_commit_path)),
             _health(readers.health(at.health_host, at.health_path)),
+            *(_https(host, readers.https(host)) for host in hosts),
             _already_there(f"the app {at.app}"),
         ]
     if isinstance(protection, _Found):
@@ -214,6 +224,19 @@ def _health(read: HealthAnswer) -> _Found:
     if read.answer is Answer.FAILED:
         return _lacks(HEALTH_ITEM)
     return _Found(unread=Unread(HEALTH, read.reason))
+
+
+def https_item(host: str) -> str:
+    """What's missing for a public host that plain HTTP isn't redirected from to HTTPS."""
+    return f"{host} served over HTTPS, with plain HTTP redirected to it"
+
+
+def _https(host: str, read: Result) -> _Found:
+    if read.answer is Answer.PASSED:
+        return PASSED
+    if read.answer is Answer.FAILED:
+        return _lacks(https_item(host))
+    return _Found(unread=Unread(f"{HTTPS} at {host}", read.reason))
 
 
 def _unread(read: GitHubAnswer[object]) -> _Found:

@@ -23,6 +23,7 @@ def app_ask(**changed: Any) -> AppAsk:
         "port": 3000,
         "cpu_millicores": 500,
         "memory_mib": 256,
+        "domains": ("web-a.example.test",),
     }
     return AppAsk(**(given | changed))
 
@@ -44,6 +45,7 @@ def change_manager_ask(**changed: Any) -> ChangeManagerAsk:
         "port": 8000,
         "cpu_millicores": 500,
         "memory_mib": 256,
+        "domains": ("change-manager-a.example.test",),
     }
     return ChangeManagerAsk(**(given | changed))
 

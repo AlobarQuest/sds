@@ -12,6 +12,10 @@ container on its instance network gets the landlord's name and its own client's 
 the setting doesn't give gets only the landlord's name, on its instance network. Every name is a
 host, and none is given twice in the whole setting, so no name stands for two hosts.
 
+The same names are the client's public domains, which the proxy serves: an app the landlord creates
+may be served at its client's `apps` names alone, and a Change Manager at its client's `instance`
+names alone (rule 18).
+
 The address is read from Docker at each create, from the proxy's container (`SDS_LANDLORD_PROXY`),
 never taken from an ask (rule 30): one Docker doesn't give is `VendorFailed`, so the create is
 couldn't check and makes nothing.
@@ -45,11 +49,15 @@ class ClientNames:
         """The names a container on `client`'s apps network calls: its own members' apps."""
         return self.clients.get(client, ClientHosts()).apps
 
+    def instance_hosts(self, client: str) -> tuple[str, ...]:
+        """The names of `client`'s own hosts on its instance network: its instance's and its
+        Change Manager's."""
+        return self.clients.get(client, ClientHosts()).instance
+
     def on_instance_network(self, client: str) -> tuple[str, ...]:
         """The names a container on `client`'s instance network calls: the landlord's, and its
         own instance's, Change Manager's, and members' apps'."""
-        hosts = self.clients.get(client, ClientHosts())
-        return (self.landlord, *hosts.instance, *hosts.apps)
+        return (self.landlord, *self.instance_hosts(client), *self.on_apps_network(client))
 
 
 def read_client_names(given: str) -> ClientNames | None:

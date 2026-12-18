@@ -55,7 +55,9 @@ def onboarding(tmp_path, settings_file, record, landlord, capsys):
         path = tmp_path / "footprint.toml"
         path.write_text(footprint)
         app = FakeApp()
-        readers = Readers(FakeRepository(), app.read_running_commit, app.read_health)
+        readers = Readers(
+            FakeRepository(), app.read_running_commit, app.read_health, app.read_https
+        )
 
         def parts_of(settings, clock):
             return Onboarding(adds_to, landlord, lambda footprint: readers)
