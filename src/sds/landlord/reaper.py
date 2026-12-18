@@ -33,6 +33,9 @@ from sds.landlord.vendors import Container, VendorFailed
 REAP_EVERY_S: Final = 30.0
 
 
+PAST_ITS_TIME_LIMIT: Final = "past its time limit"
+
+
 def reap(launches: Launches) -> list[str]:
     """Removes each launch, probe, and launch's network past its expiry; the names removed."""
     now, docker = launches.now(), launches.docker
@@ -40,11 +43,11 @@ def reap(launches: Launches) -> list[str]:
     for container in docker.containers(LABEL):
         if not _is_its_own(container) or not _is_past(container, now):
             continue
-        log("removing past its time limit", name=container.name)
         if container.labels.get(LABEL) == KIND_LAUNCH:
             with launches.lock(container.name):
-                remove_launch(launches, container)
+                remove_launch(launches, container, PAST_ITS_TIME_LIMIT)
         else:
+            log(f"removing: {PAST_ITS_TIME_LIMIT}", name=container.name)
             docker.remove_container(container.name)
         removed.append(container.name)
     standing = {container.name for container in docker.containers(LABEL)}
@@ -55,7 +58,7 @@ def reap(launches: Launches) -> list[str]:
             and network.name not in standing
             and _is_past(network, now)
         ):
-            log("removing past its time limit", name=network.name)
+            log(f"removing: {PAST_ITS_TIME_LIMIT}", name=network.name)
             docker.remove_network(network.name)
             removed.append(network.name)
     return removed

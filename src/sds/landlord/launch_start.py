@@ -42,6 +42,7 @@ from sds.landlord.launches import (
     CLIENT_LABEL,
     COMMIT_LABEL,
     CPU_LABEL,
+    ENDED_OR_EXPIRED,
     EXPIRES_LABEL,
     KIND_LAUNCH,
     LABEL,
@@ -81,7 +82,7 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
         if container is not None:
             expiry = expiry_of(container)
             if ended or expiry is None or is_expired(container, launches.now()):
-                remove_launch(launches, container)
+                remove_launch(launches, container, ENDED_OR_EXPIRED)
                 return Answer(ENDED_STATUS, ask.names(), launch)
             if container.running:
                 return _started(launch, ask, expiry)

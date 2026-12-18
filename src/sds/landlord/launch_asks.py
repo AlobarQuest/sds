@@ -122,7 +122,7 @@ def _remove(launches: Launches, name: str, client: Client, launch: str) -> Answe
         found = owned(launches, name, launch)
         if isinstance(found, Answer):
             return found
-        remove_launch(launches, found)
+        remove_launch(launches, found, "the instance asked")
     return Answer(REMOVE_STATUS, {LAUNCH_KEY: launch}, launch)
 
 

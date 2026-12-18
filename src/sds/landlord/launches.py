@@ -22,6 +22,7 @@ from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, N
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, refused
 from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, UNKNOWN, Journal
+from sds.landlord.logs import log
 from sds.landlord.vendors import Container, Docker, MembersCode
 
 LABEL: Final = "sds.landlord"
@@ -96,6 +97,9 @@ def is_expired(container: Container, now: datetime) -> bool:
     return expiry is None or expiry <= now
 
 
+ENDED_OR_EXPIRED: Final = "the launch has ended or is past its time limit"
+
+
 def owned(launches: Launches, client: str, launch: str) -> Container | Answer:
     """The launch `launch` names when it's one the landlord created for `client` and it stands;
     otherwise the answer: gone (410) for the client's launch that has ended or expired, which an
@@ -107,16 +111,18 @@ def owned(launches: Launches, client: str, launch: str) -> Container | Answer:
         ended = record is not None and record.get(ENDED) is True
         if not ended and not is_expired(container, launches.now()):
             return container
-        remove_launch(launches, container)
+        remove_launch(launches, container, ENDED_OR_EXPIRED)
     if record is not None and record.get(CLIENT) == client:
         return Answer(ENDED_STATUS, {LAUNCH_KEY: launch}, launch)
     return refused(launch)
 
 
-def remove_launch(launches: Launches, container: Container) -> None:
-    """Records a launch as ended, so it's never started again, and then removes its container and
-    its network; a removal that fails part way is finished by asking again or by the reaper. An
-    ended launch's steps are forgotten, since it answers only gone from then on."""
+def remove_launch(launches: Launches, container: Container, why: str) -> None:
+    """Names the launch in the log, saying `why` (rule 25); records it as ended, so it's never
+    started again; and then removes its container and its network. A removal that fails part way
+    is finished by asking again or by the reaper. An ended launch's steps are forgotten, since it
+    answers only gone from then on."""
+    log(f"removing: {why}", name=container.name)
     client = container.labels.get(CLIENT_LABEL, "")
     record = launches.journal.read(container.name) or new_record(client)
     launches.journal.write(container.name, record | {ENDED: True, STEPS: {}})
