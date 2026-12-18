@@ -26,7 +26,7 @@ had me build steps 1–3 and 5, with no image source.
 
 ## Checks
 
-- Every `make check` step but tests passed. Touched areas' tests passed locally (record without the
+- CI `make check` passed on PR #265 (full suite, end-to-end included). Locally every step but tests passed. Touched areas' tests passed locally (record without the
   database, members_and_directives, make, verify, landlord callers, toolchain, release, checks). The
   record's database tests need `SDS_TEST_DATABASE`; the full suite and end-to-end run in CI.
 - `risk`: high-risk (secrets). `/code-review`: 4 nits; 3 fixed, 1 already handled (`rows` reads a
