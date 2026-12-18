@@ -42,7 +42,9 @@ Outcome: done
   worktree's `.tmp/`: 57 passed, none skipped. After the fix, `tests/instance/run` and
   `tests/landlord/dev_kit/test_settings_examples.py`: 91 passed. `make check`'s other targets: lint, format, types, areas, words,
   secrets, secret files, pins, image pins, exception text, and secret names all passed.
-- Full pytest: not run locally (the machine's memory killed W-625 doing it); CI on the PR runs it.
+- Full pytest: not run locally (the machine's memory killed W-625 doing it). CI on the PR at `bd91000`:
+  `make check` passed (14m54s), with every check passing, the whole test suite among them. CI's run before
+  the fix answered tests: couldn't check, past the 1200 s limit, because of the hang above.
 - CI on the PR is the authority for the whole suite.
 
 ## Concerns
