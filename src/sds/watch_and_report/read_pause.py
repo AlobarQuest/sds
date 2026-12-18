@@ -12,7 +12,8 @@ restarts, and the pause then counts again from the next ask, which only waits lo
 It has no default: an instance doesn't start without it (rule 20). Zero reads at once. Its ceiling
 is ten minutes, so a value can't hold a read back for longer than that (rule 32).
 `check_the_read_pause_fits` refuses at the instance's start a pause whose `TRIES` pauses aren't
-below Release's time limit and Watch and report's, naming the setting and the limit: a read whose
+below Release's time limit, or, after Watch and report's wait, below Watch and report's, naming the
+setting and the limit: a read whose
 tries can't all be asked within the limit would be past it before its last try (rule 21). The
 runner's own wait between passes, which can make a try wait longer than the pause, isn't counted.
 """
@@ -28,6 +29,7 @@ from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station
 from sds.orchestrator.this_round import TRIES
+from sds.watch_and_report.wait import WAIT
 
 READ_PAUSE_HIGHEST: Final = 10 * 60
 
@@ -42,23 +44,27 @@ READ_PAUSE: Final = WholeNumber(
     zero_allowed=True,
 )
 
-# The stages whose reads wait the pause.
-_LIMITS: Final = tuple(
-    TIME_LIMIT_SETTING_OF[stage] for stage in (Stage.RELEASE, Stage.WATCH_AND_REPORT)
-)
+_RELEASES: Final = TIME_LIMIT_SETTING_OF[Stage.RELEASE]
+_WATCH_AND_REPORTS: Final = TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT]
 
 
 def check_the_read_pause_fits(settings: Settings) -> None:
-    """`TRIES` pauses are below each limit of a stage whose reads wait it, or a refusal naming the
-    setting and each limit they aren't below."""
+    """`TRIES` pauses are below Release's limit, and Watch and report's wait and `TRIES` pauses
+    below its limit, since its first read waits the wait; or a refusal naming the setting and each
+    limit they aren't below."""
     tries = TRIES * settings.value_of(READ_PAUSE)
-    problems = tuple(
-        f"{READ_PAUSE.name}: {TRIES} pauses aren't below {limit.name}"
-        for limit in _LIMITS
-        if tries >= settings.value_of(limit)
-    )
+    problems = []
+    if tries >= settings.value_of(_RELEASES):
+        problems.append(f"{READ_PAUSE.name}: {TRIES} pauses aren't below {_RELEASES.name}")
+    wait, limit = settings.value_of(WAIT), settings.value_of(_WATCH_AND_REPORTS)
+    # A wait that alone isn't below the limit is refused by the wait's own check.
+    if wait < limit <= wait + tries:
+        problems.append(
+            f"{READ_PAUSE.name}: {WAIT.name} and {TRIES} pauses aren't below"
+            f" {_WATCH_AND_REPORTS.name}"
+        )
     if problems:
-        raise SettingsRefusedError(problems)
+        raise SettingsRefusedError(tuple(problems))
 
 
 class PausedReads:

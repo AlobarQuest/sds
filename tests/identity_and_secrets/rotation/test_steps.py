@@ -4,7 +4,9 @@ when the store or the landlord doesn't do its part."""
 import pytest
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL_KEPT as KEPT_NAME
 from sds.identity_and_secrets.rotation_call import Outcome, Why
+from sds.identity_and_secrets.values import SecretValue
 from tests.identity_and_secrets.rotation.conftest import NEW, OLD, SECRET, WORK, made, switched
 
 
@@ -283,10 +285,10 @@ def test_a_crash_after_either_of_the_swaps_writes_is_finished_by_a_retry(world, 
     assert (kept.outcome, kept.new, kept.old) == (Outcome.DONE, NEW.fingerprint, OLD.fingerprint)
     landed = crash_after(world, write)
     with pytest.raises(Crash):
-        world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept)
+        world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept, kept.old)
     setattr(world.vault, write, landed)
 
-    again = world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept)
+    again = world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept, kept.old)
 
     assert again.outcome is Outcome.DONE
     assert held(world, temporary) == (NEW, OLD)
@@ -299,3 +301,17 @@ def test_the_copy_of_the_old_value_is_deleted_by_its_own_step(world):
 
     assert world.rotation.delete_kept(WORK, SECRET, kept.kept).outcome is Outcome.DONE
     assert kept.kept not in world.vault.temporaries
+
+
+def test_a_copy_that_isnt_the_old_value_kept_doesnt_finish_the_swap(world):
+    temporary = made(world)
+    kept = world.rotation.keep(WORK, SECRET, temporary, NEW.fingerprint)
+    landed = crash_after(world, "write_value")
+    with pytest.raises(Crash):
+        world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept, kept.old)
+    world.vault.write_value = landed
+    world.vault.temporaries[kept.kept] = (WORK, KEPT_NAME, SecretValue("made-up-other-value"))
+
+    again = world.rotation.switch(WORK, SECRET, temporary, NEW.fingerprint, kept.kept, kept.old)
+
+    assert (again.outcome, again.why) == (Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)

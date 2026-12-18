@@ -178,16 +178,22 @@ class Rotation:
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
 
     def switch(
-        self, work: str, secret: str, temporary: str, made: Fingerprint, kept: str
+        self,
+        work: str,
+        secret: str,
+        temporary: str,
+        made: Fingerprint,
+        kept: str,
+        old: Fingerprint,
     ) -> StepAnswer:
         """`made` is the new value's fingerprint, from Make's reply; `kept` is the old value's
-        copy, from the keep's."""
+        copy, and `old` the old value's fingerprint, from the keep's."""
         values = self._both(work, secret, temporary)
         if isinstance(values, StepAnswer):
             return values
         main, held = values
         if main.fingerprint == made and held.fingerprint == made:
-            return self._finished(work, secret, temporary, kept, made)
+            return self._finished(work, secret, temporary, kept, (made, old))
         if main.fingerprint != made and held.fingerprint != made:
             return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
         if main.fingerprint == made:
@@ -195,18 +201,17 @@ class Rotation:
             # the old.
             self._accepted.relist([main.fingerprint])
             return done()
-        old, new = main, held
-        self._accepted.relist([old.fingerprint, new.fingerprint])
-        placed = self._place(self._container, ROTATED[secret], new)
+        self._accepted.relist([main.fingerprint, held.fingerprint])
+        placed = self._place(self._container, ROTATED[secret], held)
         if placed.answer is not Place.PLACED:
             # A refused place placed nothing now, but an earlier ask may have placed the new value
             # and not written the secret, so the old value is placed again either way.
             why = Why.PLACE_REFUSED if placed.answer is Place.REFUSED else Why.PLACE_COULDNT_CHECK
-            return self._put_back(secret, old, new, why)
-        failed = self._checked_at_once(old, new)
+            return self._put_back(secret, main, held, why)
+        failed = self._checked_at_once(main, held)
         if failed is not None:
-            return self._put_back(secret, old, new, failed)
-        return self._swapped(work, secret, temporary, old, new)
+            return self._put_back(secret, main, held, failed)
+        return self._swapped(work, secret, temporary, main, held)
 
     def confirm(self, secret: str) -> StepAnswer:
         check_rotated(secret)
@@ -241,14 +246,21 @@ class Rotation:
         return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
 
     def _finished(
-        self, work: str, secret: str, temporary: str, kept: str, made: Fingerprint
+        self,
+        work: str,
+        secret: str,
+        temporary: str,
+        kept: str,
+        values: tuple[Fingerprint, Fingerprint],
     ) -> StepAnswer:
         """The swap's second write, from the old value's copy, after the instance stopped between
-        the two: the secret and the temporary both hold the new value."""
+        the two: the secret and the temporary both hold the new value. `values` are the new and
+        old values' fingerprints; a copy that isn't the old value finishes nothing."""
+        made, old = values
         copy = self._copied(work, kept_of(secret), kept)
         if copy.answer is not TemporaryRead.THE_VALUE or copy.value is None:
             return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
-        if copy.value.fingerprint == made:
+        if copy.value.fingerprint != old:
             return not_done(Outcome.NOT_PUT_BACK, Why.A_VALUE_KEPT_NOWHERE)
         self._accepted.relist([made])
         if not self._held(work, secret, temporary, copy.value):

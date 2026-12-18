@@ -7,7 +7,8 @@ SDS makes for itself that the work rotates; every step after Make's also names `
 temporary secret's ID, which Make's reply gave and the record keeps. The keep and the switch name
 `new`, the new value's fingerprint, which Make's reply gave too, so a step asked again can tell the
 new value from the old wherever the store holds them; the switch also names `kept`, the ID of the
-old value's copy, which the keep's reply gave, and the copy's delete names it as its `temporary`.
+old value's copy and fingerprint, which the keep's reply gave, and the copy's delete names the copy
+as its `temporary`.
 The reply names the same step, secret, and temporary, the step's `outcome` by its value, and, for
 any outcome but done, `why` by its value. Make's done also names the temporary secret it made and
 the new value's fingerprint; the keep's done names the copy it made as `kept`, with the old and new
@@ -41,7 +42,7 @@ OLD: Final = "old"
 MAKE_KEYS: Final = frozenset({ROTATION, SECRET})
 STEP_KEYS: Final = MAKE_KEYS | {TEMPORARY}
 KEEP_KEYS: Final = STEP_KEYS | {NEW}
-SWITCH_KEYS: Final = KEEP_KEYS | {KEPT}
+SWITCH_KEYS: Final = KEEP_KEYS | {KEPT, OLD}
 # Each shape a step's ask has: Make's, the keep's, the switch's, and every other step's.
 ASK_KEYS: Final = (MAKE_KEYS, STEP_KEYS, KEEP_KEYS, SWITCH_KEYS)
 
@@ -161,22 +162,24 @@ def ask(
     temporary: str | None = None,
     new: Fingerprint | None = None,
     kept: str | None = None,
+    old: Fingerprint | None = None,
 ) -> str:
     """The ask for `step` of the rotation of `secret`. Make names no temporary secret; every other
     step names one; the keep and the switch name the new value's fingerprint too, and the switch
-    the old value's copy. Anything else is refused with `ValueError`."""
+    the old value's copy and fingerprint. Anything else is refused with `ValueError`."""
     _check_asked(step, secret, temporary)
     if (step in NAMES_THE_NEW) is not (type(new) is Fingerprint):
         raise ValueError(
             "the keep and the switch alone name the new value with their temporary secret"
         )
-    if (step is Step.SWITCH) is not _is_an_id(kept):
+    if (step is Step.SWITCH) is not (_is_an_id(kept) and type(old) is Fingerprint):
         raise ValueError("the switch alone names the old value's copy with its temporary secret")
     asking = _asking(step, secret, temporary)
     if new is not None:
         asking[NEW] = new.sha256
-    if kept is not None:
+    if kept is not None and old is not None:
         asking[KEPT] = kept
+        asking[OLD] = old.sha256
     return compact_text(asking)
 
 
@@ -194,7 +197,7 @@ def asked(text: str) -> tuple[Step, str, str | None]:
         raise ValueError("the ask isn't a rotation's step")
     if NEW in body and not _is_a_fingerprint(body[NEW]):
         raise ValueError("the ask isn't a rotation's step")
-    if KEPT in body and not _is_an_id(body[KEPT]):
+    if KEPT in body and not (_is_an_id(body[KEPT]) and _is_a_fingerprint(body.get(OLD))):
         raise ValueError("the ask isn't a rotation's step")
     assert isinstance(secret, str)
     assert temporary is None or isinstance(temporary, str)
@@ -214,17 +217,17 @@ def new_asked(text: str) -> Fingerprint:
     return Fingerprint(new)
 
 
-def kept_asked(text: str) -> str:
-    """The old value's copy a switch's ask names. Any other ask is refused as `asked` refuses
-    one."""
+def kept_asked(text: str) -> tuple[str, Fingerprint]:
+    """The old value's copy and fingerprint a switch's ask names. Any other ask is refused as
+    `asked` refuses one."""
     step, _, _ = asked(text)
     if step is not Step.SWITCH:
         raise ValueError("the ask isn't a rotation's step to switch")
     body = object_from(text)
     assert body is not None
-    kept = body[KEPT]
-    assert isinstance(kept, str)
-    return kept
+    kept, old = body[KEPT], body[OLD]
+    assert isinstance(kept, str) and isinstance(old, str)
+    return kept, Fingerprint(old)
 
 
 def reply(step: Step, secret: str, temporary: str | None, answer: StepAnswer) -> str:

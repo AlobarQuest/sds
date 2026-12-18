@@ -43,3 +43,11 @@ def test_rule_20_a_pause_whose_tries_reach_a_stages_limit_refuses_naming_both(re
 def test_rule_20_a_pause_whose_tries_are_just_below_a_stages_limit_reads(read, limit):
     changes = {READ_PAUSE.name: "100", limit.name: str(TRIES * 100 + 1), WAIT.name: "0"}
     assert read(**changes).value_of(READ_PAUSE) == 100
+
+
+def test_rule_20_watch_and_reports_wait_and_its_tries_reaching_its_limit_refuse(refused):
+    # The wait and the tries each fit alone; together they reach Watch and report's limit.
+    changes = {READ_PAUSE.name: "30", WAIT.name: "250", WATCH_AND_REPORTS.name: "340"}
+    (problem,) = refused(**changes)
+    assert problem.startswith(f"{READ_PAUSE.name}: ")
+    assert WAIT.name in problem and WATCH_AND_REPORTS.name in problem

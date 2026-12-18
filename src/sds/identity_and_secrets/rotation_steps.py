@@ -56,20 +56,22 @@ def asked(
     temporary: str | None = None,
     new: Fingerprint | None = None,
     kept: str | None = None,
+    old: Fingerprint | None = None,
 ) -> Returned | StepReply:
     """The step's call, while it's to be asked, or its answer once the module gave one. The keep
-    and the switch name the new value's fingerprint too, and the switch the old value's copy."""
+    and the switch name the new value's fingerprint too, and the switch the old value's copy and
+    its fingerprint."""
     name = after_retries(given, step.value)
     tried = tries(given, name)
     if tried.replied is None:
         assert tried.next_name is not None
-        return _call(tried.next_name, step, secret, temporary, new, kept)
+        return _call(tried.next_name, step, secret, temporary, new, (kept, old))
     if not by_the_module(tried.replied):
         raise RotationStepError(given.work, step, "was answered by a person, not the module")
     answer = read_reply(step, secret, temporary, tried.replied.reply.data)
     again = tried.asked_again(answer.outcome is Outcome.COULDNT_CHECK)
     if again is not None:
-        return _call(again, step, secret, temporary, new, kept)
+        return _call(again, step, secret, temporary, new, (kept, old))
     if answer.outcome is Outcome.COULDNT_CHECK:
         assert answer.why is not None
         said = f"couldn't check in any of its {TRIES} tries: {answer.why.value}"
@@ -96,7 +98,7 @@ def _call(
     secret: str,
     temporary: str | None,
     new: Fingerprint | None,
-    kept: str | None,
+    copy: tuple[str | None, Fingerprint | None],
 ) -> Returned:
     if step in (Step.DELETE, Step.DELETE_KEPT):
         assert temporary is not None
@@ -105,7 +107,7 @@ def _call(
         acts_on, deletes = ((), ()) if step is Step.CONFIRM else ((secret,), ())
     call = ModuleCall(
         name=name,
-        ask=ask(step, secret, temporary, new, kept),
+        ask=ask(step, secret, temporary, new, *copy),
         module=MODULE,
         may_act_on=acts_on,
         may_delete=deletes,

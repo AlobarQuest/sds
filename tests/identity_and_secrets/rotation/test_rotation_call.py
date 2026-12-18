@@ -25,9 +25,9 @@ NEW = fingerprint_of("made-up-new-credential")
 
 def test_an_ask_reads_back_as_what_it_names():
     assert asked(ask(Step.MAKE, SECRET)) == (Step.MAKE, SECRET, None)
-    switch = ask(Step.SWITCH, SECRET, "an-id", NEW, "a-copy")
+    switch = ask(Step.SWITCH, SECRET, "an-id", NEW, "a-copy", NEW)
     assert asked(switch) == (Step.SWITCH, SECRET, "an-id")
-    assert (new_asked(switch), kept_asked(switch)) == (NEW, "a-copy")
+    assert (new_asked(switch), kept_asked(switch)) == (NEW, ("a-copy", NEW))
     keep = ask(Step.KEEP, SECRET, "an-id", NEW)
     assert (asked(keep), new_asked(keep)) == ((Step.KEEP, SECRET, "an-id"), NEW)
 

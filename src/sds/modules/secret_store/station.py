@@ -339,8 +339,8 @@ class SecretStoreStation:
             answer = rotation.keep(work, secret, temporary, new_asked(call.ask))
         elif step is Step.SWITCH:
             assert temporary is not None
-            new, kept = new_asked(call.ask), kept_asked(call.ask)
-            answer = rotation.switch(work, secret, temporary, new, kept)
+            kept, old = kept_asked(call.ask)
+            answer = rotation.switch(work, secret, temporary, new_asked(call.ask), kept, old)
         elif step is Step.DELETE_KEPT:
             assert temporary is not None
             answer = rotation.delete_kept(work, secret, temporary)
