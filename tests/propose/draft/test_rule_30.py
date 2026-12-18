@@ -11,6 +11,7 @@ import pytest
 from sds.propose import draft
 from sds.propose.draft import Refusal, Refused, read_draft
 from sds.propose.proposal_version import CONTENT_BYTES
+from sds.propose.what_it_may_touch import ItemKind
 from tests.propose.draft.conftest import CLIENT, MEMBER, WORDS, flag, items, parts, read, reply
 
 FILE = "a file path in the member"
@@ -66,11 +67,17 @@ REACHES = {
         reply(may_touch=[[None, WORDS]]),
         reply(may_touch=[[FILE, f"{WORDS}/"]]),
         reply(may_touch=[[FILE, "app/page.py"], [FILE, f"app/{WORDS}/"]]),
+        reply(tasks=WORDS),
+        reply(tasks=[WORDS, 7]),
     ],
     Refusal.UNKNOWN_KIND: [
         reply(may_touch=[[WORDS, "app/page.py"]]),
         reply(may_touch=[["FILE_PATH", "app/page.py"]]),
         reply(may_touch=[["a file path in the member ", "app/page.py"]]),
+    ],
+    Refusal.NOT_A_REQUESTS_KIND: [
+        reply(may_touch=[[ItemKind.SECRET.value, WORDS]]),
+        reply(may_touch=[[FILE, "app/page.py"], [ItemKind.APP.value, WORDS]]),
     ],
     Refusal.UNKNOWN_CASE: [
         flag(WORDS),
@@ -92,6 +99,12 @@ REACHES = {
         reply(follow_ups=[WORDS, WORDS]),
         reply(breaks_asked_for=[""]),
         reply(restatement=f"{WORDS} \ud800"),
+    ],
+    Refusal.TASKS_NOT_A_BREAKDOWN: [
+        reply(tasks=[]),
+        reply(tasks=[" "]),
+        reply(tasks=[WORDS, WORDS]),
+        reply(tasks=[f"{WORDS} \ud800"]),
     ],
 }
 
@@ -122,7 +135,9 @@ def test_rule_30_the_reasons_are_a_closed_set_of_fixed_words():
         "a part of the draft isn't of its shape",
         "what it may touch has an item of a kind that isn't declared",
         "the draft's flag isn't a case for the Warden",
+        "what it may touch has an item of a kind only a module writes",
         "a part of the draft isn't what a proposal version holds",
+        "the draft's tasks aren't one or more texts, each given once",
     ]
 
 

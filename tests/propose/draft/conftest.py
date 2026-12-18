@@ -20,6 +20,7 @@ def parts(**changed: object) -> dict[str, object]:
         "what_the_client_sees": "An invoices page.",
         "breaks_asked_for": [],
         "follow_ups": [],
+        "tasks": ["Write the invoices page, and link it from the menu."],
     }
     return given | changed
 

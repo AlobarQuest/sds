@@ -7,6 +7,7 @@ it. No refusal here repeats the text it refused (rules 23 and 30).
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Final
 
 
 class ItemKind(Enum):
@@ -19,6 +20,11 @@ class ItemKind(Enum):
     SECRET = "a secret SDS makes for itself"
     # Only the reporting module writes it, for a restart: the landlord's name for the member's app.
     APP = "a member's app"
+
+
+# The kinds a client's request may touch, and a model's draft may name: never one only a module
+# writes.
+REQUEST_KINDS: Final = (ItemKind.FILE_PATH, ItemKind.SETTING, ItemKind.DATABASE)
 
 
 class EntryRefusedError(ValueError):
