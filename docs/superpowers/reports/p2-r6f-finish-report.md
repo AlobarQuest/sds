@@ -4,8 +4,12 @@ Outcome: done
 
 ## What I built
 - W-627: merged `origin/hq/p2-r6f-instance-reads-record-cont` (`ca8f19e`) onto `origin/main` (`7c15152`),
-  and committed W-625's one uncommitted change (S15's runbook lines rewrapped). I found nothing missing or
-  wrong against the handoff, so I changed no code. W-625's draft follows, with the pending checks now filled in.
+  and committed W-625's one uncommitted change (S15's runbook lines rewrapped).
+- W-627's one fix: `tests/instance/run/test_start.py` hung, and CI's tests ran past their 1200 s limit. The test
+  sent SIGTERM from its alert-hub fake and expected `NotStoredYet`'s two couldn't-check alerts. On the real
+  readers an empty record sends no alert, so the runner never ended. Now the runner's `wait` hook sends SIGTERM
+  after the one pass, and the test asserts that an empty record sends no alert.
+  W-625's draft follows, with the pending checks filled in.
 - W-625 merged W-622's local branch `hq/p2-r6f-instance-reads-record` (its tests commit `3c65b0c`), carried its
   uncommitted work over unchanged, and committed it. Then it checked it against the handoff, fixed lint and
   types, and merged `origin/main`.
@@ -35,7 +39,8 @@ Outcome: done
 - W-627, after the merge: the touched test files (`tests/instance/start/outside/test_readers.py`,
   `tests/instance/start/test_rule_20.py`, `tests/end_to_end`, `tests/instance/run/test_serving.py`,
   `tests/members_and_directives/on_the_record/test_npm_on_the_record.py`) on a PostgreSQL 18 under the
-  worktree's `.tmp/`: 57 passed, none skipped. `make check`'s other targets: lint, format, types, areas, words,
+  worktree's `.tmp/`: 57 passed, none skipped. After the fix, `tests/instance/run` and
+  `tests/landlord/dev_kit/test_settings_examples.py`: 91 passed. `make check`'s other targets: lint, format, types, areas, words,
   secrets, secret files, pins, image pins, exception text, and secret names all passed.
 - Full pytest: not run locally (the machine's memory killed W-625 doing it); CI on the PR runs it.
 - CI on the PR is the authority for the whole suite.
