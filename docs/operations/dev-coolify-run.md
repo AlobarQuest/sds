@@ -276,14 +276,17 @@ socket's group, which Coolify drops from Custom Docker Options (gap 7), and hold
 then `coolify_deploy(uuid="<app uuid>", instance="dev")`. Why: Release deploys it through the
 landlord, by the name `devtest-member-app`. Check: `verify.py` with the member's entry gives
 `passed`, and its commit is `git ls-remote https://github.com/AlobarQuest/sds-devtest-member main`'s.
-A 503 from `/running-commit` means Coolify gave no `SOURCE_COMMIT`: turn on its "include source
-commit in build" and deploy again. Put the app's uuid in `clients.toml` as `devtest-member-app` and
+Before the first deploy, set the app's "Source commit availability" (the Advanced tab in Coolify
+4.7.11) to "Available during build" (W6): the member's Dockerfile takes `SOURCE_COMMIT` as a build
+argument, and Coolify gives it only at runtime by default. A 503 from `/running-commit` means the
+build got no `SOURCE_COMMIT`: set it and deploy again. Put the app's uuid in `clients.toml` as `devtest-member-app` and
 copy it to the landlord's volume as in S8.
 
 **S10. The record's database.** A person stands in for the landlord's create-the-instance ask.
 - Pin the image: `docker buildx imagetools inspect postgres:17 --format '{{.Manifest.Digest}}'`.
-- `coolify_create_database(type="postgresql", name="devtest-record", project="sds-devtest", destination_uuid="<sds-devtest-instance destination>", image="postgres:17@<digest>", is_public=false, instance="dev")`,
-  then start it. Its uuid is the container's name on the network, `record_host`.
+- `coolify_create_database(type="postgresql", name="devtest-record", project="sds-devtest", destination_uuid="<sds-devtest-instance destination>", image="postgres@<digest>", is_public=false, instance="dev")`,
+  then start it. The image names the digest alone: Coolify 4.7.11 refuses a tag and a digest
+  together (`postgres:17@<digest>`) as a bad image format. Its uuid is the container's name on the network, `record_host`.
 - The roles and the database, as the superuser Coolify made, over the container's own socket:
 
 ```sh
@@ -339,9 +342,14 @@ gives `0002_member_entries`.
 
 **S12. The instance.** A person stands in for the landlord's create-the-instance ask.
 - `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-instance", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://instance.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="1", limits_memory="1024m", custom_docker_run_options="<H1's entries for sds-devtest-instance>", instance="dev")`,
-  with S11's `settings.toml` as a file mount at `/etc/sds/settings.toml`. The domain is the host
+  with S11's `settings.toml` as a host file mount (W6: Coolify's "Host file mount", from
+  `/opt/sds-dev/devtest/settings.toml`) at `/etc/sds/settings.toml`. The domain is the host
   Change Manager's `instance_address` names; the instance serves its paths and health there.
-- Deploy it. P1 for `devtest-bitwarden-token` to `bitwarden-token`.
+- Deploy it. P1 for `devtest-bitwarden-token` to `bitwarden-token`. Until the token is there the
+  instance refuses to start and Coolify restarts it, and Docker refuses `docker exec` into a
+  restarting container. So the `orb -m local-dev-ops-vm sudo sh -c '...'` that runs P1's `docker exec`
+  first waits until `docker inspect -f '{{.State.Running}} {{.State.Restarting}}' <instance container>`
+  gives `true false`; the window between restarts is short.
 - The landlord credential (D-126), made in the landlord's container and moved from file to file:
 
 ```sh
@@ -360,8 +368,9 @@ orb -m local-dev-ops-vm sudo docker exec <landlord container> rm /var/lib/sds-la
   `change_manager_credential`: it starts only once the Bitwarden token is placed. Coolify restarts
   it after a refusal; P1's file stays while the container does.
 - Check: `vps_exec(instance="dev", command="sudo docker logs --tail 20 <instance container>")` holds
-  `"the instance started"` with the commit, and neither `"refuses to start"` nor `"the server
-  couldn't start"`; P1's check passes for each
+  `"the instance started"` with the commit, and after it neither `"refuses to start"` nor `"the
+  server couldn't start"`: the refusals before it are the ones before the token was placed. P1's
+  check passes for each
   placed file; and `verify.py` with the instance's entry and its commit gives `passed`: its
   `/health/live` gives the running commit, and `/health/ready` answers 200 once S11 has run.
 - A person stands in for onboarding: onboarding's entry for the test member, from the file in
@@ -380,8 +389,9 @@ orb -m local-dev-ops-vm sudo docker exec <instance container> /app/.venv/bin/pyt
 
 **S13. Change Manager.** A person stands in for onboarding's create-Change-Manager ask.
 `coolify_create_application_dockerimage(project="sds-devtest", docker_registry_image_name="ghcr.io/alobarquest/sds-change-manager", docker_registry_image_tag="<commit>", ports_exposes="8000", domains="https://change-manager.<dev domain>", destination_uuid="<sds-devtest-instance destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-instance>", instance="dev")`,
-with `settings.toml` from `change_manager.settings.example.toml` as a file mount at
-`/etc/sds/settings.toml`, then deploy. Put its uuid in `clients.toml` as `devtest-change-manager`.
+with `settings.toml` from `change_manager.settings.example.toml`, filled, as a host file mount (W6)
+at `/etc/sds/settings.toml`, then deploy. First put the file on the server beside the instance's:
+`orb -m local-dev-ops-vm sudo sh -c 'cat > /opt/sds-dev/devtest/change-manager.settings.toml' < <scratch>/change_manager.settings.toml`. Put its uuid in `clients.toml` as `devtest-change-manager`.
 P1 for `devtest-change-manager-credential` to `change-manager-credential` in Change Manager's
 container: the same value the instance holds the fingerprint of. A person stands in for the
 landlord's place-one-secret ask until B7, and for making the credential until B2 (gap 3). Check:
