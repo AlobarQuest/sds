@@ -10,6 +10,7 @@ Outcome: done
 
 ## Checks
 - `make check` (`SDS_TEST_DATABASE` = a throwaway trust-auth PG 18 cluster at `127.0.0.1:5643/sds_test_hq_w_643`, under `/tmp/w643-pg`, still running): `all checks: passed`. 20,209 tests collected, 20,209 passed. Recorded failures: 0.
+- CI on PR #284: `make check` passed (17m59s), and the three image builds passed.
 - After a final rewording: `tests/record` and `tests/make` gave 1,788 passed; ruff check and format are clean.
 - New tests: `tests/record/delete_work/` (18), plus 1 in `tests/make/stage/test_the_stage.py`. They cover:
   - it deletes exactly one work's rows and keeps the other work's and the member's;
