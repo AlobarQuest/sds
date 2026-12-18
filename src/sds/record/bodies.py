@@ -473,8 +473,10 @@ def _reported(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
 
 
 def _onboarded_body(entry: Onboarded) -> dict[str, object]:
+    """A member with no migrations holds no `migrations` key, so the reader before them, which
+    refuses a key it doesn't know, still reads its row."""
     at = entry.deploys
-    return {
+    body: dict[str, object] = {
         "how": entry.how.value,
         "owner": entry.owner,
         "repository": entry.repository,
@@ -483,23 +485,20 @@ def _onboarded_body(entry: Onboarded) -> dict[str, object]:
         "commands": list(entry.commands),
         "databases": list(entry.databases),
         "deploys": None if at is None else asdict(at),
-        "migrations": _migrations_body(entry.migrations),
     }
-
-
-def _migrations_body(migrations: Migrations | None) -> dict[str, object] | None:
-    if migrations is None:
-        return None
-    return {
-        "command": migrations.command,
-        "path": migrations.path,
-        "databases": list(migrations.databases),
-    }
+    migrations = entry.migrations
+    if migrations is not None:
+        body["migrations"] = {
+            "command": migrations.command,
+            "path": migrations.path,
+            "databases": list(migrations.databases),
+        }
+    return body
 
 
 def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
-    """A body kept before the footprint named databases, or migrations, has none, and reads as
-    naming none."""
+    """A body kept before the footprint named databases has none, and reads as naming none; a body
+    with no migrations has no `migrations` key."""
     databases = fields.texts("databases") if fields.has("databases") else ()
     migrations = _migrations(fields) if fields.has("migrations") else None
     deploys = fields.fields_or_none("deploys")
@@ -521,10 +520,8 @@ def _onboarded(common: MemberCommon, name: str, fields: Fields) -> MemberEntry:
     )
 
 
-def _migrations(fields: Fields) -> Migrations | None:
-    given = fields.fields_or_none("migrations")
-    if given is None:
-        return None
+def _migrations(fields: Fields) -> Migrations:
+    given = Fields(fields.take("migrations", dict))
     migrations = Migrations(given.text("command"), given.text("path"), given.texts("databases"))
     given.end()
     return migrations

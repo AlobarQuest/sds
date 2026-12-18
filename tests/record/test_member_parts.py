@@ -131,13 +131,10 @@ def test_onboarding_with_migrations_comes_back_from_its_row():
     assert is_same_entry(MEMBER_ROWS.entry_of(row | {"number": 1}), entry)
 
 
-def test_an_onboarding_row_kept_before_migrations_reads_as_naming_none():
-    row = MEMBER_ROWS.row_of(onboarded(MEMBER))
-    kept = row["body"]
-    assert isinstance(kept, dict)
-    body = {key: value for key, value in kept.items() if key != "migrations"}
-    entry = MEMBER_ROWS.entry_of(row | {"number": 1, "body": body})
-    assert isinstance(entry, Onboarded) and entry.migrations is None
+def test_an_onboarding_row_with_no_migrations_holds_no_migrations_key():
+    """So the reader before migrations, which refuses a key it doesn't know, still reads it."""
+    body = MEMBER_ROWS.row_of(onboarded(MEMBER))["body"]
+    assert isinstance(body, dict) and "migrations" not in body
 
 
 def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
@@ -159,6 +156,7 @@ def test_an_onboarding_row_kept_before_databases_reads_as_naming_none():
         {"databases": "db-resource-1"},
         {"migrations": {"command": "migrate"}},
         {"migrations": "migrate"},
+        {"migrations": None},
         {"extra": 1},
     ],
     ids=str,
