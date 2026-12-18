@@ -21,7 +21,8 @@ Outcome: done
    - A malformed check name, or a malformed app, is couldn't check.
 
 ## Checks run
-- Touched areas locally, after the last fix: 10,059 passed. 484 errors, all `SDS_TEST_DATABASE isn't set`: no local database accepts the fixture's password logins, as C2 found. CI judges those and the end-to-end tests.
+- Every test passed locally, database tests included (19,754: 17,220 in the touched areas and 2,534 elsewhere), against a throwaway PostgreSQL cluster in `/var/tmp`, since stopped and deleted. `test_make_check` runs the suite again inside itself, so I left it to CI.
+- CI's first run failed the end-to-end update: item 7 reads a check run's `app` strictly, and the fake GitHub's runs had none, so Verify couldn't check. The fake now names the app its branch rule names, and both end-to-end tests pass.
 - Own checks other than tests: lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names all passed.
 - `code-standards risk`: high-risk (secrets and auth paths), so I ran the vendor review. Seats: Claude and Codex; agy is off by configuration. Codex filed five cited findings; none were dropped. I reproduced two and fixed them, each with its test: a crashed swap trusted any copy that wasn't the new value, and the read-pause check left out Watch and report's first wait. The other three are concerns below.
 
@@ -32,7 +33,7 @@ Outcome: done
 - A crash after a paid send and before its `ModelSent` is written loses that send's cost. Reserving the cost before the send would close this (vendor review).
 - `PausedReads` keeps first-asked times in memory. A restart only lengthens a pause.
 - I edited `src/sds/modules/model_station/` (for the cap), `src/sds/orchestrator/{entries,place,stage_contract}.py`, and the record's bodies and samples. The handoff's file list doesn't name these, but its items need them.
-- Other workers' `sds_test_hq_w_*` databases are still on the host. My one database is dropped.
+- Other workers' `sds_test_hq_w_*` databases are still on the host. My database and my throwaway cluster are gone.
 
 ## Calls
 - Make refuses a spent budget with a failed line, not a stop: the conveyor's `_next_round` already stops the work, and `conveyor.py` was off-limits.
