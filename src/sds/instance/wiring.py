@@ -141,6 +141,7 @@ from sds.propose.size_limit import SIZE_LIMIT
 from sds.propose.stage import ProposeStage
 from sds.record.member_record import MemberRecord
 from sds.record.work_list import WorkList
+from sds.release.deploy_pause import DEPLOY_PAUSE, is_a_later_deploy_try
 from sds.release.stage import ReleaseStage
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE, is_a_member_checks_read
@@ -273,6 +274,7 @@ def wire(
                 timeout=timeout,
                 read_pause=settings.value_of(READ_PAUSE),
                 member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
+                deploy_pause=settings.value_of(DEPLOY_PAUSE),
             ),
         ),
         stop=outside.stop,
@@ -451,10 +453,12 @@ def module_stations(
     timeout: float,
     read_pause: int,
     member_checks_pause: int,
+    deploy_pause: int,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
-    read waits `read_pause` seconds before it's read, and each try of Verify's member's checks read
-    `member_checks_pause` (`PausedReads`)."""
+    read waits `read_pause` seconds before it's read, each try of Verify's member's checks read
+    `member_checks_pause`, and each try of Release's deploy ask after the first `deploy_pause`
+    (`PausedReads`)."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -485,6 +489,10 @@ def module_stations(
             pausing=is_a_member_checks_read,
         ),
         TOOLCHAIN: each_members(toolchain),
-        SECRET_STORE: BackupsOffTheLoop(secret_store),
+        SECRET_STORE: BackupsOffTheLoop(
+            PausedReads(
+                secret_store, pause=deploy_pause, clock=clock, pausing=is_a_later_deploy_try
+            )
+        ),
         MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
     }

@@ -19,9 +19,11 @@ After the Warden's retry, a stage asks its calls again under new names, so it ne
 to a call made before the retry, and each call has `TRIES` tries of its own. `after_retries` counts
 the retries at the stage and round that name no stop: a retry that lifts a stop reruns the step it
 stopped (D-153), so it renames nothing. `chain_after_retries` asks a chain of calls again only from
-the step whose call a retry names (D-158).
+the step whose call a retry names (D-158). `try_of` reads back which try of a call a name is, under
+any count of retries, so a pause can pick out one call's tries.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -35,6 +37,15 @@ from sds.orchestrator.stage_contract import Given
 # The most tries of one call in one round. HQ picked 3 (p2-s4-ask-again); it isn't a setting, since
 # a setting for it would need the instance's wiring.
 TRIES: Final = 3
+
+_AFTER: Final = ", after the Warden's retry {}"
+_TRY: Final = ", try {}"
+_SUFFIXES: Final = re.compile(
+    "(?:{})?(?:{})?".format(
+        re.escape(_AFTER).replace(r"\{\}", "[1-9][0-9]*"),
+        re.escape(_TRY).replace(r"\{\}", "([2-9]|[1-9][0-9]+)"),
+    )
+)
 
 
 class MakesLineError(Exception):
@@ -99,7 +110,7 @@ def _retries(given: Given) -> tuple[Retried, ...]:
 
 
 def _after(name: str, retries: int) -> str:
-    return name if retries == 0 else f"{name}, after the Warden's retry {retries}"
+    return name if retries == 0 else name + _AFTER.format(retries)
 
 
 def _try_names(name: str) -> tuple[str, ...]:
@@ -110,7 +121,19 @@ def try_name(name: str, number: int) -> str:
     """The name of try `number` of the call named `name`: the first keeps the call's name."""
     if not 1 <= number <= TRIES:
         raise ValueError(f"a try is numbered from 1 to {TRIES}")
-    return name if number == 1 else f"{name}, try {number}"
+    return name if number == 1 else name + _TRY.format(number)
+
+
+def try_of(name: str, call: str) -> int | None:
+    """The number of the try that `name` names of the call named `call`, after any count of the
+    Warden's retries (`after_retries`, `try_name`), or None when it names no try of that call."""
+    if not name.startswith(call):
+        return None
+    matched = _SUFFIXES.fullmatch(name, len(call))
+    if matched is None:
+        return None
+    number = int(matched[1] or 1)
+    return number if number <= TRIES else None
 
 
 @dataclass(frozen=True)

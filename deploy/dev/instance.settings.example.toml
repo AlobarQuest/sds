@@ -4,12 +4,13 @@
 # made-up UUID, never a real one. `tests/landlord/dev_kit/test_settings_examples.py` reads this file
 # with the instance's own reader, so every name and shape matches the code.
 
-# Propose, Verify, Watch and report, and holds.
+# Propose, Verify, Release, Watch and report, and holds.
 proposal_size_limit = 200
 propose_draft_tries = 3
 watch_and_report_wait = 60
 running_commit_read_pause = 30
 member_checks_read_pause = 30
+deploy_try_pause = 30
 raise_held_again_after = 86400
 
 # The login service, Alobar ID (D-106, D-128): its issuer, its keys, and the audiences and logins

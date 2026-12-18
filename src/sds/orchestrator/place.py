@@ -58,8 +58,9 @@ class Place:
     """`made` is Make's outcome in this round. `unanswered` is a call with no reply, and for a call
     that asks the client at Decide, with no answer from the client in its round either. `replied` is
     the latest reply at the stage and round where the work stands: the Warden's retry of work
-    waiting at Make or at Release names its call (D-144, D-145, D-165), and so does the retry of
-    work waiting at Watch and report on a failed health read, which is that read's reply (D-157 A).
+    waiting at Make, at Verify, or at Release names its call (D-144, D-145, D-165), and so does the
+    retry of work waiting at Watch and report on a failed health read, which is that read's reply
+    (D-157 A).
 
     `door` and `approved_by` are what Intake's and Decide's lines say, or None when they couldn't be
     read. `accepted` is a person at the client's acceptance, for this round, and `not_accepted` is
@@ -517,8 +518,8 @@ def _limit_counts_from(
 
 def _answers_what_it_names(entries: Sequence[Entry], retried: Retried) -> bool:
     """Whether a `Stuck`, at Make, Release, or Watch and report (D-135, D-158, D-165), or a
-    `Replied` there (D-146; at Watch and report, the failed health read's, D-157 A), of the retry's
-    call name, at its stage and round, comes before it."""
+    `Replied` there or at Verify (D-146; at Watch and report, the failed health read's, D-157 A), of
+    the retry's call name, at its stage and round, comes before it."""
     return any(
         isinstance(entry, (Stuck, Replied))
         and (entry.stage, entry.round, entry.call_name)

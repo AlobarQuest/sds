@@ -15,7 +15,8 @@ from tests.orchestrator.conftest import InMemoryRecord
 
 PLACE = {"stage": Stage.RELEASE, "round": 2, "at": NOON}
 REFUSED = (
-    "names neither a kept stuck entry nor a kept reply at Make, Release, or Watch and report, "
+    "names neither a kept stuck entry nor a kept reply at Make, Verify, Release, or Watch and "
+    "report, "
     "nor a kept stop at Watch and report, at its work, stage, round"
 )
 
@@ -55,7 +56,11 @@ def test_its_row_holds_the_call_name_as_its_name_and_no_body(work):
 
 @pytest.mark.parametrize(
     "stage",
-    [stage for stage in Stage if stage not in (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)],
+    [
+        stage
+        for stage in Stage
+        if stage not in (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
+    ],
 )
 def test_a_row_at_another_stage_cant_be_read(work, stage):
     row = row_of(_retried(work)) | {"stage": stage.value, "number": 1}

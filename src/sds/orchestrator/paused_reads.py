@@ -8,7 +8,8 @@ pause, and a brief outage, or a check still running, can't spend every try at on
 when a call was first asked is lost when the instance restarts, and the pause then counts again
 from the next ask, which only waits longer.
 
-`pausing` says which calls wait; any other is asked at once. Each stage that pauses a read keeps
+`pausing` says which calls wait; any other is asked at once. Release's deploy ask isn't a read, but
+its later tries wait the same way (`sds.release.deploy_pause`). Each stage that pauses a read keeps
 its pause's setting, and the check that the pause fits its time limit, with itself.
 """
 

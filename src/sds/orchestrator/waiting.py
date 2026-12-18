@@ -1,16 +1,20 @@
-"""Whether work is waiting at a stage in `WAITS_AT`, Make, Release, or Watch and report: the
-Warden's close reads each, and the Warden's retry reads Make's and Release's, and Watch and report's
-on a failed health read alone (HQ decisions D-144, D-145, D-152, D-157 A, and D-165).
+"""Whether work is waiting at a stage in `WAITS_AT`, Make, Verify, Release, or Watch and report:
+the Warden's close reads each, and the Warden's retry reads Make's, Verify's, and Release's, and
+Watch and report's on a failed health read alone (HQ decisions D-144, D-145, D-152, D-157 A, and
+D-165).
 
 Work waits at Make when an ask there couldn't check after rule 21's tries (D-165, which applies
-D-145 at Make). Work waits at Release when the app hasn't reported the merged commit by Release's
-time limit, or a Release call couldn't check after rule 21's tries. It waits at Watch and report
-when the app reported another commit, or the read couldn't check after the tries (D-149), or when
-the app failed its health check after the release and no rollback is asked (D-154, D-157 A). Either
-way, it's raised to the Warden as an alert past its limit. Here it's read from where the work stands
-and whether it's past its limit: work at a stage in `WAITS_AT` past that stage's limit that isn't
-stuck, finished, closed, cancelled, or stopped. Whether work waiting at Watch and report waits for
-the Warden's retry is read from its record too, by `health_after.health_failed`.
+D-145 at Make). Work waits at Verify when a check there couldn't check after rule 21's tries, so
+Verify gave no line (D-135 and D-145, read for Verify). Work at Verify with its line waits for the
+client's acceptance, not for the Warden, so it isn't waiting here. Work waits at Release when the
+app hasn't reported the merged commit by Release's time limit, or a Release call couldn't check
+after rule 21's tries. It waits at Watch and report when the app reported another commit, or the
+read couldn't check after the tries (D-149), or when the app failed its health check after the
+release and no rollback is asked (D-154, D-157 A). Either way, it's raised to the Warden as an alert
+past its limit. Here it's read from where the work stands and whether it's past its limit: work at a
+stage in `WAITS_AT` past that stage's limit that isn't stuck, finished, closed, cancelled, or
+stopped, and at Verify has no line. Whether work waiting at Watch and report waits for the Warden's
+retry is read from its record too, by `health_after.health_failed`.
 """
 
 from collections.abc import Sequence
@@ -23,7 +27,7 @@ from sds.orchestrator.stage_contract import Given
 from sds.orchestrator.stages import Stage
 from sds.watch_and_report.health_after import health_failed, names_the_health_read
 
-WAITS_AT = (Stage.MAKE, Stage.RELEASE, Stage.WATCH_AND_REPORT)
+WAITS_AT = (Stage.MAKE, Stage.VERIFY, Stage.RELEASE, Stage.WATCH_AND_REPORT)
 
 
 def past_its_limit(limits: TimeLimits, place: Place, at: datetime) -> PastLimit | None:
@@ -44,12 +48,19 @@ def is_waiting(place: Place, past: PastLimit | None) -> bool:
         and place.closed is None
         and place.cancelled is None
         and place.stopped is None
+        and not (place.stage is Stage.VERIFY and place.line is not None)
     )
 
 
 def is_waiting_at_make(place: Place, past: PastLimit | None) -> bool:
     """Waiting at Make: the Warden may retry it, since a retry is a Make entry (D-165)."""
     return place.stage is Stage.MAKE and is_waiting(place, past)
+
+
+def is_waiting_at_verify(place: Place, past: PastLimit | None) -> bool:
+    """Waiting at Verify: the Warden may retry it, since a retry is a Verify entry, and Verify asks
+    each read afresh after it."""
+    return place.stage is Stage.VERIFY and is_waiting(place, past)
 
 
 def is_waiting_at_release(place: Place, past: PastLimit | None) -> bool:

@@ -20,7 +20,7 @@ from sds.instance.settings import Settings, SettingsRefusedError
 from sds.orchestrator.calls import Asked
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import TRIES, try_name
+from sds.orchestrator.this_round import TRIES, try_of
 from sds.verify.stage import MEMBER_CHECKS
 
 MEMBER_CHECKS_PAUSE_HIGHEST: Final = 15 * 60
@@ -37,7 +37,6 @@ MEMBER_CHECKS_PAUSE: Final = WholeNumber(
 )
 
 _VERIFYS: Final = TIME_LIMIT_SETTING_OF[Stage.VERIFY]
-_TRIES: Final = frozenset(try_name(MEMBER_CHECKS, number) for number in range(1, TRIES + 1))
 
 
 def check_the_member_checks_pause_fits(settings: Settings) -> None:
@@ -49,5 +48,6 @@ def check_the_member_checks_pause_fits(settings: Settings) -> None:
 
 
 def is_a_member_checks_read(asked: Asked, /) -> bool:
-    """Whether `asked` is a try of Verify's member's checks read."""
-    return asked.stage is Stage.VERIFY and asked.call.name in _TRIES
+    """Whether `asked` is a try of Verify's member's checks read, after any of the Warden's
+    retries."""
+    return asked.stage is Stage.VERIFY and try_of(asked.call.name, MEMBER_CHECKS) is not None

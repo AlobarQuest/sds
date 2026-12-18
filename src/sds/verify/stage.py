@@ -33,16 +33,18 @@ workflow file is.
 
 Then the statement check and the kind check run. A statement with nothing in it and work with no
 kind each add no answer, and neither is ever passed. Any check failed gives a failed line, so the
-round fails (D-110). When the base check is one that failed, whatever the others answered, that
-line also says, as a fact, that the proposal is out of date, and the work ends there (D-124). A
-base check that passed or couldn't check says no such fact. Otherwise any check that couldn't check
-asks a read again, or raises an error by name. A read is asked again when its latest reply is the
+round fails (D-110). When the base check is one that failed, whatever the others answered, that line
+also says, as a fact, that the proposal is out of date, and the work ends there (D-124). A base
+check that passed or couldn't check says no such fact. Otherwise any check that couldn't check asks
+a read again, or raises an error by name. A read is asked again when its latest reply is the
 module's own couldn't check and a try is left: the files read first, then the locked version read,
 the member's checks read, and the scripts read, each try with the same ask. A reply a person gave,
-one that can't be read, and one about another name, base, or commit are never asked again.
-Otherwise the stage raises, with no line, so the work stays at Verify until its time limit raises it
-(rule 21). Otherwise the line says done, and names the commit it checked (rule 27). What follows a
-line is the conveyor's, acceptance too.
+one that can't be read, and one about another name, base, or commit are never asked again. Otherwise
+the stage raises, with no line, so the work stays at Verify until its time limit raises it (rule
+21). Every read's name takes the Warden's retries' suffix (`this_round.after_retries`), so the
+Warden's retry of work waiting at Verify asks each read afresh, with tries of its own, and Verify's
+check runs again on the new replies. Otherwise the line says done, and names the commit it checked
+(rule 27). What follows a line is the conveyor's, acceptance too.
 
 In a round rebuilt because the default branch moved after Verify (`place.rebuilt_rounds`), for work
 someone asked for, a line that would say done first asks the GitHub module whether the rebuilt
@@ -190,6 +192,19 @@ def _reads(
     return reads
 
 
+def _tries(given: Given, name: str) -> this_round.Tries:
+    """The tries in this round of the read named `name`, under the name the Warden's retries give
+    it, so a retry asks it afresh."""
+    return this_round.tries(given, this_round.after_retries(given, name))
+
+
+def _first(tried: this_round.Tries) -> str:
+    """The name of a read's first try, while no try has a reply."""
+    if tried.next_name is None:
+        raise ValueError("a read with no reply has its first try to ask")
+    return tried.next_name
+
+
 def _approved(given: Given) -> Proposed:
     stored = proposed_here(given.entries, Stage.PROPOSE, PROPOSED_IN)
     if stored is None:
@@ -207,9 +222,9 @@ def _compared(candidate: Candidate) -> tuple[str, str] | None:
 def _files(given: Given, approved: Proposed, base: str, commit: str) -> Returned | _Checked:
     """The files check on the latest try's reply, with the next try should it couldn't check; or
     the files read's first try until a try has a reply."""
-    tried = this_round.tries(given, FILES_READ)
+    tried = _tries(given, FILES_READ)
     if tried.replied is None:
-        return _files_call(FILES_READ, base, commit)
+        return _files_call(_first(tried), base, commit)
     read = read_reply(tried.replied.reply.data, base, commit)
     its_own = read.answer is Read.COULDNT_CHECK and read.reason == COULDNT_READ
     again = tried.asked_again(its_own)
@@ -246,9 +261,9 @@ def _files_read(replied: Replied, base: str, commit: str) -> GitHubAnswer[frozen
 def _member_checks(given: Given, commit: str) -> Returned | _Checked:
     """The member's checks check on the latest try's reply, with the next try should it be the
     module's own couldn't check; or the read's first try until a try has a reply."""
-    tried = this_round.tries(given, MEMBER_CHECKS)
+    tried = _tries(given, MEMBER_CHECKS)
     if tried.replied is None:
-        return _member_checks_call(MEMBER_CHECKS, commit)
+        return _member_checks_call(_first(tried), commit)
     if not this_round.by_the_module(tried.replied):
         reason = NOT_BY_THE_MODULE.format("the member's checks read")
         return _Checked([member_checks.couldnt_check(reason)])
@@ -274,16 +289,16 @@ def _checks_untouched(given: Given, base: str, commit: str) -> Returned | _Check
     """The rule 34 check on the files read's latest reply and, when it asks for it, the scripts
     read's latest try, with the next try should that be the module's own couldn't check; or the
     scripts read's first try until a try has a reply."""
-    files = this_round.tries(given, FILES_READ).replied
+    files = _tries(given, FILES_READ).replied
     paths = None if files is None else _files_read(files, base, commit)
     if paths is None or paths.answer is not Read.THE_ANSWER or paths.value is None:
         reason = "the files read has no reply" if paths is None else paths.reason
         return _Checked([checks_untouched.couldnt_check(reason)])
     if not checks_untouched.asks_for_scripts(paths.value):
         return _Checked([checks_untouched.check_checks_untouched(paths.value, None)])
-    tried = this_round.tries(given, SCRIPTS_READ)
+    tried = _tries(given, SCRIPTS_READ)
     if tried.replied is None:
-        return _scripts_call(SCRIPTS_READ, base, commit)
+        return _scripts_call(_first(tried), base, commit)
     if not this_round.by_the_module(tried.replied):
         reason = NOT_BY_THE_MODULE.format("the scripts read")
         scripts = GitHubAnswer(scripts_call.ASKED, Read.COULDNT_CHECK, reason=reason)
@@ -315,9 +330,9 @@ def _dependency_checks(
     to_read = dependency_move.to_read(dependency, candidate)
     if not isinstance(to_read, dependency_move.LockedRead):
         return _Checked(list(to_read))
-    tried = this_round.tries(given, dependency_move.LOCKED_VERSIONS)
+    tried = _tries(given, dependency_move.LOCKED_VERSIONS)
     if tried.replied is None:
-        return _locked_call(dependency_move.LOCKED_VERSIONS, to_read)
+        return _locked_call(_first(tried), to_read)
     if not this_round.by_the_module(tried.replied):
         return _Checked(
             list(
@@ -383,9 +398,9 @@ def _rebuilt_change(given: Given, rebuilt: Candidate) -> Returned | RebuiltChang
     rounds = _rounds(given, rebuilt)
     if rounds is None:
         return RebuiltChange.COULDNT_BE_COMPARED
-    tried = this_round.tries(given, SAME_CHANGE)
+    tried = _tries(given, SAME_CHANGE)
     if tried.replied is None:
-        return _same_change_call(SAME_CHANGE, rounds)
+        return _same_change_call(_first(tried), rounds)
     if not this_round.by_the_module(tried.replied):
         return RebuiltChange.COULDNT_BE_COMPARED
     compared = same_change_call.read_reply(tried.replied.reply.data, rounds)
