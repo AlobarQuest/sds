@@ -2,7 +2,8 @@
 
 `wire` builds the seven stages, the stations, the budget, the time limits, and the orchestrator from
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
-reporter, house rule 4's lane (`restart_lane`), and house rule 5's (`backup_lane`). What the
+reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), and house rule 2's
+(`rotation_lane`). What the
 instance reaches outside itself, and what needs a secret to reach, comes in as `Outside`: the
 record, and its database opened as the running part, the client's members and what's known of
 them, the Warden's stop, the person who stands in for a module that isn't joined, the alert sender,
@@ -39,6 +40,7 @@ from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
@@ -64,6 +66,8 @@ from sds.intake.restart_settings import (
     RESTART_LANE_EVERY,
     RESTART_WINDOW,
 )
+from sds.intake.rotation_lane import RotationLane, RotationReport
+from sds.intake.rotation_settings import ROTATION_AGE, ROTATION_LANE_EVERY
 from sds.intake.stage import IntakeStage
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.attempt_read import AttemptReadStation
@@ -130,10 +134,11 @@ class RecordOfWork(Record, WorkList, Protocol):
     """The record of work, which the orchestrator adds to, and which lists every work it holds."""
 
 
+type Report = NpmReport | RestartReport | BackupReport | BackupMissed | RotationReport
+
+
 class Reporter(Protocol):
-    def report(
-        self, now: datetime
-    ) -> Sequence[NpmReport | RestartReport | BackupReport | BackupMissed]: ...
+    def report(self, now: datetime) -> Sequence[Report]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -149,7 +154,7 @@ class Outside:
     store station is handed. `databases` gives each member's footprint's databases. `npm` builds
     the npm members' reader from where it asks for a GitHub token and the clock that token's
     expiry is checked against: `wire` gives it the secret store station, never the landlord
-    caller."""
+    caller. `ages` reads when each secret SDS rotates last changed, for house rule 2's lane."""
 
     record: RecordOfWork
     engine: Engine
@@ -170,6 +175,7 @@ class Outside:
     restarts: RestartsApps
     backups: BacksUpDatabases
     repositories: ReadsRepositories
+    ages: ReadsAges
     model: TalksToAModel
 
 
@@ -275,7 +281,12 @@ def wire(
     return Wired(
         orchestrator=orchestrator,
         alarm=alarm,
-        reporters=(npm, restart_lane(settings, outside, timeout), backup_lane(settings, outside)),
+        reporters=(
+            npm,
+            restart_lane(settings, outside, timeout),
+            backup_lane(settings, outside),
+            rotation_lane(settings, outside),
+        ),
         works=outside.record,
         stop=outside.stop,
         sender=outside.sender,
@@ -320,6 +331,20 @@ def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
         off=settings.value_of(HOUSE_RULE_5_OFF),
         at=settings.value_of(BACKUP_AT),
         grace=timedelta(seconds=settings.value_of(BACKUP_GRACE)),
+    )
+
+
+def rotation_lane(settings: Settings, outside: Outside) -> RotationLane:
+    """House rule 2's lane, from its settings. It reports as the secret store module, for the client
+    the ages are read for."""
+    return RotationLane(
+        client=outside.ages.client,
+        works=outside.record,
+        ages=outside.ages,
+        stop=outside.stop,
+        by=Actor(ActorKind.MODULE, SECRET_STORE),
+        rotation_age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
+        every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
     )
 
 

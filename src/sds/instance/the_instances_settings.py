@@ -4,9 +4,9 @@
 the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
 read, how long a held change waits before it's raised again, the six login settings, the Bitwarden
 adapter's five, Make's four launch settings, each stage's time limit, the reminder at Decide, the
-runner's eleven, house rule 4's four, house rule 5's three, and the eleven that say where the
-record, alert-hub, and the landlord are. Change Manager's own settings aren't in it; Change
-Manager reads them with its own reader.
+runner's eleven, house rule 4's four, house rule 5's three, house rule 2's two, and the eleven that
+say where the record, alert-hub, and the landlord are. Change Manager's own settings aren't in it;
+Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
 every setting reads does it run the nine cross-setting checks, all of them, and raise one refusal
@@ -31,6 +31,7 @@ from sds.instance.secret_id_settings import check_the_secret_ids
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
 from sds.intake.backup_settings import BACKUP_SETTINGS
 from sds.intake.restart_settings import RESTART_SETTINGS
+from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
 from sds.orchestrator.limit_settings import (
@@ -58,6 +59,7 @@ THE_INSTANCES_SETTINGS: Final = (
     *RUN_SETTINGS,
     *RESTART_SETTINGS,
     *BACKUP_SETTINGS,
+    *ROTATION_SETTINGS,
     *OUTSIDE_SETTINGS,
 )
 

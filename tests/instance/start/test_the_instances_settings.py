@@ -15,6 +15,7 @@ from sds.instance.run_settings import RUN_SETTINGS
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS
 from sds.intake.backup_settings import BACKUP_SETTINGS
 from sds.intake.restart_settings import RESTART_SETTINGS
+from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
 from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTINGS
@@ -26,7 +27,7 @@ from sds.watch_and_report.wait import WAIT
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_fifty_seven(read):
+def test_good_settings_read_and_name_all_fifty_nine(read):
     settings = read()
     expected = tuple(
         s.name
@@ -44,11 +45,12 @@ def test_good_settings_read_and_name_all_fifty_seven(read):
             *RUN_SETTINGS,
             *RESTART_SETTINGS,
             *BACKUP_SETTINGS,
+            *ROTATION_SETTINGS,
             *OUTSIDE_SETTINGS,
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 57
+    assert len(settings.names) == 59
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(DRAFT_TRIES) == 3
     assert settings.value_of(WAIT) == 600
@@ -71,6 +73,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         *RUN_SETTINGS,
         *RESTART_SETTINGS,
         *BACKUP_SETTINGS,
+        *ROTATION_SETTINGS,
         *OUTSIDE_SETTINGS,
     )
     counts = Counter(setting.name for setting in THE_INSTANCES_SETTINGS)

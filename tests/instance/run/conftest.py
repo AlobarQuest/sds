@@ -16,6 +16,7 @@ from sds.identity_and_secrets.landlord_backup import BackupCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.instance_secrets import store_for
 from sds.instance.member_stations import MemberRepository
@@ -135,6 +136,15 @@ class OneRepository:
         return MemberRepository(Repository(owner, name), RESOURCE_NAME)
 
 
+class FreshAges:
+    """Every secret SDS rotates changed just now, so house rule 2's lane reports none."""
+
+    client = CLIENT
+
+    def changed_at(self, name):
+        return ChangedAnswer(name, Changed.AT, at=datetime.now(UTC))
+
+
 class NeverSent:
     """A model adapter the tests' work never reaches."""
 
@@ -236,6 +246,7 @@ def outside(record, member_record, stop, sender, registry, dependencies, landlor
             )
         ),
         repositories=OneRepository(),
+        ages=FreshAges(),
         model=NeverSent(),
     )
 

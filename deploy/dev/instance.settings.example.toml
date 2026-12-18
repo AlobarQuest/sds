@@ -70,6 +70,11 @@ backups_off_for = []
 backup_at = 120
 backup_grace = 7200
 
+# House rule 2: a secret SDS makes for itself is rotated 90 days after it last changed, the house
+# rule's default and its most; the lane looks each hour.
+rotation_age = 7776000
+rotation_lane_every = 3600
+
 # Where the record, alert-hub, and the landlord are, and which client this is.
 client_name = "devtest"
 record_host = "devtest-record"

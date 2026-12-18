@@ -126,6 +126,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `backups_off_for` | `[]` | Members house rule 5 is turned off for: none |
 | `backup_at` | `120` | Minutes after midnight, UTC, when house rule 5's lane starts each member's backup |
 | `backup_grace` | `7200` | Seconds past a day a last good backup may be old before it's raised |
+| `rotation_age` | `7776000` | Seconds after a secret SDS makes for itself last changed that house rule 2 rotates it: 90 days, the most |
+| `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane |
 | `client_name` | `"devtest"` | The client, as its secret store knows it |
 | `record_host` | `"devtest-record"` | The record database's host on the instance network: step S10 gives it |
 | `record_port` | `5432` | Its port |

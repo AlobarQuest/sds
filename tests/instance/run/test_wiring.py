@@ -24,6 +24,7 @@ from sds.instance.wiring import wire
 from sds.intake.backup_lane import BackupLane
 from sds.intake.npm_updates import NpmReporter
 from sds.intake.restart_lane import RestartLane
+from sds.intake.rotation_lane import RotationLane
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.model_loop import ModelLoop
 from sds.modules.github import head_call
@@ -123,8 +124,8 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
     assert wired.orchestrator.budget.cost == settings.value_of(MODEL_TOKEN_LIMIT)
 
 
-def test_the_npm_reporter_and_house_rules_4_and_5s_lanes_are_joined(wired):
-    npm, restarts, backups = wired.reporters
+def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
+    npm, restarts, backups, rotations = wired.reporters
     assert type(npm) is NpmReporter
     assert type(restarts) is RestartLane
     assert (restarts.off, restarts.every, restarts.attempts) == (
@@ -134,6 +135,8 @@ def test_the_npm_reporter_and_house_rules_4_and_5s_lanes_are_joined(wired):
     )
     assert type(backups) is BackupLane
     assert (backups.off, backups.at, backups.grace) == (frozenset(), 120, timedelta(hours=2))
+    assert type(rotations) is RotationLane
+    assert (rotations.rotation_age, rotations.every) == (timedelta(days=90), timedelta(hours=1))
 
 
 def _requested(record):

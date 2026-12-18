@@ -46,6 +46,7 @@ from sds.intake.restart_settings import (
     RESTART_LANE_EVERY,
     RESTART_WINDOW,
 )
+from sds.intake.rotation_settings import ROTATION_AGE, ROTATION_LANE_EVERY
 from sds.make.launch_settings import (
     INSTALL_TIME_LIMIT,
     LAUNCH_CPU,
@@ -114,6 +115,8 @@ def values():
         RESTART_LANE_EVERY.name: "300",
         RESTART_ATTEMPTS.name: "3",
         RESTART_WINDOW.name: "3600",
+        ROTATION_AGE.name: "7776000",
+        ROTATION_LANE_EVERY.name: "3600",
         HOUSE_RULE_5_OFF.name: "[]",
         BACKUP_AT.name: "120",
         BACKUP_GRACE.name: "7200",

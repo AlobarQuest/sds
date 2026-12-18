@@ -38,7 +38,7 @@ class Stop:
         return self.switch
 
 
-def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE):
+def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE, every=timedelta(seconds=1)):
     client = flow.world.vault.client
     return RotationLane(
         client=client,
@@ -47,6 +47,7 @@ def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE):
         stop=Stop(stop),
         by=STORE_MODULE,
         rotation_age=age,
+        every=every,
     )
 
 
@@ -128,3 +129,37 @@ def test_house_rule_2_an_exposure_during_an_open_rotation_for_its_age_is_reporte
     assert exposed.taken is Taken.COULDNT_CHECK
     assert "reported again" in exposed.reason
     assert flow.record.works() == (answered(scheduled).work,)
+
+
+def test_house_rule_2_the_age_is_read_from_the_last_switch_in_the_record_not_the_store(flow):
+    [report] = lane(flow, changed(91)).report(NOW)
+    flow.work = answered(report).work
+    assert flow.run().kind is StepKind.FINISHED
+
+    # The switch was at NOW: a store that says the secret is older, or newer, doesn't count.
+    [fresh] = lane(flow, changed(200)).report(NOW + timedelta(days=1))
+    [due] = lane(flow, changed(1)).report(NOW + timedelta(days=91))
+
+    assert fresh.answer is None
+    assert answered(due).taken is Taken.STORED
+    assert answered(due).work != flow.work
+
+
+def test_house_rule_2_a_rotation_that_didnt_switch_leaves_the_secret_due(flow):
+    [started] = lane(flow, changed(91)).report(NOW)
+
+    # Verify's write-back changed the store's value, so the store says it changed just now.
+    [again] = lane(flow, changed(0)).report(NOW + timedelta(hours=1))
+
+    assert answered(again).taken is Taken.STORED
+    assert answered(again).work == answered(started).work
+
+
+def test_house_rule_2_the_lane_runs_at_most_once_in_its_schedule(flow):
+    each_hour = lane(flow, changed(91), every=timedelta(hours=1))
+
+    first = each_hour.report(NOW)
+    early = each_hour.report(NOW + timedelta(minutes=59))
+    on_time = each_hour.report(NOW + timedelta(hours=1))
+
+    assert (len(first), early, len(on_time)) == (1, (), 1)

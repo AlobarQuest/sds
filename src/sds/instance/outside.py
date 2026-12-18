@@ -16,7 +16,8 @@ landlord with the same credential, the backup caller waiting as long as the land
 take. The person's station is `not_yet`'s. Building them reaches nothing: the first connection, the
 first read, and the first send are each made when they're needed. The model station's adapter is
 the one the settings pick, reading the model's credential from the client's other project at each
-send.
+send. When each secret SDS rotates last changed is read from SDS's own project, for house rule 2's
+lane.
 """
 
 from collections.abc import Callable
@@ -35,6 +36,7 @@ from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.store import SecretStore
 from sds.instance.instance_secrets import (
     TokenAtEachSend,
+    ages_for,
     client_of,
     client_store_for,
     password_into,
@@ -160,6 +162,7 @@ def outside_parts(
             )
         ),
         repositories=members,
+        ages=ages_for(settings, token_file, sdk),
         model=model_for(settings, client_store_for(settings, token_file, sdk), client, outbound),
     )
 

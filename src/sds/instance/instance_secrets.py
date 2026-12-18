@@ -25,6 +25,7 @@ from sds.identity_and_secrets.inventory import (
 from sds.identity_and_secrets.model_secret import MODEL_SECRET
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.rotation import ROTATED
 from sds.identity_and_secrets.store import Read, StoreAnswer, read
 from sds.instance.outside_settings import CLIENT_NAME
 from sds.instance.secret_id_settings import secret_ids_of
@@ -33,6 +34,7 @@ from sds.members_and_directives.people import Client
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.modules.alert_hub.sender import AlertSender
+from sds.modules.bitwarden.ages import BitwardenAges
 from sds.modules.bitwarden.sdk import Sdk, real_sdk
 from sds.modules.bitwarden.settings import (
     API_SERVER,
@@ -76,6 +78,23 @@ def store_for(
         settings.value_of(ORGANIZATION),
         settings.value_of(SDS_PROJECT),
         secret_ids_of(settings, (RECORD_PASSWORD, ALERT_HUB_TOKEN, CHANGE_MANAGER_CREDENTIAL)),
+        PlacedFile(token_file),
+        settings.value_of(API_SERVER),
+        settings.value_of(IDENTITY_SERVER),
+        sdk,
+    )
+
+
+def ages_for(
+    settings: Settings, token_file: Path, sdk: Callable[[str, str], Sdk] = real_sdk
+) -> BitwardenAges:
+    """When each secret SDS rotates last changed, in SDS's own project for the client, on the same
+    token as `store_for`'s (house rule 2). Building it reaches nothing."""
+    return BitwardenAges(
+        client_of(settings),
+        settings.value_of(ORGANIZATION),
+        settings.value_of(SDS_PROJECT),
+        secret_ids_of(settings, tuple(ROTATED)),
         PlacedFile(token_file),
         settings.value_of(API_SERVER),
         settings.value_of(IDENTITY_SERVER),
