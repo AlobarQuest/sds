@@ -13,6 +13,7 @@ import structlog
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.landlord_backup import BackupCaller
+from sds.identity_and_secrets.landlord_migrate import MigrateCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
@@ -252,6 +253,11 @@ def outside(
             )
         ),
         backups=BackupCaller(
+            Asker(
+                LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
+            )
+        ),
+        migrations=MigrateCaller(
             Asker(
                 LANDLORD_HOST, Placed(), Outbound(landlord, sleep=lambda seconds: None), timeout=5.0
             )
