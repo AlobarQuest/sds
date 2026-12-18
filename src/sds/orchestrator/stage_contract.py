@@ -100,8 +100,10 @@ class Given:
     every other stage never reads it.
 
     `make_part` is the member's footprint Make part, or None. The conveyor reads it and passes it
-    in only at Make, on every step, for work whose first entry names its member. Only Make reads it,
-    for the landlord's name for the member's repository, which a launch's ask names.
+    in only at Make, on every step, for work whose first entry names its member, and at Release, on
+    every step of such work whose round's candidate names a database to migrate. Make reads it for
+    the landlord's name for the member's repository, which a launch's ask names; Release for the
+    member's migration command, which a run's ask names (D-172).
 
     `ended` is whether the client's cancel or the Warden's close counts for the work
     (`Place.ended`). Watch and report reads it: for ended work, it reads nothing again (D-152).

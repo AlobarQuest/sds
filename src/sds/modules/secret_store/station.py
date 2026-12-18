@@ -2,9 +2,10 @@
 D-130, D-163, D-164, D-165; rules 11, 18, 21, 23, 25, 30).
 
 The wiring builds it as `SecretStoreStation(actor, landlord, *, clock, rotation, restarts,
-backups, migrations)`: the module's actor; the landlord caller, which reads the landlord credential at each ask
-and holds the outbound guard and its own timeout; the clock a launch's start is checked against;
-and the rotation, restart caller, backup caller, and migrate caller below. It keys it by `MODULE`.
+backups, migrations)`: the module's actor; the landlord caller, which reads the landlord credential
+at each ask and holds the outbound guard and its own timeout; the clock a launch's start is checked
+against; and the rotation, restart caller, backup caller, and migrate caller below. It keys it by
+`MODULE`.
 
 Release, Make, and Watch and report ask it six things, each the landlord's: a deploy, a set, and a
 launch's start, run, network close, and removal. Which one a call is, its ask's keys say, and the
@@ -48,8 +49,8 @@ Release also asks it to run the member app's migrations on one of its databases 
 D-172), when the wiring joins the landlord's migrate caller (`landlord_migrate.MigrateCaller`). The
 call names the work's member as what it may act on, and its reply names it only when the run is
 done, whatever its exit code, since a run that failed may still have changed the database. Asking
-again with the same ask id runs nothing more (rule 21). With no migrate caller joined, a run's ask is
-refused with `ValueError`.
+again with the same ask id runs nothing more (rule 21). With no migrate caller joined, a run's ask
+is refused with `ValueError`.
 
 Make, Verify, Release, and Watch and report also ask it a rotation's steps (`rotation_call`), when
 the wiring joins the rotation of the secrets SDS makes for itself (`rotation.Rotation`), which holds

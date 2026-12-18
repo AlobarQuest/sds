@@ -56,7 +56,7 @@ def set_name(setting):
     return f"the set of {setting} on the member's app"
 
 
-HEAD_AGAIN = f"{HEAD}, read again after the sets"
+HEAD_AGAIN = f"{HEAD}, read again before the deploy"
 SET_FIRST, SET_SECOND = set_name(FIRST), set_name(SECOND)
 
 

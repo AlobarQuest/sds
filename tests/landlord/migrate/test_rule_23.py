@@ -3,7 +3,7 @@ run's container alone. No value reaches a log line or the reply, and the reply n
 run's output."""
 
 from sds.landlord.vendors import AppSettings, NewRun
-from tests.landlord.migrations.conftest import VALUE_MARK, migrate_body
+from tests.landlord.migrate.conftest import VALUE_MARK, migrate_body
 
 
 def test_rule_23_no_setting_reaches_a_log_line_or_the_reply(migrating, capfd):

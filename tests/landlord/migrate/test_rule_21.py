@@ -3,7 +3,7 @@ reply and runs nothing again; a run started and never seen to end is couldn't ch
 never run again; one that failed before its container started is tried whole again; an ask id
 recorded for another run is `400`."""
 
-from tests.landlord.migrations.conftest import done, migrate_body
+from tests.landlord.migrate.conftest import done, migrate_body
 
 
 def test_rule_21_an_ask_asked_again_gives_the_first_reply_and_runs_nothing_again(migrating):

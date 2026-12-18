@@ -1,5 +1,5 @@
-"""A fake Docker, as the landlord's launches and backups use it: each container's filesystem is a
-folder, and a command runs as a Python function. Nothing here reaches Docker."""
+"""A fake Docker, as the landlord's launches, backups, and migrations use it: each container's
+filesystem is a folder, and a command runs as a Python function. Nothing here reaches Docker."""
 
 import io
 import os
@@ -16,6 +16,7 @@ from sds.landlord.vendors import (
     Container,
     Executed,
     NewContainer,
+    NewRun,
     PastCap,
     PathKind,
     VendorFailed,
@@ -24,7 +25,7 @@ from sds.landlord.vendors import (
 
 @dataclass
 class FakeContainer:
-    new: NewContainer
+    new: NewContainer | NewRun
     root: Path
     networks: list[str]
     started: bool = False
@@ -52,8 +53,9 @@ def _remove(docker, root, arguments):
 class FakeDocker:
     """Docker, with each container's filesystem a folder under `root`. A command runs as one of
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
-    method in `failing` raises `VendorFailed`; a probe exits `probe_exit`. `id` gives
-    `process_user`'s uid or gid."""
+    method in `failing` raises `VendorFailed`; a probe exits `probe_exit`, and a migration's run
+    `run_exit`. `id` gives `process_user`'s uid or gid. Each build is recorded with all it was
+    given, and each container and image removed by its name."""
 
     def __init__(self, root):
         self.root = root
@@ -71,6 +73,12 @@ class FakeDocker:
         self.kept_owners: list[bool] = []
         self.archived = 0
         self.process_user = (1000, 1001)
+        self.builds: list[dict] = []
+        self.images: set[str] = set()
+        self.created_runs: list[tuple[str, NewRun]] = []
+        self.started_runs: list[str] = []
+        self.removed: list[str] = []
+        self.run_exit = 0
         self.programs = {
             "id": lambda root, arguments: _id(self, arguments),
             "timeout": lambda root, arguments: _timeout(self, root, arguments),
@@ -117,12 +125,35 @@ class FakeDocker:
         self.containers_[name] = FakeContainer(new, root, [new.network])
         self.created.append((name, new))
 
+    def build_image(self, image, context, dockerfile, **limits):
+        self.builds.append({"image": image, "context": context, "dockerfile": dockerfile, **limits})
+        self._fail("build_image")
+        self.images.add(image)
+
+    def remove_image(self, image):
+        self._fail("remove_image")
+        self.images.discard(image)
+        self.removed.append(image)
+
+    def create_run(self, name, new):
+        self._fail("create_run")
+        if name in self.containers_ or new.image not in self.images:
+            raise VendorFailed("Docker answered 409 to POST /containers/create")
+        root = self.root / name
+        root.mkdir(parents=True, exist_ok=True)
+        self.containers_[name] = FakeContainer(new, root, [new.network])
+        self.created_runs.append((name, new))
+
     def start(self, name):
         self._fail("start")
         self.containers_[name].started = True
+        if isinstance(self.containers_[name].new, NewRun):
+            self.started_runs.append(name)
 
     def wait(self, name, timeout):
         self._fail("wait")
+        if isinstance(self.containers_[name].new, NewRun):
+            return self.run_exit
         if self.containers_[name].new.network == CONTROL_NETWORK:
             return self.control_exit
         return self.probe_exit
@@ -151,6 +182,7 @@ class FakeDocker:
         container = self.containers_.pop(name, None)
         if container is not None:
             shutil.rmtree(container.root)
+            self.removed.append(name)
 
     def disconnect(self, name, network):
         self.containers_[name].networks.remove(network)

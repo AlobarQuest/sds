@@ -5,7 +5,7 @@ is fetched, built, or run."""
 
 import pytest
 
-from tests.landlord.migrations.conftest import migrate_body
+from tests.landlord.migrate.conftest import migrate_body
 
 
 @pytest.mark.parametrize(

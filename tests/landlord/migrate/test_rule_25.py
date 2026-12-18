@@ -3,7 +3,7 @@ before they're removed, and the landlord removes nothing it didn't name."""
 
 from sds.landlord.migrations import run_image, run_name
 from tests.landlord.conftest import COMMIT, log_lines
-from tests.landlord.migrations.conftest import ASK_ID, migrate_body
+from tests.landlord.migrate.conftest import ASK_ID, migrate_body
 
 NAME = run_name("client-a", ASK_ID)
 

@@ -12,9 +12,10 @@ from sds.orchestrator.kind_of_work import Door
 from sds.orchestrator.this_round import MakesLineError
 from sds.propose.what_it_may_touch import ItemKind
 from sds.release.stage import (
-    A_DATABASE,
+    NO_APP,
     NO_COMMIT,
     NO_MEMBER,
+    NOT_ITS_KIND,
     NOTHING_MADE,
     PUT,
     VERIFY_NOT_DONE,
@@ -35,7 +36,6 @@ from tests.release.conftest import (
 )
 
 STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"),)
-A_DATABASE_STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"), (ItemKind.DATABASE, "app-db"))
 
 
 def refused(at_release, case):
@@ -69,15 +69,16 @@ def test_a_candidate_with_no_commit_is_refused_by_name():
     refused(AtRelease(made=Candidate(statement=STATEMENT)), NO_COMMIT)
 
 
-def test_a_candidate_whose_statement_names_a_database_is_refused_by_name():
-    refused(AtRelease(made=candidate(statement=A_DATABASE_STATEMENT)), A_DATABASE)
+def test_a_candidate_whose_statement_names_an_app_is_refused_by_name():
+    statement = ((ItemKind.SETTING, "PAGE_SIZE"), (ItemKind.APP, "app-a-web"))
+    refused(AtRelease(made=candidate(statement=statement)), NOT_ITS_KIND)
 
 
-def test_a_candidate_whose_statement_names_only_migrations_is_still_refused_by_name():
-    """Make states a database to migrate (D-172), but the landlord's run and Release's call wait on
-    where the merged commit's image comes from (D-173): until then, nothing is merged."""
+def test_a_database_to_migrate_for_an_app_that_doesnt_deploy_is_refused_by_name():
+    """A migration runs from the member's app (D-172), so with no app there's none to run it
+    from."""
     migrates = ((ItemKind.DATABASE, "app-db"), (ItemKind.DATABASE, "app-db-2"))
-    refused(AtRelease(made=candidate(statement=migrates)), A_DATABASE)
+    refused(AtRelease(made=candidate(statement=migrates)), NO_APP)
 
 
 @pytest.mark.parametrize("door", list(Door))

@@ -9,7 +9,7 @@ from sds.landlord.launches import CLIENT_LABEL, KIND_MIGRATION, LABEL
 from sds.landlord.migrations import run_image, run_name
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 from tests.landlord.conftest import COMMIT, log_lines
-from tests.landlord.migrations.conftest import (
+from tests.landlord.migrate.conftest import (
     ASK_ID,
     DOCKERFILE,
     LIMITS,
@@ -82,7 +82,7 @@ def test_a_run_that_exits_non_zero_is_done_with_its_exit_code(migrating):
 def test_the_container_and_the_image_are_removed_after_a_run(migrating):
     migrating.ask(migrate_body())
     assert migrating.docker.removed == [NAME, IMAGE]
-    assert migrating.docker.runs == {} and migrating.docker.images == set()
+    assert migrating.docker.containers_ == {} and migrating.docker.images == set()
 
 
 def test_the_container_and_the_image_are_removed_after_a_run_that_failed(migrating):

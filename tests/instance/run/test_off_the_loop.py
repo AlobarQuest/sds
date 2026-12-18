@@ -1,7 +1,7 @@
 """A backup's ask, and a migrations' run's ask, go to the secret store station off the runner's
-loop, at most one in flight for the instance: its first call starts it and gives no reply, a later call gives its reply or raises
-what the station raised, and `finished` gives a done reply without sending anything. Every other ask
-goes to the station as it is."""
+loop, at most one in flight for the instance: its first call starts it and gives no reply, a later
+call gives its reply or raises what the station raised, and `finished` gives a done reply without
+sending anything. Every other ask goes to the station as it is."""
 
 import threading
 

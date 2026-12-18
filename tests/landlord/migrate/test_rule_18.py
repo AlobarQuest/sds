@@ -4,7 +4,7 @@ list, is the one refusal, and nothing is fetched, built, or run."""
 
 import pytest
 
-from tests.landlord.migrations.conftest import REFUSAL, migrate_body
+from tests.landlord.migrate.conftest import REFUSAL, migrate_body
 
 
 @pytest.mark.parametrize(

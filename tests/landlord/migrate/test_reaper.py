@@ -7,7 +7,7 @@ from sds.landlord.migrations import run_image, run_name
 from sds.landlord.reaper import reap
 from sds.landlord.vendors import AppSettings, NewRun
 from tests.landlord.conftest import COMMIT, fake_launches
-from tests.landlord.migrations.conftest import MigratingDocker
+from tests.landlord.migrate.conftest import MigratingDocker
 
 NAME = run_name("client-a", "made-up-ask")
 

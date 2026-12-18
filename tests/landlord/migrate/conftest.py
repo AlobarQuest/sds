@@ -9,6 +9,7 @@ import json
 import secrets
 import tarfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,7 +24,7 @@ from sds.identity_and_secrets.landlord_migrate import (
 from sds.identity_and_secrets.landlord_replies import RESOURCE
 from sds.landlord.created import DATABASE, created_record
 from sds.landlord.settings import MigrationSettings
-from sds.landlord.vendors import AppSettings, AppSource, Container, VendorFailed
+from sds.landlord.vendors import AppSettings, AppSource, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.conftest import (
     COMMIT,
@@ -42,7 +43,7 @@ LIMITS = MigrationSettings(cpu_millicores=1000, memory_mib=1024, seconds=300)
 DOCKERFILE = b"FROM registry.example.test/made-up/node@sha256:" + b"ab" * 32 + b"\n"
 APP_FILES = {
     "web/Dockerfile": ("100644", DOCKERFILE),
-    "web/package.json": ("100644", b'{"scripts": {"migrate": "made-up"}}\n'),
+    "web/app.json": ("100644", b'{"made-up": true}\n'),
     "web/migrations/0001.sql": ("100644", b"create table made_up (id int);\n"),
     "README.md": ("100644", b"made-up readme outside the app's folder\n"),
 }
@@ -77,71 +78,15 @@ class MigratingHosting(FakeHosting):
 
 
 class MigratingDocker(FakeDocker):
-    """`FakeDocker`, which also builds an image and runs a migration's container. Each build is
-    recorded with everything it was given; each run exits `run_exit`. Each removal prints a line,
-    so a test can read the landlord's log line before it."""
-
-    def __init__(self, root):
-        super().__init__(root)
-        self.builds: list[dict[str, Any]] = []
-        self.images: set[str] = set()
-        self.runs: dict[str, Any] = {}
-        self.created_runs: list[tuple[str, Any]] = []
-        self.started_runs: list[str] = []
-        self.removed: list[str] = []
-        self.run_exit = 0
-
-    def build_image(self, image, context, dockerfile, **limits):
-        self.builds.append({"image": image, "context": context, "dockerfile": dockerfile, **limits})
-        self._fail("build_image")
-        self.images.add(image)
+    """`FakeDocker`, which prints a line for each removal, so a test can read the landlord's log
+    line before it."""
 
     def remove_image(self, image):
         print(json.dumps({"event": "fake remove", "name": image}), flush=True)
-        self._fail("remove_image")
-        self.removed.append(image)
-        self.images.discard(image)
-
-    def create_run(self, name, new):
-        self._fail("create_run")
-        if name in self.runs or new.image not in self.images:
-            raise VendorFailed("Docker answered 409 to POST /containers/create")
-        self.runs[name] = new
-        self.created_runs.append((name, new))
-
-    def start(self, name):
-        if name not in self.runs:
-            return super().start(name)
-        self._fail("start")
-        self.started_runs.append(name)
-
-    def wait(self, name, timeout):
-        if name not in self.runs:
-            return super().wait(name, timeout)
-        self._fail("wait")
-        return self.run_exit
-
-    def inspect(self, name):
-        new = self.runs.get(name)
-        if new is None:
-            return super().inspect(name)
-        return Container(name, dict(new.labels), (new.network,), name in self.started_runs)
-
-    def containers(self, label):
-        runs = [
-            Container(name, dict(new.labels), (new.network,), name in self.started_runs)
-            for name, new in self.runs.items()
-            if label in new.labels
-        ]
-        return super().containers(label) + runs
+        super().remove_image(image)
 
     def remove_container(self, name):
         print(json.dumps({"event": "fake remove", "name": name}), flush=True)
-        self._fail("remove_container")
-        if name in self.runs:
-            del self.runs[name]
-            self.removed.append(name)
-            return
         super().remove_container(name)
 
 
@@ -166,7 +111,7 @@ class Migrating:
         return self.running.launches.journal
 
 
-def migrating_landlord(tmp_path, migrations=LIMITS):
+def migrating_landlord(tmp_path, migrations: MigrationSettings | None = LIMITS):
     """The fixture's landlord, with `migrations` as its limits."""
     hosting = MigratingHosting()
     code = FakeCode(files=dict(APP_FILES))
@@ -182,7 +127,7 @@ def migrating_landlord(tmp_path, migrations=LIMITS):
 def migrating(tmp_path):
     served, hosting, code = migrating_landlord(tmp_path)
     with served as running:
-        clients = running.paths["clients"]
+        clients = Path(str(running.paths["clients"]))
         clients.write_text(
             clients.read_text() + hosting_table("client-a", "a") + hosting_table("client-b", "b")
         )
