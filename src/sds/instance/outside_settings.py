@@ -89,7 +89,10 @@ CHANGE_MANAGER_CONTAINER: Final = BoundedName(
 )
 CHANGE_MANAGER_HOST: Final = BoundedName(
     name="change_manager_host",
-    meaning="The host of Change Manager, whose health a rotation of its credential reads.",
+    meaning=(
+        "The host of Change Manager, whose health and check of its credential a rotation of "
+        "that credential reads."
+    ),
     longest=253,
 )
 

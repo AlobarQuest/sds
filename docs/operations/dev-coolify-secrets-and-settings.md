@@ -140,7 +140,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
 | `landlord_host` | `"landlord.dev.example.test"` | The landlord's host through the proxy: step S8 gives it |
 | `change_manager_container` | `"devtest-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
-| `change_manager_host` | `"change-manager.dev.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report |
+| `change_manager_host` | `"change-manager.dev.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
 
 ## Change Manager's settings
 

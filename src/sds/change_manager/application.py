@@ -8,7 +8,8 @@ answered only as it's spelled: another spelling, with or without a final slash, 
 redirect that would hold its query.
 
 It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
-app's running commit (D-142),
+app's running commit (D-142), the check of its credential (`credential_check`), which a rotation
+asks,
 the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out, the
 client's pages (`page_routes`), which read and answer through the caller, and the Warden's page
 (`wardens_view`), which only reads. The client's and the Warden's sign-ins each have their own
@@ -30,6 +31,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
 from sds.change_manager.caller import Caller
+from sds.change_manager.credential_check import credential_check_route
 from sds.change_manager.page_routes import page_routes
 from sds.change_manager.pending_sign_ins import PendingSignIns
 from sds.change_manager.sessions import Sessions
@@ -81,6 +83,7 @@ def change_manager_application(
     )
     application.include_router(live_routes(build))
     application.include_router(_version_route(build))
+    application.include_router(credential_check_route(caller))
     clients = SignIn(sign_in_parts, pending)
     application.include_router(
         sign_in_routes(clients, sessions, clients_way(sign_in_parts.callback_path))

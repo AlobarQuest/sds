@@ -62,14 +62,18 @@ NOT_A_PLAIN_PATH: Final = (
 A_FIXED_PATH: Final = "its path is / or another of Change Manager's own paths"
 AN_ESCAPE: Final = "its path holds a % escape, which no route answers"
 # Change Manager's own paths: the live route's (`sds.instance.web.every_application`), its version,
-# the sign-in's start and sign-out, and its home page. Its works' pages are `WORKS_PATH` and every
+# the check of its credential (`sds.change_manager.credential_check`), the sign-in's start and
+# sign-out, and its home page. Its works' pages are `WORKS_PATH` and every
 # path under it; the Warden's page, sign-in, and callback are `WARDENS_PATH` and paths under it.
 LIVE_PATH: Final = "/health/live"
 VERSION_PATH: Final = "/version"
+CREDENTIAL_CHECK_PATH: Final = "/health/credential"
 SIGN_IN_PATH: Final = "/sign-in"
 SIGN_OUT_PATH: Final = "/sign-out"
 HOME_PATH: Final = "/"
-FIXED_PATHS: Final = frozenset({LIVE_PATH, VERSION_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, HOME_PATH})
+FIXED_PATHS: Final = frozenset(
+    {LIVE_PATH, VERSION_PATH, CREDENTIAL_CHECK_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, HOME_PATH}
+)
 WORKS_PATH: Final = "/works"
 WARDENS_PATH: Final = "/warden"
 WARDENS_SIGN_IN_PATH: Final = f"{WARDENS_PATH}/sign-in"

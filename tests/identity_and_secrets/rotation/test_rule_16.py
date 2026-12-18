@@ -1,7 +1,8 @@
 """Rule 16, for a rotation: SDS checks the switch itself. Once the new value is placed, it checks at
-once that Change Manager is healthy, that the new value opens the instance's paths, and that the
-old one is refused; it takes no one's word. A failed check puts the old value back, and couldn't
-check is never reported as passed."""
+once that Change Manager is healthy, that the value Change Manager holds now opens the instance's
+paths, as Change Manager's own check finds, and that the old one is refused. It takes no one's
+word, not even the landlord's that the value was placed. A failed check puts the old value back,
+and couldn't check is never reported as passed."""
 
 import pytest
 
@@ -44,6 +45,19 @@ def test_rule_16_a_new_value_that_doesnt_open_the_paths_fails_and_is_put_back(wo
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NEW_REFUSED)
     assert world.change_manager.placed == OLD
+    assert world.vault.main[SECRET] == OLD
+
+
+def test_rule_16_a_new_value_change_manager_didnt_take_fails_and_is_put_back(world):
+    temporary = made(world)
+    world.change_manager.takes = False
+
+    answer = switched(world, temporary)
+
+    assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NEW_REFUSED)
+    assert world.change_manager.places[-1] == OLD
+    assert world.instance.accepted.opens(OLD)
+    assert not world.instance.accepted.opens(NEW)
     assert world.vault.main[SECRET] == OLD
 
 

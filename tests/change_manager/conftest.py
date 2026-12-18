@@ -257,8 +257,9 @@ def waiting_for_acceptance(at_decide):
 
 
 @pytest.fixture
-def real_caller(record, token, credential_text):
-    """The caller, over the guard, to the real web application on `record`."""
+def real_caller(record, token, credential_text, placed):
+    """The caller, over the guard, to the real web application on `record`, with its credential
+    read from `placed`, which the instance takes until a test places another value."""
     alerts = AlertSender(
         ALERTS_HOST,
         SecretValue(MADE_UP_TOKEN),
@@ -279,7 +280,7 @@ def real_caller(record, token, credential_text):
         limits=Flow().limits,
     )
     outbound = Outbound(ToTheApplication(application), sleep=lambda seconds: None)
-    return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))
+    return Caller(INSTANCE, outbound, placed)
 
 
 @pytest.fixture

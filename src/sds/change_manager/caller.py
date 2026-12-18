@@ -34,6 +34,12 @@ Every reply is one of three answers (build quality 2), using Intake's `Taken` an
 An answer or an acceptance is sent once. With no reply it's couldn't check, and the caller never
 sends it again: the person is told it wasn't recorded. A read is a `GET`, which the guard may try
 again.
+
+`check_credential` is rule 16's check, for a rotation, that the instance takes Change Manager's
+credential as it's placed now: one read of `RECORD` with the credential and no login token. The
+instance checks the credential before the login, so a 400 that's exactly the login refused is
+passed; a 401 or 403 is failed; anything else, or no reply, or a credential that couldn't be read,
+is couldn't check. It opens nothing else, and its answer is one of the three, holding no value.
 """
 
 import json
@@ -45,6 +51,7 @@ import structlog
 
 from sds.change_manager.reading import NotItsForm, Place, UnreadWork, Version, Work, works_of
 from sds.checks.json_object import object_from as _object_from
+from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import (
     HeaderSecret,
     NoAnswer,
@@ -95,6 +102,8 @@ ALLOWED: Final = frozenset({("GET", RECORD), ("GET", WARDENS_RECORD), ("POST", A
 TIMEOUT: Final = 10.0
 USER_AGENT: Final = "sds-change-manager-caller/1"
 CREDENTIAL_REFUSED_REASON: Final = "the instance refused Change Manager's credential"
+# The statuses a credential check reads as the instance refusing the credential.
+REFUSES_THE_CREDENTIAL: Final = frozenset({401, CREDENTIAL_REFUSED})
 HOLDS_A_SECRET: Final = "the read's reply holds a secret the caller sent"
 # Read with no shape check: the credential's shape is declared by the piece that makes it.
 CREDENTIAL: Final = "Change Manager's credential"
@@ -207,6 +216,22 @@ class Caller:
             return self._logged(path, given.status, answer)
         return self._logged(path, given.status, ReadAnswer(Taken.STORED, works, unread))
 
+    def check_credential(self) -> Answer:
+        """Whether the instance takes Change Manager's credential as it's placed now: passed,
+        failed, or couldn't check."""
+        credential = read_placed(self._credential, CREDENTIAL)
+        if isinstance(credential, str):
+            return _checked(None, Answer.COULDNT_CHECK)
+        given = self._send("GET", RECORD, None, credential, None)
+        if isinstance(given, IntakeAnswer):
+            return _checked(None, Answer.COULDNT_CHECK)
+        if given.status in REFUSES_THE_CREDENTIAL:
+            return _checked(given.status, Answer.FAILED)
+        answer = _not_stored(given)
+        if answer.taken is Taken.REFUSED and answer.refusal is Refusal.LOGIN_REFUSED:
+            return _checked(given.status, Answer.PASSED)
+        return _checked(given.status, Answer.COULDNT_CHECK)
+
     def answer(
         self, token: SecretValue, version: Version, choice: Choice, reason: str | None = None
     ) -> IntakeAnswer:
@@ -272,12 +297,12 @@ class Caller:
         self,
         method: str,
         path: str,
-        token: SecretValue,
+        token: SecretValue | None,
         credential: SecretValue,
         body: bytes | None,
     ) -> Reply | IntakeAnswer:
         """The instance's reply, or couldn't check naming the error's type, scrubbed of both
-        secrets."""
+        secrets. With no `token`, no login is sent."""
         headers = {"User-Agent": USER_AGENT}
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -298,7 +323,8 @@ class Caller:
             # Not swallowed: the call couldn't be made or got no reply, which couldn't check,
             # named by the error's type alone, since its text can hold what was sent.
             reason = f"the instance couldn't be asked: {type(error).__name__}"
-            return couldnt_check(scrub(reason, [token, credential]))
+            held = [credential] if token is None else [token, credential]
+            return couldnt_check(scrub(reason, held))
 
     def _logged[A: (IntakeAnswer, ReadAnswer)](self, path: str, status: int | None, answer: A) -> A:
         """One line naming the path, the status, and the answer: never a secret, a body, or a
@@ -313,6 +339,13 @@ class Caller:
             refusal=refusal,
         )
         return answer
+
+
+def _checked(status: int | None, answer: Answer) -> Answer:
+    """One line naming the status and the credential check's answer: never a value."""
+    log = LOG.info if answer is Answer.PASSED else LOG.warning
+    log("change manager credential check", status=status, answer=answer.value)
+    return answer
 
 
 def _check_token(token: object) -> None:

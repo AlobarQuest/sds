@@ -114,9 +114,11 @@ class Vault:
 @dataclass
 class ChangeManager:
     """Change Manager's placed credential, as the landlord places it. `refuse` and `fail` name the
-    values whose place is refused, or couldn't check; `healthy` is what its health read gives."""
+    values whose place is refused, or couldn't check; `healthy` is what its health read gives.
+    With `takes` false, a place answers placed and Change Manager keeps the value it held."""
 
     placed: SecretValue
+    takes: bool = True
     refuse: set[str] = field(default_factory=set)
     fail: set[str] = field(default_factory=set)
     healthy: Answer = Answer.PASSED
@@ -128,7 +130,8 @@ class ChangeManager:
             return PlaceAnswer(Place.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
         if value.reveal() in self.fail:
             return PlaceAnswer(Place.COULDNT_CHECK, reason="the made-up landlord failed")
-        self.placed = value
+        if self.takes:
+            self.placed = value
         return PlaceAnswer(Place.PLACED, container=container, name=name)
 
     def health(self) -> HealthAnswer:
@@ -178,6 +181,7 @@ def world(client):
         container=CONTAINER,
         accepted=instance.accepted,
         opens=instance.opens,
+        taken=lambda: instance.opens(change_manager.placed),
         health=change_manager.health,
         new_value=lambda: NEW,
     )
