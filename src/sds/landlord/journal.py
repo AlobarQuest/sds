@@ -218,11 +218,9 @@ class Journal:
     def _write_in(self, folder_name: str, name: str, record: dict[str, Any], what: str) -> None:
         folder = self._folder / folder_name
         try:
-            folder.mkdir(mode=0o700)
+            folder.mkdir(mode=0o700, exist_ok=True)
+            # Each time, since the write that made the folder may have stopped before its flush.
             _flush_folder(self._folder)
-        except FileExistsError:
-            # Not swallowed: the folder is there, as every record after its first finds it.
-            pass
         except OSError as error:
             raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
         _replace(folder / f"{name}.json", record, what)

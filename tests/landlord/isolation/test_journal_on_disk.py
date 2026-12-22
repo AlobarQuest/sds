@@ -44,6 +44,12 @@ def test_a_new_folder_is_on_disk_before_the_first_record_in_it(tmp_path, steps):
     assert steps[-1][:2] == ("folder", inside)
 
 
+def test_a_folder_left_unflushed_by_a_write_that_failed_is_flushed_by_the_next(tmp_path, steps):
+    (tmp_path / "restarts").mkdir()
+    Journal(tmp_path).write_restart("client-a", "ask-1", "a-web", started=True)
+    assert steps[0][:2] == ("folder", tmp_path.stat().st_ino)
+
+
 @pytest.mark.parametrize("failing", ["file", "folder"])
 def test_a_flush_that_fails_is_a_record_that_cant_be_written(tmp_path, monkeypatch, failing):
     def fsync(descriptor):

@@ -23,6 +23,7 @@ them, the read couldn't check.
 
 import base64
 import hashlib
+import io
 import tarfile
 import time
 from collections.abc import Callable, Iterator
@@ -67,6 +68,12 @@ MOST_IGNORE_BYTES: Final = 8 * 1024 * 1024
 type _Archive = Callable[[], AbstractContextManager[IO[bytes]]]
 
 
+class _Tar(tarfile.TarFile):
+    """A tar read as a stream, its list of the entries it gave named for the type checker."""
+
+    members: list[tarfile.TarInfo]
+
+
 class _Budget:
     """What's left of the caps on one read-out, from when it's made."""
 
@@ -78,12 +85,13 @@ class _Budget:
         if time.monotonic() >= self._deadline:
             raise VendorFailed("reading the launch's copy ran past its time limit")
 
-    def members(self, tar: tarfile.TarFile) -> Iterator[tarfile.TarInfo]:
+    def members(self, tar: _Tar) -> Iterator[tarfile.TarInfo]:
         """Each entry of one read of the copy, given before any of its content is read, and only
         while the entries so far, and the bytes they declare, are within the caps."""
         entries = size = 0
-        for member in tar:
-            self.check_time()
+        while (member := tar.next()) is not None:
+            # The tar keeps every entry it gave, which would hold the whole copy's in memory.
+            tar.members.clear()
             entries += 1
             size += member.size
             if entries > self._caps.most_entries:
@@ -95,6 +103,19 @@ class _Budget:
                     f"the launch's copy holds more than {self._caps.most_bytes} bytes in all"
                 )
             yield member
+
+
+class _Timed(io.BufferedIOBase):
+    """A tar's stream, whose every read checks the time first, so content passed over counts too."""
+
+    def __init__(self, stream: IO[bytes], budget: _Budget) -> None:
+        super().__init__()
+        self._stream = stream
+        self._budget = budget
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        self._budget.check_time()
+        return self._stream.read(-1 if size is None else size)
 
 
 @dataclass
@@ -169,8 +190,8 @@ def _base64(content: bytes) -> str:
     return base64.b64encode(content).decode()
 
 
-def _members(stream: IO[bytes]) -> tarfile.TarFile:
-    return tarfile.open(fileobj=stream, mode="r|")
+def _tar(stream: IO[bytes], budget: _Budget) -> _Tar:
+    return _Tar.open(fileobj=_Timed(stream, budget), mode="r|")
 
 
 def _path(member: tarfile.TarInfo) -> str | None:
@@ -183,7 +204,7 @@ def _path(member: tarfile.TarInfo) -> str | None:
 
 def _scan(archive: _Archive, budget: _Budget) -> _Held:
     held, ignore_bytes = _Held(), 0
-    with archive() as stream, _members(stream) as tar:
+    with archive() as stream, _tar(stream, budget) as tar:
         for member in budget.members(tar):
             path = _path(member)
             if path is None:
@@ -200,7 +221,7 @@ def _scan(archive: _Archive, budget: _Budget) -> _Held:
                     held.gitignores[path.rpartition("/")[0]] = content.decode("utf-8", "replace")
                     held.entries[path] = TreeEntry(mode, blob_id(content))
                 else:
-                    held.entries[path] = TreeEntry(mode, _streamed_blob_id(tar, member, budget))
+                    held.entries[path] = TreeEntry(mode, _streamed_blob_id(tar, member))
                 held.sizes[path] = member.size
             elif member.issym():
                 held.entries[path] = TreeEntry(SYMLINK_MODE, blob_id(_target(member)))
@@ -224,7 +245,7 @@ def _contents(
     gave its mode and blob id."""
     wanted = set(changed) | {held.links[path] for path in changed if path in held.links}
     contents: dict[str, bytes] = {}
-    with archive() as stream, _members(stream) as tar:
+    with archive() as stream, _tar(stream, budget) as tar:
         for member in budget.members(tar):
             path = _path(member)
             if path is None or path not in wanted:
@@ -248,7 +269,7 @@ def _contents(
     return {path: contents[path] for path in changed}
 
 
-def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo, budget: _Budget) -> str:
+def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo) -> str:
     """Git's blob id of a file of any size, read a piece at a time."""
     extracted = tar.extractfile(member)
     if extracted is None:
@@ -256,7 +277,6 @@ def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo, budget: _Bu
     hashed = hashlib.sha1(f"blob {member.size}\0".encode(), usedforsecurity=False)
     while piece := extracted.read(PIECE):
         hashed.update(piece)
-        budget.check_time()
     return hashed.hexdigest()
 
 

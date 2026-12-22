@@ -3,6 +3,7 @@ ignore patterns to linear time, so a second client is answered whatever the firs
 
 import tarfile
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import replace
 
@@ -31,8 +32,8 @@ def capped(landlord, **caps):
 class _HeaderAlone:
     """A tar that declares one file of `size` bytes and fails the test if any of them is read."""
 
-    def __init__(self, size):
-        member = tarfile.TarInfo("work/large.bin")
+    def __init__(self, size, path="work/large.bin"):
+        member = tarfile.TarInfo(path)
         member.size = size
         self._left = member.tobuf(tarfile.GNU_FORMAT)
 
@@ -137,3 +138,25 @@ def test_gitignore_files_past_their_cap_together_are_couldnt_check(landlord, doc
         (work / f"in-{number}/.gitignore").write_bytes(b"#" * 1_000_000)
     assert "files pass 8388608 bytes" in reason_of_the_read(landlord, launch, capfd)
     assert start_for_b(landlord) == 200
+
+
+def test_the_time_limit_ends_a_read_inside_a_file_its_passed_over(landlord, docker, capfd):
+    launch = started(landlord)
+    capped(landlord, seconds=1)
+    given = []
+
+    class Slow(_HeaderAlone):
+        def read(self, size=-1):
+            if self._left:
+                return super().read(size)
+            given.append(size)
+            time.sleep(0.05)
+            return b"\0" * size
+
+    @contextmanager
+    def archive(name, folder):
+        yield Slow(100_000_000, "work/.git/pack")
+
+    docker.archive = archive
+    assert "past its time limit" in reason_of_the_read(landlord, launch, capfd)
+    assert sum(given) < 100_000_000
