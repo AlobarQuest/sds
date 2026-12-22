@@ -25,6 +25,10 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
   logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
   `DEFAULT_LOGS_CAPS` when unset.
+- `SDS_LANDLORD_READ_MIB`, `SDS_LANDLORD_READ_ENTRIES`, and `SDS_LANDLORD_READ_SECONDS`: its caps on
+  one read-out of a launch's copy (`ReadCaps`): the MiB its files hold together, its entries, and
+  the time it takes, each a whole number no more than the code's own most (`MOST_READ_CAPS`); the
+  `DEFAULT_READ_CAPS` when unset.
 - `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS`: R2's S3 host for the account,
   `<account id>.r2.cloudflarestorage.com`, and the buckets file (`backup_settings`), set together
   or not at all. Unset, no database is backed up: the backup ask is couldn't check.
@@ -67,7 +71,9 @@ from sds.landlord.backup_settings import (
     BackupSettings,
 )
 from sds.landlord.client_names import ClientNames, read_client_names
+from sds.landlord.docker import MIB
 from sds.landlord.launch_network import SUBNET_PREFIX
+from sds.landlord.launches import DEFAULT_READ_CAPS, MOST_READ_CAPS, ReadCaps
 
 DEFAULT_PORT: Final = 8080
 DEFAULT_PROXY: Final = "coolify-proxy"
@@ -128,6 +134,9 @@ class Settings:
     proxy: str
     logs_lines: int
     logs_bytes: int
+    read_mib: int
+    read_entries: int
+    read_seconds: int
     backup_bytes: int
     backup_seconds: int
     backup_retention_days: int
@@ -140,6 +149,10 @@ class Settings:
     @property
     def logs_caps(self) -> LogsCaps:
         return LogsCaps(self.logs_lines, self.logs_bytes)
+
+    @property
+    def read_caps(self) -> ReadCaps:
+        return ReadCaps(self.read_mib * MIB, self.read_entries, self.read_seconds)
 
     @property
     def backups(self) -> BackupSettings | None:
@@ -225,6 +238,9 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "proxy": ("SDS_LANDLORD_PROXY", _matching(RESOURCE_NAME)),
     "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
     "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),
+    "read_mib": ("SDS_LANDLORD_READ_MIB", _at_most(MOST_READ_CAPS.most_bytes // MIB)),
+    "read_entries": ("SDS_LANDLORD_READ_ENTRIES", _at_most(MOST_READ_CAPS.most_entries)),
+    "read_seconds": ("SDS_LANDLORD_READ_SECONDS", _at_most(MOST_READ_CAPS.seconds)),
     "backup_bytes": ("SDS_LANDLORD_BACKUP_BYTES", _at_most(MOST_DUMP_BYTES)),
     "backup_seconds": ("SDS_LANDLORD_BACKUP_SECONDS", _at_most(MOST_DUMP_SECONDS)),
     "backup_retention_days": ("SDS_LANDLORD_BACKUP_RETENTION_DAYS", _at_most(MOST_RETENTION_DAYS)),
@@ -253,6 +269,9 @@ DEFAULTS: Final = {
     "SDS_LANDLORD_PROXY": DEFAULT_PROXY,
     "SDS_LANDLORD_LOGS_LINES": str(DEFAULT_LOGS_CAPS.most_lines),
     "SDS_LANDLORD_LOGS_BYTES": str(DEFAULT_LOGS_CAPS.most_bytes),
+    "SDS_LANDLORD_READ_MIB": str(DEFAULT_READ_CAPS.most_bytes // MIB),
+    "SDS_LANDLORD_READ_ENTRIES": str(DEFAULT_READ_CAPS.most_entries),
+    "SDS_LANDLORD_READ_SECONDS": str(DEFAULT_READ_CAPS.seconds),
     "SDS_LANDLORD_BACKUP_BYTES": str(DEFAULT_DUMP_BYTES),
     "SDS_LANDLORD_BACKUP_SECONDS": str(DEFAULT_DUMP_SECONDS),
     "SDS_LANDLORD_BACKUP_RETENTION_DAYS": str(DEFAULT_RETENTION_DAYS),

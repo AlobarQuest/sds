@@ -70,6 +70,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
             server=settings.server_address,
             probe_port=settings.probe_port,
             probe_image=settings.probe_image,
+            read_caps=settings.read_caps,
         ),
         now=lambda: datetime.now(UTC),
     )

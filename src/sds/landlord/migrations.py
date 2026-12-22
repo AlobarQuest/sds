@@ -42,7 +42,6 @@ setting's value or the run's output.
 
 import hashlib
 import json
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
@@ -89,8 +88,6 @@ OVER_SHARE: Final = "the migration would pass the client's share of the server"
 NO_HOSTING: Final = "the client's list gives it no hosting, so no apps network"
 UNFINISHED: Final = "a run of this ask id was asked to start and never seen to end: it may have run"
 NOT_AN_EXIT_CODE: Final = "Docker gave the run an exit code outside 0 to 255"
-# A run's name, as `run_name` gives it.
-MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
 
 
 @dataclass(frozen=True)
@@ -118,10 +115,6 @@ def run_name(client: str, ask_id: str) -> str:
     id, so one client's run never shares a name with another's."""
     given = json.dumps([client, ask_id])
     return "migration-" + hashlib.sha256(given.encode()).hexdigest()[:32]
-
-
-def is_a_run_name(name: str) -> bool:
-    return MIGRATION_NAME.fullmatch(name) is not None
 
 
 def run_image(name: str, commit: str) -> str:

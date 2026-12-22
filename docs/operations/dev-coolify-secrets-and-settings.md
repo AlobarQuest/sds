@@ -70,6 +70,9 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
+| `SDS_LANDLORD_READ_MIB` | `"2048"` | The most MiB a launch's copy may hold when its changed files are read out, ignored files among them; the default when unset |
+| `SDS_LANDLORD_READ_ENTRIES` | `"250000"` | The most files and folders that copy may hold; the default when unset |
+| `SDS_LANDLORD_READ_SECONDS` | `"120"` | The time limit on one read-out, in seconds; the default when unset |
 | `SDS_LANDLORD_BACKUP_BYTES` | `"268435456"` | The most bytes one database's dump may be; the default when unset |
 | `SDS_LANDLORD_BACKUP_SECONDS` | `"900"` | The time limit on one dump, in seconds; the default when unset |
 | `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | `"14"` | How many days a backup is kept in R2; the default when unset |

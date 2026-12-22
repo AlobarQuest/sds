@@ -18,7 +18,14 @@ from datetime import timedelta
 from ipaddress import IPv4Network, ip_network
 from typing import Final
 
-from sds.landlord.launches import EXPIRES_LABEL, KIND_PROBE, LABEL, Launches
+from sds.landlord.launches import (
+    CONTROL_PREFIX,
+    EXPIRES_LABEL,
+    KIND_PROBE,
+    LABEL,
+    PROBE_PREFIX,
+    Launches,
+)
 from sds.landlord.vendors import NewContainer, VendorFailed
 
 SUBNET_PREFIX: Final = 28
@@ -30,9 +37,6 @@ PROBE_CPU_MILLICORES: Final = 250
 PROBE_MEMORY_MIB: Final = 64
 REFUSED: Final = 40
 CONNECTED: Final = 41
-# What a probe's name is, before its launch's: one on the launch's network, and its control.
-PROBE_PREFIX: Final = "probe-"
-CONTROL_PREFIX: Final = "control-"
 # Docker's own bridge network, outside the reserved range, where the control probe runs.
 CONTROL_NETWORK: Final = "bridge"
 # Exits `REFUSED` when the server refuses or doesn't answer, and `CONNECTED` when it connects. Any

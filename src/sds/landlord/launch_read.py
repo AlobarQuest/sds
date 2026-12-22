@@ -13,12 +13,20 @@ untracked path git ignores (`ignored`) isn't a changed one, and a `.git` folder 
 at. A regular file is `100755` when its owner may run it, and `100644` otherwise; a symlink
 is `120000`, its content its target. A read past the contract's caps, or a path the round writer
 doesn't take, couldn't check.
+
+The launch wrote the copy, so what reading it can cost is bounded too, by the landlord's own caps
+(`ReadCaps`): on every entry the tar gives, the ones left out among them, each counted by the size
+it declares before any of its content is read, and on the time both reads and the ignore patterns
+take together. The `.gitignore` files kept are at most `MOST_IGNORE_BYTES` together. Past any of
+them, the read couldn't check.
 """
 
 import base64
 import hashlib
 import tarfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import IO, Final
 
@@ -44,6 +52,7 @@ from sds.landlord.launches import (
     MEMBERS_COPY,
     REPOSITORY_LABEL,
     Launches,
+    ReadCaps,
     owned,
     unsettled,
 )
@@ -54,6 +63,38 @@ from sds.modules.github.branch_writer import blob_id
 RUNS: Final = "100755"
 DOES_NOT_RUN: Final = "100644"
 PIECE: Final = 1024 * 1024
+MOST_IGNORE_BYTES: Final = 8 * 1024 * 1024
+type _Archive = Callable[[], AbstractContextManager[IO[bytes]]]
+
+
+class _Budget:
+    """What's left of the caps on one read-out, from when it's made."""
+
+    def __init__(self, caps: ReadCaps) -> None:
+        self._caps = caps
+        self._deadline = time.monotonic() + caps.seconds
+
+    def check_time(self) -> None:
+        if time.monotonic() >= self._deadline:
+            raise VendorFailed("reading the launch's copy ran past its time limit")
+
+    def members(self, tar: tarfile.TarFile) -> Iterator[tarfile.TarInfo]:
+        """Each entry of one read of the copy, given before any of its content is read, and only
+        while the entries so far, and the bytes they declare, are within the caps."""
+        entries = size = 0
+        for member in tar:
+            self.check_time()
+            entries += 1
+            size += member.size
+            if entries > self._caps.most_entries:
+                raise VendorFailed(
+                    f"the launch's copy holds more than {self._caps.most_entries} entries"
+                )
+            if size > self._caps.most_bytes:
+                raise VendorFailed(
+                    f"the launch's copy holds more than {self._caps.most_bytes} bytes in all"
+                )
+            yield member
 
 
 @dataclass
@@ -82,15 +123,18 @@ def read_out(launches: Launches, name: str, client: Client, launch: str) -> Answ
             return couldnt_check(launch, "the launch's repository is no longer on the list")
         base = launches.code.tree(repository, found.labels.get(COMMIT_LABEL, ""))
         try:
-            return _changes(lambda: launches.docker.archive(launch, MEMBERS_COPY), launch, base)
+            budget = _Budget(launches.settings.read_caps)
+            return _changes(
+                lambda: launches.docker.archive(launch, MEMBERS_COPY), launch, base, budget
+            )
         except tarfile.TarError as error:
             reason = f"Docker's tar of the launch's copy can't be read: {type(error).__name__}"
             return couldnt_check(launch, reason)
 
 
-def _changes(archive: Callable, launch: str, base: dict[str, TreeEntry]) -> Answer:
-    held = _scan(archive)
-    ignored = Ignored(held.gitignores)
+def _changes(archive: _Archive, launch: str, base: dict[str, TreeEntry], budget: _Budget) -> Answer:
+    held = _scan(archive, budget)
+    ignored = Ignored(held.gitignores, budget.check_time)
     changed = sorted(
         path
         for path, entry in held.entries.items()
@@ -100,7 +144,7 @@ def _changes(archive: Callable, launch: str, base: dict[str, TreeEntry]) -> Answ
     fault = _fault([*changed, *removed], [held.sizes[path] for path in changed])
     if fault is not None:
         return couldnt_check(launch, fault)
-    contents = _contents(archive, held, changed)
+    contents = _contents(archive, held, changed, budget)
     files = [
         {PATH_KEY: path, MODE_KEY: held.entries[path].mode, CONTENT_KEY: _base64(contents[path])}
         for path in changed
@@ -137,21 +181,26 @@ def _path(member: tarfile.TarInfo) -> str | None:
     return path
 
 
-def _scan(archive: Callable) -> _Held:
-    held = _Held()
+def _scan(archive: _Archive, budget: _Budget) -> _Held:
+    held, ignore_bytes = _Held(), 0
     with archive() as stream, _members(stream) as tar:
-        for member in tar:
+        for member in budget.members(tar):
             path = _path(member)
             if path is None:
                 continue
             if member.isreg():
                 mode = RUNS if member.mode & 0o100 else DOES_NOT_RUN
                 if path.rsplit("/", 1)[-1] == GITIGNORE:
+                    ignore_bytes += member.size
+                    if ignore_bytes > MOST_IGNORE_BYTES:
+                        raise VendorFailed(
+                            f"the launch's .gitignore files pass {MOST_IGNORE_BYTES} bytes"
+                        )
                     content = _read(tar, member)
                     held.gitignores[path.rpartition("/")[0]] = content.decode("utf-8", "replace")
                     held.entries[path] = TreeEntry(mode, blob_id(content))
                 else:
-                    held.entries[path] = TreeEntry(mode, _streamed_blob_id(tar, member))
+                    held.entries[path] = TreeEntry(mode, _streamed_blob_id(tar, member, budget))
                 held.sizes[path] = member.size
             elif member.issym():
                 held.entries[path] = TreeEntry(SYMLINK_MODE, blob_id(_target(member)))
@@ -168,13 +217,15 @@ def _scan(archive: Callable) -> _Held:
     return held
 
 
-def _contents(archive: Callable, held: _Held, changed: list[str]) -> dict[str, bytes]:
+def _contents(
+    archive: _Archive, held: _Held, changed: list[str], budget: _Budget
+) -> dict[str, bytes]:
     """The content of each changed path, from a second read of the copy, each as the first read
     gave its mode and blob id."""
     wanted = set(changed) | {held.links[path] for path in changed if path in held.links}
     contents: dict[str, bytes] = {}
     with archive() as stream, _members(stream) as tar:
-        for member in tar:
+        for member in budget.members(tar):
             path = _path(member)
             if path is None or path not in wanted:
                 continue
@@ -197,7 +248,7 @@ def _contents(archive: Callable, held: _Held, changed: list[str]) -> dict[str, b
     return {path: contents[path] for path in changed}
 
 
-def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo) -> str:
+def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo, budget: _Budget) -> str:
     """Git's blob id of a file of any size, read a piece at a time."""
     extracted = tar.extractfile(member)
     if extracted is None:
@@ -205,6 +256,7 @@ def _streamed_blob_id(tar: tarfile.TarFile, member: tarfile.TarInfo) -> str:
     hashed = hashlib.sha1(f"blob {member.size}\0".encode(), usedforsecurity=False)
     while piece := extracted.read(PIECE):
         hashed.update(piece)
+        budget.check_time()
     return hashed.hexdigest()
 
 
