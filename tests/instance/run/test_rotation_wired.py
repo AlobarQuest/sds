@@ -62,7 +62,7 @@ class MadeUpChangeManager:
     health: Reply = field(default_factory=lambda: reply_with({"build": None}))
     sent: list[tuple[str, str]] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         host, path = urlsplit(url).netloc, urlsplit(url).path
         self.sent.append((host, path))
         if path != CREDENTIAL_CHECK_PATH:

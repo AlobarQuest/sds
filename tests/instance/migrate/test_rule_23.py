@@ -20,9 +20,9 @@ def test_rule_23_the_password_goes_into_the_connection_alone(
     opened = []
     real = outside.open_engine
 
-    def keeping(address):
+    def keeping(address, **limits):
         opened.append(address)
-        return real(address)
+        return real(address, **limits)
 
     monkeypatch.setattr(outside, "open_engine", keeping)
     code, logged = migrating(settings_for(new_database()))

@@ -71,7 +71,7 @@ def test_two_deploys_of_one_application_never_interleave_their_pin_and_start():
     import time
 
     class SlowPin(FakeSender):
-        def __call__(self, method, url, headers, body, timeout):
+        def __call__(self, method, url, headers, body, timeout, largest_body=None):
             reply = super().__call__(method, url, headers, body, timeout)
             if method == "PATCH":
                 time.sleep(0.1)

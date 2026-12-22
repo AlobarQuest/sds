@@ -126,7 +126,7 @@ def test_rule_20_every_bad_setting_is_named_at_once(settings_file, marker):
 
 
 def parts_refusal_of(path):
-    def never(method, url, headers, body, timeout):
+    def never(method, url, headers, body, timeout, largest_body=None):
         raise AssertionError("building the parts sends nothing")
 
     with pytest.raises(SettingsRefusedError) as refusal:

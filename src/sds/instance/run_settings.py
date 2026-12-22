@@ -49,7 +49,10 @@ MODEL_COST: Final = WholeNumber(
 )
 READ_TIMEOUT: Final = WholeNumber(
     name="read_timeout",
-    meaning="The seconds one request to an app, the npm registry, or alert-hub may take.",
+    meaning=(
+        "The seconds one request to an app, the npm registry, or alert-hub may take in all, headers"
+        " and body."
+    ),
     lowest=1,
     highest=120,
     zero_allowed=False,

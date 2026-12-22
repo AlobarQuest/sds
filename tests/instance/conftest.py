@@ -123,7 +123,7 @@ class MadeUpAlertHub:
     raises: Exception | None = None
     sent: list[dict] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append(json.loads(body))
         if self.raises is not None:
             raise self.raises

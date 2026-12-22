@@ -14,7 +14,8 @@ login as `Unusable`, naming which, never the value. It logs in at the first call
 Bitwarden and keeps that session until a call with it fails, when the next call logs in again and
 so reads the token anew, which is how a token rotated in place takes effect; a late failure from an
 older session leaves a newer one. Calls at once share one login. A login, a read, an update, a
-list, a create, or a delete is made once per call.
+list, a create, or a delete is made once per call. The SDK stops each at its time limit, which is a
+failure like any other: couldn't check, and the next call logs in again.
 
 An SDK error's text can hold what was sent, so a failure's reason names only the error's type. A
 reason is redacted of any text of a secret's shape all the same.

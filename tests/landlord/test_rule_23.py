@@ -88,7 +88,7 @@ def github_code_sender(files, sent):
     """GitHub's git API for `files`, answered by each request's path, recording each request."""
     blobs = {blob_id(content): content for _, content in files.values()}
 
-    def sender(method, url, headers, body, timeout):
+    def sender(method, url, headers, body, timeout, largest_body=None):
         sent.append((url, dict(headers)))
         path = url.removeprefix("https://api.github.com")
         if "/git/trees/" in path:

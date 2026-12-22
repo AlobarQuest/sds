@@ -4,10 +4,11 @@
 the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
 read, the pause before each try of Verify's member's checks read, the pause before each later try
 of Release's deploy ask, how long a held change waits
-before it's raised again, the six login settings, the Bitwarden adapter's five, Make's four launch
+before it's raised again, the six login settings, the Bitwarden adapter's six, Make's four launch
 settings, each stage's time limit, the reminder at Decide, the runner's eleven, house rule 4's
-four, house rule 5's three, house rule 2's two, an exposed credential's four, and the thirteen
-that say where the record, alert-hub, the landlord, and Change Manager are. Change Manager's own
+four, house rule 5's three, house rule 2's two, an exposed credential's four, and the fifteen
+that say where the record, alert-hub, the landlord, and Change Manager are, and how long the record
+may take. Change Manager's own
 settings aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when

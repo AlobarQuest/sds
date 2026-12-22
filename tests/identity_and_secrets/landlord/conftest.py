@@ -162,7 +162,7 @@ class StandInLandlord:
     def answer(self, *replies: Reply) -> None:
         self.replies = list(replies)
 
-    def __call__(self, method, url, headers, body, timeout) -> Reply:
+    def __call__(self, method, url, headers, body, timeout, largest_body=None) -> Reply:
         self.sent.append(Sent(method, url, dict(headers), body))
         if self.raises is not None:
             raise self.raises

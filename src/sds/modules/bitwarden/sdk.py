@@ -14,12 +14,21 @@ In `bitwarden-sdk` 2.1.0, `AccessTokenLoginRequest.to_dict` leaves `stateFile` o
 (`bitwarden_sdk/schemas.py`, lines 335-336). In `bitwarden-core` 3.0.0, the login reads and writes a
 state file only inside `if let Some(state_file)` (`src/auth/login/access_token.rs`, lines 31-32 and
 79-82), and so does renewing the session (`src/auth/renew.rs`, line 72).
+
+Each call is stopped at a time limit, and freezes nothing else while it runs: the SDK's native part
+runs in a process of its own (`stoppable`).
 """
 
-from typing import Protocol
+from typing import Final, Protocol
 from uuid import UUID
 
 from bitwarden_sdk import BitwardenClient, ClientSettings
+
+from sds.identity_and_secrets.outbound import seconds
+from sds.modules.bitwarden.stoppable import StoppableClient
+
+# The seconds one call may take where no setting says. `settings.TIME_LIMIT` is the instance's.
+DEFAULT_TIME_LIMIT: Final = 30
 
 
 class Sdk(Protocol):
@@ -93,6 +102,7 @@ def settings_for(api_url: str, identity_url: str) -> ClientSettings:
     return ClientSettings(api_url=api_url, identity_url=identity_url)
 
 
-def real_sdk(api_url: str, identity_url: str) -> RealSdk:
-    """The SDK's client for the two addresses. Building it reaches nothing."""
-    return RealSdk(BitwardenClient(settings_for(api_url, identity_url)))
+def real_sdk(api_url: str, identity_url: str, time_limit: float = DEFAULT_TIME_LIMIT) -> RealSdk:
+    """The SDK's client for the two addresses, each call stopped at `time_limit` seconds. Building
+    it reaches nothing."""
+    return RealSdk(StoppableClient(settings_for(api_url, identity_url), seconds(time_limit)))

@@ -274,7 +274,7 @@ class FakeSender:
         self.replies = list(replies)
         self.sent: list[Sent] = []
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append(Sent(method, url, dict(headers), body or b""))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):

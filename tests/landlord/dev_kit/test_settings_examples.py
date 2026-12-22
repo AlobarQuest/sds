@@ -42,7 +42,7 @@ def _table():
 def _nowhere():
     """An outbound guard whose sender never answers: building a part sends nothing."""
 
-    def send(method, url, headers, body, timeout):
+    def send(method, url, headers, body, timeout, largest_body=None):
         raise AssertionError("building a part sent a request")
 
     return Outbound(send, sleep=lambda _: None)

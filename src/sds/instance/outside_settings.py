@@ -1,7 +1,8 @@
 """The settings that say where the instance's record, alert-hub, and the landlord are, which
 client it serves, and where Change Manager's credential is (rules 14, 20, and 32; D-104, D-130),
 and Change Manager's container and host, which a rotation of its credential places the new value in
-and reads Change Manager's health at (house rule 2).
+and reads Change Manager's health at (house rule 2). Two more say how long connecting to the record
+and one statement on it may take (rule 21).
 
 A secret holds only its value. So the record's host, port, database, and two roles are settings,
 and the running role's password is a secret, named by its Bitwarden ID; alert-hub's host is a
@@ -21,6 +22,7 @@ from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import HOST
 from sds.instance.kinds import BitwardenId, BoundedName, WholeNumber
 from sds.instance.settings import Settings, SettingsRefusedError
+from sds.record.engine import DEFAULT_CONNECT_LIMIT, DEFAULT_STATEMENT_LIMIT
 
 CLIENT_NAME: Final = BoundedName(
     name="client_name",
@@ -60,6 +62,28 @@ RECORD_OWNER_ROLE: Final = BoundedName(
 RECORD_PASSWORD_SECRET: Final = BitwardenId(
     name="record_password_secret",
     meaning="The Bitwarden ID of the secret that holds the record role's password.",
+)
+# The database driver takes no connect limit below two seconds.
+RECORD_CONNECT_TIME_LIMIT: Final = WholeNumber(
+    name="record_connect_time_limit",
+    meaning=(
+        "The seconds connecting to the record's database may take. The default is"
+        f" {DEFAULT_CONNECT_LIMIT}."
+    ),
+    lowest=2,
+    highest=60,
+    zero_allowed=False,
+)
+RECORD_STATEMENT_TIME_LIMIT: Final = WholeNumber(
+    name="record_statement_time_limit",
+    meaning=(
+        "The seconds one statement on the record may take, a wait for a lock included, before the"
+        f" database stops it. The default is {DEFAULT_STATEMENT_LIMIT}. The command that applies"
+        " the migrations has its own."
+    ),
+    lowest=1,
+    highest=300,
+    zero_allowed=False,
 )
 ALERT_HUB_HOST: Final = BoundedName(
     name="alert_hub_host",
@@ -104,6 +128,8 @@ OUTSIDE_SETTINGS: Final = (
     RECORD_ROLE,
     RECORD_OWNER_ROLE,
     RECORD_PASSWORD_SECRET,
+    RECORD_CONNECT_TIME_LIMIT,
+    RECORD_STATEMENT_TIME_LIMIT,
     ALERT_HUB_HOST,
     ALERT_HUB_TOKEN_SECRET,
     CHANGE_MANAGER_CREDENTIAL_SECRET,

@@ -19,12 +19,14 @@ from sds.instance.outside_settings import (
     CHANGE_MANAGER_HOST,
     CLIENT_NAME,
     LANDLORD_HOST,
+    RECORD_CONNECT_TIME_LIMIT,
     RECORD_DATABASE,
     RECORD_HOST,
     RECORD_OWNER_ROLE,
     RECORD_PASSWORD_SECRET,
     RECORD_PORT,
     RECORD_ROLE,
+    RECORD_STATEMENT_TIME_LIMIT,
 )
 from sds.instance.run_settings import (
     INSTANCE_NAME,
@@ -67,6 +69,7 @@ from sds.modules.bitwarden.settings import (
     IDENTITY_SERVER,
     ORGANIZATION,
     SDS_PROJECT,
+    TIME_LIMIT,
 )
 from sds.orchestrator.limit_settings import (
     DECIDE_REMINDER_AFTER,
@@ -106,6 +109,7 @@ def values():
         CLIENT_PROJECT.name: f'"{uuid.uuid4()}"',
         API_SERVER.name: '"https://api.bitwarden.example.test"',
         IDENTITY_SERVER.name: '"https://identity.bitwarden.example.test"',
+        TIME_LIMIT.name: "30",
         LAUNCH_CPU.name: "1000",
         LAUNCH_MEMORY.name: "2048",
         LAUNCH_TIME_LIMIT.name: "1800",
@@ -143,6 +147,8 @@ def values():
         RECORD_ROLE.name: '"sds_running"',
         RECORD_OWNER_ROLE.name: '"sds_owner"',
         RECORD_PASSWORD_SECRET.name: f'"{uuid.uuid4()}"',
+        RECORD_CONNECT_TIME_LIMIT.name: "10",
+        RECORD_STATEMENT_TIME_LIMIT.name: "30",
         ALERT_HUB_HOST.name: '"alerts.example.test"',
         ALERT_HUB_TOKEN_SECRET.name: f'"{uuid.uuid4()}"',
         CHANGE_MANAGER_CREDENTIAL_SECRET.name: f'"{uuid.uuid4()}"',

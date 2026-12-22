@@ -179,7 +179,7 @@ class KeysSender:
     reply: Reply | Exception
     sent: list[tuple[str, str, dict[str, str], bytes | None]] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append((method, url, dict(headers), body))
         if isinstance(self.reply, Exception):
             raise self.reply

@@ -30,7 +30,7 @@ class App:
     healthy: bool = True
     read: list[tuple[str, str]] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         path = urlsplit(url).path
         if method == "GET" and path in (VERSION_PATH, HEALTH_PATH):
             self.read.append((path, self.commit))
@@ -54,7 +54,7 @@ class Coolify:
     deployed: list[tuple[str, str]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         parts = urlsplit(url)
         with self._lock:
             uuid = parts.path.removeprefix(APPLICATIONS)

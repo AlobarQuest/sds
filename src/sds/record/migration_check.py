@@ -13,7 +13,7 @@ from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.orchestrator.entries import Entry
 from sds.record.copies import check_is_a_copy, hold
-from sds.record.engine import open_engine
+from sds.record.engine import MIGRATION_STATEMENT_LIMIT, open_engine
 from sds.record.errors import RecordError, UnreadableEntryError
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.migrate import VERSIONS, are_applied, migrate_on
@@ -62,7 +62,7 @@ def check_migrations(
 
 
 def _check(copy: str, versions: Sequence[Path], read_before: Reader, read_after: Reader) -> Found:
-    engine = open_engine(copy)
+    engine = open_engine(copy, statement_limit=MIGRATION_STATEMENT_LIMIT)
     try:
         with engine.begin() as connection:
             before = _before(connection, versions, read_before)

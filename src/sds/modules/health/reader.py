@@ -12,7 +12,8 @@ and path alone, through the outbound guard. The app holds no SDS secret, so the 
 and sends none: every GET goes with no credential. The reply's status is the answer, as
 `replies` judges it; a redirect, which the guard never follows, is a status too, so it's failed.
 The guard refusing before sending, or the app giving no answer, is couldn't check, with the
-guard's reason, which names an error's type and never the app's text.
+guard's reason, which names an error's type and never the app's text. The reply's body is never
+read, whatever its length, so nothing the app sends after its headers can hold the read or fail it.
 
 The guard tries a GET again on 502, 503, and 504 and on no answer; the read adds no tries of its
 own, and asking again under rule 21's tries is its caller's.
@@ -59,6 +60,7 @@ class HealthReader:
                 credential=None,
                 body=None,
                 timeout=self._timeout,
+                largest_body=0,
             )
         except Redirected as redirect:
             # Not swallowed: a redirect is the app's reply, and any reply but 200 fails.
