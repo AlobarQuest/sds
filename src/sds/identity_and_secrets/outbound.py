@@ -11,8 +11,9 @@ names only the exception's type, never its text, which can hold what was sent.
 
 A GET that meets a gateway error (502, 503, or 504), or gets no answer from the network (an
 `OSError`, timeouts included), is tried again, at most `ATTEMPTS` times in all; it changes nothing,
-so trying it again is safe (rule 21). Nothing else is tried again. The sender is injected:
-`https_sender` holds the real one.
+so trying it again is safe (rule 21). Nothing else is tried again. The timeout is a limit on each
+try as a whole, not on each read in it. A caller that needs less of a reply caps its body, and one
+that needs only the status caps it at 0. The sender is injected: `https_sender` holds the real one.
 """
 
 import math
@@ -66,9 +67,13 @@ class Sender(Protocol):
         headers: Mapping[str, str],
         body: bytes | None,
         timeout: float,
+        largest_body: int = ...,
+        /,
     ) -> Reply:
         """Send once, with `body` if it's given, follow no redirect, and give any status as a
-        reply. No answer raises."""
+        reply. No answer within `timeout` seconds in all raises, and so does a reply whose body is
+        past `largest_body` bytes, the sender's own cap when it isn't given; at 0 the body isn't
+        read, and the reply's is empty."""
         ...
 
 
@@ -150,13 +155,16 @@ class Outbound:
         body: bytes | None,
         timeout: float,
         header_secret: HeaderSecret | None = None,
+        largest_body: int | None = None,
     ) -> Reply:
         """Send one request over https, with `body` if it's given, if `permit` allows it, and give
-        the reply. `header_secret` alone has a default, none, so no caller without one changes.
+        the reply. `header_secret` and `largest_body` alone have a default, none, so no caller
+        without them changes. `largest_body` is the most bytes the reply's body may hold, the
+        sender's own cap when it's none; at 0 the body isn't read, and the reply's is empty.
 
         Raises `Refused` before anything is sent, `ValueError` for headers, a second secret, a
-        body, or a timeout of the wrong shape, and `NoAnswer` for a redirect (as `Redirected`, which
-        holds its status), no answer, or a reply that isn't one.
+        body, a timeout, or a cap of the wrong shape, and `NoAnswer` for a redirect (as
+        `Redirected`, which holds its status), no answer, or a reply that isn't one.
         """
         held = [credential] if credential is not None else []
         if header_secret is not None:
@@ -166,6 +174,7 @@ class Outbound:
         _judge_body(body, held)
         url = f"https://{host}{sent_path}" + (f"?{urlencode(query)}" if query else "")
         timeout = seconds(timeout)
+        cap = _cap(largest_body)
         all_headers = _headers(headers, credential, header_secret)
         attempts = ATTEMPTS if method == "GET" else 1
         failure = NoAnswer("the request was never sent")
@@ -173,7 +182,7 @@ class Outbound:
             if attempt:
                 self._sleep(RETRY_WAIT)
             try:
-                reply = self._sender(method, url, all_headers, body, timeout)
+                reply = self._sender(method, url, all_headers, body, timeout, *cap)
             except OSError as error:
                 # Not swallowed: the network gave no answer, which a GET tries again. The caller
                 # gets NoAnswer, naming the error's type only, since its text can hold what was
@@ -187,6 +196,15 @@ class Outbound:
             if reply.status not in GATEWAY_ERRORS or attempt == attempts - 1:
                 return reply
         raise failure from None
+
+
+def _cap(largest_body: object) -> tuple[int, ...]:
+    """The cap to give the sender, or nothing, so that its own holds."""
+    if largest_body is None:
+        return ()
+    if type(largest_body) is not int or largest_body < 0:
+        raise ValueError("the most a reply's body may hold is a whole number of bytes")
+    return (largest_body,)
 
 
 def _checked(reply: object) -> Reply:

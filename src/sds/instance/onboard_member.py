@@ -36,6 +36,7 @@ from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opene
 from sds.identity_and_secrets.landlord_create_caller import CreateCaller
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.instance.instance_secrets import sdk_for
 from sds.instance.json_logs import configure_logging
 from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import (
@@ -55,7 +56,6 @@ from sds.members_and_directives.onboarding_file import (
     onboarding_from,
 )
 from sds.members_and_directives.readiness_checks import Readers
-from sds.modules.bitwarden.sdk import real_sdk
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.health.reader import HealthReader
@@ -88,7 +88,7 @@ def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) 
     outside = outside_parts(
         settings,
         token_file=BITWARDEN_TOKEN_FILE,
-        sdk=real_sdk,
+        sdk=sdk_for(settings),
         outbound=outbound,
         stop_file=WARDENS_STOP_FILE,
         landlord_credential_file=LANDLORD_CREDENTIAL_FILE,

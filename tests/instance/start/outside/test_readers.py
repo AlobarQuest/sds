@@ -45,7 +45,7 @@ class NoTokens:
         raise AssertionError("a GitHub token was asked for")
 
 
-def never_sent(method, url, headers, body, timeout):
+def never_sent(method, url, headers, body, timeout, largest_body=None):
     raise AssertionError("a request was sent")
 
 

@@ -51,7 +51,7 @@ class Sender:
         self.body = body
         self.sent = []
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append((method, url, dict(headers), body))
         return SentReply(self.status, self.body)
 

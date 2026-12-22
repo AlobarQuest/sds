@@ -31,7 +31,7 @@ class Sender:
         self.replies = list(replies)
         self.sent = []
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append((method, url, dict(headers), body, timeout))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -502,3 +502,34 @@ def test_a_post_with_a_second_secret_is_sent_once(waits, other_held):
     assert reply == Reply(503, b"")
     assert len(sender.sent) == 1
     assert waits == []
+
+
+ITS_OWN = 7
+
+
+class CappedSender:
+    """Keeps the cap it's given for each request, or its own when it's given none."""
+
+    def __init__(self):
+        self.caps = []
+
+    def __call__(self, method, url, headers, body, timeout, largest_body=ITS_OWN):
+        self.caps.append(largest_body)
+        return Reply(200, b"")
+
+
+def test_a_callers_cap_on_the_replys_body_reaches_the_sender():
+    sender = CappedSender()
+    outbound = Outbound(sender, sleep=lambda _: None)
+    send(outbound, largest_body=1024)
+    send(outbound, largest_body=0)
+    send(outbound)
+    assert sender.caps == [1024, 0, ITS_OWN]
+
+
+@pytest.mark.parametrize("cap", [-1, 1.5, True, "1024"])
+def test_a_cap_that_isnt_a_number_of_bytes_is_refused_and_nothing_is_sent(cap):
+    sender = CappedSender()
+    with pytest.raises(ValueError):
+        send(Outbound(sender, sleep=lambda _: None), largest_body=cap)
+    assert sender.caps == []

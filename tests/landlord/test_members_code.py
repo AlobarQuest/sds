@@ -82,7 +82,7 @@ def test_one_token_fetches_every_blob():
     tokens = FakeTokens()
     blobs = {blob_id(content): content for content in (b"a", b"b", b"c")}
 
-    def sender(method, url, headers, body, timeout):
+    def sender(method, url, headers, body, timeout, largest_body=None):
         return Reply(200, blobs[url.rsplit("/", 1)[1]])
 
     contents = GitHubCode(tokens, outbound(sender)).contents(REPOSITORY, list(blobs))

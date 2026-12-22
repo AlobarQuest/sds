@@ -23,6 +23,7 @@ reads a date and never a value.
 """
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -53,6 +54,7 @@ from sds.modules.bitwarden.settings import (
     IDENTITY_SERVER,
     ORGANIZATION,
     SDS_PROJECT,
+    TIME_LIMIT,
 )
 from sds.modules.bitwarden.store import BitwardenStore
 from sds.modules.bitwarden.temporary import BitwardenTemporarySecrets
@@ -81,6 +83,11 @@ class CredentialUnreadError(Exception):
 
 def client_of(settings: Settings) -> Client:
     return Client(name=settings.value_of(CLIENT_NAME), identification=IDENTIFICATION)
+
+
+def sdk_for(settings: Settings) -> Callable[[str, str], Sdk]:
+    """What builds Bitwarden's real SDK, each call stopped at the time limit the settings give."""
+    return partial(real_sdk, time_limit=settings.value_of(TIME_LIMIT))
 
 
 def store_for(

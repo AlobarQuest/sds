@@ -88,7 +88,7 @@ class FailsOnUpdate:
     github: Callable[..., Reply]
     failure: Exception
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         reply = self.github(method, url, headers, body, timeout)
         if body is not None and b"updateRefs" in body:
             raise self.failure

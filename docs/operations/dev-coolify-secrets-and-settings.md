@@ -105,6 +105,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `bitwarden_client_project` | `"00000000-0000-4000-8000-000000000003"` | `sds-devtest-client`: step W2 gives it |
 | `bitwarden_api_server` | `"https://api.bitwarden.com"` | Bitwarden's API server, for the Warden's organization's region |
 | `bitwarden_identity_server` | `"https://identity.bitwarden.com"` | Bitwarden's identity server, the same region |
+| `bitwarden_time_limit` | `30` | Seconds one call to Bitwarden may take, the default |
 | `make_launch_cpu_millicores` | `1000` | CPU for each launch |
 | `make_launch_memory_mib` | `1024` | Memory for each launch |
 | `make_launch_time_limit` | `1800` | Seconds a launch may last |
@@ -127,7 +128,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `model_output_price` | `1500` | US cents for a million output tokens |
 | `model_token_limit` | `0` | Tokens on the Warden's subscription: none, since it isn't the way picked |
 | `model_secret` | `"00000000-0000-4000-8000-000000000004"` | `devtest-model-key`'s ID: step W3 gives it |
-| `read_timeout` | `10` | Seconds one request to an app, npm, or alert-hub may take |
+| `read_timeout` | `10` | Seconds one request to an app, npm, or alert-hub may take in all |
 | `restarts_off_for` | `[]` | Members house rule 4 is turned off for: none |
 | `restart_lane_every` | `300` | Seconds between two runs of house rule 4's lane |
 | `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |
@@ -148,6 +149,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `record_role` | `"sds_running"` | The role the running part connects as |
 | `record_owner_role` | `"sds_owner"` | The role that owns the record's database; only `sds-migrate-record` connects as it |
 | `record_password_secret` | `"00000000-0000-4000-8000-000000000005"` | `devtest-record-password`'s ID: step W3 gives it |
+| `record_connect_time_limit` | `10` | Seconds connecting to the record may take, the default |
+| `record_statement_time_limit` | `30` | Seconds one statement on the record may take, the default |
 | `alert_hub_host` | `"alert-hub.example.test"` | alert-hub's host: step W3 gives it |
 | `alert_hub_token_secret` | `"00000000-0000-4000-8000-000000000006"` | `devtest-alert-hub-token`'s ID: step W3 gives it |
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |

@@ -63,7 +63,7 @@ class Served:
         return self.code
 
 
-def never_sent(method, url, headers, body, timeout):
+def never_sent(method, url, headers, body, timeout, largest_body=None):
     pytest.fail("the start sent a request")
 
 

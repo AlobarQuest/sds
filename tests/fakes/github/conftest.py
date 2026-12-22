@@ -106,7 +106,7 @@ class GitHub:
         self.asked = []
         self._lock = threading.Lock()
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         parts = urlsplit(url)
         with self._lock:
             self.asked.append((method, parts.path))

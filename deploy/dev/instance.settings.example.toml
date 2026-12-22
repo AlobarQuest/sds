@@ -28,6 +28,7 @@ bitwarden_sds_project = "00000000-0000-4000-8000-000000000002"
 bitwarden_client_project = "00000000-0000-4000-8000-000000000003"
 bitwarden_api_server = "https://api.bitwarden.com"
 bitwarden_identity_server = "https://identity.bitwarden.com"
+bitwarden_time_limit = 30
 
 # Make's launches (D-155, D-163).
 make_launch_cpu_millicores = 1000
@@ -94,6 +95,8 @@ record_database = "sds_record"
 record_role = "sds_running"
 record_owner_role = "sds_owner"
 record_password_secret = "00000000-0000-4000-8000-000000000005"
+record_connect_time_limit = 10
+record_statement_time_limit = 30
 alert_hub_host = "alert-hub.example.test"
 alert_hub_token_secret = "00000000-0000-4000-8000-000000000006"
 change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"

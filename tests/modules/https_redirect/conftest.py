@@ -1,5 +1,6 @@
 """A fake plain-HTTP connection for the HTTPS redirect reader, so nothing is sent."""
 
+import socket
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -27,10 +28,14 @@ class FakeConnection:
     made: list[tuple[str, int, float]] = field(default_factory=list)
     sent: list[tuple[str, str, Mapping[str, str]]] = field(default_factory=list)
     closed: bool = False
+    sock: socket.socket = field(default_factory=socket.socket)
 
     def __call__(self, host: str, port: int, *, timeout: float) -> "FakeConnection":
         self.made.append((host, port, timeout))
         return self
+
+    def connect(self) -> None:
+        pass
 
     def request(self, method: str, url: str, *, headers: Mapping[str, str]) -> None:
         self.sent.append((method, url, headers))
@@ -42,6 +47,7 @@ class FakeConnection:
         return self.reply
 
     def close(self) -> None:
+        self.sock.close()
         self.closed = True
 
 

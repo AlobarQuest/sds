@@ -122,3 +122,28 @@ def test_no_body_sends_none():
     network = FakeHttps(200)
     sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0)
     assert network.bodies == [None]
+
+
+def test_a_body_past_a_callers_smaller_cap_is_refused():
+    network = FakeHttps(200, b"x" * 11)
+    with pytest.raises(BodyTooLarge):
+        sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, 10)
+
+
+def test_a_body_at_a_callers_cap_is_read_whole():
+    network = FakeHttps(404, b"x" * 10)
+    reply = sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, 10)
+    assert reply == Reply(404, b"x" * 10)
+
+
+def test_a_caller_cant_raise_the_cap():
+    network = FakeHttps(200, b"x" * (LARGEST_BODY + 1))
+    with pytest.raises(BodyTooLarge):
+        sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, LARGEST_BODY + 1)
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_a_cap_of_none_of_the_body_gives_the_status_alone(status):
+    network = FakeHttps(status, b"x" * 11)
+    reply = sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, 0)
+    assert reply == Reply(status, b"")

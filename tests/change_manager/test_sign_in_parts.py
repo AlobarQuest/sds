@@ -47,7 +47,7 @@ def marker():
 
 @pytest.fixture
 def outbound():
-    def never(method, url, headers, body, timeout):
+    def never(method, url, headers, body, timeout, largest_body=None):
         raise AssertionError("building the parts sends nothing")
 
     return Outbound(never, sleep=lambda _seconds: None)

@@ -85,7 +85,7 @@ def test_rule_35_a_stop_turned_on_during_a_report_admits_no_further_fact(
 ):
     dependencies.locked = {"is-odd": "1.3.0", "left-pad": "1.3.0"}
 
-    def stopping_after_the_first_read(method, url, headers, body, timeout):
+    def stopping_after_the_first_read(method, url, headers, body, timeout, largest_body=None):
         stop.switch = Switch.STOPPED
         return registry(method, url, headers, body, timeout)
 

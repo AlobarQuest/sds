@@ -43,7 +43,7 @@ def sender(replies):
     """Answers each URL from `replies`: a `Reply`, or an exception to raise."""
     sent = []
 
-    def send(method, url, headers, body, timeout):
+    def send(method, url, headers, body, timeout, largest_body=None):
         sent.append((method, url, dict(headers), body))
         reply = replies[url]
         if isinstance(reply, Exception):

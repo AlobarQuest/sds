@@ -148,7 +148,7 @@ class Router:
         self.hosts: dict[str, Callable] = {}
         self.unanswered: list[tuple[str, str]] = []
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         handler = self.hosts.get(urlsplit(url).hostname or "")
         reply = None if handler is None else handler(method, url, dict(headers), body, timeout)
         if reply is None:
@@ -163,7 +163,7 @@ class Served:
     def __init__(self, port):
         self.port = port
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         parts = urlsplit(url)
         target = parts.path + (f"?{parts.query}" if parts.query else "")
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -209,7 +209,7 @@ def json_reply(status, body):
     return Reply(status, json.dumps(body).encode())
 
 
-def registry(method, url, headers, body, timeout):
+def registry(method, url, headers, body, timeout, largest_body=None):
     """The npm registry: the dependency's latest is one patch past its locked version, and no
     advisory is known."""
     path = urlsplit(url).path
@@ -250,7 +250,7 @@ class LoginService:
         self.codes[code] = nonce
         return code
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         if (method, url) == ("GET", KEYS_ADDRESS):
             return json_reply(200, self.service.published())
         if (method, url) == ("POST", TOKEN_ADDRESS):

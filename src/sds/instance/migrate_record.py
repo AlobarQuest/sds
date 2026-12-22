@@ -34,6 +34,7 @@ from sds.instance.outside_settings import RECORD_OWNER_ROLE, RECORD_ROLE
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.record.access import let_read_and_add
+from sds.record.engine import MIGRATION_STATEMENT_LIMIT
 from sds.record.migrate import migrate
 
 LOG = structlog.get_logger(__name__)
@@ -63,7 +64,10 @@ def main(argv: Sequence[str] | None = None, *, given: TextIO | None = None) -> i
         LOG.error("the command refuses to start: no owner's password on standard input")
         return REFUSES_TO_START
     engine = record_engine(
-        settings, settings.value_of(RECORD_OWNER_ROLE), partial(put_password, password)
+        settings,
+        settings.value_of(RECORD_OWNER_ROLE),
+        partial(put_password, password),
+        statement_limit=MIGRATION_STATEMENT_LIMIT,
     )
     try:
         return _apply(engine, settings.value_of(RECORD_ROLE))

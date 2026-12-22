@@ -1,11 +1,11 @@
-"""The Bitwarden adapter's five settings, and the check that its two projects differ."""
+"""The Bitwarden adapter's six settings, and the check that its two projects differ."""
 
 import pytest
 
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING
 from sds.instance.declarations import Declarations
-from sds.instance.kinds import BitwardenId, HttpsAddress
+from sds.instance.kinds import BitwardenId, HttpsAddress, WholeNumber
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.modules.bitwarden.settings import (
     API_SERVER,
@@ -14,19 +14,21 @@ from sds.modules.bitwarden.settings import (
     IDENTITY_SERVER,
     ORGANIZATION,
     SDS_PROJECT,
+    TIME_LIMIT,
     check_the_projects_differ,
 )
 
 SAME_PROJECTS = "bitwarden_client_project: it's the same as bitwarden_sds_project"
 
 
-def test_the_five_settings_and_their_kinds():
+def test_the_six_settings_and_their_kinds():
     assert BITWARDEN_SETTINGS == (
         ORGANIZATION,
         SDS_PROJECT,
         CLIENT_PROJECT,
         API_SERVER,
         IDENTITY_SERVER,
+        TIME_LIMIT,
     )
     assert [type(setting) for setting in BITWARDEN_SETTINGS] == [
         BitwardenId,
@@ -34,20 +36,21 @@ def test_the_five_settings_and_their_kinds():
         BitwardenId,
         HttpsAddress,
         HttpsAddress,
+        WholeNumber,
     ]
 
 
-def test_declarations_take_the_five_each_once(lines):
+def test_declarations_take_the_six_each_once(lines):
     declarations = Declarations(BITWARDEN_SETTINGS)
-    assert len(declarations.settings) == len(declarations.names) == 5
+    assert len(declarations.settings) == len(declarations.names) == 6
     assert declarations.names == frozenset(lines)
 
 
-def test_declarations_take_the_five_with_the_login_and_change_managers_settings():
+def test_declarations_take_the_six_with_the_login_and_change_managers_settings():
     # The login settings and Change Manager's share three settings, declared once each.
     others = tuple(dict.fromkeys((*EVERY_LOGIN_SETTING, *CHANGE_MANAGER_SETTINGS)))
     declarations = Declarations((*BITWARDEN_SETTINGS, *others))
-    assert len(declarations.names) == 5 + len(others)
+    assert len(declarations.names) == 6 + len(others)
 
 
 def test_good_settings_are_read(read_bitwarden_settings, lines):

@@ -111,7 +111,7 @@ class MadeUpInstance:
     raises: Exception | None = None
     sent: list[tuple[str, str, dict, bytes | None]] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append((method, url, dict(headers), body))
         if self.raises is not None:
             raise self.raises
@@ -128,7 +128,7 @@ class AnswersAfterReading(MadeUpInstance):
 
     answer_reply: Reply = field(default_factory=lambda: Reply(200, b'{"taken": "stored"}'))
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         if url.endswith(ANSWERS):
             self.sent.append((method, url, dict(headers), body))
             return self.answer_reply
@@ -212,7 +212,7 @@ class ToTheApplication:
     def __init__(self, application):
         self.client = TestClient(application, base_url=f"https://{INSTANCE}")
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         assert url.startswith(f"https://{INSTANCE}/")
         path = url.removeprefix(f"https://{INSTANCE}")
         response = self.client.request(
@@ -391,7 +391,7 @@ class MadeUpLoginService:
     token_reply: Reply | Exception = field(default_factory=lambda: Reply(500, b""))
     sent: list[tuple[str, str, dict, bytes | None]] = field(default_factory=list)
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
         self.sent.append((method, url, dict(headers), body))
         if (method, url) == ("GET", KEYS_ADDRESS):
             return Reply(200, json.dumps(self.keys).encode())
@@ -479,7 +479,7 @@ CHANGE_MANAGER_BASE = f"https://{urlsplit(CHANGE_MANAGER_ADDRESS_VALUE).netloc}"
 CALLBACK_PATH = urlsplit(CHANGE_MANAGER_ADDRESS_VALUE).path
 
 
-def never_found(method, url, headers, body, timeout):
+def never_found(method, url, headers, body, timeout, largest_body=None):
     """Stands where the HTTPS sender stands, and gives every request a 404."""
     return Reply(404, b"")
 

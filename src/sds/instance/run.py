@@ -35,6 +35,7 @@ from sds.instance.instance_secrets import (
     CredentialUnreadError,
     change_managers_credential,
     client_of,
+    sdk_for,
     store_for,
 )
 from sds.instance.json_logs import configure_logging
@@ -49,7 +50,7 @@ from sds.instance.serving import instance_application, server_config, together
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Wired, wire
-from sds.modules.bitwarden.sdk import Sdk, real_sdk
+from sds.modules.bitwarden.sdk import Sdk
 
 LOG = structlog.get_logger(__name__)
 
@@ -64,11 +65,12 @@ def _now() -> datetime:
 class Start:
     """What the start reads from outside the code: where the image writes the build's commit,
     where the landlord places each file, the Bitwarden SDK, and the HTTPS sender under the outbound
-    guard, None for the real one. Each is given in place of the production one only by a test."""
+    guard; for each of the last two, None is the real one. Each is given in place of the production
+    one only by a test."""
 
     commit_file: Path = COMMIT_FILE
     token_file: Path = BITWARDEN_TOKEN_FILE
-    sdk: Callable[[str, str], Sdk] = real_sdk
+    sdk: Callable[[str, str], Sdk] | None = None
     sender: Sender | None = None
     stop_file: Path = WARDENS_STOP_FILE
     landlord_credential_file: Path = LANDLORD_CREDENTIAL_FILE
@@ -118,15 +120,16 @@ def main(
 
 def _parts(settings: Settings, commit: str, start: Start) -> tuple[Wired, FastAPI]:
     outbound = Outbound(start.sender or HttpsSender(no_redirect_opener()), sleep=time.sleep)
+    sdk = start.sdk or sdk_for(settings)
     outside = outside_parts(
         settings,
         token_file=start.token_file,
-        sdk=start.sdk,
+        sdk=sdk,
         outbound=outbound,
         stop_file=start.stop_file,
         landlord_credential_file=start.landlord_credential_file,
     )
-    store = store_for(settings, start.token_file, start.sdk)
+    store = store_for(settings, start.token_file, sdk)
     credential = change_managers_credential(store, client_of(settings))
     wired = wire(settings, outside, clock=_now, credential=credential)
     return wired, instance_application(settings, wired, outside, commit, clock=_now)

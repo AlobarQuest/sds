@@ -52,10 +52,12 @@ from sds.instance.not_yet import NoReplyYet
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     LANDLORD_HOST,
+    RECORD_CONNECT_TIME_LIMIT,
     RECORD_DATABASE,
     RECORD_HOST,
     RECORD_PORT,
     RECORD_ROLE,
+    RECORD_STATEMENT_TIME_LIMIT,
 )
 from sds.instance.run_settings import (
     CLIENT_KEY,
@@ -189,9 +191,14 @@ def outside_parts(
 
 
 def record_engine(
-    settings: Settings, role: str, put_password: Callable[[dict[str, Any]], None]
+    settings: Settings,
+    role: str,
+    put_password: Callable[[dict[str, Any]], None],
+    *,
+    statement_limit: int | None = None,
 ) -> Engine:
-    """The record's database at the host, port, and database `settings` name, opened as `role`.
+    """The record's database at the host, port, and database `settings` name, opened as `role`,
+    with each statement stopped at `statement_limit` seconds, or at the settings' when it's none.
     `put_password` puts the role's password into a connection's parameters as it's opened, so the
     password is in no address. Building it reaches nothing."""
     address = URL.create(
@@ -201,7 +208,11 @@ def record_engine(
         port=settings.value_of(RECORD_PORT),
         database=settings.value_of(RECORD_DATABASE),
     )
-    engine = open_engine(address.render_as_string())
+    engine = open_engine(
+        address.render_as_string(),
+        connect_limit=settings.value_of(RECORD_CONNECT_TIME_LIMIT),
+        statement_limit=statement_limit or settings.value_of(RECORD_STATEMENT_TIME_LIMIT),
+    )
 
     @event.listens_for(engine, "do_connect")
     def _with_the_password(dialect, connection_record, arguments, parameters) -> None:

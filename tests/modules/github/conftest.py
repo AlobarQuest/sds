@@ -55,7 +55,7 @@ class FakeGitHub:
         key = (path, frozenset((name, str(value)) for name, value in query.items()))
         self.routes[key] = [_reply(reply) for reply in replies]
 
-    def __call__(self, method, url, headers, body, timeout) -> Reply:
+    def __call__(self, method, url, headers, body, timeout, largest_body=None) -> Reply:
         self.sent.append(Sent(method, url, dict(headers), body, timeout))
         if self.raises is not None:
             raise self.raises
