@@ -18,7 +18,7 @@ New tests are in `tests/landlord/isolation/`. The share, read-out, pattern, and 
 - `make check`: @@CHECK@@
 - The pattern matcher against real `git check-ignore`, on random patterns: about 190,000 cases differed only for an escaped slash, since fixed. About 30,000 cases after the fix: 2 differ, both `**\/**`.
 - A read-out of 100,000 files (244 MiB) took 5.5 s, and 24.5 s on a busy machine.
-- `/code-review` (medium): 5 findings. Three fixed (parent folder flush, tar entries kept in memory, time inside skipped content); two are under My calls. `code-standards risk`: `normal`, run before those fixes.
+- `/code-review` (medium): 5 findings. Three fixed (parent folder flush, tar entries kept in memory, time inside skipped content); two are under My calls. `code-standards risk`: `normal`.
 
 ## Concerns
 - **Before the next landlord deploy, set three new variables in Coolify:** `SDS_LANDLORD_READ_MIB`, `SDS_LANDLORD_READ_ENTRIES`, and `SDS_LANDLORD_READ_SECONDS`. The compose file requires every setting, so it won't start without them. The runbook's table has the values.

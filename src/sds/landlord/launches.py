@@ -67,7 +67,7 @@ class ReadCaps:
     seconds: int
 
 
-# Room for a member with its packages installed.
+# Room for a member with its dependencies installed.
 DEFAULT_READ_CAPS: Final = ReadCaps(most_bytes=2048 * MIB, most_entries=250_000, seconds=120)
 # The code's own most for each, which a setting can only narrow.
 MOST_READ_CAPS: Final = ReadCaps(most_bytes=8192 * MIB, most_entries=1_000_000, seconds=600)
