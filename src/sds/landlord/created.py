@@ -13,9 +13,12 @@ longer gives. A record of another shape raises
 
 The share a client uses is the limits of its standing launches, of each migration this process is
 building or running for it (`Launches.migrating`), and of every resource the landlord created for
-it, finished or not. An app listed by hand has no limits here, so it isn't counted.
+it, finished or not. An app listed by hand has no limits here, so it isn't counted. A container
+counts only when the landlord made it (`is_the_landlords`), so an image's own labels count against
+no one; one whose limits' labels aren't whole numbers raises `VendorFailed`, for its client alone.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
@@ -29,12 +32,13 @@ from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
     CPU_LABEL,
-    KIND_LAUNCH,
-    KIND_MIGRATION,
+    KIND_PROBE,
     LABEL,
     MEMORY_LABEL,
     Launches,
+    is_the_landlords,
 )
+from sds.landlord.vendors import Container, VendorFailed
 
 KIND: Final = "kind"
 UUID: Final = "uuid"
@@ -44,6 +48,9 @@ CHANGE_MANAGER: Final = "change-manager"
 KINDS: Final = frozenset({APP, DATABASE, CHANGE_MANAGER})
 ASKED_AT: Final = "asked_at"
 RECORD_KEYS: Final = frozenset({CLIENT, KIND, UUID, CPU_KEY, MEMORY_KEY})
+
+# A limit as the landlord labels a container with it.
+LIMIT: Final = re.compile(r"[0-9]{1,9}")
 
 type Created = Mapping[str, Mapping[str, Any]]
 
@@ -107,21 +114,27 @@ def is_over_share(
     standing = [
         each
         for each in launches.docker.containers(LABEL)
-        if each.labels.get(CLIENT_LABEL) == name
-        and (
-            each.labels.get(LABEL) == KIND_LAUNCH
-            or (each.labels.get(LABEL) == KIND_MIGRATION and each.name not in launches.migrating)
-        )
+        if is_the_landlords(each)
+        and each.labels[LABEL] != KIND_PROBE
+        and each.labels.get(CLIENT_LABEL) == name
+        and each.name not in launches.migrating
     ]
     created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
     migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]
-    cpu = sum(int(each.labels.get(CPU_LABEL, 0)) for each in standing)
-    memory = sum(int(each.labels.get(MEMORY_LABEL, 0)) for each in standing)
+    cpu = sum(_limit(each, CPU_LABEL) for each in standing)
+    memory = sum(_limit(each, MEMORY_LABEL) for each in standing)
     cpu += sum(each_cpu for each_cpu, _ in migrating)
     memory += sum(each_memory for _, each_memory in migrating)
     cpu += cpu_millicores + sum(record[CPU_KEY] for record in created)
     memory += memory_mib + sum(record[MEMORY_KEY] for record in created)
     return cpu > share.cpu_millicores or memory > share.memory_mib
+
+
+def _limit(container: Container, label: str) -> int:
+    given = container.labels.get(label, "")
+    if LIMIT.fullmatch(given) is None:
+        raise VendorFailed("a container's label gives its limit as no whole number")
+    return int(given)
 
 
 def _with(client: Client, name: str, record: Mapping[str, Any]) -> Client:

@@ -14,6 +14,8 @@ from sds.landlord.backup_settings import (
     DEFAULT_RETENTION_DAYS,
 )
 from sds.landlord.client_names import ClientHosts, ClientNames
+from sds.landlord.docker import MIB
+from sds.landlord.launches import DEFAULT_READ_CAPS
 from sds.landlord.settings import (
     DEFAULT_LOGS_CAPS,
     DEFAULT_PROXY,
@@ -71,6 +73,9 @@ def test_good_settings_are_read_and_the_port_has_a_default():
         probe_image=PROBE_IMAGE,
         logs_lines=DEFAULT_LOGS_CAPS.most_lines,
         logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
+        read_mib=DEFAULT_READ_CAPS.most_bytes // MIB,
+        read_entries=DEFAULT_READ_CAPS.most_entries,
+        read_seconds=DEFAULT_READ_CAPS.seconds,
         client_names=ClientNames(
             "landlord.example.test",
             {

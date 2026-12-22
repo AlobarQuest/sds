@@ -54,8 +54,9 @@ class FakeDocker:
     """Docker, with each container's filesystem a folder under `root`. A command runs as one of
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
     method in `failing` raises `VendorFailed`; a probe exits `probe_exit`, and a migration's run
-    `run_exit`. `id` gives `process_user`'s uid or gid. Each build is recorded with all it was
-    given, and each container and image removed by its name."""
+    `run_exit`. A network with a container attached isn't removed. `id` gives `process_user`'s uid
+    or gid. Each build is recorded with all it was given, and each container and image removed by
+    its name."""
 
     def __init__(self, root):
         self.root = root
@@ -102,10 +103,9 @@ class FakeDocker:
 
     def remove_network(self, name):
         self._fail("remove_network")
+        if any(name in container.networks for container in self.containers_.values()):
+            raise VendorFailed("Docker answered 403 to DELETE /networks")
         self.networks_.pop(name, None)
-        for container in self.containers_.values():
-            if name in container.networks:
-                container.networks.remove(name)
 
     def subnets(self):
         return frozenset(subnet for subnet, _ in self.networks_.values())

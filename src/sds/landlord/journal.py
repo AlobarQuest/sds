@@ -37,8 +37,9 @@ the fetch, the build, or the container's create, has no record, so asking again 
 again. Each is kept, as
 a restart's is. It holds no setting's value and no output of the run.
 
-A record that can't be read or written raises `JournalError`, which the asks answer as couldn't
-check.
+A record is on disk before it's in place, and in place on disk before its write returns, so a write
+that returned outlives a crash of the server. One that can't be read or written raises
+`JournalError`, which the asks answer as couldn't check.
 """
 
 import json
@@ -218,6 +219,8 @@ class Journal:
         folder = self._folder / folder_name
         try:
             folder.mkdir(mode=0o700, exist_ok=True)
+            # Each time, since the write that made the folder may have stopped before its flush.
+            _flush_folder(self._folder)
         except OSError as error:
             raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
         _replace(folder / f"{name}.json", record, what)
@@ -225,13 +228,26 @@ class Journal:
 
 def _replace(path: Path, record: dict[str, Any], what: str) -> None:
     """Replaces the file at `path` whole, for the landlord's user alone, so a reader sees the old
-    one or the new one."""
+    one or the new one, and so does a landlord started after a crash: the file is flushed to disk
+    before the rename, and its folder after it."""
     written = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         with os.fdopen(os.open(written, flags, 0o600), "w") as file:
             file.write(json.dumps(record))
+            file.flush()
+            os.fsync(file.fileno())
         os.replace(written, path)
+        _flush_folder(path.parent)
     except OSError as error:
         written.unlink(missing_ok=True)
         raise JournalError(f"{what} can't be written: {type(error).__name__}") from None
+
+
+def _flush_folder(folder: Path) -> None:
+    """Puts on disk which files `folder` holds, and under which names."""
+    descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)

@@ -1,18 +1,23 @@
 """What every launch ask shares: the launches' settings and vendors, each launch's name and labels,
-one lock for each launch, which launch belongs to the asking client, and removing one.
+one lock for each launch, which containers are the landlord's own, which launch belongs to the
+asking client, the caps on a read-out, and removing a launch.
 
 A launch is one container and one network of its own, each named the launch's name and labelled
 with its client, work, round, number, repository, commit, limits, and expiry (D-163). Whose a
 launch is, and when it expires, come from these labels, the landlord's own, never from an ask
 (rule 18). The name is a fingerprint of the client, work, round, and number, so the same start
 names the same launch, and one client's name never stands for another's launch.
+
+A container is the landlord's own only when its kind's label and its name both say so
+(`is_the_landlords`): an image's own `LABEL` lines can give a container any label, and never a name.
 """
 
 import hashlib
 import json
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network
@@ -21,6 +26,7 @@ from typing import Final
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, NAME_KEYS
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, refused
+from sds.landlord.docker import MIB
 from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, UNKNOWN, Journal
 from sds.landlord.logs import log
 from sds.landlord.vendors import Container, Docker, MembersCode
@@ -41,19 +47,43 @@ MEMORY_LABEL: Final = f"{LABEL}.memory-mib"
 EXPIRES_LABEL: Final = f"{LABEL}.expires-at"
 # A launch's name, as `launch_name` gives it.
 LAUNCH_NAME: Final = re.compile(r"launch-[0-9a-f]{32}")
+# A migration's run's name, as `migrations.run_name` gives it.
+MIGRATION_NAME: Final = re.compile(r"migration-[0-9a-f]{32}")
+# What a probe's name is, before its launch's: one on the launch's network, and its control.
+PROBE_PREFIX: Final = "probe-"
+CONTROL_PREFIX: Final = "control-"
+LOCK_TAKEN: Final = "its lock is taken, so it's left for the next pass"
 # The member's copy in a launch: every path an ask names is under it.
 MEMBERS_COPY: Final = "/work"
 
 
 @dataclass(frozen=True)
+class ReadCaps:
+    """The most a read-out goes through in a launch's copy, ignored files and all: the bytes its
+    files hold together, its entries, folders among them, and the seconds it takes."""
+
+    most_bytes: int
+    most_entries: int
+    seconds: int
+
+
+# Room for a member with its dependencies installed.
+DEFAULT_READ_CAPS: Final = ReadCaps(most_bytes=2048 * MIB, most_entries=250_000, seconds=120)
+# The code's own most for each, which a setting can only narrow.
+MOST_READ_CAPS: Final = ReadCaps(most_bytes=8192 * MIB, most_entries=1_000_000, seconds=600)
+
+
+@dataclass(frozen=True)
 class LaunchSettings:
     """The reserved range a launch's network is cut from (D-161), and the server's address and
-    port a probe tries from it, with the probe's image, pinned by its digest."""
+    port a probe tries from it, with the probe's image, pinned by its digest; and the caps on a
+    read-out."""
 
     reserved: IPv4Network
     server: IPv4Address
     probe_port: int
     probe_image: str
+    read_caps: ReadCaps = DEFAULT_READ_CAPS
 
 
 @dataclass
@@ -76,6 +106,18 @@ class Launches:
         with self._locks_lock:
             return self._locks.setdefault(launch, threading.Lock())
 
+    @contextmanager
+    def lock_if_free(self, name: str) -> Iterator[bool]:
+        """Holds the lock `name` when nothing else does, and gives whether it's held: the reaper's
+        way to take a lock, which never waits on one client's ask."""
+        lock = self.lock(name)
+        held = lock.acquire(blocking=False)
+        try:
+            yield held
+        finally:
+            if held:
+                lock.release()
+
 
 def launch_name(client: str, names: dict[str, object]) -> str:
     """The launch's name: a fingerprint of the client and the work, round, and number."""
@@ -85,6 +127,26 @@ def launch_name(client: str, names: dict[str, object]) -> str:
 
 def is_a_launch_name(name: str) -> bool:
     return LAUNCH_NAME.fullmatch(name) is not None
+
+
+def is_a_run_name(name: str) -> bool:
+    return MIGRATION_NAME.fullmatch(name) is not None
+
+
+def is_the_landlords(container: Container) -> bool:
+    """Whether the landlord made the container: a launch, a migration's run, or a probe, by its
+    label and its name both. What the reaper removes and what counts against a client's share."""
+    kind, name = container.labels.get(LABEL), container.name
+    if kind == KIND_LAUNCH:
+        return is_a_launch_name(name)
+    if kind == KIND_MIGRATION:
+        return is_a_run_name(name)
+    if kind == KIND_PROBE:
+        return any(
+            name.startswith(prefix) and is_a_launch_name(name.removeprefix(prefix))
+            for prefix in (PROBE_PREFIX, CONTROL_PREFIX)
+        )
+    return False
 
 
 def expiry_of(container: Container) -> datetime | None:
