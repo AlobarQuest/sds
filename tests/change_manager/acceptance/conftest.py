@@ -73,13 +73,14 @@ def signed_in(parts, pending, sessions, wardens, made_up_login_service, login_se
                 wardens=wardens,
             )
         )
-        query = parse_qs(urlsplit(client.get(SIGN_IN_PATH).headers["location"]).query)
+        start = client.get(SIGN_IN_PATH)
+        query = parse_qs(urlsplit(start.headers["location"]).query)
         state, nonce = query["state"][0], query["nonce"][0]
         made_up_login_service.gives_token(login_service.token(login_service.claims(nonce=nonce)))
         callback = client.get(
             CALLBACK_PATH,
             params={"state": state, "code": "made-up-code-1"},
-            headers={"Cookie": f"{STATE_COOKIE}={state}"},
+            headers={"Cookie": f"{STATE_COOKIE}={start.cookies[STATE_COOKIE]}"},
         )
         assert callback.status_code == 303
         cookie = {"Cookie": f"{SESSION_COOKIE}={callback.cookies[SESSION_COOKIE]}"}

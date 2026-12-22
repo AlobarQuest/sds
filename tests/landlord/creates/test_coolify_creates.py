@@ -95,8 +95,12 @@ def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/applications/dockerimage")
     name, digest = CHANGE_MANAGER_IMAGE.split("@")
+    body = json.loads(sent.body)
+    # Its proxy labels are `test_change_manager_labels.py`'s.
+    assert body.pop("custom_labels")
+    assert body.pop("is_container_label_readonly_enabled") is False
     assert (
-        json.loads(sent.body)
+        body
         == PLACED
         | {
             "docker_registry_image_name": name,

@@ -4,14 +4,13 @@ decisions D-106 and D-128; rules 23 and 30).
 There are two ways in, each a `Way`: the client's, which starts at `/sign-in`, comes back at the
 callback's path its settings give, and lands on `/`; and the Warden's (`WARDENS_WAY`), which starts
 at `/warden/sign-in`, comes back at `/warden/signed-in`, and lands on the Warden's page, `/warden`.
-Each has its own sign-in, pending sign-ins, sessions, and two cookies, so a session begun one way is
-never one the other way's pages read. What follows is said of either way.
+Each has its own sign-in, key for its pending sign-ins, sessions, and two cookies, so a session
+begun one way is never one the other way's pages read. What follows is said of either way.
 
-- `GET` at the way's start starts a sign-in: a 303 to the login service, setting the state cookie.
-  When the most sign-ins are waiting, it's a 503 that couldn't check. A flood of starts can fill the
-  pending sign-ins, and then every sign-in is refused until the oldest are dropped, up to
-  `OLDEST_SECONDS` later. No rate limit stops that here: a limit for each caller needs the proxy's
-  client address, which the entry point is for.
+- `GET` at the way's start starts a sign-in: a 303 to the login service, setting the state cookie,
+  which holds the pending sign-in, sealed (`pending_sign_ins`). Nothing is kept here, so however
+  many are started, the next one starts. The proxy limits the requests from each address, where the
+  landlord creates Change Manager (`sds.landlord.coolify`).
 - `GET` at the callback's path (`SignInParts.callback_path`) finishes it, with the query's `state`
   and `code` and the state cookie. A parameter given more than once is passed as none, and so is the
   code when the login service gives an `error`; its `error` and `error_description` are never
@@ -20,8 +19,9 @@ never one the other way's pages read. What follows is said of either way.
   page setting the session cookie. Refused is a 403; couldn't check is a 503, and so is a signed-in
   finish when no session can begin, at the most held: the code is spent, the session the cookie
   named is kept, and the person starts again. The two are told apart by their codes alone, never by
-  the sign-in's reason. Whatever its answer, the state cookie is cleared. A refused callback ends no
-  session, so a link from another site can't sign a person out.
+  the sign-in's reason. Whatever its answer, the state cookie is cleared, so the browser holds no
+  used sign-in. A refused callback ends no session, so a link from another site can't sign a
+  person out.
 - `POST /sign-out` ends the session each way's session cookie names, if any, clears both cookies,
   and is a 303 to `/`. Before it reads the cookie, its request's `Origin` must be Change Manager's
   own (`sign_in_parts.from_its_own_origin`): otherwise it's a 403, ending no session and clearing no
@@ -45,7 +45,7 @@ from starlette.datastructures import QueryParams
 
 from sds.change_manager.pending_sign_ins import OLDEST_SECONDS
 from sds.change_manager.sessions import Sessions
-from sds.change_manager.sign_in import FinishAnswer, SignIn, Started
+from sds.change_manager.sign_in import FinishAnswer, SignIn
 from sds.change_manager.sign_in_parts import (
     HOME_PATH,
     SIGN_IN_PATH,
@@ -104,10 +104,8 @@ def sign_in_routes(sign_in: SignIn, sessions: Sessions, way: Way) -> APIRouter:
     @routes.get(way.start)
     def start() -> Response:
         started = sign_in.start()
-        if started.answer is not Started.STARTED:
-            return _couldnt_check()
         response = RedirectResponse(started.address, status_code=303, headers=NOT_KEPT)
-        _set_cookie(response, way.state_cookie, started.state, int(OLDEST_SECONDS))
+        _set_cookie(response, way.state_cookie, started.sealed, OLDEST_SECONDS)
         return response
 
     @routes.get(way.callback)

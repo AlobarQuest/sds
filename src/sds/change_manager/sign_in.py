@@ -6,17 +6,18 @@ Change Manager signs in as a public client of the login service, with PKCE (RFC 
 holds no client secret: it holds nothing but sessions. Its client ID is its `change_manager`
 setting, the audience the instance checks. No refresh token is asked for or kept.
 
-The start begins a pending sign-in (`sds.change_manager.pending_sign_ins`) and gives the browser's
-address at the login service: its authorization address, with a query asking for a code for
-OpenID, naming Change Manager's client ID and own address as written, the sign-in's `state` and
-`nonce`, and the S256 challenge of its verifier. At the count limit it couldn't check.
+The start begins a pending sign-in (`sds.change_manager.pending_sign_ins`) and gives it sealed, for
+the browser's cookie, with the browser's address at the login service: its authorization address,
+with a query asking for a code for OpenID, naming Change Manager's client ID and own address as
+written, the sign-in's `state` and `nonce`, and the S256 challenge of its verifier.
 
-The finish takes the callback's `state`, the browser's `state`, and the code, or none for a callback
-that gives an error. It takes the pending sign-in for the callback's `state` first, whatever comes
-next, so each callback is used once. A state that's absent, not UTF-8 text, or blank is refused
-before any comparison, and so is a code that's given and isn't one. The two states must be equal,
-compared in constant time, a sign-in must be waiting, and a code must be given. Then one POST, sent
-once through the outbound guard to the token address alone, exchanges the code with the verifier.
+The finish takes the callback's `state`, the sealed sign-in the browser's cookie holds, and the
+code, or none for a callback that gives an error. A state or a sealed sign-in that's absent, not
+UTF-8 text, or blank is refused before any comparison, and so is a code that's given and isn't one.
+The sealed sign-in must open, its state must equal the callback's, compared in constant time, and a
+code must be given. Then one POST, sent once through the outbound guard to the token address alone,
+exchanges the code with the verifier. Nothing here remembers a finished sign-in: the login service
+takes a code once.
 
 The reply is one of three answers (rule 30): a 200 that's one JSON object holding an `id_token`
 string is read on; a 400 that's one JSON object whose `error` is one of RFC 6749's `TokenError`s is
@@ -26,8 +27,8 @@ sign-in's nonce, and only it is kept: an access or refresh token beside it is dr
 
 No answer, reason, error, or `repr` holds the code, the verifier, the state, the nonce, the token,
 or any of the reply's body, except where an answer gives one as its value: the start's address and
-state, and a signed-in finish's token. A reason is a fixed text, with a status or an error's type
-at most. Nothing here logs.
+sealed sign-in, and a signed-in finish's token. A reason is a fixed text, with a status or an
+error's type at most. Nothing here logs.
 """
 
 import base64
@@ -51,51 +52,24 @@ HEADERS: Final = {
     "Content-Type": "application/x-www-form-urlencoded",
     "User-Agent": "sds-change-manager-sign-in/1",
 }
-TOO_MANY: Final = "too many sign-ins are waiting; start again in a few minutes"
-
-
-class Started(Enum):
-    STARTED = "started"
-    COULDNT_CHECK = "couldn't check"
-
-    def __bool__(self) -> NoReturn:
-        raise TypeError("a start has two answers; compare it with `is`")
 
 
 @dataclass(frozen=True)
 class StartAnswer:
-    """Started gives the browser's address and the sign-in's `state`, which no `repr` shows;
-    couldn't check gives its reason."""
+    """The browser's address at the login service, and the sign-in, sealed, for the browser's
+    cookie. No `repr` shows either."""
 
-    answer: Started
-    address: str = field(default="", repr=False)
-    state: str = field(default="", repr=False)
-    reason: str = ""
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.answer, Started):
-            raise ValueError("a start is started or couldn't check")
-        texts = (self.address, self.state, self.reason)
-        if not all(type(text) is str for text in texts):
-            raise ValueError("a start's address, state, and reason are text")
-        started = self.answer is Started.STARTED
-        gives = (self.address, self.state)
-        if (started and "" in gives) or (not started and gives != ("", "")):
-            raise ValueError("only started gives an address and a state, and always both")
-        if (started and self.reason) or (not started and not self.reason.strip()):
-            raise ValueError("couldn't check gives a reason; started gives none")
-
-    def __bool__(self) -> NoReturn:
-        raise TypeError("a start has two answers; compare its `answer` with `is`")
+    address: str = field(repr=False)
+    sealed: str = field(repr=False)
 
 
 class FinishRefusal(Enum):
     """The finish's own refusals, before the exchange."""
 
-    NOT_A_STATE = "the callback's or the browser's state is missing, or isn't text"
+    NOT_A_STATE = "the callback's state or the browser's sign-in is missing, or isn't text"
     NOT_A_CODE = "the login service's code isn't text"
-    STATES_DIFFER = "the callback's state isn't the browser's"
-    NOT_WAITING = "no sign-in is waiting for this state, or it waited too long"
+    STATES_DIFFER = "the callback's state isn't the browser's sign-in's"
+    NOT_WAITING = "the browser's sign-in isn't one this process sealed, or it waited too long"
     NO_CODE = "the login service gave no code"
 
 
@@ -161,7 +135,7 @@ class FinishAnswer:
 
 
 class SignIn:
-    """Starts and finishes sign-ins with the login service `parts` name, keeping them in
+    """Starts and finishes sign-ins with the login service `parts` name, sealed and opened by
     `pending`."""
 
     def __init__(self, parts: SignInParts, pending: PendingSignIns) -> None:
@@ -172,10 +146,8 @@ class SignIn:
         return f"SignIn(token_host={self._parts.token_host!r})"
 
     def start(self) -> StartAnswer:
-        """A new sign-in: the browser's address at the login service, and its `state`."""
+        """A new sign-in: the browser's address at the login service, and the sign-in sealed."""
         begun = self._pending.begin()
-        if begun is None:
-            return StartAnswer(Started.COULDNT_CHECK, reason=TOO_MANY)
         query = urlencode(
             {
                 "response_type": "code",
@@ -189,21 +161,21 @@ class SignIn:
             }
         )
         address = f"{self._parts.authorization_address}?{query}"
-        return StartAnswer(Started.STARTED, address=address, state=begun.state)
+        return StartAnswer(address=address, sealed=self._pending.seal(begun))
 
-    def finish(self, query_state: object, cookie_state: object, code: object) -> FinishAnswer:
+    def finish(self, query_state: object, sealed: object, code: object) -> FinishAnswer:
         """The sign-in the callback finishes: signed in with the person's ID token, refused, or
         couldn't check. `code` is None for a callback that gives an error."""
-        waiting = self._pending.take(query_state)
-        given = _utf8(query_state), _utf8(cookie_state)
-        if given[0] is None or given[1] is None:
+        state = _utf8(query_state)
+        if state is None or not isinstance(sealed, str) or _utf8(sealed) is None:
             return _refused(FinishRefusal.NOT_A_STATE)
         if code is not None and _utf8(code) is None:
             return _refused(FinishRefusal.NOT_A_CODE)
-        if not hmac.compare_digest(given[0], given[1]):
-            return _refused(FinishRefusal.STATES_DIFFER)
+        waiting = self._pending.opened(sealed)
         if waiting is None:
             return _refused(FinishRefusal.NOT_WAITING)
+        if not hmac.compare_digest(state, waiting.state.encode("ascii")):
+            return _refused(FinishRefusal.STATES_DIFFER)
         # A code that's given is text by now, so anything else is none.
         if not isinstance(code, str):
             return _refused(FinishRefusal.NO_CODE)

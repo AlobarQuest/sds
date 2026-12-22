@@ -444,7 +444,7 @@ def test_done_when_a_signed_in_person_approves_and_the_record_holds_it_as_theirs
     signed_in = client.get(
         CALLBACK_PATH,
         params={"state": state, "code": "made-up-code-1"},
-        headers={"Cookie": f"{STATE_COOKIE}={state}"},
+        headers={"Cookie": f"{STATE_COOKIE}={started.cookies[STATE_COOKIE]}"},
     )
     assert signed_in.status_code == 303
     session = signed_in.cookies[SESSION_COOKIE]

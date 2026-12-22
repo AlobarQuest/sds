@@ -3,6 +3,8 @@ checks the ID token for the Warden's view, so the client's token is refused ther
 is refused at the client's sign-in; neither begins a session. The instance's reply to the Warden's
 read is checked against the read's closed form, as the client's read is."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 
 from sds.change_manager.caller import Caller
@@ -27,14 +29,14 @@ def test_rule_30_the_wardens_id_token_is_refused_at_the_clients_sign_in(
     change_manager, made_up_login_service, login_service, sessions, wardens_sessions
 ):
     start = change_manager.get("/sign-in")
-    state = start.cookies[STATE_COOKIE]
-    nonce = start.headers["location"].split("nonce=")[1].split("&")[0]
+    query = parse_qs(urlsplit(start.headers["location"]).query)
+    state, nonce = query["state"][0], query["nonce"][0]
     made_up_login_service.gives_token(wardens_id_token(login_service, nonce))
     change_manager.cookies.clear()
     response = change_manager.get(
         CALLBACK_PATH,
         params={"state": state, "code": "made-up-code-1"},
-        headers={"Cookie": f"{STATE_COOKIE}={state}"},
+        headers={"Cookie": f"{STATE_COOKIE}={start.cookies[STATE_COOKIE]}"},
     )
     assert response.status_code == 403
     assert (len(sessions), len(wardens_sessions)) == (0, 0)

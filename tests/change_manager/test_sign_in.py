@@ -10,14 +10,12 @@ from urllib.parse import parse_qsl, urlsplit
 import jwt
 import pytest
 
-from sds.change_manager.pending_sign_ins import MOST, OLDEST_SECONDS
+from sds.change_manager.pending_sign_ins import OLDEST_SECONDS, PendingSignIns
 from sds.change_manager.settings import read_change_managers_settings
 from sds.change_manager.sign_in import (
     FinishAnswer,
     FinishRefusal,
     SignIn,
-    StartAnswer,
-    Started,
 )
 from sds.change_manager.sign_in_parts import sign_in_parts
 from sds.identity_and_secrets.login_tokens import Refusal, SignedIn, SignInRefusal
@@ -39,6 +37,11 @@ TEXT: Any = "made-up-text"
 HALF: Any = 1.5
 
 
+def state_of(answer):
+    """The state a start gives the login service, which its callback gives back."""
+    return query_of(answer)["state"][0]
+
+
 def s256(verifier):
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
@@ -58,20 +61,19 @@ def started(sign_in, made_up_login_service, login_service):
 
 def test_the_start_gives_the_login_services_address_with_each_parameter_once(sign_in, pending):
     answer = sign_in.start()
-    assert answer.answer is Started.STARTED
     parts = urlsplit(answer.address)
     assert f"{parts.scheme}://{parts.netloc}{parts.path}" == AUTHORIZATION_ADDRESS
     pairs = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
     names = [name for name, _value in pairs]
     assert sorted(names) == sorted(set(names))
     given = dict(pairs)
-    waiting = pending.take(answer.state)
+    waiting = pending.opened(answer.sealed)
     assert given == {
         "response_type": "code",
         "client_id": AUDIENCE,
         "redirect_uri": CHANGE_MANAGER_ADDRESS_VALUE,
         "scope": "openid",
-        "state": answer.state,
+        "state": waiting.state,
         "nonce": waiting.nonce,
         "code_challenge": s256(waiting.verifier),
         "code_challenge_method": "S256",
@@ -85,43 +87,10 @@ def test_the_start_sends_nothing(sign_in, made_up_login_service):
 
 def test_each_start_is_its_own_sign_in(sign_in):
     first, second = sign_in.start(), sign_in.start()
-    assert first.state != second.state
+    assert state_of(first) != state_of(second)
+    assert first.sealed != second.sealed
     assert nonce_of(first) != nonce_of(second)
     assert query_of(first)["code_challenge"] != query_of(second)["code_challenge"]
-
-
-def test_at_the_count_limit_the_start_couldnt_check(sign_in):
-    for _ in range(MOST):
-        assert sign_in.start().answer is Started.STARTED
-    answer = sign_in.start()
-    assert answer.answer is Started.COULDNT_CHECK
-    assert answer.reason.strip()
-    assert (answer.address, answer.state) == ("", "")
-
-
-@pytest.mark.parametrize(
-    "made",
-    [
-        lambda: StartAnswer(Started.STARTED),
-        lambda: StartAnswer(Started.STARTED, address="https://a.example.test/", state=""),
-        lambda: StartAnswer(Started.STARTED, address="", state="made-up-state"),
-        lambda: StartAnswer(Started.STARTED, address="a", state="b", reason="a reason"),
-        lambda: StartAnswer(Started.COULDNT_CHECK),
-        lambda: StartAnswer(Started.COULDNT_CHECK, reason=" "),
-        lambda: StartAnswer(Started.COULDNT_CHECK, address="a", reason="a reason"),
-        lambda: StartAnswer(NOT_AN_ANSWER, address="a", state="b"),
-    ],
-)
-def test_a_start_answer_holds_only_what_its_answer_gives(made):
-    with pytest.raises(ValueError):
-        made()
-
-
-def test_a_start_answer_isnt_true_or_false(sign_in):
-    with pytest.raises(TypeError):
-        bool(sign_in.start())
-    with pytest.raises(TypeError):
-        bool(Started.STARTED)
 
 
 # The finish.
@@ -129,7 +98,7 @@ def test_a_start_answer_isnt_true_or_false(sign_in):
 
 def test_a_good_callback_is_signed_in_with_the_token_and_its_expiry(sign_in, started):
     answer, token = started
-    finished = sign_in.finish(answer.state, answer.state, CODE)
+    finished = sign_in.finish(state_of(answer), answer.sealed, CODE)
     assert finished.answer is SignedIn.SIGNED_IN
     assert finished.token == token
     assert type(finished.token) is SecretValue
@@ -144,7 +113,7 @@ def test_the_exchange_is_one_post_of_the_form_to_the_token_address(
 ):
     answer, _token = started
     challenge = query_of(answer)["code_challenge"][0]
-    sign_in.finish(answer.state, answer.state, CODE)
+    sign_in.finish(state_of(answer), answer.sealed, CODE)
     [(method, url, headers, body)] = made_up_login_service.posts()
     assert (method, url) == ("POST", TOKEN_ADDRESS)
     assert headers["Content-Type"] == "application/x-www-form-urlencoded"
@@ -180,7 +149,7 @@ def test_the_exchange_is_permitted_only_to_the_token_address(
         Watched(made_up_login_service, sleep=lambda _seconds: None),
     )
     answer = SignIn(parts, pending).start()
-    SignIn(parts, pending).finish(answer.state, answer.state, CODE)
+    SignIn(parts, pending).finish(state_of(answer), answer.sealed, CODE)
     post_permit = seen[-1]
     host, path = urlsplit(TOKEN_ADDRESS).netloc, urlsplit(TOKEN_ADDRESS).path
     assert post_permit("POST", host, path) is True
@@ -189,60 +158,42 @@ def test_the_exchange_is_permitted_only_to_the_token_address(
     assert post_permit("POST", host, path + "x") is False
 
 
-def test_a_good_callback_is_used_once(sign_in, started, made_up_login_service):
-    answer, _token = started
-    sign_in.finish(answer.state, answer.state, CODE)
-    again = sign_in.finish(answer.state, answer.state, CODE)
-    assert again.answer is SignedIn.REFUSED
-    assert again.refusal is FinishRefusal.NOT_WAITING
-    assert len(made_up_login_service.posts()) == 1
-
-
-def refused_and_gone(sign_in, pending, answer, finished, refusal, made_up_login_service):
+def refused_unsent(finished, refusal, made_up_login_service):
     assert finished.answer is SignedIn.REFUSED
     assert finished.refusal is refusal
-    assert pending.take(answer.state) is None
     assert made_up_login_service.posts() == []
 
 
-def test_unequal_states_are_refused_and_the_sign_in_is_gone(
-    sign_in, started, pending, made_up_login_service
+def test_a_state_that_isnt_the_sealed_sign_ins_is_refused(sign_in, started, made_up_login_service):
+    answer, _token = started
+    for state in (state_of(answer) + "x", state_of(sign_in.start())):
+        finished = sign_in.finish(state, answer.sealed, CODE)
+        refused_unsent(finished, FinishRefusal.STATES_DIFFER, made_up_login_service)
+
+
+def test_a_sign_in_this_process_didnt_seal_is_refused(
+    sign_in, started, clock, made_up_login_service
 ):
     answer, _token = started
-    finished = sign_in.finish(answer.state, answer.state + "x", CODE)
-    refused_and_gone(
-        sign_in, pending, answer, finished, FinishRefusal.STATES_DIFFER, made_up_login_service
-    )
+    waiting = PendingSignIns(clock)
+    forged = waiting.begin()
+    for state, sealed in ((forged.state, waiting.seal(forged)), (state_of(answer), "made-up")):
+        finished = sign_in.finish(state, sealed, CODE)
+        refused_unsent(finished, FinishRefusal.NOT_WAITING, made_up_login_service)
 
 
-def test_a_state_nothing_waits_for_is_refused(sign_in, started, pending, made_up_login_service):
-    answer, _token = started
-    finished = sign_in.finish("made-up-state", "made-up-state", CODE)
-    assert finished.refusal is FinishRefusal.NOT_WAITING
-    assert made_up_login_service.posts() == []
-    assert pending.take(answer.state) is not None
-
-
-def test_a_sign_in_past_its_age_is_refused_and_gone(
-    sign_in, started, pending, clock, made_up_login_service
-):
+def test_a_sign_in_past_its_age_is_refused(sign_in, started, clock, made_up_login_service):
     answer, _token = started
     clock.now += OLDEST_SECONDS + 1
-    finished = sign_in.finish(answer.state, answer.state, CODE)
-    refused_and_gone(
-        sign_in, pending, answer, finished, FinishRefusal.NOT_WAITING, made_up_login_service
-    )
+    finished = sign_in.finish(state_of(answer), answer.sealed, CODE)
+    refused_unsent(finished, FinishRefusal.NOT_WAITING, made_up_login_service)
 
 
-def test_a_callback_with_no_code_is_refused_and_the_sign_in_is_gone(
-    sign_in, started, pending, made_up_login_service
-):
+def test_a_callback_with_no_code_is_refused(sign_in, started, made_up_login_service):
     # A callback that gives the login service's `error` gives no code.
     answer, _token = started
-    finished = sign_in.finish(answer.state, answer.state, None)
-    refused_and_gone(
-        sign_in, pending, answer, finished, FinishRefusal.NO_CODE, made_up_login_service
-    )
+    finished = sign_in.finish(state_of(answer), answer.sealed, None)
+    refused_unsent(finished, FinishRefusal.NO_CODE, made_up_login_service)
 
 
 @pytest.mark.parametrize(
@@ -250,37 +201,33 @@ def test_a_callback_with_no_code_is_refused_and_the_sign_in_is_gone(
     [(None, "same"), ("same", None), ("", ""), (" ", " "), (7, 7), (b"same", b"same")],
 )
 def test_a_state_that_isnt_text_is_refused_before_any_comparison(
-    sign_in, started, pending, made_up_login_service, query, cookie
+    sign_in, started, made_up_login_service, query, cookie
 ):
     answer, _token = started
     finished = sign_in.finish(
-        answer.state if query == "same" else query,
-        answer.state if cookie == "same" else cookie,
+        state_of(answer) if query == "same" else query,
+        answer.sealed if cookie == "same" else cookie,
         CODE,
     )
     assert finished.answer is SignedIn.REFUSED
     assert finished.refusal is FinishRefusal.NOT_A_STATE
     assert made_up_login_service.posts() == []
-    if query == "same":
-        assert pending.take(answer.state) is None
 
 
 def test_a_state_with_no_utf8_form_is_refused(sign_in, started, made_up_login_service):
     answer, _token = started
-    finished = sign_in.finish(answer.state, answer.state + "\ud800", CODE)
-    assert finished.refusal is FinishRefusal.NOT_A_STATE
+    given = [(state_of(answer) + "\ud800", answer.sealed), (state_of(answer), "\ud800")]
+    for state, sealed in given:
+        finished = sign_in.finish(state, sealed, CODE)
+        assert finished.refusal is FinishRefusal.NOT_A_STATE
     assert made_up_login_service.posts() == []
 
 
 @pytest.mark.parametrize("code", ["", " ", 7, b"code", ["code"], "a\ud800"])
-def test_a_code_that_isnt_text_is_refused_and_the_sign_in_is_gone(
-    sign_in, started, pending, made_up_login_service, code
-):
+def test_a_code_that_isnt_text_is_refused(sign_in, started, made_up_login_service, code):
     answer, _token = started
-    finished = sign_in.finish(answer.state, answer.state, code)
-    refused_and_gone(
-        sign_in, pending, answer, finished, FinishRefusal.NOT_A_CODE, made_up_login_service
-    )
+    finished = sign_in.finish(state_of(answer), answer.sealed, code)
+    refused_unsent(finished, FinishRefusal.NOT_A_CODE, made_up_login_service)
 
 
 def test_a_token_without_this_sign_ins_nonce_is_refused_through_the_check(
@@ -291,7 +238,7 @@ def test_a_token_without_this_sign_ins_nonce_is_refused_through_the_check(
     made_up_login_service.gives_token(
         login_service.token(login_service.claims(nonce=nonce_of(other)))
     )
-    finished = sign_in.finish(answer.state, answer.state, CODE)
+    finished = sign_in.finish(state_of(answer), answer.sealed, CODE)
     assert finished.answer is SignedIn.REFUSED
     assert finished.refusal is SignInRefusal.NOT_THIS_SIGN_IN
 
@@ -300,7 +247,7 @@ def test_a_token_the_check_refuses_gives_its_refusal(sign_in, made_up_login_serv
     answer = sign_in.start()
     claims = login_service.claims(nonce=nonce_of(answer), aud="made-up-other-audience")
     made_up_login_service.gives_token(login_service.token(claims))
-    finished = sign_in.finish(answer.state, answer.state, CODE)
+    finished = sign_in.finish(state_of(answer), answer.sealed, CODE)
     assert finished.refusal is Refusal.NOT_FOR_THIS_AUDIENCE
     assert finished.reason == Refusal.NOT_FOR_THIS_AUDIENCE.value
 
@@ -312,7 +259,7 @@ def test_an_access_or_refresh_token_in_the_reply_is_dropped(
     token = login_service.token(login_service.claims(nonce=nonce_of(answer)))
     access, refresh = "made-up-access-marker", "made-up-refresh-marker"
     made_up_login_service.gives_token(token, access_token=access, refresh_token=refresh)
-    finished = sign_in.finish(answer.state, answer.state, CODE)
+    finished = sign_in.finish(state_of(answer), answer.sealed, CODE)
     assert finished.answer is SignedIn.SIGNED_IN
     shown = repr(finished) + str(finished) + finished.reason + finished.token.reveal()
     shown += repr(vars(finished))

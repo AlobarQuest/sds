@@ -17,6 +17,7 @@ from sds.instance.web import wire
 from sds.intake.answers import Taken
 from sds.record.samples import VERSION_2
 from tests.change_manager.conftest import WORK, nonce_of
+from tests.change_manager.test_sign_in import state_of
 
 
 def read_with(caller, instance, token, body):
@@ -184,7 +185,7 @@ def finished_with(sign_in, made_up_login_service, reply):
         made_up_login_service.token_reply = reply
     else:
         made_up_login_service.gives(*reply)
-    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    finished = sign_in.finish(state_of(answer), answer.sealed, "made-up-code-1")
     assert made_up_login_service.asked_only_its_own_addresses()
     return finished
 
@@ -195,7 +196,7 @@ def test_rule_30_a_200_with_one_object_holding_an_id_token_is_read_and_checked(
     answer = sign_in.start()
     token = login_service.token(login_service.claims(nonce=nonce_of(answer)))
     made_up_login_service.gives_token(token)
-    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    finished = sign_in.finish(state_of(answer), answer.sealed, "made-up-code-1")
     assert finished.answer is SignedIn.SIGNED_IN
     assert finished.token == token
 
@@ -286,7 +287,7 @@ def test_rule_30_a_request_the_guard_refuses_couldnt_check(
     # A host that isn't a lowercase DNS name: the guard refuses it before anything is sent.
     sign_in = SignIn(dataclasses.replace(parts, token_host="LOGIN.example.test"), pending)
     answer = sign_in.start()
-    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    finished = sign_in.finish(state_of(answer), answer.sealed, "made-up-code-1")
     assert finished.answer is SignedIn.COULDNT_CHECK
     assert finished.reason == "the login service couldn't be asked: Refused"
     assert made_up_login_service.sent == []
@@ -297,6 +298,6 @@ def test_rule_30_an_id_token_with_no_nonce_is_refused_by_the_check(
 ):
     made_up_login_service.gives_token(login_service.token(login_service.claims()))
     answer = sign_in.start()
-    finished = sign_in.finish(answer.state, answer.state, "made-up-code-1")
+    finished = sign_in.finish(state_of(answer), answer.sealed, "made-up-code-1")
     assert finished.answer is SignedIn.REFUSED
     assert finished.refusal is SignInRefusal.NOT_THIS_SIGN_IN

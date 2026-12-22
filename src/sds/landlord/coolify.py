@@ -23,7 +23,11 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   its domains, each as `https://<host>` in `domains`, with `is_force_https_enabled`, so Coolify's
   proxy serves it over HTTPS and redirects plain HTTP there; Coolify neither makes up a domain
   (`autogenerate_domain`) nor takes one another resource holds (`force_domain_override`). An
-  application's host
+  application from an image, which is a client's Change Manager, gives its proxy labels itself
+  (`_limited`), since Coolify's own have no rate limit: each address may send `REQUESTS_A_MINUTE`,
+  with a burst of `REQUESTS_AT_ONCE`, and past that Coolify's Traefik proxy answers 429. They stand
+  in place of Coolify's, so they serve the domains over HTTPS and redirect plain HTTP too, and a
+  change of its domains needs them written again. An application's host
   entries go in its `custom_docker_run_options`, one `--add-host <name>:<address>` each, which
   Coolify gives its container as Compose's `extra_hosts`; no create endpoint takes them as a field
   of their own. These endpoints are
@@ -62,6 +66,7 @@ Anything else raises `VendorFailed`, whose reason never holds Coolify's text, it
 value set.
 """
 
+import base64
 import json
 import threading
 from collections.abc import Sequence
@@ -94,6 +99,11 @@ PROJECTS: Final = "/api/v1/projects"
 # What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
 # found, or not valid. It made nothing.
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
+# What the proxy lets one address send a Change Manager: on average each minute, and at once.
+REQUESTS_A_MINUTE: Final = 120
+REQUESTS_AT_ONCE: Final = 60
+# The proxy's certificate resolver, by the name Coolify gives it on a server unless it's changed.
+CERTIFICATES: Final = "letsencrypt"
 
 
 class Coolify:
@@ -178,7 +188,8 @@ class Coolify:
             "instant_deploy": True,
         }
         path = f"{APPLICATIONS}/dockerimage"
-        body = _placed(new) | pulled | _served(domains) | _run_options(hosts)
+        served = _served(domains) | _limited(domains, port)
+        body = _placed(new) | pulled | served | _run_options(hosts)
         return self._create(path, body, 201)
 
     def restart(self, app: str) -> None:
@@ -328,6 +339,45 @@ def _served(domains: Sequence[str]) -> dict[str, object]:
         "autogenerate_domain": False,
         "force_domain_override": False,
     }
+
+
+def _limited(domains: Sequence[str], port: int) -> dict[str, object]:
+    """The application's whole set of proxy labels, in place of the ones Coolify would make."""
+    labels = ["traefik.enable=true"]
+    for domain in domains:
+        labels += _labels_for(domain, port)
+    return {
+        "custom_labels": base64.b64encode("\n".join(labels).encode("ascii")).decode("ascii"),
+        "is_container_label_readonly_enabled": False,
+    }
+
+
+def _labels_for(domain: str, port: int) -> list[str]:
+    """Traefik's labels that serve `domain` from `port` over HTTPS with its certificate, limiting
+    the requests from each address, and redirect plain HTTP there. A dot would split a name in a
+    label, and no host holds an underscore, so the names are each domain's own."""
+    name = domain.replace(".", "_")
+    http = "traefik.http"
+    secure, plain = f"{http}.routers.{name}-https", f"{http}.routers.{name}-http"
+    limit = f"{http}.middlewares.{name}-limit.ratelimit"
+    rule = f"rule=Host(`{domain}`)"
+    return [
+        f"{limit}.average={REQUESTS_A_MINUTE}",
+        f"{limit}.period=1m",
+        f"{limit}.burst={REQUESTS_AT_ONCE}",
+        f"{http}.middlewares.{name}-to-https.redirectscheme.scheme=https",
+        f"{http}.services.{name}.loadbalancer.server.port={port}",
+        f"{secure}.{rule}",
+        f"{secure}.entryPoints=https",
+        f"{secure}.tls=true",
+        f"{secure}.tls.certresolver={CERTIFICATES}",
+        f"{secure}.middlewares={name}-limit",
+        f"{secure}.service={name}",
+        f"{plain}.{rule}",
+        f"{plain}.entryPoints=http",
+        f"{plain}.middlewares={name}-to-https",
+        f"{plain}.service={name}",
+    ]
 
 
 def _run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
