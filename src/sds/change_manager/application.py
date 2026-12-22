@@ -1,24 +1,23 @@
 """Change Manager's web application, built from its arguments alone.
 
-It reads no environment variable, no setting, and no clock of its own, configures no logging,
-starts no server, and listens on nothing: Change Manager's entry point does those, and builds the
-sign-in's parts, the pending sign-ins, the sessions, and the caller it's given. FastAPI's docs and
-schema routes are off, and so is its telemetry, as in the instance's application. A path is
-answered only as it's spelled: another spelling, with or without a final slash, is a 404, never a
-redirect that would hold its query.
+It reads no environment variable and no setting, configures no logging, starts no server, and
+listens on nothing: Change Manager's entry point does those, and builds the sign-in's parts, the
+pending sign-ins, the sessions, and the caller it's given. The one clock it reads itself ages the
+credential check's kept answer. FastAPI's docs and schema routes are off, and so is its telemetry,
+as in the instance's application. A path is answered only as it's spelled: another spelling, with or
+without a final slash, is a 404, never a redirect that would hold its query.
 
 It mounts `/health/live`, `/version`, which gives the build in the one field the model names for an
 app's running commit (D-142), the check of its credential (`credential_check`), which a rotation
-asks,
-the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out, the
-client's pages (`page_routes`), which read and answer through the caller, and the Warden's page
+asks, the sign-in's routes (`sign_in_routes`) for the client's way in and the Warden's, sign-out,
+the client's pages (`page_routes`), which read and answer through the caller, and the Warden's page
 (`wardens_view`), which only reads. The client's and the Warden's sign-ins each have their own
-pending sign-ins and sessions. Sign-out and the answer take a POST only from Change
-Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager has no
-database, and what ready would mean for it isn't settled.
-An exception nothing else answers gets the server error's answer, a 500 in the one error shape and
-one log line naming the exception's type, with no alert: the instance's alarm needs an alert
-sender, and how Change Manager's alerts are set up isn't settled.
+pending sign-ins, sealed with its own key, and sessions. Sign-out and the answer take a POST only
+from Change Manager's own origin, `SignInParts.origin`. There's no `/health/ready`: Change Manager
+has no database, and what ready would mean for it isn't settled. An exception nothing else answers
+gets the server error's answer, a 500 in the one error shape and one log line naming the exception's
+type, with no alert: the instance's alarm needs an alert sender, and how Change Manager's alerts are
+set up isn't settled.
 
 The middleware, from the outside in: a fresh request id, then the id bound into the log's context,
 then the server error's answer, then FastAPI's handlers, which give a refused or invalid request
@@ -63,7 +62,7 @@ def change_manager_application(
     wardens: WardensSignIn,
 ) -> FastAPI:
     """`build` names the build this process runs, or is None when it's unknown. A client's sign-in
-    goes to the login service `sign_in_parts` name, waits in `pending`, and ends in one of
+    goes to the login service `sign_in_parts` name, is sealed by `pending`, and ends in one of
     `sessions`; the Warden's goes the way `wardens` says. The pages read and answer through
     `caller`, with the token a session holds."""
     application = FastAPI(

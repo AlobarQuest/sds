@@ -4,7 +4,7 @@ form, and couldn't check otherwise. Nothing here is real."""
 
 import pytest
 
-from sds.change_manager.credential_check import ANSWER_FIELD
+from sds.change_manager.credential_check import ANSWER_FIELD, FRESH
 from sds.change_manager.sign_in_parts import CREDENTIAL_CHECK_PATH
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Outbound, Reply
@@ -54,3 +54,10 @@ def test_any_other_reply_couldnt_check(reply):
 
 def test_no_reply_couldnt_check():
     assert asked(raises=TimeoutError())[0] is Answer.COULDNT_CHECK
+
+
+def test_it_asks_for_a_check_begun_after_the_ask():
+    _given, fake = asked(reply_with({ANSWER_FIELD: Answer.PASSED.value}))
+
+    [sent] = fake.sent
+    assert FRESH.items() <= sent.headers.items()

@@ -8,9 +8,10 @@ each call; each call takes the person's login token. Its settings (`settings`) t
 configuration file's path. Its entry point (`run`), the console script `sds-change-manager`, takes
 `--settings`, the build's commit where the image writes it, and Change Manager's credential where
 the landlord places it. Its sign-in (`sign_in`) is built from those settings and the outbound guard
-(`sign_in_parts`), with the login service's two sign-in addresses, and keeps its pending sign-ins in
-memory (`pending_sign_ins`); its finish takes the login service's callback: the callback's state,
-the browser's state, and the one-use code. Its application is given the sign-in's parts, its pending
+(`sign_in_parts`), with the login service's two sign-in addresses, and seals each pending sign-in
+for the browser (`pending_sign_ins`); its finish takes the login service's callback: the state, the
+browser's sealed sign-in, and the one-use code. Its application is given the sign-in's parts, its
+pending
 sign-ins, and its sessions (`sessions`), whose clock gives epoch seconds, and its caller; its
 sign-in's routes (`sign_in_routes`) take the browser's start, the login service's callback with its
 query and the state cookie, and a sign-out with the session cookie and its `Origin`. Its pages
@@ -35,9 +36,9 @@ each one, checked, or a refusal that names each bad one; its application (`appli
 whether the process is live and which build it runs, and the build's commit at `/version`, and for
 an exception nothing else answers, a 500 in the one error shape with the request id and one log line
 naming the exception's type, with no alert. Its sign-in's start gives the browser's address at the
-login service and the sign-in's state, or couldn't check; its finish gives the person's signed login
+login service and the sign-in, sealed; its finish gives the person's signed login
 token and when it expires, refused naming what was refused, or couldn't check. Its sign-in's routes
-give the browser a 303 to the login service with the state cookie, or a 503; for the callback, a 303
+give the browser a 303 to the login service with the state cookie; for the callback, a 303
 to `/` with a new session's cookie, a 403 refused, or a 503 couldn't check, each in the one error
 shape and clearing the state cookie; and for a sign-out, a 303 to `/` clearing the session cookie,
 or a 403 in the one error shape from another origin. A session holds the person's login token until
@@ -59,5 +60,6 @@ answer, read through the instance's Warden's read, with no form but sign-out.
 Its entry point refuses to start, in one JSON log line and exit code 2, on a bad setting, naming
 it, or with no commit; otherwise it serves the application with uvicorn.
 
-It runs outside the instance, as its own image, and holds nothing but sessions.
+It runs outside the instance, as its own image, and holds nothing but sessions and the keys,
+made in memory as it starts, that seal the pending sign-ins.
 """

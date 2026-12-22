@@ -1,25 +1,34 @@
-"""The sign-ins Change Manager has started and the login service hasn't yet sent back, kept in
-memory and keyed by their `state` (RFC 6749 section 10.12).
+"""The sign-ins Change Manager has started and the login service hasn't yet sent back. Each is kept
+by the browser that began it, sealed in a cookie, and none is kept here, so no number of started
+sign-ins can fill anything or shut a person out.
 
-Each holds the `state`, the `nonce` (OpenID Connect Core section 3.1.2.1), and the PKCE verifier
-(RFC 7636), each of `RANDOM_BYTES` fresh random bytes, base64url: 43 of RFC 7636's unreserved
-characters. Each is used once: taking it removes it. One older than `OLDEST_SECONDS`, by the
-injected clock, is dropped and never given out. At `MOST`, after the old ones are dropped, a new
-sign-in is refused and none is evicted, so a flood of starts can't cancel a person's sign-in
-midway. No `repr` holds a state, nonce, or verifier, and nothing here logs.
+Each holds the `state` (RFC 6749 section 10.12), the `nonce` (OpenID Connect Core section 3.1.2.1),
+and the PKCE verifier (RFC 7636), each of `RANDOM_BYTES` fresh random bytes, base64url: 43 of RFC
+7636's unreserved characters. Sealed, they're a Fernet token, encrypted and authenticated, with the
+time they were sealed, by the injected clock. One that was changed, that another key sealed, or
+that's older than `OLDEST_SECONDS` doesn't open.
+
+The key is random, made in memory with each `PendingSignIns` and held only there: never written,
+logged, placed, or configured. So the client's sign-ins don't open as the Warden's, and a sign-in
+begun before a restart doesn't open after it: the person starts again.
+
+Nothing here remembers a used sign-in. Its one use rests on the callback, which clears the cookie
+whatever its answer, and on the login service, which takes a code once. No `repr` holds a state,
+nonce, verifier, or the key, and nothing here logs.
 """
 
 import secrets
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final
 
+from cryptography.fernet import Fernet, InvalidToken
+
 # Long enough for a person to sign in at the login service; whether it's a setting is for step 6.
-OLDEST_SECONDS: Final = 600.0
-# The most sign-ins waiting at once; whether it's a setting is for step 6.
-MOST: Final = 1000
+OLDEST_SECONDS: Final = 600
 RANDOM_BYTES: Final = 32
+# Between the parts of a sealed sign-in; no base64url text holds it.
+_BETWEEN: Final = "."
 
 
 @dataclass(frozen=True)
@@ -29,53 +38,44 @@ class Pending:
     state: str = field(repr=False)
     nonce: str = field(repr=False)
     verifier: str = field(repr=False)
-    started: float
 
 
 class PendingSignIns:
-    """The waiting sign-ins, aged by `clock`, a count of seconds that never goes back."""
+    """Begins sign-ins, and seals and opens them with a key of its own. Their age is by `clock`, a
+    count of seconds that never goes back."""
 
     def __init__(self, clock: Callable[[], float]) -> None:
         self._clock = clock
-        self._waiting: dict[str, Pending] = {}
-        self._lock = threading.Lock()
+        self._sealer = Fernet(Fernet.generate_key())
 
     def __repr__(self) -> str:
-        return f"PendingSignIns({len(self)} waiting)"
+        return "PendingSignIns()"
 
-    def __len__(self) -> int:
-        return len(self._waiting)
+    def begin(self) -> Pending:
+        """A new sign-in."""
+        return Pending(
+            state=secrets.token_urlsafe(RANDOM_BYTES),
+            nonce=secrets.token_urlsafe(RANDOM_BYTES),
+            verifier=secrets.token_urlsafe(RANDOM_BYTES),
+        )
 
-    def begin(self) -> Pending | None:
-        """A new sign-in, now waiting; or None at `MOST`, once the old ones are dropped."""
-        with self._lock:
-            now = self._clock()
-            self._drop_old(now)
-            if len(self._waiting) >= MOST:
-                return None
-            begun = Pending(
-                state=secrets.token_urlsafe(RANDOM_BYTES),
-                nonce=secrets.token_urlsafe(RANDOM_BYTES),
-                verifier=secrets.token_urlsafe(RANDOM_BYTES),
-                started=now,
-            )
-            self._waiting[begun.state] = begun
-            return begun
+    def seal(self, pending: Pending) -> str:
+        """`pending`, sealed now, as text a cookie holds with no quotes."""
+        parts = _BETWEEN.join((pending.state, pending.nonce, pending.verifier))
+        sealed = self._sealer.encrypt_at_time(parts.encode("ascii"), int(self._clock()))
+        return sealed.decode("ascii").rstrip("=")
 
-    def take(self, state: object) -> Pending | None:
-        """The sign-in waiting for `state`, which is no longer waiting; or None for no such sign-in,
-        or one past its age."""
-        if type(state) is not str:
+    def opened(self, sealed: str) -> Pending | None:
+        """The sign-in `sealed` holds, or None when this key didn't seal it as it is, or it's past
+        its age."""
+        if not sealed.isascii():
             return None
-        with self._lock:
-            now = self._clock()
-            self._drop_old(now)
-            return self._waiting.pop(state, None)
-
-    def _drop_old(self, now: float) -> None:
-        for state in [state for state, one in self._waiting.items() if self._is_old(one, now)]:
-            del self._waiting[state]
-
-    @staticmethod
-    def _is_old(pending: Pending, now: float) -> bool:
-        return now - pending.started > OLDEST_SECONDS
+        padded = sealed + "=" * (-len(sealed) % 4)
+        try:
+            parts = self._sealer.decrypt_at_time(padded, OLDEST_SECONDS, int(self._clock()))
+        except InvalidToken:
+            # Not swallowed: None is the answer for a sign-in that doesn't open, and the finish
+            # refuses it.
+            return None
+        state, nonce, verifier = parts.decode("ascii").split(_BETWEEN)
+        return Pending(state, nonce, verifier)

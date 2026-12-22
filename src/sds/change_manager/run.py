@@ -8,7 +8,8 @@ Any other error building a part refuses too, named by its type alone. A refusal 
 exit code 2.
 
 Otherwise it builds the parts: the outbound guard over the HTTPS sender; the sign-in's parts, the
-pending sign-ins, and the sessions in memory, the client's and the Warden's apart; and the caller,
+pending sign-ins, each way's with a key made as it's built, and the sessions in memory, the client's
+and the Warden's apart; and the caller,
 with Change Manager's credential read where the landlord places it (D-168). It serves the
 application with uvicorn on `PORT` until SIGTERM, which uvicorn handles. Every log line is one JSON
 object on stdout (Code Brain 3), the server's own lines too; there's no access log, since a

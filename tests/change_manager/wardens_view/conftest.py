@@ -83,7 +83,7 @@ def wardens_sign_in(change_manager, made_up_login_service, login_service):
         return change_manager.get(
             WARDENS_CALLBACK_PATH,
             params={"state": state, "code": "made-up-code-1"},
-            headers={"Cookie": f"{WARDENS_STATE_COOKIE}={state}"},
+            headers={"Cookie": f"{WARDENS_STATE_COOKIE}={start.cookies[WARDENS_STATE_COOKIE]}"},
         )
 
     return sign_in

@@ -31,7 +31,9 @@ def test_the_start_sends_the_browser_to_the_login_service_as_the_wardens_view(
     assert query["code_challenge_method"] == ["S256"]
     assert WARDENS_STATE_COOKIE in response.cookies
     assert STATE_COOKIE not in response.cookies
-    assert (len(pending), len(wardens_pending)) == (0, 1)
+    sealed = response.cookies[WARDENS_STATE_COOKIE]
+    assert wardens_pending.opened(sealed).state == query["state"][0]
+    assert pending.opened(sealed) is None
 
 
 def test_the_callback_begins_a_wardens_session_and_lands_on_the_wardens_page(
@@ -54,12 +56,13 @@ def test_the_callback_begins_a_wardens_session_and_lands_on_the_wardens_page(
 def test_a_clients_sign_in_isnt_finished_at_the_wardens_callback(
     change_manager, made_up_login_service, wardens_sessions
 ):
-    state = change_manager.get("/sign-in").cookies[STATE_COOKIE]
+    start = change_manager.get("/sign-in")
+    [state] = parse_qs(urlsplit(start.headers["location"]).query)["state"]
     change_manager.cookies.clear()
     response = change_manager.get(
         "/warden/signed-in",
         params={"state": state, "code": "made-up-code-1"},
-        headers={"Cookie": f"{WARDENS_STATE_COOKIE}={state}"},
+        headers={"Cookie": f"{WARDENS_STATE_COOKIE}={start.cookies[STATE_COOKIE]}"},
     )
     assert response.status_code == 403
     assert made_up_login_service.posts() == []

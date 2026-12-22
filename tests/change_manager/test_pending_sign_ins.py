@@ -1,68 +1,66 @@
-"""The sign-ins waiting for the login service to send the person back: each is taken once, none is
-given out past its age limit, and at the count limit a new one is refused while nothing is
-evicted. Each holds fresh randomness, and no `repr` holds any of it."""
+"""The sign-ins waiting for the login service to send the person back, each sealed for the browser
+that began it: a sealed one opens as it was, up to its age limit, and one that was changed, or that
+another key sealed, never opens. Each holds fresh randomness, and nothing shows any of it."""
 
+import base64
 import re
 
 import pytest
 
-from sds.change_manager.pending_sign_ins import MOST, OLDEST_SECONDS
+from sds.change_manager.pending_sign_ins import OLDEST_SECONDS, PendingSignIns
 
 # RFC 7636's unreserved characters, 43 to 128 of them, for a PKCE verifier.
 VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
+# The characters a cookie's value holds with no quotes that base64url uses.
+PLAIN = re.compile(r"[A-Za-z0-9_-]+")
 
 
-def test_a_sign_in_is_taken_once(pending, clock):
+def test_a_sealed_sign_in_opens_as_it_was(pending):
     begun = pending.begin()
-    assert begun.started == clock.now
-    assert pending.take(begun.state) == begun
-    assert pending.take(begun.state) is None
+    assert pending.opened(pending.seal(begun)) == begun
 
 
-@pytest.mark.parametrize("state", [None, 7, b"state", "", ["state"], {"a": 1}])
-def test_a_state_that_isnt_one_takes_nothing(pending, state):
-    pending.begin()
-    assert pending.take(state) is None
-    assert len(pending) == 1
+def test_a_sealed_sign_in_is_plain_text_that_fits_a_cookie(pending):
+    sealed = pending.seal(pending.begin())
+    assert PLAIN.fullmatch(sealed)
+    # A browser keeps a cookie of at least 4,096 bytes (RFC 6265 section 6.1).
+    assert len(sealed) < 1_024
 
 
-def test_an_unknown_state_takes_nothing_and_leaves_the_rest(pending):
+def test_a_sealed_sign_in_shows_none_of_its_values(pending):
     begun = pending.begin()
-    assert pending.take(begun.state + "x") is None
-    assert pending.take(begun.state) == begun
+    sealed = pending.seal(begun)
+    raw = base64.urlsafe_b64decode(sealed + "=" * (-len(sealed) % 4))
+    for value in (begun.state, begun.nonce, begun.verifier):
+        assert value not in sealed
+        assert value.encode() not in raw
 
 
-def test_a_sign_in_at_its_age_limit_is_given_out(pending, clock):
+def test_a_sealed_sign_in_opens_at_its_age_limit_and_not_past_it(pending, clock):
     begun = pending.begin()
+    sealed = pending.seal(begun)
     clock.now += OLDEST_SECONDS
-    assert pending.take(begun.state) == begun
-
-
-def test_a_sign_in_past_its_age_limit_is_dropped_and_never_given_out(pending, clock):
-    begun = pending.begin()
-    clock.now += OLDEST_SECONDS + 0.001
-    assert pending.take(begun.state) is None
-    clock.now = begun.started
-    assert pending.take(begun.state) is None
-
-
-def test_at_the_count_limit_a_new_sign_in_is_refused_and_none_is_evicted(pending):
-    waiting = [pending.begin() for _ in range(MOST)]
-    assert pending.begin() is None
-    assert len(pending) == MOST
-    assert all(pending.take(begun.state) == begun for begun in waiting)
-
-
-def test_old_sign_ins_are_dropped_before_the_count_limit_refuses(pending, clock):
-    old = [pending.begin() for _ in range(MOST - 1)]
+    assert pending.opened(sealed) == begun
     clock.now += 1
-    kept = pending.begin()
-    clock.now += OLDEST_SECONDS
-    begun = pending.begin()
-    assert begun is not None
-    assert len(pending) == 2
-    assert pending.take(kept.state) == kept
-    assert all(pending.take(gone.state) is None for gone in old)
+    assert pending.opened(sealed) is None
+
+
+def test_a_sign_in_another_key_sealed_doesnt_open(pending, clock):
+    other = PendingSignIns(clock)
+    assert pending.opened(other.seal(other.begin())) is None
+
+
+def test_a_changed_sealed_sign_in_doesnt_open(pending):
+    sealed = pending.seal(pending.begin())
+    # The last character can hold bits the decoding ignores, so it's left as it is.
+    for at in range(len(sealed) - 1):
+        changed = sealed[:at] + ("A" if sealed[at] != "A" else "B") + sealed[at + 1 :]
+        assert pending.opened(changed) is None, at
+
+
+@pytest.mark.parametrize("sealed", ["", "x", "made-up", "a.b.c", "=" * 8, "\xe9" * 8, "A" * 5_000])
+def test_text_that_isnt_a_sealed_sign_in_doesnt_open(pending, sealed):
+    assert pending.opened(sealed) is None
 
 
 def test_each_sign_in_holds_fresh_randomness(pending):
