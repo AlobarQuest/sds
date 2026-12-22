@@ -13,6 +13,7 @@ from sds.checks.result import Answer, Result
 from sds.decide.stage import DecideStage
 from sds.instance.alarm import Condition, condition_of
 from sds.intake.answers import Taken
+from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_texts import NPM_TEXTS
 from sds.intake.npm_updates import NpmReporter
@@ -108,6 +109,7 @@ class HouseRule7Flow(Flow):
 
     def __init__(self, known, limits=(), registry=None, held=None):
         super().__init__()
+        self.change_requests = CHANGE_REQUESTS
         self.record = InMemoryRecord()
         self.member_record = InMemoryMemberRecord()
         reporter = NpmReporter(

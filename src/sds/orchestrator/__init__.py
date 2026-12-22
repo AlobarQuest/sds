@@ -25,6 +25,11 @@ the dependency was already at the approved version ends quietly at Make, in any 
 Release each get a "nothing was needed" line, and there's no alert (D-165). When the work can't go
 on, it gives out the reason and whether that's an alert. Sending the alert is another part's job.
 
+While SDS doesn't take change requests (`sds.intake.change_requests`), work a person at the client
+asked for is refused at Intake, or at Propose, Decide, or Make when it was past Intake already: that
+stage's line says nothing was needed, with the reason, every later stage gets its line, and the work
+finishes, with no model called and no alert.
+
 At Propose, it reads the model's draft from the stored reply, with Propose's draft reader and the
 size limit's value its caller gives, and adds one entry: proposal version 1, by the model; or the
 request's coming to the Warden, called by the model or by the size check. A refused draft stops the

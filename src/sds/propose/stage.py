@@ -12,6 +12,9 @@ only once its version is stored, and is done. Run on such work with none stored,
 direct call can do, it raises `NotWrittenByTheConveyorError`, and asks no model. Work with neither
 a request nor a reported fact as its first entry has no settled input, and the stage raises
 `OtherWorkNotSettledError` in place of an outcome.
+
+While SDS doesn't take change requests (`sds.intake.change_requests`), the conveyor refuses a
+request before this stage runs, so no draft is asked for.
 """
 
 from collections.abc import Sequence

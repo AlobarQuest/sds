@@ -131,6 +131,18 @@ install changed nothing and the dependency was already at the approved version e
 at Make: Verify and Release each get a "nothing was needed" line, Watch and report runs, and there's
 no alert about the ending (D-165).
 
+While SDS doesn't take change requests (`change_requests`, `sds.intake.change_requests`), a step
+refuses work a person at the client asked for, in place of running Intake: Intake's "nothing was
+needed" line says SDS refused it and why, every later stage gets its line, and the work finishes,
+with no station called and no alert. A request that was past Intake already is refused the same way
+at Propose, Decide, or Make, whichever it stands at or comes to next with no line there, even when a
+call there is out: every model call is asked at Propose or Make, so none is asked for it. A
+launch still open at Make is left for the landlord's time limit, as when work is closed there. A
+request that already waits for the Warden, since it came to the Warden or is stuck at Make, still
+waits, with no model called: the Warden's close ends it, and a retry at Make meets the refusal. At
+Verify or later a request goes on, since no model is called there. Work that came in because
+something happened is never refused so.
+
 An entry that the record refuses for holding a secret's shape (rule 23) stops the work: a station's
 reply, a stage's line, or a call. The reason names what held the shape and the shapes' kinds, never
 the text. Without the stop, the next step would ask the station again, and the work would never
@@ -141,13 +153,19 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
 
 from sds.checks.result import Answer
 from sds.checks.run_check import CouldntCheckError, run_check
 from sds.checks.secret_shapes import SECRET_SHAPES
 from sds.decide.expiry import check_reminder, what_the_wait_calls_for
 from sds.identity_and_secrets.rotation_steps import is_a_confirm
+from sds.intake.change_requests import (
+    CHANGE_REQUESTS,
+    REFUSED_AT_INTAKE,
+    REFUSED_PAST_INTAKE,
+    ChangeRequests,
+)
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.footprint import (
@@ -181,6 +199,7 @@ from sds.orchestrator.entries import (
     Outcome,
     Proposed,
     Replied,
+    Requested,
     SecretToRotate,
     StageLine,
     Stopped,
@@ -191,9 +210,15 @@ from sds.orchestrator.entries import (
 )
 from sds.orchestrator.held_updates import HeldUpdate, ReadsHeldUpdates, holds
 from sds.orchestrator.kind_of_work import (
+    DOOR,
     THE_CLIENT_IS_TOLD,
+    WHY_INTAKE_ENDS_THE_WORK,
+    WHY_MAKE_ENDS_THE_WORK,
     WHY_PROPOSE_ENDS_THE_WORK,
+    Door,
     TheClientIsTold,
+    WhyIntakeEndsTheWork,
+    WhyMakeEndsTheWork,
     WhyProposeEndsTheWork,
 )
 from sds.orchestrator.limits import PastLimit, TimeLimits
@@ -268,6 +293,20 @@ ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member,
 NO_HELD_UPDATES = "checking the holds needs the member's held updates"
 NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
 NO_WORKS = "Release needs the record's list of works, to see the member's other work there"
+
+
+# The facts on the line that refuses a change request, at each stage that does.
+REFUSES_A_CHANGE_REQUEST: Final = {
+    Stage.INTAKE: (
+        DOOR.said(Door.SOMEONE_ASKED),
+        WHY_INTAKE_ENDS_THE_WORK.said(WhyIntakeEndsTheWork.CHANGE_REQUESTS_ARE_REFUSED),
+    ),
+    Stage.PROPOSE: (
+        WHY_PROPOSE_ENDS_THE_WORK.said(WhyProposeEndsTheWork.CHANGE_REQUESTS_ARE_REFUSED),
+    ),
+    Stage.DECIDE: (),
+    Stage.MAKE: (WHY_MAKE_ENDS_THE_WORK.said(WhyMakeEndsTheWork.CHANGE_REQUESTS_ARE_REFUSED),),
+}
 
 
 class StepKind(Enum):
@@ -354,6 +393,9 @@ class Orchestrator:
     `decide_reminder_after` is the value of the reminder at Decide, the caller's to read. It must
     be below Decide's time limit. With none, the client's wait at Decide is never reminded, and it
     still expires at Decide's time limit.
+
+    `change_requests` is whether SDS takes a client's request for a change. It's a release's own
+    fact (rule 32): only a test gives it.
     """
 
     instance: Actor
@@ -374,6 +416,7 @@ class Orchestrator:
     make_parts: ReadsMakeParts | None = None
     works: WorkList | None = None
     decide_reminder_after: timedelta | None = None
+    change_requests: ChangeRequests = CHANGE_REQUESTS
 
     def __post_init__(self) -> None:
         if type(self.instance) is not Actor or self.instance.kind is not ActorKind.INSTANCE:
@@ -417,15 +460,40 @@ class Orchestrator:
             return self._move(work, FIRST, 1, now)
         if place.ended is not None and place.stage is not LAST:
             return self._after_the_end(place, entries, now)
-        waits = self._for_the_warden(place, now)
-        if waits is not None:
-            return waits
+        return self._for_the_warden(place, now) or self._at_its_stage(place, entries, now)
+
+    def _at_its_stage(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
+        """The act at the stage where the work stands: go on from its line, refuse a change request,
+        ask the station whose reply isn't in, or run the stage."""
         if place.line is not None:
             return self._go_on(place, place.line, entries, now)
+        if self._refuses_the_request(place, entries):
+            return self._refuse_the_request(place, now)
         if place.unanswered is not None and not _ended_read(place, place.unanswered):
             late = self._unanswered_at_decide(place, entries, now)
             return late or self._ask(place, place.unanswered, entries, now)
         return self._write_or_run(place, entries, now)
+
+    def _refuses_the_request(self, place: Place, entries: Sequence[Entry]) -> bool:
+        """Whether the work is a client's request, at a stage that refuses it while SDS doesn't take
+        change requests."""
+        return (
+            self.change_requests is not ChangeRequests.TAKEN
+            and place.stage in REFUSES_A_CHANGE_REQUEST
+            and any(isinstance(entry, Requested) for entry in entries)
+        )
+
+    def _refuse_the_request(self, place: Place, now: datetime) -> Step:
+        """The "nothing was needed" line that says SDS refused the request, and why. What follows
+        is `next_move`'s."""
+        returned = Returned(
+            Outcome.NOTHING_NEEDED,
+            REFUSED_AT_INTAKE if place.stage is Stage.INTAKE else REFUSED_PAST_INTAKE,
+            facts=REFUSES_A_CHANGE_REQUEST[place.stage],
+        )
+        line = self._line(place, place.stage, returned, now)
+        stops = self._keep(place, line, f"the line from {place.stage.value}", now)
+        return stops or Step(StepKind.RAN)
 
     def _unanswered_at_decide(
         self, place: Place, entries: Sequence[Entry], now: datetime

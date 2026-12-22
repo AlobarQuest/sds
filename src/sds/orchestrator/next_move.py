@@ -49,6 +49,12 @@ refusal ends it, with no further round and no alert: Release gets a "nothing was
 says the client didn't accept that round, and Watch and report runs (D-132). Work something
 happened to start never reads it, since SDS's check is its acceptance.
 
+When Intake's "nothing was needed" line says SDS doesn't take change requests, the work ends: every
+later stage before Watch and report gets a "nothing was needed" line that says why, and Watch and
+report runs, with no alert. Propose's and Make's say the same for a request that was past Intake
+already, and end it the same way; Decide's needs no fact, since its "nothing was needed" always ends
+the work.
+
 When Propose's "nothing was needed" line says the client's version limit stops the dependency
 update (D-137), or that the update is held (D-156), the work ends with no further round and no
 alert: every later stage before Watch and report, Decide included, gets a "nothing was needed" line
@@ -83,6 +89,7 @@ from sds.orchestrator.cancelling import CouldntRead
 from sds.orchestrator.entries import Cancelled, Outcome
 from sds.orchestrator.kind_of_work import (
     DOOR,
+    WHY_INTAKE_ENDS_THE_WORK,
     WHY_MAKE_ENDS_THE_WORK,
     WHY_PROPOSE_ENDS_THE_WORK,
     WHY_THE_WORK_ENDS,
@@ -96,6 +103,7 @@ from sds.orchestrator.stages import LAST, ORDER, Stage, following
 
 # The stages after each one that can end the work and before Watch and report. Each gets a "nothing
 # was needed" line when the work ends there; Watch and report runs, and gives its own line (D-148).
+AFTER_INTAKE = ORDER[ORDER.index(Stage.INTAKE) + 1 : ORDER.index(LAST)]
 AFTER_PROPOSE = ORDER[ORDER.index(Stage.PROPOSE) + 1 : ORDER.index(LAST)]
 AFTER_DECIDE = ORDER[ORDER.index(Stage.DECIDE) + 1 : ORDER.index(LAST)]
 AFTER_MAKE = ORDER[ORDER.index(Stage.MAKE) + 1 : ORDER.index(LAST)]
@@ -103,6 +111,7 @@ AFTER_VERIFY = ORDER[ORDER.index(Stage.VERIFY) + 1 : ORDER.index(LAST)]
 # The stages whose "nothing was needed" line ends the work when it says why, by the fact that says
 # it, and the stages after each.
 _ENDS_WHEN_IT_SAYS_WHY: dict[Stage, tuple[KindFact, tuple[Stage, ...]]] = {
+    Stage.INTAKE: (WHY_INTAKE_ENDS_THE_WORK, AFTER_INTAKE),
     Stage.PROPOSE: (WHY_PROPOSE_ENDS_THE_WORK, AFTER_PROPOSE),
     Stage.MAKE: (WHY_MAKE_ENDS_THE_WORK, AFTER_MAKE),
 }
@@ -284,9 +293,10 @@ def _after_a_failure(place: Place, budget: Budget) -> Next:
 
 
 def _ends_it(place: Place, outcome: Outcome) -> MoveTo | None:
-    """The move to Watch and report, when Propose or Make needed nothing and its line says why:
-    at Propose, the client's version limit stops it, or the update is held; at Make, the dependency
-    was already at the approved version. None otherwise."""
+    """The move to Watch and report, when Intake, Propose, or Make needed nothing and its line
+    says why: at each, SDS doesn't take change requests; at Propose, the client's version limit
+    stops it, or the update is held; at Make, the dependency was already at the approved version.
+    None otherwise."""
     ends = _ENDS_WHEN_IT_SAYS_WHY.get(place.stage)
     if ends is None or outcome is not Outcome.NOTHING_NEEDED or place.line is None:
         return None

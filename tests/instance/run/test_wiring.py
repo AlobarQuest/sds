@@ -3,6 +3,7 @@
 import functools
 import inspect
 import types
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -23,6 +24,7 @@ from sds.instance.run_settings import (
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import wire
 from sds.intake.backup_lane import BackupLane
+from sds.intake.change_requests import ChangeRequests
 from sds.intake.client_ages_lane import ClientAgesLane
 from sds.intake.exposure_lane import ExposureLane
 from sds.intake.npm_updates import NpmReporter
@@ -111,8 +113,9 @@ def test_a_request_reaches_a_stored_proposal_version_and_its_tasks(settings, out
     model = Drafts()
     wired = wire(settings, changed(outside, model=model), clock=clock, credential=CREDENTIAL)
     _requested(outside.record)
+    orchestrator = replace(wired.orchestrator, change_requests=ChangeRequests.TAKEN)
     for _ in range(6):
-        wired.orchestrator.step(WORK, clock())
+        orchestrator.step(WORK, clock())
     entries = outside.record.entries(WORK)
     [proposed] = [entry for entry in entries if type(entry) is Proposed]
     [broken_down] = [entry for entry in entries if type(entry) is BrokenDown]

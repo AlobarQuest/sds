@@ -5,6 +5,9 @@ the "someone asked" door's, and a `Happened` or a `SecretToRotate` the "somethin
 The stage reads that entry, and its line is done, with the door as its fact; for a secret to rotate,
 the line also names the secret, which the rotation's steps may act on (rule 25). It reads nothing
 else and calls no station.
+
+While SDS doesn't take change requests (`change_requests`), the conveyor writes Intake's line for a
+client's request in place of running this stage, and the line refuses it.
 """
 
 from typing import ClassVar, Final
