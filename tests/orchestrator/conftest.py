@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from sds.intake.change_requests import ChangeRequests
 from sds.members_and_directives.footprint import MakePart, ReadsMakeParts
 from sds.members_and_directives.people import Client, Member
 from sds.orchestrator.actors import Actor, ActorKind
@@ -187,7 +188,10 @@ class ScriptedStop:
 
 
 class Flow:
-    """One orchestrator with a piece of work, and everything around it scripted."""
+    """One orchestrator with a piece of work, and everything around it scripted.
+
+    Its work is mostly asked for, so change requests are taken, as once a release of SDS lifts the
+    refusal, unless a test says otherwise."""
 
     work = "work-1"
     start = START
@@ -213,6 +217,7 @@ class Flow:
         self.wait = 0
         self.decide_reminder_after = None
         self.now = START
+        self.change_requests = ChangeRequests.TAKEN
         self.make_parts: ReadsMakeParts | None = MakeParts()
 
     @property
@@ -233,6 +238,7 @@ class Flow:
             make_parts=self.make_parts,
             works=self.record,
             decide_reminder_after=self.decide_reminder_after,
+            change_requests=self.change_requests,
         )
 
     def step(self):

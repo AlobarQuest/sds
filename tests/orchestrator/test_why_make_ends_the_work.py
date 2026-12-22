@@ -19,7 +19,10 @@ def problems(stage, outcome, *facts):
 
 def test_the_facts_name_and_value_are_the_models_words():
     assert SAID == ("why Make ends the work", "the dependency was already at the approved version")
-    assert list(WhyMakeEndsTheWork) == [ALREADY_THERE]
+    assert list(WhyMakeEndsTheWork) == [
+        ALREADY_THERE,
+        WhyMakeEndsTheWork.CHANGE_REQUESTS_ARE_REFUSED,
+    ]
     assert WHY_MAKE_ENDS_THE_WORK in KIND_FACTS
 
 

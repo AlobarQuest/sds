@@ -9,6 +9,7 @@ import pytest
 from sds.decide.stage import DecideStage
 from sds.identity_and_secrets.landlord_replies import MODULE
 from sds.intake.answers import Taken
+from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.intake.stage import IntakeStage
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
@@ -48,6 +49,7 @@ class RotationFlow(Flow):
 
     def __init__(self, world):
         super().__init__()
+        self.change_requests = CHANGE_REQUESTS
         self.world = world
         self.record = InMemoryRecord()
         self.now = NOW

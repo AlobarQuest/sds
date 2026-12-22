@@ -1,6 +1,9 @@
 """The facts the conveyor reads from stage lines: the one home of their names and values.
 
-Intake's line says which door the work came in by. Propose's "nothing was needed" line, when the
+Intake's line says which door the work came in by. While SDS doesn't take change requests
+(`sds.intake.change_requests`), Intake's "nothing was needed" line for a client's request says so
+too, and the work ends; so does Propose's or Make's, for a request that was past Intake already.
+Propose's "nothing was needed" line, when the
 dependency update is past the client's version limit (D-137) or is held (D-156), says which, and the
 work ends. Propose's done line, when house rule 7's patch is past the client's version limit, says
 the client is told: the limit doesn't stop the patch, and the record tells the client it went past
@@ -21,6 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 
+from sds.intake.change_requests import WHY_REFUSED
 from sds.orchestrator.entries import ENDS_A_STAGE, Outcome
 from sds.orchestrator.stages import Stage
 
@@ -36,9 +40,14 @@ class Approval(Enum):
     A_HOUSE_RULE = "a house rule"
 
 
+class WhyIntakeEndsTheWork(Enum):
+    CHANGE_REQUESTS_ARE_REFUSED = WHY_REFUSED
+
+
 class WhyProposeEndsTheWork(Enum):
     THE_CLIENTS_VERSION_LIMIT = "the client's version limit stops it"
     THE_UPDATE_IS_HELD = "the update is held"
+    CHANGE_REQUESTS_ARE_REFUSED = WHY_REFUSED
 
 
 class TheClientIsTold(Enum):
@@ -58,6 +67,7 @@ class RebuiltChange(Enum):
 
 class WhyMakeEndsTheWork(Enum):
     ALREADY_AT_THE_APPROVED_VERSION = "the dependency was already at the approved version"
+    CHANGE_REQUESTS_ARE_REFUSED = WHY_REFUSED
 
 
 class WhyReleaseFailed(Enum):
@@ -68,6 +78,7 @@ class WhyReleaseFailed(Enum):
 type FactValue = (
     Door
     | Approval
+    | WhyIntakeEndsTheWork
     | WhyProposeEndsTheWork
     | TheClientIsTold
     | WhyMakeEndsTheWork
@@ -78,6 +89,7 @@ type FactValue = (
 type FactValues = (
     type[Door]
     | type[Approval]
+    | type[WhyIntakeEndsTheWork]
     | type[WhyProposeEndsTheWork]
     | type[TheClientIsTold]
     | type[WhyMakeEndsTheWork]
@@ -146,6 +158,12 @@ class KindFact:
 
 
 DOOR = KindFact("door", Stage.INTAKE, Door, ENDS_A_STAGE)
+WHY_INTAKE_ENDS_THE_WORK = KindFact(
+    "why Intake ends the work",
+    Stage.INTAKE,
+    WhyIntakeEndsTheWork,
+    frozenset({Outcome.NOTHING_NEEDED}),
+)
 APPROVED_BY = KindFact("approved by", Stage.DECIDE, Approval, frozenset({Outcome.DONE}))
 WHY_PROPOSE_ENDS_THE_WORK = KindFact(
     "why Propose ends the work",
@@ -171,6 +189,7 @@ WHY_RELEASE_FAILED = KindFact(
 )
 KIND_FACTS = (
     DOOR,
+    WHY_INTAKE_ENDS_THE_WORK,
     APPROVED_BY,
     WHY_PROPOSE_ENDS_THE_WORK,
     THE_CLIENT_IS_TOLD,

@@ -20,6 +20,7 @@ from sds.identity_and_secrets.landlord_backup import (
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.intake.backup_lane import BackupLane
+from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.stage import IntakeStage
@@ -127,6 +128,7 @@ class BackupFlow(Flow):
 
     def __init__(self):
         super().__init__()
+        self.change_requests = CHANGE_REQUESTS
         self.record = InMemoryRecord()
         self.member_record = InMemoryMemberRecord()
         self.now = NOW

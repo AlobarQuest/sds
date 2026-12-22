@@ -6,6 +6,7 @@ from dataclasses import replace
 
 import pytest
 
+from sds.intake.change_requests import CHANGE_REQUESTS
 from sds.intake.kinds_of_fact import KindOfFact
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.people import Client, Member
@@ -120,6 +121,7 @@ class FactFlow(Flow):
 
     def __init__(self, record=None):
         super().__init__()
+        self.change_requests = CHANGE_REQUESTS
         self.record = InMemoryRecord() if record is None else record
         self.stages[Stage.INTAKE].script = lambda given: Returned(
             Outcome.DONE, "a fact started the work", facts=(DOOR.said(Door.SOMETHING_HAPPENED),)

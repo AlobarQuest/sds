@@ -26,6 +26,7 @@ def test_the_facts_name_and_value_are_the_models_words():
     assert [member.value for member in WhyProposeEndsTheWork] == [
         "the client's version limit stops it",
         "the update is held",
+        "SDS doesn't take change requests yet",
     ]
     assert WHY_PROPOSE_ENDS_THE_WORK in KIND_FACTS
 
