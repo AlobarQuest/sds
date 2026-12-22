@@ -7,12 +7,8 @@ Outcome: done
 - **Database.** Connecting has a limit, and so does each statement, kept by the server. If the server goes silent, the client gives up 5 seconds after the statement limit and connects again next time.
 - **Settings.** `bitwarden_time_limit` (30, from 1 to 120), `record_connect_time_limit` (10, from 2 to 60), and `record_statement_time_limit` (30, from 1 to 300). HTTPS keeps `read_timeout`, which now covers the whole request.
 
-## Each fault, confirmed on main first
-- Bitwarden: against a silent server the whole process, a second thread included, stayed frozen for over 100 seconds, when I stopped it.
-- HTTPS and the redirect reader: with a 1-second limit, slow headers and a slow body were still being read at 10 seconds or more.
-- Database: `statement_timeout` was 0, and connecting to a silent server was still waiting at 15 seconds.
-
 ## Checks
+- I confirmed each fault the handoff names on main before changing anything; none was gone.
 - `make check`: `all checks: passed`, 20,640 of 20,640 tests. Earlier tries on this shared machine gave no answer: one was ended from outside, and others ran out of time in the types check while other workers were running theirs.
 - New tests use a server that never answers and one that sends a byte at a time, each with a second thread that has to keep running: for HTTPS, the redirect reader, and Bitwarden. The database's use a silent server and one that goes silent midway.
 - `code-standards risk`: high-risk (secrets files). `/code-review`: 4 findings; 2 fixed, 2 under concerns.
