@@ -1,8 +1,9 @@
 """Open the record's database. This is the only place an engine is made.
 
-Every wait on the database has a limit (rule 21). Connecting stops at one. A statement stops at
-another, which the server keeps, a wait for a lock included; and a server that has gone silent, so
-can't keep it, is given up on `SILENT_FOR` seconds later, and its connection closed.
+Every wait on the database has a limit (rule 21). Connecting stops at one, for each address the host
+has. A statement stops at another, which the server keeps, a wait for a lock included; and a server
+that has gone silent, so can't keep it, is given up on `SILENT_FOR` seconds later, and its
+connection closed.
 """
 
 from collections.abc import Callable

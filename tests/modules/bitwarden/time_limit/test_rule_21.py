@@ -5,6 +5,8 @@ import base64
 import gc
 import secrets
 import subprocess
+import sys
+import threading
 import time
 import uuid
 from functools import partial
@@ -14,6 +16,7 @@ import pytest
 from sds.identity_and_secrets.store import Read, read
 from sds.identity_and_secrets.values import SecretValue
 from sds.modules.bitwarden.sdk import real_sdk
+from sds.modules.bitwarden.stoppable import StoppableSdk
 from tests.fakes.slow_server.conftest import ADDRESS, Beating, SlowServer
 from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.modules.bitwarden.conftest import made
@@ -24,6 +27,15 @@ LIMIT = 2.0
 SOON = 10.0
 # The start of a TLS record that says 16,384 bytes follow, so a client reads on for all of them.
 A_RECORD = b"\x16\x03\x03\x40\x00\x02"
+
+# Stands where the SDK's process does, and takes over half the limit to answer each command.
+SLOW_TO_ANSWER = """
+import sys, time
+sys.stdin.readline()
+for _ in sys.stdin:
+    time.sleep(1.2)
+    print('"done"', flush=True)
+"""
 
 SLOW = {"never answers": (b"", b""), "a byte at a time": (A_RECORD, b"\x00")}
 
@@ -70,6 +82,25 @@ def test_rule_21_a_call_waiting_its_turn_waits_no_longer_than_the_limit():
                 sdk.login("made-up")
             assert LIMIT <= time.monotonic() - start < SOON
         assert server.asked == []
+
+
+def test_rule_21_a_call_that_waited_its_turn_still_has_its_whole_limit(monkeypatch):
+    monkeypatch.setattr(
+        "sds.modules.bitwarden.stoppable.COMMAND", (sys.executable, "-I", "-c", SLOW_TO_ANSWER)
+    )
+    sdk = StoppableSdk("{}", LIMIT)
+    answers = []
+    calls = [
+        threading.Thread(target=lambda: answers.append(sdk.run_command("{}"))) for _ in range(2)
+    ]
+    start = time.monotonic()
+    for call in calls:
+        call.start()
+    for call in calls:
+        call.join()
+    assert answers == ["done", "done"]
+    # Together they took longer than the limit, which is each one's own.
+    assert time.monotonic() - start > LIMIT
 
 
 def test_rule_21_the_process_ends_with_the_client_that_started_it(monkeypatch):

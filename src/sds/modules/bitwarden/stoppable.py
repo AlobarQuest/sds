@@ -4,17 +4,18 @@
 A `StoppableSdk` stands where the SDK's native client does, inside `bitwarden_sdk`'s own
 `BitwardenClient`, and passes each command to the process `sdk_child` runs, over a pipe. The process
 starts at the first command and keeps the login for the next, one command at a time. A command
-that isn't answered within the limit, its wait for its turn and the process's start included, raises
-`TimeoutError`, and the process is killed: whether Bitwarden did what was asked isn't known. A
-process that ended answers nothing more, so each later command raises `SdkEnded`, and the account
-builds a new client and logs in again. The process ends with the client that started it.
+waits for its turn no longer than the limit, and then is never sent. Once it has its turn it has the
+whole limit, the process's start included, so an earlier slow command never cuts it short. One that
+isn't answered by then raises `TimeoutError`, and the process is killed: whether Bitwarden did what
+was asked isn't known. A process that ended answers nothing more, so each later command raises
+`SdkEnded`, and the account builds a new client and logs in again. The process ends with the client
+that started it.
 """
 
 import json
 import subprocess
 import sys
 import threading
-import time
 import weakref
 from typing import Final
 
@@ -39,11 +40,10 @@ class StoppableSdk:
 
     def run_command(self, command: str) -> str:
         """The SDK's reply to `command`, both the SDK's own JSON."""
-        start = time.monotonic()
         if not self._turn.acquire(timeout=self._limit):
             raise TimeoutError("the SDK was busy past the time limit")
         try:
-            limit = TimeLimit(max(0.0, start + self._limit - time.monotonic()))
+            limit = TimeLimit(self._limit)
             return limit.run(lambda: self._exchange(command, limit))
         finally:
             self._turn.release()

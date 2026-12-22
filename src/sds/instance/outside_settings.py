@@ -67,7 +67,8 @@ RECORD_PASSWORD_SECRET: Final = BitwardenId(
 RECORD_CONNECT_TIME_LIMIT: Final = WholeNumber(
     name="record_connect_time_limit",
     meaning=(
-        "The seconds connecting to the record's database may take. The default is"
+        "The seconds connecting to the record's database may take, for each address its host"
+        " has. The default is"
         f" {DEFAULT_CONNECT_LIMIT}."
     ),
     lowest=2,

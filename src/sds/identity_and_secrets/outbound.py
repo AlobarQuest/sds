@@ -163,8 +163,8 @@ class Outbound:
         sender's own cap when it's none; at 0 the body isn't read, and the reply's is empty.
 
         Raises `Refused` before anything is sent, `ValueError` for headers, a second secret, a
-        body, a timeout, or a cap of the wrong shape, and `NoAnswer` for a redirect (as `Redirected`,
-        which holds its status), no answer, or a reply that isn't one.
+        body, a timeout, or a cap of the wrong shape, and `NoAnswer` for a redirect (as
+        `Redirected`, which holds its status), no answer, or a reply that isn't one.
         """
         held = [credential] if credential is not None else []
         if header_secret is not None:
