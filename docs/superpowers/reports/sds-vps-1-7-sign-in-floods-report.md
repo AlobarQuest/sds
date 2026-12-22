@@ -25,7 +25,7 @@ Branch `hq/sds-vps-1-7-sign-in-floods`, from `bf7b4b9`.
   and `/health/live` gave no answer in 3 seconds.
 - `tests/change_manager/test_floods.py`: a sign-in after 2,000 begun ones succeeds; live answers with every worker
   thread busy; 100 credential asks run one check on one thread.
-- CI's `make check` on PR #291: `all checks: passed`, with 20,525 tests. Here, on a busy machine, `make check` was
+- CI's `make check` on PR #291: `all checks: passed`, with 20,599 tests. Here, on a busy machine, `make check` was
   stopped twice from outside, so I ran its tests in three parts and its other checks apart. All passed but one test,
   where pyright ran past its time limit; the types check passes when run alone.
 - Reviews: `/code-review` found nothing that must be fixed; one of its fixes is in. The risk check says `high-risk`,
