@@ -184,6 +184,17 @@ def test_an_ask_for_a_fresh_answer_never_gets_a_check_begun_before_it(asking, he
     assert (held.runs, held.most_at_once) == (2, 1)
 
 
+@pytest.mark.parametrize("given", ["No-Cache", "max-age=0, no-cache"])
+def test_a_fresh_answer_is_asked_for_by_the_directive_however_its_spelled(asking, held, given):
+    async def asked():
+        async with asking() as client:
+            await client.get(CREDENTIAL_CHECK_PATH)
+            await client.get(CREDENTIAL_CHECK_PATH, headers={"Cache-Control": given})
+
+    asyncio.run(asked())
+    assert held.runs == 2
+
+
 def test_a_check_that_raises_keeps_nothing_and_the_next_ask_checks_again(asking, held):
     async def raised():
         held.raises = True

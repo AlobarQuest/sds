@@ -10,9 +10,10 @@ One check runs at a time, on one worker thread, and its answer is kept for `KEPT
 the check began. Every other ask waits its turn on the event loop, holding no thread, so a burst of
 asks takes no thread from Change Manager's pages, however slow the instance is.
 
-An ask with `Cache-Control: no-cache` (RFC 9111 section 5.2.1.4) gets only a check begun after it.
-A rotation asks this way once it has placed a new value, and judges the reply itself, so an answer
-from before the switch never passes it. Those asks wait their turn too, and share the next check.
+An ask with `Cache-Control: no-cache` (RFC 9111 section 5.2.1.4) gets only a check begun after it. A
+rotation asks this way once it has placed a new value, and judges the reply itself, so an answer
+from before the switch never passes it. Those asks wait their turn too, and share the next check, so
+they never run two at once.
 """
 
 import asyncio
@@ -76,8 +77,14 @@ def credential_check_route(
 
     @routes.get(CREDENTIAL_CHECK_PATH)
     async def credential_check(request: Request) -> JSONResponse:
-        asks_fresh = all(request.headers.get(name) == value for name, value in FRESH.items())
-        answer = await checks.answer(0.0 if asks_fresh else KEPT_SECONDS)
+        answer = await checks.answer(0.0 if _asks_fresh(request) else KEPT_SECONDS)
         return JSONResponse({ANSWER_FIELD: answer.value}, headers={"Cache-Control": "no-store"})
 
     return routes
+
+
+def _asks_fresh(request: Request) -> bool:
+    """Whether the request's `Cache-Control`, a list of directives in any case, holds `FRESH`'s."""
+    [(name, fresh)] = FRESH.items()
+    directives = ",".join(request.headers.getlist(name)).split(",")
+    return fresh in {each.strip().lower() for each in directives}
