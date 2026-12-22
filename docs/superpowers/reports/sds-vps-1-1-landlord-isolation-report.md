@@ -15,7 +15,7 @@ Each fault was confirmed at `bf7b4b9` by a failing test before its fix. None was
 New tests are in `tests/landlord/isolation/`. The share, read-out, pattern, and reaper tests show client-b answered, or its launch reaped, while client-a's launch misbehaves.
 
 ## Checks
-- `make check`: @@CHECK@@
+- `make check`: no single run in the worktree ended green, because other workers loaded the machine. Two runs were stopped by a signal from outside. The last passed every check but `types`, where pyright ran past its 120 s limit, and one test of 20,660, `test_the_clean_tree_is_passed`, for the same reason. Rerun alone on the same commit, both passed, and that test is a whole green `make check` over a copy of the tree. CI runs it again on the PR.
 - The pattern matcher against real `git check-ignore`, on random patterns: about 190,000 cases differed only for an escaped slash, since fixed. About 30,000 cases after the fix: 2 differ, both `**\/**`.
 - A read-out of 100,000 files (244 MiB) took 5.5 s, and 24.5 s on a busy machine.
 - `/code-review` (medium): 5 findings. Three fixed (parent folder flush, tar entries kept in memory, time inside skipped content); two are under My calls. `code-standards risk`: `normal`.
