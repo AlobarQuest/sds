@@ -164,6 +164,8 @@ def test_any_clients_databases_container_is_refused(recording, client):
 def test_a_restore_that_cant_tell_whose_container_it_is_couldnt_check(recording, broken):
     key, container = recording.backed_up(), SCRATCH
     if broken == "list":
+        # The landlord's asks fall back to the last good list, which this one was.
+        recording.landlord.clients.read()
         recording.clients.write_text("not toml [")
     elif broken == "records":
         recording.landlord.launches.journal.write_created("made-up", {"client": "client-a"})
