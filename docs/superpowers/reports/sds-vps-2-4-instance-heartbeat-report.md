@@ -18,7 +18,7 @@ Confirmed on `main`'s code first: a hung runner still gave ready 200, a stop set
 
 ## Checks
 
-- `make check` here: its result goes here once it has run.
+- `make check` here: `all checks: passed` (22,532 tests collected, 22,532 passed), before this result was written in; the words and secrets checks were run again with it.
 - CI: its result is in the PR's description only.
 - `/code-review` (high): six findings, five fixed; the sixth is the first concern below.
 - `code-standards risk`: high-risk (secrets), so `vendor-review` ran twice: Claude and Codex finished, agy is off by configuration. Codex found two faults, both reproduced and fixed with a test: a failed alert path stopped counting as failed while its next check waited, and sends that each fail slowly never counted as failed. The fix for the second came after the last review run. Codex's third point I didn't take; it's under my calls.
