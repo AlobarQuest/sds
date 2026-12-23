@@ -213,13 +213,15 @@ class PathKind(Enum):
 
 @dataclass(frozen=True)
 class Container:
-    """A container as Docker gives it: its name, its labels, the networks it's on, and whether it
-    runs."""
+    """A container as Docker gives it: its name, its labels, the networks it's on, whether it
+    runs, and the image it was created from, as it was named then. Only an inspect gives the
+    image."""
 
     name: str
     labels: Mapping[str, str]
     networks: tuple[str, ...] = ()
     running: bool = False
+    image: str = ""
 
 
 @dataclass(frozen=True)

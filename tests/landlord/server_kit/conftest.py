@@ -46,7 +46,12 @@ BACKUPS = {
 OPTIONAL_IDS = "".join(
     f'{name} = "00000000-0000-4000-8000-0000000001{number:02}"\n'
     for number, name in enumerate(
-        ("landlord_heartbeat_address", "instance_heartbeat_address", "landlord_credential")
+        (
+            "landlord_heartbeat_address",
+            "instance_heartbeat_address",
+            "landlord_credential",
+            "landlord_release_heartbeat_address",
+        )
     )
 )
 BUCKETS = "".join(
@@ -78,6 +83,7 @@ SECRETS = {
     )
 } | {
     "landlord_heartbeat_address": "https://beats.example.test/ping/made-up-landlord",
+    "landlord_release_heartbeat_address": "https://beats.example.test/ping/made-up-release",
     "instance_heartbeat_address": "https://beats.example.test/ping/made-up-instance",
     "landlord_credential": new_credential().reveal(),
 }

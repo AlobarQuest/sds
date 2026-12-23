@@ -44,7 +44,7 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, exception text, and secret names, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, release list, exception text, and secret names, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -174,6 +174,13 @@ doesn't read.
 
 - `src/sds/checks/uv_version_check.py` says why, and `docs/operations/dependency-updates.md` how to
   move uv.
+
+The release list check fails when `deploy/releases.toml`, the list of approved releases, isn't of its
+shape, or when an entry that a commit put there was changed or taken away since. It gives couldn't
+check when the list or its history can't be read.
+
+- `src/sds/checks/release_list.py` is the one home of the list's shape, and
+  `docs/operations/releases.md` says how to add a release.
 
 The exception text check fails on code that reads meaning out of an exception's text, by comparing
 it, matching its start or end, or running a pattern over it. A line that has to is excused only by a

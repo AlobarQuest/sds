@@ -33,10 +33,12 @@ class FakeContainer:
 
 @dataclass
 class FakeProxy:
-    """A container outside the launches, by its address on each network it's on."""
+    """A container outside the launches, by its address on each network it's on, and the image it
+    was created from."""
 
     addresses: dict[str, IPv4Address]
     running: bool = True
+    image: str = ""
 
 
 def _timeout(docker, root, arguments):
@@ -199,7 +201,7 @@ class FakeDocker:
         self._fail("inspect")
         if name in self.others:
             other = self.others[name]
-            return Container(name, {}, tuple(sorted(other.addresses)), other.running)
+            return Container(name, {}, tuple(sorted(other.addresses)), other.running, other.image)
         return self._as_listed(name) if name in self.containers_ else None
 
     def address_on(self, name, network):
@@ -223,7 +225,13 @@ class FakeDocker:
         return [self._as_listed(n) for n, c in self.containers_.items() if label in c.new.labels]
 
     def running_named(self, prefix):
-        return [self._as_listed(n) for n in self.containers_ if n.startswith(prefix)]
+        self._fail("running_named")
+        named = [n for n in (*self.containers_, *self.others) if n.startswith(prefix)]
+        return [
+            self._as_listed(n) if n in self.containers_ else Container(n, {}, running=True)
+            for n in named
+            if n in self.containers_ or self.others[n].running
+        ]
 
     def remove_container(self, name):
         self._fail("remove_container")

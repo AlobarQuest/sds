@@ -61,6 +61,7 @@ NAMES = (
     "secret files",
     "pins",
     "image pins",
+    "release list",
     "exception text",
     "secret names",
 )

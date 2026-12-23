@@ -23,6 +23,7 @@ LANDLORDS_FILES = {
     "/run/sds/github-app-key",
     "/run/sds/coolify-token",
     "/run/sds/heartbeat-address",
+    "/run/sds/release-heartbeat-address",
     "/run/sds/r2-testclient",
     "/run/sds/landlord-r2",
 }

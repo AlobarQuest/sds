@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from sds.landlord.__main__ import main
+from sds.landlord.approved_releases import ListAddress
 from sds.landlord.backup_settings import (
     DEFAULT_DUMP_BYTES,
     DEFAULT_DUMP_SECONDS,
@@ -84,6 +85,9 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         disk_free_mib=5120,
         heartbeat_seconds=60,
         heartbeat_file=Path("/run/sds/heartbeat-address"),
+        releases_address=ListAddress("AlobarQuest/sds", "main", "deploy/releases.toml"),
+        release_limit_seconds=86400,
+        release_heartbeat_file=Path("/run/sds/release-heartbeat-address"),
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PROXY": "other-proxy"}).proxy == "other-proxy"
 
@@ -119,6 +123,7 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         ("SDS_LANDLORD_SERVED_HERE", '["https://id.example.test"]'),
         ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
         ("SDS_LANDLORD_PROXY", "Coolify Proxy"),
+        ("SDS_LANDLORD_RELEASE_HEARTBEAT_FILE", "release-heartbeat-address"),
     ],
 )
 def test_a_setting_missing_or_of_the_wrong_shape_is_named(name, value):

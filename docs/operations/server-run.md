@@ -51,6 +51,7 @@ done yet stops, names the step, and goes on from there when it's run again.
    | `secrets.github_app_key` | The landlord's | The GitHub App's private key, PEM |
    | `secrets.instance_token` | The landlord's | The access token of the instance's machine account |
    | `secrets.landlord_heartbeat_address`, optional | The landlord's | [The landlord's heartbeat](#the-landlords-health-and-heartbeat)'s ping address, whole |
+   | `secrets.landlord_release_heartbeat_address`, optional | The landlord's | [The running release's heartbeat](releases.md#the-alert)'s ping address, whole, another one |
    | `secrets.instance_heartbeat_address`, optional | The landlord's | [The instance's heartbeat](#the-instances-health-and-heartbeat)'s ping address, whole, another one |
    | `secrets.landlord_credential`, optional | The landlord's | [The instance's landlord credential](#the-instances-landlord-credential) |
    | `access_key_id` and `secret_access_key` in `backups.client` and in `backups.landlord`, optional | The landlord's | One half each of [a bucket's R2 credential](landlord-backups.md) |
@@ -92,7 +93,8 @@ of its own, outside the reserved range.
 ```
 
 Give the landlord its heartbeat address, so its silence raises an alert:
-[how](#the-landlords-health-and-heartbeat). Then the instance's, another one:
+[how](#the-landlords-health-and-heartbeat). Give it a second, so a part that doesn't run the approved
+release raises one: [how](releases.md#the-alert). Then the instance's, another one:
 [how](#the-instances-health-and-heartbeat). Until the instance's is there, `person` says so.
 
 Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
@@ -162,7 +164,7 @@ out.
 | Container | What goes back when it's missing | Restarted for |
 |---|---|---|
 | The instance | The Warden's stop, its settings, its Bitwarden token, its landlord credential, its heartbeat's address, and its place on the landlord network | Its settings or its token |
-| The landlord | Its place on the client's landlord network, the GitHub App's key, Coolify's token, its heartbeat's address, and each R2 credential | Nothing |
+| The landlord | Its place on the client's landlord network, the GitHub App's key, Coolify's token, its two heartbeats' addresses, and each R2 credential | Nothing |
 | Change Manager | Its settings. The instance puts [its credential](#change-managers-credential) back | Its settings |
 
 - **It never creates, deploys, resizes, or issues anything,** and never replaces a file that's there, but for
@@ -351,6 +353,9 @@ address. With no ID there, place it by hand, with all three steps:
 
 The same command replaces an address, with no restart. The file is on the landlord's own volume, so a
 deploy keeps it.
+
+Whether what runs is the approved release is no part of this health. It has
+[a page and a heartbeat of its own](releases.md).
 
 ## The instance's health and heartbeat
 

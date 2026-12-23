@@ -79,6 +79,7 @@ record_owner_password = "00000000-0000-4000-8000-000000000014"
 # Optional: each heartbeat's ping address, and the instance's landlord credential, which the landlord
 # makes. `docs/operations/server-run.md` says what happens without each.
 # landlord_heartbeat_address = "00000000-0000-4000-8000-000000000015"
+# landlord_release_heartbeat_address = "00000000-0000-4000-8000-000000000022"
 # instance_heartbeat_address = "00000000-0000-4000-8000-000000000016"
 # landlord_credential = "00000000-0000-4000-8000-000000000017"
 
@@ -125,6 +126,11 @@ SDS_LANDLORD_STALE_SECONDS = "300"
 SDS_LANDLORD_REAPER_SECONDS = "300"
 SDS_LANDLORD_DISK_FREE_MIB = "5120"
 SDS_LANDLORD_HEARTBEAT_SECONDS = "60"
+# Optional, each with the value it has when it's left out: where the list of approved releases is
+# read, and the seconds, from 3600 to 604800, that a part may run another release before that raises
+# an alert (`docs/operations/releases.md`).
+# SDS_LANDLORD_RELEASES_ADDRESS = "https://raw.githubusercontent.com/AlobarQuest/sds/main/deploy/releases.toml"
+# SDS_LANDLORD_RELEASE_LIMIT_SECONDS = "86400"
 
 # The instance's settings that the kit doesn't work out itself.
 [instance]

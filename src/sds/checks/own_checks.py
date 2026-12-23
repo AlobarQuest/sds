@@ -14,6 +14,7 @@ from sds.checks.exception_text_check import check_exception_text
 from sds.checks.image_pins_check import check_image_pins
 from sds.checks.pins_check import check_pins
 from sds.checks.pytest_check import check_tests
+from sds.checks.release_list_check import check_release_list
 from sds.checks.result import Answer, Result, combine
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.checks.secret_files_check import check_secret_files_ignored
@@ -40,6 +41,7 @@ CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("pins", check_pins),
     ("image pins", check_image_pins),
     ("uv version", check_uv_version),
+    ("release list", check_release_list),
     ("exception text", check_exception_text),
     ("secret names", check_secret_names),
 )

@@ -2,7 +2,8 @@
 declares, never whatever is on its volume.
 
 - The client list and its last good copy (`client_list`), the credentials' hashes (`credentials`),
-  the buckets file (`backup_settings`), and the journals (`journal`), each by its own name's shape.
+  the buckets file (`backup_settings`), the journals (`journal`), and the note of the running
+  release (`release_note`), each by its own name's shape.
 - Any other file, or folder, is left out and named, but the landlord's own locks, dumps, and note of
   its last good copy, which are known. So is a file that's a client's or the landlord's own R2
   credential, or one that a setting names as a placed secret, by its path or by the file itself,
@@ -27,6 +28,7 @@ from sds.landlord.client_list import KEPT, LOCK
 from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS
 from sds.landlord.launches import is_a_launch_name
 from sds.landlord.logs import log
+from sds.landlord.release_note import RELEASE_NOTE
 
 # The landlord's note of its last good copy, in its state folder.
 COPIED: Final = "state-copied.json"
@@ -118,7 +120,8 @@ class StateFiles:
         return {name for name in given if here / name in journals}
 
     def _goes_in(self, path: Path) -> bool:
-        if path in {self.clients, self.hashes, self.buckets, self.state / KEPT}:
+        kept = {self.state / KEPT, self.state / RELEASE_NOTE}
+        if path in {self.clients, self.hashes, self.buckets} | kept:
             return True
         if path.suffix != RECORD:
             return False

@@ -189,6 +189,11 @@ _HOSTING: Final = {
 _PUBLIC_NAMES: Final = {each.name: _HOSTS for each in fields(PublicNames)}
 
 
+def instances_container(client: str) -> str:
+    """The name of the container of `client`'s instance, which the server kit fixes."""
+    return f"{client}-instance"
+
+
 def read_list(path: Path) -> bytes:
     try:
         return path.read_bytes()

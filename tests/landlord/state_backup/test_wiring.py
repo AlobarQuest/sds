@@ -38,6 +38,7 @@ def test_a_landlord_with_backups_set_copies_its_state_on_a_schedule(copying):
         settings.github_app_key,
         settings.coolify_token,
         settings.heartbeat_file,
+        settings.release_heartbeat_file,
     }
     stop = threading.Event()
     stop.set()
@@ -53,4 +54,4 @@ def test_a_landlord_with_no_backups_set_has_no_schedule_for_it(copying):
     settings = _settings(copying)
     served = landlord_from(settings, FakeSender(), copying.backing.docker)
     assert served.state_copies is None
-    assert len(schedules(settings, served, threading.Event())) == 7
+    assert len(schedules(settings, served, threading.Event())) == 8

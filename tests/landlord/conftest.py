@@ -24,6 +24,7 @@ from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedFile
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.approved_releases import ApprovedReleases, ListAddress
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import Repository
 from sds.landlord.coolify_version import CoolifysVersion
@@ -32,6 +33,8 @@ from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Rea
 from sds.landlord.heartbeat import Heartbeat
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
+from sds.landlord.release_note import RELEASE_NOTE
+from sds.landlord.running_release import RunningRelease
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.settings import DEFAULT_LOGS_CAPS
 from sds.landlord.vendors import (
@@ -257,6 +260,7 @@ def running_landlord(
         return launches.now().timestamp()
 
     address = tmp_path / "heartbeat-address"
+    nowhere = outbound(FakeSender())
     served = Landlord(
         clients=ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE),
         hashes=hashes,
@@ -273,6 +277,14 @@ def running_landlord(
             disk=lambda: free_disk(tmp_path, 1),
         ),
         heartbeat=Heartbeat(PlacedFile(address), outbound(FakeSender())),
+        running_release=RunningRelease(
+            ApprovedReleases(ListAddress("made-up-owner/sds", "main", "made-up.toml"), nowhere),
+            lambda: [],
+            tmp_path / "state" / RELEASE_NOTE,
+            timedelta(days=1),
+            Heartbeat(PlacedFile(tmp_path / "release-heartbeat-address"), nowhere),
+            launches.now,
+        ),
         backups=backups,
         migrations=migrations,
         state_copies=state_copies,

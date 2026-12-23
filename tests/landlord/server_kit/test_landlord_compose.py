@@ -7,7 +7,7 @@ import re
 
 from kit_derived import IMAGES_OWN, landlords_environment, read_settings
 
-from sds.landlord.settings import OPTIONAL, READERS
+from sds.landlord.settings import OPTIONAL, READERS, WITH_DEFAULTS
 from tests.landlord.server_kit.conftest import EXAMPLE, KIT
 
 COMPOSE = (KIT / "landlord.compose.yaml").read_text()
@@ -29,7 +29,7 @@ def test_each_landlord_setting_is_passed_through_by_its_own_name():
     }
     assert {name for name, found in passed.items() if found["rule"] == ":-"} == {
         name for group in OPTIONAL for name, _ in group.values()
-    }
+    } | {name for name, _, _ in WITH_DEFAULTS.values()}
 
 
 def test_the_environment_holds_no_value():

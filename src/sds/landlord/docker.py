@@ -396,10 +396,12 @@ def _labels(given: object) -> dict[str, str]:
 
 def _container(inspected: dict) -> Container:
     name = str(inspected.get("Name", "")).lstrip("/")
-    labels = _labels((inspected.get("Config") or {}).get("Labels"))
+    config = inspected.get("Config") or {}
+    labels, image = _labels(config.get("Labels")), config.get("Image")
     networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
     running = (inspected.get("State") or {}).get("Running") is True
-    return Container(name, labels, tuple(sorted(networks)), running)
+    named = image if isinstance(image, str) else ""
+    return Container(name, labels, tuple(sorted(networks)), running, named)
 
 
 def _ipv4(given: object) -> IPv4Address | None:

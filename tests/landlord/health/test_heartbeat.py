@@ -10,6 +10,7 @@ import pytest
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.__main__ import landlord_from, schedules
+from sds.landlord.approved_releases import RAW_HOST
 from sds.landlord.settings import settings_from
 from tests.fakes.docker.conftest import FakeProxy
 from tests.landlord.conftest import log_lines
@@ -32,6 +33,15 @@ def test_it_says_success_or_failure_and_nothing_when_a_check_couldnt_check(
     assert sent == [("GET", address, b""), ("GET", f"{address}/fail", b"")]
     failed, silent = log_lines(capfd.readouterr())
     assert (failed["reason"], silent["reason"]) == ("a made-up reason",) * 2
+
+
+def test_a_body_is_posted_and_a_beat_says_whether_it_was_taken(heartbeat, address):
+    beating, sender = heartbeat(TAKEN, Reply(200, b"OK (not found)"))
+    assert beating.beat(FAILED, "made up: \u2713") is True
+    assert beating.beat(PASSED, "made up") is False
+    assert beating.beat(COULDNT_CHECK, "made up") is False
+    sent = [(each.method, each.url, each.body.decode()) for each in sender.sent]
+    assert sent == [("POST", f"{address}/fail", "made up: \u2713"), ("POST", address, "made up")]
 
 
 def test_with_no_address_placed_nothing_is_sent_and_the_log_says_so_once(
@@ -74,7 +84,8 @@ def test_what_isnt_an_address_is_couldnt_check_and_the_log_says_why(heartbeat, p
 
 
 class Outside:
-    """Coolify and Healthchecks, each answering by its host; `beats` holds each heartbeat's path."""
+    """Coolify, GitHub, which has no list of approved releases, and Healthchecks, each answering by
+    its host; `beats` holds each heartbeat's path."""
 
     def __init__(self):
         self.beats = []
@@ -82,6 +93,8 @@ class Outside:
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
         if url == f"https://{GOOD['SDS_LANDLORD_COOLIFY_HOST']}/api/v1/version":
             return Reply(200, b"4.7.13")
+        if url.startswith(f"https://{RAW_HOST}/"):
+            return Reply(404, b"")
         self.beats.append(url)
         return TAKEN
 
