@@ -9,7 +9,7 @@ from sds.instance.runner import Runner
 from sds.make.attempt import Ended
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch
-from tests.instance.run.conftest import changed
+from tests.instance.run.conftest import changed, named, unwrapped
 from tests.make.change.conftest import DONE, TEST, WRITE, Model
 
 
@@ -101,9 +101,9 @@ def test_rule_35_reports_of_a_run_done_before_the_stop_are_raised_under_it(
 ):
     waiting = []
     dependencies.raises = OSError("made-up")
-    npm = wired.reporters[0].reporter
+    npm = unwrapped(wired.reporters[0])
     off = ReporterOffTheLoop(npm, Background(start=waiting.append, grace=0))
-    runner = Runner(changed(wired, reporters=(off,)), clock)
+    runner = Runner(changed(wired, reporters=named(off)), clock)
     runner.one_pass()
     assert hub.sent == []
 

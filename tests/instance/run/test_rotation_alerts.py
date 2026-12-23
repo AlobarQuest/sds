@@ -7,6 +7,7 @@ from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert
 from sds.intake.answers import Refusal, couldnt_check, refused, started
 from sds.intake.rotation_lane import RotationReport
+from tests.instance.run.conftest import named
 
 SECRET = "made_up_secret"
 
@@ -20,7 +21,7 @@ class Fixed:
 
 
 def sent_for(wired, clock, hub, *reports):
-    Runner(replace(wired, reporters=(Fixed(*reports),)), clock).one_pass()
+    Runner(replace(wired, reporters=named(Fixed(*reports))), clock).one_pass()
     return [alert for alert in hub.sent if alert["title"] in {a.title for a in RunnerAlert}]
 
 
@@ -30,7 +31,7 @@ def test_a_secret_within_its_age_or_reported_is_no_alert(wired, clock, hub):
     assert sent_for(wired, clock, hub, *reports) == []
 
 
-def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_secret(wired, clock, hub):
+def test_couldnt_check_and_a_refusal_are_alerts_and_neither_hides_the_other(wired, clock, hub):
     unsure, refusal = sent_for(
         wired,
         clock,
@@ -41,5 +42,5 @@ def test_couldnt_check_and_a_refusal_are_alerts_with_one_key_for_the_secret(wire
 
     assert unsure["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
     assert refusal["title"] == RunnerAlert.REPORT_REFUSED.title
-    assert unsure["key"] == refusal["key"]
+    assert unsure["key"] != refusal["key"]
     assert SECRET in unsure["message"] and "made-up store failed" in unsure["message"]

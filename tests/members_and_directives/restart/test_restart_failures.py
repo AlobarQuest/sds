@@ -15,7 +15,7 @@ from sds.orchestrator.entries import Happened, Moved, Outcome, Replied, Retried,
 from sds.orchestrator.stages import Stage
 from sds.release.restart import MOST_READS
 from sds.watch_and_report.restart import StillDownError
-from tests.members_and_directives.restart.conftest import APP, FAILED, NAME
+from tests.members_and_directives.restart.conftest import APP, COULDNT, FAILED, NAME
 
 
 def test_a_refused_restart_is_stuck_at_release_with_the_refusal(flow):
@@ -277,3 +277,17 @@ def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_l
 
     assert flow.run().kind is StepKind.FINISHED
     assert len(flow.restarts.asked) == 1
+
+
+def test_it_says_whom_it_looked_at_whole_so_a_condition_thats_gone_closes(flow):
+    flow.app.answers = [COULDNT] * 3
+    flow.report()
+    assert flow.lane.looked == {None}
+
+    flow.report()
+    assert flow.lane.looked == set()
+
+    flow.app.up = True
+    flow.later(minutes=5)
+    flow.report()
+    assert flow.lane.looked == {None, NAME}

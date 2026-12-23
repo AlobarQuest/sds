@@ -121,7 +121,7 @@ class Answers:
         return answer
 
 
-def waiting(wired, clock, lock, poll):
+def waiting(wired, clock, sender, lock, poll):
     """A runner that waits for `lock`, on a database it never opens."""
     return OneRunner(
         wired,
@@ -129,31 +129,54 @@ def waiting(wired, clock, lock, poll):
         lock=lock,
         acting=Acting(lock),
         engine=open_engine(UNOPENED),
-        sender=wired.sender,
+        sender=sender,
         poll=poll,
     )
 
 
 def test_rule_21_a_record_that_cant_be_asked_for_its_lock_is_raised_and_asked_again(
-    wired, clock, hub
+    wired, clock, sender, hub
 ):
     ending = PassesTime(3)
     lock = Answers(OperationalError("made-up", None, Exception("zz-secret")))
 
-    waiting(wired, clock, lock, poll=1.0).run(ending)
+    waiting(wired, clock, sender, lock, poll=1.0).run(ending)
 
     assert ending.waited == [wired.every] * 3
-    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 3
+    # Still open, so it's sent once until the set time has passed.
+    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN]
     assert "OperationalError" in hub.sent[0]["message"]
     assert "zz-secret" not in str(hub.sent)
 
 
-def test_rule_21_a_wait_for_another_runner_is_raised_only_once_its_long(wired, clock, hub):
-    waiting(wired, clock, Answers(False), poll=LONG_WAIT / 4).run(PassesTime(4))
+def test_rule_21_an_alert_about_the_lock_that_couldnt_be_sent_is_tried_again(
+    wired, clock, sender, hub
+):
+    hub.raises = OSError("made-up")
+    lock = Answers(OperationalError("made-up", None, Exception("zz-secret")))
+
+    waiting(wired, clock, sender, lock, poll=1.0).run(PassesTime(3))
+
+    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 3
+
+
+def test_rule_21_an_alert_about_the_lock_is_tried_again_while_another_runner_holds_it(
+    wired, clock, sender, hub
+):
+    hub.raises = OSError("made-up")
+    lock = Answers(OperationalError("made-up", None, Exception("zz-secret")), False)
+
+    waiting(wired, clock, sender, lock, poll=float(wired.every)).run(PassesTime(4))
+
+    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 4
+
+
+def test_rule_21_a_wait_for_another_runner_is_raised_only_once_its_long(wired, clock, sender, hub):
+    waiting(wired, clock, sender, Answers(False), poll=LONG_WAIT / 4).run(PassesTime(4))
     assert hub.sent == []
 
-    waiting(wired, clock, Answers(False), poll=LONG_WAIT / 4).run(PassesTime(10))
-    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN] * 2
+    waiting(wired, clock, sender, Answers(False), poll=LONG_WAIT / 4).run(PassesTime(10))
+    assert [alert["title"] for alert in hub.sent] == [NOT_TAKEN]
 
 
 @pytest.fixture
@@ -175,6 +198,16 @@ def expired(record, clock):
     return "work-a"
 
 
+def one_pass_long(wired, clock):
+    """A runner whose loop ends after each pass."""
+    return Runner(wired, clock, wait=lambda seconds: True)
+
+
+def a_pass(runner):
+    """One pass of the runner's loop."""
+    runner.run(threading.Event())
+
+
 def expiry_alerts(hub, wired):
     key = WorkAlerts(wired.instance).key("work-a", Condition.EXPIRED, None)
     return [alert for alert in hub.sent if alert["key"] == key]
@@ -184,36 +217,36 @@ def test_rule_21_the_next_runner_sends_an_expiry_alert_that_wasnt_known_to_be_se
     wired, record, clock, hub, expired
 ):
     hub.raises = OSError("made-up")
-    Runner(wired, clock).one_pass()
+    a_pass(one_pass_long(wired, clock))
     assert [type(entry) for entry in record.entries(expired)] == [Moved, Expired]
 
     hub.raises = None
     hub.sent.clear()
-    following = Runner(wired, clock)
-    following.one_pass()
+    following = one_pass_long(wired, clock)
+    a_pass(following)
     assert len(expiry_alerts(hub, wired)) == 1
 
     # Sent, so the work goes on to its end and the alert isn't sent again.
-    following.one_pass()
+    a_pass(following)
     assert len(expiry_alerts(hub, wired)) == 1
 
 
 def test_rule_21_an_expiry_this_runner_added_isnt_passed_over_until_its_alert_is_sent(
     wired, record, clock, hub
 ):
-    Runner(wired, clock).one_pass()
+    a_pass(one_pass_long(wired, clock))
     clock.now += wired.orchestrator.limits.of(Stage.DECIDE) * 2
     hub.raises = OSError("made-up")
-    runner = Runner(wired, clock)
-    runner.one_pass()
+    runner = one_pass_long(wired, clock)
+    a_pass(runner)
     [work] = {entry.work for entry in record.kept if type(entry) is Expired}
     lines = [entry for entry in record.kept if type(entry) is StageLine]
-    runner.one_pass()
+    a_pass(runner)
     assert [entry for entry in record.kept if type(entry) is StageLine] == lines
 
     hub.raises = None
-    runner.one_pass()
-    runner.one_pass()
+    a_pass(runner)
+    a_pass(runner)
 
     decided = [entry for entry in record.kept if type(entry) is StageLine]
     assert (work, Stage.DECIDE) in {(entry.work, entry.stage) for entry in decided}

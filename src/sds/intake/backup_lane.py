@@ -101,7 +101,9 @@ def due_at(now: datetime, at: int) -> datetime:
 class BackupLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
     `off` names the members house rule 5 is turned off for; `at` is the backup's time, in minutes
-    after midnight, UTC; `grace` is the time past a day before a missed night is raised."""
+    after midnight, UTC; `grace` is the time past a day before a missed night is raised. `looked`
+    holds what the last run looked at whole: each member whose backups it could check, and None for
+    the members' list and the record."""
 
     members: Callable[[], object]
     databases: ReadsDatabases
@@ -113,9 +115,11 @@ class BackupLane:
     grace: timedelta
     _last: datetime | None = field(default=None, init=False)
     _due: datetime | None = field(default=None, init=False)
+    looked: set[MemberName | None] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[BackupReport | BackupMissed, ...]:
         """One report for each fact reported, each missed night, and each couldn't check."""
+        self.looked = set()
         due = due_at(now, self.at)
         if self._last is not None and due == self._due and now < self._last + CHECK_EVERY:
             return ()
@@ -132,6 +136,7 @@ class BackupLane:
             return (
                 BackupReport(None, couldnt_check(f"the record of work: {type(error).__name__}")),
             )
+        self.looked.add(None)
         reports: list[BackupReport | BackupMissed] = []
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
@@ -150,6 +155,7 @@ class BackupLane:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
             return [BackupReport(member, couldnt_check(why))]
+        self.looked.add(member)
         reports: list[BackupReport | BackupMissed] = []
         since = standing.last_good or standing.first
         if databases.names and since is not None and now - since > A_DAY + self.grace:

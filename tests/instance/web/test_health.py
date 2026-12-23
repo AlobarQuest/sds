@@ -7,9 +7,13 @@ Ready's tests open the record's database as the running part, granted through
 
 import logging
 
+import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from sds.checks.result import Answer, Result
 from sds.instance.build_commit import COMMIT_FIELD
+from sds.instance.web.application import web_application
 from sds.record.engine import open_engine
 
 # Port 1 on this machine: nothing answers there. The password is made up.
@@ -80,3 +84,27 @@ def test_not_ready_and_couldnt_check_give_different_reasons(ready_client, new_da
     unchecked = ready_client(open_engine(UNREACHABLE)).get("/health/ready").json()
     assert not_ready["status"] != unchecked["status"]
     assert not_ready["reason"] != unchecked["reason"]
+
+
+@pytest.mark.parametrize(
+    ("result", "status", "said"),
+    [
+        (Result("alerts", Answer.PASSED), 200, {"status": "working"}),
+        (Result("alerts", Answer.FAILED, "why"), 503, {"status": "failing", "reason": "why"}),
+        (
+            Result("alerts", Answer.COULDNT_CHECK, "why"),
+            503,
+            {"status": "couldn't check", "reason": "why"},
+        ),
+    ],
+)
+def test_health_shows_whether_alerts_arrive_and_the_rest_still_answers(
+    path_inputs, sender, error_setup, database, result, status, said
+):
+    inputs = path_inputs | {"alerts": lambda: result}
+    engine = database.in_service().engine("running")
+    client = TestClient(web_application(None, engine, sender, error_setup, **inputs))
+    response = client.get("/health/alerts")
+    assert (response.status_code, response.json()) == (status, said)
+    assert client.get("/health/live").status_code == 200
+    assert client.get("/health/ready").status_code == 200

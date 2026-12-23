@@ -15,6 +15,7 @@ from sds.orchestrator.stages import Stage
 from sds.release.stage import NOTHING_MADE, NotReleasableError
 from sds.verify.stage import CouldntCheckError
 from tests.instance.conftest import INSTANCE
+from tests.instance.run.conftest import named
 
 
 def test_rule_21_a_pass_that_raises_is_logged_and_alerted_and_the_loop_goes_on(
@@ -30,7 +31,8 @@ def test_rule_21_a_pass_that_raises_is_logged_and_alerted_and_the_loop_goes_on(
     assert failed[0]["error"] == "OSError"
     assert "zz-database-said" not in str(logs)
     titles = [alert["title"] for alert in hub.sent]
-    assert titles.count("An instance's pass raised") == 2
+    # The condition is still open at the second pass, so its alert isn't sent again.
+    assert titles.count("An instance's pass raised") == 1
     assert "zz-database-said" not in str(hub.sent)
 
 
@@ -80,7 +82,7 @@ def test_rule_21_a_reporter_that_raises_is_alerted_and_the_works_are_still_stepp
         def report(self, now):
             raise OSError("zz-reporter-said")
 
-    runner = Runner(replace(wired, reporters=(Raising(),)), clock)
+    runner = Runner(replace(wired, reporters=named(Raising())), clock)
     with capture_logs() as logs:
         runner.one_pass()
     [raised] = [log for log in logs if log["event"] == "a reporter raised"]
@@ -96,6 +98,7 @@ def test_rule_21_a_work_that_cant_be_read_is_alerted_and_the_alarm_still_runs(
 ):
     runner = Runner(wired, clock)
     runner.one_pass()
+    clock.later(6 * 60 * 60)
     record.add(Moved(work="work-unreadable", stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
     readable = record.entries
 
@@ -110,7 +113,8 @@ def test_rule_21_a_work_that_cant_be_read_is_alerted_and_the_alarm_still_runs(
         runner.one_pass()
     titles = [alert["title"] for alert in hub.sent]
     assert "An instance couldn't read a work" in titles
-    assert any(title.startswith("Work waiting for the client's approval") for title in titles)
+    # The other work is raised again, once the set time has passed.
+    assert any(title.startswith("Work ") for title in titles)
     assert "a pass raised" not in [log["event"] for log in logs]
 
 

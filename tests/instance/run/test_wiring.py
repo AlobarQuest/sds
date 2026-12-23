@@ -12,6 +12,7 @@ from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.instance.alert_book import AlertBook
 from sds.instance.off_the_loop import (
     ReporterOffTheLoop,
     SenderOffTheLoop,
@@ -61,7 +62,13 @@ from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.read_pause import READ_PAUSE
 from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
-from tests.instance.run.conftest import CREDENTIAL, START, changed, let_the_work_off_the_loop_finish
+from tests.instance.run.conftest import (
+    CREDENTIAL,
+    START,
+    changed,
+    let_the_work_off_the_loop_finish,
+    unwrapped,
+)
 from tests.intake.npm.conftest import CLIENT, MEMBER
 from tests.propose.draft.conftest import reply
 
@@ -103,10 +110,10 @@ def test_all_that_reaches_outside_the_instance_runs_off_the_loop(wired):
         module for module, held in modules.items() if not isinstance(held, StationOffTheLoop)
     }
     assert on_the_loop == {MODEL_LOOP}
-    assert [type(each) for each in wired.reporters if not isinstance(each, ReporterOffTheLoop)] == [
-        BackupLane
-    ]
-    assert isinstance(wired.sender, SenderOffTheLoop)
+    on_it = [each for each in wired.reporters if not isinstance(each.reporter, ReporterOffTheLoop)]
+    assert [type(unwrapped(each)) for each in on_it] == [BackupLane]
+    assert isinstance(wired.sender, AlertBook)
+    assert any(isinstance(held, SenderOffTheLoop) for held in vars(wired.sender).values())
 
 
 def test_the_model_station_is_proposes_draft_station_then_makes_model_loop(wired, outside):
@@ -157,9 +164,7 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
 
 
 def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
-    npm, restarts, backups, rotations, exposures, client_ages = (
-        each.reporter if isinstance(each, ReporterOffTheLoop) else each for each in wired.reporters
-    )
+    npm, restarts, backups, rotations, exposures, client_ages = map(unwrapped, wired.reporters)
     assert type(npm) is NpmReporter
     assert npm.every == timedelta(hours=6)
     assert type(restarts) is RestartLane

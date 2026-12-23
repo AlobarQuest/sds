@@ -54,6 +54,7 @@ from sds.change_manager.settings import (
 from sds.change_manager.sign_in import SignIn
 from sds.change_manager.sign_in_parts import sign_in_parts, wardens_sign_in_parts
 from sds.change_manager.wardens_view import WardensSignIn
+from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
@@ -300,6 +301,7 @@ def real_caller(record, onboardings, token, credential_text, placed):
         onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
+        alerts=lambda: Result("alerts", Answer.PASSED),
     )
     outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, placed)
@@ -339,6 +341,7 @@ def real_caller_checking_logins(record, onboardings, credential_text, login_serv
         onboardings=onboardings,
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
+        alerts=lambda: Result("alerts", Answer.PASSED),
     )
     outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))

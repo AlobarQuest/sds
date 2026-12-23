@@ -94,7 +94,8 @@ class _Standing:
 class RestartLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
     `health` reads one host and path once. `off` names the members house rule 4 is turned off
-    for."""
+    for. `looked` holds what the last run looked at whole: each member whose app it could check, and
+    None for the members' list."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -109,10 +110,12 @@ class RestartLane:
     couldnt_check_after: timedelta
     _last: datetime | None = field(default=None, init=False)
     _unsure_since: dict[MemberName | None, datetime] = field(default_factory=dict, init=False)
+    looked: set[MemberName | None] = field(default_factory=set, init=False)
 
     def report(self, now: datetime) -> tuple[RestartReport, ...]:
         """One report for each app reported down, past its limit, or couldn't check past Intake's
         time limit; none for an app that's up, down by design, or already being restarted."""
+        self.looked = set()
         if not self.attempts or (self._last is not None and now < self._last + self.every):
             return ()
         self._last = now
@@ -125,7 +128,7 @@ class RestartLane:
         except Exception as error:
             # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
             return self._unsure(None, f"the client's members: {type(error).__name__}", now)
-        self._unsure_since.pop(None, None)
+        self._sure(None)
         reports: list[RestartReport] = []
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
@@ -143,7 +146,7 @@ class RestartLane:
             # Not swallowed: couldn't check for the member, naming the error's type.
             return self._unsure(member, f"its footprint: {type(error).__name__}", now)
         if not isinstance(part, Deploys):
-            self._unsure_since.pop(member, None)
+            self._sure(member)
             return ()
         try:
             health = self._read(part)
@@ -154,7 +157,7 @@ class RestartLane:
             )
         if health is not Answer.FAILED:
             if health is Answer.PASSED:
-                self._unsure_since.pop(member, None)
+                self._sure(member)
                 return ()
             return self._unsure(member, f"the health of the app {part.app}", now)
         try:
@@ -162,7 +165,7 @@ class RestartLane:
         except Exception as error:
             # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
             return self._unsure(member, f"the record of work: {type(error).__name__}", now)
-        self._unsure_since.pop(member, None)
+        self._sure(member)
         if standing.by_design or standing.restart_open:
             return ()
         if sum(1 for at in standing.restarts if at > now - self.window) >= self.attempts:
@@ -198,6 +201,10 @@ class RestartLane:
                 return answer
             answers.append(answer)
         return Answer.FAILED if all(a is Answer.FAILED for a in answers) else Answer.COULDNT_CHECK
+
+    def _sure(self, member: MemberName | None) -> None:
+        self._unsure_since.pop(member, None)
+        self.looked.add(member)
 
     def _unsure(
         self, member: MemberName | None, what: str, now: datetime

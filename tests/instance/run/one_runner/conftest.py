@@ -50,7 +50,7 @@ class Lock(RunnerLock):
 
 
 class Process:
-    def __init__(self, flow, wired, database):
+    def __init__(self, flow, wired, sender, database):
         self.engine = open_engine(database.address("running"))
         self.lock = Lock(self.engine)
         self.acting = Acting(self.lock)
@@ -91,7 +91,7 @@ class Process:
             lock=self.lock,
             acting=self.acting,
             engine=self.engine,
-            sender=wired.sender,
+            sender=sender,
             poll=0.01,
         )
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -150,12 +150,12 @@ def shared():
 
 
 @pytest.fixture
-def process(shared, wired, database):
+def process(shared, wired, sender, database):
     """Starts nothing: gives a `Process` on the shared record, and ends each one at the end."""
     with ExitStack() as stack:
 
         def build():
-            made = Process(shared, wired, database)
+            made = Process(shared, wired, sender, database)
             stack.callback(made.close)
             return made
 

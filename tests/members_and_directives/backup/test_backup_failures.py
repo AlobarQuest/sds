@@ -197,3 +197,17 @@ def test_a_retry_days_later_doesnt_make_the_nights_old_dump_fresh(flow):
 
     [missed] = [report for report in reports if type(report) is BackupMissed]
     assert missed.since == started
+
+
+def test_it_says_whom_it_looked_at_whole_so_a_condition_thats_gone_closes(flow):
+    flow.footprints.raises = OSError("zz")
+    flow.report()
+    assert flow.lane.looked == {None}
+
+    flow.report()
+    assert flow.lane.looked == set()
+
+    flow.footprints.raises = None
+    flow.later(hours=1)
+    flow.report()
+    assert flow.lane.looked == {None, NAME}

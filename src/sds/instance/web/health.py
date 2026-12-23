@@ -12,8 +12,13 @@ deployment shape aren't decided yet.
   database or the migrations couldn't be read, named by the error's type alone, because its
   message can hold the database's address). A health answer isn't an error, so it has its own
   shape: a status and, when it isn't ready, a reason.
+- `/health/alerts` gives one of three answers: working (200), failing (503: alert-hub hasn't taken
+  the last thing sent to it, or an alert that was raised), or couldn't check (503: nothing has been
+  sent yet, as in a process that waits for the record's lock). It's apart from ready, so an instance
+  whose alerts don't arrive still serves.
 """
 
+from collections.abc import Callable
 from typing import Final
 
 import structlog
@@ -32,12 +37,18 @@ STATUSES: Final = {
     Answer.FAILED: (503, "not ready"),
     Answer.COULDNT_CHECK: (503, "couldn't check"),
 }
+ALERTS_SAID: Final = {
+    Answer.PASSED: "working",
+    Answer.FAILED: "failing",
+    Answer.COULDNT_CHECK: "couldn't check",
+}
 NOT_APPLIED: Final = "the migrations applied to the record's database aren't this build's"
 
 LOG = structlog.get_logger(__name__)
 
 
-def health_routes(build: str | None, engine: Engine) -> APIRouter:
+def health_routes(build: str | None, engine: Engine, alerts: Callable[[], Result]) -> APIRouter:
+    """`alerts` says whether alerts reach alert-hub (`sds.instance.alert_book`)."""
     routes = live_routes(build, names_the_commit=True)
 
     @routes.get("/ready")
@@ -49,6 +60,14 @@ def health_routes(build: str | None, engine: Engine) -> APIRouter:
         if result.answer is Answer.COULDNT_CHECK:
             LOG.warning("ready couldn't check", reason=result.reason)
         return JSONResponse({"status": said, "reason": result.reason}, status_code=status)
+
+    @routes.get("/alerts")
+    async def alerts_arrive() -> JSONResponse:
+        result = alerts()
+        said = ALERTS_SAID[result.answer]
+        if result.answer is Answer.PASSED:
+            return JSONResponse({"status": said})
+        return JSONResponse({"status": said, "reason": result.reason}, status_code=503)
 
     return routes
 

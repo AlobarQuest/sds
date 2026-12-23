@@ -38,28 +38,32 @@ check.
 From its wiring: the orchestrator, with the seven stages, the stations of the modules that exist
 (registered in one place, `wiring.module_stations`: health, running commit, GitHub, toolchain, and
 secret store, where only the secret store station holds the landlord caller), the budget, and the
-time limits; the work alarm; and the npm reporter. From its runner, on each pass: the reporters run
-unless the Warden's stop holds Intake, each work stepped until it waits, and the alarm run, with
-every call outside the instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON
-log line for each thing that happened, and one firing alert for a pass or a step that raised, and
-for a report that couldn't check or was refused. Only one runner acts on a record: a second waits
-for the record's lock, one that loses it acts no further and its process ends, and one asked to end
-lets it go once its work under way has stopped (`one_runner`, `acting`). The web application answers
-either way. From its outside parts: the record on PostgreSQL, its role's password read from the
-store at each new connection; alerts sent with alert-hub's token read at each send; the Warden's
-stop, clear only for the file's exact text `clear`; and the readers of the client's members and each
-one's parts on the record, which answer couldn't check when it can't be read. From `sds-instance`
-with a bad setting: one log line naming each bad setting, and exit code 2; otherwise the loop, until
-SIGTERM, and exit code 0.
+time limits; the work alarm; the book of its alerts; and the lanes, each by its name. From its
+runner, on each pass: the reporters run unless the Warden's stop holds Intake, when only the lanes
+that only alert do, each work stepped until it waits, and the alarm run, with every call outside the
+instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON log line for each
+thing that happened, and one firing alert for a pass, a lane, or a step that raised, for a report
+that couldn't check or was refused, for a work the alarm couldn't check, and for a stop that's
+missing or can't be read. An alert that isn't taken is tried again in every pass, one whose
+condition is still open is sent again only after a set time, and health says whether alerts arrive
+(`alert_book`). Only one runner acts on a record: a second waits for the record's lock, one that
+loses it acts no further and its process ends, and one asked to end lets it go once its work under
+way has stopped (`one_runner`, `acting`). The web application answers either way. From its outside
+parts: the record on PostgreSQL, its role's password read from the store at each new connection;
+alerts sent with alert-hub's token read at each send; the Warden's stop, clear only for the file's
+exact text `clear`, and unreadable for any text but that and `stop`; and the readers of the client's
+members and each one's parts on the record, which answer couldn't check when it can't be read. From
+`sds-instance` with a bad setting: one log line naming each bad setting, and exit code 2; otherwise
+the loop, until SIGTERM, and exit code 0.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one
-firing alert. The alarm never resolves an alert: knowing what's open needs a place to remember it,
-which isn't settled. The Warden's stop doesn't silence an alert, because an alarm reports and
-doesn't act.
+firing alert. The alarm never resolves an alert: how alerts are set up isn't settled. The Warden's
+stop doesn't silence an alert, because an alarm reports and doesn't act.
 
 From its web application, which doesn't start a server or listen: whether the process is live and
-which build it runs; whether the record is ready, not ready, or couldn't be checked; and one JSON
+which build it runs; whether the record is ready, not ready, or couldn't be checked; whether alerts
+arrive, the same way; and one JSON
 error shape, with a fresh request id, for every error. An exception no handler answers is a 500,
 one log line, and one firing alert, named by its type alone. That alarm also only fires.
 

@@ -36,12 +36,13 @@ get back only that. They're built for each call's member (`sds.instance.member_s
 `wire` builds the one `Background` that runs work off the runner's loop
 (`sds.instance.off_the_loop`) and puts it in front of everything the loop would otherwise wait on
 outside the instance: the model station, each module's station that reaches outside, each reporter
-that does, and the runner's and the alarm's sends. Only the model loop's read of an attempt and
+that does, and the runner's and the alarm's sends, which go through one `AlertBook`
+(`sds.instance.alert_book`). Only the model loop's read of an attempt and
 house rule 5's lane, which reach nothing but the record, run on the loop.
 """
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -61,6 +62,7 @@ from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.identity_and_secrets.store import SecretStore, SecretWriter, TemporarySecrets
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.alarm import Alarm, SendsAlerts
+from sds.instance.alert_book import ALERT_AGAIN_AFTER, AlertBook
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.change_manager_check import credential_taken
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
@@ -73,6 +75,7 @@ from sds.instance.off_the_loop import (
     StationOffTheLoop,
 )
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
+from sds.instance.reporting import Looked, NamedLane, SaysWhereItLooked
 from sds.instance.run_settings import (
     INSTANCE_NAME,
     MODEL_ATTEMPTS,
@@ -81,7 +84,7 @@ from sds.instance.run_settings import (
     READ_TIMEOUT,
     budget_cost,
 )
-from sds.instance.runner_alerts import raise_exposure
+from sds.instance.runner_alerts import path_check, raise_exposure
 from sds.instance.settings import Settings
 from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
@@ -186,11 +189,8 @@ type Report = (
     | RotationReport
     | ExposureReport
     | ClientAgeReport
+    | Looked
 )
-
-
-class Reporter(Protocol):
-    def report(self, now: datetime) -> Sequence[Report]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -245,15 +245,16 @@ class Outside:
 @dataclass(frozen=True)
 class Wired:
     """`every` is the seconds the runner waits between passes; `instance` is the instance's name;
+    `sender` is the book of the runner's alerts, which the alarm sends through too;
     `background` runs the work off the loop, which a runner asked to end waits for;
     `credential` is Change Manager's, which the web application checks each call against."""
 
     orchestrator: Orchestrator
     alarm: Alarm
-    reporters: tuple[Reporter, ...]
+    reporters: tuple[NamedLane[Report], ...]
     works: WorkList
     stop: WardensStop
-    sender: SendsAlerts
+    sender: AlertBook
     instance: str
     every: int
     credential: ChangeManagerCredential
@@ -289,7 +290,12 @@ def wire(
             for stage, setting in TIME_LIMIT_SETTING_OF.items()
         }
     )
-    sender = SenderOffTheLoop(outside.sender, background)
+    sender = AlertBook(
+        SenderOffTheLoop(outside.sender, background),
+        clock,
+        timedelta(seconds=settings.value_of(ALERT_AGAIN_AFTER)),
+        path_check(name),
+    )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
         record=outside.record,
@@ -363,12 +369,32 @@ def wire(
         orchestrator=orchestrator,
         alarm=alarm,
         reporters=(
-            ReporterOffTheLoop(npm, background),
-            ReporterOffTheLoop(restart_lane(settings, outside, timeout), background),
-            backup_lane(settings, outside),
-            ReporterOffTheLoop(rotation_lane(settings, outside), background),
-            ReporterOffTheLoop(exposure_lane(settings, outside, name), background),
-            ReporterOffTheLoop(client_ages_lane(settings, outside), background),
+            NamedLane("the npm lane", ReporterOffTheLoop(SaysWhereItLooked(npm), background)),
+            NamedLane(
+                "house rule 4's restart lane",
+                ReporterOffTheLoop(
+                    SaysWhereItLooked(restart_lane(settings, outside, timeout)), background
+                ),
+            ),
+            NamedLane(
+                "house rule 5's backup lane", SaysWhereItLooked(backup_lane(settings, outside))
+            ),
+            NamedLane(
+                "house rule 2's rotation lane",
+                ReporterOffTheLoop(rotation_lane(settings, outside), background),
+            ),
+            NamedLane(
+                "the exposed credentials' lane",
+                ReporterOffTheLoop(
+                    SaysWhereItLooked(exposure_lane(settings, outside, name)), background
+                ),
+                only_alerts=True,
+            ),
+            NamedLane(
+                "the client's secrets' ages lane",
+                ReporterOffTheLoop(client_ages_lane(settings, outside), background),
+                only_alerts=True,
+            ),
         ),
         works=outside.record,
         stop=outside.stop,

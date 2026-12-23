@@ -25,6 +25,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
 
+from sds.checks.result import Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.instance.alarm import SendsAlerts
 from sds.instance.web.client_paths import ReadsAndAdds, client_paths
@@ -54,6 +55,7 @@ def web_application(
     onboardings: Onboardings,
     clock: Callable[[], datetime],
     limits: TimeLimits,
+    alerts: Callable[[], Result],
 ) -> FastAPI:
     """`build` names the build this process runs, or is None when it's unknown. `engine` opens the
     record's database as the running part. `sender` and `setup` send a server error's alert.
@@ -63,7 +65,7 @@ def web_application(
     `members` gives the client's members (a `Portfolio` or `Unread`), `onboardings` is the client's
     member record, which the paths read onboardings from and add the client's answers to, `clock`
     gives the time, with a zone, and `limits` are the stages' time limits, which the Warden's path
-    reads."""
+    reads. `alerts` says whether alerts reach alert-hub, which health shows."""
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, telemetry=TELEMETRY_OFF)
     application.add_exception_handler(HTTPException, answer_http_error)
     application.add_exception_handler(RequestValidationError, answer_invalid_request)
@@ -73,7 +75,7 @@ def web_application(
     application.add_middleware(
         CorrelationIdMiddleware, header_name=HEADER, validator=refuse_every_given_id
     )
-    application.include_router(health_routes(build, engine))
+    application.include_router(health_routes(build, engine, alerts))
     application.include_router(
         client_paths(checker, credential, record, members, onboardings, clock)
     )

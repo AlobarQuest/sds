@@ -22,7 +22,6 @@ from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.store import read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import CHANGE_MANAGER_CREDENTIAL, client_of
-from sds.instance.off_the_loop import ReporterOffTheLoop
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
 from sds.instance.runner import Runner
 from sds.instance.wiring import wire
@@ -31,7 +30,7 @@ from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Called, Replied
 from sds.watch_and_report.wait import WAIT
-from tests.instance.run.conftest import MADE_UP_CREDENTIAL, changed
+from tests.instance.run.conftest import MADE_UP_CREDENTIAL, changed, unwrapped
 from tests.modules.running_commit.conftest import reply_with
 
 OLD = SecretValue(MADE_UP_CREDENTIAL)
@@ -97,11 +96,7 @@ def rotating(settings, outside, clock, landlord, change_manager, credential):
         outbound=Outbound(change_manager, sleep=lambda seconds: None),
     )
     wired = wire(settings, parts, clock=clock, credential=credential)
-    [lane] = [
-        each
-        for each in wired.reporters
-        if isinstance(each, ReporterOffTheLoop) and isinstance(each.reporter, RotationLane)
-    ]
+    [lane] = [each for each in wired.reporters if isinstance(unwrapped(each), RotationLane)]
     return replace(wired, reporters=(lane,))
 
 

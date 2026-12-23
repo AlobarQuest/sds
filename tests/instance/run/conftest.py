@@ -22,12 +22,13 @@ from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.instance_secrets import store_for, temporaries_for, writer_for
 from sds.instance.member_stations import MemberRepository
-from sds.instance.off_the_loop import THREAD
+from sds.instance.off_the_loop import THREAD, ReporterOffTheLoop
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
     CHANGE_MANAGER_CREDENTIAL_SECRET,
     RECORD_PASSWORD_SECRET,
 )
+from sds.instance.reporting import NamedLane, SaysWhereItLooked
 from sds.instance.run_settings import MODEL_SECRET
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
@@ -302,6 +303,22 @@ def logging_as_it_was():
     structlog.reset_defaults()
     root.handlers[:] = handlers
     root.setLevel(level)
+
+
+def named(*reporters):
+    """The runner's lanes: each of `reporters`, under a made-up name of its own."""
+    return tuple(
+        NamedLane(f"made-up lane {number}", reporter) for number, reporter in enumerate(reporters)
+    )
+
+
+def unwrapped(lane):
+    """The lane itself, from inside what holds its name, runs it off the loop, and says where it
+    looked."""
+    held = lane.reporter
+    if isinstance(held, ReporterOffTheLoop):
+        held = held.reporter
+    return held.lane if isinstance(held, SaysWhereItLooked) else held
 
 
 class MadeUpBitwarden:

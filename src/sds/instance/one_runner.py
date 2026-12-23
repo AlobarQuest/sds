@@ -7,8 +7,10 @@ not the lock is held, so in a rolling deploy the new container answers while the
 - **Waiting.** While another runner holds the lock, it's asked for again every `POLL` seconds, and
   nothing else is done, until it's taken or the process is asked to end. When the record can't be
   asked, that's raised as an alert, since no other runner may be there to raise it, and it's asked
-  again after the time between passes. So is a wait each time it has lasted another `LONG_WAIT`:
-  no work waits silently.
+  again after the time between passes. So is a wait that has lasted `LONG_WAIT`: no work waits
+  silently. That's the one alert a runner without the lock sends, on a book of its own
+  (`sds.instance.alert_book`), so it's sent again as any open condition is; the works' and the
+  lanes' alerts are the acting runner's alone.
 - **Losing it.** `Acting` finds the loss before the next act, and `run` looks before each pass. The
   runner ends, waits for nothing, and `run` raises, so the process exits non-zero and the hosting
   starts it again. What this process holds in memory may be behind what another runner did since,
@@ -29,6 +31,7 @@ from sqlalchemy import Engine
 
 from sds.instance.acting import Acting, NotTheRunnerError
 from sds.instance.alarm import SendsAlerts
+from sds.instance.alert_book import AlertBook
 from sds.instance.alert_keys import lock_key
 from sds.instance.off_the_loop import NotConnectedYetError, the_loop
 from sds.instance.runner import Runner
@@ -64,7 +67,7 @@ class OneRunner:
         self._lock = lock
         self._acting = acting
         self._engine = engine
-        self._sender = sender
+        self._alerts = AlertBook(sender, clock, wired.sender.every)
         self._poll = poll
 
     def run(self, ending: threading.Event) -> None:
@@ -93,7 +96,7 @@ class OneRunner:
             pass
 
     def _taken(self, ending: threading.Event) -> bool:
-        waited, raised = 0.0, 0
+        waited, raise_at, try_at = 0.0, LONG_WAIT, 0.0
         while not ending.is_set():
             pause = self._poll
             try:
@@ -102,8 +105,8 @@ class OneRunner:
                         return True
                 if not waited:
                     LOG.info("the runner waits for the record's lock, which another holds")
-                if waited >= LONG_WAIT * (raised + 1):
-                    raised += 1
+                if waited >= raise_at:
+                    raise_at = waited + self.wired.every
                     self._alert("another runner has held it for hours")
             except NotConnectedYetError:
                 # Not swallowed: the connection is still being opened, and is asked for again.
@@ -114,13 +117,16 @@ class OneRunner:
                 LOG.error("the record's lock couldn't be asked for", error=type(error).__name__)
                 self._alert(f"the record couldn't be asked: {named(error)}")
                 pause = self.wired.every
+            if waited >= try_at:
+                try_at = waited + self.wired.every
+                self._alerts.end_of_pass()
             waited += pause
             ending.wait(pause)
         return False
 
     def _alert(self, why: str) -> None:
         send_alert(
-            self._sender,
+            self._alerts,
             lock_key(self.wired.instance),
             RunnerAlert.LOCK_NOT_TAKEN,
             f"The instance's runner can't take the record's lock, so no work moves: {why}.",

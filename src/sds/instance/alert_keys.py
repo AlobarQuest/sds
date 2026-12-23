@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from sds.instance.alarm import Condition
+from sds.intake.answers import Taken
 from sds.modules.alert_hub.alert import raised_again
 from sds.record.member_entries import MemberName
 
@@ -67,8 +68,27 @@ def lock_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:lock-not-taken"
 
 
-def reporter_key(instance: str) -> str:
-    return f"sds:{key_part(instance)}:reporter-raised"
+def reporter_key(instance: str, lane: str) -> str:
+    return f"sds:{key_part(instance)}:reporter-raised:{key_part(lane)}"
+
+
+def stop_key(instance: str) -> str:
+    return f"sds:{key_part(instance)}:stop-unreadable"
+
+
+def path_key(instance: str) -> str:
+    """The key the path to alert-hub is checked on. No alert ever fires on it."""
+    return f"sds:{key_part(instance)}:path-check"
+
+
+def alarm_key(instance: str, work: str) -> str:
+    return f"sds:{key_part(instance)}:alarm-unchecked:{key_part(work)}"
+
+
+def not_stored_key(key: str, taken: Taken) -> str:
+    """`key`, for a report that couldn't check or was refused: each its own alert, so neither hides
+    the other, or what the lane raises under `key` itself."""
+    return f"{key}:{'refused' if taken is Taken.REFUSED else 'unchecked'}"
 
 
 def read_key(instance: str, work: str) -> str:
@@ -80,36 +100,34 @@ def step_key(instance: str, work: str) -> str:
 
 
 def restart_key(instance: str, member: MemberName | None) -> str:
-    """One key for each member whose app's restart report couldn't check, was refused, or is past
-    its restarts' limit, and one for the client's members."""
+    """One key for each member whose app's restarts are past their limit, and one for the client's
+    members."""
     about = json.dumps(None if member is None else [member.client, member.name])
     return f"sds:{key_part(instance)}:restart:{key_part(about)}"
 
 
-def backup_key(instance: str, member: MemberName | None, missed: bool) -> str:
-    """One key for each member whose backup report couldn't check or was refused, one for each
-    member whose backups missed a night, and one for the client's members."""
+def backup_key(instance: str, member: MemberName | None) -> str:
+    """One key for each member whose backups missed a night, and one for the client's members."""
     about = json.dumps(None if member is None else [member.client, member.name])
-    what = "backup-missed" if missed else "backup"
-    return f"sds:{key_part(instance)}:{what}:{key_part(about)}"
+    return f"sds:{key_part(instance)}:backup:{key_part(about)}"
 
 
 def rotation_key(instance: str, secret: str) -> str:
-    """One key for each secret whose house rule 2 report couldn't check or was refused."""
+    """One key for each secret house rule 2's lane reports."""
     return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"
 
 
 def exposure_key(instance: str, work: str) -> str:
-    """One key for each exposure's notice, raised each time it's told, or when it couldn't check."""
+    """One key for each exposure's notice, raised each time it's told."""
     return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
 
 
 def client_age_key(instance: str, secret: str) -> str:
-    """One key for each of the client's own secrets past its age, or whose age couldn't check."""
+    """One key for each of the client's own secrets past its age."""
     return f"sds:{key_part(instance)}:client-age:{key_part(secret)}"
 
 
 def report_key(instance: str, member: MemberName | None, dependency: str | None) -> str:
-    """One key for each member and dependency a report couldn't check, or was refused for."""
+    """One key for each member and dependency the npm lane reports on."""
     about = json.dumps(None if member is None else [member.client, member.name, dependency])
     return f"sds:{key_part(instance)}:report:{key_part(about)}"
