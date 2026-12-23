@@ -8,7 +8,6 @@ from dataclasses import replace
 
 import pytest
 
-from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.alarm import Alarm
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.off_the_loop import Background, StationOffTheLoop
@@ -75,7 +74,7 @@ class LongFlow(ChangeFlow):
         loop = ModelLoop(
             self.model_actor,
             model,
-            self.modules[SECRET_STORE],
+            self.secret_store,
             self.record,
             stop=self.stop,
             clock=lambda: self.now,

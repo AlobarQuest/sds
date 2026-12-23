@@ -175,12 +175,12 @@ class ChangeFlow(MakingFlow):
     def __init__(self, model=None, part=PART):
         super().__init__(Reader(gives(THE_MEMBER, part)))
         self.landlord = Landlord()
-        secret_store = SecretStoreStation(
+        self.secret_store = SecretStoreStation(
             Actor(ActorKind.MODULE, SECRET_STORE), self.landlord, clock=lambda: self.now
         )
         self.github = GitHub(self.landlord)
         self.modules = {
-            SECRET_STORE: secret_store,
+            SECRET_STORE: self.secret_store,
             GITHUB: self.github,
             MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
         }
@@ -188,7 +188,7 @@ class ChangeFlow(MakingFlow):
             self.model = ModelLoop(
                 self.model_actor,
                 model,
-                secret_store,
+                self.secret_store,
                 self.record,
                 stop=self.stop,
                 clock=lambda: self.now,
