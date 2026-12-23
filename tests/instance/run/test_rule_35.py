@@ -14,6 +14,7 @@ from sds.instance.alarm import Alarm
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.off_the_loop import Background, StationOffTheLoop
 from sds.instance.runner import Runner
+from sds.instance.runner_alerts import RunnerAlert
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import wire
 from sds.orchestrator.entries import Replied
@@ -159,3 +160,29 @@ def test_rule_35_a_stop_during_a_backups_ask_holds_every_lane_by_the_next_pass_a
     assert len(flow.backups.asked) == 1
     assert len(threads) == 1
     assert len(registry.sent) == asked
+
+
+@pytest.mark.parametrize("switch", [Switch.STOPPED, Switch.UNREADABLE])
+def test_rule_35_a_stop_set_in_the_middle_of_a_pass_starts_no_lane_after_it(
+    wired, clock, stop, hub, switch
+):
+    ran = []
+
+    class Lane:
+        def __init__(self, name, sets=None):
+            self.name, self.sets = name, sets
+
+        def report(self, now):
+            ran.append(self.name)
+            stop.switch = self.sets or stop.switch
+            return ()
+
+    first, *others = named(Lane("first", sets=switch), Lane("acts"), Lane("only alerts"))
+    others[-1] = replace(others[-1], only_alerts=True)
+
+    Runner(replace(wired, reporters=(first, *others)), clock).one_pass()
+
+    assert ran == ["first", "only alerts"]
+    raised = [alert["title"] for alert in hub.sent if alert["status"] == "firing"]
+    unreadable = RunnerAlert.STOP_UNREADABLE.title
+    assert raised == ([unreadable] if switch is Switch.UNREADABLE else [])

@@ -56,6 +56,7 @@ from sds.change_manager.sign_in_parts import sign_in_parts, wardens_sign_in_part
 from sds.change_manager.wardens_view import WardensSignIn
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.heartbeat import SetUp
 from sds.identity_and_secrets.login_settings import (
     CHANGE_MANAGER,
     LOGIN_SERVICE,
@@ -94,7 +95,7 @@ from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.identity_and_secrets.wardens_login.conftest import WARDENS_AUDIENCE
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
-from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup, Failing
+from tests.instance.web.conftest import BUILD, LOOK, UNUSED_DATABASE, ErrorSetup, Failing
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
 from tests.record.reading.conftest import PORTFOLIO
@@ -302,6 +303,8 @@ def real_caller(record, onboardings, token, credential_text, placed):
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
         alerts=lambda: Result("alerts", Answer.PASSED),
+        runner=lambda: LOOK,
+        heartbeat=lambda: SetUp.SET_UP,
     )
     outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, placed)
@@ -342,6 +345,8 @@ def real_caller_checking_logins(record, onboardings, credential_text, login_serv
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
         alerts=lambda: Result("alerts", Answer.PASSED),
+        runner=lambda: LOOK,
+        heartbeat=lambda: SetUp.SET_UP,
     )
     outbound = to_the_instance(ToTheApplication(application))
     return Caller(INSTANCE, outbound, source_of(SecretValue(credential_text)))

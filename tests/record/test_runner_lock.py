@@ -1,11 +1,27 @@
 """The lock that lets one runner act on a record, on a real database."""
 
+import time
+
 import pytest
 from sqlalchemy import select
 
 from sds.record.engine import open_engine
 from sds.record.postgres_record import lock_on
 from sds.record.runner_lock import RunnerLock
+
+# The most seconds PostgreSQL may take to end a session whose connection closed, and free its lock.
+FREED_WITHIN = 5.0
+
+
+def takes_it_once_its_freed(lock):
+    """Whether `lock` is taken within `FREED_WITHIN`: the server frees the one before it a moment
+    after that one's connection closes."""
+    end = time.monotonic() + FREED_WITHIN
+    while not lock.take():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.01)
+    return True
 
 
 @pytest.fixture
@@ -32,7 +48,8 @@ def test_one_holds_it_at_a_time_and_the_next_takes_it_once_its_let_go(lock):
 
     first.release()
     assert first.held() is False
-    assert second.take() is True
+    assert takes_it_once_its_freed(second)
+    assert second.held() is True
 
 
 def test_a_cut_connection_loses_it_and_the_next_takes_it(lock, database):
@@ -45,7 +62,7 @@ def test_a_cut_connection_loses_it_and_the_next_takes_it(lock, database):
     database.server.run(f"SELECT pg_terminate_backend(pid) FROM ({holder}) AS held")
 
     assert first.held() is False
-    assert second.take() is True
+    assert takes_it_once_its_freed(second)
     assert first.held() is False
 
 

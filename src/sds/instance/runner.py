@@ -8,8 +8,9 @@ ended in the middle of is safe to run again at the next start (rule 21).
 
 Only one runner acts on a record: `sds.instance.one_runner` holds its lock, and runs this.
 
-The Warden's stop is read on every pass (rule 35). Read at Intake, anything but clear holds the
-reporters, so no fact enters, and a reporter asks it again before each dependency and each fact;
+The Warden's stop is read on every pass, and again before each lane starts (rule 35). Read at
+Intake, anything but clear holds the reporters, so no fact enters, one set in the middle of a pass
+holds the lanes after it, and a reporter asks it again before each dependency and each fact;
 each step reads it again for its own stage, so no work acts. Sending an alert isn't acting, so the
 alarm, and each lane that only alerts, runs whatever the stop says. A stop that's missing or can't
 be read is an alert too. A pass never waits out a model's attempt, a backup's ask, or any other call
@@ -17,6 +18,9 @@ outside the instance: each runs off the loop (`sds.instance.off_the_loop`), so t
 reading the stop, stepping the other works, and running the lanes and the alarm. A call's reply is
 kept at the work's first step once it's done, and a reporter's reports at the first pass, even under
 the stop, since an ask already sent can't be taken back.
+
+The runner tells `Wired`'s `RunnerHealth` of each pass that finished, each read of the stop, and
+each lane the stop holds, so the health answer and the heartbeat see a pass that hangs.
 
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
 goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the
@@ -133,11 +137,13 @@ class Runner:
         LOG.info("the runner ended")
 
     def _guarded_pass(self) -> None:
+        finished = False
         try:
             with the_loop():
                 self._connected()
                 self.one_pass()
             self._wired.sender.now_open(A_PASS, (), whole=True)
+            finished = True
         except Exception as error:
             # Not swallowed: `_raised` logs it and raises it as an alert, and the loop goes on to
             # the next pass.
@@ -150,6 +156,8 @@ class Runner:
                 A_PASS,
             )
         self._wired.sender.end_of_pass()
+        if finished:
+            self._wired.health.pass_finished()
 
     def finish(self) -> None:
         """Once the loop has ended: wait for the work off it to end, then keep each reply that's
@@ -223,17 +231,28 @@ class Runner:
         self._wired.sender.now_open(("alarm", work), [key] if unraised else [], whole=True)
 
     def _run_the_reporters(self) -> None:
-        """Run each lane. While the Warden's stop holds them, run only those that only alert, and
-        keep the reports of any other's run that was under way."""
-        held = read_stop(self._wired.stop, Stage.INTAKE)
-        self._stop_was_read(held)
+        """Run each lane. The Warden's stop is asked before each: while it holds them, run only
+        those that only alert, and keep the reports of any other's run that was under way."""
+        stop = self._ask_the_stop(None)
         for lane in self._wired.reporters:
-            if held.switch is not Switch.CLEAR and not lane.only_alerts:
+            stop = self._ask_the_stop(stop)
+            held = stop.switch is not Switch.CLEAR and not lane.only_alerts
+            self._wired.health.lane_held(lane.name, held)
+            if held:
                 if isinstance(lane.reporter, KeepsReports):
                     finished = cast(Callable[[], Sequence[Report]], lane.reporter.finished)
                     self._report(lane, finished)
             elif not self._ending.is_set():
                 self._report(lane, partial(lane.reporter.report, self._clock()))
+
+    def _ask_the_stop(self, before: StopReading | None) -> StopReading:
+        """What the Warden's stop answers now, logged and raised when it isn't what it answered
+        `before` in this pass."""
+        held = read_stop(self._wired.stop, Stage.INTAKE)
+        self._wired.health.stop_read(held.switch)
+        if held != before:
+            self._stop_was_read(held)
+        return held
 
     def _stop_was_read(self, held: StopReading) -> None:
         """Log a stop that holds the lanes, and raise one that's missing or can't be read."""

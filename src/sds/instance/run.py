@@ -11,10 +11,12 @@ Otherwise it builds the outside parts (`sds.instance.outside`) on the placed Bit
 placed landlord credential, and the Warden's stop file (`sds.instance.places`), wires the instance
 with the credential, and builds the web application from that wiring (`sds.instance.serving`). It
 serves the application with uvicorn beside the runner until SIGTERM, then exits 0; if either stops
-alone, both stop and it exits non-zero. Only one runner acts on a record
-(`sds.instance.one_runner`), so the runner's outside parts each act only while this process holds
-the record's lock (`sds.instance.acting`); the web application's don't ask, and it answers either
-way.
+alone, both stop and it exits non-zero. Beside them it sends the heartbeat
+(`sds.instance.heartbeat`), whether or not this process is the record's runner; with no address
+placed, the instance starts all the same. Once the settings are read, every log line names the
+instance. Only one runner acts on a record (`sds.instance.one_runner`), so the runner's outside
+parts each act only while this process holds the record's lock (`sds.instance.acting`); the web
+application's don't ask, and it answers either way.
 """
 
 import argparse
@@ -34,6 +36,7 @@ from sqlalchemy import Engine
 
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Sender
+from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.instance.acting import (
     Acting,
     RunnersMemberRecord,
@@ -43,6 +46,8 @@ from sds.instance.acting import (
     runners_sender,
 )
 from sds.instance.build_commit import COMMIT_FILE, read_commit
+from sds.instance.heartbeat import Beats, instances_heartbeat
+from sds.instance.heartbeat_settings import HEARTBEAT_EVERY
 from sds.instance.instance_secrets import (
     CredentialUnreadError,
     change_managers_credential,
@@ -56,9 +61,11 @@ from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import the_landlords_host
 from sds.instance.places import (
     BITWARDEN_TOKEN_FILE,
+    HEARTBEAT_ADDRESS_FILE,
     LANDLORD_CREDENTIAL_FILE,
     WARDENS_STOP_FILE,
 )
+from sds.instance.run_settings import INSTANCE_NAME
 from sds.instance.serving import instance_application, server_config, together
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
@@ -88,6 +95,16 @@ class Start:
     sender: Sender | None = None
     stop_file: Path = WARDENS_STOP_FILE
     landlord_credential_file: Path = LANDLORD_CREDENTIAL_FILE
+    heartbeat_file: Path = HEARTBEAT_ADDRESS_FILE
+
+
+@dataclass(frozen=True)
+class Parts:
+    """What one process serves together."""
+
+    runner: OneRunner
+    application: FastAPI
+    beats: Beats
 
 
 def until_sigterm() -> threading.Event:
@@ -101,9 +118,9 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     start: Start = Start(),
-    serve: Callable[[OneRunner, FastAPI], int] | None = None,
+    serve: Callable[[Parts], int] | None = None,
 ) -> int:
-    """`serve` runs the runner and the server and gives the exit code; only a test gives another."""
+    """`serve` runs the parts and gives the exit code; only a test gives another."""
     parser = argparse.ArgumentParser(prog="sds-instance", description="Run one SDS instance.")
     parser.add_argument("--settings", type=Path, required=True, help="the configuration file")
     arguments = parser.parse_args(argv)
@@ -114,7 +131,8 @@ def main(
         return REFUSES_TO_START
     try:
         settings = read_the_instances_settings(arguments.settings)
-        runner, application = _parts(settings, commit, start)
+        configure_logging(settings.value_of(INSTANCE_NAME))
+        parts = _parts(settings, commit, start)
     except SettingsRefusedError as refusal:
         LOG.error("the instance refuses to start on its settings", problems=list(refusal.problems))
         return REFUSES_TO_START
@@ -129,12 +147,13 @@ def main(
         LOG.error("the instance couldn't build its parts", error=type(error).__name__)
         return REFUSES_TO_START
     LOG.info("the instance started", commit=commit)
-    return (serve or _serve)(runner, application)
+    return (serve or _serve)(parts)
 
 
-def _parts(settings: Settings, commit: str, start: Start) -> tuple[OneRunner, FastAPI]:
-    """The runner and the web application. They share the record's database and nothing else that
-    reaches outside: the runner's parts are refused unless it holds the record's lock."""
+def _parts(settings: Settings, commit: str, start: Start) -> Parts:
+    """The runner, the web application, and the heartbeat. The runner shares the record's database
+    with the others and nothing else that reaches outside: its parts are refused unless it holds
+    the record's lock."""
     sender = start.sender or HttpsSender(no_redirect_opener())
     sdk = start.sdk or sdk_for(settings)
     outside = _outside(settings, start, sender, sdk)
@@ -159,7 +178,12 @@ def _parts(settings: Settings, commit: str, start: Start) -> tuple[OneRunner, Fa
     runner = OneRunner(
         wired, _now, lock=lock, acting=acting, engine=outside.engine, sender=outside.sender
     )
-    return runner, instance_application(settings, wired, outside, commit, clock=_now)
+    heartbeat = instances_heartbeat(PlacedFile(start.heartbeat_file), outside.outbound)
+    return Parts(
+        runner,
+        instance_application(settings, wired, outside, heartbeat, commit, clock=_now),
+        Beats(heartbeat, lambda: wired.health.look().whole, settings.value_of(HEARTBEAT_EVERY)),
+    )
 
 
 def _outside(
@@ -180,7 +204,8 @@ def _outside(
     )
 
 
-def _serve(runner: OneRunner, application: FastAPI) -> int:
+def _serve(parts: Parts) -> int:
     ending = until_sigterm()
-    server = uvicorn.Server(server_config(application))
-    return together(runner.run, server, ending)
+    server = uvicorn.Server(server_config(parts.application, parts.runner.wired.instance))
+    parts.beats.start(ending)
+    return together(parts.runner.run, server, ending)

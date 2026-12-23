@@ -14,6 +14,7 @@ from sds.instance.web.health import readiness
 from sds.record import engine as engine_module
 from sds.record.engine import open_engine
 from tests.fakes.slow_server.conftest import ADDRESS, Beating, SlowServer
+from tests.instance.web.conftest import LOOK
 
 LIMIT = 2
 SOON = 10.0
@@ -51,7 +52,7 @@ def test_rule_21_health_reads_a_database_that_sends_a_byte_at_a_time_as_couldnt_
         engine = open_engine(
             f"postgresql://someone@{ADDRESS}:{server.port}/sds_test_nothing", connect_limit=LIMIT
         )
-        assert readiness(engine).answer is Answer.COULDNT_CHECK
+        assert readiness(engine, LOOK).answer is Answer.COULDNT_CHECK
 
 
 def test_rule_21_a_second_thread_runs_while_a_statement_is_stopped_at_its_limit(database):

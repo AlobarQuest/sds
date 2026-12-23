@@ -22,6 +22,7 @@ project, which it only reads).
 | `landlord-github-app-key` | `sds-landlord` | The GitHub App's private key, PEM | The landlord, at each GitHub ask | File `/run/sds/github-app-key` in the landlord's container (`SDS_LANDLORD_GITHUB_APP_KEY_FILE`), by the kit |
 | `landlord-coolify-token` | `sds-landlord` | A dev Coolify API token with read, `read:sensitive`, write, and deploy | The landlord, at each Coolify ask | File `/run/sds/coolify-token` in the landlord's container (`SDS_LANDLORD_COOLIFY_TOKEN_FILE`), by the kit |
 | None: Healthchecks makes it | None: a person copies it from Healthchecks | The landlord's heartbeat's ping address, whole | The landlord, at each heartbeat | File `/run/sds/heartbeat-address` in the landlord's container (`SDS_LANDLORD_HEARTBEAT_FILE`), by a person: [how](server-run.md#the-landlords-health-and-heartbeat) |
+| None: Healthchecks makes it | None: a person copies it from Healthchecks | The instance's heartbeat's ping address, whole, another than the landlord's | The instance, at each heartbeat | File `/run/sds/heartbeat-address` in the instance's container, by a person, again after each deploy: [how](server-run.md#the-instances-health-and-heartbeat) |
 | `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, placed by the kit |
 | The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container, by the kit |
 | `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
@@ -107,6 +108,10 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `member_checks_read_pause` | `30` | Seconds each try of a read of the member's checks waits, at Verify and for a rollback, from 0 to 900; 3 of them must be below `verify_time_limit` and `watch_and_report_time_limit` |
 | `deploy_try_pause` | `30` | Seconds each try of a deploy ask after the first waits, at Release and for a rollback, from 0 to 600; 2 of them must be below `watch_and_report_time_limit`, and with 3 of `running_commit_read_pause` below `release_time_limit` |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
+| `heartbeat_every` | unset | Seconds between two of the instance's heartbeats, from 30 to 300; 60 when it's unset |
+| `pass_time_limit` | unset | Seconds a pass of the runner may take, after the wait of `pass_every`, until the instance isn't ready and its heartbeat says failure, from 60 to 3600; 900 when it's unset |
+| `lane_time_limit` | unset | Seconds one run of a lane may take until the heartbeat says failure, from 60 to 21600; 1800 when it's unset |
+| `alert_path_time_limit` | unset | Seconds the runner may go without checking the path to alert-hub until no heartbeat is sent, from 60 to 3600; 900 when it's unset |
 | `alert_again_after` | unset | Seconds before the alert for a condition that's still open is sent again, from 60 to 86400; 21600, 6 hours, when it's unset |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |

@@ -12,6 +12,7 @@ from kit_server import Ran
 
 from sds.landlord.client_list import KEPT
 from tests.landlord.server_kit.conftest import EXAMPLE, world_for
+from tests.landlord.server_kit.test_rule_35 import RUNBOOK
 
 
 def never(settings):
@@ -72,6 +73,17 @@ def test_a_container_that_never_shows_is_couldnt_check_and_the_next_run_goes_on(
     assert f"{WAIT:.0f} seconds" in lines[-2]["reason"]
     world.coolify.slow = False
     assert world.run()[0] == 0
+
+
+def test_a_finished_run_says_the_instance_has_no_heartbeats_address_and_where_its_told_how(world):
+    said = world.run()[1][-1]["person"]
+    assert "sends no heartbeat until a person places its address" in said
+    assert "## The instance's health and heartbeat" in RUNBOOK.read_text()
+    files = world.server.boxes["testclient-instance"].files
+    files["/run/sds/heartbeat-address"] = (b"a made-up address", 0o400, (1, 1))
+    _, lines, changes = world.run()
+    assert "heartbeat" not in lines[-1]["person"]
+    assert changes == []
 
 
 def test_an_instance_that_never_answers_is_couldnt_check(world):

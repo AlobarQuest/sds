@@ -4,25 +4,24 @@ Takes in:
 The settings that each area declares, the path of a configuration file, and the settings that the
 record says. For its own start read: the path of the instance's configuration file. For its work
 alarm: the work to check, the time, the latest step of any of that work, the orchestrator, an alert
-sender, and the caller's key and severity for each work and condition.
-For its web application: the build it runs (or None when that's unknown), an engine that opens the
-record's database as the running part, an alert sender, and the caller's key and severity for a
-server error, from the route template and the exception's type name. For the client's paths, which
-Change Manager calls: a login token checker, Change Manager's credential check, the record, the
-client's members (a portfolio, or unread), the client's member record for its onboardings, and a
-clock. The record both adds entries and lists
-every work it holds. Each call to a path brings Change Manager's credential and the client's login
-token in headers, and an answer's, an onboarding's answer's, or a request's fields as a JSON body;
-a read brings no body.
-For its wiring: the instance's checked settings, and its outside parts: the record of work, which
-lists every work, the member's record, the client's members, what's known of each, their version
-limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
-guard, the npm members and their locked versions, Make's pinned launch image (the npm toolchain
-module's), the landlord caller, and each member's GitHub repository with the landlord's name for it;
-and a clock. For its outside parts at a start: the settings, the placed Bitwarden token, the
-Bitwarden SDK, the outbound guard, the Warden's stop file, and the placed landlord credential. For
-its runner: the wired instance, a clock, the record's runner lock, and SIGTERM. For `sds-instance`:
-the path of the configuration file.
+sender, and the caller's key and severity for each work and condition. For its web application: the
+build it runs (or None when that's unknown), an engine that opens the record's database as the
+running part, an alert sender, and the caller's key and severity for a server error, from the route
+template and the exception's type name. For the client's paths, which Change Manager calls: a login
+token checker, Change Manager's credential check, the record, the client's members (a portfolio, or
+unread), the client's member record for its onboardings, and a clock. The record both adds entries
+and lists every work it holds. Each call to a path brings Change Manager's credential and the
+client's login token in headers, and an answer's, an onboarding's answer's, or a request's fields as
+a JSON body; a read brings no body. For its wiring: the instance's checked settings, and its outside
+parts: the record of work, which lists every work, the member's record, the client's members, what's
+known of each, their version limits and footprint parts, the Warden's stop, the person's station,
+the alert sender, the outbound guard, the npm members and their locked versions, Make's pinned
+launch image (the npm toolchain module's), the landlord caller, and each member's GitHub repository
+with the landlord's name for it; and a clock. For its outside parts at a start: the settings, the
+placed Bitwarden token, the Bitwarden SDK, the outbound guard, the Warden's stop file, and the
+placed landlord credential. For its heartbeat: the file a person places its address in, the outbound
+guard, and the runner's health. For its runner: the wired instance, a clock, the record's runner
+lock, and SIGTERM. For `sds-instance`: the path of the configuration file.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -39,22 +38,25 @@ From its wiring: the orchestrator, with the seven stages, the stations of the mo
 (registered in one place, `wiring.module_stations`: health, running commit, GitHub, toolchain, and
 secret store, where only the secret store station holds the landlord caller), the budget, and the
 time limits; the work alarm; the book of its alerts; and the lanes, each by its name. From its
-runner, on each pass: the reporters run unless the Warden's stop holds Intake, when only the lanes
-that only alert do, each work stepped until it waits, and the alarm run, with every call outside the
-instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON log line for each
-thing that happened, and one firing alert for a pass, a lane, or a step that raised, for a report
-that couldn't check or was refused, for a work the alarm couldn't check, and for a stop that's
-missing or can't be read. An alert that isn't taken is tried again in every pass, one whose
-condition is still open is sent again only after a set time, and health says whether alerts arrive
-(`alert_book`). Only one runner acts on a record: a second waits for the record's lock, one that
-loses it acts no further and its process ends, and one asked to end lets it go once its work under
-way has stopped (`one_runner`, `acting`). The web application answers either way. From its outside
-parts: the record on PostgreSQL, its role's password read from the store at each new connection;
-alerts sent with alert-hub's token read at each send; the Warden's stop, clear only for the file's
-exact text `clear`, and unreadable for any text but that and `stop`; and the readers of the client's
-members and each one's parts on the record, which answer couldn't check when it can't be read. From
-`sds-instance` with a bad setting: one log line naming each bad setting, and exit code 2; otherwise
-the loop, until SIGTERM, and exit code 0.
+runner, on each pass: the reporters run unless the Warden's stop, asked before each, holds Intake,
+when only the lanes that only alert do, each work stepped until it waits, and the alarm run, with
+every call outside the instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON
+log line for each thing that happened, and one firing alert for a pass, a lane, or a step that
+raised, for a report that couldn't check or was refused, for a work the alarm couldn't check, and
+for a stop that's missing or can't be read. An alert that isn't taken is tried again in every pass,
+one whose condition is still open is sent again only after a set time, and health says whether
+alerts arrive (`alert_book`). Only one runner acts on a record: a second waits for the record's
+lock, one that loses it acts no further and its process ends, and one asked to end lets it go once
+its work under way has stopped (`one_runner`, `acting`). The web application answers either way.
+What's known of the runner, whether its passes and each lane's runs finish in time
+(`runner_health`), goes to the health answer and to the heartbeat, which says success, failure, or
+nothing on a thread of its own (`heartbeat`). From its outside parts: the record on PostgreSQL, its
+role's password read from the store at each new connection; alerts sent with alert-hub's token read
+at each send; the Warden's stop, clear only for the file's exact text `clear`, and unreadable for
+any text but that and `stop`; and the readers of the client's members and each one's parts on the
+record, which answer couldn't check when it can't be read. From `sds-instance` with a bad setting:
+one log line naming each bad setting, and exit code 2; otherwise the loop, until SIGTERM, and exit
+code 0.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one
@@ -62,8 +64,8 @@ firing alert. The alarm never resolves an alert: how alerts are set up isn't set
 stop doesn't silence an alert, because an alarm reports and doesn't act.
 
 From its web application, which doesn't start a server or listen: whether the process is live and
-which build it runs; whether the record is ready, not ready, or couldn't be checked; whether alerts
-arrive, the same way; and one JSON
+which build it runs; whether the record is ready and the runner's passes finish, or not, or couldn't
+be checked; whether alerts arrive, the same way; and one JSON
 error shape, with a fresh request id, for every error. An exception no handler answers is a 500,
 one log line, and one firing alert, named by its type alone. That alarm also only fires.
 

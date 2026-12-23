@@ -54,7 +54,7 @@ from sds.instance.outside_settings import (
     the_landlords_host,
 )
 from sds.instance.places import BITWARDEN_TOKEN_FILE, LANDLORD_CREDENTIAL_FILE, WARDENS_STOP_FILE
-from sds.instance.run_settings import READ_TIMEOUT
+from sds.instance.run_settings import INSTANCE_NAME, READ_TIMEOUT
 from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.members_and_directives.onboard import Onboarding, Outcome, Step, onboard
@@ -176,6 +176,7 @@ def main(
     configure_logging()
     try:
         settings = read_the_instances_settings(arguments.settings)
+        configure_logging(settings.value_of(INSTANCE_NAME))
         text = arguments.footprint.read_text()
         by = Actor(ActorKind.WARDEN, arguments.by)
         footprint = onboarding_from(text, settings.value_of(CLIENT_NAME), by, now())

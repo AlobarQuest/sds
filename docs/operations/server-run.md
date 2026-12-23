@@ -61,7 +61,8 @@ done yet stops, names the step, and goes on from there when it's run again.
    [The firewall](#the-firewall) says how to choose the probe's three targets, `launch_dns`, and
    `served_here`. The limits of SDS's four containers and one of Make's launches must
    fit `[share]`, or the file is refused.
-   `npm_read_every` and `slower_read_every` may be left out, and the example gives what each then is. The example's stay within 2 processors and 3 GB with one
+   `npm_read_every`, `slower_read_every`, `heartbeat_every`, and the three limits after it may be
+   left out, and the example gives what each then is. The example's stay within 2 processors and 3 GB with one
    test client.
 7. **The kit's Bitwarden token.** Place it at `secrets.kit_token_file`, owned by root, mode `0400`,
    with no line end. Never put it on a command line.
@@ -81,7 +82,8 @@ printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/w
 ```
 
 Place the landlord's heartbeat address, so its silence raises an alert:
-[how](#the-landlords-health-and-heartbeat).
+[how](#the-landlords-health-and-heartbeat). Then the instance's, another one:
+[how](#the-instances-health-and-heartbeat). Until it's there, `person` says so.
 
 Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
 whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
@@ -114,8 +116,9 @@ A run with nothing left to do changes nothing, so running it again is always saf
 
 - **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
   container that isn't on the client's landlord network, and a new instance or Change Manager has none
-  of the files placed in the last one. A new instance's stop holds again until a person clears it. The
-  landlord's placed secrets are on a volume of its own, so its new container still has them;
+  of the files placed in the last one. A new instance's stop holds again until a person clears it, and
+  it sends no heartbeat until a person [places its address](#the-instances-health-and-heartbeat) again.
+  The landlord's placed secrets are on a volume of its own, so its new container still has them;
 - after a change to the settings file. A change to `[landlord]` starts the landlord again. A change to
   the client's repositories, apps, hosts, or share changes [the landlord's list](#changing-the-landlords-list),
   with no restart of the landlord.
@@ -246,6 +249,63 @@ silence. A send that fails is in the log, and the next beat sends again.
 The same command replaces an address, with no restart. The file is on the landlord's own volume, so a
 deploy keeps it.
 
+## The instance's health and heartbeat
+
+The instance's `/health/live` says the process is up. Its `/health/ready` is 200 when the record is
+ready and the runner's passes finish, and 503 otherwise, with the `reason`. The kit waits for it. To
+read it, on the server, as root:
+
+```sh
+docker exec <client>-instance /app/.venv/bin/python -c \
+  "import urllib.request as u, urllib.error as e
+try: print(u.urlopen('http://127.0.0.1:8000/health/ready').read().decode())
+except e.HTTPError as error: print(error.read().decode())"
+```
+
+| Name | What it says | When it isn't fine |
+|---|---|---|
+| `status` | `ready`; `not ready`; or `couldn't check`, which a new instance gives until its first pass finishes | Read `reason` |
+| `runner` | Whether its passes finish in time: within `pass_every` and `pass_time_limit` together. `it waits for the record's lock` is fine while another process of this instance still acts, as in a deploy | `no pass has finished in time`: the runner hangs, or every pass raises. Look at the log, and start the instance again |
+| `lanes` | Whether each lane's last run finished within `lane_time_limit`. One the Warden's stop holds is fine | `late` or `failed`: look at the log for that lane. Start the instance again when it stays late |
+| `stop` | What the runner last read of the Warden's stop. `stopped` is fine | `can't be read`: write the file again, `clear` or `stop` |
+| `alerts` | Whether alert-hub took what was last sent to it | Look at the log, then at alert-hub or its token |
+| `heartbeat` | `set up`; `not set up`, with no address placed; or `couldn't check`, when what's placed can't be read or isn't an address | Place the address, as below |
+
+Only the record and `runner` change the status.
+
+**The heartbeat** goes to the self-hosted Healthchecks every `heartbeat_every` seconds, from a thread the
+runner can't hold up. It says:
+
+- **success** when the runner's passes and every lane finish in time, and alerts arrive. A stop the
+  Warden set changes nothing here;
+- **failure** when the runner or a lane is late, a lane's last run raised, or alert-hub didn't take
+  the last alert;
+- **nothing** when something couldn't check: before the first pass, with a stop that can't be read,
+  when nothing has checked the path to alert-hub for `alert_path_time_limit`, or while the process
+  waits for the record's lock. Healthchecks alerts on the silence.
+
+The instance's log gives the reason for each failure and each silence, with the lane's name. A send that
+fails is in the log too, and the next beat sends again.
+
+**To place its address:**
+
+1. In Healthchecks, add a check for this instance, apart from the landlord's, with a period of
+   `heartbeat_every`, a grace time of 10 minutes, so a deploy or a slow first pass raises nothing, and its
+   alerts going to alert-hub.
+2. On the server, as root, once the kit has made the instance, run this, paste the check's ping
+   address, and press Enter. It has the landlord's shape, and is a secret too:
+
+   ```sh
+   read -rs address && printf %s "$address" | docker exec -i <client>-instance sh -c \
+     'f=$(mktemp -p /run/sds) && cat > "$f" && chmod 400 "$f" && mv -f "$f" /run/sds/heartbeat-address'; unset address
+   ```
+
+3. Within two beats the check in Healthchecks is up, and `/health/ready` gives `heartbeat` as `set up`.
+
+The same command replaces an address, with no restart. Coolify makes a new container at each deploy of
+the instance, without the file, so place it again after each one, as the stop is cleared again. If
+that's forgotten, Healthchecks alerts on the silence.
+
 ## The firewall
 
 Two rules, in `PREROUTING` of the `mangle` table, where a port Docker publishes still has the server's
@@ -300,6 +360,8 @@ before would still call it at the old one.
 An earlier kit's landlord has more access than this one's, and the kit changes no standing part, so it
 stops there too, or waits for that landlord until its time limit when its container is gone. Undo that
 run as well, which deletes the landlord's state.
+
+A landlord made by an earlier kit has to be made again: the kit doesn't change its compose file.
 
 ## The networks
 

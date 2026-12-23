@@ -30,6 +30,7 @@ from sds.instance.outside_settings import (
 )
 from sds.instance.reporting import NamedLane, SaysWhereItLooked
 from sds.instance.run_settings import MODEL_SECRET
+from sds.instance.runner_health import TimedLane
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wiring import Outside, wire
 from sds.members_and_directives.coverage import Known
@@ -313,11 +314,13 @@ def named(*reporters):
 
 
 def unwrapped(lane):
-    """The lane itself, from inside what holds its name, runs it off the loop, and says where it
-    looked."""
+    """The lane itself, from inside what holds its name, runs it off the loop, times it, and says
+    where it looked."""
     held = lane.reporter
     if isinstance(held, ReporterOffTheLoop):
         held = held.reporter
+    if isinstance(held, TimedLane):
+        held = held.lane
     return held.lane if isinstance(held, SaysWhereItLooked) else held
 
 
