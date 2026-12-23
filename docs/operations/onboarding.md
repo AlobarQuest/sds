@@ -29,7 +29,7 @@ while it's on in the onboarding in force, and a correction is how one is turned 
 | Update | SDS proposes no dependency update, a known vulnerability's patch included, and reads nothing for one |
 | Deploy | An approved change is merged and not deployed, and the work's done line says so. A change that needs a setting is refused before the merge |
 | Migrations | A change that needs a database migrated is refused before the merge. Migrations is on only while Deploy is |
-| Backups | None of the member's databases is backed up |
+| Backups | No database of the member's is ready, so none is backed up |
 
 - **A refusal names the feature**, and is given before the merge. Only a change merged before the feature was
   turned off is refused after it: it's on the default branch, and nothing of the app's was changed. Turn the
@@ -40,7 +40,8 @@ while it's on in the onboarding in force, and a correction is how one is turned 
   was asked, a feature is off from the next change on.
 - **Backups goes by database.** Each database onboarding created is backed up. One that existed before isn't,
   since taking it over is the Warden's decision. The page names it as not backed up, it raises no alert, and
-  it never stops the others' backup.
+  it never stops the others' backup. That's so too under an onboarding approved before, which had Backups off
+  for the one that wasn't ready.
 - **When whether a feature is on can't be read**, nothing is done and it's couldn't check, never off.
 - **A member onboarded by hand**, before the client was asked, has every feature on for what its footprint
   holds, until a correction is in force.
