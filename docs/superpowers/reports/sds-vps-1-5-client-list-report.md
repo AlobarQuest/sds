@@ -19,11 +19,9 @@ Confirmed as still needed on `main` first, with four failing tests, now in
 - `docs/operations/server-run.md` says how to change the list.
 
 ## Checks
-- `make check`: `all checks: passed`, 21,759 tests. The run before it, on the same code, failed one timing
-  test that this branch doesn't touch (`tests/checks/test_secret_files_check.py`, `grows_with_its_length`)
-  on a busy machine; it passed three times alone and in the whole run after.
-- That was before a later merge of `main`. After it: lint, format, types, and all of `tests/landlord` pass,
-  with one of `main`'s tests given a real state folder.
+- `make check`, on this branch with `main` merged in: `all checks: passed`, 21,800 tests. An earlier run
+  failed one timing test that this branch doesn't touch (`grows_with_its_length`, in
+  `tests/checks/test_secret_files_check.py`), on a busy machine; it has passed in every run since.
 - `/code-review`, medium: six findings. Four fixed: a list that can't be kept fell back to an older one;
   the command and the landlord had no shared lock; the kit looked only at the list in place for another
   client; and it took any exit 1 as "failed". The other two are under Concerns.
@@ -38,6 +36,8 @@ Confirmed as still needed on `main` first, with four failing tests, now in
 - The kit still serves one client: a run undoes a change made to its client in the list alone, and stops
   once another client is listed. The page says so.
 - A change of the kit's `app_hosts` still deploys the instance again, for its own host entries.
+- pytest's limit of 1,500 seconds is close to what the whole suite takes in CI, on any branch: 7 of the
+  last 23 finished runs were couldn't check for it. This branch adds seconds. I didn't change the limit.
 
 ## My calls
 - Readiness is 503 while the list in place is bad, though asks are still answered: a run of the kit then
