@@ -48,7 +48,7 @@ def test_a_step_not_done_names_nothing_acted_on(rotating, world):
 
     reply = rotating.call(_work(call))
 
-    assert read_reply(Step.SWITCH, SECRET, temporary, reply.data).outcome is Outcome.FAILED
+    assert read_reply(Step.SWITCH, SECRET, temporary, reply.data).outcome is Outcome.NOT_PUT_BACK
     assert (reply.acted_on, reply.deleted) == ((), ())
 
 

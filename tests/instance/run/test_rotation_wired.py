@@ -28,7 +28,8 @@ from sds.instance.wiring import wire
 from sds.intake.rotation_lane import RotationLane
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Called, Replied
+from sds.orchestrator.entries import Called, Replied, Stuck
+from sds.orchestrator.stages import Stage
 from sds.watch_and_report.wait import WAIT
 from tests.instance.run.conftest import MADE_UP_CREDENTIAL, changed, unwrapped
 from tests.modules.running_commit.conftest import reply_with
@@ -219,8 +220,16 @@ def test_change_manager_that_kept_the_old_value_fails_its_check_and_the_old_valu
 def test_a_credential_check_that_couldnt_check_never_passes(
     rotating, clock, settings, bitwarden, landlord, credential, change_manager, record, check
 ):
+    """Neither the new value nor the old one, placed again, is known to be taken: the work is stuck,
+    the secret holds the old value, and the instance takes either."""
     change_manager.check = check
 
-    put_back(
-        rotating, clock, settings, bitwarden, landlord, credential, record, Why.PATHS_COULDNT_CHECK
-    )
+    work, finished = run(rotating, clock, settings)
+
+    assert not finished
+    [stuck] = [entry for entry in record.entries(work) if type(entry) is Stuck]
+    assert stuck.stage is Stage.RELEASE
+    assert Why.PATHS_COULDNT_CHECK.value in switches(record, work)[0]
+    new, back = placed(landlord)
+    assert back == held(settings, bitwarden) == OLD
+    assert credential.opens(OLD) and credential.opens(new)

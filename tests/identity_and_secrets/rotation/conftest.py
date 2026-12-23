@@ -4,7 +4,9 @@ the instance's acceptance of Change Manager's credential, and Change Manager's h
 No value here is a real credential.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import count
 
 import pytest
 
@@ -50,6 +52,7 @@ class Vault:
     fail: set[str] = field(default_factory=set)
     lose: set[str] = field(default_factory=set)
     asked: list[str] = field(default_factory=list)
+    numbers: Iterator[int] = field(default_factory=lambda: count(1))
 
     def look_up(self, name: str) -> object:
         self.asked.append("read")
@@ -75,7 +78,7 @@ class Vault:
         if "create" in self.fail:
             return CreateAnswer(name, Create.COULDNT_CHECK, reason="the made-up store failed")
         found = [key for key, (w, n, _) in self.temporaries.items() if (w, n) == (work, name)]
-        secret_id = found[0] if found else f"temporary-{len(self.temporaries) + 1}"
+        secret_id = found[0] if found else f"temporary-{next(self.numbers)}"
         self.temporaries[secret_id] = (work, name, value)
         return CreateAnswer(name, Create.CREATED, secret_id=secret_id)
 

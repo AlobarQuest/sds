@@ -64,6 +64,7 @@ from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placing_turn import PlacingTurn, SwitchInTurn
 from sds.identity_and_secrets.put_back import PutBack
 from sds.identity_and_secrets.rotation import Rotation
+from sds.identity_and_secrets.rotation_listing import ListingInTurn
 from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.identity_and_secrets.store import SecretStore, SecretWriter, TemporarySecrets
 from sds.identity_and_secrets.values import SecretValue
@@ -195,6 +196,7 @@ from sds.record.onboardings import Onboardings
 from sds.record.work_list import WorkList
 from sds.release.deploy_pause import DEPLOY_PAUSE, is_a_later_deploy_try
 from sds.release.stage import ReleaseStage
+from sds.release.switch_pause import is_a_later_switch_try, switch_pause
 from sds.verify.dependency_kinds import KIND_CHECKS
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE, is_a_member_checks_read
 from sds.verify.stage import VerifyStage
@@ -241,8 +243,8 @@ class Outside:
     2's lane, and `client_ages` when each of the client's own secrets did, in the client's other
     project. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
     secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only
-    the secret store station is handed them, but for `store`, which the lane that puts Change
-    Manager's credential back reads that credential from."""
+    the secret store station is handed them, but for `store` and `temporaries`, which the lane that
+    puts Change Manager's credential back reads that credential from."""
 
     record: RecordOfWork
     engine: Engine
@@ -369,6 +371,7 @@ def wire(
                 member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
                 deploy_pause=settings.value_of(DEPLOY_PAUSE),
                 step_ask_pause=settings.value_of(STEP_ASK_PAUSE),
+                switch_pause=switch_pause(settings),
                 turn=turn,
             ),
         ),
@@ -445,7 +448,7 @@ def wire(
             ),
             off_the_loop(
                 "Change Manager's credential's lane",
-                credential_lane(settings, outside, name, timeout, turn),
+                credential_lane(settings, outside, name, timeout, turn, credential),
             ),
             off_the_loop(
                 "the record's backup lane",
@@ -562,10 +565,15 @@ def client_ages_lane(settings: Settings, outside: Outside) -> ClientAgesLane:
 
 
 def credential_lane(
-    settings: Settings, outside: Outside, instance: str, timeout: float, turn: PlacingTurn
+    settings: Settings,
+    outside: Outside,
+    instance: str,
+    timeout: float,
+    turn: PlacingTurn,
+    credential: ChangeManagerCredential,
 ) -> CredentialLane:
-    """The lane that puts Change Manager's credential back when the instance refuses what it holds,
-    as the instance, from its settings."""
+    """The lane that keeps `credential`'s listing to the record, and puts Change Manager's
+    credential back when the instance refuses what it holds, as the instance, from its settings."""
     taken = credential_check(settings, outside, timeout)
     put_back = PutBack(
         by=Actor(ActorKind.INSTANCE, instance),
@@ -577,7 +585,9 @@ def credential_lane(
         stop=outside.stop,
         turn=turn,
     )
+    listing = ListingInTurn(credential, outside.record, outside.store, outside.temporaries, turn)
     return CredentialLane(
+        relist=listing.run,
         check=taken,
         put_back=put_back.run,
         every=timedelta(seconds=settings.value_of(CREDENTIAL_CHECK_EVERY)),
@@ -670,16 +680,18 @@ def module_stations(
     member_checks_pause: int,
     deploy_pause: int,
     step_ask_pause: int,
+    switch_pause: int,
     turn: PlacingTurn,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
-    read waits `read_pause` seconds before it's read, and one that waits at Watch and report past
-    its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of Verify's
-    member's checks read waits `member_checks_pause`, each try of Release's deploy ask after the
-    first `deploy_pause`, and each ask after the first of a step still running at Make
-    `step_ask_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`).
-    `background` runs each call that reaches outside the instance off the loop, its pause's look at
-    the clock included, so a call that's under way never starts its pause again."""
+    read waits `read_pause` seconds before it's read, and one that waits at Watch and report
+    past its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of
+    Verify's member's checks read waits `member_checks_pause`, each try of Release's deploy ask
+    after the first `deploy_pause`, and each ask after the first of a step still running at Make
+    `step_ask_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`), and
+    each try of it after the first waits `switch_pause` too, once it has the turn. `background`
+    runs each call that reaches outside the instance off the loop, its pause's look at the clock
+    included, so a call that's under way never starts its pause again."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -723,7 +735,15 @@ def module_stations(
         TOOLCHAIN: each_members(toolchain),
         SECRET_STORE: later_asks_paused(
             PausedReads(
-                SwitchInTurn(secret_store, turn),
+                SwitchInTurn(
+                    PausedReads(
+                        secret_store,
+                        pause=switch_pause,
+                        clock=clock,
+                        pausing=is_a_later_switch_try,
+                    ),
+                    turn,
+                ),
                 pause=deploy_pause,
                 clock=clock,
                 pausing=is_a_later_deploy_try,

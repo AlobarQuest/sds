@@ -15,7 +15,8 @@ from sds.intake.stage import IntakeStage
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.secret_store.station import SecretStoreStation
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.entries import StageLine, WhyRotate
+from sds.orchestrator.entries import Called, Retried, StageLine, WhyRotate
+from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import StageContract
 from sds.orchestrator.stages import Stage
 from sds.propose.stage import ProposeStage
@@ -30,6 +31,7 @@ from tests.make.stage.conftest import STAGE as MAKE
 from tests.orchestrator.conftest import Flow, InMemoryRecord
 
 NOW = datetime(2026, 12, 16, 12, tzinfo=UTC)
+WARDEN = Actor(ActorKind.WARDEN, "a made-up Warden")
 STORE_MODULE = Actor(ActorKind.MODULE, "the secret store module")
 
 
@@ -86,6 +88,25 @@ class RotationFlow(Flow):
             self.work = answer.work
         return answer
 
+    def step_until(self, there):
+        """Step until `there()` is true."""
+        for _ in range(200):
+            if there():
+                return
+            self.step()
+        raise AssertionError("the work never got there")
+
+    def asked_for(self, step):
+        """Whether the record holds the first ask of a rotation's step."""
+        return any(each.name == step.value for each in self.of(Called))
+
+    @property
+    def stands(self):
+        assert self.work is not None
+        place = where_it_stands(self.work, self.record.entries(self.work))
+        assert place is not None
+        return place
+
     def line_at(self, stage, round=1):
         return next(
             entry
@@ -103,3 +124,23 @@ def flow(world):
 def exposed(flow):
     flow.report(WhyRotate.EXPOSED)
     return flow
+
+
+@pytest.fixture
+def retried():
+    """The Warden's retry of a work waiting at Release: it names the latest reply there."""
+
+    def retry(flow):
+        replied = flow.stands.replied
+        flow.record.add(
+            Retried(
+                work=flow.work,
+                stage=replied.stage,
+                round=replied.round,
+                by=WARDEN,
+                at=flow.now,
+                call_name=replied.call_name,
+            )
+        )
+
+    return retry

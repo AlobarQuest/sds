@@ -12,6 +12,7 @@ from sds.identity_and_secrets.inventory import (
     RECORD_PASSWORD,
 )
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.rotation_listing import CredentialUnreadError
 from sds.identity_and_secrets.store import (
     Create,
     Delete,
@@ -27,7 +28,6 @@ from sds.identity_and_secrets.store import (
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import (
     CHANGE_MANAGER_CREDENTIAL,
-    CredentialUnreadError,
     RecordPasswordUnreadError,
     TokenAtEachSend,
     change_managers_credential,
@@ -89,18 +89,23 @@ def test_a_record_password_that_cant_be_read_raises_naming_no_value(settings, bi
     assert MADE_UP_PASSWORD not in str(raised.value)
 
 
-def test_change_managers_credential_is_listed_by_its_fingerprint_alone(settings, bitwarden):
-    credential = change_managers_credential(bitwarden.store(settings), client_of(settings))
+def listed(settings, bitwarden, record):
+    temporaries = temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory)
+    return change_managers_credential(record, bitwarden.store(settings), temporaries)
+
+
+def test_change_managers_credential_is_listed_by_its_fingerprint_alone(settings, bitwarden, record):
+    credential = listed(settings, bitwarden, record)
     assert credential.opens(SecretValue(MADE_UP_CREDENTIAL))
     assert not credential.opens(SecretValue("another-made-up-credential"))
     assert bitwarden.reads() == [settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET)]
     assert MADE_UP_CREDENTIAL not in repr(vars(credential))
 
 
-def test_change_managers_credential_that_cant_be_read_raises_naming_it(settings, bitwarden):
+def test_change_managers_credential_that_isnt_there_raises_naming_it(settings, bitwarden, record):
     del bitwarden.sdk.replies[settings.value_of(CHANGE_MANAGER_CREDENTIAL_SECRET)]
     with pytest.raises(CredentialUnreadError) as raised:
-        change_managers_credential(bitwarden.store(settings), client_of(settings))
+        listed(settings, bitwarden, record)
     assert raised.value.secret == CHANGE_MANAGER_CREDENTIAL
     assert raised.value.why == "not there"
 

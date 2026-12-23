@@ -1,7 +1,8 @@
 """The temporary secret a rotation's work holds, and the new value's fingerprint, read from its
 record: the one home of where they're kept (the Warden, 2026-12-03: in the work's record, not in
-settings). Whether the work's last switch left it unknown which value Change Manager holds, when
-its switch was done, and whether a switch was asked for in a rotation that hasn't ended.
+settings). The old value's copy, and the old value's fingerprint. Whether the work's last switch
+left it unknown which value Change Manager holds, when its switch was done, whether a rotation
+hasn't ended, and whether one that hasn't has asked for its switch.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
@@ -72,12 +73,21 @@ def _made(work: str, entries: Sequence[Entry]) -> StepAnswer | None:
 
 def kept_made(work: str, entries: Sequence[Entry]) -> str | None:
     """The ID of the old value's copy that Release's latest done keep gave the work, or None when
-    it kept none. A reply a person gave never counts (rule 16)."""
+    it kept none."""
+    keep = keep_done(work, entries)
+    return None if keep is None else keep.kept
+
+
+def keep_done(work: str, entries: Sequence[Entry], round: int | None = None) -> StepAnswer | None:
+    """Release's latest done keep for the work, in `round` when it's given, or None: it holds the
+    ID of the old value's copy, and the old value's fingerprint. A reply a person gave never counts
+    (rule 16)."""
     keeps = {
         (entry.round, entry.call.name): entry.call.ask
         for entry in entries
         if isinstance(entry, Called)
         and (entry.work, entry.stage) == (work, Stage.RELEASE)
+        and round in (None, entry.round)
         and isinstance(entry.call, ModuleCall)
         and entry.call.module == MODULE
         and _step_of(entry.call.ask) is Step.KEEP
@@ -95,7 +105,7 @@ def kept_made(work: str, entries: Sequence[Entry]) -> str | None:
         step, secret, temporary = asked(keeps[(entry.round, entry.call_name)])
         answer = read_reply(step, secret, temporary, entry.reply.data)
         if answer.outcome is Outcome.DONE:
-            found = answer.kept
+            found = answer
     return found
 
 
@@ -129,6 +139,18 @@ def switch_left_unsure(work: str, entries: Sequence[Entry]) -> bool:
     return not replies or replies[-1] not in (Outcome.DONE, Outcome.FAILED)
 
 
+def switch_may_be_running(work: str, entries: Sequence[Entry]) -> bool:
+    """Whether the work's last switch call has no reply yet: the module may be at it, or done with
+    it and its reply not in the record."""
+    asks = [entry for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)]
+    if not asks:
+        return False
+    last = (asks[-1].round, asks[-1].call.name)
+    return not any(
+        isinstance(entry, Replied) and (entry.round, entry.call_name) == last for entry in entries
+    )
+
+
 def is_a_switch(call: Call) -> bool:
     """Whether the call asks the secret store module to switch to a rotation's new value."""
     return (
@@ -136,17 +158,27 @@ def is_a_switch(call: Call) -> bool:
     )
 
 
+def is_under_way(work: str, entries: Sequence[Entry], secret: str) -> bool:
+    """Whether the work is a rotation of `secret` that hasn't ended. One that was closed or
+    cancelled at Make or later goes on to Watch and report, and ends there."""
+    rotation = rotation_of(work, entries)
+    if rotation is None or rotation.secret != secret:
+        return False
+    place = where_it_stands(work, entries)
+    return place is None or not (place.finished or place.ends_at_once)
+
+
+def switch_asked_at(entries: Sequence[Entry]) -> datetime | None:
+    """When the last switch among `entries` was asked for, or None when none was."""
+    asks = [entry.at for entry in entries if isinstance(entry, Called) and is_a_switch(entry.call)]
+    return asks[-1] if asks else None
+
+
 def may_be_switching(work: str, entries: Sequence[Entry], secret: str) -> bool:
     """Whether the work is a rotation of `secret` that has asked for its switch and hasn't ended.
     From that ask on, a new value may be placed while the secret still holds the old one. The ask
     is in the record before the module is asked, so none is missed."""
-    rotation = rotation_of(work, entries)
-    if rotation is None or rotation.secret != secret:
-        return False
-    if not any(isinstance(entry, Called) and is_a_switch(entry.call) for entry in entries):
-        return False
-    place = where_it_stands(work, entries)
-    return place is None or not (place.finished or place.ends_at_once)
+    return switch_asked_at(entries) is not None and is_under_way(work, entries, secret)
 
 
 def switched_at(work: str, entries: Sequence[Entry]) -> datetime | None:

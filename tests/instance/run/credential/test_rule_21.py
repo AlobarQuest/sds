@@ -99,6 +99,7 @@ def test_rule_21_a_check_that_couldnt_check_past_its_limit_is_raised_once(
 
 def test_rule_21_the_limit_doesnt_wait_for_the_next_check():
     lane = CredentialLane(
+        relist=lambda: Answer.PASSED,
         check=lambda: Answer.COULDNT_CHECK,
         put_back=lambda: pytest.fail("couldn't check put it back"),
         every=timedelta(hours=1),

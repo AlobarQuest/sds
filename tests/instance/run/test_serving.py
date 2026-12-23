@@ -19,6 +19,7 @@ from sqlalchemy.engine import make_url
 from structlog.testing import capture_logs
 
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
+from sds.identity_and_secrets.rotation_call import Step
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.acting import NotTheRunnerError
 from sds.instance.build_commit import COMMIT_FIELD
@@ -29,7 +30,7 @@ from sds.instance.outside_settings import (
     RECORD_PORT,
     RECORD_ROLE,
 )
-from sds.instance.run import Start, main
+from sds.instance.run import COULDNT_CHECK, Start, main
 from sds.instance.runner_health import RunnerState
 from sds.instance.serving import (
     GRACEFUL_SHUTDOWN,
@@ -45,12 +46,17 @@ from sds.instance.web.wardens_paths import CLOSES, LIFTS, RETRIES
 from sds.instance.web.wire import CREDENTIAL_HEADER
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send
-from sds.orchestrator.entries import Moved
+from sds.orchestrator.entries import Moved, WhyRotate
 from sds.orchestrator.stages import Stage
 from sds.record.engine import open_engine
+from sds.record.postgres_record import PostgresRecord
 from sds.record.runner_lock import RunnerLock
+from tests.identity_and_secrets.rotation.conftest import NEW, OLD
+from tests.identity_and_secrets.rotation.conftest import client as client
+from tests.identity_and_secrets.rotation.conftest import world as world
 from tests.instance.conftest import INSTANCE
 from tests.instance.run.conftest import MADE_UP_CREDENTIAL, START, MadeUpBitwarden
+from tests.members_and_directives.rotation.conftest import RotationFlow
 from tests.record.conftest import database, server
 
 __all__ = ["database", "server"]
@@ -265,6 +271,41 @@ def test_a_credential_that_cant_be_read_refuses_to_start_naming_it(started):
     assert logged["event"] == "the instance refuses to start without a secret"
     assert (logged["secret"], logged["why"]) == (CHANGE_MANAGER_CREDENTIAL, "not there")
     assert MADE_UP_CREDENTIAL not in json.dumps(logged)
+
+
+def test_a_credential_that_couldnt_be_checked_is_couldnt_check_and_asked_again(started):
+    """Exit code 3, after which Docker starts it again: the store answers by then."""
+    secret_id = read_the_instances_settings(started.settings_file).value_of(
+        CHANGE_MANAGER_CREDENTIAL_SECRET
+    )
+    held = started.bitwarden.sdk.replies[secret_id]
+    started.bitwarden.sdk.replies[secret_id] = OSError(MADE_UP_CREDENTIAL)
+    code, handed, [logged] = started()
+    assert (code, handed) == (COULDNT_CHECK, [])
+    assert logged["event"] == "the instance couldn't check a secret, so it doesn't start"
+    assert logged["secret"] == CHANGE_MANAGER_CREDENTIAL
+    assert MADE_UP_CREDENTIAL not in json.dumps(logged)
+
+    started.bitwarden.sdk.replies[secret_id] = held
+    code, _handed, _logged = started()
+    assert code == 0
+
+
+def test_the_start_lists_both_values_of_a_rotation_its_record_holds(started, database, world):
+    """The switch was asked for, and the process stopped before its reply."""
+    flow = RotationFlow(world)
+    flow.report(WhyRotate.EXPOSED)
+    flow.step_until(lambda: flow.asked_for(Step.SWITCH))
+    engine = open_engine(database.address("running"))
+    record = PostgresRecord(engine)
+    for entry in flow.record.kept:
+        record.add(entry)
+    engine.dispose()
+
+    _code, [(wired, _application)], _logged = started()
+
+    assert wired.credential.opens(OLD) and wired.credential.opens(NEW)
+    assert not wired.credential.opens(SecretValue(MADE_UP_CREDENTIAL))
 
 
 def test_the_server_listens_on_its_port_with_no_access_log():
