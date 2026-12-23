@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from sds.checks.pytest_check import TEST_DATABASE as VARIABLE
 from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
 from sds.record.errors import RefusedOnboardingError
@@ -26,7 +27,6 @@ from sds.record.rows import MEMBER_ROWS
 from sds.record.samples import about_member, every_kind
 from sds.record.secret_screen import screen
 
-VARIABLE = "SDS_TEST_DATABASE"
 TEST_NAME = re.compile(r"sds_test(_[a-z0-9_]+)?")
 WAIT_SECONDS = 20
 

@@ -1,9 +1,7 @@
 """The list of rule tests that can't pass yet, each with the finding or the step that fixes it.
 
-An entry names one test by its full pytest id. Only a rule's test can be listed:
-`tests/<area>/<any sub-directories>/test_rule_<n>.py::test_rule_<n>_<what it proves>`, where the
-area is the first directory under `tests/`, and there may be no sub-directories. How a
-listed test's run is judged is in `pytest_check`.
+An entry names one test by its full pytest id. Only a rule's test can be listed, named as
+`rule_names` says, and not a house rule's. How a listed test's run is judged is in `pytest_check`.
 """
 
 import re
@@ -12,20 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from sds.checks.areas import AREAS
+from sds.checks.rule_names import rule_of
 from sds.checks.run_check import CouldntCheckError
 from sds.checks.tree import text_of
 
 LIST = Path("src/sds/checks/recorded_failures.toml")
-# Copies of facts whose home is in sds-hq: the model's rules and Phase 2's steps.
-RULES = range(1, 38)
+# A copy of a fact whose home is in sds-hq: Phase 2's steps.
 STEPS = range(1, 7)
-# The orchestrator's contract names a rule's test this way: the number in the file and the name.
-# Each directory is a name of word characters, so a path can't be absolute, empty, or step up.
-RULE_TEST = re.compile(
-    r"tests/(?P<area>\w+)/(?:\w+/)*test_rule_(?P<file>[1-9]\d*)\.py"
-    r"::test_rule_(?P<name>[1-9]\d*)_\w+(?:\[[^\n]+\])?",
-    re.ASCII,
-)
 FINDING = re.compile(r"[A-Z]+-\d+", re.ASCII)
 KEYS = {"test", "finding", "step", "area"}
 
@@ -103,11 +94,8 @@ def _text(name: str, key: str, value: Any) -> str:
 
 
 def is_a_rule_test(test: str) -> bool:
-    match = RULE_TEST.fullmatch(test)
-    if match is None:
-        return False
-    in_an_area = match["area"] in {area.directory for area in AREAS}
-    return in_an_area and match["file"] == match["name"] and int(match["file"]) in RULES
+    rule = rule_of(test)
+    return rule is not None and not rule.house
 
 
 def _refused(reason: str) -> CouldntCheckError:

@@ -33,6 +33,8 @@ import pytest
 from sds.checks.pytest_check import NOT_TEST_FILES
 from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.recorded_failures import read_recorded_failures
+from sds.checks.rule_names import EVERY_RULE
+from sds.checks.tested_rules_check import LIST as WITHOUT_TESTS
 from sds.checks.word_exceptions import EXCEPTIONS, read_exceptions
 from sds.checks.word_list import LIST, read_list
 
@@ -50,7 +52,9 @@ NAMES = (
     "lint",
     "format",
     "types",
+    "suppressions",
     "tests",
+    "rule tests",
     "areas",
     "words",
     "secrets",
@@ -252,7 +256,18 @@ def whole_copy(archive, tmp_path):
 
 @pytest.fixture
 def copy(cut_archive, tmp_path):
-    yield from copy_of(cut_archive, tmp_path)
+    for root in copy_of(cut_archive, tmp_path):
+        write_a_test_for_each_rule(root)
+        yield root
+
+
+def write_a_test_for_each_rule(root):
+    """A cut-down copy leaves out the rules' tests, and `make check` fails a rule with none."""
+    folder = root / "tests" / "checks" / "each_rule"
+    folder.mkdir()
+    for rule in EVERY_RULE:
+        name = f"test_{str(rule).replace(' ', '_')}"
+        (folder / f"{name}.py").write_text(f"def {name}_has_a_test():\n    pass\n")
 
 
 # Pyright's passing report. The count is the types check's own count of the files on disk, so the
@@ -354,6 +369,50 @@ def write_test(copy, text):
     path.write_text(text)
 
 
+UNUSED_IMPORT = "import os\n"
+TURNED_OFF = 'lint.select = ["E"]\n'
+
+
+def test_a_folders_own_configuration_is_failed_and_lint_still_runs(stand_in_copy):
+    (stand_in_copy / "src/sds/verify/ruff.toml").write_text(TURNED_OFF)
+    (stand_in_copy / "src/sds/verify/part.py").write_text(UNUSED_IMPORT)
+    checked = Checked(stand_in_copy)
+    checked.assert_answers(1, "failed", lint="failed", suppressions="failed")
+    assert "src/sds/verify/ruff.toml is a second" in checked.line("suppressions")
+
+
+def test_a_second_pyright_configuration_is_failed_and_types_still_runs(copy):
+    (copy / "pyrightconfig.json").write_text('{"ignore": ["src"]}\n')
+    (copy / "src/sds/verify/part.py").write_text('x: int = "one"\n')
+    checked = Checked(copy)
+    checked.assert_answers(1, "failed", types="failed", suppressions="failed")
+
+
+def test_a_file_wide_suppression_comment_is_failed(stand_in_copy):
+    (stand_in_copy / "src/sds/verify/part.py").write_text(f"# ruff: noqa\n{UNUSED_IMPORT}")
+    checked = Checked(stand_in_copy)
+    checked.assert_answers(1, "failed", suppressions="failed")
+    assert "src/sds/verify/part.py:1" in checked.line("suppressions")
+
+
+def test_no_test_database_is_couldnt_check(stand_in_copy):
+    checked = Checked(stand_in_copy, SDS_TEST_DATABASE="")
+    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    assert "SDS_TEST_DATABASE isn't set" in checked.line("tests")
+
+
+def test_a_rule_with_no_test_and_no_entry_is_failed(stand_in_copy):
+    (stand_in_copy / "tests/checks/each_rule/test_rule_1.py").unlink()
+    checked = Checked(stand_in_copy)
+    checked.assert_answers(1, "failed", **{"rule tests": "failed"})
+    assert "rule 1 has no test" in checked.line("rule tests")
+
+
+def test_a_missing_list_of_rules_with_no_test_is_couldnt_check(stand_in_copy):
+    (stand_in_copy / WITHOUT_TESTS).unlink()
+    Checked(stand_in_copy).assert_answers(3, COULDNT, **{"rule tests": COULDNT})
+
+
 def test_a_failing_test_is_failed(stand_in_copy):
     write_test(stand_in_copy, "def test_bad():\n    assert 1 == 2\n")
     checked = Checked(stand_in_copy)
@@ -439,12 +498,12 @@ def test_zero_tests_collected_is_couldnt_check(stand_in_copy):
     shutil.rmtree(stand_in_copy / "tests")
     (stand_in_copy / "tests").mkdir()
     checked = Checked(stand_in_copy)
-    checked.assert_answers(3, COULDNT, tests=COULDNT)
+    checked.assert_answers(3, COULDNT, tests=COULDNT, **{"rule tests": COULDNT})
     assert "0 tests collected" in checked.line("tests")
 
 
 def test_a_check_that_raises_an_error_is_couldnt_check(copy):
-    # Ruff and Pyright pass over this directory. Four checks walk it, and can't read it.
+    # Ruff and Pyright pass over this directory. Five checks walk it, and can't read it.
     closed = copy / ".nox"
     closed.mkdir()
     closed.chmod(0)
@@ -452,9 +511,8 @@ def test_a_check_that_raises_an_error_is_couldnt_check(copy):
         checked = Checked(copy)
     finally:
         closed.chmod(0o755)
-    checked.assert_answers(
-        3, COULDNT, areas=COULDNT, words=COULDNT, secrets=COULDNT, **{"exception text": COULDNT}
-    )
+    walk_it = ("suppressions", "areas", "words", "secrets", "exception text")
+    checked.assert_answers(3, COULDNT, **dict.fromkeys(walk_it, COULDNT))
     for name in ("areas", "words"):
         assert "PermissionError" in checked.line(name)
     assert "git couldn't list every file" in checked.line("secrets")

@@ -2,6 +2,7 @@
 except a test on the list of recorded failures, which fails in its call."""
 
 import json
+import os
 import tempfile
 from collections import Counter
 from enum import Enum
@@ -17,10 +18,17 @@ from sds.checks.tool import Output, run_tool
 SECONDS = 1500
 PLUGIN = "sds.checks.pytest_report"
 REPORT_OPTION = "--sds-report"
+# The variable that holds the address of the PostgreSQL server the tests make their databases on.
+TEST_DATABASE = "SDS_TEST_DATABASE"
 NOT_TEST_FILES = ("conftest.py", "__init__.py")
 
 
 def check_tests(root: Path) -> Found:
+    if not os.environ.get(TEST_DATABASE):
+        raise CouldntCheckError(
+            f"{TEST_DATABASE} isn't set; it's the address of a PostgreSQL test database, and "
+            "README.md says how to make one"
+        )
     listed = read_recorded_failures(root)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "report.json"
