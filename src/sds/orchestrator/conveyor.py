@@ -412,6 +412,10 @@ class Orchestrator:
 
     `change_requests` is whether SDS takes a client's request for a change. It's a release's own
     fact (rule 32): only a test gives it.
+
+    `now`, which each step is given, is when the step began, for working out what's due. The
+    runner's record gives each entry the time it's added (`sds.instance.acting`), so a reply isn't
+    timed before its call.
     """
 
     instance: Actor
@@ -977,6 +981,14 @@ class Orchestrator:
                 waits_for_the_client=asks_the_client_at_decide(called),
             )
         return self._add_reply(place, called, asked, reply, now) or Step(StepKind.REPLIED)
+
+    def keep_a_finished_reply(self, work: str, now: datetime) -> Step | None:
+        """The step that keeps the reply a station holds now to the work's ask, or None when none
+        does. Nothing is sent, so a runner that's ending keeps what its last calls did."""
+        check_time(now)
+        entries = self.record.entries(work)
+        place = where_it_stands(work, entries)
+        return None if place is None else self._keep_a_finished_reply(place, entries, now)
 
     def _keep_a_finished_reply(
         self, place: Place, entries: Sequence[Entry], now: datetime
