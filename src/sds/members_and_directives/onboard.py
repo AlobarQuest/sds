@@ -22,8 +22,9 @@
 Run for a member that's onboarded, it corrects the onboarding by the same steps:
 
 - It runs the readiness checks, and proposes what the file gives when its footprint or its
-  readiness isn't the one in force. With neither changed, it proposes nothing. With the footprint
-  unchanged, and a feature that was checked before and can't be now, it's couldn't check.
+  readiness isn't the one in force. With neither changed, it proposes nothing. When a
+  read that fails now leaves unknown whether a feature changed, or whether one that's on still
+  passes, it's couldn't check, so a passing fault never asks the client to turn a feature off.
 - Until the client approves the new one, and after they refuse it, the last approved one stays in
   force. Readiness that was refused is proposed again only once it changes.
 - Once approved, it creates only what onboarding didn't create for the member before, and then adds
@@ -52,8 +53,19 @@ from sds.identity_and_secrets.landlord_create_change_manager import ChangeManage
 from sds.identity_and_secrets.landlord_create_database import DatabaseAsk
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.members_and_directives.onboarding_file import Creates
-from sds.members_and_directives.readiness import AddedBy, database_item
-from sds.members_and_directives.readiness_checks import Readers, readiness_of
+from sds.members_and_directives.onboarding_proposal import FeatureMissing
+from sds.members_and_directives.readiness import (
+    AddedBy,
+    FeatureReadiness,
+    Readiness,
+    database_item,
+)
+from sds.members_and_directives.readiness_checks import (
+    NOT_YET,
+    TAKING_IT_OVER,
+    Readers,
+    readiness_of,
+)
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
 from sds.modules.github.repository_token import NO_TOKEN
 from sds.orchestrator.entries import Answer, ConflictError
@@ -208,20 +220,22 @@ def _propose(run: _Run) -> Outcome:
         footprint, creates.names, run.checks_hold_secrets, readers, run.created
     )
     proposal = OnboardingProposed.of(footprint, readiness)
-    if not run.changes_the_footprint and run.force is not None:
-        stops = _nothing_to_propose(run.force, proposal)
-        if stops is not None:
-            return stops
+    stops = _nothing_to_propose(run, proposal, readiness)
+    if stops is not None:
+        return stops
     if any(type(each) is OnboardingProposed and each.name == proposal.name for each in run.entries):
         return _proposed_before(proposal, run.entries)
     return _add(parts.record, proposal, PROPOSED_BY_ANOTHER) or Outcome(Step.PROPOSED)
 
 
-def _nothing_to_propose(force: InForce, proposal: OnboardingProposed) -> Outcome | None:
-    """Why `proposal`, whose footprint is the one in force, isn't proposed: its readiness is the one
-    in force too, or a feature that was checked can't be now, which says nothing of whether it
-    changed. None when its readiness changed, or the one in force has none on the record."""
-    if force.proposed is None:
+def _nothing_to_propose(
+    run: _Run, proposal: OnboardingProposed, found: Readiness
+) -> Outcome | None:
+    """Why `proposal`, of what the readiness checks `found`, isn't proposed in place of the
+    onboarding in force: neither its footprint nor its readiness changed, or something can't be read
+    now, so whether a feature changed isn't known. None when it's to be proposed."""
+    force = run.force
+    if force is None or force.proposed is None:
         return None
     on = force.onboarded.features
     before = {
@@ -231,19 +245,33 @@ def _nothing_to_propose(force: InForce, proposal: OnboardingProposed) -> Outcome
     lacked = tuple(
         each for each in force.proposed.missing if each[1].added_by is not AddedBy.ONBOARDING
     )
-    now = dict(proposal.readiness)
-    waits = {feature for feature, item in proposal.missing if item.added_by is AddedBy.ONBOARDING}
     unsure = [
-        feature.value
-        for feature, answer in now.items()
-        if answer is CheckAnswer.COULDNT_CHECK
-        and before.get(feature) is not CheckAnswer.COULDNT_CHECK
-        and feature not in waits
+        each.feature
+        for each in found.features
+        if any(item.reason not in (NOT_YET, TAKING_IT_OVER) for item in each.unread)
+        and (
+            each.feature in on
+            if run.changes_the_footprint
+            else _may_only_seem_changed(each, before.get(each.feature), lacked)
+        )
     ]
     if unsure:
-        return _couldnt(f"nothing is proposed: {', '.join(unsure)} can't be checked now")
-    unchanged = (before, lacked) == (now, proposal.missing)
+        names = ", ".join(feature.value for feature in unsure)
+        return _couldnt(f"nothing is proposed: {names} can't be checked now")
+    now = (dict(proposal.readiness), proposal.missing)
+    unchanged = not run.changes_the_footprint and (before, lacked) == now
     return Outcome(Step.ALREADY_ONBOARDED) if unchanged else None
+
+
+def _may_only_seem_changed(
+    found: FeatureReadiness, before: CheckAnswer | None, lacked: tuple[FeatureMissing, ...]
+) -> bool:
+    """Whether a feature with something unread was checked before and can't be now, or no longer
+    lists something it lacked, which may be what's unread."""
+    if found.answer is CheckAnswer.COULDNT_CHECK and before is not CheckAnswer.COULDNT_CHECK:
+        return True
+    had = {item for feature, item in lacked if feature is found.feature}
+    return not had <= set(found.missing)
 
 
 def _proposed_before(proposal: OnboardingProposed, entries: Sequence[MemberEntry]) -> Outcome:

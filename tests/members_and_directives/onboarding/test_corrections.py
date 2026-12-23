@@ -157,6 +157,35 @@ def test_a_feature_thats_on_and_cant_be_checked_now_is_couldnt_check_and_propose
     assert record.entries(MEMBER) == kept
 
 
+def test_a_changed_footprint_isnt_proposed_while_a_feature_thats_on_cant_be_checked(
+    run, onboarded, record, repository
+):
+    """Approving it would turn the feature off for a fault that may pass."""
+    kept = record.entries(MEMBER)
+    head = repository.head
+    repository.head = couldnt("the head", status=502)
+    outcome = run(WITH_ANOTHER_DATABASE)
+    assert (outcome.step, "Update" in outcome.reason) == (Step.COULDNT_CHECK, True)
+    assert record.entries(MEMBER) == kept
+    repository.head = head
+    assert run(WITH_ANOTHER_DATABASE).step is Step.PROPOSED
+
+
+def test_something_lacked_that_cant_be_read_now_isnt_taken_as_there(
+    run, onboarded, record, repository, app
+):
+    repository.files["Dockerfile"] = GitHubAnswer("Dockerfile", Read.NOT_THERE)
+    app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 500, not 200")
+    assert run().step is Step.PROPOSED
+    answer(record)
+    assert run().step is Step.ONBOARDED
+    app.health = HealthAnswer(CheckAnswer.COULDNT_CHECK, reason="no answer")
+    outcome = run()
+    assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
+    app.health = HealthAnswer(CheckAnswer.PASSED)
+    assert run().step is Step.PROPOSED
+
+
 def test_readiness_refused_isnt_proposed_again_until_it_changes(run, onboarded, record, repository):
     repository.manifest = GitHubAnswer("the manifest", Read.NOT_THERE)
     run()

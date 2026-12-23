@@ -25,8 +25,9 @@ A member's database is added, its health address moves, or something it lacked i
 approves the change the same way as the first onboarding.
 
 1. **Change the file** to what the footprint is now. To have a new database created, name it in
-   `databases` and in `[creates]`. Leave the rest of `[creates]` as it is: what onboarding created
-   before is never created again. For changed readiness alone, change nothing.
+   `databases` and in `[creates]`. What onboarding created
+   before can stay in `[creates]`, and is never created again. When the footprint no longer names a database
+   or an app, take it out of `[creates]` too, or the file is refused. For changed readiness alone, change nothing.
 2. **Run `sds-onboard`.** It runs the readiness checks again, which push a branch to the member's
    repository as [the first run does](server-run.md), and proposes the change.
 3. **The client approves or refuses it** at `approve_at`.
@@ -43,7 +44,7 @@ it. That's so while the change waits, after the client refuses it, and when a cr
 | 4 | It's proposed, or waits for the client's answer | Wait for the client, and run it again |
 | 2 | `the client refused the onboarding proposed last` | Change the file, or leave it. Refused readiness is proposed again once it changes |
 | 2 | `this onboarding was proposed before` | See below |
-| 3 | `nothing is proposed: <features> can't be checked now` | A feature checked before can't be read now, so whether it changed isn't known. Run it again once it can be |
+| 3 | `nothing is proposed: <features> can't be checked now` | Something can't be read now, so whether a feature changed isn't known. Run it again once it can be |
 | 3 | Another reason | Read `reason`, and run it again |
 
 **Nothing is removed.** When the file no longer names an app, a database, or a repository that the
@@ -55,5 +56,7 @@ the client's to say, and a person removes it.
 - Change the limits, the port, the branch, or the hosts of what onboarding created. The file's `[creates]`
   says nothing of what's there already. So when an app's health address moves to a new host, a person
   serves the app there first.
-- Put an onboarding back to exactly what was proposed before, when its footprint and its readiness are both
-  the same. An approval is for one fingerprint, and an old one never approves a new proposal.
+- Put an onboarding back to exactly what was proposed before, with the same footprint and the same
+  readiness: a health address moved and moved back, or a feature that was turned off and is ready again. An
+  approval is for one fingerprint, and an old one never approves a new proposal. The order of `commands` and
+  of `databases` is part of the fingerprint, so listing either in another order makes it a new proposal.

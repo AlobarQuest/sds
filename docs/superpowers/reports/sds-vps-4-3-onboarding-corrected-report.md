@@ -28,9 +28,11 @@ Once a release with this is out and `last_release.toml` is written again:
 
 CHECKS
 
+The code review found two faults in how a failed read was judged, and one in the page. All are mended, with tests for the first two.
+
 ## Concerns
 
-- **An onboarding can't yet be put back to exactly an earlier proposal,** such as a health address moved and moved back with the same readiness. It has the old fingerprint, so it's refused in plain words. `replaces` fixes it in part 2.
+- **An onboarding can't yet be put back to exactly an earlier proposal,** such as a health address moved and moved back, or a feature turned off by a correction that's ready again. It has the old fingerprint, so it's refused in plain words. Until part 2 writes `replaces`, the Warden can list `commands` or `databases` in another order, which needs at least two of either.
 - After a step back to the last release, that release reads a corrected member as it was first onboarded.
 - An approval takes effect at the Warden's next run, not at the client's click.
 - The hosts of an app that onboarding created aren't changed by a correction. The page says a person does that first.
@@ -41,7 +43,7 @@ CHECKS
 
 - **A correction comes in force by a `Reported` fact that names the approved fingerprint, not by a second `Onboarded`.** The last release refuses a second `Onboarded` by another name, and one member it can't read makes the client's whole list unread. The record refuses the fact unless it's the Warden's and names the latest approved proposal.
 - In force starts after the creates, so backups never ask for a database that isn't there yet.
-- A feature that was checked and can't be read now, with the footprint unchanged, is couldn't check. A network fault shouldn't ask the client to turn a feature off.
+- When a failed read leaves unknown whether a feature changed, or whether one that's on still passes, the run is couldn't check and proposes nothing. So the Warden's stop, which holds back the pushed branch, also holds back a correction while Update is on.
 - Refused readiness is proposed again only when it changes. A refused footprint needs a changed file, as before.
 - What onboarding created before counts as SDS's: such a database passes Backups, and such an app is read for Deploy.
 - Change Manager's own limits aren't in `creates`: it's made before the client can approve anything.
