@@ -5,7 +5,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from sds.landlord import backups
+from sds.landlord import backup_turns
 from tests.landlord.backups.conftest import backup_body
 from tests.landlord.conftest import log_lines
 
@@ -86,19 +86,19 @@ def test_rule_21_two_clients_backups_never_run_at_once(backing):
 def test_rule_21_a_backup_that_cant_start_in_time_is_couldnt_check_and_safe_to_ask_again(
     backing, monkeypatch, capsys
 ):
-    monkeypatch.setattr(backups, "WAIT_SECONDS", 0.05)
-    with backing.running.launches.lock(backups.LOCK):
+    monkeypatch.setattr(backup_turns, "WAIT_SECONDS", 0.05)
+    with backing.running.launches.lock(backup_turns.LOCK):
         assert backing.ask(backup_body()) == (503, b"")
         assert (backing.dumped, backing.storage.calls) == ([], [])
     [line] = log_lines(capsys.readouterr())
-    assert line["reason"] == backups.ANOTHER_RUNS
+    assert line["reason"] == backup_turns.ANOTHER_RUNS
     assert backing.ask(backup_body())[0] == 200
     assert backing.dumped == ["dbuuida1"]
 
 
 def test_rule_21_a_stored_backup_is_answered_while_another_runs(backing):
     first = backing.ask(backup_body())
-    with backing.running.launches.lock(backups.LOCK):
+    with backing.running.launches.lock(backup_turns.LOCK):
         assert backing.ask(backup_body()) == first
 
 
@@ -107,7 +107,7 @@ def test_rule_21_a_slow_clean_up_keeps_no_other_backup_waiting(backing):
     keys = backing.storage.keys
 
     def looking(*arguments):
-        held.append(backing.running.launches.lock(backups.LOCK).locked())
+        held.append(backing.running.launches.lock(backup_turns.LOCK).locked())
         return keys(*arguments)
 
     backing.storage.keys = looking

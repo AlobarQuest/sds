@@ -1,4 +1,6 @@
-# Restoring a record
+# Restoring a record, or the landlord's state
+
+First a client's record, and then [the landlord's own state](#restoring-the-landlords-state).
 
 How to restore a client's record from its backup in R2, and how to prove that a backup restores
 without touching the live record. The command is `src/sds/landlord/restore.py`. A person runs it on the
@@ -124,3 +126,86 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
    Warden's stop.
 9. **Tell the Warden what's missing:** everything added after the backup's time. What SDS did in that
    time still happened, such as a release, and the record no longer says so.
+
+## Restoring the landlord's state
+
+How to put back [the landlord's own state](landlord-backups.md#the-landlords-own-state) from its copy in
+R2, after its state volume is lost or damaged. The command is `src/sds/landlord/restore_state.py`. It
+hasn't yet run against R2 or on a real server.
+
+It writes only into an empty folder. It checks the copy's manifest, the copy's size and SHA-256, and each
+file's, before it puts anything in place, and it refuses a path outside the folder. If it stops partway,
+it takes away what it wrote.
+
+This is for a landlord whose Coolify still stands. The copy names each resource by Coolify's uuid, so on
+a new server with a new Coolify it names nothing that's there: ask the Warden before restoring there.
+
+**What must exist first:** the landlord's bucket, R2's host, and its credential, from the secret store if
+the file is gone. In Cloudflare, open the bucket and find the copy, the newest unless it's what is
+damaged: the key that ends in `.dump`, with its `.manifest.json` beside it.
+
+On the server, as root:
+
+1. **Stop the landlord:** the service `sds-landlord`, in Coolify. Keep its volumes. Until step 8,
+   don't run the server kit, `sds-onboard`, or anything else that asks for a create.
+2. **Find its two volumes,** the state's and the placed files':
+
+   ```sh
+   docker volume ls --filter name=sds-landlord
+   ```
+
+   If the state's is gone, start the service in Coolify once and stop it again, which makes an empty one.
+   `<image>` below is the landlord's in the server's settings file, with its digest.
+3. **Move aside whatever the state volume still holds.** This copies it to a volume of its own, checks the
+   copy, and only then empties the state volume. Read both names twice:
+
+   ```sh
+   docker volume create sds-landlord-state-before
+   docker run --rm --network none --user 0 --volume <state volume>:/from \
+     --volume sds-landlord-state-before:/to --entrypoint sh <image> -c \
+     'cp -a /from/. /to/ && diff -r /from /to && find /from -mindepth 1 -delete'
+   ```
+
+4. **If the credential's file is gone,** place it again. The clients' R2 credentials, the GitHub App's
+   key, Coolify's token, and the heartbeat's address were on that volume too, and no copy holds them. Place
+   each client's the same way, at the path the restored buckets file gives; the kit places the key and the
+   token, and [the heartbeat's address](server-run.md#the-landlords-health-and-heartbeat) has steps of its
+   own. Run this, paste `<access key id>:<secret access key>`, and press Enter:
+
+   ```sh
+   read -rs credential && printf %s "$credential" | docker run --rm -i --network none \
+     --volume <placed volume>:/run/sds --entrypoint sh <image> -c \
+     'f=$(mktemp -p /run/sds) && cat > "$f" && chmod 400 "$f" && mv -f "$f" /run/sds/landlord-r2'
+   unset credential
+   ```
+
+5. **Restore:**
+
+   ```sh
+   docker run --rm --volume <state volume>:/var/lib/sds-landlord --volume <placed volume>:/run/sds:ro \
+     --entrypoint /app/.venv/bin/python <image> -m sds.landlord.restore_state \
+     --host <account id>.r2.cloudflarestorage.com --bucket <the landlord's bucket> \
+     --credential /run/sds/landlord-r2 --backup <the copy's key> --into /var/lib/sds-landlord
+   ```
+
+   A line, `restoring the landlord's state`, says which copy it is, `copied_at`, its time, and how many
+   files go in each folder. The last line, `restore of the landlord's state ended`, holds the answer:
+
+   | Exit | Answer | What it means |
+   |---|---|---|
+   | 0 | `passed` | Every file in the copy is in place, as its manifest says |
+   | 1 | `failed` | `reason` says why: the folder isn't empty, or the copy isn't what its manifest names. Nothing is put in place |
+   | 3 | `couldn't check` | `reason` says what couldn't be read, reached, or written |
+
+   If it was killed, the folder may hold a part of the copy, and the next run refuses it. Do step 3 again,
+   with another name for the volume it copies to, and then this step.
+6. **Start the landlord** in Coolify.
+7. **Compare the copy with what exists,** as
+   [After a loss](landlord-backups.md#after-a-loss-never-repeat-a-create) says. Whatever was made after
+   `copied_at`, the landlord doesn't know of: never repeat its create. Nor does it know of a migration
+   run after then, and asked again it would run a second time.
+8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
+   back on the client's network, and makes a new credential for an instance whose own is newer than the
+   copy.
+9. **Check it:** `/health/ready` gives `state_backup` as `passed`, and `kit.py --check` gives
+   `record's backups` as `passed`. Keep `sds-landlord-state-before` until the Warden says it can go.

@@ -1,7 +1,8 @@
 # The landlord's backups to R2
 
-How to turn on the landlord's backup ask (D-171, `src/sds/landlord/backups.py`) for a client. Until
-both of its settings are set, every backup ask is couldn't check, and nothing is dumped.
+How to turn on the landlord's backup ask (D-171, `src/sds/landlord/backups.py`) for a client, and the
+nightly copy of the landlord's own state. Until both of the settings are set, every backup ask is
+couldn't check, nothing is dumped, and the state isn't copied.
 
 ## What the landlord does
 
@@ -49,12 +50,13 @@ person adds the table with
 [the command that changes the list](server-run.md#changing-the-landlords-list). Nothing asks for a
 record's backup on a schedule yet.
 
-`kit.py --check` prints the entry a run puts on the list, as `plan`, then answers for two things:
+`kit.py --check` prints the entry a run puts on the list, as `plan`, then answers for these:
 
 | `step` | Passed | Failed | Couldn't check |
 |---|---|---|---|
 | `record on the landlord's list` | The landlord calls its list good, and the list names the record by the kit's name, its database, and the uuid of a database on the client's instance network | There's no list, it's bad, or it doesn't name the record so | The landlord or Docker didn't answer, or no container has that uuid |
 | `record's backups` | The landlord, as it runs now, has a bucket for the client and can read its credential | There's no bucket for the client, or its buckets file or credential isn't there, and `reason` says which | The landlord couldn't be asked, or the buckets file or the credential is there and can't be read |
+| `landlord's state's backup` | The last good copy of [the landlord's own state](#the-landlords-own-state) is recent enough | There's no `[landlord]` table, so the state has no backup; or the last good copy is too old, or there's none | The landlord couldn't be asked, or its first copy isn't made yet |
 
 A run ends with `record's backups` too. With no bucket for the client, it does everything else, says
 `<client>-record can't be backed up`, and exits 4, a person's step, at every run until
@@ -80,6 +82,56 @@ A record's backup has a manifest beside it, `<name>/<UTC time>.<ask id>.manifest
 and SHA-256, and each table's row count and newest row's key and time, all from the dump's own moment.
 Its backups are kept 30 days, whatever the retention setting says. [Restoring a record](restore.md) says
 how to restore one.
+
+## The landlord's own state
+
+The state volume says what the landlord created for each client. The landlord copies it each night, on
+its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, apart from any client's.
+
+- **When.** A copy is due from 01:00 UTC. The landlord looks every four minutes, so a copy that failed is
+  tried again, and one missed while the landlord was down is made when it starts. It waits its turn with
+  the clients' backups, one at a time.
+- **What goes in** (`src/sds/landlord/state_files.py`): the client list and its last good copy, the
+  credentials' hashes, the buckets file, and the journals of launches, created resources, restarts,
+  backups, and migrations. Nothing else does. The log line `left out of the state's copy` names each
+  other file or folder it found. No secret goes in: not a dump, not a placed file, and not a file that a
+  `credential` line names, wherever it is.
+- **Where.** `landlord-state/<UTC time>.<id>.dump`, a tar, and beside it the same with
+  `.manifest.json`: the tar's size and SHA-256, and each file's path, size, and SHA-256.
+- **How long.** Copies older than 30 days are deleted after a good copy, each named in a log line first.
+- **When one is missed.** `/health/ready` gives `state_backup`: `passed`, or `failed` once the last good
+  copy is over 27 hours old, or when there's none and the last try failed. Then the heartbeat reports a
+  failure too, and clients' asks go on. A buckets file that can't be read, with no copy made before, is
+  `failed` too. A run of the server kit waits for the landlord to be ready, so it stops there until the
+  copy is mended. The time of the last good copy is kept across a restart. Before the first
+  copy it's `couldn't check`.
+- **With no `[landlord]` table,** or no buckets file, `state_backup` is `no backup`, and the log says so
+  once. Nothing stops for it.
+
+[Restoring the landlord's state](restore.md#restoring-the-landlords-state) says how to put a copy back.
+
+## Steps for the landlord's own state
+
+1. In Cloudflare, create an R2 bucket for the landlord alone, with no client's name in its own.
+2. Create an R2 API token scoped to that bucket alone, with Object Read & Write.
+3. Place its credential in the landlord's container as a client's is, step 3 below, in a file of its
+   own, `/run/sds/landlord-r2`, which the restore's steps use. Keep it in the secret store too: a
+   restore needs it, and it's in no copy.
+4. Add the table to the buckets file, beside the clients':
+
+   ```toml
+   [landlord]
+   bucket = "<bucket name>"
+   credential = "/run/sds/landlord-r2"
+   ```
+
+   The buckets file has to be in `/var/lib/sds-landlord`, beside the client list, or the state isn't
+   copied. A bucket or a credential file that a client has too is refused, and then the state isn't copied. The
+   clients' backups go on. The file is read at each look, so no restart is needed.
+5. Within four minutes the log says `the landlord's state is copied`, and `/health/ready` gives
+   `state_backup` as `passed`.
+6. Write down the bucket's name, R2's host, and where the credential is in the secret store, off the
+   server: the buckets file is lost with the volume.
 
 ## Steps for one client
 
@@ -123,9 +175,10 @@ The landlord's journal, on its state volume, says what it created for each clien
 lost, or an older one is put back, the landlord doesn't know of a resource that still stands in
 Coolify. A create asked again then makes a second one, with an empty database or a second app beside
 the real one. So after any loss of the landlord's state, ask for no create, and run nothing that does,
-such as `sds-onboard`, until each resource that exists is known.
+such as `sds-onboard` or the server kit, until each resource that exists is known.
 
-List what exists first, for each client:
+**Restore first:** [Restoring the landlord's state](restore.md#restoring-the-landlords-state). The copy
+is as old as its time says, so then compare it with what exists, for each client:
 
 1. **In Coolify**, open the client's project, `sds-<client>`, and its environment. It lists each
    application and database with its name; the uuid is the last part of its page's address.
@@ -138,9 +191,9 @@ List what exists first, for each client:
    `<resource>.json` when an earlier version wrote it. An earlier version can't read the first form:
    before going back to one, rename each such file to `<resource>.json`.
 
-A resource in the first two lists and not in the third is one the landlord has forgotten. Don't delete
-it, and don't ask for it again: tell the Warden which they are. Putting the landlord's own state back
-isn't built yet.
+A resource in the first two lists and not in the third was made after the copy, and the landlord doesn't
+know of it. Never repeat a create for it, and don't delete it: tell the Warden which they are. With no
+copy to restore, that's every resource there is.
 
 ## Checking it
 
