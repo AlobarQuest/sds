@@ -1,6 +1,7 @@
 # Owned by this repository. Checks the locked dependencies against known vulnerabilities, on each
 # pull request and weekly. Failed and couldn't check both fail the job, and a weekly run that fails
-# is the alert: GitHub sends it to the repository's owner. Its answer is the job's last line.
+# is the alert: GitHub sends it to whoever last changed the schedule below, so the repository's owner
+# makes that change. The answer is the job's last line.
 name: Advisories
 
 on:

@@ -102,14 +102,19 @@ def _instructions(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def _arguments(instructions: list[tuple[int, str]]) -> frozenset[str]:
-    """The names the file's `ARG`s take with no default: none when any has one."""
-    given = [
-        name
-        for _, instruction in instructions
-        if (found := ARG.match(instruction.strip()))
-        for name in found["given"].split()
-    ]
-    return frozenset() if any("=" in name for name in given) else frozenset(given)
+    """The names a `FROM` can take: those an `ARG` gives before the first `FROM`, with no default.
+    None when any `ARG` in the file has one."""
+    names: set[str] = set()
+    started = False
+    for _, instruction in instructions:
+        started = started or FROM.match(instruction.strip()) is not None
+        found = ARG.match(instruction.strip())
+        given = found["given"].split() if found else []
+        if any("=" in name for name in given):
+            return frozenset()
+        if not started:
+            names.update(given)
+    return frozenset(names)
 
 
 def _dockerfile(lines: list[str], name: Path, base: frozenset[str]) -> tuple[int, list[str]]:

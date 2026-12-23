@@ -183,6 +183,7 @@ def test_a_from_that_takes_an_image_of_the_one_home_passes(check):
         f"ARG PYTHON_IMAGE=python@{DIGEST}\nFROM ${{PYTHON_IMAGE}}\n",
         "ARG PYTHON_IMAGE\nARG PYTHON_IMAGE=python\nFROM ${PYTHON_IMAGE}\n",
         "FROM ${PYTHON_IMAGE}\n",
+        "FROM scratch\nARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE}\n",
         "ARG OTHER_IMAGE\nFROM ${OTHER_IMAGE}\n",
         "ARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE}:latest\n",
         "ARG PYTHON_IMAGE\nFROM ${PYTHON_IMAGE:-python}\n",
