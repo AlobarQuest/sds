@@ -71,8 +71,8 @@ class _Kept:
     """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
     while it hasn't, and `failed` says that one in any pass was more than an answer not come yet.
     `unanswered` says one was that. `closed` says the condition isn't open any more, or never stays
-    open. `instead` says the alert
-    as it was written was refused, so `alert` is the one in fixed words."""
+    open. `instead` says the alert as it was written was refused, so `alert` is the one in fixed
+    words."""
 
     alert: Alert
     taken: SendAnswer | None = None
