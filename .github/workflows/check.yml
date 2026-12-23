@@ -1,4 +1,6 @@
-# Owned by this repository, not by code-standards. The job's name is a required check on `main`.
+# Owned by this repository, not by code-standards. It runs what `make check` runs, split between jobs:
+# each part of the tests has one, and the other checks share one. The last job, `make check`, is a
+# required check on `main`. It alone gives the answer, from what the other jobs left.
 name: Check
 
 on:
@@ -15,12 +17,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: make check
-    # The repository variable CI_RUNNER picks the runner: `hq-ci` is the self-hosted runner on the
-    # Warden's isolated `ci` VM (G-136). Unset, the job runs on GitHub's runner.
+  tests:
+    name: tests, part ${{ matrix.part }}
+    # The repository variable CI_RUNNER picks each job's runner: `hq-ci` is the self-hosted runner on
+    # the Warden's isolated `ci` VM (G-136). Unset, the jobs run on GitHub's runners.
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 20
+    strategy:
+      # A part that fails doesn't stop the others, so one run names every failure.
+      fail-fast: false
+      matrix:
+        # The one home of how many parts there are. `src/sds/checks/parts.py` says which tests each
+        # one runs.
+        part: [1, 2, 3, 4]
     # The tests make their own databases and roles here. It's reached from this job alone, and it
     # lets every sign-in through without a password.
     services:
@@ -50,4 +59,61 @@ jobs:
         with:
           version: "0.10.9"
       - run: uv sync --frozen
-      - run: make check
+      - run: make check-part PART=${{ matrix.part }}/${{ strategy.job-total }} RESULTS=${{ runner.temp }}/results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # A part that failed has results too.
+        if: ${{ !cancelled() }}
+        with:
+          name: tests-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/results
+          overwrite: true
+          retention-days: 7
+
+  others:
+    name: other checks
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.10.9"
+      - run: uv sync --frozen
+      - run: make check-others RESULTS=${{ runner.temp }}/results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # A part that failed has results too.
+        if: ${{ !cancelled() }}
+        with:
+          name: other-checks
+          path: ${{ runner.temp }}/results
+          overwrite: true
+          retention-days: 7
+
+  check:
+    name: make check
+    needs: [tests, others]
+    # GitHub counts a required check that's skipped as passed, so this job runs however the others
+    # ended, and when the run is cancelled.
+    if: ${{ always() }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    env:
+      SDS_JOBS: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.10.9"
+      - run: uv sync --frozen
+      # With nothing to download, the next step says which results are missing.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+      - run: make check-combined RESULTS=${{ runner.temp }}/results

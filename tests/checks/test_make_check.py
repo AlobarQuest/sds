@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from sds.checks.pytest_check import NOT_TEST_FILES
+from sds.checks.pytest_answer import NOT_TEST_FILES
 from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.recorded_failures import read_recorded_failures
 from sds.checks.rule_names import EVERY_RULE

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sds.checks.pytest_check import TEST_DATABASE, check_tests
+from sds.checks.pytest_check import SIDE_BY_SIDE, TEST_DATABASE, check_tests
 from sds.checks.recorded_failures import LIST
 from sds.checks.result import Answer
 from sds.checks.run_check import run_check
@@ -23,6 +23,7 @@ def answer(tmp_path, monkeypatch):
     (tmp_path / LIST).write_text("")
     # These trees use no database. The check asks only that one is named.
     monkeypatch.setenv(TEST_DATABASE, "postgresql://localhost/sds_test")
+    monkeypatch.delenv(SIDE_BY_SIDE, raising=False)
 
     def run(text, options="", name="test_one.py", listed=""):
         (tmp_path / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
@@ -224,3 +225,33 @@ def test_a_list_it_cant_read_is_couldnt_check(answer):
     result = answer(GOOD + FAILS, name=RULE_FILE, listed="[[failure]\n")
     assert result.answer is Answer.COULDNT_CHECK
     assert str(LIST) in result.reason
+
+
+SIX = "".join(f"def test_{n}():\n    pass\n\n\n" for n in range(6))
+
+
+def test_parts_run_side_by_side_are_judged_as_one_suite(answer, monkeypatch):
+    monkeypatch.setenv(SIDE_BY_SIDE, "3")
+    result = answer(SIX)
+    assert result.answer is Answer.PASSED
+    assert result.examined.startswith("6 tests collected, 6 passed")
+    assert [note.split(": ")[0] for note in result.notes[1:]] == [
+        f"part {number}/3 of the tests" for number in (1, 2, 3)
+    ]
+
+
+def test_a_part_that_stops_doesnt_hide_another_parts_failure(answer, monkeypatch):
+    monkeypatch.setenv(SIDE_BY_SIDE, "2")
+    stops = "import os\n\n\ndef test_a():\n    os._exit(0)\n"
+    result = answer(stops + "\n\ndef test_b():\n    assert False\n")
+    assert result.answer is Answer.FAILED
+    assert "test_b failed" in result.reason
+    assert "part 1/2 left no reports" in result.reason
+
+
+@pytest.mark.parametrize("value", ["0", "17", "two"])
+def test_a_number_of_parts_it_cant_use_is_couldnt_check(answer, monkeypatch, value):
+    monkeypatch.setenv(SIDE_BY_SIDE, value)
+    result = answer(GOOD)
+    assert result.answer is Answer.COULDNT_CHECK
+    assert SIDE_BY_SIDE in result.reason

@@ -1,143 +1,83 @@
 """The tests check. Every test file is collected, every collected test runs, and each passes,
-except a test on the list of recorded failures, which fails in its call."""
+except a test on the list of recorded failures, which fails in its call.
 
-import json
+pytest runs once, or once for each part of the tests (`parts`). How the runs are judged together is
+in `pytest_answer`.
+"""
+
 import os
 import tempfile
-from collections import Counter
-from enum import Enum
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from sds.checks.recorded_failures import LIST, read_recorded_failures
+from sds.checks.parts import Part
+from sds.checks.pytest_answer import judge
+from sds.checks.recorded_failures import read_recorded_failures
 from sds.checks.run_check import CouldntCheckError, Found
-from sds.checks.tool import Output, run_tool
+from sds.checks.tests_report import Report, read_report
+from sds.checks.tool import run_tool
 
-# pytest's time limit. The suite runs `make check` again inside it, in copies of the tree
-# (`tests/checks/test_make_check.py`), which is most of its time. It stays well inside the job's
-# `timeout-minutes`, which `tests/checks/test_pytest_time_limit.py` checks.
+# pytest's time limit for the whole suite, and in CI for one part of it. The suite runs `make check`
+# again inside it, in copies of the tree (`tests/checks/test_make_check.py`). A part's stays well
+# inside its job's `timeout-minutes`, which `tests/checks/test_check_workflow.py` checks.
 SECONDS = 2400
+PART_SECONDS = 900
 PLUGIN = "sds.checks.pytest_report"
 REPORT_OPTION = "--sds-report"
+PART_OPTION = "--sds-part"
 # The variable that holds the address of the PostgreSQL server the tests make their databases on.
 TEST_DATABASE = "SDS_TEST_DATABASE"
-NOT_TEST_FILES = ("conftest.py", "__init__.py")
+# The variable that says how many parts `make check` runs the tests in, side by side. Unset is one,
+# which needs the least memory.
+SIDE_BY_SIDE = "SDS_TESTS_SIDE_BY_SIDE"
 
 
 def check_tests(root: Path) -> Found:
+    _need_a_database()
+    listed = read_recorded_failures(root)
+    total = _side_by_side()
+    parts = [Part(number, total) for number in range(1, total + 1)]
+    if total == 1:
+        # With no thread between them, stopping `make check` stops pytest.
+        runs = [_run_or_reason(root, *parts)]
+    else:
+        with ThreadPoolExecutor(total) as pool:
+            runs = list(pool.map(lambda part: _run_or_reason(root, part), parts))
+    reports = [run for run in runs if isinstance(run, Report)]
+    stopped = [run for run in runs if isinstance(run, str)]
+    return judge(root, reports, listed, stopped)
+
+
+def run_part(root: Path, part: Part, seconds: int = PART_SECONDS) -> Report:
+    """What happened to each test of one part."""
+    _need_a_database()
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "report.json"
+        arguments = ("-p", PLUGIN, REPORT_OPTION, str(path), PART_OPTION, str(part))
+        output = run_tool(root, "pytest", *arguments, seconds=seconds)
+        if not path.exists():
+            raise output.unexpected("pytest")
+        return read_report(path.read_bytes()).ended(output.code)
+
+
+def _run_or_reason(root: Path, part: Part) -> Report | str:
+    """A part that can't answer doesn't hide another's failure, so its reason is kept."""
+    try:
+        return run_part(root, part, SECONDS)
+    except CouldntCheckError as error:
+        return str(error)
+
+
+def _need_a_database() -> None:
     if not os.environ.get(TEST_DATABASE):
         raise CouldntCheckError(
             f"{TEST_DATABASE} isn't set; it's the address of a PostgreSQL test database, and "
             "README.md says how to make one"
         )
-    listed = read_recorded_failures(root)
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "report.json"
-        arguments = ("-p", PLUGIN, REPORT_OPTION, str(path))
-        output = run_tool(root, "pytest", *arguments, seconds=SECONDS)
-        if not path.exists():
-            raise output.unexpected("pytest")
-        report = json.loads(path.read_text())
-    return _read(root, output, report, listed)
 
 
-class Seen(Enum):
-    PASSED = "passed"
-    FAILED = "failed"
-    UNCHECKED = "unchecked"
-    RECORDED = "recorded"
-
-
-def _read(root: Path, output: Output, report: dict, listed: dict[str, str]) -> Found:
-    collected: list[str] = list(dict.fromkeys(report["collected"]))
-    outcomes: dict[str, list[str]] = report["outcomes"]
-    if not collected and not report["collection_errors"]:
-        raise CouldntCheckError("0 tests collected")
-    seen: dict[Seen, list[str]] = {kind: [] for kind in Seen}
-    seen[Seen.UNCHECKED] += _not_run(root, report, collected, listed)
-    for test in collected:
-        kind, line = _judge(test, outcomes.get(test, []), listed, report["details"])
-        seen[kind].append(line)
-    problems, unchecked, recorded = seen[Seen.FAILED], seen[Seen.UNCHECKED], seen[Seen.RECORDED]
-    if _exited_unexpectedly(output.code, bool(problems or unchecked), bool(recorded)):
-        unchecked.append(f"pytest exited {output.code}")
-    things = f"tests collected, {len(seen[Seen.PASSED])} passed: {_by_file(collected)}"
-    notes = (f"recorded failures: {len(recorded)} failed", *(f"  {line}" for line in recorded))
-    return Found(len(collected), things, tuple(problems), tuple(unchecked), notes)
-
-
-def _not_run(root: Path, report: dict, collected: list[str], listed: dict[str, str]) -> list[str]:
-    errors = report["collection_errors"].items()
-    return [
-        *(f"{name} couldn't be collected:\n{detail}" for name, detail in errors),
-        *(f"no test in {path} was collected" for path in _left_out(root, collected)),
-        *(f"{test} is on {LIST} and wasn't collected" for test in listed if test not in collected),
-    ]
-
-
-def _judge(
-    test: str, outcomes: list[str], listed: dict[str, str], details: dict[str, str]
-) -> tuple[Seen, str]:
-    kind, reason = _listed(outcomes) if test in listed else _unlisted(outcomes)
-    if kind is Seen.RECORDED:
-        return kind, f"{test}: fixed by {listed[test]}"
-    return kind, f"{test} {reason}\n{details.get(test, '')}".rstrip()
-
-
-def _unlisted(outcomes: list[str]) -> tuple[Seen, str]:
-    if problem := _problem(outcomes):
-        return Seen.FAILED, problem
-    if reason := _unchecked(outcomes):
-        return Seen.UNCHECKED, reason
-    return Seen.PASSED, ""
-
-
-def _listed(outcomes: list[str]) -> tuple[Seen, str]:
-    """A listed test is a recorded failure only when its setup ran, its call failed, and its
-    teardown ran. Every other way it ran blocks."""
-    if outcomes == ["setup done", "failed", "teardown done"]:
-        return Seen.RECORDED, ""
-    if "expected failure" in outcomes:
-        return Seen.FAILED, "is marked as an expected failure"
-    if reason := _unchecked(outcomes):
-        return Seen.UNCHECKED, reason
-    if outcomes == ["setup done", "passed", "teardown done"]:
-        return Seen.FAILED, f"passed; take it off {LIST}"
-    return Seen.UNCHECKED, f"ran as {outcomes}, which isn't a recorded failure"
-
-
-def _exited_unexpectedly(code: int, blocked: bool, recorded: bool) -> bool:
-    """pytest exits 1 for a failure, recorded or not, and 0 when every test passed."""
-    if code == 1:
-        return not (blocked or recorded)
-    if code == 0:
-        return recorded
-    return True
-
-
-def _problem(outcomes: list[str]) -> str:
-    if "failed" in outcomes:
-        return "failed"
-    return "is marked as an expected failure" if "expected failure" in outcomes else ""
-
-
-def _unchecked(outcomes: list[str]) -> str:
-    if "skipped" in outcomes:
-        return "was skipped"
-    errors = [outcome for outcome in outcomes if outcome.startswith("error in")]
-    if errors:
-        return f"had an {errors[0]}"
-    return "" if "passed" in outcomes else "was collected and didn't run"
-
-
-def _left_out(root: Path, collected: list[str]) -> list[Path]:
-    """Test files that pytest collected nothing from, because of a filter or a setting."""
-    with_tests = {test.split("::")[0] for test in collected}
-    in_tests = [p for p in (root / "tests").rglob("*.py") if p.name not in NOT_TEST_FILES]
-    in_source = [*(root / "src").rglob("test_*.py"), *(root / "src").rglob("*_test.py")]
-    paths = sorted(path.relative_to(root) for path in in_tests + in_source)
-    return [path for path in paths if path.as_posix() not in with_tests]
-
-
-def _by_file(collected: list[str]) -> str:
-    counts = Counter(test.split("::")[0] for test in collected)
-    return ", ".join(f"{path} {count}" for path, count in sorted(counts.items())) or "none"
+def _side_by_side() -> int:
+    given = os.environ.get(SIDE_BY_SIDE) or "1"
+    if given not in {str(number) for number in range(1, 17)}:
+        raise CouldntCheckError(f"{SIDE_BY_SIDE} is a number from 1 to 16")
+    return int(given)

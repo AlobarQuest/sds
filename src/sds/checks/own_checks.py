@@ -5,7 +5,7 @@ exits 0 or 1 on its own, so neither can mean an answer here.
 """
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import sds
@@ -24,12 +24,13 @@ from sds.checks.suppressions_check import check_suppressions
 from sds.checks.tested_rules_check import check_rule_tests
 from sds.checks.words_check import check_words
 
+TESTS = "tests"
 CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("lint", check_lint),
     ("format", check_format),
     ("types", check_types),
     ("suppressions", check_suppressions),
-    ("tests", check_tests),
+    (TESTS, check_tests),
     ("rule tests", check_rule_tests),
     ("areas", check_areas),
     ("words", check_words),
@@ -49,7 +50,7 @@ def check_import(root: Path) -> None:
         raise CouldntCheckError(f"the .venv holds another copy of sds: {sds.__file__}")
 
 
-def _run(root: Path, name: str, check: Callable[[Path], Found]) -> Result:
+def run_in(root: Path, name: str, check: Callable[[Path], Found]) -> Result:
     def in_this_tree() -> Found:
         check_import(root)
         return check(root)
@@ -57,16 +58,21 @@ def _run(root: Path, name: str, check: Callable[[Path], Found]) -> Result:
     return run_check(name, in_this_tree)
 
 
-def main() -> int:
-    root = Path.cwd().resolve()
-    results = []
-    for name, check in CHECKS:
-        results.append(_run(root, name, check))
-        for line in (str(results[-1]), *results[-1].notes):
+def answer(results: Iterable[Result]) -> int:
+    """Print each result as it comes and then the combined one, and give its exit code."""
+    given = []
+    for result in results:
+        given.append(result)
+        for line in (str(result), *result.notes):
             print(line, flush=True)
-    combined = combine("all checks", results)
+    combined = combine("all checks", given)
     print(combined, flush=True)
     return EXIT_CODES[combined.answer]
+
+
+def main() -> int:
+    root = Path.cwd().resolve()
+    return answer(run_in(root, name, check) for name, check in CHECKS)
 
 
 if __name__ == "__main__":
