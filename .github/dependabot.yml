@@ -1,0 +1,31 @@
+# Opens the update pull requests for what SDS is built from, weekly. Nothing here merges one: each
+# waits for its checks and a person. `src/sds/checks/base_images.py` says why the base images are in
+# a Dockerfile of their own.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One pull request for the small updates; a major one gets its own.
+      python-dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /images/base
+    schedule:
+      interval: weekly
+    ignore:
+      # The image's Python stays the one `.python-version` names and the tests run on.
+      - dependency-name: "*python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

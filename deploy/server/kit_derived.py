@@ -19,6 +19,7 @@ from kit_settings import (
     CHANGE_MANAGER,
     INSTANCE,
     LANDLORD,
+    PROBE,
     RECORD,
     KitSettings,
     read_file,
@@ -116,7 +117,7 @@ def _derived_for_the_landlord(settings: KitSettings) -> dict[str, str]:
         "SDS_LANDLORD_LAUNCH_RANGE": str(server["reserved_range"]),
         "SDS_LANDLORD_SERVER_ADDRESS": str(server["address"]),
         "SDS_LANDLORD_PROBE_PORT": str(server["probe_port"]),
-        "SDS_LANDLORD_PROBE_IMAGE": settings.images["probe"],
+        "SDS_LANDLORD_PROBE_IMAGE": settings.images[PROBE],
         "SDS_LANDLORD_CLIENT_NAMES": json.dumps({settings.name: names}),
         "SDS_LANDLORD_PROXY": server["proxy"],
     }

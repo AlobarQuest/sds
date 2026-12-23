@@ -56,7 +56,8 @@ done yet stops, names the step, and goes on from there when it's run again.
    landlord have no public name, so they get none.
 6. **The settings file.** Copy `deploy/server/server.example.toml` outside the repository and fill it
    in. It holds no secret, only IDs. Every image is pinned by its digest; the `Images` workflow's job
-   summary gives each SDS image's. `probe_port` is one a process on the server itself listens on,
+   summary gives each SDS image's. The probe's image isn't a setting: the kit reads it from
+   `images/base/Dockerfile`, and refuses a file that has an `images.probe` line. `probe_port` is one a process on the server itself listens on,
    never one Docker publishes. The limits of SDS's four containers and one of Make's launches must
    fit `[share]`, or the file is refused. The example's stay within 2 processors and 3 GB with one
    test client.
