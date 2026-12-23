@@ -61,8 +61,9 @@ DONE_KEYS: Final = frozenset({RESOURCE, ASK_ID_KEY, EXIT_CODE_KEY})
 DONE_STATUS: Final = 200
 MIGRATE_REFUSALS: Final = frozenset({Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH})
 EXIT_CODES: Final = range(256)
-# Seconds: the landlord's most for one build and one run (1800 each), and ten minutes.
-MIGRATE_TIMEOUT: Final = 4200.0
+# Seconds: the landlord's most for one build and one run (1800 each), and half an hour, for the
+# commit's copy with every request tried three times (1440) and the rest.
+MIGRATE_TIMEOUT: Final = 5400.0
 
 
 class Migrate(Enum):

@@ -5,8 +5,9 @@ neither. It sends to the URL the guard gives, over https, or over plain HTTP for
 (`private_hosts`), each with the same limit and caps. Plain HTTP goes to a host on this process's
 own networks alone, and nothing is sent to any other. Its headers are added as unredirected, so
 urllib never copies them to another request.
-Every status is a reply, and a body past `LARGEST_BODY`, or past the smaller cap a caller gives, is
-refused, not read. A cap of 0 reads none of the body: the reply is its status, with no body.
+Every status is a reply, a redirect's with the address it names. A body past `LARGEST_BODY`, or past
+the cap a caller gives, is refused, not read; a caller can ask for no more than `LARGEST_ASKED`. A
+cap of 0 reads none of the body: the reply is its status, with no body.
 
 The timeout is one limit on the whole request: the name's lookup, the connection, the headers, and
 the body (`time_limit`). Past it the connection is shut and the sender raises `TimeoutError`.
@@ -25,6 +26,8 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.identity_and_secrets.time_limit import TimeLimit, shut
 
 LARGEST_BODY: Final = 16 * 1024 * 1024
+# The most a caller's own cap can be, since a body is held in memory: a commit's archive.
+LARGEST_ASKED: Final = 144 * 1024 * 1024
 
 
 class _Body(Protocol):
@@ -32,7 +35,7 @@ class _Body(Protocol):
 
 
 class BodyTooLarge(Exception):
-    """The reply's body runs past `LARGEST_BODY`, or the caller's smaller cap."""
+    """The reply's body runs past `LARGEST_BODY`, or the caller's own cap."""
 
 
 class _PrivateConnection(http.client.HTTPConnection):
@@ -126,7 +129,7 @@ class HttpsSender:
         request.limit = limit
         for name, value in headers.items():
             request.add_unredirected_header(name, value)
-        cap = min(largest_body, LARGEST_BODY)
+        cap = min(largest_body, LARGEST_ASKED)
         return limit.run(lambda: self._reply(request, timeout, cap))
 
     def _reply(self, request: _Request, timeout: float, cap: int) -> Reply:
@@ -136,7 +139,7 @@ class HttpsSender:
         except urllib.error.HTTPError as error:
             # Not swallowed: an HTTP error status is a reply, and the caller reads its status.
             with error:
-                return Reply(error.code, _bounded(error, cap))
+                return Reply(error.code, _bounded(error, cap), error.headers.get("Location"))
 
 
 def https_sender() -> HttpsSender:

@@ -31,6 +31,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
+from time import monotonic
 from typing import Final, NoReturn
 
 from sds.checks.json_object import object_from
@@ -47,6 +48,7 @@ from sds.identity_and_secrets.landlord_deploy import (
 from sds.identity_and_secrets.landlord_launch import (
     REMOVE_PATH,
     START_PATH,
+    START_TIMEOUT,
     Remove,
     RemoveAnswer,
     Start,
@@ -348,7 +350,9 @@ class LandlordCaller:
     ) -> StartAnswer:
         """Asks the landlord to start the launch that `work`, `round`, and `number` name, from
         `image`, with a copy of `commit` of the client's repository it names `repository`, within
-        the limits given, checked against `now`. Asking again for the same launch is safe."""
+        the limits given. The expiry is checked against when the reply came, for an ask at `now`.
+        It waits for `START_TIMEOUT`, not the caller's timeout. Asking again for the same launch is
+        safe."""
         asked = StartAsk(
             work=work,
             round=round,
@@ -367,11 +371,14 @@ class LandlordCaller:
         credential = read_credential(self._credential)
         if isinstance(credential, str):
             return couldnt_start(credential)
-        reply = self._send(START_PATH, self._start_permit, credential, asked.body())
+        # The limit runs from when the launch is made, which can be long after it's asked for.
+        sent = monotonic()
+        reply = self._send(START_PATH, self._start_permit, credential, asked.body(), START_TIMEOUT)
+        replied_at = now + timedelta(seconds=monotonic() - sent)
         if isinstance(reply, str):
             answer = couldnt_start(reply)
         else:
-            answer = start_answer_from(reply.status, reply.body, asked, now)
+            answer = start_answer_from(reply.status, reply.body, asked, replied_at)
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def remove_launch(self, launch: str) -> RemoveAnswer:
@@ -474,10 +481,17 @@ class LandlordCaller:
         return replace(answer, reason=scrub(answer.reason, [credential]))
 
     def _send(
-        self, path: str, permit: Permit, credential: SecretValue, body: Mapping[str, object]
+        self,
+        path: str,
+        permit: Permit,
+        credential: SecretValue,
+        body: Mapping[str, object],
+        timeout: float | None = None,
     ) -> Reply | str:
-        """The landlord's reply to one POST, or the reason there's none to check."""
-        return send_ask(self._outbound, self._host, path, permit, credential, body, self._timeout)
+        """The landlord's reply to one POST, or the reason there's none to check. It waits for the
+        caller's own timeout, unless the ask has its own."""
+        waits = self._timeout if timeout is None else timeout
+        return send_ask(self._outbound, self._host, path, permit, credential, body, waits)
 
 
 def _token_answer(reply: Reply, expected: str, now: datetime) -> GitHubTokenAnswer:

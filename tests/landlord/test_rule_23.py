@@ -6,6 +6,7 @@ into a launch, and a placed value only into its file."""
 
 import json
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -20,12 +21,13 @@ from sds.landlord.docker import Docker
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.members_code import GitHubCode
 from sds.landlord.vendors import NewContainer
-from sds.modules.github.branch_writer import blob_id
 from tests.landlord.conftest import (
+    ARCHIVE_TOKEN,
     COMMIT,
     MEMBERS_FILES,
     PINNED_IMAGE,
     FakeDocker,
+    FakeGitHubCode,
     FakeHosting,
     FakeSender,
     FakeTokens,
@@ -84,27 +86,9 @@ def test_rule_23_no_secret_reaches_a_log_line(tmp_path, capfd, app_key, outcome)
     assert [secret for secret in secrets if secret in written] == []
 
 
-def github_code_sender(files, sent):
-    """GitHub's git API for `files`, answered by each request's path, recording each request."""
-    blobs = {blob_id(content): content for _, content in files.values()}
-
-    def sender(method, url, headers, body, timeout, largest_body=None):
-        sent.append((url, dict(headers)))
-        path = url.removeprefix("https://api.github.com")
-        if "/git/trees/" in path:
-            tree = [
-                {"path": p, "mode": m, "type": "blob", "sha": blob_id(c), "size": len(c)}
-                for p, (m, c) in files.items()
-            ]
-            return Reply(200, json.dumps({"tree": tree, "truncated": False}).encode())
-        return Reply(200, blobs[path.rsplit("/", 1)[1]])
-
-    return sender
-
-
 def test_rule_23_no_token_or_placed_value_reaches_a_launch_or_a_log_line(tmp_path, capfd):
-    tokens, sent = FakeTokens(), []
-    code = GitHubCode(tokens, outbound(github_code_sender(MEMBERS_FILES, sent)))
+    tokens, github = FakeTokens(), FakeGitHubCode(MEMBERS_FILES)
+    code = GitHubCode(tokens, outbound(github))
     docker = FakeDocker(tmp_path / "docker")
     launches = fake_launches(tmp_path, docker=docker, code=code)
     with running_landlord(tmp_path, tokens, FakeHosting(), launches) as landlord:
@@ -116,12 +100,14 @@ def test_rule_23_no_token_or_placed_value_reaches_a_launch_or_a_log_line(tmp_pat
         placed = {"resource": "a-web-app", "name": "made-up-secret", "value": VALUE}
         assert landlord.ask(PLACE_PATH, placed)[0] == 200
         credentials = list(landlord.credentials.values())
-    assert {headers["Authorization"] for _, headers in sent} == {f"Bearer {tokens.token}"}
+    holding = {urlsplit(each.url).hostname for each in github.sent if tokens.token in repr(each)}
+    assert holding == {"api.github.com"}
     created = repr(docker.created)
     archives = b"".join(docker.put)
     written = "".join(capfd.readouterr())
     assert tokens.token not in created and tokens.token.encode() not in archives
-    assert [secret for secret in [tokens.token, VALUE, *credentials] if secret in written] == []
+    held = [tokens.token, ARCHIVE_TOKEN, VALUE, *credentials]
+    assert [secret for secret in held if secret in written] == []
 
 
 def test_rule_23_a_launchs_container_is_created_with_no_environment_of_the_landlords(

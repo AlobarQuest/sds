@@ -97,8 +97,8 @@ from tests.change_manager.conftest import (
 from tests.fakes.alert_hub.conftest import FakeAlertHub
 from tests.fakes.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.fakes.docker.conftest import FakeDocker
+from tests.fakes.github.conftest import ARCHIVE_HOST, GitHub, Repository
 from tests.fakes.github.conftest import HOST as GITHUB_HOST
-from tests.fakes.github.conftest import GitHub, Repository
 from tests.fakes.hosting.conftest import HEALTH_PATH, VERSION_PATH, App, Coolify
 from tests.identity_and_secrets.conftest import (
     AUDIENCE,
@@ -517,7 +517,7 @@ def fakes(router, login_service):
     alerts = FakeAlertHub()
     alerts.answer({"status": "accepted", "id": str(uuid.uuid4()), "outcome": "created"})
     router.hosts |= {
-        GITHUB_HOST: GitHub(repository),
+        **dict.fromkeys((GITHUB_HOST, ARCHIVE_HOST), GitHub(repository)),
         COOLIFY: coolify,
         APP_HOST: app,
         REGISTRY: registry,

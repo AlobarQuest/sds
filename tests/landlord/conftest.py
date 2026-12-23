@@ -39,6 +39,7 @@ from sds.landlord.vendors import (
 )
 from sds.modules.github.branch_writer import blob_id
 from tests.fakes.docker.conftest import FakeDocker
+from tests.fakes.github.conftest import archive_of
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
@@ -366,9 +367,49 @@ class FakeCode:
             path: TreeEntry(mode, blob_id(content)) for path, (mode, content) in self.files.items()
         }
 
-    def contents(self, repository, blobs):
-        by_blob = {blob_id(content): content for _, content in self.files.values()}
-        return {blob: by_blob[blob] for blob in blobs}
+    def contents(self, repository, commit, tree, *, under=""):
+        folder = f"{under}/" if under else ""
+        return {path: self.files[path][1] for path in tree if path.startswith(folder)}
+
+
+REPOSITORY = Repository("made-up-owner/a-web", 101)
+ARCHIVE_TOKEN = "made-up-archive-token"
+ARCHIVE_ADDRESS = (
+    f"https://codeload.github.com/made-up-owner/a-web/legacy.tar.gz/{COMMIT}?token={ARCHIVE_TOKEN}"
+)
+
+
+def tree_reply(files):
+    tree = [
+        {"path": p, "mode": m, "type": "blob", "sha": blob_id(c), "size": len(c)}
+        for p, (m, c) in files.items()
+    ]
+    return json_reply(200, {"tree": tree, "truncated": False})
+
+
+class FakeGitHubCode:
+    """GitHub's git API and its archive host for one commit's `files`, answered by each request's
+    address and recorded in `sent`. `archive` and `redirect` stand in for its own replies."""
+
+    def __init__(self, files, archive=None, redirect=None):
+        self.files = files
+        self.archive = Reply(200, archive_of(files) if archive is None else archive)
+        self.redirect = redirect or Reply(302, b"", ARCHIVE_ADDRESS)
+        self.sent = []
+        self.caps = {}
+        self.blobs = {blob_id(content): content for _, content in files.values()}
+
+    def __call__(self, method, url, headers, body, timeout, largest_body=None):
+        self.sent.append(Sent(method, url, dict(headers), body or b""))
+        self.caps[url] = largest_body
+        if "/git/trees/" in url:
+            return tree_reply(self.files)
+        if "/git/blobs/" in url:
+            return Reply(200, self.blobs[url.rsplit("/", 1)[1]])
+        if url == f"https://api.github.com/repos/{REPOSITORY.full_name}/tarball/{COMMIT}":
+            return self.redirect
+        assert url == ARCHIVE_ADDRESS, "nothing else is asked for"
+        return self.archive
 
 
 def fake_launches(tmp_path, docker=None, code=None, clock=None):

@@ -221,6 +221,18 @@ def test_a_redirect_raises_redirected_holding_its_status_and_is_still_no_answer(
     assert str(redirected.value) == f"the reply was a redirect ({status}), which is never followed"
 
 
+@pytest.mark.parametrize(
+    ("named", "held"),
+    [("https://a.example.test/x?t=made-up", "https://a.example.test/x?t=made-up"), ("", None)],
+)
+def test_a_redirect_holds_the_address_it_named_as_a_secret(waits, named, held):
+    with pytest.raises(Redirected) as redirected:
+        send(Outbound(Sender(Reply(302, b"", named)), sleep=waits.append))
+    location = redirected.value.location
+    assert (location.reveal() if location else None) == held
+    assert "made-up" not in repr(location) + str(redirected.value)
+
+
 @pytest.mark.parametrize("reply", [None, (200, b"{}"), Reply(99, b""), Reply(600, b"")])
 def test_a_reply_of_the_wrong_shape_is_no_answer(waits, reply):
     with pytest.raises(NoAnswer) as failed:
