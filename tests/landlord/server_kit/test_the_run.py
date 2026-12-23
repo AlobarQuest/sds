@@ -277,7 +277,7 @@ def test_another_app_host_changes_the_landlords_list_and_never_restarts_the_land
 def test_a_list_not_changed_stops_the_run_and_says_why(world, monkeypatch, said, exits, reason):
     monkeypatch.setattr(world.server, "_change_list", lambda name, given: Ran(1, said))
     code, lines, _ = world.run()
-    assert (code, lines[-1]["at"]) == (exits, "landlord's files")
+    assert (code, lines[-1]["at"]) == (exits, "landlord's list")
     assert reason in lines[-2]["reason"]
 
 

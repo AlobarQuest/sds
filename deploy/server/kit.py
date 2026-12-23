@@ -1,6 +1,7 @@
 """Puts SDS on one server for one named client, from that server's settings file (rule 15): the
-firewall's boot service, the client's networks, the landlord, the record's database, the instance,
-and Change Manager. Run it on the server, as root, from the root of this repository:
+firewall's boot service, the client's networks, the landlord, the record's database, the landlord's
+list, which names the record so that it can be backed up, the landlord's secrets, the instance, and
+Change Manager. Run it on the server, as root, from the root of this repository:
 
     .venv/bin/python deploy/server/kit.py <settings file>
 
@@ -11,13 +12,16 @@ it stopped, and a run with nothing left to do changes nothing.
 
     .venv/bin/python deploy/server/kit.py --check <settings file>
 
-changes nothing: it checks the reserved range and who is on the client's networks.
+changes nothing. It says how a run names the record on the landlord's list, and checks the reserved
+range, who is on the client's networks, whether the list names the record, and whether the record
+can be backed up.
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
-person says what to do in `person`, and the run stops there. A run that's done gives in
-`person` what a person still has to do: clear the Warden's stop. It exits 0 for passed, 1 for
-failed, 3 for couldn't check, and 4 when a person's step is next.
+person says what to do in `person`, and the run stops there. The last one is a bucket for the
+client's backups: without it the record can't be backed up, so the run never ends as passed. A run
+that's done gives in `person` what a person still has to do: clear the Warden's stop. It exits 0 for
+passed, 1 for failed, 3 for couldn't check, and 4 when a person's step is next.
 """
 
 import argparse
@@ -31,16 +35,18 @@ from pathlib import Path
 from typing import Final
 
 from kit_coolify import KitsCoolify
-from kit_derived import DOCKER_SOCKET, read_settings
+from kit_derived import DOCKER_SOCKET, read_settings, records_entry
 from kit_instance import change_manager, instance, instances_files, wardens_stop
 from kit_landlord import (
     images,
     landlord,
     landlords_files,
     landlords_readiness,
+    landlords_secrets,
     nobody_elses,
     place_in_coolify,
     read_the_secrets,
+    the_list,
 )
 from kit_networks import (
     check_the_members,
@@ -53,7 +59,16 @@ from kit_networks import (
     range_check,
     standing_landlord,
 )
-from kit_record import migrations, record
+from kit_record import (
+    BACKUPS,
+    LISTED,
+    backups,
+    backups_check,
+    listed_check,
+    migrations,
+    record,
+    records_database,
+)
 from kit_run import Kit, StopRun
 from kit_secrets import read_secrets
 from kit_server import Server
@@ -73,6 +88,7 @@ A_PERSONS_STEP: Final = 4
 # Held for the whole run, so two runs on a server never act at once, whatever file each is given.
 LOCK: Final = Path("/run/lock/sds-kit.lock")
 CHECK: Final = "--check"
+THE_LIST: Final = "landlord's list"
 
 # In order: each rests on the ones before it, and none before the range's check makes anything.
 STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
@@ -87,6 +103,12 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("place in Coolify", place_in_coolify),
     ("landlord", landlord),
     ("landlord's files", landlords_files),
+    ("record's database", records_database),
+    # As soon as the uuid is known, so that a record's step that stops the run holds up no change to
+    # what the client may reach.
+    (THE_LIST, the_list),
+    # Only now, so that no landlord holds a secret before its list says whose it is.
+    ("landlord's secrets", landlords_secrets),
     ("record", record),
     ("record's migrations", migrations),
     ("instance", instance),
@@ -95,6 +117,13 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("networks' members", check_the_members),
     ("landlord's readiness", landlords_readiness),
     ("Warden's stop", wardens_stop),
+    (BACKUPS, backups),
+)
+# What `--check` asks of a standing landlord.
+CHECKS: Final[tuple[tuple[str, Callable[[Server, KitSettings, str], Result]], ...]] = (
+    ("networks' members", members_check),
+    (LISTED, listed_check),
+    (BACKUPS, backups_check),
 )
 
 
@@ -127,7 +156,8 @@ def run(kit: Kit) -> int:
             if step(kit):
                 changed.append(name)
         except StopRun as stop:
-            _say(step=name, answer=stop.answer.value, reason=stop.reason, person=stop.person)
+            person = "; ".join(each for each in (stop.person, kit.left) if each)
+            _say(step=name, answer=stop.answer.value, reason=stop.reason, person=person)
             _say(run="stopped", at=name, answer=stop.answer.value, changed=changed)
             return A_PERSONS_STEP if stop.person else EXIT_CODES[stop.answer]
         except VendorFailed as error:
@@ -143,14 +173,18 @@ def run(kit: Kit) -> int:
 
 
 def check(kit: Kit) -> int:
-    """The two checks that need no secret and change nothing."""
+    """How a run names the record on the landlord's list, and the checks, which need no secret and
+    change nothing. The uuid is Coolify's to give, so only a run knows it."""
+    entry = records_entry(kit.settings, "the uuid Coolify gives its database")
+    _say(plan=THE_LIST, record=entry)
     results = [range_check(kit.server, kit.settings.server["reserved_range"])]
     try:
         found = standing_landlord(kit.server, kit.settings)
-        results.append(members_check(kit.server, kit.settings, found))
     except (StopRun, VendorFailed) as error:
         # Not swallowed: no landlord to check by is couldn't check, with the reason.
-        results.append(Result("networks' members", Answer.COULDNT_CHECK, str(error)))
+        results += [Result(name, Answer.COULDNT_CHECK, str(error)) for name, _ in CHECKS]
+    else:
+        results += [each(kit.server, kit.settings, found) for _, each in CHECKS]
     for each in results:
         _say(step=each.check, answer=each.answer.value, reason=each.reason)
     whole = combine("the check", results)
