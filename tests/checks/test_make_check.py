@@ -385,7 +385,8 @@ def test_a_second_pyright_configuration_is_failed_and_types_still_runs(copy):
     (copy / "pyrightconfig.json").write_text('{"ignore": ["src"]}\n')
     (copy / "src/sds/verify/part.py").write_text('x: int = "one"\n')
     checked = Checked(copy)
-    checked.assert_answers(1, "failed", types="failed", suppressions="failed")
+    # The areas check fails it too, because a JSON file outside the areas is code.
+    checked.assert_answers(1, "failed", types="failed", suppressions="failed", areas="failed")
 
 
 def test_a_file_wide_suppression_comment_is_failed(stand_in_copy):
