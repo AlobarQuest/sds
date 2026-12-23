@@ -2,13 +2,17 @@
 
 import tomllib
 
+import kit_settings
 import pytest
+from kit_derived import landlords_environment, read_settings
 from kit_settings import PARTS, READERS
 
+from sds.checks.base_images import BASE_IMAGES, PYTHON, read_base_images
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from tests.landlord.server_kit.conftest import EXAMPLE, KIT, PROXY
 from tests.landlord.server_kit.test_rule_20 import refused
 
+ROOT = KIT.parents[1]
 IMAGES = tomllib.loads(EXAMPLE.read_text())["images"]
 
 
@@ -18,6 +22,28 @@ def test_rule_33_an_image_not_pinned_by_its_digest_is_refused_by_name(changed_se
     for given in (f"{name}:latest", f"{name}:1.2.3", name):
         [problem] = refused(changed_settings((f'"{IMAGES[which]}"', f'"{given}"')))
         assert problem.startswith(f"images.{which}:")
+
+
+def test_rule_33_the_probe_runs_the_base_images_python_and_the_file_cant_give_another(
+    changed_settings,
+):
+    pinned = read_base_images(ROOT)[PYTHON].pinned
+    assert is_a_pinned_image(pinned)
+    assert landlords_environment(read_settings(EXAMPLE))["SDS_LANDLORD_PROBE_IMAGE"] == pinned
+    [problem] = refused(changed_settings(("[images]", f'[images]\nprobe = "{pinned}"')))
+    assert problem == "images.probe: nothing declares it"
+
+
+@pytest.mark.parametrize("home", [None, "FROM docker.io/library/python:3 AS python\n", ""])
+def test_rule_33_with_no_pinned_python_in_the_home_the_settings_are_refused(
+    tmp_path, monkeypatch, home
+):
+    if home is not None:
+        (tmp_path / BASE_IMAGES).parent.mkdir(parents=True)
+        (tmp_path / BASE_IMAGES).write_text(home)
+    monkeypatch.setattr(kit_settings, "REPOSITORY", tmp_path)
+    [problem] = refused(EXAMPLE)
+    assert problem.startswith("images.probe: ")
 
 
 def test_rule_33_every_container_the_kit_makes_runs_its_pinned_image(world):
