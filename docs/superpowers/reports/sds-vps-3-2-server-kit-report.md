@@ -12,7 +12,8 @@ Outcome: done
 - **#35's domain tests:** uppercase, trailing dot, port, path, and comma list are refused on the landlord's creates.
 
 ## Checks
-- **`make check`, its parts run side by side: all passed but one test, which this loaded machine kept from finishing whole.** lint, format, types, areas, words, secrets, secret files, pins, image pins, exception text, and secret names passed. So did every test but `test_the_clean_tree_is_passed`, which runs `make check` again in a copy. Its first run was couldn't check on `types` alone (pyright was killed for lack of memory); its second failed on one timing test in `test_secret_files_check.py` alone (32.4 times against a limit of 31.6), which this change doesn't touch and which passed in its own part. The pull request's `Check` run is what settles it.
+- **`make check`: passed whole in CI on this pull request** (20 minutes), on the commit before the one that adds this line.
+- On the build machine, its parts run side by side: all passed but `test_the_clean_tree_is_passed`, which runs `make check` again in a copy. It didn't pass there in two tries, on a loaded machine: first `types` was couldn't check (pyright was killed for lack of memory), then one timing test this change doesn't touch was 32.4 times against a limit of 31.6. Both passed in their own parts, and in CI.
 - The kit's tests: 207 passed, against a fake Docker, Coolify, and Bitwarden.
 - The record's SQL ran through real `psql` on a local PostgreSQL. `shellcheck` and `systemd-analyze verify` are clean.
 - `/code-review`: 7 findings, all fixed; for the boot rule, the fix is only that it's tried again (concerns).
