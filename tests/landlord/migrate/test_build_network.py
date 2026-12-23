@@ -137,3 +137,20 @@ def test_a_probe_left_on_a_builds_network_is_reaped_with_it(tmp_path):
     labels = {LABEL: KIND_PROBE, EXPIRES_LABEL: EXPIRED[EXPIRES_LABEL]}
     docker.create_container(f"probe-{NAME}", NewContainer("i", ("x",), labels, NAME, 1, 1, "/"))
     assert reap(fake_launches(tmp_path, docker=docker)) == [f"probe-{NAME}", NAME]
+
+
+def test_a_network_of_the_name_that_isnt_the_landlords_is_never_removed(migrating):
+    migrating.docker.networks_[NAME] = ("172.30.0.0/24", {})
+    assert migrating.ask(migrate_body())[0] == 503
+    assert migrating.docker.networks_ == {NAME: ("172.30.0.0/24", {})}
+
+
+def test_a_retry_removes_the_probes_a_stopped_landlord_left_on_the_network(migrating):
+    docker = migrating.docker
+    docker.networks_[NAME] = ("10.240.0.0/28", EXPIRED)
+    labels = {LABEL: KIND_PROBE, EXPIRES_LABEL: "2026-12-15T23:00:00+00:00"}
+    for prefix, network in (("probe-", NAME), ("control-", "bridge")):
+        new = NewContainer("i", ("x",), labels, network, 1, 1, "/")
+        docker.create_container(prefix + NAME, new)
+    assert migrating.ask(migrate_body()) == (200, done())
+    assert docker.containers_ == {} and docker.networks_ == {}

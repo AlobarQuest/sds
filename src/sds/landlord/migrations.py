@@ -80,7 +80,7 @@ from sds.landlord.asks import Landlord
 from sds.landlord.clients import NOBODYS, Client, ListError
 from sds.landlord.created import is_over_share
 from sds.landlord.journal import EXIT_CODE, MIGRATION_KEYS, JournalError
-from sds.landlord.launch_network import open_network
+from sds.landlord.launch_network import open_network, remove_left_probes
 from sds.landlord.launches import (
     CLIENT_LABEL,
     COMMIT_LABEL,
@@ -90,12 +90,13 @@ from sds.landlord.launches import (
     LABEL,
     MEMORY_LABEL,
     Launches,
+    is_the_landlords,
 )
 from sds.landlord.logs import log
 from sds.landlord.members_code import commit_tar
 from sds.landlord.on_branch import on_branch
 from sds.landlord.settings import MigrationSettings
-from sds.landlord.vendors import AppSettings, BuildFailed, NewRun, VendorFailed
+from sds.landlord.vendors import AppSettings, BuildFailed, Docker, NewRun, VendorFailed
 from sds.modules.toolchain.npm_commands import MIGRATIONS
 
 NO_MIGRATIONS: Final = "the landlord has no migration limits set"
@@ -287,8 +288,9 @@ def _build(
     docker, name = launches.docker, built.name
     labels = {LABEL: KIND_MIGRATION, CLIENT_LABEL: client, COMMIT_LABEL: commit}
     expiry = launches.now() + timedelta(seconds=limits.seconds)
-    if any(each.name == name for each in docker.networks(LABEL)):
-        _remove_network(launches, name, "what a migration left part way")
+    if _stands(docker, name):
+        remove_left_probes(docker, name)
+        _remove_network(docker, name, "what a migration left part way")
     try:
         unproven = open_network(launches, name, labels | {EXPIRES_LABEL: expiry.isoformat()})
         if unproven is not None:
@@ -304,11 +306,21 @@ def _build(
             network=name,
         )
     finally:
-        _remove_network(launches, name, "a migration's build is over")
+        _remove_network(docker, name, "a migration's build is over")
 
 
-def _remove_network(launches: Launches, name: str, why: str) -> None:
-    _remove(launches.docker.remove_network, "build network", name, why)
+def _stands(docker: Docker, name: str) -> bool:
+    """Whether the build's network `name` stands, the landlord's own by its label and its name."""
+    return any(each.name == name and is_the_landlords(each) for each in docker.networks(LABEL))
+
+
+def _remove_network(docker: Docker, name: str, why: str) -> None:
+    def remove(name: str) -> None:
+        # Another's network of the name, which is why ours couldn't be made, is never removed.
+        if _stands(docker, name):
+            docker.remove_network(name)
+
+    _remove(remove, "build network", name, why)
 
 
 def remove_run(launches: Launches, name: str, image: str, why: str) -> None:

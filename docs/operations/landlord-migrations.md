@@ -22,17 +22,19 @@ An instance's Release asks `POST /v1/migrate` with
    database they name. The landlord reads them (`GET /api/v1/applications/{uuid}/envs`; the token
    needs `read:sensitive`), and the asked database's host from Coolify (the host in
    `GET /api/v1/databases/{uuid}`'s `internal_db_url`), which must be the uuid on the client's list.
-   Each variable whose value holds a `postgres://` or `postgresql://` address counts:
+   Each variable whose value holds a `postgres://` or `postgresql://` address counts, and so does
+   `PGHOST`:
 
-   | The addresses | The answer |
+   | The hosts they name | The answer |
    |---|---|
-   | All at the asked database's host | It goes on |
-   | All at other hosts | Refused, `{"refused": "wrong_database"}` |
-   | None, some at each, one that can't be read, or a read of Coolify that fails | Couldn't check |
+   | All the asked database's | It goes on |
+   | All others | Refused, `{"refused": "wrong_database"}` |
+   | None, some of each, one that can't be read, or a read of Coolify that fails | Couldn't check |
 
    An address can't be read when it gives no host or several, names a host in its options (`host`,
    `hostaddr`, `service`, `servicefile`), or has a `/`, `?`, `#`, or `@` in its password that isn't
-   percent-encoded. The reason is in the landlord's log, and never holds a value. To fix either
+   percent-encoded. `PGHOSTADDR`, `PGSERVICE`, and `PGSERVICEFILE` can't be read either. A host in a
+   variable of any other name, such as `DB_HOST`, isn't seen. The reason is in the landlord's log, and never holds a value. To fix either
    answer, correct the app's variables in Coolify, then retry the work.
 2. Refuses a command the npm toolchain module doesn't declare, or a commit that isn't 40 lowercase
    hex characters (`400`).

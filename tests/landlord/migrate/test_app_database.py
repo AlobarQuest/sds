@@ -31,13 +31,25 @@ def with_settings(migrating, **values):
         address("dbuuida1"),
         address("dbuuida1", scheme="postgresql"),
         address("DBUUIDA1", rest="/app?sslmode=require&schema=public"),
+        address("dbuuida1", scheme="postgresql+made-up"),
         "postgres://dbuuida1",
     ],
-    ids=["postgres", "postgresql", "with options", "the host alone"],
+    ids=["postgres", "postgresql", "with options", "with a driver", "the host alone"],
 )
 def test_settings_that_name_the_asked_database_run(migrating, given):
     with_settings(migrating, DATABASE_URL=given, DIRECT_URL=address("dbuuida1"))
     assert migrating.ask(migrate_body()) == (200, done())
+
+
+def test_postgresqls_own_host_setting_names_the_database_too(migrating):
+    with_settings(migrating, PGHOST="dbuuida1", PGUSER="made-up")
+    assert migrating.ask(migrate_body()) == (200, done())
+
+
+def test_postgresqls_own_host_setting_at_another_database_is_refused(migrating):
+    with_settings(migrating, PGHOST="dbuuidb1")
+    assert migrating.ask(migrate_body()) == WRONG
+    nothing_ran(migrating)
 
 
 @pytest.mark.parametrize("host", ["dbuuidb1", "dbuuida1.example.test", "10.0.0.9"])
@@ -67,6 +79,11 @@ def test_settings_that_name_another_database_are_refused_and_nothing_runs(migrat
         {"DATABASE_URL": address("[::1")},
         {"DATABASE_URL": address("dbuuida1"), "DIRECT_URL": address("dbuuidb1")},
         {"DATABASE_URL": address("dbuuidb1"), "DIRECT_URL": f"'{address('dbuuida1')}'"},
+        {"DATABASE_URL": address("dbuuida1"), "PGHOST": "dbuuidb1"},
+        {"DATABASE_URL": address("dbuuida1"), "PGHOST": "dbuuida1,dbuuidb1"},
+        {"DATABASE_URL": address("dbuuida1"), "PGHOSTADDR": "10.0.0.9"},
+        {"DATABASE_URL": address("dbuuida1"), "PGSERVICE": "made-up"},
+        {"DATABASE_URL": address("dbuuida1"), "OTHER": address("dbuuidb1", "postgresql+x")},
     ],
     ids=[
         "no settings",
@@ -84,6 +101,11 @@ def test_settings_that_name_another_database_are_refused_and_nothing_runs(migrat
         "a broken host",
         "two databases",
         "one of two unreadable",
+        "another host in PGHOST",
+        "two hosts in PGHOST",
+        "a host's address in PGHOSTADDR",
+        "a service in PGSERVICE",
+        "another by a driver's address",
     ],
 )
 def test_settings_that_dont_say_which_database_couldnt_check_and_nothing_runs(
