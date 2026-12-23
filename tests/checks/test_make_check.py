@@ -466,7 +466,7 @@ def test_zero_tests_collected_is_couldnt_check(stand_in_copy):
 
 
 def test_a_check_that_raises_an_error_is_couldnt_check(copy):
-    # Ruff and Pyright pass over this directory. Five checks walk it, and can't read it.
+    # Ruff and Pyright pass over this directory. Six checks walk it, and can't read it.
     closed = copy / ".nox"
     closed.mkdir()
     closed.chmod(0)
@@ -474,7 +474,7 @@ def test_a_check_that_raises_an_error_is_couldnt_check(copy):
         checked = Checked(copy)
     finally:
         closed.chmod(0o755)
-    walk_it = ("suppressions", "areas", "words", "secrets", "exception text")
+    walk_it = ("suppressions", "areas", "words", "secrets", "image pins", "exception text")
     checked.assert_answers(3, COULDNT, **dict.fromkeys(walk_it, COULDNT))
     for name in ("areas", "words"):
         assert "PermissionError" in checked.line(name)
