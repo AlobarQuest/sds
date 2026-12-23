@@ -2,10 +2,8 @@ Outcome: done
 
 # The landlord's client list can't mix two clients, and changes without a restart
 
-## The fault, on `main`
-
-Confirmed first: a list that gave two clients one app, repository, project, or destination was read as
-good (four failing cases, now in `tests/landlord/creates/test_rule_18.py`).
+Confirmed as still needed on `main` first, with four failing tests, now in
+`tests/landlord/creates/test_rule_18.py`.
 
 ## What I built
 - `held_twice.py`: the list and the created records, counted together, are refused when two clients
@@ -21,7 +19,9 @@ good (four failing cases, now in `tests/landlord/creates/test_rule_18.py`).
 - `docs/operations/server-run.md` says how to change the list.
 
 ## Checks
-- `make check`: PENDING
+- `make check`: `all checks: passed`, 21,759 tests. The run before it, on the same code, failed one timing
+  test that this branch doesn't touch (`tests/checks/test_secret_files_check.py`, `grows_with_its_length`)
+  on a busy machine; it passed three times alone and in the whole run after.
 - `/code-review`, medium: six findings. Four fixed: a list that can't be kept fell back to an older one;
   the command and the landlord had no shared lock; the kit looked only at the list in place for another
   client; and it took any exit 1 as "failed". The other two are under Concerns.
@@ -29,8 +29,8 @@ good (four failing cases, now in `tests/landlord/creates/test_rule_18.py`).
 - Proved with fakes and local processes only: nothing ran in a real container or on a server.
 
 ## Concerns
-- A list may give a client a public name that `SDS_LANDLORD_SERVED_HERE` also gives, such as the login
-  service's. The old setting allowed it too, and I left it.
+- The list's public names aren't compared with `SDS_LANDLORD_SERVED_HERE`. That's as before, and outside
+  this handoff: a small follow-up.
 - A record counts while its create is unfinished and after its client is off the list. That's the strict
   reading of "together". There's no command to clear such a record, so its name stays taken.
 - The kit still serves one client: a run undoes a change made to its client in the list alone, and stops
