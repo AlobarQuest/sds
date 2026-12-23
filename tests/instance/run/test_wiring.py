@@ -8,9 +8,11 @@ from datetime import timedelta
 
 import pytest
 
-from sds.identity_and_secrets import deploy_call
+from sds.identity_and_secrets import deploy_call, launch_run_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
+from sds.identity_and_secrets.landlord_launch_read import READ_PATH
+from sds.identity_and_secrets.landlord_launch_run import RUN_PATH, RunAsk
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.placing_turn import SwitchInTurn
 from sds.instance.alert_book import AlertBook
@@ -40,8 +42,12 @@ from sds.intake.restart_lane import RestartLane
 from sds.intake.rotation_lane import RotationLane
 from sds.make.attempt import MODULE as MODEL_LOOP
 from sds.make.model_loop import ModelLoop
-from sds.modules.github import head_call, member_checks_call
+from sds.make.names import INSTALL, WRITE
+from sds.make.step_ask_pause import STEP_ASK_PAUSE
+from sds.make.still_running import ask_names
+from sds.modules.github import head_call, member_checks_call, round_write_call
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.round_write import RoundAsk
 from sds.modules.health.call import MODULE as HEALTH
 from sds.modules.model_station.contract import ModelAnswer, Said
 from sds.modules.running_commit import call as running_commit
@@ -56,6 +62,7 @@ from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import numbered, try_name
+from sds.orchestrator.work_name import work_name
 from sds.propose.draft_station import DraftStation
 from sds.release.deploy import DEPLOY
 from sds.release.deploy_pause import DEPLOY_PAUSE
@@ -77,6 +84,14 @@ from tests.propose.draft.conftest import reply
 
 WORK = "work-a"
 GITHUB_HOST = "api.github.com"
+RUN = RunAsk(launch="launch-1", step=1, command=("npm", "ci"), time_limit_s=600)
+ROUND = RoundAsk(
+    work=work_name(WORK, START),
+    round=1,
+    launch="launch-1",
+    base=MERGED,
+    message="A made-up message",
+)
 TASKS = ("Add the page.", "Link it from the menu.")
 
 
@@ -277,6 +292,45 @@ def test_a_later_try_of_releases_deploy_waits_the_pause_its_setting_gives(
     assert [sent.path for sent in landlord.sent] == [DEPLOY_PATH]
 
 
+@pytest.mark.parametrize(
+    ("name", "module", "path", "ask"),
+    [
+        (INSTALL, SECRET_STORE, RUN_PATH, launch_run_call.run_ask(RUN)),
+        (WRITE, GITHUB, READ_PATH, round_write_call.ask(ROUND)),
+    ],
+)
+def test_a_later_ask_of_a_step_still_running_waits_the_pause_its_setting_gives(
+    tmp_path, values, outside, record, landlord, clock, name, module, path, ask
+):
+    _requested(record)
+    # The stand-in landlord's tokens expire an hour after its own time.
+    clock.now = NOW
+    file = tmp_path / "paused.toml"
+    paused = values | {STEP_ASK_PAUSE.name: "30"}
+    file.write_text("".join(f"{name} = {value}\n" for name, value in paused.items()))
+    wired = wire(read_the_instances_settings(file), outside, clock=clock, credential=CREDENTIAL)
+
+    def asked(number):
+        named = ask_names(name, number)[-1]
+        call = ModuleCall(name=named, ask=ask, module=module, may_act_on=(MEMBER.name,))
+        station = wired.orchestrator.stations.taking(call, None)
+        assert station is not None
+        return station.call(Asked(work=WORK, stage=Stage.MAKE, round=1, call=call))
+
+    def reached():
+        return [sent.path for sent in landlord.sent].count(path)
+
+    assert asked(1) is not None
+    assert reached() == 1
+    assert asked(2) is None
+    clock.later(29)
+    assert asked(2) is None
+    assert reached() == 1
+    clock.later(1)
+    assert asked(2) is not None
+    assert reached() == 2
+
+
 def test_a_running_commit_read_waits_the_pause_its_setting_gives(
     tmp_path, values, outside, registry, clock
 ):
@@ -416,7 +470,8 @@ def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, r
     modules = wired.orchestrator.stations.modules
     off = modules[SECRET_STORE]
     assert isinstance(off, StationOffTheLoop)
-    [paused] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
+    [asks] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
+    [paused] = [held for held in vars(asks).values() if isinstance(held, PausedReads)]
     [in_turn] = [held for held in vars(paused).values() if isinstance(held, SwitchInTurn)]
     [secret_store] = [
         held for held in vars(in_turn).values() if isinstance(held, SecretStoreStation)

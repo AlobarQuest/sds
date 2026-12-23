@@ -3,26 +3,27 @@
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
 read, how often a read waiting past Watch and report's time limit is made, the pause before each try
-of Verify's member's checks read, the pause before each later try of Release's deploy ask, how long
-a held change waits before it's raised again, how long before an open condition's alert is sent
-again, the heartbeat's four, the two of the lane that puts Change Manager's credential back, the
-six login settings, the Bitwarden adapter's six,
-Make's four launch settings, each stage's time limit, the reminder at Decide, the runner's eleven,
-house rule 4's four, house rule 5's three, house rule 2's two, how often the npm reporter reads, an
-exposed credential's four, and the fifteen that say where the record, alert-hub, the landlord, and
-Change Manager are, and how long the record may take. Change Manager's own settings aren't in it;
-Change Manager reads them with its own reader.
+of Verify's member's checks read, the pause before each later try of Release's deploy ask, the pause
+before each later ask of a step still running at Make, how long a held change waits before it's
+raised again, how long before an open condition's alert is sent again, the heartbeat's four, the two
+of the lane that puts Change Manager's credential back, the six login settings, the Bitwarden
+adapter's six, Make's four launch settings, each stage's time limit, the reminder at Decide, the
+runner's eleven, house rule 4's four, house rule 5's three, house rule 2's two, how often the npm
+reporter reads, an exposed credential's four, and the fifteen that say where the record, alert-hub,
+the landlord, and Change Manager are, and how long the record may take. Change Manager's own
+settings aren't in it; Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
-every setting reads does it run the twelve cross-setting checks, all of them, and raise one refusal
-holding every problem from each: the logins' problems first, then the projects', then the install's
-time limit not below the launch's, then Watch and report's wait not below its time limit, then the
-running-commit read's tries not below Release's or Watch and report's time limit, then the member's
-checks read's tries not below Verify's time limit, then the deploy's later tries with the
-running-commit read's not below Release's time limit, then the reminder at Decide not below Decide's
-time limit, then the hosts of alert-hub, the landlord, and Change Manager, then Change Manager's
-container, then a model way that picks more than one, then the secret IDs checked against the
-secret inventory (`sds.instance.secret_id_settings`). No problem holds a value. Nothing here
+every setting reads does it run the thirteen cross-setting checks, all of them, and raise one
+refusal holding every problem from each: the logins' problems first, then the projects', then the
+install's time limit not below the launch's, then Watch and report's wait not below its time limit,
+then the running-commit read's tries not below Release's or Watch and report's time limit, then the
+member's checks read's tries not below Verify's time limit, then the deploy's later tries with the
+running-commit read's not below Release's time limit, then the pauses of Make's later asks of a step
+still running not below Make's time limit or the launch's, then the reminder at Decide not below
+Decide's time limit, then the hosts of alert-hub, the landlord, and Change Manager, then Change
+Manager's container, then a model way that picks more than one, then the secret IDs checked against
+the secret inventory (`sds.instance.secret_id_settings`). No problem holds a value. Nothing here
 imports Change Manager, and Change Manager imports nothing here.
 """
 
@@ -49,6 +50,7 @@ from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.restart_settings import RESTART_SETTINGS
 from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
+from sds.make.step_ask_pause import STEP_ASK_PAUSE, check_the_step_ask_pause_fits
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS, check_the_projects_differ
 from sds.orchestrator.limit_settings import (
     DECIDE_REMINDER_AFTER,
@@ -72,6 +74,7 @@ THE_INSTANCES_SETTINGS: Final = (
     SLOWER_READ_EVERY,
     MEMBER_CHECKS_PAUSE,
     DEPLOY_PAUSE,
+    STEP_ASK_PAUSE,
     RAISE_HELD_AGAIN_AFTER,
     ALERT_AGAIN_AFTER,
     *HEARTBEAT_SETTINGS,
@@ -99,6 +102,7 @@ _CROSS_SETTING_CHECKS: Final = (
     check_the_read_pause_fits,
     check_the_member_checks_pause_fits,
     check_the_deploy_pause_fits,
+    check_the_step_ask_pause_fits,
     check_the_reminder_is_below_decides_limit,
     check_the_hosts,
     check_the_container,

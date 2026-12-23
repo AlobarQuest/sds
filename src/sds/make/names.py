@@ -6,7 +6,8 @@ and the spec form; then the launch's start and every call after it, since a retr
 starts a new launch (D-165). The lock read is asked only when the round's write found nothing to
 write, and the removal after the write or after the lock read. The install and the round's write
 are each asked again while they answer still running (`still_running`), so each has more asks
-named than the round has replies, and one of them has no reply.
+named than the round has replies, and one of them has no reply. Each ask after the first waits a
+pause (`step_ask_pause`).
 """
 
 from typing import Final
