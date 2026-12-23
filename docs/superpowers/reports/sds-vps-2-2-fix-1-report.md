@@ -33,10 +33,10 @@ R is `read_timeout` (120 s at most). A GET is tried 3 times: 3R + 4 s, 364 s at 
 
 ## Checks
 
-- **`make check` here: failed, on one test of 21,266.** `tests/checks/test_secret_files_check.py::test_a_lines_readers_take_time_that_grows_with_its_length` compares two timings. It and the code it times are the same as on `main`. Rerun alone while the machine was busy, its 5 cases all passed in 3 of 5 runs, and 1 or 2 failed in the others. The other 21,265 tests and every other check passed.
+- **`make check` here: `all checks: passed`**, on this code merged with `main` through #303 (21,609 tests collected, 21,609 passed).
 - **CI:** its result is in the PR's description only.
 - The new start tests fail with the lane taken out, and the new test of a later call under way (`close_waiting/`) fails when only the first call is looked at.
-- `code-standards risk`: `normal`. `/code-review` (low), run before #302 was merged in: no findings.
+- `code-standards risk`: `normal`. `/code-review` (low), run again after #302 was merged in: no findings.
 
 ## Concerns
 
@@ -44,7 +44,8 @@ R is `read_timeout` (120 s at most). A GET is tried 3 times: 3R + 4 s, 364 s at 
 - **A process that ends in the middle of a send uses up the work's budget:** an unanswered send counts the most it was allowed (rule 37, as before). Nothing is sent twice, but the work stops for the Warden.
 - **Closing or cancelling work doesn't end its attempt,** as before; only the Warden's stop does.
 - **A slow alert** is logged as not known to be sent, even if it arrives later. One still waiting when the process ends is lost.
-- **That timing test can fail on a busy machine** whatever a change does. It isn't this piece's to fix.
+- **A timing test can fail on a busy machine** whatever a change does: `tests/checks/test_secret_files_check.py::test_a_lines_readers_take_time_that_grows_with_its_length`. It failed once in an earlier full run here, and in 2 of 5 runs alone. This piece touches neither it nor the code it times.
+- **Two full runs here were stopped from outside** before their tests ended; at least once, other workers' checks stopped at the same moment. I don't know what stopped them.
 - **CI's tests run close to their 1,500-second limit** (`pytest_check.py`). Recent `make check` steps took about 1,000 to 1,520 seconds in all, on `main` and on branches, so a slow runner gives couldn't check. This piece's first run did. Its own tests add only seconds.
 
 ## My calls
