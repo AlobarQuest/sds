@@ -59,6 +59,7 @@ from sds.orchestrator.this_round import by_the_module
 from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.release.settings_not_deployed import settings_set_but_not_deployed_at
+from sds.watch_and_report.app_back import RUNS_UNKNOWN, STILL_RUNNING
 from sds.watch_and_report.branches import all_branches, branches_left
 from sds.watch_and_report.health_after import FailedHealth, health_failed
 from sds.watch_and_report.read_again import is_a_read, merged_commit_of
@@ -91,10 +92,8 @@ BRANCH_LEFT: Final = "Watch and report left the {what} {branch}"
 NO_BRANCH_LEFT: Final = "Watch and report left no round branch"
 BRANCH_GONE: Final = "Watch and report deleted the {what} {branch}, or found it gone"
 
-STILL_RUNNING: Final = "the app is still running the failed release"
 NOT_DEPLOYED: Final = "the rollback wasn't deployed and the revert wasn't written; {running}"
 RUNS_ANOTHER: Final = "the app reported it runs the commit {commit}, not the merged one"
-RUNS_UNKNOWN: Final = "SDS couldn't check which commit the app runs"
 NOT_BACK: Final = (
     "the rollback's deploy started, and the app hadn't reported the commit before the merge; the "
     "revert wasn't written"

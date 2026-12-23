@@ -48,6 +48,15 @@ ROLLBACK_DEPLOY: Final = "the deploy of the member's app at the commit before th
 ROLLBACK_READ: Final = "the commit the member's app reports it runs, after the rollback's deploy"
 ROLLBACK_HEALTH: Final = "the health of the member's app after the rollback's deploy"
 
+# What SDS knows the app runs while it isn't known to be back on the commit before the merge, in
+# fixed words that hold no commit and nothing a reply said.
+STILL_RUNNING: Final = "the app is still running the failed release"
+RUNS_UNKNOWN: Final = "SDS couldn't check which commit the app runs"
+MAY_STILL_RUN: Final = f"{RUNS_UNKNOWN}, so it may still be running the failed release"
+REPORTS_ANOTHER: Final = (
+    "the app reports another commit, neither the failed release's nor the one before the merge"
+)
+
 HELD_LINE: Final = "the app reports the commit before the merge, so the change is held"
 ANOTHER_COMMIT_LINE: Final = (
     "the app failed its health check after the release, and it reports a commit that isn't the "
@@ -58,7 +67,7 @@ UNREAD_LINE: Final = (
     "runs, so nothing was deployed: the work is stuck at Watch and report"
 )
 REFUSED_LINE: Final = (
-    "the landlord refused the rollback's deploy, so the app is still running the failed release: "
+    f"the landlord refused the rollback's deploy, so {STILL_RUNNING}: "
     "the work is stuck at Watch and report"
 )
 NOT_BACK_LINE: Final = (

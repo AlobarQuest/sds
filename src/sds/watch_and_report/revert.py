@@ -32,7 +32,8 @@ running (D-162). The health read that failed keeps its name, so the failed check
 
 `stands` tells, from the record alone, how far the rollback got: the one home of that reading, for
 the account of a close or a cancel (`sds.orchestrator.stage_account`), and for whether the branch
-still catches up (`catching_up`).
+still catches up (`catching_up`). `not_back` tells, from the reply stuck work names, what SDS knows
+the app runs while it isn't back, for the alert that raises the work (`sds.instance.alarm`, D-162).
 """
 
 from collections.abc import Callable
@@ -65,10 +66,13 @@ from sds.orchestrator.this_round import (
     try_of,
 )
 from sds.watch_and_report.app_back import (
+    MAY_STILL_RUN,
+    REPORTS_ANOTHER,
     ROLLBACK_DEPLOY,
     ROLLBACK_HEALTH,
     ROLLBACK_READ,
     RUNNING,
+    STILL_RUNNING,
     BackNames,
     Rollback,
     app_back,
@@ -184,6 +188,29 @@ def stands(given: Given) -> Stands:
             put is not None and put.answer is Put.MERGED and not _landed(put) for put in puts
         ),
     )
+
+
+def not_back(given: Given, stuck_on: str) -> str | None:
+    """What SDS knows the app runs, in fixed words, for work stuck on the reply named `stuck_on`
+    before the app was back (D-162); None when it's stuck on any other call. The landlord is asked
+    to deploy only once the app reported the merged commit, so a refused deploy leaves it running.
+    A read that reports no commit, or can't be read, is couldn't check (build quality 2)."""
+    if try_of(stuck_on, ROLLBACK_DEPLOY) is not None:
+        return STILL_RUNNING
+    if try_of(stuck_on, RUNNING) is None and try_of(stuck_on, ROLLBACK_READ) is None:
+        return None
+    replied = next(
+        (
+            entry
+            for entry in given.replies()
+            if (entry.round, entry.call_name) == (given.round, stuck_on)
+        ),
+        None,
+    )
+    commit = None if replied is None else _read_back(given, replied, _reported)
+    if commit is None:
+        return MAY_STILL_RUN
+    return STILL_RUNNING if commit == merged_commit_of(given) else REPORTS_ANOTHER
 
 
 def _any(said: list[bool | None]) -> bool | None:
