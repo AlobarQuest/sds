@@ -13,6 +13,7 @@ from sds.identity_and_secrets.landlord_launch import (
     MOST_MEMORY_MIB,
     START_PATH,
     START_STATUS,
+    START_TIMEOUT,
     Remove,
     Start,
     StartAnswer,
@@ -246,8 +247,10 @@ def test_a_started_reply_in_any_order_with_any_zone_is_started(start, landlord):
     assert answer.expires_at == EXPIRY
 
 
-def test_an_expiry_at_the_limit_plus_the_allowance_is_started(start, landlord):
-    latest = NOW + timedelta(seconds=TIME_LIMIT_S) + EXPIRY_ALLOWANCE
+def test_an_expiry_at_the_limit_plus_the_longest_start_and_the_allowance_is_started(
+    start, landlord
+):
+    latest = NOW + timedelta(seconds=TIME_LIMIT_S + START_TIMEOUT) + EXPIRY_ALLOWANCE
     landlord.answer(reply(START_STATUS, started_body(expires_at=latest.isoformat())))
     assert start().expires_at == latest
 

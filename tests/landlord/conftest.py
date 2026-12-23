@@ -1,16 +1,13 @@
 """A landlord served on a real local socket, with fake vendors: no test makes a network call
 beyond 127.0.0.1. Every credential and token is made when the tests run, so no file holds one."""
 
-import gzip
 import http.client
 import http.server
-import io
 import json
 import secrets
 import shutil
 import socket
 import socketserver
-import tarfile
 import tempfile
 import threading
 import time
@@ -42,6 +39,7 @@ from sds.landlord.vendors import (
 )
 from sds.modules.github.branch_writer import blob_id
 from tests.fakes.docker.conftest import FakeDocker
+from tests.fakes.github.conftest import archive_of
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
@@ -369,44 +367,16 @@ class FakeCode:
             path: TreeEntry(mode, blob_id(content)) for path, (mode, content) in self.files.items()
         }
 
-    def contents(self, repository, commit, tree):
-        return {path: self.files[path][1] for path in tree}
+    def contents(self, repository, commit, tree, *, under=""):
+        folder = f"{under}/" if under else ""
+        return {path: self.files[path][1] for path in tree if path.startswith(folder)}
 
 
 REPOSITORY = Repository("made-up-owner/a-web", 101)
-ARCHIVE_FOLDER = "made-up-owner-a-web-0123456"
 ARCHIVE_TOKEN = "made-up-archive-token"
 ARCHIVE_ADDRESS = (
     f"https://codeload.github.com/made-up-owner/a-web/legacy.tar.gz/{COMMIT}?token={ARCHIVE_TOKEN}"
 )
-
-
-def archive_entry(path, mode="100644", content=b"", **changed):
-    """One entry of GitHub's archive for a file, a symlink, or, for the mode `040000`, a folder."""
-    member = tarfile.TarInfo(f"{ARCHIVE_FOLDER}/{path}")
-    if mode == "040000":
-        member.type = tarfile.DIRTYPE
-    elif mode == "120000":
-        member.type, member.linkname = tarfile.SYMTYPE, content.decode()
-    else:
-        member.size, member.mode = len(content), 0o664
-    for name, value in changed.items():
-        setattr(member, name, value)
-    return member, content if member.isreg() else b""
-
-
-def archive_of(files, *more):
-    """GitHub's archive of `files`, each path's mode and content, with the entries `more` added:
-    the commit's id in a global header, then one folder that holds each file."""
-    entries = [archive_entry("", "040000", name=ARCHIVE_FOLDER)]
-    entries += [archive_entry(path, mode, content) for path, (mode, content) in files.items()]
-    packed = io.BytesIO()
-    with tarfile.open(
-        fileobj=packed, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": COMMIT}
-    ) as tar:
-        for member, content in [*entries, *more]:
-            tar.addfile(member, io.BytesIO(content))
-    return gzip.compress(packed.getvalue(), compresslevel=1)
 
 
 def tree_reply(files):

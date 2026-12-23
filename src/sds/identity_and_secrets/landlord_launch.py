@@ -21,8 +21,8 @@ into it in `landlord_launch_write`.
 - `200`: started. Exactly `{"launch", "work", "round", "number", "expires_at"}`: the launch is the
   landlord's name for it (`RESOURCE_NAME`); the work, round, and number are the ones asked; the
   expiry is ISO 8601 with a zone, after the time asked and no later than the time limit plus
-  `EXPIRY_ALLOWANCE` after it, since the limit runs from when the launch is made. Asking again
-  for the same work, round, and number answers the same
+  `EXPIRY_ALLOWANCE` after the launch is made, which is at most `START_TIMEOUT` after it's asked
+  for. Asking again for the same work, round, and number answers the same
   launch, started, while it stands (rule 21).
 - `410`: ended. Exactly the work, round, and number asked: that launch was started and has since
   been removed, by a remove or its time limit, and the landlord never starts it again. The caller
@@ -82,12 +82,11 @@ STARTED_KEYS: Final = frozenset({LAUNCH_KEY, *NAME_KEYS, EXPIRES_AT})
 MOST_CPU_MILLICORES: Final = 64_000
 MOST_MEMORY_MIB: Final = 65_536
 LONGEST_TIME_LIMIT_S: Final = 86_400
-# Seconds: the landlord's most for the image's pull (600) and for the commit's archive, tried three
-# times (360), and the rest for its small requests to GitHub and Docker.
-START_TIMEOUT: Final = 1800.0
-# A launch's limit runs from when it's made, up to a whole start after it's asked for. The
-# landlord's clock and the instance's may differ too; a minute more allows for that.
-EXPIRY_ALLOWANCE: Final = timedelta(seconds=START_TIMEOUT + 60)
+# Seconds: the landlord's most for the image's pull (600) and for the commit's copy with every
+# request tried three times (1440), and the rest for its asks of Docker.
+START_TIMEOUT: Final = 2400.0
+# The landlord's clock and the instance's may differ; a minute more allows for that.
+EXPIRY_ALLOWANCE: Final = timedelta(seconds=60)
 _COMPONENT: Final = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 _HOST_PART: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 PINNED_IMAGE: Final = re.compile(
@@ -230,12 +229,15 @@ def is_the_launch(given: Mapping[str, object], asked: StartAsk) -> bool:
     )
 
 
-def expiry_fault(expiry: datetime, now: datetime, asked: StartAsk) -> str | None:
+def expiry_fault(
+    expiry: datetime, now: datetime, asked: StartAsk, *, start_took: float = 0.0
+) -> str | None:
     """Why a launch that expires at `expiry` isn't one `asked` could have started by `now`, or None:
-    it has expired, or it outlives the time limit asked plus the allowance."""
+    it has expired, or it outlives the time limit asked plus the allowance. `start_took` is the
+    most seconds after `now` the launch can have been made: none, for a `now` after the reply."""
     if expiry <= now:
         return "the launch expires at or before the time asked"
-    if expiry - now > timedelta(seconds=asked.time_limit_s) + EXPIRY_ALLOWANCE:
+    if expiry - now > timedelta(seconds=asked.time_limit_s + start_took) + EXPIRY_ALLOWANCE:
         return "the launch outlives the time limit asked, plus the allowance"
     return None
 
@@ -310,7 +312,7 @@ def _started(parsed: dict[str, object] | None, asked: StartAsk, now: datetime) -
     expiry = zoned_time(parsed[EXPIRES_AT])
     if expiry is None:
         return couldnt_start("the landlord's expiry isn't an ISO 8601 time with a zone")
-    fault = expiry_fault(expiry, now, asked)
+    fault = expiry_fault(expiry, now, asked, start_took=START_TIMEOUT)
     if fault is not None:
         return couldnt_start(fault)
     return StartAnswer(Start.STARTED, launch=launch, expires_at=expiry)

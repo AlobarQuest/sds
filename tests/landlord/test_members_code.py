@@ -12,13 +12,13 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.landlord.members_code import MOST_FETCHED_ALONE, GitHubCode, commit_tar
 from sds.landlord.vendors import TreeEntry, VendorFailed
 from sds.modules.github.branch_writer import blob_id
+from tests.fakes.github.conftest import archive_of
 from tests.landlord.conftest import (
     COMMIT,
     REPOSITORY,
     FakeGitHubCode,
     FakeSender,
     FakeTokens,
-    archive_of,
     outbound,
 )
 
@@ -139,6 +139,14 @@ def test_more_files_than_the_cap_left_out_refuse_the_copy_and_none_is_fetched_al
     github = FakeGitHubCode(files, archive_of({".gitattributes": files[".gitattributes"]}))
     with pytest.raises(VendorFailed, match=r"\.gitattributes .* more than 32 files"):
         copied(github)
+    assert len(github.sent) == 3
+
+
+def test_files_left_out_of_the_archive_past_the_folder_asked_for_change_nothing():
+    files = with_attributes(MOST_FETCHED_ALONE + 1) | {"app/a": ("100644", b"a")}
+    archived = {path: files[path] for path in (".gitattributes", "app/a")}
+    github = FakeGitHubCode(files, archive_of(archived))
+    assert copied(github, under="app") == {"a": (0o644, b"a")}
     assert len(github.sent) == 3
 
 

@@ -56,8 +56,8 @@ TIMEOUT: Final = 60.0
 ARCHIVE_HOST: Final = "codeload.github.com"
 # Seconds: an archive at its cap is far larger than any other reply.
 ARCHIVE_TIMEOUT: Final = 120.0
-# A commit's files don't grow when they're packed, but for a few bytes in each block.
-LARGEST_ARCHIVE: Final = MOST_BYTES
+# The most a commit's files hold, when none packs any smaller, with room for the entries' headers.
+LARGEST_ARCHIVE: Final = MOST_BYTES + 16 * 1024 * 1024
 # Enough for the files a repository usually marks, and few enough to stay a small, fixed number.
 MOST_FETCHED_ALONE: Final = 32
 FETCHES_AT_ONCE: Final = 8
@@ -90,15 +90,22 @@ class GitHubCode:
         return tree
 
     def contents(
-        self, repository: Repository, commit: str, tree: Mapping[str, TreeEntry]
+        self,
+        repository: Repository,
+        commit: str,
+        tree: Mapping[str, TreeEntry],
+        *,
+        under: str = "",
     ) -> dict[str, bytes]:
-        if not tree:
+        wanted = {path for path in tree if not under or path.startswith(f"{under}/")}
+        if not wanted:
             return {}
         token = self._tokens.token_for(repository).token
         found = files_in(self._archive(repository, token, commit), tree)
-        left = tree.keys() - found.keys()
+        contents = {path: found[path] for path in wanted & found.keys()}
+        left = wanted - contents.keys()
         if not left:
-            return found
+            return contents
         if not any(path.rsplit("/", 1)[-1] == ATTRIBUTES for path in tree):
             raise VendorFailed("GitHub's archive leaves out or changes a file the commit holds")
         if len(left) > MOST_FETCHED_ALONE:
@@ -111,7 +118,7 @@ class GitHubCode:
             return path, self._blob(repository, token, tree[path].blob)
 
         with ThreadPoolExecutor(FETCHES_AT_ONCE) as pool:
-            return found | dict(pool.map(fetched, left))
+            return contents | dict(pool.map(fetched, left))
 
     def is_on_branch(self, repository: Repository, branch: str, commit: str) -> bool:
         path = f"/repos/{repository.full_name}/compare/{quote(branch)}...{commit}"
@@ -240,19 +247,17 @@ def commit_tar(
     """A tar of the files the commit holds in its folder `under`, the whole commit for ``, each
     put in the folder `into`, the tar's root for ``. Neither has a slash at either end."""
     tree = code.tree(repository, commit)
-    contents = code.contents(repository, commit, tree)
-    if under:
-        tree = {path: entry for path, entry in tree.items() if path.startswith(f"{under}/")}
+    contents = code.contents(repository, commit, tree, under=under)
     copied = io.BytesIO()
     with tarfile.open(fileobj=copied, mode="w", format=tarfile.PAX_FORMAT) as tar:
         if into:
             folder = tarfile.TarInfo(into)
             folder.type, folder.mode = tarfile.DIRTYPE, 0o755
             tar.addfile(folder)
-        for path, entry in sorted(tree.items()):
+        for path, content in sorted(contents.items()):
             name = path.removeprefix(f"{under}/") if under else path
             member = tarfile.TarInfo(f"{into}/{name}" if into else name)
-            content = contents[path]
+            entry = tree[path]
             if entry.mode == SYMLINK_MODE:
                 target = content.decode("utf-8", "surrogateescape")
                 member.type, member.linkname = tarfile.SYMTYPE, target

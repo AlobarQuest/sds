@@ -11,14 +11,13 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.landlord import commit_archive
 from sds.landlord.members_code import LARGEST_ARCHIVE, GitHubCode, commit_tar
 from sds.landlord.vendors import VendorFailed
+from tests.fakes.github.conftest import archive_entry, archive_of
 from tests.landlord.conftest import (
     ARCHIVE_ADDRESS,
     COMMIT,
     REPOSITORY,
     FakeGitHubCode,
     FakeTokens,
-    archive_entry,
-    archive_of,
     outbound,
 )
 

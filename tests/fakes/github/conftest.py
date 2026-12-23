@@ -10,9 +10,12 @@ None, for the caller to keep and answer 404.
 
 import base64
 import difflib
+import gzip
 import hashlib
+import io
 import json
 import secrets
+import tarfile
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -22,10 +25,43 @@ from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.branch_writer import blob_id
 
 HOST = "api.github.com"
+ARCHIVE_HOST = "codeload.github.com"
 NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
 TOKEN_LIFETIME = timedelta(hours=1)
 # The app that runs every required check, as the branch's rule names it.
 CHECKS_APP = 15368
+
+
+# Every archive's one folder.
+ARCHIVE_FOLDER = "made-up-owner-a-web-0123456"
+
+
+def archive_entry(path, mode="100644", content=b"", **changed):
+    """One entry of GitHub's archive for a file, a symlink, or, for the mode `040000`, a folder."""
+    member = tarfile.TarInfo(f"{ARCHIVE_FOLDER}/{path}")
+    if mode == "040000":
+        member.type = tarfile.DIRTYPE
+    elif mode == "120000":
+        member.type, member.linkname = tarfile.SYMTYPE, content.decode()
+    else:
+        member.size, member.mode = len(content), 0o664
+    for name, value in changed.items():
+        setattr(member, name, value)
+    return member, content if member.isreg() else b""
+
+
+def archive_of(files, *more):
+    """GitHub's archive of `files`, each path's mode and content, with the entries `more` added:
+    a comment in a global header, then one folder that holds each file."""
+    entries = [archive_entry("", "040000", name=ARCHIVE_FOLDER)]
+    entries += [archive_entry(path, mode, content) for path, (mode, content) in files.items()]
+    packed = io.BytesIO()
+    with tarfile.open(
+        fileobj=packed, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": "made-up"}
+    ) as tar:
+        for member, content in [*entries, *more]:
+            tar.addfile(member, io.BytesIO(content))
+    return gzip.compress(packed.getvalue(), compresslevel=1)
 
 
 def json_reply(status, body):
@@ -103,6 +139,7 @@ class GitHub:
     def __init__(self, *repositories):
         self.repositories = {each.full_name: each for each in repositories}
         self.tokens = set()
+        self.archive_tokens = set()
         self.asked = []
         self._lock = threading.Lock()
 
@@ -110,6 +147,8 @@ class GitHub:
         parts = urlsplit(url)
         with self._lock:
             self.asked.append((method, parts.path))
+            if parts.hostname == ARCHIVE_HOST:
+                return self._archive(parts, headers)
             given = json.loads(body) if body else {}
             if parts.path.startswith("/app/installations/") and method == "POST":
                 return self._installation_token(given)
@@ -122,8 +161,25 @@ class GitHub:
             if names[0] != "repos" or repository is None:
                 return NOT_FOUND
             asked = names[3] if len(names) > 3 else ""
+            if method == "GET" and asked.startswith("tarball/"):
+                return self._archives_address(repository, asked.removeprefix("tarball/"))
             query = dict(parse_qsl(parts.query))
             return _Answers(repository, headers).answer(method, asked, query, given)
+
+    def _archives_address(self, repository, commit):
+        """A redirect to the archive's address on the archive host, with a token of its own."""
+        token = secrets.token_urlsafe(27)
+        self.archive_tokens.add(token)
+        path = f"{repository.full_name}/legacy.tar.gz/{commit}"
+        return Reply(302, b"", f"https://{ARCHIVE_HOST}/{path}?token={token}")
+
+    def _archive(self, parts, headers):
+        """The archive, for a token an address held, and no other credential."""
+        token = dict(parse_qsl(parts.query)).get("token")
+        if "Authorization" in headers or token not in self.archive_tokens:
+            return NOT_FOUND
+        owner, name, _, commit = parts.path.strip("/").split("/")
+        return Reply(200, archive_of(self.repositories[f"{owner}/{name}"].files_at(commit)))
 
     def _installation_token(self, asked):
         token = "ghs_" + secrets.token_urlsafe(27)

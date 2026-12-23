@@ -27,7 +27,7 @@ from sds.identity_and_secrets.time_limit import TimeLimit, shut
 
 LARGEST_BODY: Final = 16 * 1024 * 1024
 # The most a caller's own cap can be, since a body is held in memory: a commit's archive.
-LARGEST_ASKED: Final = 128 * 1024 * 1024
+LARGEST_ASKED: Final = 144 * 1024 * 1024
 
 
 class _Body(Protocol):
