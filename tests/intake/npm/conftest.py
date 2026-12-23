@@ -1,7 +1,7 @@
 """A client with one npm member, made-up locked versions, and a made-up registry. Nothing here
 reaches GitHub or the registry."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,6 +15,7 @@ from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
+EVERY = timedelta(hours=6)
 CLIENT = Client(name="client-a", identification="a passkey")
 MEMBER = Member(name="member-a", client=CLIENT)
 NAMED = MemberName.of(MEMBER)
@@ -93,4 +94,5 @@ def reporter(dependencies, registry, member_record, works):
         works=works,
         members=lambda: Portfolio(CLIENT, [MEMBER]),
         stop=Clear(),
+        every=EVERY,
     )

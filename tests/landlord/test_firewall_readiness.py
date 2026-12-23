@@ -22,6 +22,7 @@ from sds.landlord.settings import settings_from
 from sds.landlord.vendors import VendorFailed
 from tests.fakes.docker.conftest import FakeProxy
 from tests.landlord.conftest import FakeSender, log_lines, start_body, started
+from tests.landlord.creates.conftest import HOSTED_LIST, SUBNETS
 from tests.landlord.test_settings import GOOD
 
 
@@ -103,6 +104,8 @@ def test_a_starts_own_probe_is_the_last_result_too(landlord, docker):
 def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docker, tmp_path):
     given = GOOD | {"SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"])}
     settings = settings_from(given)
+    landlord.paths["clients"].write_text(HOSTED_LIST)
+    docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}
     docker.others[settings.proxy] = FakeProxy({})
     launch = started(landlord, time_limit_s=60)
     landlord.launches.now.move(61)
@@ -116,6 +119,7 @@ def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docke
         schedule()
     assert launch not in docker.containers_
     assert served.launches.probed is not None
+    assert set(docker.others[settings.proxy].addresses) == set(SUBNETS)
 
 
 def test_a_pass_that_fails_is_logged_and_the_next_runs(capfd):

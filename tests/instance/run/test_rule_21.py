@@ -64,9 +64,10 @@ def test_rule_21_a_report_raised_again_sends_the_same_alert(wired, clock, hub, d
     dependencies.raises = OSError("zz")
     runner = Runner(wired, clock)
     runner.one_pass()
-    clock.later(60)
+    clock.later(6 * 60 * 60)
     runner.one_pass()
-    first, again = hub.sent
+    # House rule 4's lane alerts too by then: the made-up footprint can't be read.
+    first, again = [alert for alert in hub.sent if "npm report" in alert["message"]]
     assert first["key"] == again["key"]
 
 

@@ -94,6 +94,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `propose_draft_tries` | `3` | The most times a model is asked for a draft in one round at Propose, from 1 to 3 |
 | `watch_and_report_wait` | `60` | Seconds before Watch and report reads the running commit again |
 | `running_commit_read_pause` | `30` | Seconds each try of a running-commit read waits, at Release and Watch and report, from 0 to 600; 3 of them must be below `release_time_limit` and `watch_and_report_time_limit` |
+| `slower_read_every` | unset | Seconds between two running-commit reads for work waiting at Watch and report past its time limit, from 60 to 86400; 900 when it's unset |
 | `member_checks_read_pause` | `30` | Seconds each try of a read of the member's checks waits, at Verify and for a rollback, from 0 to 900; 3 of them must be below `verify_time_limit` and `watch_and_report_time_limit` |
 | `deploy_try_pause` | `30` | Seconds each try of a deploy ask after the first waits, at Release and for a rollback, from 0 to 600; 2 of them must be below `watch_and_report_time_limit`, and with 3 of `running_commit_read_pause` below `release_time_limit` |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
@@ -132,6 +133,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `model_token_limit` | `0` | Tokens on the Warden's subscription: none, since it isn't the way picked |
 | `model_secret` | `"00000000-0000-4000-8000-000000000004"` | `devtest-model-key`'s ID: step W3 gives it |
 | `read_timeout` | `10` | Seconds one request to an app, npm, or alert-hub may take in all |
+| `npm_read_every` | unset | Seconds between two reads of a member's npm dependencies, from 60 to 86400; 21600, 6 hours, when it's unset |
 | `restarts_off_for` | `[]` | Members house rule 4 is turned off for: none |
 | `restart_lane_every` | `300` | Seconds between two runs of house rule 4's lane |
 | `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |

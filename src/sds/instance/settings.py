@@ -1,4 +1,5 @@
-"""Read an instance's settings when it starts: every setting, checked, or a refusal."""
+"""Read an instance's settings when it starts: every setting, checked, or a refusal. A setting the
+file leaves out has its default, or, with none, refuses."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,6 +49,9 @@ def read_settings(path: Path, declarations: Declarations) -> Settings:
             found = [s for s in contents.statements if s.name == setting.name]
             # What's after an unparsed line wasn't read, so nothing is known to be missing.
             if not found and contents.unparsed:
+                continue
+            if not found and setting.when_missing is not None:
+                values.append((setting, setting.when_missing))
                 continue
             if problem := _problem(setting, found):
                 problems.append(f"{setting.name}: {problem}")

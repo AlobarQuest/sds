@@ -5,7 +5,7 @@ approves it under house rule 7, a machine's approval, whatever the client's dire
 Verify's kind check passes the approved fix, and a candidate still in the vulnerable range fails."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -119,6 +119,7 @@ class HouseRule7Flow(Flow):
             works=self.record,
             members=lambda: Portfolio(CLIENT, [MEMBER]),
             stop=Clear(),
+            every=timedelta(hours=6),
         )
         [report] = reporter.report(NOW)
         assert report.answer.taken is Taken.STORED
@@ -200,6 +201,7 @@ def test_house_rule_7_no_known_vulnerability_starts_no_patch():
         works=works,
         members=lambda: Portfolio(CLIENT, [MEMBER]),
         stop=Clear(),
+        every=timedelta(hours=6),
     )
     assert reporter.report(NOW) == ()
     assert works.kept == []

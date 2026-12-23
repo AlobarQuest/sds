@@ -2,14 +2,14 @@
 
 `THE_INSTANCES_SETTINGS` is every setting the instance's start reads, each imported from its home:
 the size limit, the draft's tries, Watch and report's wait, the pause before each running-commit
-read, the pause before each try of Verify's member's checks read, the pause before each later try
-of Release's deploy ask, how long a held change waits
-before it's raised again, the six login settings, the Bitwarden adapter's six, Make's four launch
-settings, each stage's time limit, the reminder at Decide, the runner's eleven, house rule 4's
-four, house rule 5's three, house rule 2's two, an exposed credential's four, and the fifteen
-that say where the record, alert-hub, the landlord, and Change Manager are, and how long the record
-may take. Change Manager's own
-settings aren't in it; Change Manager reads them with its own reader.
+read, how often a read waiting past Watch and report's time limit is made, the pause before each try
+of Verify's member's checks read, the pause before each later try of Release's deploy ask, how long
+a held change waits before it's raised again, the six login settings, the Bitwarden adapter's six,
+Make's four launch settings, each stage's time limit, the reminder at Decide, the runner's eleven,
+house rule 4's four, house rule 5's three, house rule 2's two, how often the npm reporter reads, an
+exposed credential's four, and the fifteen that say where the record, alert-hub, the landlord, and
+Change Manager are, and how long the record may take. Change Manager's own settings aren't in it;
+Change Manager reads them with its own reader.
 
 `read_the_instances_settings` refuses a bad setting as `read_settings` does, naming it. Only when
 every setting reads does it run the twelve cross-setting checks, all of them, and raise one refusal
@@ -40,6 +40,7 @@ from sds.instance.secret_id_settings import check_the_secret_ids
 from sds.instance.settings import Settings, SettingsRefusedError, read_settings
 from sds.intake.backup_settings import BACKUP_SETTINGS
 from sds.intake.exposure_settings import EXPOSURE_SETTINGS
+from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.restart_settings import RESTART_SETTINGS
 from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS, check_the_install_is_below_the_launch
@@ -55,6 +56,7 @@ from sds.propose.size_limit import SIZE_LIMIT
 from sds.release.deploy_pause import DEPLOY_PAUSE, check_the_deploy_pause_fits
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE, check_the_member_checks_pause_fits
 from sds.watch_and_report.read_pause import READ_PAUSE, check_the_read_pause_fits
+from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 from sds.watch_and_report.wait import WAIT
 
 THE_INSTANCES_SETTINGS: Final = (
@@ -62,6 +64,7 @@ THE_INSTANCES_SETTINGS: Final = (
     DRAFT_TRIES,
     WAIT,
     READ_PAUSE,
+    SLOWER_READ_EVERY,
     MEMBER_CHECKS_PAUSE,
     DEPLOY_PAUSE,
     RAISE_HELD_AGAIN_AFTER,
@@ -74,6 +77,7 @@ THE_INSTANCES_SETTINGS: Final = (
     *RESTART_SETTINGS,
     *BACKUP_SETTINGS,
     *ROTATION_SETTINGS,
+    NPM_READ_EVERY,
     *EXPOSURE_SETTINGS,
     *OUTSIDE_SETTINGS,
 )

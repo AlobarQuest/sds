@@ -50,6 +50,12 @@ def test_a_setting_that_the_record_does_not_say_is_failed_and_named(in_use, name
     assert result.reason == f"{name}: the record doesn't say it"
 
 
+@pytest.mark.parametrize(("used", "answer"), [(4, Answer.PASSED), (5, Answer.FAILED)])
+def test_a_setting_the_record_leaves_out_is_its_default(read, used, answer):
+    limit = WholeNumber(name="limit", meaning="How many.", **RANGE, default=4)
+    assert compare_settings(read(f"limit = {used}\n", limit), {}).answer is answer
+
+
 def test_a_setting_that_only_the_record_says_is_failed_and_named(in_use):
     result = compare_settings(in_use, RECORDED | {"extra": HIDDEN})
     assert result.answer is Answer.FAILED

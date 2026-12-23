@@ -78,8 +78,9 @@ class Repository:
     Its default branch is protected: it requires the checks in `required`, strictly, and a pull
     request unless `by_pull_request` is False. Nothing moves it to a commit those checks haven't
     passed on, by any of GitHub's ways, and with a pull request required, nothing moves it but a
-    pull request's merge. A required check passes on every commit but those in `conclusions`, which
-    gives each its conclusion, or None for a check that hasn't completed."""
+    pull request's merge. `conclusions` gives each commit its checks' conclusion, or None for checks
+    that haven't completed. A commit that isn't there has the conclusion `ci`, what the member's own
+    checks come to on any commit, or, with no `ci`, no check at all."""
 
     owner: str
     name: str
@@ -87,6 +88,7 @@ class Repository:
     required: tuple[str, ...] = ("tests",)
     by_pull_request: bool = True
     conclusions: dict = field(default_factory=dict)
+    ci: str | None = None
     blobs: dict = field(default_factory=dict)
     trees: dict = field(default_factory=dict)
     commits: dict = field(default_factory=dict)
@@ -133,9 +135,15 @@ class Repository:
             return None
         if self.by_pull_request and not merge:
             return "Changes must be made through a pull request."
-        if self.required and self.conclusions.get(commit, "success") != "success":
+        if self.required and self.checked(commit) != ["success"]:
             return "Required status check is expected."
         return None
+
+    def checked(self, commit):
+        """The conclusion of the checks on `commit`, or nothing when it has none."""
+        if commit in self.conclusions:
+            return [self.conclusions[commit]]
+        return [] if self.ci is None else [self.ci]
 
     def ancestors(self, commit):
         """`commit` and every commit before it."""
@@ -435,13 +443,12 @@ class _Answers:
             body = {"sha": sha, "commit": {"tree": {"sha": commit["tree"]}}}
             return json_reply(200, body | {"parents": [{"sha": p} for p in commit["parents"]]})
         named = [name for name in self.r.required if name == query["check_name"]]
-        conclusion = self.r.conclusions.get(sha, "success")
-        listed = [_run(sha, name, conclusion) for name in named]
+        listed = [_run(sha, name, given) for name in named for given in self.r.checked(sha)]
         return json_reply(200, {"total_count": len(listed), "check_runs": listed})
 
     def _workflow_runs(self, query):
-        listed = [_run(query["head_sha"], "CI")]
-        return json_reply(200, {"total_count": 1, "workflow_runs": listed})
+        listed = [_run(query["head_sha"], "CI") for _ in self.r.checked(query["head_sha"])]
+        return json_reply(200, {"total_count": len(listed), "workflow_runs": listed})
 
     def _protection(self):
         protection = {"required_status_checks": self._required()}

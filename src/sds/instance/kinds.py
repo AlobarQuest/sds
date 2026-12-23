@@ -74,6 +74,12 @@ class Setting[Value](ABC):
     def limit(self) -> str:
         """What the code allows, in words."""
 
+    @property
+    def when_missing(self) -> Value | None:
+        """The value of a setting the file leaves out, or None for one an instance doesn't start
+        without. Only a kind that can hold a default gives one."""
+        return None
+
 
 @dataclass(frozen=True, kw_only=True)
 class _Range[Value](Setting[Value]):
@@ -107,6 +113,23 @@ class _Range[Value](Setting[Value]):
 
 @dataclass(frozen=True, kw_only=True)
 class WholeNumber(_Range[int]):
+    """A number. One with a `default` may be left out of the file, and then has that value."""
+
+    default: int | None = None
+
+    def _declaration_problem(self) -> str | None:
+        if problem := super()._declaration_problem():
+            return problem
+        if self.default is None:
+            return None
+        if type(self.default) is not int or not self.allows(self.default):
+            return "its default is outside what it allows"
+        return None
+
+    @property
+    def when_missing(self) -> int | None:
+        return self.default
+
     def typed(self, value: object) -> int:
         if type(value) is not int:
             raise WrongTypeError("it isn't a whole number")

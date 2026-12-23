@@ -18,7 +18,9 @@ rollback refused, failed, or not checked, stuck, on the reply that holds why, in
 each round branch while its head is SDS's commit (D-141, D-148), and `read_again` asks the
 running-commit module for the commit the app runs, for an app Release deployed, unless the work
 ended (D-149, D-152). Another commit gives a new numbered read, so the work stays at Watch and
-report. Once the app reports the merged commit, `health_after` asks the health module whether the
+report. Past its time limit, `slower_reads` makes that read less often, and gives an answer only
+when it differs from the last one recorded.
+Once the app reports the merged commit, `health_after` asks the health module whether the
 app answers its health check (D-154). A failed check for an app that wasn't failing before the merge
 (`sds.release.failing_before`), whose candidate holds no statement, is rolled back. First
 `app_back` reads the commit the app runs, and, when that's the merged one, asks the landlord,

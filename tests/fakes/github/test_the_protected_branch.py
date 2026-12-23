@@ -51,7 +51,7 @@ class Asked:
 
 @pytest.mark.parametrize("conclusion", ["failure", None], ids=["failed", "not finished"])
 @pytest.mark.parametrize("way", [Asked.patches, Asked.updates_refs, Asked.merges])
-def test_an_unchecked_commit_is_refused_by_every_way(way, conclusion):
+def test_a_commit_its_checks_havent_passed_on_is_refused_by_every_way(way, conclusion):
     asked = Asked(by_pull_request=False)
     asked.repository.conclusions[asked.later] = conclusion
     way(asked)
@@ -59,8 +59,16 @@ def test_an_unchecked_commit_is_refused_by_every_way(way, conclusion):
 
 
 @pytest.mark.parametrize("way", [Asked.patches, Asked.updates_refs, Asked.merges])
+def test_a_commit_with_no_check_is_refused_by_every_way(way):
+    asked = Asked(by_pull_request=False)
+    way(asked)
+    assert not asked.moved
+
+
+@pytest.mark.parametrize("way", [Asked.patches, Asked.updates_refs, Asked.merges])
 def test_a_checked_commit_is_taken(way):
     asked = Asked(by_pull_request=False)
+    asked.repository.conclusions[asked.later] = "success"
     way(asked)
     assert asked.moved
 
@@ -68,6 +76,7 @@ def test_a_checked_commit_is_taken(way):
 @pytest.mark.parametrize("way", [Asked.patches, Asked.updates_refs])
 def test_with_a_pull_request_required_only_its_merge_moves_the_branch(way):
     asked = Asked()
+    asked.repository.conclusions[asked.later] = "success"
     way(asked)
     assert not asked.moved
     asked.merges()
