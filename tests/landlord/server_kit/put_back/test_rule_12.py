@@ -133,10 +133,3 @@ def test_rule_12_a_container_that_takes_the_name_during_a_pass_is_given_no_secre
     assert code == 3 and line["said"] == "couldn't check"
     new = whole.server.boxes[INSTANCE]
     assert new.files == {} and not new.running
-
-
-def test_a_run_says_when_the_stored_credential_isnt_the_instances_and_only_then(world, whole):
-    assert "landlord_credential" not in world.run()[1][-1]["person"]
-    assert "landlord_credential" not in whole.run()[1][-1].get("person", "")
-    whole.bitwarden.held["landlord_credential"] = "sdsl_" + "a" * 43
-    assert "`secrets.landlord_credential` holds another" in whole.run()[1][-1]["person"]

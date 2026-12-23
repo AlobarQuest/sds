@@ -308,3 +308,10 @@ def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_
     code, lines, changes = world.run()
     assert (code, changes) == (1, [])
     assert "another client" in lines[-2]["reason"]
+
+
+def test_a_run_says_when_the_stored_credential_isnt_the_instances_and_only_then(world, whole):
+    assert "landlord_credential" not in world.run()[1][-1]["person"]
+    assert "landlord_credential" not in whole.run()[1][-1].get("person", "")
+    whole.bitwarden.held["landlord_credential"] = "sdsl_" + "a" * 43
+    assert "`secrets.landlord_credential` holds another" in whole.run()[1][-1]["person"]
