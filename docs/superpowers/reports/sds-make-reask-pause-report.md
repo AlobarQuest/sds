@@ -17,7 +17,10 @@ Outcome: done
 
 ## Checks
 
-- `make check`: CHECK_RESULT
+- `make check`, with `main` merged: `all checks: passed`, 22,803 tests. An earlier run failed on a type
+  error in a new test, now fixed, and on a timing test in `tests/checks/test_secret_files_check.py`,
+  which this change doesn't touch. That one passed alone three times and in the final run, so the
+  machine's load is the likely cause.
 - With the filter turned off, 24 of the new tests fail, so they do hold the pause.
 - `code-standards risk`: normal, so no vendor review. A code review found two problems, both fixed:
   the launch check didn't count every try's pause, and a docstring gave the bound without saying
@@ -48,24 +51,19 @@ Outcome: done
 - 5, 6: the flow and each stage's record are unchanged.
 - 11, 28: each ask made and its reply are entries, by the same actors as before. A held ask is a call
   with no reply yet, and reaches no module (tested).
-- 14: the pause is a setting every instance has.
-- 15: the server kit's example gives it.
+- 14, 15: the pause is a setting every instance has, and the server kit's example gives it.
 - 19, 26: no new access; no path from an app.
 - 20: a missing or bad pause, or one that doesn't fit, refuses at the start and is named (tested).
 - 21: another work moves on during a pause, a restart only waits longer, and Make's time limit still
   raises work that's stuck (tested).
-- 23: no secret is touched, logged, or recorded.
-- 25: what each call may act on is unchanged.
-- 30: replies are read by the same strict readers.
+- 23, 25, 30: no secret is touched; what a call may act on, and its strict reader, are unchanged.
 - 32: the range is 0 to 300, and one that can't be read refuses.
-- 33: nothing new is run or installed.
-- 34, 37: a model's commands and budget are unchanged.
+- 33, 34, 37: nothing new is run or installed; a model's commands and budget are unchanged.
 - 35: the stop is read on each pass during a pause, and no ask is made under it (tested).
 
 ## Standards followed
 
-- Code Brain 3: no new logging; the existing JSON logs to stdout stand.
+- Code Brain 3, 5: no new logging, so no secret or body is logged; a refusal names settings only.
 - Code Brain 4: no exception is swallowed.
-- Code Brain 5: no secret, token, or body is logged; a refusal names settings, not values.
 - Infra Brain 2, 591-593: no secret or token in any file.
 - Code standards: the existing `PausedReads` is reused, and there's no suppression comment.
