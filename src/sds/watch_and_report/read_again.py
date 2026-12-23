@@ -28,7 +28,7 @@ from sds.modules.running_commit.answers import Report
 from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Made
 from sds.orchestrator.stage_contract import Given, Returned
-from sds.orchestrator.this_round import TRIES
+from sds.orchestrator.this_round import TRIES, numbered
 from sds.release.deployed import deployed_in_round
 from sds.release.merged import merge_commit
 from sds.watch_and_report.calls import (
@@ -79,7 +79,7 @@ def deploys(given: Given) -> Deploys:
 
 def is_a_read(call: Call) -> bool:
     """Whether the call is one of this stage's reads of the running commit, of the merged commit
-    or of the revert (`revert_deploy`): its only calls to the running-commit module."""
+    or of the rollback (`app_back`): its only calls to the running-commit module."""
     return isinstance(call, ModuleCall) and call.module == running_commit.MODULE
 
 
@@ -120,15 +120,12 @@ def _read(part: Deploys, number: int) -> Ask:
     )
 
 
-def numbered(name: str, number: int) -> str:
-    """Read `number` of the read named `name`: the first keeps the read's name, and each later one
-    counts."""
-    return name if number == 1 else f"{name}, read {number}"
-
-
-def running_commit_read(part: Deploys, name: str, what: str, line: str) -> Ask:
+def running_commit_read(
+    part: Deploys, name: str, what: str, line: str, *, stuck_line: str | None = None
+) -> Ask:
     """A read of the commit the app runs, at the address the footprint's Release part keeps: it
-    acts on nothing and deletes nothing."""
+    acts on nothing and deletes nothing. With a `stuck_line`, the work is stuck on it when no try
+    could check."""
     return Ask(
         name=name,
         what=what,
@@ -138,6 +135,7 @@ def running_commit_read(part: Deploys, name: str, what: str, line: str) -> Ask:
         may_delete=(),
         line=line,
         tries_used=TRIES_USED,
+        stuck_line=stuck_line,
     )
 
 

@@ -53,9 +53,20 @@ def round_branch(work: WorkName, round: int) -> str:
     work's name outside the record, its id and its first entry's time, so a work that arrives again
     under a deleted work's id never writes on the old one's branch. It's free text, holding a `:`,
     so its fingerprint, not its text, is the branch's segment; the branch's form is unchanged."""
+    return _named_by_the_work(work, "round", round)
+
+
+def revert_branch(work: WorkName, round: int) -> str:
+    """The branch a rollback of the round's merge is written on:
+    `sds/<the work's fingerprint, cut short>/revert-<round>`, named as `round_branch` names a
+    round's."""
+    return _named_by_the_work(work, "revert", round)
+
+
+def _named_by_the_work(work: WorkName, what: str, round: int) -> str:
     check_text(work, "a work's name")
     a_count(round, "a round")
-    return a_branch(f"sds/{fingerprint_of(work).sha256[:WORK_DIGITS]}/round-{round}")
+    return a_branch(f"sds/{fingerprint_of(work).sha256[:WORK_DIGITS]}/{what}-{round}")
 
 
 def _a_path(path: str) -> str:

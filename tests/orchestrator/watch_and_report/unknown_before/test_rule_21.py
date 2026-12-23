@@ -64,7 +64,7 @@ def test_rule_21_the_wardens_retry_restarts_the_limit_from_its_time():
 def test_rule_21_a_step_run_again_after_the_retry_asks_nothing_twice():
     watching = retried()
     flow = watching.flow
-    watching.reverts = [None] * 4
+    watching.reads = []
     assert flow.step().kind is StepKind.RAN
     kept = list(flow.record.kept)
 
@@ -72,7 +72,7 @@ def test_rule_21_a_step_run_again_after_the_retry_asks_nothing_twice():
 
     assert all(step.kind is StepKind.WAITING for step in steps)
     assert flow.record.kept == kept
-    assert len(watching.reverts_asked()) == 1
+    assert len(watching.reads_asked()) == 2
     assert len(watching.healths_asked()) == 1
 
 
@@ -85,7 +85,7 @@ def test_rule_21_a_second_retry_within_the_restarted_limit_is_refused_and_adds_n
 def test_rule_21_a_second_retry_past_the_restarted_limit_is_refused_and_adds_nothing():
     watching = retried()
     flow = watching.flow
-    watching.reverts = [None] * 4
+    watching.reads = []
     assert flow.step().kind is StepKind.RAN
     assert flow.step().kind is StepKind.WAITING
 
@@ -93,7 +93,7 @@ def test_rule_21_a_second_retry_past_the_restarted_limit_is_refused_and_adds_not
     refused(wardens_retry(watching), CantRetry.NOT_STUCK_OR_WAITING)
 
     assert len(flow.of(Retried)) == 1
-    assert len(watching.reverts_asked()) == 1
+    assert len(watching.reads_asked()) == 2
 
 
 def test_rule_21_a_second_retry_that_loses_the_race_to_the_first_is_found_already_done():

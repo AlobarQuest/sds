@@ -1,21 +1,24 @@
-"""The GitHub revert writer: one rollback, a revert commit on the default branch (D-154).
+"""The GitHub revert writer: one rollback's revert commit, on a branch of its own (D-154).
 
-The work names the merged commit and the commit before the merge, its first parent. The writer,
-never a model, reads the repository's node id and default branch in one GraphQL query, the branch's
-head, and both commits; it refuses, writing nothing, unless the merged commit's first parent is the
-commit before the merge. While the head is the merged commit, it creates one commit whose tree is
-the tree of the commit before the merge, read, never built, with the merged commit its one parent,
-and moves the default branch to it with one `updateRefs`, `beforeOid` the merged commit and `force`
-false, so GitHub moves it only while its head is still the merged commit. A head that's already a
-commit of that tree, with the merged commit its one parent, is already there. Any other head is
-refused, the branch moved. Watch and report asks it after a failed health read, and gives the work
-out as stuck on any refusal. No pull request is opened: a branch that
-requires one refuses the move, for GitHub's own reason, as it would refuse any merge.
+The work names the merged commit, the commit before the merge, its first parent, and the branch the
+revert is written on, one `branch_writer.revert_branch` names. The writer, never a model, reads the
+repository's node id and default branch in one GraphQL query, and both commits; it refuses, writing
+nothing, unless the merged commit's first parent is the commit before the merge. Then it reads the
+rollback's branch. Not there, it reads the default branch's head, and, only while that's the merged
+commit, creates one commit whose tree is the tree of the commit before the merge, read, never
+built, with the merged commit its one parent, and makes the branch at it with one `updateRefs`,
+`beforeOid` Git's value for no commit, so GitHub makes it only while no such branch is there. A
+default branch at any other commit is refused, moved. A rollback's branch that already holds a
+commit of that tree, with the merged commit its one parent, is already there; one that holds
+anything else is taken, and refused.
 
-The move is sent once in a run, never again (rule 21). When GitHub refuses it, or its outcome isn't
-known, the branch is read once: the revert commit there is done; the merged commit there is
+It never moves the default branch: the revert's commit waits there for the required checks, and the
+put (`writer`) moves the default branch to it, through a pull request where one is required.
+
+The `updateRefs` is sent once in a run, never again (rule 21). When GitHub refuses it, or its
+outcome isn't known, the branch is read once: the revert commit there is done; no branch there is
 GitHub's refusal, or couldn't check when the outcome isn't known; any other head is judged as
-before the move. A commit made in a run whose move didn't land is left for GitHub to drop.
+before the write. A commit made in a run whose branch wasn't made is left for GitHub to drop.
 
 Its permit names each exact request, by method, path, and body, for its one repository (rule 25),
 each once what it needs has been read. The token goes only into the Authorization header, and is
@@ -31,6 +34,7 @@ from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused, Reply
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck
+from sds.modules.github.branch_deleter import an_sds_branch
 from sds.modules.github.branch_writer import CREATED
 from sds.modules.github.default_branch import HOLDS_THE_TOKEN, ref_commit
 from sds.modules.github.repository import (
@@ -57,28 +61,32 @@ from sds.modules.github.writer import REFUSALS, WRITE_HEADERS, WRITER_HEADERS
 from sds.propose.what_it_may_touch import check_text
 
 NO_DEFAULT_BRANCH: Final = "the repository has no default branch"
+IS_THE_DEFAULT: Final = "the rollback's branch is the repository's default branch"
 NOT_THE_MERGE: Final = "the merged commit's first parent isn't the commit the work names"
 CREATE_REFUSED: Final = "GitHub refused the revert commit for its own reason"
-MOVE_REFUSED: Final = "GitHub refused the move of the default branch for its own reason"
-SAID_ISNT_THERE: Final = "GitHub said the default branch isn't there"
+BRANCH_REFUSED: Final = "GitHub refused the rollback's branch for its own reason"
+SAID_ISNT_THERE: Final = "GitHub said the rollback's branch isn't there"
 NOT_A_NEW_COMMIT: Final = "GitHub's revert commit isn't a new commit"
-NOT_SENT_AGAIN: Final = "The move wasn't sent again"
-# What a move not done says, in fixed words, for each outcome GitHub gave.
-SAID: Final = {Outcome.REFUSED: MOVE_REFUSED, Outcome.SAID_GONE: SAID_ISNT_THERE}
+NOT_SENT_AGAIN: Final = "The branch's create wasn't sent again"
+# What a create not done says, in fixed words, for each outcome GitHub gave.
+SAID: Final = {Outcome.REFUSED: BRANCH_REFUSED, Outcome.SAID_GONE: SAID_ISNT_THERE}
 
 
 @dataclass(frozen=True)
 class Rollback:
-    """What one rollback names: the work, the merged commit, and the commit before the merge."""
+    """What one rollback names: the work, the merged commit, the commit before the merge, and the
+    branch the revert commit is written on."""
 
     work: str
     merged: str
     before: str
+    branch: str
 
     def __post_init__(self) -> None:
         check_text(self.work, "a work's id")
         a_commit(self.merged)
         a_commit(self.before)
+        an_sds_branch(self.branch)
         if self.merged == self.before:
             raise ValueError("the merged commit and the commit before it are two commits")
 
@@ -91,13 +99,12 @@ class Rollback:
         )
 
 
-def asked_to_revert(repository: Repository, rollback: Rollback, branch: str | None = None) -> str:
+def asked_to_revert(repository: Repository, rollback: Rollback) -> str:
     """What the rollback says it will write, before it does (rule 25)."""
-    on = "the default branch" if branch is None else f"the default branch {a_branch(branch)}"
     return (
-        f"in {repository.owner}/{repository.name}, roll {on} back from {rollback.merged}: one "
-        f"commit on {rollback.merged} whose files are those of {rollback.before}, and the branch "
-        f"moved to it only while its head is {rollback.merged}"
+        f"in {repository.owner}/{repository.name}, write the revert of {rollback.merged} on the "
+        f"branch {rollback.branch}: one commit on {rollback.merged} whose files are those of "
+        f"{rollback.before}, only while the default branch's head is {rollback.merged}"
     )
 
 
@@ -107,16 +114,16 @@ def new_commit(rollback: Rollback, tree: str) -> bytes:
     return compact_text(body).encode()
 
 
-def move(found: FoundRepository, rollback: Rollback, revert: str) -> bytes:
-    """The body of the one `updateRefs`: the default branch moved from the merged commit to
-    `revert` only while its head is the merged commit, never forced."""
-    if found.default_branch is None:
-        raise ValueError(NO_DEFAULT_BRANCH)
+def new_branch(found: FoundRepository, rollback: Rollback, revert: str) -> bytes:
+    """The body of the one `updateRefs`: the rollback's branch made at `revert`, only while there's
+    no such branch, never forced. Never the default branch."""
+    if rollback.branch == found.default_branch:
+        raise ValueError(IS_THE_DEFAULT)
     if a_commit(revert) in {NO_COMMIT, rollback.merged, rollback.before}:
         raise ValueError(NOT_A_NEW_COMMIT)
     update = {
-        "name": f"refs/heads/{a_branch(found.default_branch)}",
-        "beforeOid": rollback.merged,
+        "name": f"refs/heads/{rollback.branch}",
+        "beforeOid": NO_COMMIT,
         "afterOid": revert,
         "force": False,
     }
@@ -132,24 +139,24 @@ def permit_for_revert(
     tree: str | None = None,
     revert: str | None = None,
 ) -> ExactPermit:
-    """Allows the repository's read and both commits' reads; once the read has `found` the default
-    branch, the branch's read; the read of its `head`; the commit create of `tree`; and the one
-    `updateRefs` to `revert`."""
+    """Allows the repository's read, both commits' reads, and the read of the rollback's branch;
+    once the read has `found` the default branch, that branch's read; the read of the rollback's
+    branch's `head`; the commit create of `tree`; and the one `updateRefs` to `revert`."""
     git = f"{repository.path}/git"
     requests: set[Request] = {
         ("POST", GRAPHQL, id_read(repository)),
         ("GET", f"{git}/commits/{rollback.merged}", None),
         ("GET", f"{git}/commits/{rollback.before}", None),
+        ("GET", f"{git}/ref/heads/{rollback.branch}", None),
     }
-    branch = None if found is None else found.default_branch
-    if branch is not None:
-        requests.add(("GET", f"{git}/ref/heads/{a_branch(branch)}", None))
+    if found is not None and found.default_branch is not None:
+        requests.add(("GET", f"{git}/ref/heads/{a_branch(found.default_branch)}", None))
     if head is not None:
         requests.add(("GET", f"{git}/commits/{a_commit(head)}", None))
     if tree is not None:
         requests.add(("POST", f"{git}/commits", new_commit(rollback, tree)))
-    if found is not None and branch is not None and revert is not None:
-        requests.add(("POST", GRAPHQL, move(found, rollback, revert)))
+    if found is not None and revert is not None:
+        requests.add(("POST", GRAPHQL, new_branch(found, rollback, revert)))
     return ExactPermit(frozenset(requests))
 
 
@@ -159,7 +166,7 @@ class _Run:
 
     rollback: Rollback
     found: FoundRepository
-    branch: str
+    default: str
     asked: str
 
 
@@ -188,57 +195,62 @@ class GitHubRevertWriter:
     def __repr__(self) -> str:
         return f"GitHubRevertWriter({self._repository.owner}/{self._repository.name})"
 
-    def roll_back(self, work: str, merged: str, before: str) -> RevertAnswer:
-        """Roll the default branch back from the merged commit `merged`, for the work `work`: one
-        commit whose files are those of `before`, the merged commit's first parent.
+    def roll_back(self, rollback: Rollback) -> RevertAnswer:
+        """Write `rollback`'s revert commit on its branch: one commit on the merged commit, whose
+        files are those of the commit before the merge.
 
-        Already there: the branch's head is a commit of `before`'s tree, with `merged` its one
+        Already there: the branch's head is a commit of that tree, with the merged commit its one
         parent.
         """
-        rollback = Rollback(work, merged, before)
         if self._token.reveal() in rollback.message:
             raise ValueError("the work's id holds the token")
         asked = asked_to_revert(self._repository, rollback)
         try:
             found = self._found(rollback)
-        except CouldntCheck as gap:
-            # Not swallowed: a repository that can't be read gives couldn't check, the fourth
-            # answer, with the reason, and nothing that writes is sent.
-            return self._couldnt(asked, str(gap))
-        if found.default_branch is None:
-            return self._couldnt(asked, NO_DEFAULT_BRANCH)
-        branch = found.default_branch
-        this = _Run(rollback, found, branch, asked_to_revert(self._repository, rollback, branch))
-        try:
-            return self._roll_back(this)
+            if found.default_branch is None:
+                raise CouldntCheck(NO_DEFAULT_BRANCH)
+            if found.default_branch == rollback.branch:
+                raise CouldntCheck(IS_THE_DEFAULT)
+            return self._roll_back(_Run(rollback, found, found.default_branch, asked))
         except _GitHubRefused as refused:
-            return self._refused(this.asked, Why.GITHUB, CREATE_REFUSED, refused.githubs_reason)
+            return self._refused(asked, Why.GITHUB, CREATE_REFUSED, refused.githubs_reason)
         except CouldntCheck as gap:
-            # Not swallowed: a rollback whose outcome can't be told gives couldn't check, with the
-            # reason.
-            return self._couldnt(this.asked, str(gap))
+            # Not swallowed: a rollback that can't be read, or whose outcome can't be told, gives
+            # couldn't check, with the reason.
+            return self._couldnt(asked, str(gap))
 
     def _roll_back(self, this: _Run) -> RevertAnswer:
         rollback = this.rollback
         permit = self._permit(this)
-        head = self._head(this, permit)
         _, parents = replies.tree_and_parents(self._commit(rollback.merged, permit))
         if parents[:1] != (rollback.before,):
             return self._refused(this.asked, Why.NOT_THE_MERGE, NOT_THE_MERGE)
         tree, _ = replies.tree_and_parents(self._commit(rollback.before, permit))
-        if head != rollback.merged:
-            return self._elsewhere(this, head, tree)
-        revert = self._create(this, tree)
-        return self._move(this, tree, revert)
+        written = self._written(this, permit)
+        if written is not None:
+            return self._holds(this, written, tree)
+        default = self._head(this.default, permit)
+        if default != rollback.merged:
+            moved = f"the default branch {this.default} is at {default}, not {rollback.merged}"
+            return self._refused(this.asked, Why.BRANCH_MOVED, moved)
+        return self._make_the_branch(this, tree, self._create(this, tree))
 
-    def _elsewhere(self, this: _Run, head: str, tree: str, said: str = "") -> RevertAnswer:
-        """The branch's `head` isn't the merged commit: already there if it's a revert commit of
-        `tree` on the merged commit; otherwise the branch moved."""
+    def _written(self, this: _Run, permit: ExactPermit) -> str | None:
+        """The head of the rollback's branch, or None when there's no such branch."""
+        branch = this.rollback.branch
+        reply = self._get(f"{self._git}/ref/heads/{branch}", permit)
+        if reply.status == replies.NOT_FOUND:
+            return None
+        return ref_commit(replies.object_from(reply), branch)
+
+    def _holds(self, this: _Run, head: str, tree: str, said: str = "") -> RevertAnswer:
+        """The rollback's branch is at `head`: already there if that's a revert commit of `tree` on
+        the merged commit; otherwise the branch is taken."""
         permit = self._permit(this, head=head)
         if replies.tree_and_parents(self._commit(head, permit)) == (tree, (this.rollback.merged,)):
             return RevertAnswer(this.asked, Revert.ALREADY_THERE, commit=head)
-        moved = f"the default branch {this.branch} is at {head}, not {this.rollback.merged}"
-        return self._refused(this.asked, Why.BRANCH_MOVED, f"{said}{moved}")
+        taken = f"the branch {this.rollback.branch} holds {head}, which isn't the revert"
+        return self._refused(this.asked, Why.TAKEN, f"{said}{taken}")
 
     def _create(self, this: _Run, tree: str) -> str:
         """The revert commit, created once: `tree`, with the merged commit its one parent."""
@@ -261,10 +273,11 @@ class GitHubRevertWriter:
             raise CouldntCheck(NOT_A_NEW_COMMIT)
         return revert
 
-    def _move(self, this: _Run, tree: str, revert: str) -> RevertAnswer:
-        """The default branch moved to `revert`, sent once, then settled if it isn't known done."""
+    def _make_the_branch(self, this: _Run, tree: str, revert: str) -> RevertAnswer:
+        """The rollback's branch made at `revert`, sent once, then settled if it isn't known
+        done."""
         permit = self._permit(this, tree=tree, revert=revert)
-        body = move(this.found, this.rollback, revert)
+        body = new_branch(this.found, this.rollback, revert)
         update = update_outcome(lambda: self._post(permit, body))
         if update.outcome is Outcome.UPDATED:
             return RevertAnswer(this.asked, Revert.DONE, commit=revert, tree=tree)
@@ -273,26 +286,25 @@ class GitHubRevertWriter:
     def _settle(
         self, this: _Run, permit: ExactPermit, tree: str, revert: str, update: Update
     ) -> RevertAnswer:
-        """A move not known to be done, settled by one read of the branch. Nothing is sent
+        """A create not known to be done, settled by one read of the branch. Nothing is sent
         again."""
         said = SAID.get(update.outcome, update.gap)
         try:
-            head = self._head(this, permit)
+            head = self._written(this, permit)
         except CouldntCheck as unread:
             # Not swallowed: the read's reason is given with couldn't check.
             return self._couldnt(
                 this.asked,
-                f"{said}, and the default branch couldn't be read after it: {unread}. "
+                f"{said}, and the rollback's branch couldn't be read after it: {unread}. "
                 f"{NOT_SENT_AGAIN}",
             )
         if head == revert:
             return RevertAnswer(this.asked, Revert.DONE, commit=revert, tree=tree)
-        if head != this.rollback.merged:
-            return self._elsewhere(this, head, tree, f"{said}; ")
+        if head is not None:
+            return self._holds(this, head, tree, f"{said}; ")
         if update.outcome is Outcome.UNKNOWN:
             return self._couldnt(
-                this.asked,
-                f"{said}, and the default branch is still at the merged commit. {NOT_SENT_AGAIN}",
+                this.asked, f"{said}, and the rollback's branch isn't there. {NOT_SENT_AGAIN}"
             )
         return self._refused(this.asked, Why.GITHUB, said, update.githubs_reason)
 
@@ -307,9 +319,9 @@ class GitHubRevertWriter:
             raise CouldntCheck(HOLDS_THE_TOKEN)
         return found
 
-    def _head(self, this: _Run, permit: ExactPermit) -> str:
-        reply = self._get(f"{self._git}/ref/heads/{this.branch}", permit)
-        return ref_commit(replies.object_from(reply), this.branch)
+    def _head(self, branch: str, permit: ExactPermit) -> str:
+        reply = self._get(f"{self._git}/ref/heads/{branch}", permit)
+        return ref_commit(replies.object_from(reply), branch)
 
     def _commit(self, sha: str, permit: ExactPermit) -> dict[str, object]:
         return replies.the_commit(self._get(f"{self._git}/commits/{sha}", permit), sha)

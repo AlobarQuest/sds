@@ -13,7 +13,13 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.stages import Stage
 from tests.instance.conftest import HELD_EVERY
 from tests.instance.stuck.conftest import STUCK, stuck
-from tests.orchestrator.watch_and_report.stuck.conftest import WAYS, close, stuck_on_the
+from tests.orchestrator.watch_and_report.stuck.conftest import (
+    AFTER_THE_HOLD,
+    WAYS,
+    close,
+    lift,
+    stuck_on_the,
+)
 
 
 def test_rule_21_past_releases_limit_it_is_also_raised_as_past_its_limit(alarm, record, hub, late):
@@ -66,6 +72,8 @@ def test_rule_21_the_alarm_raises_nothing_for_closed_stuck_work_once_it_ended(
     watching, _ = stuck_on_the(way)
     flow = watching.flow
     assert close(watching) == STORED
+    if way in AFTER_THE_HOLD:
+        lift(watching)
     step = watching.run()
     assert step.kind is StepKind.FINISHED
     alarm = Alarm(flow.orchestrator, sender, setup, HELD_EVERY)

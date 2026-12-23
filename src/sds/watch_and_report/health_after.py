@@ -8,22 +8,21 @@ has no wait of its own, and it's never asked before that read passes. Work with 
 read has no health read either.
 
 Passed gives the done line's part that says so. Failed isn't a failed round. `FailedHealth` holds
-what it calls for, from what `sds.release.failing_before` gives for the round, whether the
-candidate holds a statement, and whether the Warden has retried the health read here. When the app
-wasn't failing before the merge, and the candidate holds no statement, it asks the rollback
-(`revert`), then the revert's deploy and its check (`revert_deploy`), which end in the hold, or
-stuck. When SDS can't say whether the app was failing before (None), and the candidate holds no
-statement, the work waits at Watch and report for the Warden's retry (D-157 A), which names this
-read's reply; after it, the stage asks the rollback the same way, and never asks the health address
-again, so the failed check stands (D-110). When the candidate holds a statement, and the app wasn't
-failing before the merge, or SDS can't say, Release changed more than files, which a revert
-doesn't undo: the stage gives back held at once, with a hold that names this read's failed try and
-no commit, and asks no rollback (D-154 addition 3). The conveyor records the `Held` entry, and
-there's nothing to retry, so the work waits until it's closed or cancelled and the Warden lifts the
-hold (D-156 change 4). Otherwise it raises `HealthFailedError`: for True, since an app that was
-already failing is alerted, never rolled back or held (D-154 addition 1); and for None before the
-Warden's retry. Either way the work waits at Watch and report and is alerted past its limit (rule
-21).
+what it calls for, from what `sds.release.failing_before` gives for the round, whether the candidate
+holds a statement, and whether the Warden has retried the health read here. When the app wasn't
+failing before the merge, and the candidate holds no statement, it asks the rollback: the app back
+first, which ends in the hold (`app_back`), then the default branch after it (`revert`), or stuck.
+When SDS can't say whether the app was failing before (None), and the candidate holds no statement,
+the work waits at Watch and report for the Warden's retry (D-157 A), which names this read's reply;
+after it, the stage asks the rollback the same way, and never asks the health address again, so the
+failed check stands (D-110). When the candidate holds a statement, and the app wasn't failing before
+the merge, or SDS can't say, Release changed more than files, which a revert doesn't undo: the stage
+gives back held at once, with a hold that names this read's failed try and no commit, and asks no
+rollback (D-154 addition 3). The conveyor records the `Held` entry, and there's nothing to retry, so
+the work waits until it's closed or cancelled and the Warden lifts the hold (D-156 change 4).
+Otherwise it raises `HealthFailedError`: for True, since an app that was already failing is alerted,
+never rolled back or held (D-154 addition 1); and for None before the Warden's retry. Either way the
+work waits at Watch and report and is alerted past its limit (rule 21).
 
 The reply is read only when the module itself gave it (rule 16), and strictly: one about another
 host or path is couldn't check, raised by name (rule 30). The Warden's acts read it from the record
@@ -159,7 +158,8 @@ def _failed(given: Given) -> FailedHealth:
 
 
 def is_the_health_read(call: Call) -> bool:
-    """Whether the call is this stage's health read: its only call to the health module."""
+    """Whether the call is one of this stage's health reads: the one after the release, or the one
+    after the app went back. Its only calls to the health module."""
     return isinstance(call, ModuleCall) and call.module == health.MODULE
 
 

@@ -15,7 +15,9 @@ The Warden may lift only a hold that stands where the work stands, in the round 
 that no lift there names. Work with no `Held` entry where it stands is refused as not held. A lift
 that names another round's hold is refused, and so is a hold already lifted, and the record adds
 nothing. So a lift sent again after a lost reply does no harm, even once the work has gone round
-again and a later round is held (rule 21). Work held with nothing rolled back, whose `Held` names no
+again and a later round is held (rule 21). Work whose default branch hasn't
+followed the app back yet is refused until it has (`sds.watch_and_report.catching_up`), so a new
+round never starts on the failed release. Work held with nothing rolled back, whose `Held` names no
 commit, has nothing to retry (D-154 addition 3, D-156 change 4): its lift is refused until the
 Warden closes it or the client cancels it, so a lift never sends it round again at Make. Held work
 the Warden closed or the client cancelled stays held until the Warden lifts the hold (D-156), and
@@ -44,12 +46,17 @@ from sds.orchestrator.one_act import Act, Arrival, take
 from sds.orchestrator.place import Place
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
+from sds.watch_and_report.catching_up import catching_up
 
 
 class CantLift(Enum):
     NOT_HELD = "the work isn't held where it stands"
     ANOTHER_ROUND = "the lift names another round's hold"
     LIFTED = "the hold is already lifted"
+    BRANCH_BEHIND = (
+        "the app was rolled back, and the default branch doesn't hold the revert yet, so a new "
+        "round would start on the failed release"
+    )
     NOTHING_TO_RETRY = (
         "nothing was rolled back, so there's nothing to retry: the work is closed or cancelled "
         "before its hold is lifted, and a fix is new work"
@@ -72,8 +79,10 @@ def lift_the_hold(record: Record, checker: ChecksALogin, arrived: object) -> Int
     return take(_lift(named), record, checker, arrived)
 
 
-def refusal_to_lift(place: Place, round: int) -> CantLift | None:
-    """None: the Warden may lift the hold where the work stands, in `round`."""
+def refusal_to_lift(place: Place, round: int, kept: Sequence[Entry]) -> CantLift | None:
+    """None: the Warden may lift the hold where the work stands, in `round`, read from `kept`, its
+    record. Closed or cancelled work's hold is lifted wherever the default branch is, since the work
+    then ends."""
     if place.held is None:
         return CantLift.NOT_HELD
     if place.held.round != round:
@@ -82,6 +91,8 @@ def refusal_to_lift(place: Place, round: int) -> CantLift | None:
         return CantLift.LIFTED
     if place.held.commit is None and place.ended is None:
         return CantLift.NOTHING_TO_RETRY
+    if place.ended is None and catching_up(place, kept) is not None:
+        return CantLift.BRANCH_BEHIND
     return None
 
 
@@ -94,14 +105,13 @@ def checked_round(named: object) -> int | IntakeAnswer:
 
 
 def _may_lift(
-    named: object, place: Place, _kept: Sequence[Entry], _at: datetime
+    named: object, place: Place, kept: Sequence[Entry], _at: datetime
 ) -> IntakeAnswer | None:
-    """Its time and its entries aren't read: a lift has no time limit, and reads where the work
-    stands alone. `Act.may` is given them for the acts that do."""
+    """Its time isn't read: a lift has no time limit. `Act.may` is given it for the acts that do."""
     round = checked_round(named)
     if isinstance(round, IntakeAnswer):
         return round
-    why = refusal_to_lift(place, round)
+    why = refusal_to_lift(place, round, kept)
     return None if why is None else refused(Refusal.CANT_LIFT, why.value)
 
 

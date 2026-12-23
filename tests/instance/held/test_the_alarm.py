@@ -4,7 +4,7 @@
 from sds.instance.alarm import STEP_CONDITIONS, Answer, Condition, condition_of
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.stages import Stage
-from tests.instance.held.conftest import HELD, REVERT, held
+from tests.instance.held.conftest import BEFORE, HELD, held
 
 
 def test_a_held_step_is_an_alert_of_its_own_condition():
@@ -33,8 +33,9 @@ def test_its_alert_says_the_entrys_words(alarm, record, hub, start):
     [sent] = hub.sent
     assert sent["title"] == "Work held at Watch and report: work-a"
     assert sent["message"] == (
-        f"work-a is held at Watch and report: the change was rolled back, the app runs the revert "
-        f"commit {REVERT}, and the work is held until the Warden lifts the hold"
+        f"work-a is held at Watch and report: the change was rolled back, and the app runs the "
+        f"commit before the merge, {BEFORE}, while the default branch follows it with a "
+        "revert; the work is held until the Warden lifts the hold"
     )
     assert HELD.reason not in str(sent)
 

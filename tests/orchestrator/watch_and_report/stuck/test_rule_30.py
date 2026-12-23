@@ -8,15 +8,17 @@ import pytest
 from sds.intake.answers import STORED
 from sds.orchestrator.entries import Closed, Stuck
 from tests.orchestrator.watch_and_report.stuck.conftest import (
+    AFTER_THE_HOLD,
     OUTSIDE,
     WAYS,
     close,
     left,
+    lift,
     stuck_on_the,
 )
 
 
-@pytest.mark.parametrize("way", ["revert", "head", "deploy"])
+@pytest.mark.parametrize("way", WAYS)
 def test_rule_30_the_stuck_entry_says_nothing_from_outside(way):
     watching, _ = stuck_on_the(way)
 
@@ -29,6 +31,8 @@ def test_rule_30_the_stuck_entry_says_nothing_from_outside(way):
 def test_rule_30_the_close_and_the_line_after_it_say_nothing_from_outside(way):
     watching, _ = stuck_on_the(way)
     assert close(watching) == STORED
+    if way in AFTER_THE_HOLD:
+        lift(watching)
     watching.run()
 
     [closed] = watching.flow.of(Closed)

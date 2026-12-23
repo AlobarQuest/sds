@@ -16,7 +16,7 @@ from sds.orchestrator.place import Place, where_it_stands
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
 from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
-from tests.watch_and_report.conftest import COULDNT, FAILED, REVERT_COMMIT
+from tests.watch_and_report.conftest import BASE, COULDNT, FAILED
 
 SECOND = timedelta(seconds=1)
 A_STATEMENT = ((ItemKind.SETTING, "PAGE_SIZE"),)
@@ -27,7 +27,7 @@ def failing(before=COULDNT, statement=()):
     default, and whose health read after the release fails, taken until the stage raises on it."""
     watching = Watching(deployed=True).merges_after_a_health_read()
     watching.statement = statement
-    watching.reads = [COMMIT, REVERT_COMMIT]
+    watching.reads = [COMMIT, COMMIT, BASE]
     watching.healths = [before, FAILED]
     to_the_failed_read(watching)
     return watching

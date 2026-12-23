@@ -1,5 +1,5 @@
-"""A round's branch delete as a call: what the work's stage asks the GitHub module, and what the
-module replies.
+"""The delete of a round's branch, or a rollback's, as a call: what the work's stage asks the GitHub
+module, and what the module replies.
 
 The ask holds the `branch` to delete and SDS's `commit`, the head it must still have, so it names
 what will be deleted before anything is sent (rule 25). Which repository is the station's. The
@@ -18,7 +18,7 @@ from sds.checks.json_text import compact_text
 from sds.modules.github._call_json import commit_in, json_object
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
-from sds.modules.github.branch_deleter import a_round_branch, an_sds_commit, asked_to_delete
+from sds.modules.github.branch_deleter import an_sds_branch, an_sds_commit, asked_to_delete
 from sds.modules.github.repository import a_commit
 
 WHAT: Final = "the branch delete"
@@ -30,9 +30,9 @@ WITH_HEAD: Final = REPLY_KEYS | {"head"}
 
 
 def ask(branch: str, commit: str) -> str:
-    """The ask to delete the round's branch `branch` while its head is `commit`. Anything but a
-    round's branch and a commit is refused with `ValueError`."""
-    return compact_text({"branch": a_round_branch(branch), "commit": an_sds_commit(commit)})
+    """The ask to delete SDS's branch `branch` while its head is `commit`. Anything but a
+    round's branch or a rollback's, and a commit, is refused with `ValueError`."""
+    return compact_text({"branch": an_sds_branch(branch), "commit": an_sds_commit(commit)})
 
 
 def asked(text: str) -> tuple[str, str]:
@@ -42,7 +42,7 @@ def asked(text: str) -> tuple[str, str]:
         body = json_object(text, WHAT)
         if set(body) != ASK_KEYS:
             raise CouldntCheck("the ask's keys aren't the branch delete's")
-        return a_round_branch(body["branch"]), an_sds_commit(commit_in(body, "commit", WHAT))
+        return an_sds_branch(body["branch"]), an_sds_commit(commit_in(body, "commit", WHAT))
     except CouldntCheck as refused:
         raise ValueError(str(refused)) from None
 
@@ -53,7 +53,7 @@ def reply(branch: str, commit: str, deleted: DeleteAnswer) -> str:
     if type(deleted) is not DeleteAnswer:
         raise ValueError("a branch delete's reply holds a delete's answer")
     written: dict[str, object] = {
-        "branch": a_round_branch(branch),
+        "branch": an_sds_branch(branch),
         "commit": an_sds_commit(commit),
         "answer": deleted.answer.value,
     }

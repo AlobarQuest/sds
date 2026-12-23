@@ -1,8 +1,9 @@
 """Rule 21, the revert writer's part: a second run does no harm.
 
-A head that's already a revert commit of the tree before the merge, on the merged commit, is the
-rollback's goal held, and nothing is written. `updateRefs` is sent once in a run, never again; a
-refusal, or an outcome that isn't known, is settled by one read of the default branch.
+A rollback's branch that already holds a revert commit of the tree before the merge, on the merged
+commit, is the rollback's goal held, and nothing is written, wherever the default branch is.
+`updateRefs` is sent once in a run, never again; a refusal, or an outcome that isn't known, is
+settled by one read of the rollback's branch.
 """
 
 import pytest
@@ -24,17 +25,17 @@ UNKNOWN = {
 }
 
 
-def unknown_outcome(case, a_revert, github, writer, writer_failing_update, *heads):
-    """Rolls back with `updateRefs`'s outcome unknown, as `case` makes it, and the default branch's
-    `heads` in turn: each a commit, or a reply to the branch's read."""
+def unknown_outcome(case, a_revert, github, writer, writer_failing_update, *written):
+    """Rolls back with `updateRefs`'s outcome unknown, as `case` makes it, and what the
+    rollback's branch holds in turn: each a commit, a reply to its read, or None for no branch."""
     failure = UNKNOWN[case]
     if isinstance(failure, Exception):
-        a_revert.ready(github, *heads)
+        a_revert.ready(github, *written)
         used = writer_failing_update(failure)
     else:
-        a_revert.ready(github, *heads, update=failure)
+        a_revert.ready(github, *written, update=failure)
         used = writer
-    return used.roll_back(a_revert.WORK, a_revert.MERGED, a_revert.BEFORE)
+    return used.roll_back(a_revert.ROLLBACK)
 
 
 def test_rule_21_the_whole_rollback_run_twice_finds_it_already_there(roll_back, github, a_revert):
@@ -49,8 +50,10 @@ def test_rule_21_the_whole_rollback_run_twice_finds_it_already_there(roll_back, 
     assert len(a_revert.writes(github)) == written == 2
 
 
-def test_rule_21_a_head_written_by_another_run_is_already_there(roll_back, github, a_revert):
-    a_revert.ready(github, a_revert.THEIRS)
+def test_rule_21_a_branch_written_by_another_run_is_already_there_though_the_default_moved(
+    roll_back, github, a_revert
+):
+    a_revert.ready(github, a_revert.THEIRS, default=a_revert.REVERT)
     a_revert.on_revert(github, a_revert.THEIRS)
     answer = roll_back()
     assert (answer.answer, answer.commit) == (Revert.ALREADY_THERE, a_revert.THEIRS)
@@ -63,7 +66,7 @@ def test_rule_21_an_unknown_outcome_then_the_revert_is_done(
     writer, github, a_revert, writer_failing_update, case
 ):
     answer = unknown_outcome(
-        case, a_revert, github, writer, writer_failing_update, a_revert.MERGED, a_revert.REVERT
+        case, a_revert, github, writer, writer_failing_update, None, a_revert.REVERT
     )
     assert (answer.answer, answer.commit, answer.tree) == (
         Revert.DONE,
@@ -75,7 +78,7 @@ def test_rule_21_an_unknown_outcome_then_the_revert_is_done(
 
 
 @pytest.mark.parametrize("case", UNKNOWN)
-def test_rule_21_an_unknown_outcome_then_the_merged_commit_is_couldnt_check(
+def test_rule_21_an_unknown_outcome_then_no_branch_is_couldnt_check(
     writer, github, a_revert, writer_failing_update, case
 ):
     answer = unknown_outcome(case, a_revert, github, writer, writer_failing_update)
@@ -85,14 +88,14 @@ def test_rule_21_an_unknown_outcome_then_the_merged_commit_is_couldnt_check(
 
 
 @pytest.mark.parametrize("case", UNKNOWN)
-def test_rule_21_an_unknown_outcome_then_another_head_is_refused_as_moved(
+def test_rule_21_an_unknown_outcome_then_another_commit_is_refused_as_taken(
     writer, github, a_revert, writer_failing_update, case
 ):
     a_revert.on_revert(github, a_revert.THEIRS, a_revert.TREE, a_revert.WORKS_COMMIT)
     answer = unknown_outcome(
-        case, a_revert, github, writer, writer_failing_update, a_revert.MERGED, a_revert.THEIRS
+        case, a_revert, github, writer, writer_failing_update, None, a_revert.THEIRS
     )
-    assert (answer.answer, answer.why) == (Revert.REFUSED, Why.BRANCH_MOVED)
+    assert (answer.answer, answer.why) == (Revert.REFUSED, Why.TAKEN)
     assert len(a_revert.updates(github)) == 1
 
 
@@ -101,36 +104,30 @@ def test_rule_21_an_unknown_outcome_then_another_head_is_refused_as_moved(
 def test_rule_21_an_unknown_outcome_the_read_cant_settle_is_couldnt_check(
     writer, github, a_revert, writer_failing_update, case, read
 ):
-    answer = unknown_outcome(
-        case, a_revert, github, writer, writer_failing_update, a_revert.MERGED, read
-    )
+    answer = unknown_outcome(case, a_revert, github, writer, writer_failing_update, None, read)
     assert answer.answer is Revert.COULDNT_CHECK
     assert "wasn't sent again" in answer.reason
     assert len(a_revert.updates(github)) == 1
 
 
-def test_rule_21_a_refusal_with_the_merged_commit_still_there_is_githubs(
-    roll_back, github, a_revert
-):
-    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=a_revert.errors("FORBIDDEN"))
+def test_rule_21_a_refusal_with_no_branch_there_is_githubs(roll_back, github, a_revert):
+    a_revert.ready(github, update=a_revert.errors("FORBIDDEN"))
     answer = roll_back()
     assert (answer.answer, answer.why) == (Revert.REFUSED, Why.GITHUB)
     assert len(a_revert.updates(github)) == 1
 
 
 def test_rule_21_a_refusal_with_the_revert_there_is_done(roll_back, github, a_revert):
-    a_revert.ready(
-        github, a_revert.MERGED, a_revert.REVERT, update=a_revert.errors("UNPROCESSABLE")
-    )
+    a_revert.ready(github, None, a_revert.REVERT, update=a_revert.errors("UNPROCESSABLE"))
     answer = roll_back()
     assert (answer.answer, answer.commit) == (Revert.DONE, a_revert.REVERT)
 
 
 def test_rule_21_a_refusal_is_settled_by_one_read_and_nothing_more(roll_back, github, a_revert):
-    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=a_revert.errors("FORBIDDEN"))
+    a_revert.ready(github, update=a_revert.errors("FORBIDDEN"))
     roll_back()
     assert a_revert.methods(github)[-3:] == [
         ("POST", a_revert.COMMITS),
         ("POST", "/graphql"),
-        ("GET", a_revert.READ_REF),
+        ("GET", a_revert.READ_BRANCH),
     ]

@@ -1,49 +1,64 @@
 """Rule 21: work never waits silently, and a retry is always safe. A step run again before a reply
 gives the same call; after the reply, it asks nothing new. The module's own couldn't check is asked
 again up to `this_round.TRIES` tries, and then couldn't check is raised, never a done line (build
-quality 2). The rollback's call, and the revert's head read, deploy, and read after it, are each the
-same on every step before its reply, and after each reply, a step asks nothing again: it gives the
-next call, the same hold, the same stuck, or raises the same error."""
+quality 2). Each call of the rollback's is the same on every step before its reply, and after it a
+step gives only the next call, or the same hold; what gives it out as stuck is
+`stuck/test_rule_21.py`'s."""
 
 import pytest
 
 from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import asked_to_delete
-from sds.modules.github.revert_answers import Why
 from sds.orchestrator.entries import Outcome
 from sds.orchestrator.this_round import TRIES, try_name
+from sds.watch_and_report.app_back import (
+    ROLLBACK_DEPLOY,
+    ROLLBACK_HEALTH,
+    ROLLBACK_READ,
+    RUNNING,
+)
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.read_again import READ
-from sds.watch_and_report.revert import REVERT
-from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD, REVERT_READ
+from sds.watch_and_report.revert import CHECKS, PUT, REVERT
 from tests.watch_and_report.conftest import (
+    CHECKS_NOT_DONE,
     COMMIT,
     COULDNT,
-    DEPLOY_REFUSED,
     DEPLOYS,
     FAILED,
-    HEAD_MOVED,
     NOT_DEPLOYED,
-    NOT_REVERTED,
+    PASSED,
     REVERT_COMMIT,
-    WRITTEN,
     AtWatch,
+    back_due,
     branch,
     called,
+    checks_due,
+    checks_reply,
     delete_reply,
     deploy_due,
     deploy_reply,
-    head_reply,
+    followed,
+    health_again_due,
     health_due,
     health_reply,
     held,
+    hold_due,
     read_reply,
-    refused,
     revert_due,
-    revert_read_due,
     revert_reply,
+    rollback_due,
+    the_reverts_branch,
 )
+
+
+def _all_followed():
+    """The default branch holds the revert, and the revert's branch is deleted."""
+    at = followed()
+    name = asked_to_delete(the_reverts_branch(), REVERT_COMMIT)
+    deleted = delete_reply(the_reverts_branch(), REVERT_COMMIT, BranchDelete.DELETED)
+    return at.takes(name, deleted)
 
 
 def test_rule_21_a_step_run_again_before_the_reply_gives_the_same_call():
@@ -124,81 +139,40 @@ def test_rule_21_the_health_read_is_asked_again_up_to_the_tries_then_couldnt_che
     at.raised(CouldntCheckError)
 
 
-def test_rule_21_a_step_run_again_before_the_rollbacks_reply_gives_the_same_call():
-    at = revert_due()
-
-    first, again = at.run(), at.run()
-
-    assert first == again
-    assert called(first).name == REVERT
-
-
-def test_rule_21_after_the_rollbacks_refusal_a_step_run_again_asks_nothing_and_is_the_same():
-    at = revert_due().reply(REVERT, revert_reply(refused(Why.BRANCH_MOVED)))
-
-    first, again = at.run(), at.run()
-
-    assert first == again
-    assert first.outcome is Outcome.STUCK
+DUE = {
+    "running": (rollback_due, RUNNING, read_reply(COMMIT), ROLLBACK_DEPLOY),
+    "deploy": (deploy_due, ROLLBACK_DEPLOY, deploy_reply(), ROLLBACK_READ),
+    "read": (back_due, ROLLBACK_READ, read_reply(COMMIT), f"{ROLLBACK_READ}, read 2"),
+    "health": (health_again_due, ROLLBACK_HEALTH, health_reply(PASSED), REVERT),
+    "revert": (revert_due, REVERT, revert_reply(), CHECKS),
+    "checks": (checks_due, CHECKS, checks_reply(), PUT),
+    "checks not done": (
+        checks_due,
+        CHECKS,
+        checks_reply(CHECKS_NOT_DONE),
+        f"{CHECKS}, read 2",
+    ),
+}
 
 
-def _head_due():
-    return revert_due().reply(REVERT, revert_reply(WRITTEN))
-
-
-@pytest.mark.parametrize(
-    ("due", "name"),
-    [(_head_due, REVERT_HEAD), (deploy_due, REVERT_DEPLOY), (revert_read_due, REVERT_READ)],
-    ids=["head", "deploy", "read"],
-)
-def test_rule_21_a_step_run_again_before_the_reverts_reply_gives_the_same_call(due, name):
+@pytest.mark.parametrize(("due", "name", "reply", "next_name"), DUE.values(), ids=DUE.keys())
+def test_rule_21_a_step_of_the_rollback_run_again_gives_the_same_call(due, name, reply, next_name):
+    """Before its reply, and after it, when it gives only the next call."""
     at = due()
-
     first, again = at.run(), at.run()
-
     assert first == again
     assert called(first).name == name
 
-
-@pytest.mark.parametrize(
-    ("due", "name", "reply", "next_name"),
-    [
-        (_head_due, REVERT_HEAD, head_reply(), REVERT_DEPLOY),
-        (deploy_due, REVERT_DEPLOY, deploy_reply(), REVERT_READ),
-        (revert_read_due, REVERT_READ, read_reply(COMMIT), f"{REVERT_READ}, read 2"),
-    ],
-    ids=["head", "deploy", "read"],
-)
-def test_rule_21_after_each_reverts_reply_a_step_run_again_gives_only_the_next_call(
-    due, name, reply, next_name
-):
-    at = due().reply(name, reply)
+    at.takes(name, reply)
 
     first, again = at.run(), at.run()
-
     assert first == again
     assert called(first).name == next_name
 
 
-@pytest.mark.parametrize(
-    "at",
-    [
-        lambda: _head_due().reply(REVERT_HEAD, head_reply(HEAD_MOVED)),
-        lambda: deploy_due().reply(REVERT_DEPLOY, deploy_reply(DEPLOY_REFUSED)),
-    ],
-    ids=["head moved", "deploy refused"],
-)
-def test_rule_21_after_the_reverts_last_reply_a_step_run_again_is_the_same_stuck(at):
-    work = at()
-
-    first, again = work.run(), work.run()
-
-    assert first == again
-    assert first.outcome is Outcome.STUCK
-
-
-def test_rule_21_once_the_revert_is_live_a_step_run_again_gives_the_same_hold():
-    at = revert_read_due().reply(REVERT_READ, read_reply(REVERT_COMMIT))
+@pytest.mark.parametrize("due", [hold_due, _all_followed], ids=["the app is back", "followed"])
+def test_rule_21_once_there_a_step_run_again_gives_the_same_hold(due):
+    at = due()
 
     first, again = at.run(), at.run()
 
@@ -206,25 +180,13 @@ def test_rule_21_once_the_revert_is_live_a_step_run_again_gives_the_same_hold():
     held(first)
 
 
-def test_rule_21_the_reverts_deploy_is_asked_again_up_to_the_tries_then_couldnt_check():
+def test_rule_21_the_rollbacks_deploy_is_asked_again_up_to_the_tries_then_couldnt_check():
     at = deploy_due()
     asked = []
     for _ in range(TRIES):
         call = called(at.run())
         asked.append(call.name)
-        at.reply(call.name, deploy_reply(NOT_DEPLOYED))
+        at.takes(call.name, deploy_reply(NOT_DEPLOYED))
 
-    assert asked == [try_name(REVERT_DEPLOY, number) for number in range(1, TRIES + 1)]
-    at.raised(CouldntCheckError)
-
-
-def test_rule_21_the_rollback_is_asked_again_up_to_the_tries_then_couldnt_check_is_raised():
-    at = revert_due()
-    asked = []
-    for _ in range(TRIES):
-        call = called(at.run())
-        asked.append(call.name)
-        at.reply(call.name, revert_reply(NOT_REVERTED))
-
-    assert asked == [try_name(REVERT, number) for number in range(1, TRIES + 1)]
+    assert asked == [try_name(ROLLBACK_DEPLOY, number) for number in range(1, TRIES + 1)]
     at.raised(CouldntCheckError)

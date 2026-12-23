@@ -21,11 +21,15 @@ nothing. A write's reply names the member as acted on only when the write holds,
 there; the delete's names the branch as acted on and deleted only when it's deleted. Asking again is
 safe (rule 21), since each writer checks before it writes: the put lands only while the default
 branch is at the verified commit, and finds the candidate already there, or, for a default branch
-that requires a pull request, the round's branch's pull request merged (`round_branch` names it from
-the work's name outside the record, which the conveyor gives as `Asked.work_name`, and the call's
-round; a put asked without it is refused); the rollback writes only
-while the head is the merged commit, and finds its revert already there; the delete deletes only at
+that requires a pull request, its branch's pull request merged; the rollback writes its revert on a
+branch of its own, only while the default branch's head is the merged commit, and finds its revert
+already there; the delete deletes only at
 SDS's commit, and finds the branch already gone; and a round written again is already there.
+
+The put's branch is the round's (`round_branch`), or, for a put asked at Watch and report, the
+rollback's (`revert_branch`), which is also the only branch a rollback may name. Each is named from
+the work's name outside the record, which the conveyor gives as `Asked.work_name`, and the call's
+round, so a put or a rollback asked without it is refused.
 """
 
 from collections.abc import Callable, Mapping
@@ -50,7 +54,7 @@ from sds.modules.github import (
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import GitHubBranchDeleter, asked_to_delete
-from sds.modules.github.branch_writer import GitHubBranchWriter, round_branch
+from sds.modules.github.branch_writer import GitHubBranchWriter, revert_branch, round_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.member_checks_call import MemberChecks
 from sds.modules.github.reader import GitHubReader
@@ -69,11 +73,13 @@ from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.github.writer import GitHubWriter
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall, Reply
+from sds.orchestrator.stages import Stage
 
 NOT_ITS_ASK: Final = "the GitHub station takes no ask of this shape"
 NOT_THE_MEMBER: Final = "a write's call doesn't name the member whose repository this is"
 DELETES_NOTHING: Final = "only a branch delete's call names something to delete"
-NO_WORK_NAME: Final = "a put needs the work's name outside the record, to name its round's branch"
+NO_WORK_NAME: Final = "a put or a rollback needs the work's name outside the record"
+NOT_ITS_BRANCH: Final = "a rollback's call names a branch that isn't the work's own for its round"
 NOT_NAMED: Final = "a branch delete's call doesn't name its branch to act on and delete"
 REVERTED: Final = frozenset({Revert.DONE, Revert.ALREADY_THERE})
 
@@ -122,10 +128,12 @@ class GitHubStation:
             raise ValueError(NOT_ITS_ASK)
         if call.may_delete and answer != self._delete:
             raise ValueError(DELETES_NOTHING)
-        if answer == self._put:
+        if answer in (self._put, self._revert):
             if asking.work_name is None:
                 raise ValueError(NO_WORK_NAME)
-            return self._put(call, round_branch(asking.work_name, asking.round))
+            reverts = answer == self._revert or asking.stage is Stage.WATCH_AND_REPORT
+            named = revert_branch if reverts else round_branch
+            return answer(call, named(asking.work_name, asking.round))
         return answer(call)
 
     def _head(self, call: ModuleCall) -> Reply:
@@ -184,7 +192,8 @@ class GitHubStation:
         return self._reply(scripts_call.reply(base, commit, differ))
 
     def _put(self, call: ModuleCall, head: str) -> Reply:
-        """The put, with `head` the round's branch, which a pull request is from."""
+        """The put, with `head` the branch that holds the candidate, which a pull request is
+        from."""
         candidate, verified = put_call.asked(call.ask)
         self._check_names_the_member(call)
         token = self._repository.token()
@@ -196,15 +205,18 @@ class GitHubStation:
         acted = answer.answer in put_call.HOLDS_A_COMMIT
         return self._reply(put_call.reply(candidate, verified, answer), acted)
 
-    def _revert(self, call: ModuleCall) -> Reply:
+    def _revert(self, call: ModuleCall, branch: str) -> Reply:
+        """The rollback, on `branch`, the work's own for it."""
         rollback = revert_call.asked(call.ask)
+        if rollback.branch != branch:
+            raise ValueError(NOT_ITS_BRANCH)
         self._check_names_the_member(call)
         token = self._repository.token()
         if token is None:
             answer = RevertAnswer(revert_call.ASKED, Revert.COULDNT_CHECK, reason=NO_TOKEN)
         else:
             writer = self._built(GitHubRevertWriter, token)
-            answer = writer.roll_back(rollback.work, rollback.merged, rollback.before)
+            answer = writer.roll_back(rollback)
         acted = answer.answer in REVERTED
         return self._reply(revert_call.reply(rollback, answer), acted)
 

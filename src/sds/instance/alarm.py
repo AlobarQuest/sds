@@ -36,6 +36,9 @@ from sds.orchestrator.entries import Entry, Expired, check_time
 from sds.orchestrator.limits import PastLimit
 from sds.orchestrator.place import Place, asks_the_client_at_decide, where_it_stands
 from sds.orchestrator.says_why import named
+from sds.orchestrator.stage_contract import Given
+from sds.orchestrator.stages import Stage
+from sds.watch_and_report.revert import not_back
 
 
 class Condition(Enum):
@@ -223,10 +226,12 @@ class Alarm:
         client are said from the record, which the record screened, and a step the record doesn't
         hold raises. A refusal isn't in the record, so it's said from the step. A wait for the
         client names the work and the stage only, never the call's ask. Stuck work names the call
-        whose reply holds GitHub's reason, never the reply's words. Held work says its `Held`
-        entry's words: the revert commit, or that nothing was rolled back, and nothing from any
-        reply or setting; and it counts the periods since its `Held`."""
-        place = where_it_stands(work, self._orchestrator.record.entries(work))
+        whose reply holds why, never the reply's words, and a rollback that left the app not known
+        to be back also says what SDS knows the app runs (D-162). Held work says its `Held`
+        entry's words: the commit the app is back on, or that nothing was rolled back, and nothing
+        from any reply or setting; and it counts the periods since its `Held`."""
+        entries = self._orchestrator.record.entries(work)
+        place = where_it_stands(work, entries)
         if place is None:
             raise LookupError("the work hasn't entered the flow")
         if condition is Condition.STOPPED:
@@ -245,7 +250,7 @@ class Alarm:
             title = f"Work came to the Warden at {stage}: {work}"
             message = f"{work} came to the Warden at {stage}: {came.said}"
         elif condition is Condition.STUCK:
-            title, message = _stuck(work, place)
+            title, message = _stuck(work, place, entries)
         elif condition is Condition.HELD:
             return _held(work, place, now, self._held_every)
         elif condition is Condition.WAITING_FOR_THE_CLIENT:
@@ -308,12 +313,20 @@ def condition_of(step: Step) -> Condition | None:
     return condition
 
 
-def _stuck(work: str, place: Place) -> tuple[str, str]:
-    """The title and message for stuck work, from its `Stuck` entry."""
+def _stuck(work: str, place: Place, entries: Sequence[Entry]) -> tuple[str, str]:
+    """The title and message for stuck work, from its `Stuck` entry, and, at Watch and report, what
+    SDS knows the app runs when the rollback hasn't put it back, in SDS's fixed words
+    (`sds.watch_and_report.revert.not_back`, D-162)."""
     if place.stuck is None:
         raise StepNotInRecordError("the step says stuck, and the record doesn't")
-    stage = place.stuck.stage.value
-    return f"Work stuck at {stage}: {work}", f"{work} is {place.stuck.said}"
+    stage = place.stuck.stage
+    message = f"{work} is {place.stuck.said}"
+    if stage is Stage.WATCH_AND_REPORT:
+        given = Given(work=work, stage=stage, round=place.stuck.round, entries=tuple(entries))
+        runs = not_back(given, place.stuck.call_name)
+        if runs is not None:
+            message = f"{message}; {runs}"
+    return f"Work stuck at {stage.value}: {work}", message
 
 
 def _expired(work: str, entries: Sequence[Entry]) -> Raised:
