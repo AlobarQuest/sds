@@ -48,8 +48,10 @@ jobs:
       - &build
         name: Build
         run: |
-          # The image a stage of the base images' one home names. One it doesn't name is refused here.
-          base() { sed -nE "s/^FROM (\S+) AS $1\$/\1/p" images/base/Dockerfile | grep .; }
+          # The image a stage of the base images' one home names. One it doesn't name with a
+          # tag and a digest is refused here.
+          pinned='\S+:[A-Za-z0-9_.-]+@sha256:[0-9a-f]{64}'
+          base() { sed -nE "s/^FROM ($pinned) AS $1\$/\1/p" images/base/Dockerfile | grep .; }
           python="$(base python)"
           uv="$(base uv)"
           docker build --pull --build-arg "COMMIT=$COMMIT" --build-arg "PYTHON_IMAGE=$python" \

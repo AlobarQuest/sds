@@ -135,8 +135,19 @@ def test_the_images_workflow_builds_from_the_home(tmp_path):
     }
 
 
-def test_the_images_workflow_builds_nothing_when_the_home_lacks_an_image(tmp_path, home):
-    code, asked = _build(tmp_path, home(PYTHON))
+@pytest.mark.parametrize(
+    "uv",
+    [
+        "",
+        "FROM ghcr.io/astral-sh/uv:0.10.9 AS uv",
+        f"FROM ghcr.io/astral-sh/uv@{DIGEST} AS uv",
+        f"FROM ghcr.io/astral-sh/uv:0.10.9@{DIGEST}0 AS uv",
+    ],
+)
+def test_the_images_workflow_builds_nothing_when_an_image_is_missing_or_unpinned(
+    tmp_path, home, uv
+):
+    code, asked = _build(tmp_path, home(PYTHON, uv))
 
     assert code != 0
     assert not asked.exists()
