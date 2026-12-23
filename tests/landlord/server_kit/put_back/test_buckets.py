@@ -1,13 +1,16 @@
 """The landlord's buckets file and R2 credentials, which the kit makes from `[backups]`."""
 
+import re
 import tomllib
 from pathlib import Path
 
 import pytest
 from kit_backups import LANDLORDS_CREDENTIAL, BackupPlace, buckets_file
+from kit_derived import read_settings
+from kit_settings import OPTIONAL_READERS
 
 from sds.landlord.backup_settings import Bucket, read_buckets, read_landlords_bucket
-from tests.landlord.server_kit.conftest import BUCKETS_FILE, SECRETS
+from tests.landlord.server_kit.conftest import BUCKETS_FILE, EXAMPLE, SECRETS
 from tests.landlord.server_kit.put_back.test_rule_21 import landlord_of
 from tests.landlord.server_kit.test_rule_20 import refused
 
@@ -102,3 +105,16 @@ def test_rule_20_a_buckets_path_that_isnt_text_is_refused_by_name(changed_settin
 def test_a_buckets_file_that_isnt_tables_is_refused(held):
     with pytest.raises(ValueError, match="tables"):
         buckets_file(held, PLACES, "testclient")
+
+
+def test_each_optional_setting_the_example_shows_is_read_once_its_uncommented(changed_settings):
+    shown = [
+        line
+        for line in EXAMPLE.read_text().splitlines()
+        if re.match(r"# (\[backups\.|\w+ = \"(0000|made-up)|put_back_every = )", line)
+    ]
+    settings = read_settings(changed_settings(*((line, line[2:]) for line in shown)))
+    declared = {name for each in OPTIONAL_READERS.values() for name in each}
+    assert declared <= {line[2:].split(" = ")[0] for line in shown}
+    assert settings.backups.keys() == {"client", "landlord"}
+    assert settings.put_back_every == 60 and "landlord_credential" in settings.secrets

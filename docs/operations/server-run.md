@@ -52,7 +52,7 @@ done yet stops, names the step, and goes on from there when it's run again.
    | `secrets.instance_token` | The landlord's | The access token of the instance's machine account |
    | `secrets.landlord_heartbeat_address`, optional | The landlord's | [The landlord's heartbeat](#the-landlords-health-and-heartbeat)'s ping address, whole |
    | `secrets.instance_heartbeat_address`, optional | The landlord's | [The instance's heartbeat](#the-instances-health-and-heartbeat)'s ping address, whole, another one |
-   | `secrets.landlord_credential`, optional | The landlord's | [The instance's landlord credential](#the-instances-landlord-credential), stored after the first run |
+   | `secrets.landlord_credential`, optional | The landlord's | [The instance's landlord credential](#the-instances-landlord-credential) |
    | `access_key_id` and `secret_access_key` in `backups.client` and in `backups.landlord`, optional | The landlord's | One half each of [a bucket's R2 credential](landlord-backups.md) |
    | `secrets.record_owner_password` | SDS's for the client | 20 to 200 letters and digits, nothing else |
    | `instance.record_password_secret` | SDS's for the client | The same shape, another value |
@@ -91,11 +91,9 @@ of its own, outside the reserved range.
 .venv/bin/python deploy/server/wardens_stop.py clear <client>
 ```
 
-Store [the instance's landlord credential](#the-instances-landlord-credential) in Bitwarden, so that a
-replaced instance gets it back. Give the landlord its heartbeat address, so its silence raises an alert:
+Give the landlord its heartbeat address, so its silence raises an alert:
 [how](#the-landlords-health-and-heartbeat). Then the instance's, another one:
-[how](#the-instances-health-and-heartbeat). Until each is there, `person` says so for the credential and
-the instance's address.
+[how](#the-instances-health-and-heartbeat). Until the instance's is there, `person` says so.
 
 Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
 whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
@@ -233,19 +231,14 @@ was clear, and clear it again.
 
 ## The instance's landlord credential
 
-The landlord makes this credential and keeps only its hash, so a replaced instance can get the same one back
-only from Bitwarden. Until a person stores it there, a pass says `the settings give no Bitwarden ID for it: run
-the kit`, and a run of the kit makes a new one. Once, after the first run:
+The landlord makes this credential and keeps only its hash. `secrets.landlord_credential` is optional, and
+left out by default. Without it, a pass can't put the credential back in a replaced instance: it says `the
+settings give no Bitwarden ID for it: run the kit`, and a run of the kit has the landlord make a new one.
 
-1. On the server, as root, in a terminal that nothing records:
-   `docker exec <client>-instance cat /run/sds/landlord-credential`. Store what it prints in Bitwarden, in the
-   landlord's project, and clear the terminal.
-2. Put its ID in the settings file as `landlord_credential`, in `[secrets]`, and run the kit. `person` no longer
-   names the credential once Bitwarden holds the one the instance has.
-
-When the landlord has a newer hash, such as after a new credential is made, the stored one is old: a pass says
-`Bitwarden's isn't the one the landlord knows` and places nothing. Run the kit, which makes a new one, and store
-that one at the same ID.
+When it's given, it's the ID of a secret in the landlord's project that holds the credential. A pass and the
+kit place that one while the landlord knows its hash. When the landlord knows another, a pass says
+`Bitwarden's isn't the one the landlord knows` and places nothing, a run of the kit makes a new one, and its
+`person` says that the ID holds another credential than the instance's.
 
 ## What the landlord runs with
 

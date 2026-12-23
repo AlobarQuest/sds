@@ -46,6 +46,8 @@ launch_dns = ["1.1.1.1", "1.0.0.1"]
 served_here = ["id.example.test"]
 # The shared proxy's container.
 proxy = "coolify-proxy"
+# Optional: the seconds between two put-back passes, from 30 to 900, and 60 when it's left out.
+# put_back_every = 60
 
 # Every image, pinned by its digest. The landlord's probe runs the Python image SDS's own are built
 # from, which the kit reads from `images/base/Dockerfile`, and the landlord accepts a launch only from
@@ -66,13 +68,19 @@ github_app = "placeholdergithubuuid01"
 [secrets]
 # Where a person places the kit's own Bitwarden token: a file only root can read.
 kit_token_file = "/root/sds-kit-token"
-# The Bitwarden project of the first three secrets below. The others, and those that [instance]
-# names, are in the client's own project for SDS, `bitwarden_sds_project`.
+# The Bitwarden project of the first three secrets below, of the optional ones, and of those in
+# [backups]. `record_owner_password`, and those that [instance] names, are in the client's own project
+# for SDS, `bitwarden_sds_project`.
 landlord_project = "00000000-0000-4000-8000-000000000010"
 coolify_token = "00000000-0000-4000-8000-000000000011"
 github_app_key = "00000000-0000-4000-8000-000000000012"
 instance_token = "00000000-0000-4000-8000-000000000013"
 record_owner_password = "00000000-0000-4000-8000-000000000014"
+# Optional: each heartbeat's ping address, and the instance's landlord credential, which the landlord
+# makes. `docs/operations/server-run.md` says what happens without each.
+# landlord_heartbeat_address = "00000000-0000-4000-8000-000000000015"
+# instance_heartbeat_address = "00000000-0000-4000-8000-000000000016"
+# landlord_credential = "00000000-0000-4000-8000-000000000017"
 
 # The most the client may use of the server: SDS's four containers, Make's launches, and its
 # members' apps, databases, and migrations.
@@ -109,9 +117,9 @@ SDS_LANDLORD_BACKUP_SECONDS = "900"
 SDS_LANDLORD_BACKUP_RETENTION_DAYS = "14"
 # The landlord's health: how often Docker and Coolify are each asked whether they reply, the age past
 # which their last answer is no answer, the time within which its reaper must finish a pass, the free
-# disk Docker's storage must have, and how often it sends a heartbeat. A person places the
-# heartbeat's address after the first run: "The landlord's health and heartbeat" in
-# `docs/operations/server-run.md` gives the command, and what each check means.
+# disk Docker's storage must have, and how often it sends a heartbeat. The kit places the
+# heartbeat's address when [secrets] gives its ID, and otherwise a person does: "The landlord's health
+# and heartbeat" in `docs/operations/server-run.md` says how, and what each check means.
 SDS_LANDLORD_CHECK_SECONDS = "60"
 SDS_LANDLORD_STALE_SECONDS = "300"
 SDS_LANDLORD_REAPER_SECONDS = "300"
@@ -185,9 +193,10 @@ read_timeout = 10
 # Optional, in seconds, each with the value it has when it's left out: how often the instance sends a
 # heartbeat, from 30 to 300; how long a pass of its runner may take, from 60 to 3600, after the wait
 # of `pass_every`; how long one run of a lane may take, from 60 to 21600; and how long the path to
-# alert-hub may go before it's checked again, and may go unknown, from 60 to 3600. A person places the heartbeat's address after the
-# first run, and after each deploy of the instance: "The instance's health and heartbeat" in
-# `docs/operations/server-run.md` gives the command, and what each answer means.
+# alert-hub may go before it's checked again, and may go unknown, from 60 to 3600. The kit places the heartbeat's address when
+# [secrets] gives its ID. Otherwise a person does, after the first run and after each deploy of the
+# instance: "The instance's health and heartbeat" in `docs/operations/server-run.md` says how, and what
+# each answer means.
 # heartbeat_every = 60
 # pass_time_limit = 900
 # lane_time_limit = 1800
@@ -236,3 +245,16 @@ change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"
 change_manager_address = "https://change-manager.example.test/signed-in"
 login_service_authorization = "https://id.example.test/authorize"
 login_service_token = "https://id.example.test/api/oidc/token"
+
+# Optional: the bucket of the client's backups, and the one of the copies of the landlord's own state,
+# each with the Bitwarden IDs of its R2 credential's two halves, which are given together or not at
+# all. They need `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS` in [landlord]:
+# `docs/operations/landlord-backups.md` says how to turn the backups on.
+# [backups.client]
+# bucket = "made-up-client"
+# access_key_id = "00000000-0000-4000-8000-000000000018"
+# secret_access_key = "00000000-0000-4000-8000-000000000019"
+# [backups.landlord]
+# bucket = "made-up-landlord"
+# access_key_id = "00000000-0000-4000-8000-000000000020"
+# secret_access_key = "00000000-0000-4000-8000-000000000021"

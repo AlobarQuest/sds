@@ -114,10 +114,10 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
 
 1. In Cloudflare, create an R2 bucket for the landlord alone, with no client's name in its own.
 2. Create an R2 API token scoped to that bucket alone, with Object Read & Write.
-3. Place its credential in the landlord's container as a client's is, step 3 below, in a file of its
-   own, `/run/sds/landlord-r2`, which the restore's steps use. Keep it in the secret store too: a
-   restore needs it, and it's in no copy.
-4. Add the table to the buckets file, beside the clients':
+3. Store its two halves in Bitwarden, in the landlord's project, and give the kit the bucket and their IDs
+   as a client's are, step 3 below, in `[backups.landlord]`. A run places the credential at
+   `/run/sds/landlord-r2`, which the restore's steps use. Bitwarden keeps it for a restore: it's in no copy.
+4. The same run adds the table to the buckets file, beside the clients':
 
    ```toml
    [landlord]
@@ -139,16 +139,28 @@ its own schedule (`src/sds/landlord/state_copy.py`), into a bucket of its own, a
    lowercase letters, digits, and hyphens.
 2. Create an R2 API token scoped to that bucket alone, with Object Read & Write. Note its access key
    id and secret access key. Never paste either into a session, a file in git, or a log.
-3. Place the credential in the landlord's container as one file, for the landlord's user alone and
-   read-only (mode `0400`, D-168's shape), holding exactly `<access key id>:<secret access key>`
-   with no newline. Fetch the two values from the secret store at placing time.
-4. Add the client to the buckets file, on the landlord's state volume, such as
+3. Store each value in Bitwarden, in the landlord's project, as a secret of its own, and give the
+   [server kit](server-run.md) the bucket and the two IDs in its settings file:
+
+   ```toml
+   [backups.client]
+   bucket = "<bucket name>"
+   access_key_id = "<Bitwarden ID>"
+   secret_access_key = "<Bitwarden ID>"
+   ```
+
+   A run places the credential at `/run/sds/r2-<client>`, as one file for the landlord's user alone and
+   read-only (mode `0400`, D-168's shape), holding exactly `<access key id>:<secret access key>` with no
+   newline, and [the put-back pass](server-run.md#the-put-back-pass) puts it back when it's missing. With the
+   IDs left out, a person places that file, and nothing puts it back. With no `[backups]`, a person does
+   step 4 too.
+4. The same run adds the client to the buckets file, on the landlord's state volume, such as
    `/var/lib/sds-landlord/buckets.toml`:
 
    ```toml
    [clients.<client>]
    bucket = "<bucket name>"
-   credential = "<absolute path of the placed file>"
+   credential = "/run/sds/r2-<client>"
    ```
 
    A bucket or a credential file given to two clients makes the file unreadable. The file is read

@@ -225,7 +225,6 @@ On the server, as root:
 8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
    back on the client's network, and makes a new credential for an instance whose own is newer than the
    copy.
-9. **Resume the put-back pass:** `.venv/bin/python deploy/server/put_back.py --resume`. If step 8 made a new
-   landlord credential, [store it](server-run.md#the-instances-landlord-credential).
+9. **Resume the put-back pass:** `.venv/bin/python deploy/server/put_back.py --resume`.
 10. **Check it:** `/health/ready` gives `state_backup` as `passed`, and `kit.py --check` gives
    `record's backups` as `passed`. Keep `sds-landlord-state-before` until the Warden says it can go.

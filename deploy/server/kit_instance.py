@@ -5,7 +5,8 @@ this step places them again and joins the instance to the client's landlord netw
 A new container gets the Warden's stop as the server keeps it (`kit_stop`), which holds until a
 person clears it (rule 35). It gets the heartbeat's address when the settings give its Bitwarden ID;
 without one a person places it. The landlord credential is the landlord's to make, and it keeps only
-a hash: a person stores the value in Bitwarden, so that a new container can get the same one back.
+a hash: a new container gets the same one back when the settings give the ID of a secret that
+holds it, and otherwise the kit has the landlord make another.
 
 Change Manager is the landlord's to create, on the instance's own ask, as onboarding asks it.
 """
@@ -67,10 +68,10 @@ NO_HEARTBEAT: Final = (
     "the instance sends no heartbeat until a person places its address:"
     " `docs/operations/server-run.md`, under The instance's health and heartbeat, says how"
 )
-CREDENTIAL_NOT_KEPT: Final = (
-    "a replaced instance waits for a run of the kit until a person stores its landlord credential"
-    " in Bitwarden: `docs/operations/server-run.md`, under The instance's landlord credential, says"
-    " how"
+STORED_IS_OLD: Final = (
+    "`secrets.landlord_credential` holds another credential than the instance's, so a pass can't"
+    " put it back: `docs/operations/server-run.md`, under The instance's landlord credential, says"
+    " more"
 )
 
 
@@ -127,12 +128,12 @@ def _is_on(found: Details | None, hosts: Sequence[HostEntry]) -> bool:
 
 def wardens_stop(kit: Kit) -> bool:
     """Says what a person has to do when the instance's Warden's stop still holds (rule 35), which
-    the kit never clears, when its heartbeat has no address, when a replaced container couldn't get
-    its landlord credential back, and when the put-back pass is paused."""
+    the kit never clears, when its heartbeat has no address, when the settings' landlord credential
+    isn't the instance's, and when the put-back pass is paused."""
     if is_paused(kit.root):
         kit.also_left(PAUSED)
-    if not _credential_is_kept(kit):
-        kit.also_left(CREDENTIAL_NOT_KEPT)
+    if _stored_is_old(kit):
+        kit.also_left(STORED_IS_OLD)
     if kit.server.kind(kit.names.instance, str(HEARTBEAT_ADDRESS_FILE)) is None:
         kit.also_left(NO_HEARTBEAT)
     held = kit.server.read_file(kit.names.instance, str(WARDENS_STOP_FILE))
@@ -150,12 +151,12 @@ def stop_switch(kit: Kit, container: str = "") -> StopSwitch:
     return StopSwitch(kit.server, container or kit.names.instance, clients_folder(kit))
 
 
-def _credential_is_kept(kit: Kit) -> bool:
-    """Whether Bitwarden's landlord credential is the one the instance holds."""
+def _stored_is_old(kit: Kit) -> bool:
+    """Whether the settings give a landlord credential that isn't the one the instance holds."""
     if not is_given(kit.settings, INSTANCES_CREDENTIAL):
         return False
     held = kit.server.read_file(kit.names.instance, str(LANDLORD_CREDENTIAL_FILE))
-    return held == INSTANCES_CREDENTIAL.text(kit.secrets).encode()
+    return held != INSTANCES_CREDENTIAL.text(kit.secrets).encode()
 
 
 def instances_files(kit: Kit) -> bool:

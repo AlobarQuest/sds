@@ -154,7 +154,7 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
         "record_owner_password": _ID,
     },
 }
-# Each table's settings that may be left out. The secrets' values are a person's to store: the two
+# Each table's settings that may be left out. The secrets are the two
 # heartbeats' ping addresses, and the instance's landlord credential, which the landlord made.
 OPTIONAL_READERS: Final[Mapping[str, Mapping[str, Read]]] = {
     "server": {"put_back_every": _put_back_every},
