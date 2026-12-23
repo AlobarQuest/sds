@@ -1,0 +1,144 @@
+{
+  "/v1/github-token": [
+    {
+      "resource": "not-listed"
+    }
+  ],
+  "/v1/deploy": [
+    {
+      "resource": "not-listed",
+      "commit": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    }
+  ],
+  "/v1/set-variable": [
+    {
+      "resource": "not-listed",
+      "name": "PAGE_SIZE",
+      "value": "50"
+    }
+  ],
+  "/v1/place-secret": [
+    {
+      "resource": "not-listed",
+      "name": "made-up-file",
+      "value": "made-up value"
+    }
+  ],
+  "/v1/restart": [
+    {
+      "resource": "not-listed",
+      "ask_id": "0b6f2c1e-made-up-ask"
+    }
+  ],
+  "/v1/logs": [
+    {
+      "resource": "not-listed",
+      "lines": 20
+    }
+  ],
+  "/v1/backup": [
+    {
+      "resource": "not-listed",
+      "ask_id": "0b6f2c1e-made-up-ask"
+    }
+  ],
+  "/v1/migrate": [
+    {
+      "app": "not-listed",
+      "resource": "not-listed-database",
+      "command": "migrate",
+      "commit": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "ask_id": "0b6f2c1e-made-up-ask"
+    }
+  ],
+  "/v1/create-app": [
+    {
+      "resource": "not-listed",
+      "repository": "not-listed",
+      "branch": "main",
+      "port": 3000,
+      "domains": [
+        "web.example.test"
+      ],
+      "network": "not-listed-apps",
+      "cpu_millicores": 500,
+      "memory_mib": 256
+    }
+  ],
+  "/v1/create-database": [
+    {
+      "resource": "not-listed",
+      "network": "not-listed-apps",
+      "cpu_millicores": 500,
+      "memory_mib": 256
+    }
+  ],
+  "/v1/create-change-manager": [
+    {
+      "resource": "not-listed",
+      "port": 8000,
+      "domains": [
+        "change-manager.example.test"
+      ],
+      "network": "not-listed-apps",
+      "cpu_millicores": 500,
+      "memory_mib": 256
+    }
+  ],
+  "/v1/launch/start": [
+    {
+      "work": "made-up-work",
+      "round": 1,
+      "number": 1,
+      "image": "registry.example.test/made-up/toolchain@sha256:abababababababababababababababababababababababababababababababab",
+      "repository": "not-listed",
+      "commit": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "cpu_millicores": 1000,
+      "memory_mib": 2048,
+      "time_limit_s": 600
+    }
+  ],
+  "/v1/launch/run": [
+    {
+      "launch": "not-listed",
+      "step": 1,
+      "command": [
+        "npm",
+        "ci"
+      ],
+      "time_limit_s": 60
+    }
+  ],
+  "/v1/launch/write": [
+    {
+      "launch": "not-listed",
+      "step": 2,
+      "files": [
+        {
+          "path": "src/app.js",
+          "mode": "100644",
+          "content": "bWFkZSB1cAo="
+        },
+        {
+          "path": "old.txt",
+          "removed": true
+        }
+      ]
+    }
+  ],
+  "/v1/launch/read": [
+    {
+      "launch": "not-listed"
+    }
+  ],
+  "/v1/launch/close-network": [
+    {
+      "launch": "not-listed"
+    }
+  ],
+  "/v1/launch/remove": [
+    {
+      "launch": "not-listed"
+    }
+  ]
+}

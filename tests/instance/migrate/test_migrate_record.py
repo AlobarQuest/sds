@@ -5,7 +5,7 @@ refuses."""
 import pytest
 from sqlalchemy import text
 
-from sds.instance.migrate_record import COULDNT_CHECK, FAILED, REFUSES_TO_START
+from sds.instance.as_the_owner import COULDNT_CHECK, FAILED, REFUSES_TO_START
 from sds.instance.outside_settings import RECORD_PORT
 from sds.record.migrate import VERSIONS, are_applied
 from tests.instance.migrate.conftest import NOTHING_ANSWERS

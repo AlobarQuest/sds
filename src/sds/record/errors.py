@@ -53,6 +53,14 @@ class NotACopyError(RecordError):
     """A database that the migrations aren't tried on."""
 
 
+class NoCopyError(RecordError):
+    """The copy of a record couldn't be made."""
+
+
+class CopyLeftError(RecordError):
+    """The copy of a record couldn't be dropped, so a person drops it."""
+
+
 class SecretInEntryError(RecordError):
     """The entry holds a secret's shape. The message names the shapes' kinds, never the text.
 

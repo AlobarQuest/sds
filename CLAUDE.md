@@ -48,6 +48,10 @@ the code here. Pending work is in `PROJECT.md`.
   step that fixes it; never skip it or mark it. Add an entry only for a test that needs a later area
   or a later step, and take it off in the change that makes it pass. `README.md` says how a listed
   test is judged.
+- The last release has to read what this code adds to the record (rule 29). A new kind of entry or a
+  new field is read one release before it's written, and a release adds one migration at most.
+  `src/sds/record/last_release.py` holds it, and `docs/operations/release-of-sds.md` says how a
+  release is made and undone.
 - Every rule and house rule has a test, or an entry on `src/sds/checks/rules_without_tests.toml`
   that says what brings it. `README.md` says when an entry comes off.
 - Nothing turns lint, format, or types off: no suppression comment, and no configuration file for

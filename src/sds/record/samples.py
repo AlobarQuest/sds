@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate
+from sds.members_and_directives.footprint import Migrations
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.readiness import (
     AddedBy,
@@ -65,6 +66,7 @@ from sds.propose.advisory import Advisory
 from sds.propose.dependency import Dependency
 from sds.propose.proposal_version import ProposalVersion, fingerprint
 from sds.propose.refusals import Refusal
+from sds.propose.setting_value import SettingValue
 from sds.propose.what_it_may_touch import ItemKind, WhatItMayTouch
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import (
@@ -350,6 +352,47 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=4, by=INSTANCE, at=ODD, commit=None),
         Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=WARDEN, at=NAMED),
         *_stopped_after_the_end(work),
+    )
+
+
+def with_every_part(work: str, member: MemberName) -> tuple[Entry | MemberEntry, ...]:
+    """The parts that no entry of `every_kind` or `about_member` holds, each filled in an entry
+    here: a version with a dependency, an advisory, and a setting; a candidate with a commit; an ask
+    of a person that passes on a reply; a footprint with migrations; and an onboarding refused with
+    a reason. They're samples of what's written, not one work's story."""
+    said = replied(work, "ask", Reply(CLIENT, "yes"))
+    ask = PersonCall(
+        name="ask again", ask="?", passes=(said.key,), of=ActorKind.PERSON_AT_THE_CLIENT
+    )
+    version = replace(
+        VERSION,
+        kind=VERSION_WITH_AN_ADVISORY.kind,
+        dependency=VERSION_WITH_AN_ADVISORY.dependency,
+        advisory=VERSION_WITH_AN_ADVISORY.advisory,
+        settings=(SettingValue(name="PAGE_SIZE", value="50"),),
+    )
+    entry = replace(
+        onboarded(member),
+        databases=("database-resource-1",),
+        migrations=Migrations("migrate", "app/migrations", ("database-resource-1",)),
+    )
+    proposed, approved = approval_of(entry)
+    return (
+        Proposed(
+            work=work, stage=Stage.PROPOSE, round=9, by=MODULE, at=NOON, number=1, version=version
+        ),
+        called(work, ask),
+        Made(
+            work=work,
+            stage=Stage.MAKE,
+            round=9,
+            by=MODULE,
+            at=NOON,
+            candidate=replace(CANDIDATE, commit="8" * 40, base=BEFORE),
+        ),
+        entry,
+        proposed,
+        replace(approved, answer=Answer.REFUSE, reason="not now"),
     )
 
 
