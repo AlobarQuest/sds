@@ -26,7 +26,7 @@ from sds.orchestrator.kind_of_work import APPROVED_BY, DOOR, Approval, Door
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stage_contract import Returned, StageContract
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.stations import Stations
+from sds.orchestrator.stations import Station, Stations
 from sds.orchestrator.stop import Switch
 from sds.orchestrator.work_name import work_name_in
 from sds.record.cancelled_check import refusal_of_cancelled
@@ -210,7 +210,7 @@ class Flow:
         self.person = ScriptedStation(self.client)
         self.model = ScriptedStation(self.model_actor)
         self.module = ScriptedStation(self.module_actor)
-        self.modules = {"module-1": self.module}
+        self.modules: dict[str, Station] = {"module-1": self.module}
         self.budget = Budget(attempts=3, cost=100)
         self.limits = TimeLimits({stage: timedelta(hours=1) for stage in Stage})
         self.size_limit = 3

@@ -4,7 +4,7 @@ once the stop is lifted, the next database is asked."""
 
 from sds.identity_and_secrets import backup_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.instance.off_the_loop import BackupsOffTheLoop
+from sds.instance.off_the_loop import Background, StationOffTheLoop
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Replied
 from sds.orchestrator.stages import Stage
@@ -24,7 +24,9 @@ class Held:
 
 def off_the_loop(flow):
     held = Held()
-    flow.modules = {SECRET_STORE: BackupsOffTheLoop(flow.modules[SECRET_STORE], start=held)}
+    flow.modules = {
+        SECRET_STORE: StationOffTheLoop(flow.modules[SECRET_STORE], Background(start=held))
+    }
     return held
 
 

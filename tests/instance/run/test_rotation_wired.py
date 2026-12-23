@@ -22,6 +22,7 @@ from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.store import read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.instance_secrets import CHANGE_MANAGER_CREDENTIAL, client_of
+from sds.instance.off_the_loop import ReporterOffTheLoop
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
 from sds.instance.runner import Runner
 from sds.instance.wiring import wire
@@ -96,7 +97,11 @@ def rotating(settings, outside, clock, landlord, change_manager, credential):
         outbound=Outbound(change_manager, sleep=lambda seconds: None),
     )
     wired = wire(settings, parts, clock=clock, credential=credential)
-    [lane] = [reporter for reporter in wired.reporters if isinstance(reporter, RotationLane)]
+    [lane] = [
+        each
+        for each in wired.reporters
+        if isinstance(each, ReporterOffTheLoop) and isinstance(each.reporter, RotationLane)
+    ]
     return replace(wired, reporters=(lane,))
 
 

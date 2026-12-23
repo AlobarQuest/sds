@@ -40,6 +40,7 @@ def restarted(flow, model):
         model,
         flow.modules[SECRET_STORE],
         flow.record,
+        stop=flow.stop,
         clock=lambda: flow.now,
         sleep=lambda s: None,
     )

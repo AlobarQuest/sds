@@ -12,7 +12,11 @@ from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.instance.off_the_loop import BackupsOffTheLoop
+from sds.instance.off_the_loop import (
+    ReporterOffTheLoop,
+    SenderOffTheLoop,
+    StationOffTheLoop,
+)
 from sds.instance.run_settings import (
     MODEL_ATTEMPTS,
     MODEL_COST,
@@ -55,7 +59,7 @@ from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
 from sds.verify.stage import MEMBER_CHECKS
 from sds.watch_and_report.read_pause import READ_PAUSE
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
-from tests.instance.run.conftest import CREDENTIAL, START, changed
+from tests.instance.run.conftest import CREDENTIAL, START, changed, let_the_work_off_the_loop_finish
 from tests.intake.npm.conftest import CLIENT, MEMBER
 from tests.propose.draft.conftest import reply
 
@@ -91,9 +95,22 @@ def test_the_budget_limits_and_schedule_come_from_the_settings(wired, settings):
     assert orchestrator.instance.kind is ActorKind.INSTANCE
 
 
+def test_all_that_reaches_outside_the_instance_runs_off_the_loop(wired):
+    modules = wired.orchestrator.stations.modules
+    on_the_loop = {
+        module for module, held in modules.items() if not isinstance(held, StationOffTheLoop)
+    }
+    assert on_the_loop == {MODEL_LOOP}
+    assert [type(each) for each in wired.reporters if not isinstance(each, ReporterOffTheLoop)] == [
+        BackupLane
+    ]
+    assert isinstance(wired.sender, SenderOffTheLoop)
+
+
 def test_the_model_station_is_proposes_draft_station_then_makes_model_loop(wired, outside):
     model = wired.orchestrator.stations.model
-    assert isinstance(model, DraftStation)
+    assert isinstance(model, StationOffTheLoop)
+    assert any(isinstance(held, DraftStation) for held in vars(model).values())
     assert _reaches(model, type(outside.model))
     assert _reaches(model, ModelLoop)
 
@@ -114,8 +131,9 @@ def test_a_request_reaches_a_stored_proposal_version_and_its_tasks(settings, out
     wired = wire(settings, changed(outside, model=model), clock=clock, credential=CREDENTIAL)
     _requested(outside.record)
     orchestrator = replace(wired.orchestrator, change_requests=ChangeRequests.TAKEN)
-    for _ in range(6):
+    for _ in range(7):
         orchestrator.step(WORK, clock())
+        let_the_work_off_the_loop_finish()
     entries = outside.record.entries(WORK)
     [proposed] = [entry for entry in entries if type(entry) is Proposed]
     [broken_down] = [entry for entry in entries if type(entry) is BrokenDown]
@@ -137,7 +155,9 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
 
 
 def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
-    npm, restarts, backups, rotations, exposures, client_ages = wired.reporters
+    npm, restarts, backups, rotations, exposures, client_ages = (
+        each.reporter if isinstance(each, ReporterOffTheLoop) else each for each in wired.reporters
+    )
     assert type(npm) is NpmReporter
     assert type(restarts) is RestartLane
     assert (restarts.off, restarts.every, restarts.attempts) == (
@@ -344,7 +364,7 @@ def _reaches(start, kind):
 def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, record, landlord):
     modules = wired.orchestrator.stations.modules
     off = modules[SECRET_STORE]
-    assert isinstance(off, BackupsOffTheLoop)
+    assert isinstance(off, StationOffTheLoop)
     [paused] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
     [secret_store] = [
         held for held in vars(paused).values() if isinstance(held, SecretStoreStation)
