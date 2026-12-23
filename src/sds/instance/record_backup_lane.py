@@ -9,8 +9,8 @@ of a client's changes, so it isn't a piece of work through the flow.
 
 - **One ask id for a night** (`night_ask_id`), so an ask made again after a crash, a lost reply, or
   an entry that wasn't added gives the first backup's reply, and nothing is dumped twice.
-- **A failure** is reported, and the night is asked for again once `CHECK_EVERY` has passed, or at
-  once by a new process.
+- **A failure** is reported, and the night is asked for again once `CHECK_EVERY` has passed since
+  the ask ended, or at once by a new process.
 - **A missed night** is reported after a failed ask, when the last good night in the record is older
   than a day and `grace`, or when there has never been one. It's worked out from the record alone,
   so a restart neither forgets it nor makes a new one. It's open until a backup is stored.
@@ -92,7 +92,8 @@ class RecordsEntries(Protocol):
 @dataclass(kw_only=True)
 class RecordBackupLane:
     """`client` is the client's name, and `by` the instance. `back_up` is the landlord's backup
-    caller's. `at` and `grace` are the members' backups' own."""
+    caller's. `at` and `grace` are the members' backups' own. `clock` gives the time an ask ended,
+    which can be over an hour after its run began."""
 
     client: str
     by: Actor
@@ -101,6 +102,7 @@ class RecordBackupLane:
     stop: WardensStop
     at: int
     grace: timedelta
+    clock: Callable[[], datetime]
     _last: datetime | None = field(default=None, init=False)
     _due: datetime | None = field(default=None, init=False)
 
@@ -123,7 +125,8 @@ class RecordBackupLane:
         asked = self._ask(due, now)
         if asked.night is Night.GOOD:
             return (asked,)
-        if last_good is None or is_missed(last_good, now, self.grace):
+        self._last = ended = self.clock()
+        if last_good is None or is_missed(last_good, ended, self.grace):
             return (asked, RecordBackupReport(Night.MISSED, last_good=last_good))
         return (asked,)
 

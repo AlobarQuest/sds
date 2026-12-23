@@ -9,7 +9,7 @@ from sds.identity_and_secrets.landlord_backup import BACKUP_TIMEOUT
 from sds.instance.record_backup_lane import TIME_LIMIT, Night, RecordBackupReport
 from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert
-from tests.instance.run.conftest import let_the_work_off_the_loop_finish, unwrapped
+from tests.instance.run.conftest import let_the_work_off_the_loop_finish
 from tests.instance.run.record_backup.conftest import A_DAY, AN_HOUR, GRACE, NIGHT
 
 ALWAYS = 1000
@@ -117,7 +117,7 @@ def test_rule_21_the_lane_has_its_own_limit_and_the_others_keep_theirs(wired, al
 
 
 @pytest.fixture
-def held_ask(alone, backups):
+def held_ask(own_lane, backups):
     """The ask, held until the test's end. Gives an event that's set once it's under way."""
     entered, gate = threading.Event(), threading.Event()
 
@@ -126,8 +126,7 @@ def held_ask(alone, backups):
         assert gate.wait(20)
         return backups.back_up(resource, ask_id)
 
-    [lane] = alone.reporters
-    unwrapped(lane).back_up = held
+    own_lane.back_up = held
     yield entered
     gate.set()
     let_the_work_off_the_loop_finish()

@@ -14,18 +14,16 @@ from tests.identity_and_secrets.landlord.conftest import (
     reply,
     to_the_landlord,
 )
-from tests.instance.run.conftest import unwrapped
 
 
 @pytest.mark.parametrize("raises", [False, True], ids=["replies with it", "raises with it"])
 def test_rule_23_the_credential_is_in_no_entry_log_or_alert(
-    alone, clock, landlord, record, hub, raises
+    alone, own_lane, clock, landlord, record, hub, raises
 ):
     landlord.answer(reply(500, {"error": CREDENTIAL}))
     landlord.raises = OSError(CREDENTIAL) if raises else None
-    [lane] = alone.reporters
     asker = Asker(HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
-    unwrapped(lane).back_up = BackupCaller(asker).back_up
+    own_lane.back_up = BackupCaller(asker).back_up
 
     with capture_logs() as logs:
         Runner(alone, clock).one_pass()

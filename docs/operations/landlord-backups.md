@@ -74,7 +74,7 @@ hold since that night. The other alert beside it says why the ask failed:
 | `not_on_the_list` | Put the record on the landlord's list, as above |
 | `not_postgres` | Correct the record's `uuid` on the landlord's list |
 | `too_large` | Raise `SDS_LANDLORD_BACKUP_BYTES`, within its limit |
-| `not_a_name` | `client_name` isn't a lowercase DNS label, so the record has no name to ask by |
+| `not_a_name` | `client_name` isn't a lowercase DNS label of at most 56 characters, so the record has no name to ask by |
 | Anything else | Read the landlord's log for the ask, and check the client's bucket and credential with `kit.py --check` |
 
 The instance asks again each hour, and the alert closes once a backup is stored. When the instance can't

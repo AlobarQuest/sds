@@ -77,27 +77,36 @@ type Starts = Callable[[Callable[[], None]], None]
 class Lane:
     """One kind of work: how many run at once, whether a call waits `GRACE` for its answer, and
     whether what finds the lane full is kept, to start once a slot is free. `held_for` says whether
-    a runner asked to end waits for it."""
+    a runner asked to end waits for it. `turn` names the turns it takes: lanes that name
+    the same one take them together, and each has the same `most`."""
 
     name: str
     most: int
     waits: bool
     queues: bool = False
     held_for: bool = True
+    turn: str | None = None
+
+    @property
+    def turns(self) -> str:
+        return self.turn or self.name
 
 
 MODEL_CALLS: Final = Lane("a model's call", most=2, waits=False)
 # A backup's ask, or a migrations' run's: the landlord answers one only once it's all done.
 BACKUPS: Final = Lane("a backup's or a migrations' run's ask", most=1, waits=False)
+# The ask for the record's own backup, which can take `landlord_backup.BACKUP_TIMEOUT`. It takes
+# turns with the members', since the landlord runs one backup at a time. The next start asks again
+# with the same ask id, so a runner asked to end doesn't wait for it.
+RECORD_BACKUP: Final = Lane(
+    "the record's backup", most=1, waits=True, held_for=False, turn=BACKUPS.turns
+)
 # The landlord answers a start only once the commit is copied and the image pulled, up to
 # `landlord_launch.START_TIMEOUT`, so starts never fill the lane every other call shares.
 STARTS: Final = Lane("a launch's start", most=1, waits=False)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
 # One slot for each reporter the wiring runs off the loop, so one that hangs holds back no other.
 REPORTS: Final = Lane("a report", most=6, waits=True)
-# The ask for the record's own backup, which can take `landlord_backup.BACKUP_TIMEOUT`. The next
-# start asks again with the same ask id, so a runner asked to end doesn't wait for it.
-RECORD_BACKUP: Final = Lane("the record's backup", most=1, waits=True, held_for=False)
 ALERTS: Final = Lane("an alert's send", most=2, waits=True, queues=True)
 CONNECTIONS: Final = Lane("a connection to the record", most=1, waits=True)
 
@@ -197,7 +206,8 @@ class Background:
             )
 
     def _may_start(self, piece: _Piece) -> bool:
-        in_the_lane = sum(1 for running in self._running.values() if running.lane == piece.lane)
+        turns = piece.lane.turns
+        in_the_lane = sum(running.lane.turns == turns for running in self._running.values())
         return piece.owner not in self._running and in_the_lane < piece.lane.most
 
     def _start_piece(self, piece: _Piece) -> None:

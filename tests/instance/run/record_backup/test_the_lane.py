@@ -1,6 +1,7 @@
 """The record's nightly backup: a due night is asked for once and entered, by the landlord's name
 for the record, and a failure is asked for again the same night."""
 
+from sds.identity_and_secrets.landlord_backup import couldnt_back_up
 from sds.instance.record_backup_lane import Night, record_resource
 from sds.instance.runner_alerts import RunnerAlert
 from sds.intake.backup_lane import CHECK_EVERY
@@ -50,6 +51,23 @@ def test_a_failure_isnt_asked_again_in_the_next_pass_and_is_an_hour_later(a_lane
     assert came_to(lane.report(clock())) == [Night.GOOD]
     first, again = backups.asked
     assert first == again
+
+
+def test_a_long_ask_that_fails_is_made_again_an_hour_after_it_ended(a_lane, clock):
+    asked = []
+
+    def slow(resource, ask_id):
+        asked.append(ask_id)
+        clock.later(2 * AN_HOUR)
+        return couldnt_back_up("made-up")
+
+    lane = a_lane(back_up=slow)
+    lane.report(clock())
+    clock.later(AN_HOUR - 1)
+    assert lane.report(clock()) == ()
+    clock.later(1)
+    lane.report(clock())
+    assert len(asked) == 2
 
 
 def test_a_refusal_is_a_report_refused_that_says_which(a_pass, backups, hub, titles):

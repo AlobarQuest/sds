@@ -449,7 +449,7 @@ def wire(
             ),
             off_the_loop(
                 "the record's backup lane",
-                record_backup_lane(settings, outside, name),
+                record_backup_lane(settings, outside, name, clock),
                 runs_in=RECORD_BACKUP,
                 limit=TIME_LIMIT,
             ),
@@ -503,7 +503,9 @@ def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
     )
 
 
-def record_backup_lane(settings: Settings, outside: Outside, instance: str) -> RecordBackupLane:
+def record_backup_lane(
+    settings: Settings, outside: Outside, instance: str, clock: Callable[[], datetime]
+) -> RecordBackupLane:
     """The lane that has the landlord back up the instance's own record, as the instance, at the
     members' backups' time and grace."""
     return RecordBackupLane(
@@ -511,6 +513,7 @@ def record_backup_lane(settings: Settings, outside: Outside, instance: str) -> R
         by=Actor(ActorKind.INSTANCE, instance),
         record=outside.record,
         back_up=outside.backups.back_up,
+        clock=clock,
         stop=outside.stop,
         at=settings.value_of(BACKUP_AT),
         grace=timedelta(seconds=settings.value_of(BACKUP_GRACE)),

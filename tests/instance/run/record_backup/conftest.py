@@ -23,7 +23,7 @@ AN_HOUR = 60 * 60
 
 
 @pytest.fixture
-def a_lane(record, backups, stop):
+def a_lane(record, backups, stop, clock):
     """Builds the lane as a start does, with nothing in memory."""
 
     def build(**changes):
@@ -35,6 +35,7 @@ def a_lane(record, backups, stop):
             stop=stop,
             at=AT,
             grace=GRACE,
+            clock=clock,
         )
         return replace(lane, **changes)
 
@@ -54,6 +55,14 @@ def alone(wired):
     [lane] = [each for each in wired.reporters if type(unwrapped(each)) is RecordBackupLane]
     wired.sender.every = timedelta(days=365)
     return replace(wired, reporters=(lane,))
+
+
+@pytest.fixture
+def own_lane(alone):
+    """The lane inside `alone`, whose `back_up` a test may change."""
+    lane = unwrapped(alone.reporters[0])
+    assert isinstance(lane, RecordBackupLane)
+    return lane
 
 
 @pytest.fixture

@@ -19,6 +19,7 @@ from sds.instance.off_the_loop import (
     BACKUPS,
     MODEL_CALLS,
     MODULE_CALLS,
+    RECORD_BACKUP,
     STARTS,
     Background,
     ReporterOffTheLoop,
@@ -544,3 +545,15 @@ def test_waiting_until_idle_waits_for_what_runs_and_for_every_queued_alert():
     waiting.join(5)
     assert not waiting.is_alive()
     assert sorted(each.key for each in hub.sent) == keys
+
+
+def test_the_records_backup_and_a_members_never_ask_at_once(held):
+    background = Background(start=held, grace=0)
+    background.ask(BACKUPS, "a work", "a member's", lambda: "stored")
+    assert background.ask(RECORD_BACKUP, "a lane", "the record's", lambda: "stored") is None
+    assert len(held.waiting) == 1
+    held.finish()
+
+    background.ask(RECORD_BACKUP, "a lane", "the record's", lambda: "stored")
+    background.ask(BACKUPS, "a work", "another", lambda: "stored")
+    assert len(held.waiting) == 1
