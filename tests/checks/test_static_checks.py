@@ -1,4 +1,8 @@
-"""A tool that exits without its report says nothing about the code."""
+"""A tool that exits without its report says nothing about the code, and the real tools read the
+root configuration and no other."""
+
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -55,3 +59,21 @@ def test_ruff_is_given_a_deploy_kits_python(stub, check):
     (root / "deploy" / "dev").mkdir(parents=True)
     (root / "deploy" / "dev" / "tool.py").touch()
     assert run_check("a", lambda: check(root)).answer is Answer.PASSED
+
+
+@pytest.mark.parametrize(
+    ("check", "text", "second", "turned_off"),
+    [
+        (check_lint, "import os\n", "tests/ruff.toml", 'lint.select = ["E"]\n'),
+        (check_lint, "import os\n", "ruff.toml", 'lint.select = ["E"]\n'),
+        (check_format, "x = 'a'\n", "tests/ruff.toml", 'format.quote-style = "preserve"\n'),
+        (check_types, 'x: int = "one"\n', "pyrightconfig.json", '{"ignore": ["tests"]}\n'),
+    ],
+)
+def test_a_second_configuration_changes_no_answer(tmp_path, check, text, second, turned_off):
+    (tmp_path / ".venv").symlink_to(Path(sys.prefix))
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\n\n[tool.pyright]\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "part.py").write_text(text)
+    (tmp_path / second).write_text(turned_off)
+    assert run_check("a", lambda: check(tmp_path)).answer is Answer.FAILED

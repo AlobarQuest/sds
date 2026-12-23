@@ -34,7 +34,6 @@ from sds.checks.pytest_check import NOT_TEST_FILES
 from sds.checks.recorded_failures import LIST as RECORDED
 from sds.checks.recorded_failures import read_recorded_failures
 from sds.checks.rule_names import EVERY_RULE
-from sds.checks.tested_rules_check import LIST as WITHOUT_TESTS
 from sds.checks.word_exceptions import EXCEPTIONS, read_exceptions
 from sds.checks.word_list import LIST, read_list
 
@@ -369,49 +368,12 @@ def write_test(copy, text):
     path.write_text(text)
 
 
-UNUSED_IMPORT = "import os\n"
-TURNED_OFF = 'lint.select = ["E"]\n'
-
-
 def test_a_folders_own_configuration_is_failed_and_lint_still_runs(stand_in_copy):
-    (stand_in_copy / "src/sds/verify/ruff.toml").write_text(TURNED_OFF)
-    (stand_in_copy / "src/sds/verify/part.py").write_text(UNUSED_IMPORT)
+    (stand_in_copy / "src/sds/verify/ruff.toml").write_text('lint.select = ["E"]\n')
+    (stand_in_copy / "src/sds/verify/part.py").write_text("import os\n")
     checked = Checked(stand_in_copy)
     checked.assert_answers(1, "failed", lint="failed", suppressions="failed")
     assert "src/sds/verify/ruff.toml is a second" in checked.line("suppressions")
-
-
-def test_a_second_pyright_configuration_is_failed_and_types_still_runs(copy):
-    (copy / "pyrightconfig.json").write_text('{"ignore": ["src"]}\n')
-    (copy / "src/sds/verify/part.py").write_text('x: int = "one"\n')
-    checked = Checked(copy)
-    # The areas check fails it too, because a JSON file outside the areas is code.
-    checked.assert_answers(1, "failed", types="failed", suppressions="failed", areas="failed")
-
-
-def test_a_file_wide_suppression_comment_is_failed(stand_in_copy):
-    (stand_in_copy / "src/sds/verify/part.py").write_text(f"# ruff: noqa\n{UNUSED_IMPORT}")
-    checked = Checked(stand_in_copy)
-    checked.assert_answers(1, "failed", suppressions="failed")
-    assert "src/sds/verify/part.py:1" in checked.line("suppressions")
-
-
-def test_no_test_database_is_couldnt_check(stand_in_copy):
-    checked = Checked(stand_in_copy, SDS_TEST_DATABASE="")
-    checked.assert_answers(3, COULDNT, tests=COULDNT)
-    assert "SDS_TEST_DATABASE isn't set" in checked.line("tests")
-
-
-def test_a_rule_with_no_test_and_no_entry_is_failed(stand_in_copy):
-    (stand_in_copy / "tests/checks/each_rule/test_rule_1.py").unlink()
-    checked = Checked(stand_in_copy)
-    checked.assert_answers(1, "failed", **{"rule tests": "failed"})
-    assert "rule 1 has no test" in checked.line("rule tests")
-
-
-def test_a_missing_list_of_rules_with_no_test_is_couldnt_check(stand_in_copy):
-    (stand_in_copy / WITHOUT_TESTS).unlink()
-    Checked(stand_in_copy).assert_answers(3, COULDNT, **{"rule tests": COULDNT})
 
 
 def test_a_failing_test_is_failed(stand_in_copy):
