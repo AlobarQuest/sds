@@ -526,7 +526,7 @@ HTTP by their containers' names there, and the landlord checks the credential at
 It deletes the client's record and the landlord's state. Look at what each holds, and take a copy of
 the record, before deleting it. First take out the put-back pass, so that nothing goes back:
 `systemctl disable --now sds-put-back.timer`; delete `sds-put-back.timer` and `sds-put-back.service` from
-`/etc/systemd/system`; `systemctl daemon-reload`; and delete `put-back.last.json` and `put-back.paused` from
+`/etc/systemd/system`; `systemctl daemon-reload`; and delete each `put-back.*` file from
 `/opt/sds`. Then, in this order:
 
 1. In Coolify, delete the client's members' apps, `<client>-change-manager`, `<client>-instance`,
