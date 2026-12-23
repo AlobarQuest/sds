@@ -25,6 +25,8 @@ Run for a member that's onboarded, it corrects the onboarding by the same steps:
   readiness isn't the one in force. With neither changed, it proposes nothing. When a
   read that fails now leaves unknown whether a feature changed, or whether one that's on still
   passes, it's couldn't check, so a passing fault never asks the client to turn a feature off.
+  So is a created app that's down: the record of work says Release deployed it, and it reports no
+  running commit now.
 - Until the client approves the new one, and after they refuse it, the last approved one stays in
   force. Readiness that was refused is proposed again only once it changes.
 - Once approved, it creates only what onboarding didn't create for the member before, and then adds
@@ -32,11 +34,12 @@ Run for a member that's onboarded, it corrects the onboarding by the same steps:
 - It removes nothing. `Outcome.left` names what the footprint in force names and the file's doesn't.
 - Change Manager is there already, so it isn't asked for.
 
-The features on are `features_once_created`'s: those the approved proposal passed, and Backups,
-whose only missing items are the databases onboarding creates, once each of their creates is
-answered created: the create's caller checks that reply names exactly the database asked (HQ's call:
-no other landlord ask). Deploy for an app onboarding creates stays off, since nothing is at its
-addresses yet. Once the app answers there, a run proposes Deploy on.
+The features on are `features_once_created`'s, once each create is answered created: the create's
+caller checks that reply names exactly the resource asked (HQ's call: no other landlord ask). They
+are those the approved proposal passed; Backups, when a database is ready; and Deploy for an app
+onboarding creates, when all that couldn't be read is at its addresses, since nothing answers there
+before the first deploy. Until the record has that deploy, a run finds the same and proposes nothing
+for it.
 
 A record that can't be read or added to, and a landlord's ask or a reader that raises, is couldn't
 check, named by the error's type alone, which repeats no row, address, or ask.
@@ -55,14 +58,17 @@ from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.members_and_directives.onboarding_file import Creates
 from sds.members_and_directives.onboarding_proposal import FeatureMissing
 from sds.members_and_directives.readiness import (
+    TAKING_IT_OVER,
     AddedBy,
     FeatureReadiness,
     Readiness,
+    ReadyFor,
     database_item,
 )
 from sds.members_and_directives.readiness_checks import (
+    DOWN,
+    NOT_DEPLOYED,
     NOT_YET,
-    TAKING_IT_OVER,
     Readers,
     readiness_of,
 )
@@ -88,6 +94,8 @@ PROPOSED_BEFORE: Final = (
     "this onboarding was proposed before, and can't be proposed last again: change the file"
 )
 PROPOSED_BY_ANOTHER: Final = "this onboarding is proposed on the record by another name"
+# Why something couldn't be read that says how it is, not that a read failed.
+KNOWN_UNREAD: Final = frozenset({NOT_YET, NOT_DEPLOYED, TAKING_IT_OVER})
 NOT_APPROVED: Final = "the record refuses onboarding's entry: the client hasn't approved it"
 
 
@@ -238,29 +246,40 @@ def _nothing_to_propose(
     if force is None or force.proposed is None:
         return None
     on = force.onboarded.features
-    before = {
-        feature: CheckAnswer.PASSED if feature in on else answer
-        for feature, answer in force.proposed.readiness
-    }
-    lacked = tuple(
-        each for each in force.proposed.missing if each[1].added_by is not AddedBy.ONBOARDING
-    )
+    before = _answers(force.proposed, on)
+    now = _answers(proposal, features_once_created(proposal))
+    lacked = _lacks_from_outside(force.proposed)
     unsure = [
         each.feature
         for each in found.features
-        if any(item.reason not in (NOT_YET, TAKING_IT_OVER) for item in each.unread)
-        and (
-            each.feature in on
-            if run.changes_the_footprint
-            else _may_only_seem_changed(each, before.get(each.feature), lacked)
+        if any(item.reason == DOWN for item in each.unread)
+        or (
+            any(item.reason not in KNOWN_UNREAD for item in each.unread)
+            and (
+                each.feature in on
+                if run.changes_the_footprint
+                else _may_only_seem_changed(each, before.get(each.feature), lacked)
+            )
         )
     ]
     if unsure:
         names = ", ".join(feature.value for feature in unsure)
         return _couldnt(f"nothing is proposed: {names} can't be checked now")
-    now = (dict(proposal.readiness), proposal.missing)
-    unchanged = not run.changes_the_footprint and (before, lacked) == now
+    changes = run.changes_the_footprint or bool(run.creates.names)
+    unchanged = not changes and (before, lacked) == (now, _lacks_from_outside(proposal))
     return Outcome(Step.ALREADY_ONBOARDED) if unchanged else None
+
+
+def _answers(proposed: OnboardingProposed, on: tuple[ReadyFor, ...]) -> dict[ReadyFor, CheckAnswer]:
+    """Each feature's answer, passed for each that's `on`, whatever its check couldn't read."""
+    return {
+        feature: CheckAnswer.PASSED if feature in on else answer
+        for feature, answer in proposed.readiness
+    }
+
+
+def _lacks_from_outside(proposed: OnboardingProposed) -> tuple[FeatureMissing, ...]:
+    return tuple(each for each in proposed.missing if each[1].added_by is AddedBy.OUTSIDE_SDS)
 
 
 def _may_only_seem_changed(

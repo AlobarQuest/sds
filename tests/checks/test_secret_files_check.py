@@ -597,23 +597,25 @@ def test_a_long_line_in_a_gitignore_inside_an_ignored_folder_is_couldnt_check(tr
 
 
 def seconds(read, line, calls):
-    """The fastest of `RUNS` timings of `calls` reads of the line."""
-    fastest = float("inf")
-    for _ in range(RUNS):
-        started = time.perf_counter()
-        for _ in range(calls):
-            read(line)
-        fastest = min(fastest, time.perf_counter() - started)
-    return fastest
+    """This thread's own processor time for `calls` reads of the line, which other work on the
+    machine doesn't add to."""
+    started = time.thread_time()
+    for _ in range(calls):
+        read(line)
+    return time.thread_time() - started
 
 
 def assert_grows_with_the_line(read, shape):
+    """The shorter and the longer line are timed in turn, so a slow spell falls on both, and the
+    fastest of each one's `RUNS` counts."""
     head, part, count, tail = shape
     shorter, longer = long_line(head, part, count // 10, tail), long_line(*shape)
     calls = 1
-    while (shorter_seconds := seconds(read, shorter, calls)) < LEAST_SECONDS:
+    while seconds(read, shorter, calls) < LEAST_SECONDS:
         calls *= 2
-    assert seconds(read, longer, calls) / shorter_seconds < MOST_RATIO
+    timed = [(seconds(read, shorter, calls), seconds(read, longer, calls)) for _ in range(RUNS)]
+    shorter_seconds, longer_seconds = (min(each) for each in zip(*timed, strict=True))
+    assert longer_seconds / shorter_seconds < MOST_RATIO
 
 
 # The check's readers of a line, called without git, so the time measured is theirs alone.
@@ -623,6 +625,14 @@ def assert_grows_with_the_line(read, shape):
 def test_a_lines_readers_take_time_that_grows_with_its_length(shape):
     negations = sds.checks.secret_files_check._negations
     assert_grows_with_the_line(lambda line: negations(IGNORE_FILE, line), shape)
+
+
+def test_a_reader_whose_time_grows_with_the_square_of_the_line_fails():
+    def compares_each_with_each(line):
+        return sum(1 for one in line for other in line if one == other)
+
+    with pytest.raises(AssertionError):
+        assert_grows_with_the_line(compares_each_with_each, ("", "a", 2000, ""))
 
 
 def test_a_rules_leading_folders_take_time_that_grows_with_its_length():

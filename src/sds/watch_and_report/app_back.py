@@ -26,6 +26,9 @@ A deploy that couldn't check is asked again up to `this_round.TRIES` tries, whic
 its ask names one app and one commit; after the last it raises by name, and past the time limit
 it's an alert (D-162). Each reply is read only when the module itself gave it (rule 16), and
 strictly (rule 30). Nothing here gives a done line (rule 9).
+
+Whether Deploy is on isn't asked (`Deploys.off`): house rule 3 is always on, so a release SDS
+deployed is rolled back though Deploy was turned off since.
 """
 
 from typing import Final, NamedTuple

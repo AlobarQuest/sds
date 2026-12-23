@@ -1,11 +1,11 @@
 """The npm members, and each one's locked versions at its default branch (D-130; rules 23, 30).
 
 Meets `sds.intake.npm_updates.NpmDependencies`. The npm members are those whose onboarding entry
-says their footprint names npm (`MembersOnTheRecord`). A member's locked versions are read through
-the GitHub module's reader, on a short-lived token for the member's repository asked of the secret
-store module at each read, and kept nowhere: its default branch's head, the manifest at that commit
-for its direct dependencies' names and why the toolchain module doesn't update any it refuses, then
-the lock file at that commit, once, for their versions.
+says their footprint names npm (`MembersOnTheRecord`), which says too whether Update is on for one.
+A member's locked versions are read through the GitHub module's reader, on a short-lived token for
+the member's repository asked of the secret store module at each read, and kept nowhere: its default
+branch's head, the manifest at that commit for its direct dependencies' names and why the toolchain
+module doesn't update any it refuses, then the lock file at that commit, once, for their versions.
 Each is checked as it arrives: a commit, a manifest of the shape npm reads, and a lock file whose
 entry for each direct dependency holds version text. Anything else, and no token, raises
 `LockedVersionsUnreadError`, which never repeats what GitHub sent. The versions are read whole, so a
@@ -19,7 +19,9 @@ from typing import Final
 
 from sds.checks.run_check import CouldntCheckError
 from sds.identity_and_secrets.outbound import Outbound
+from sds.members_and_directives.feature_in_force import FeatureInForce
 from sds.members_and_directives.on_the_record import MembersOnTheRecord
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import NO_TOKEN, GitHubTokens, RepositoryToken
@@ -52,6 +54,9 @@ class NpmOnTheRecord:
 
     def npm_members(self) -> tuple[MemberName, ...]:
         return self._members.npm_members()
+
+    def update(self, member: MemberName) -> FeatureInForce:
+        return self._members.feature(member, ReadyFor.UPDATE)
 
     def locked_versions(self, member: MemberName) -> dict[str, Locked]:
         found = self._members.repository_of(member)

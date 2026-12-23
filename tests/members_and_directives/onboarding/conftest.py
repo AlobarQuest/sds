@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from sds.checks.result import Answer as CheckAnswer
+from sds.checks.result import Result
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer
 from sds.members_and_directives.onboard import Onboarding, Step, onboard
 from sds.members_and_directives.onboarding_file import (
@@ -16,12 +17,19 @@ from sds.members_and_directives.onboarding_file import (
 )
 from sds.members_and_directives.readiness_checks import Readers
 from sds.modules.health.answers import HealthAnswer
+from sds.modules.https_redirect.reader import REDIRECT_CHECK
+from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
 from sds.record.onboarding_approval import latest_proposed
 from sds.record.onboarding_entries import OnboardingAnswered
-from tests.members_and_directives.readiness.conftest import FakeApp, FakePush, FakeRepository
+from tests.members_and_directives.readiness.conftest import (
+    FakeApp,
+    FakeDeploys,
+    FakePush,
+    FakeRepository,
+)
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 18, 9, tzinfo=UTC)
@@ -124,13 +132,39 @@ def push():
 
 @pytest.fixture
 def app():
-    """Nothing answers at the app's health address yet: onboarding creates the app."""
-    return FakeApp(health=HealthAnswer(CheckAnswer.COULDNT_CHECK, reason="no answer"))
+    """Nothing answers at the app's addresses yet: onboarding creates the app, and nothing has
+    deployed it."""
+    reason = "no answer"
+    return FakeApp(
+        running_commit=RunningCommitAnswer(Report.COULDNT_CHECK, reason=reason),
+        health=HealthAnswer(CheckAnswer.COULDNT_CHECK, reason=reason),
+        https=Result(REDIRECT_CHECK, CheckAnswer.COULDNT_CHECK, reason),
+    )
 
 
 @pytest.fixture
-def readers(repository, push, app):
-    return Readers(repository, app.read_running_commit, app.read_health, app.read_https, push.ran)
+def deploys():
+    return FakeDeploys()
+
+
+def deployed(app: FakeApp, deploys: FakeDeploys) -> None:
+    """The app's first deploy, by Release: it reports its running commit, is healthy, and
+    redirects."""
+    deploys.deployed = True
+    up = FakeApp()
+    app.running_commit, app.health, app.https = up.running_commit, up.health, up.https
+
+
+@pytest.fixture
+def readers(repository, push, app, deploys):
+    return Readers(
+        repository,
+        app.read_running_commit,
+        app.read_health,
+        app.read_https,
+        push.ran,
+        deploys.before,
+    )
 
 
 @pytest.fixture

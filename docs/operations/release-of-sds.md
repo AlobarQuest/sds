@@ -23,7 +23,8 @@ rest follow, until every one is on the same version (rule 17).
 ## Before
 
 Have the release's full commit, and each image's digest from the `Images` workflow's job summary for that commit.
-`<last>` is the commit the server runs now, and `<new>` is the release's.
+`<last>` is the commit the server runs now, and `<new>` is the release's. Its entry in `deploy/releases.toml` is
+added, as [the approved releases](releases.md) says, before step 1 below: a server gets only an approved release.
 
 1. **Look at what changes:**
 

@@ -8,23 +8,27 @@ import pytest
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.landlord_create_reply import couldnt_create
+from sds.members_and_directives.feature_in_force import FeatureIs
 from sds.members_and_directives.footprint import Databases, Deploys
 from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.members_and_directives.onboard import PROPOSED_BEFORE, Step
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.members_and_directives.people import Client, Portfolio
-from sds.members_and_directives.readiness import ReadyFor
+from sds.members_and_directives.readiness import ADDRESSES_ITEM, ReadyFor
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.health.answers import HealthAnswer
+from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.entries import Answer
 from sds.record.member_parts import HowOnboarded
 from sds.record.onboarding_approval import latest_proposed
 from sds.record.onboarding_in_force import in_force
+from tests.members_and_directives.on_the_record.conftest import never_deployed
 from tests.members_and_directives.onboarding.conftest import (
     ANOTHER_DATABASE,
     CHANGE_MANAGER,
     CLIENT,
     DATABASE,
+    FOOTPRINT,
     MEMBER,
     MOVED,
     NO_CREATES,
@@ -32,13 +36,15 @@ from tests.members_and_directives.onboarding.conftest import (
     WARDEN,
     WITH_ANOTHER_DATABASE,
     answer,
+    deployed,
 )
-from tests.members_and_directives.readiness.conftest import couldnt
+from tests.members_and_directives.readiness.conftest import FakeApp, couldnt
 
 
 @pytest.fixture
 def reads(record):
-    return MembersOnTheRecord(record, record, Client(CLIENT, "the instance's settings"))
+    client = Client(CLIENT, "the instance's settings")
+    return MembersOnTheRecord(record, record, client, never_deployed)
 
 
 def names(reads):
@@ -117,14 +123,37 @@ def test_changed_readiness_alone_is_proposed_and_its_features_are_on_once_approv
     assert ReadyFor.UPDATE not in features(record)
 
 
-def test_the_app_onboarding_created_is_read_once_its_up_and_deploy_is_proposed_on(
-    run, onboarded, record, app
+ALL_BUT_MIGRATIONS = (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+
+
+def test_the_app_onboarding_creates_has_deploy_on_before_and_after_its_first_deploy(
+    run, onboarded, record, reads, app, deploys
 ):
-    app.health = HealthAnswer(CheckAnswer.PASSED)
+    assert features(record) == ALL_BUT_MIGRATIONS
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.ON
+    assert run().step is Step.ALREADY_ONBOARDED
+    deployed(app, deploys)
+    assert run().step is Step.ALREADY_ONBOARDED
+    assert features(record) == ALL_BUT_MIGRATIONS
+
+
+def test_an_onboarding_approved_with_deploy_off_keeps_it_off_until_a_correction_turns_it_on(
+    run, record, reads
+):
+    """One approved before a created app's addresses were named says Deploy couldn't be checked, and
+    not why: the client approved it off."""
+    run()
+    proposed = latest_proposed(record.entries(MEMBER))
+    assert proposed is not None
+    named = tuple(each for each in proposed.missing if each[1].what != ADDRESSES_ITEM)
+    record.kept[-1] = replace(proposed, missing=named)
+    answer(record)
+    run()
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.OFF
     assert run().step is Step.PROPOSED
     answer(record)
     assert run().step is Step.ONBOARDED
-    assert features(record) == (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.ON
 
 
 def test_an_unchanged_run_proposes_nothing_asks_nothing_and_says_so(
@@ -172,9 +201,10 @@ def test_a_changed_footprint_isnt_proposed_while_a_feature_thats_on_cant_be_chec
 
 
 def test_something_lacked_that_cant_be_read_now_isnt_taken_as_there(
-    run, onboarded, record, repository, app
+    run, onboarded, record, repository, app, deploys
 ):
     repository.files["Dockerfile"] = GitHubAnswer("Dockerfile", Read.NOT_THERE)
+    deployed(app, deploys)
     app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 500, not 200")
     assert run().step is Step.PROPOSED
     answer(record)
@@ -184,6 +214,62 @@ def test_something_lacked_that_cant_be_read_now_isnt_taken_as_there(
     assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
     app.health = HealthAnswer(CheckAnswer.PASSED)
     assert run().step is Step.PROPOSED
+
+
+def test_an_app_that_answered_before_and_is_down_now_isnt_taken_as_not_deployed_yet(
+    run, onboarded, record, app, deploys
+):
+    running = FakeApp().running_commit
+    deployed(app, deploys)
+    app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 500, not 200")
+    run()
+    answer(record)
+    assert run().step is Step.ONBOARDED
+    assert ReadyFor.DEPLOY not in features(record)
+    app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason="no answer")
+    outcome = run()
+    assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
+    assert run(WITH_ANOTHER_DATABASE).step is Step.COULDNT_CHECK
+    app.running_commit, app.health = running, HealthAnswer(CheckAnswer.PASSED)
+    assert run().step is Step.PROPOSED
+
+
+def test_a_created_app_thats_deployed_and_now_down_is_couldnt_check_and_proposes_nothing(
+    run, onboarded, record, app, deploys
+):
+    down = (app.running_commit, app.health, app.https)
+    deployed(app, deploys)
+    assert run().step is Step.ALREADY_ONBOARDED
+    app.running_commit, app.health, app.https = down
+    kept = record.entries(MEMBER)
+    for text in (FOOTPRINT, WITH_ANOTHER_DATABASE):
+        outcome = run(text)
+        assert (outcome.step, "Deploy" in outcome.reason) == (Step.COULDNT_CHECK, True)
+    assert record.entries(MEMBER) == kept
+    deployed(app, deploys)
+    assert run().step is Step.ALREADY_ONBOARDED
+
+
+def test_a_down_app_is_never_proposed_with_deploy_off_whatever_answers_for_it(
+    run, onboarded, record, app, deploys
+):
+    """A server in front of the app may answer its health check while the app is down."""
+    deployed(app, deploys)
+    app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason="answered 503")
+    app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 503, not 200")
+    assert run().step is Step.COULDNT_CHECK
+    assert ReadyFor.DEPLOY in features(record)
+
+
+def test_an_app_whose_deploys_cant_be_read_is_couldnt_check(run, onboarded, record, deploys):
+    kept = record.entries(MEMBER)
+    deploys.error = OSError("made-up-row-text")
+    outcome = run()
+    assert (outcome.step, outcome.reason) == (
+        Step.COULDNT_CHECK,
+        "onboarding stopped: OSError",
+    )
+    assert record.entries(MEMBER) == kept
 
 
 def test_readiness_refused_isnt_proposed_again_until_it_changes(run, onboarded, record, repository):

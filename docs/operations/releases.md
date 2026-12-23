@@ -10,7 +10,8 @@ before.
 
 ## Adding a release
 
-A person approves a release by merging a pull request that adds its entry.
+A person approves a release by merging a pull request that adds its entry. [A release of SDS on a
+server](release-of-sds.md) says how that release then goes on.
 
 1. Choose the commit on `main`. Open its run of the `Images` workflow. Once every job passed, the summary
    has one line for each image, with its registry digest after the `@`.

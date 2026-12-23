@@ -16,7 +16,12 @@ from tests.members_and_directives.onboarding.conftest import (
     PERSON,
     FakeLandlord,
 )
-from tests.members_and_directives.readiness.conftest import FakeApp, FakePush, FakeRepository
+from tests.members_and_directives.readiness.conftest import (
+    FakeApp,
+    FakeDeploys,
+    FakePush,
+    FakeRepository,
+)
 from tests.record.conftest import InMemoryMemberRecord
 
 __all__ = ["values"]
@@ -61,6 +66,7 @@ def onboarding(tmp_path, settings_file, record, landlord, capsys):
             app.read_health,
             app.read_https,
             FakePush().ran,
+            FakeDeploys().before,
         )
 
         def parts_of(settings, clock):

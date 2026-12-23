@@ -210,8 +210,9 @@ couldn't check, a run or a pass was still going: the pause holds from then on, s
 
 ## The Warden's stop
 
-While the stop is set, the instance acts on nothing (rule 35). To set it or clear it, on the server, as root,
-from the repository's root:
+While the stop is set, the instance acts on nothing (rule 35). It still tells: a member's app that's down raises
+its alert, which is resolved when the app is back, and the app isn't restarted until the stop is cleared. To set
+the stop or clear it, on the server, as root, from the repository's root:
 
 ```sh
 .venv/bin/python deploy/server/wardens_stop.py stop <client>

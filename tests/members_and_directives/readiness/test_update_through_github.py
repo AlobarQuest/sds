@@ -11,7 +11,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.members_and_directives.readiness_checks import Readers, readiness_of
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository import Repository
-from tests.members_and_directives.readiness.conftest import NO_DEPLOY, footprint
+from tests.members_and_directives.readiness.conftest import NO_DEPLOY, FakeDeploys, footprint
 from tests.modules.github.conftest import COMMIT, MADE_UP_TOKEN, FakeGitHub, Made
 
 LOCK = Made.lock({"node_modules/left-pad": {"version": "1.3.0"}})
@@ -54,7 +54,12 @@ def update(github, app, push):
             timeout=Made.TIMEOUT,
         )
         readers = Readers(
-            reader, app.read_running_commit, app.read_health, app.read_https, push.ran
+            reader,
+            app.read_running_commit,
+            app.read_health,
+            app.read_https,
+            push.ran,
+            FakeDeploys().before,
         )
         return readiness_of(footprint(NO_DEPLOY), frozenset(), False, readers).features[0].answer
 

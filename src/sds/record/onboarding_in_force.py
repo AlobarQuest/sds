@@ -20,8 +20,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from sds.checks.result import Answer
-from sds.members_and_directives.readiness import APP_ITEM, AddedBy, ReadyFor, database_item
+from sds.members_and_directives.onboarding_proposal import (
+    databases_not_ready,
+    features_on,
+    missing_content,
+)
+from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
+    APP_ITEM,
+    AddedBy,
+    ReadyFor,
+    database_item,
+)
 from sds.orchestrator.actors import Actor
 from sds.record.member_entries import MemberEntry, Reported
 from sds.record.member_parts import FOOTPRINT_FIELDS, HowOnboarded, Onboarded
@@ -38,6 +48,30 @@ class InForce:
 
     onboarded: Onboarded
     proposed: OnboardingProposed | None
+
+    @property
+    def off(self) -> tuple[ReadyFor, ...]:
+        """The features off for the member. A member onboarded by hand was never asked, so none is
+        off: it keeps running what its footprint holds until a correction is in force."""
+        if self.onboarded.how is HowOnboarded.BY_HAND:
+            return ()
+        return tuple(each for each in ReadyFor if each not in self.onboarded.features)
+
+    @property
+    def databases_not_ready(self) -> tuple[str, ...]:
+        """The footprint's databases that house rule 5 doesn't back up, by the approved proposal;
+        none for a member onboarded by hand."""
+        if self.onboarded.how is HowOnboarded.BY_HAND or self.proposed is None:
+            return ()
+        missing = [missing_content(each) for each in self.proposed.missing]
+        return databases_not_ready(self.onboarded.databases, missing)
+
+    @property
+    def not_deployed_yet(self) -> bool:
+        """Whether the approved proposal's checks found nothing to read at the app's addresses,
+        since the app onboarding creates wasn't deployed yet."""
+        lacks = () if self.proposed is None else self.proposed.missing
+        return any(item.what == ADDRESSES_ITEM for _, item in lacks)
 
 
 def correction_in_force(proposed: OnboardingProposed, by: Actor, at: datetime) -> Reported:
@@ -83,15 +117,9 @@ def created_by(proposed: OnboardingProposed) -> frozenset[str]:
 
 
 def features_once_created(proposed: OnboardingProposed) -> tuple[ReadyFor, ...]:
-    """The features on once what `proposed` creates is created: those it passed, and Backups when it
-    couldn't be checked only because onboarding creates databases it lacks."""
-    answers = dict(proposed.readiness)
-    on = {feature for feature, answer in answers.items() if answer is Answer.PASSED}
-    lacks = [item for feature, item in proposed.missing if feature is ReadyFor.BACKUPS]
-    created = bool(lacks) and all(item.added_by is AddedBy.ONBOARDING for item in lacks)
-    if answers.get(ReadyFor.BACKUPS) is Answer.COULDNT_CHECK and created:
-        on.add(ReadyFor.BACKUPS)
-    return tuple(feature for feature in ReadyFor if feature in on)
+    """The features on once what `proposed` creates is created, as the client's page shows them
+    (`onboarding_proposal.features_on`)."""
+    return features_on(proposed.content())
 
 
 def _onboarded(proposed: OnboardingProposed, entry: MemberEntry) -> Onboarded:

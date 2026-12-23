@@ -22,6 +22,7 @@ from sds.make.candidate import Candidate
 from sds.members_and_directives.coverage import Known
 from sds.members_and_directives.declared import Declared
 from sds.members_and_directives.directives import Directive
+from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.kinds_of_change import (
     HOUSE_RULE_KINDS,
     KINDS_OF_CHANGE,
@@ -66,6 +67,9 @@ MEMBER = Member(name="member-a", client=CLIENT)
 class OneDependency:
     def npm_members(self):
         return (MemberName.of(MEMBER),)
+
+    def update(self, member):
+        return FeatureInForce(FeatureIs.ON)
 
     def locked_versions(self, member):
         return {"lodash": Locked("4.17.20")}

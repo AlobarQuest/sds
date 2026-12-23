@@ -60,11 +60,11 @@ Its restart lane (`restart_lane`, house rule 4), given the client's members, the
 Release parts, a health reader, and the Warden's stop, reads each deployed app's health address on a
 timer, and gives an app that fails every try as down, whatever else is true of its member. Unless a
 deploy or a rollback of it is acting (`sds.orchestrator.under_way`), a restart of it is open or past
-its limit, or house rule 4 is turned off for the member, it reports it through the "something
-happened" door too, as the kind of fact `APP_DOWN`, whose rule gives a restart, and gives Intake's
-answer. It gives an app that's back once, which resolves its alert, and nothing for one that's still
-up. It gives couldn't check once a read has failed to check for longer than Intake's time limit,
-and, with no answer, an app whose restarts are past their limit.
+its limit, the Warden's stop isn't clear, or house rule 4 is turned off for the member, it reports
+it through the "something happened" door too, as the kind of fact `APP_DOWN`, whose rule gives a
+restart, and gives Intake's answer. It gives an app that's back once, which resolves its alert, and
+nothing for one that's still up. It gives couldn't check once a read has failed to check for longer
+than Intake's time limit, and, with no answer, an app whose restarts are past their limit.
 House rule 4's settings are `restart_settings`; the proposal texts for every fact are
 `fact_texts.FACT_TEXTS`.
 

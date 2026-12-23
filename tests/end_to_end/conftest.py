@@ -84,6 +84,7 @@ from sds.landlord.server import landlord_server
 from sds.landlord.settings import settings_from
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.members_and_directives.people import Client, Member
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.bitwarden.settings import ORGANIZATION, SDS_PROJECT
 from sds.modules.github.reader import ENTRIES_KEY, LOCK_FILE, MANIFEST
 from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
@@ -474,8 +475,9 @@ def wired_instance(folder, router, settings, sdk, credential):
         landlord_credential_file=folder / "landlord-credential",
     )
     warden = Actor(ActorKind.WARDEN, "the Warden")
-    onboarding = onboarding_from(onboarding_file(), CLIENT.name, warden, now())
-    # The client approves the footprint before onboarding's entry is added (D-174).
+    file = onboarding_from(onboarding_file(), CLIENT.name, warden, now())
+    onboarding = replace(file, features=tuple(ReadyFor))
+    # Every feature is on, and the client approves the footprint before the entry is added (D-174).
     for entry in (*approval_of(onboarding), onboarding):
         outside.member_record.add(entry)
     outside = replace(outside, model=NeverSent())

@@ -3,10 +3,18 @@ force, whatever is proposed or refused after it."""
 
 from dataclasses import replace
 
-from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor, database_item
+from sds.members_and_directives.readiness import (
+    AddedBy,
+    Missing,
+    ReadyFor,
+    database_item,
+    existing_item,
+)
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
+from sds.record.member_parts import HowOnboarded
 from sds.record.onboarding_in_force import (
+    InForce,
     correction_in_force,
     created_by,
     features_once_created,
@@ -53,12 +61,39 @@ def test_a_correction_refused_leaves_the_one_in_force():
     assert force is not None and force.onboarded == onboarded(MEMBER)
 
 
-def test_backups_is_on_only_when_onboarding_creates_every_database_it_lacks():
+def lacking(first, second):
+    """An onboarding of two databases, which lacks for Backups what's given of each."""
     proposed, _ = approval_of(replace(CORRECTED, databases=("db-1", "db-2")))
-    first, second = (Missing(database_item(name), AddedBy.ONBOARDING) for name in ("db-1", "db-2"))
-    outside = replace(second, added_by=AddedBy.OUTSIDE_SDS)
-    both = replace(proposed, missing=tuple((ReadyFor.BACKUPS, item) for item in (first, second)))
-    one = replace(proposed, missing=tuple((ReadyFor.BACKUPS, item) for item in (first, outside)))
+    return replace(proposed, missing=((ReadyFor.BACKUPS, first), (ReadyFor.BACKUPS, second)))
+
+
+def created(name):
+    return Missing(database_item(name), AddedBy.ONBOARDING)
+
+
+def exists(name):
+    return Missing(existing_item(database_item(name)), AddedBy.OUTSIDE_SDS)
+
+
+def test_backups_is_on_when_at_least_one_database_is_ready():
+    both = lacking(created("db-1"), created("db-2"))
+    one = lacking(created("db-1"), exists("db-2"))
+    neither = lacking(exists("db-1"), exists("db-2"))
     assert features_once_created(both) == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
-    assert features_once_created(one) == features_once_created(proposed) == (ReadyFor.UPDATE,)
+    assert features_once_created(one) == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
+    assert features_once_created(neither) == (ReadyFor.UPDATE,)
     assert (created_by(both), created_by(one)) == ({"db-1", "db-2"}, {"db-1"})
+
+
+def test_what_is_off_and_which_databases_arent_ready_are_the_onboardings_in_force():
+    one = lacking(created("db-1"), exists("db-2"))
+    entry = replace(CORRECTED, databases=("db-1", "db-2"))
+    force = InForce(entry, one)
+    assert force.off == (ReadyFor.DEPLOY, ReadyFor.BACKUPS, ReadyFor.MIGRATIONS)
+    assert force.databases_not_ready == ("db-2",)
+
+
+def test_a_member_onboarded_by_hand_has_nothing_off():
+    by_hand = InForce(replace(CORRECTED, how=HowOnboarded.BY_HAND, features=()), None)
+    assert (by_hand.off, by_hand.databases_not_ready) == ((), ())
+    assert by_hand.not_deployed_yet is False
