@@ -6,7 +6,6 @@ And two checks of the record's backups, which change nothing: whether the landlo
 record, so that the landlord can back it up, and whether the client has a bucket for them, which a
 person makes (`docs/operations/landlord-backups.md`)."""
 
-import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Final
@@ -34,7 +33,6 @@ from kit_settings import INSTANCE, RECORD, KitSettings
 
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.private_hosts import Private
-from sds.landlord.backup_settings import read_buckets
 from sds.landlord.clients import ListError, clients_from
 from sds.landlord.settings import OPTIONAL
 from sds.landlord.vendors import NewResource, VendorFailed
@@ -78,11 +76,35 @@ except urllib.error.HTTPError as error:
     reply = error
 print(json.load(reply)["list"])
 """
-# The landlord's setting that names its buckets file, in its container.
-[BUCKETS] = [group["backup_buckets"][0] for group in OPTIONAL if "backup_buckets" in group]
+# The landlord's setting that names its buckets file.
+[BUCKETS_SETTING] = [each["backup_buckets"][0] for each in OPTIONAL if "backup_buckets" in each]
+# Prints why the landlord has nowhere to put the client's backups, or nothing when it has: on its
+# own settings, as its own user, by its own readers. The credential never leaves it.
+NO_BUCKET: Final = f"""
+import os, sys
+from pathlib import Path
+from sds.landlord.backup_settings import read_buckets, read_storage_credential
+from sds.landlord.backups import NO_BACKUPS, NO_BUCKET
+from sds.landlord.clients import ListError
+
+def why():
+    path = os.environ.get("{BUCKETS_SETTING}")
+    if not path:
+        return NO_BACKUPS
+    try:
+        bucket = read_buckets(Path(path)).get(sys.argv[1])
+    except ListError as error:
+        return str(error)
+    if bucket is None:
+        return NO_BUCKET
+    credential = read_storage_credential(bucket)
+    return credential if isinstance(credential, str) else ""
+
+print(why())
+"""
 A_BUCKET: Final = (
-    "give the client a bucket for its backups, as `docs/operations/landlord-backups.md` says, and"
-    " run this again"
+    "give the client a bucket for its backups, as `docs/operations/landlord-backups.md` says, with"
+    " the landlord's two settings for it in the settings file, and run this again"
 )
 
 
@@ -100,11 +122,13 @@ def new_resource(kit: Kit, name: str, part: str) -> NewResource:
     )
 
 
-def record(kit: Kit) -> bool:
-    """The record's database server, its two roles, and its database."""
-    changed, name, image = False, kit.names.record, kit.settings.images[RECORD]
+def records_database(kit: Kit) -> bool:
+    """The record's database server in Coolify, started when it isn't running. The landlord's list
+    names it by the uuid found here."""
+    changed, name = False, kit.names.record
     uuid = kit.coolify.database_named(kit.project, ENVIRONMENT, name)
     if uuid is None:
+        image = kit.settings.images[RECORD]
         uuid = kit.coolify.create_database(new_resource(kit, name, RECORD), image)
         changed = True
     elif kit.runs(uuid) is None:
@@ -112,11 +136,16 @@ def record(kit: Kit) -> bool:
         changed = True
     # Coolify names a database's container by its uuid.
     kit.record = uuid
-    found = kit.until("the record's database", lambda: kit.runs(uuid))
-    check_runs_as_given(found, image, kit.settings.limits[RECORD])
+    return changed
+
+
+def record(kit: Kit) -> bool:
+    """The record's database server as the settings give it, its two roles, and its database."""
+    found = kit.until("the record's database", lambda: kit.runs(kit.record))
+    check_runs_as_given(found, kit.settings.images[RECORD], kit.settings.limits[RECORD])
     kit.until("the record's database, ready", lambda: _ready(kit))
     if _ask(kit, "postgres", _named(kit) + WHOLE).split() == ["role", "role", "database"]:
-        return changed
+        return False
     passwords = {
         "owner_password": kit.secrets["record_owner_password"].reveal(),
         "running_password": kit.secrets["record_password"].reveal(),
@@ -223,40 +252,21 @@ def listed_check(server: Server, settings: KitSettings, landlord: str) -> Result
 
 
 def backups_check(server: Server, settings: KitSettings, landlord: str) -> Result:
-    """Whether the landlord has a bucket for the client's backups, and its credential."""
+    """Whether the landlord, as it runs now, has a bucket for the client's backups, and can read its
+    credential."""
+    asked = (PYTHON, "-c", NO_BUCKET, settings.name)
     try:
-        missing = _no_bucket(server, settings, landlord)
+        ran = server.execute(landlord, asked, "/", EXEC_LIMIT, EXEC_CAP)
     except VendorFailed as error:
-        # Not swallowed: what can't be read is couldn't check, with the reason.
+        # Not swallowed: what can't be asked is couldn't check, with the reason.
         return Result(BACKUPS, Answer.COULDNT_CHECK, str(error))
-    if missing:
+    if ran.exit_code != 0:
+        reason = "the landlord didn't say whether the client has a bucket"
+        return Result(BACKUPS, Answer.COULDNT_CHECK, reason)
+    if missing := ran.output.decode(errors="replace").strip():
         reason = f"{Names(settings.name).record} can't be backed up: {missing}"
         return Result(BACKUPS, Answer.FAILED, reason)
     return Result(BACKUPS, Answer.PASSED)
-
-
-def _no_bucket(server: Server, settings: KitSettings, landlord: str) -> str:
-    """Why the landlord has nowhere to put the client's backups, or `` when it has."""
-    path = settings.landlord.get(BUCKETS)
-    if not path:
-        return "the landlord has no backups set"
-    held = server.read_file(landlord, path)
-    if held is None:
-        return "the landlord has no buckets file"
-    with tempfile.TemporaryDirectory() as folder:
-        copy = Path(folder) / "buckets.toml"
-        copy.write_bytes(held)
-        try:
-            bucket = read_buckets(copy).get(settings.name)
-        except ListError as error:
-            # Not swallowed: it's the reason, which holds no value of the file's.
-            return str(error)
-    if bucket is None:
-        return "the buckets file gives the client no bucket"
-    # Looked for and never read: it's a secret.
-    if server.kind(landlord, str(bucket.credential)) is None:
-        return "its bucket's credential isn't placed"
-    return ""
 
 
 def backups(kit: Kit) -> bool:

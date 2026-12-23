@@ -41,7 +41,7 @@ database = "sds_record"
 - Being a record opens the backup ask alone. Every other ask that takes a name refuses it.
 
 **How a record gets on the list.** [The server kit](server-run.md) puts it there, in its step
-`landlord's list`, once it has made the record's database or found it: `<client>-record`, the uuid
+`landlord's list`, as soon as it has made the record's database or found it: `<client>-record`, the uuid
 Coolify gives that database, and `record_database` from the settings file. The kit writes the list in that
 step alone, so it never writes one without the record. A list from an earlier kit gets it at the next
 run, and a record changed by hand is put back to these values. For a client the kit doesn't serve, a
@@ -54,7 +54,7 @@ record's backup on a schedule yet.
 | `step` | Passed | Failed | Couldn't check |
 |---|---|---|---|
 | `record on the landlord's list` | The landlord calls its list good, and the list names the record by the kit's name, its database, and the uuid of a database on the client's instance network | There's no list, it's bad, or it doesn't name the record so | The landlord or Docker didn't answer, or no container has that uuid |
-| `record's backups` | The client has a bucket, and its credential is placed | The record can't be backed up, and `reason` says why | The buckets file couldn't be read |
+| `record's backups` | The landlord, as it runs now, has a bucket for the client and can read its credential | The record can't be backed up, and `reason` says why | The landlord couldn't be asked |
 
 A run ends with `record's backups` too. With no bucket for the client, it does everything else, says
 `<client>-record can't be backed up`, and exits 4, a person's step, at every run until

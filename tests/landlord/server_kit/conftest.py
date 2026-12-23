@@ -15,7 +15,7 @@ import pytest
 from kit import HeldToken, run
 from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
-from kit_record import LISTS_ANSWER
+from kit_record import LISTS_ANSWER, NO_BUCKET
 from kit_run import Kit
 from kit_server import Details, Network, Ran, Server
 
@@ -207,6 +207,9 @@ class FakeServer(Server):
             case [_, "-c", script, _] if script == LISTS_ANSWER:
                 self._fail("health")
                 return Executed(0, self._lists_answer(box).encode(), False)
+            case [_, "-c", script, client] if script == NO_BUCKET:
+                self._fail("buckets")
+                return Executed(0, self._no_bucket(box, client).encode(), False)
             case [_, "-c", _, address]:
                 code = 1 if name in self.unhealthy else 0
                 assert address.startswith("http://127.0.0.1:")
@@ -232,6 +235,18 @@ class FakeServer(Server):
         except ListError:
             return "failed\n"
         return "passed\n"
+
+    def _no_bucket(self, box, client):
+        """What the landlord's own readers say of the client's bucket."""
+        path = box.environment.get("SDS_LANDLORD_BACKUP_BUCKETS")
+        if not path:
+            return "the landlord has no backups set\n"
+        held = box.files.get(path)
+        if held is None or f"[clients.{client}]".encode() not in held[0]:
+            return "the buckets file gives the client no bucket\n"
+        if box.files.get(BUCKETS_CREDENTIAL, (b"", 0, ROOT_OWNER))[1:] != (0o400, SDS_OWNER):
+            return "the client's R2 credential couldn't be read\n"
+        return "\n"
 
     def _issue(self, box, given):
         assert given["--to"] not in box.files

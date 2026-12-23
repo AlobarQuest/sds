@@ -58,7 +58,16 @@ from kit_networks import (
     range_check,
     standing_landlord,
 )
-from kit_record import BACKUPS, LISTED, backups, backups_check, listed_check, migrations, record
+from kit_record import (
+    BACKUPS,
+    LISTED,
+    backups,
+    backups_check,
+    listed_check,
+    migrations,
+    record,
+    records_database,
+)
 from kit_run import Kit, StopRun
 from kit_secrets import read_secrets
 from kit_server import Server
@@ -93,8 +102,11 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("place in Coolify", place_in_coolify),
     ("landlord", landlord),
     ("landlord's files", landlords_files),
-    ("record", record),
+    ("record's database", records_database),
+    # As soon as the uuid is known, so that a record's step that stops the run holds up no change to
+    # what the client may reach.
     (THE_LIST, the_list),
+    ("record", record),
     ("record's migrations", migrations),
     ("instance", instance),
     ("instance's files", instances_files),

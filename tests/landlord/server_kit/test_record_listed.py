@@ -2,6 +2,7 @@
 its database is made, and never writes a list without it; and `--check` answers for it, and for
 whether it can be backed up, with one of the three answers."""
 
+import os
 import subprocess
 import sys
 import tomllib
@@ -9,7 +10,7 @@ import tomllib
 import pytest
 from kit import A_PERSONS_STEP, check, main
 from kit_derived import read_settings
-from kit_record import LISTS_ANSWER
+from kit_record import BUCKETS_SETTING, LISTS_ANSWER, NO_BUCKET
 from kit_server import Ran
 
 from sds.landlord.created import DATABASE, created_record
@@ -81,7 +82,7 @@ def test_a_record_an_older_kits_list_leaves_out_is_put_on_it(world):
     assert (len(changes), files[CLIENTS_FILE][0]) == (1, listed[0])
 
 
-@pytest.mark.parametrize("stopped", ["no database", "list refused", "migrate"])
+@pytest.mark.parametrize("stopped", ["no database", "no roles", "list refused", "migrate"])
 def test_a_run_stopped_partway_never_lists_the_client_without_its_record(
     world, monkeypatch, stopped
 ):
@@ -92,16 +93,30 @@ def test_a_run_stopped_partway_never_lists_the_client_without_its_record(
     )
     with monkeypatch.context() as broken:
         if stopped == "no database":
+            broken.setattr(world.coolify, "_make", _refuses(world.coolify._make, "postgresqls"))
+        elif stopped == "no roles":
             broken.setattr(world.server, "_psql", lambda *given: Ran(1, ""))
         elif stopped == "list refused":
             broken.setattr(world.server, "_change_list", lambda name, given: Ran(3, ""))
         else:
             broken.setattr(world.server, "_migrate", lambda: Ran(3, ""))
         assert world.run()[0] in (1, 3)
+    assert stopped != "no database" or lists == []
     assert world.run()[0] == 0
     assert record_of(files_of(world))["uuid"] == uuid_of(world)
     assert lists and all(b'"record" = {' in each for each in lists)
     assert world.run()[2] == []
+
+
+def _refuses(make, refused):
+    """Coolify's make, but for one kind."""
+
+    def made(kind, given):
+        if kind == refused:
+            raise OSError("made up")
+        return make(kind, given)
+
+    return made
 
 
 def test_a_change_to_the_settings_keeps_the_record_on_every_list_written(
@@ -117,11 +132,12 @@ def test_a_change_to_the_settings_keeps_the_record_on_every_list_written(
     monkeypatch.setattr(
         world.server, "_change_list", lambda name, given: lists.append(given) or change(name, given)
     )
-    # A run stopped at the record's step leaves the list in place, with the record on it.
+    # What the settings take away is off the list, even when the record then stops the run.
     with monkeypatch.context() as broken:
         broken.setattr(world.server, "_psql", lambda *given: Ran(1, ""))
-        assert world.run()[0] == 1
-    assert (lists, record_of(files_of(world))) == ([], before)
+        code, lines, _ = world.run()
+    assert (code, lines[-1]["at"]) == (1, "record")
+    assert (len(lists), record_of(files_of(world))) == (1, before)
     assert world.run()[0] == 0
     assert (len(lists), record_of(files_of(world))) == (1, before)
 
@@ -224,16 +240,12 @@ def another_clients_bucket(world, files):
     put(files, BUCKETS_FILE, buckets_table("somebody-else"))
 
 
-def a_bad_buckets_file(world, files):
-    put(files, BUCKETS_FILE, b"not toml [")
-
-
-def no_credential(world, files):
-    del files[BUCKETS_CREDENTIAL]
+def another_users_credential(world, files):
+    put(files, BUCKETS_CREDENTIAL, b"made up")
 
 
 def buckets_unreadable(world, files):
-    world.server.failing.add(f"read {BUCKETS_FILE}")
+    world.server.failing.add("buckets")
 
 
 @pytest.mark.parametrize(
@@ -241,8 +253,7 @@ def buckets_unreadable(world, files):
     [
         (no_buckets_file, "failed"),
         (another_clients_bucket, "failed"),
-        (a_bad_buckets_file, "failed"),
-        (no_credential, "failed"),
+        (another_users_credential, "failed"),
         (buckets_unreadable, "couldn't check"),
     ],
 )
@@ -271,6 +282,49 @@ def test_a_client_with_no_backups_set_has_everything_made_and_is_told_its_record
     code, lines = checked(world, capsys)
     assert (code, lines[BACKUPS]["answer"]) == (1, "failed")
     assert "can't be backed up" in lines[BACKUPS]["reason"]
+
+
+def test_the_check_asks_the_running_landlord_and_not_the_settings_file(world, capsys):
+    settings = world.kit.settings
+    world.kit.settings = read_settings(EXAMPLE)
+    world.run()
+    # Backups are set in the file, and no run has started the landlord on them yet.
+    world.kit.settings = settings
+    code, lines = checked(world, capsys)
+    assert (code, lines[BACKUPS]["answer"]) == (1, "failed")
+
+
+@pytest.mark.parametrize(
+    ("breaks", "said"),
+    [
+        (None, ""),
+        ("no setting", "the landlord has no backups set"),
+        ("no file", "the buckets file can't be read: FileNotFoundError"),
+        ("no client", "the buckets file gives the client no bucket"),
+        ("credential others read", "the client's R2 credential couldn't be read"),
+        ("no credential", "the client's R2 credential isn't there"),
+    ],
+)
+def test_the_backups_script_says_by_the_landlords_own_readers_why_theres_no_bucket(
+    tmp_path, breaks, said
+):
+    credential, buckets = tmp_path / "credential", tmp_path / "buckets.toml"
+    value = f"{'a' * 32}:{'b' * 32}"
+    if breaks != "no credential":
+        credential.write_text(value)
+        credential.chmod(0o444 if breaks == "credential others read" else 0o400)
+    client = "somebody-else" if breaks == "no client" else "testclient"
+    if breaks != "no file":
+        text = buckets_table(client).decode().replace(BUCKETS_CREDENTIAL, str(credential))
+        buckets.write_text(text)
+    environment = {BUCKETS_SETTING: "" if breaks == "no setting" else str(buckets)}
+    ran = subprocess.run(
+        [sys.executable, "-c", NO_BUCKET, "testclient"],
+        env=os.environ | environment,
+        capture_output=True,
+    )
+    assert (ran.returncode, ran.stdout.decode().strip()) == (0, said)
+    assert value.encode() not in ran.stdout + ran.stderr
 
 
 def test_the_command_checks_the_records_entry(world, changed_settings, capsys, tmp_path):
