@@ -14,7 +14,7 @@ This holds all of #327, whose own report is `sds-vps-2-7-landlord-state-report.m
 
 ## Checks
 
-- `make check`, one whole run: PENDING
+- `make check`, one whole run with `main` merged in: `all checks: passed`; 22,703 of 22,703 tests. An earlier run was terminated from outside before its tests began, cause unknown, and counts for nothing. After the whole run I changed only this report.
 - The state copy's tests: 99 passed. The three tests of the new lines failed before the code changed.
 - With the landlord's credential dropped from the excluded set, both cases of its test failed and nothing else did. I put it back, and they passed.
 - `/code-review` (low): no findings. `code-standards risk`: `normal`.
