@@ -17,6 +17,7 @@ from kit_derived import (
     instances_settings,
     records_entry,
 )
+from kit_landlord import healths_answer
 from kit_networks import write_if_other
 from kit_run import (
     EXEC_CAP,
@@ -33,7 +34,6 @@ from kit_settings import INSTANCE, RECORD, KitSettings
 
 from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
-from sds.identity_and_secrets.private_hosts import Private
 from sds.landlord.clients import ListError, clients_from
 from sds.landlord.settings import OPTIONAL
 from sds.landlord.vendors import NewResource, VendorFailed
@@ -67,16 +67,6 @@ SETTINGS_FILE: Final = "/etc/sds/settings.toml"
 MIGRATE_ANSWERS: Final = {1: failed, 2: failed, 3: couldnt_check}
 LISTED: Final = "record on the landlord's list"
 BACKUPS: Final = "record's backups"
-# Prints the answer that the landlord's health gives of the list in place. It's a 503, with the same
-# body, while any check hasn't passed.
-LISTS_ANSWER: Final = """
-import json, sys, urllib.error, urllib.request
-try:
-    reply = urllib.request.urlopen(sys.argv[1], timeout=10)
-except urllib.error.HTTPError as error:
-    reply = error
-print(json.load(reply)["list"])
-"""
 # The landlord's setting that names its buckets file.
 [BUCKETS_SETTING] = [each["backup_buckets"][0] for each in OPTIONAL if "backup_buckets" in each]
 # Prints, as a JSON object, the answer to whether the landlord has somewhere to put the client's
@@ -232,10 +222,7 @@ def listed_check(server: Server, settings: KitSettings, landlord: str) -> Result
         held = server.read_file(landlord, CLIENTS_FILE)
         if held is None:
             return Result(LISTED, Answer.FAILED, "the landlord has no list yet")
-        address = f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready"
-        asked = (PYTHON, "-c", LISTS_ANSWER, address)
-        ran = server.execute(landlord, asked, "/", EXEC_LIMIT, EXEC_CAP)
-        said = ran.output.decode(errors="replace").strip() if ran.exit_code == 0 else ""
+        said = healths_answer(server, landlord, "list")
         if said == Answer.FAILED.value:
             reason = f"the landlord's list is bad: `docker logs {landlord}` names each problem"
             return Result(LISTED, Answer.FAILED, reason)

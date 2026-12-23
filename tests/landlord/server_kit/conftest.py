@@ -15,7 +15,8 @@ import pytest
 from kit import HeldToken, run
 from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
-from kit_record import LISTS_ANSWER, NO_BUCKET
+from kit_landlord import HEALTHS_ANSWER
+from kit_record import NO_BUCKET
 from kit_run import Kit
 from kit_server import Details, Network, Ran, Server
 
@@ -86,6 +87,8 @@ class FakeServer(Server):
         self.add_network("coolify", "10.0.1.0/24")
         self.changes: list[str] = []
         self.failing: set[str] = set()
+        # What the landlord's health says of the copy of its own state.
+        self.states_backup = "passed"
         self.not_pulled: set[str] = set()
         self.images: set[str] = set()
         self.routes = "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
@@ -204,9 +207,10 @@ class FakeServer(Server):
         match list(command):
             case ["sh", "-c", ready] if "pg_isready" in ready:
                 code = 0
-            case [_, "-c", script, _] if script == LISTS_ANSWER:
+            case [_, "-c", script, _, asked] if script == HEALTHS_ANSWER:
                 self._fail("health")
-                return Executed(0, self._lists_answer(box).encode(), False)
+                said = self._lists_answer(box) if asked == "list" else f"{self.states_backup}\n"
+                return Executed(0, said.encode(), False)
             case [_, "-c", script, client] if script == NO_BUCKET:
                 self._fail("buckets")
                 return Executed(0, self._no_bucket(box, client).encode(), False)

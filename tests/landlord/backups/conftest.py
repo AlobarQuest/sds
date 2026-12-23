@@ -16,6 +16,8 @@ from sds.identity_and_secrets.landlord_replies import RESOURCE
 from sds.identity_and_secrets.outbound import FileBody
 from sds.landlord.backup_settings import Backups, BackupSettings
 from sds.landlord.created import DATABASE, created_record
+from sds.landlord.state_copy import StateCopies
+from sds.landlord.state_files import StateFiles
 from sds.landlord.vendors import VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.conftest import FakeHosting, FakeTokens, fake_launches, running_landlord
@@ -135,8 +137,21 @@ def backing_landlord(tmp_path, storage=None, most_bytes=MOST_BYTES):
         settings=BackupSettings(buckets, most_bytes, 60, RETENTION_DAYS),
         dumps=tmp_path / "state" / "dumps",
     )
+    files = StateFiles(
+        state=tmp_path / "state",
+        clients=tmp_path / "clients.toml",
+        hashes=tmp_path / "hashes.json",
+        buckets=buckets,
+        dumps=backups.dumps,
+        secrets=frozenset({tmp_path / "state" / "created" / "coolify-token.json"}),
+    )
     with running_landlord(
-        tmp_path, FakeTokens(), FakeHosting(), launches=launches, backups=backups
+        tmp_path,
+        FakeTokens(),
+        FakeHosting(),
+        launches=launches,
+        backups=backups,
+        state_copies=StateCopies(files, backups, launches),
     ) as running:
         journal = running.launches.journal
         journal.write_created("a-database", created_record("client-a", DATABASE, "dbuuida1", 1, 1))
