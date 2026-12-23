@@ -8,7 +8,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.instance.alert_book import AlertBook, SentOrOwed
-from sds.instance.off_the_loop import Background, SenderOffTheLoop
+from sds.instance.off_the_loop import Background, NotAnsweredYet, SenderOffTheLoop
 from sds.instance.runner_alerts import path_check
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
@@ -201,3 +201,20 @@ def test_a_send_with_no_answer_yet_is_couldnt_check_and_not_failed(clock):
         waiting.pop(0)()
     book.end_of_pass()
     assert book.path().answer is Answer.PASSED
+
+
+def test_a_failed_path_stays_failed_while_its_next_check_waits_for_an_answer(clock):
+    failed = SendAnswer(Send.COULDNT_SEND, reason="made-up")
+    waits = NotAnsweredYet(Send.COULDNT_SEND, reason="made-up")
+    answers = [failed, waits, waits, SendAnswer(Send.SENT, outcome="created")]
+
+    class Slow:
+        def send(self, alert):
+            return answers.pop(0)
+
+    book = AlertBook(Slow(), clock, EVERY, CHECK)
+    said = []
+    for _ in range(4):
+        book.end_of_pass()
+        said.append(book.path().answer)
+    assert said == [Answer.FAILED] * 3 + [Answer.PASSED]

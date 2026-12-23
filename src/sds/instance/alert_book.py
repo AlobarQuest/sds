@@ -23,7 +23,7 @@ again once nothing has been taken for `check_every`. The check sends `check`: an
 on a key that never fires. alert-hub ignores a resolved alert that isn't open, and tells no one
 (`sds.modules.alert_hub.sender`). `path` gives what's known as a check's answer, which health shows
 and the heartbeat rests on. A send that alert-hub hasn't answered yet is couldn't check there, not
-failed.
+failed, but a failure before it stands until something is taken.
 
 The runner's loop calls everything here but `owe` and `path`, which any thread may.
 """
@@ -106,6 +106,8 @@ class AlertBook:
         self._kept: dict[str, _Kept] = {}
         self._open: dict[Hashable, frozenset[str]] = {}
         self._last: SendAnswer | None = None
+        # Whether the last send that was answered failed.
+        self._failed = False
         self._last_at = clock()
 
     def send(self, alert: Alert) -> SendAnswer:
@@ -167,19 +169,17 @@ class AlertBook:
 
     def path(self) -> Result:
         """Passed when alert-hub took the last thing sent and every alert raised; failed when it
-        didn't; couldn't check while nothing has been sent, or an answer hasn't come yet."""
+        didn't, until it takes something; couldn't check while nothing has been sent, or an answer
+        hasn't come yet."""
         return run_check(PATH_CHECK, self._path)
 
     def _path(self) -> Found:
         last, waited_for = self._last, self._not_taken()
-        not_yet = isinstance(last, NotAnsweredYet)
-        if any(kept.failed for kept in waited_for) or (
-            last is not None and last.answer is not Send.SENT and not not_yet
-        ):
+        if self._failed or any(kept.failed for kept in waited_for):
             return Found(1, "path to alert-hub", problems=(NOT_TAKEN,))
         if last is None:
             raise CouldntCheckError(NOT_CHECKED)
-        if not_yet or any(kept.unanswered for kept in waited_for):
+        if isinstance(last, NotAnsweredYet) or any(kept.unanswered for kept in waited_for):
             raise CouldntCheckError(NOT_ANSWERED)
         return Found(1, "path to alert-hub")
 
@@ -230,6 +230,8 @@ class AlertBook:
                 Send.COULDNT_SEND, reason=f"the sender raised: {type(error).__name__}"
             )
         self._last, self._last_at = answer, self._clock()
+        if not isinstance(answer, NotAnsweredYet):
+            self._failed = answer.answer is not Send.SENT
         return answer
 
 
