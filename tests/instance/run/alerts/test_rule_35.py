@@ -13,6 +13,7 @@ from sds.instance.wiring import wire
 from sds.orchestrator.stop import Switch
 from tests.instance.run.alerts.conftest import titled
 from tests.instance.run.conftest import CREDENTIAL, FreshAges, changed
+from tests.instance.run.test_exposure_alerts import exposed, tellings
 
 UNREADABLE = "The Warden's stop is missing or can't be read"
 
@@ -76,3 +77,41 @@ def test_rule_35_a_lane_that_only_alerts_runs_under_a_stop_and_nothing_else_does
 
     assert titled(hub, RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE.title) != []
     assert (record.kept, registry.sent, landlord.sent) == ([], [], [])
+
+
+def test_rule_35_a_lane_that_only_alerts_adds_nothing_to_the_record_under_a_stop(
+    settings, outside, clock, stop, record, member_record, passes
+):
+    """Everything the lanes that only alert could tell of is due: an exposure and old secrets."""
+    exposed(record, clock)
+    kept, of_members = list(record.kept), list(member_record.kept)
+    stop.switch = Switch.STOPPED
+    wired = wire(
+        settings, replace(outside, client_ages=OldAges(clock)), clock=clock, credential=CREDENTIAL
+    )
+
+    passes(wired).run()
+
+    assert any(lane.only_alerts for lane in wired.reporters)
+    assert (record.kept, member_record.kept) == (kept, of_members)
+
+
+@pytest.mark.parametrize("text", ["stop\n", None], ids=["set", "can't be read"])
+def test_rule_35_an_exposure_waits_out_a_stop_and_is_told_once_its_lifted(
+    on_a_file, tmp_path, clock, record, passes, hub, text
+):
+    path = tmp_path / "stop"
+    if text is not None:
+        path.write_text(text)
+    exposed(record, clock)
+    kept = list(record.kept)
+    loop = passes(on_a_file(path))
+
+    loop.run(2)
+    assert record.kept == kept
+    assert titled(hub, RunnerAlert.EXPOSED_CREDENTIAL.title) == []
+
+    path.write_text("clear\n")
+    loop.run()
+    assert [each.number for each in tellings(record)] == [1]
+    assert len(titled(hub, RunnerAlert.EXPOSED_CREDENTIAL.title)) == 1

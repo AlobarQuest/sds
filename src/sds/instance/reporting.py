@@ -1,5 +1,6 @@
 """How the runner holds a lane: its name, which its failure's alert says, whether it only alerts, so
-the Warden's stop doesn't hold it (rule 35), and what each of its runs looked at whole.
+the Warden's stop doesn't hold it (rule 35), and what each of its runs looked at whole. A lane that
+adds an entry to the record acts, so it never counts as one that only alerts.
 
 A lane gives no report both when all is well and when it wasn't due, so its reports alone can't say
 that a condition closed. A lane whose reports don't name everything it looked at keeps `looked`, the

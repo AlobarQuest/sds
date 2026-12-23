@@ -7,7 +7,7 @@ Outcome: done
 - **Tried until it arrives.** `AlertBook` (`src/sds/instance/alert_book.py`) stands in front of the runner's sender. An alert alert-hub didn't take, or isn't known to have taken, is tried once in every pass, even when its condition has closed. A server error's alert that wasn't taken joins it. One refused as it's written goes in fixed words on the same key.
 - **After a restart** the book is empty and every condition still open is found again and sent.
 - **Sent again only after a set time**, the new setting `alert_again_after`: 60 to 86400 seconds, 21600 (6 hours) by default. A new condition, and one that closed and opened again, even within one pass, is sent at once.
-- **The stop.** A stop file that's missing, can't be read, or holds anything but `clear` or `stop` raises its own alert, and still stops everything that acts. The two lanes that only alert run under any stop.
+- **The stop.** A stop file that's missing, can't be read, or holds anything but `clear` or `stop` raises its own alert, and still stops everything that acts. The client's secrets' ages lane, which only alerts, runs under any stop; every other lane is held.
 - **The path to alert-hub** is checked at the first pass, by a resolved alert on a key that never fires, and at each pass until something is taken. `/health/alerts` gives working (200), failing, or couldn't check (503). `/health/live` and `/health/ready` don't change, so the instance still starts and serves.
 - **Own keys.** Each lane's failure is keyed and named by its lane. Couldn't check, a refusal, and what the lane itself raises have separate keys. A work the alarm couldn't check is an alert.
 
@@ -33,7 +33,7 @@ Ten new tests failed on `main` first. Two faults had no failing test there: the 
 
 - Kept in memory, not in the record or a table: the handoff lets it be outside the record, and sending twice is accepted.
 - `src/sds/intake/` isn't mine. Four lanes there (npm, restart, backup, exposure) gained one field, `looked`, since "nothing to report" and "not due" were the same answer, and a closed condition couldn't be told from one not looked at. Their reports don't change.
-- The exposed credentials' lane counts as one that only alerts. Under a stop it still adds its telling to the record, which is the note that the alert was sent, and which the client sees.
+- The exposed credentials' lane is held under a stop, its alert included, since its telling is an entry in the record. It tells once the stop is lifted.
 - Any stop text but `clear` or `stop` is unreadable, so a misspelled `clear` is alerted.
 - A runner waiting for the lock sends one alert only, that it can't take it; no one else could. It sends no work's or lane's alert.
 - Alert health has its own path, so a hosting check on ready never takes down an instance whose alerts fail.
@@ -49,7 +49,7 @@ Ten new tests failed on `main` first. Two faults had no failing test there: the 
 - 23: messages name an error by its type; health gives fixed words.
 - 25: only alerts are sent, to alert-hub's one path.
 - 30: alert-hub's reply is still checked by its module; the stop file's text is matched exactly.
-- 35: nothing but alerts passes a stop; an unreadable one still stops all acting.
+- 35: nothing new but alerts starts under a stop, and a call or a lane's run already under way finishes; an unreadable one still stops all acting.
 
 ## Standards followed
 

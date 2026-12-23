@@ -3,15 +3,21 @@ it, a condition that's still open is sent again only after the set time, and no 
 another."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
+from sds.checks.result import Answer as CheckAnswer
 from sds.instance.alarm import Answer, WorkAnswer
+from sds.instance.alert_book import REFUSED_TITLE, AlertBook
+from sds.instance.off_the_loop import Background, SenderOffTheLoop
 from sds.instance.reporting import SaysWhereItLooked
 from sds.instance.runner_alerts import RunnerAlert
 from sds.instance.wiring import wire
 from sds.intake.answers import couldnt_check
 from sds.intake.backup_lane import BackupMissed, BackupReport
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.stages import Stage
 from sds.record.member_entries import MemberName
@@ -240,3 +246,39 @@ def test_rule_21_a_condition_that_closed_and_opened_again_in_one_pass_is_sent_at
 
     sent = [alert for alert in hub.sent if alert["title"].startswith("Work refused")]
     assert len(sent) == 2
+
+
+class RefusesAsWritten:
+    """Refuses each alert but one in the book's fixed words."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, alert):
+        self.sent.append(alert)
+        if alert.title == REFUSED_TITLE:
+            return SendAnswer(Send.SENT, outcome="created")
+        return SendAnswer(Send.REFUSED, reason="made-up")
+
+
+@pytest.mark.parametrize("times", [0, 1, 2], ids=["raised once", "open", "raised twice a pass"])
+def test_rule_21_an_alert_refused_after_the_grace_goes_once_in_fixed_words(clock, times):
+    """Each answer comes only between passes. `times` is how often each later pass raises it."""
+    waiting = []
+    refuses = RefusesAsWritten()
+    off = SenderOffTheLoop(refuses, Background(start=waiting.append, grace=0))
+    book = AlertBook(off, clock, timedelta(seconds=AGAIN_AFTER))
+    alert = Alert(key="k", severity="critical", status="firing", title="t", message="m")
+
+    book.send(alert)
+    for _ in range(5):
+        book.end_of_pass()
+        while waiting:
+            waiting.pop(0)()
+        for _ in range(times):
+            book.send(alert)
+
+    first, instead = refuses.sent
+    assert first == alert
+    assert (instead.key, instead.title) == ("k", REFUSED_TITLE)
+    assert book.path().answer is CheckAnswer.PASSED

@@ -12,7 +12,8 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
   open is forgotten, so it's sent at once when it opens again. Its alert is still tried until
   alert-hub takes it.
 - **Refused.** An alert refused as it's written, such as one too long, would be refused every time.
-  So `INSTEAD`, in fixed words, goes in its place on the same key, and the log says why.
+  So `INSTEAD`, in fixed words, goes in its place on the same key, and the log says why. Until
+  alert-hub takes that one, whatever is raised on the key is answered by it.
 - **After a restart** nothing here is known, so each condition that's still open is sent again:
   twice is better than never. An alert raised for something that happened once, and that alert-hub
   never took, ends with the process, and its log line stays.
@@ -65,7 +66,8 @@ NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instanc
 class _Kept:
     """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
     while it hasn't, and `failed` says it had one in any pass. `closed` says the condition isn't
-    open any more, or never stays open."""
+    open any more, or never stays open. `instead` says the alert as it was written was refused, so
+    `alert` is the one in fixed words."""
 
     alert: Alert
     taken: SendAnswer | None = None
@@ -73,6 +75,7 @@ class _Kept:
     tried: SendAnswer | None = None
     failed: bool = False
     closed: bool = False
+    instead: bool = False
 
 
 class AlertBook:
@@ -101,11 +104,16 @@ class AlertBook:
         with self._lock:
             kept = self._kept.get(alert.key)
             if kept is not None and kept.taken is None and kept.tried is not None:
-                kept.alert, kept.closed = alert, False
+                kept.closed = False
+                if not kept.instead:
+                    kept.alert = alert
                 return kept.tried
             if kept is not None and kept.taken is not None and not self._is_due(kept):
                 return kept.taken
-            kept = self._kept[alert.key] = _Kept(alert)
+            if kept is not None and kept.taken is None and kept.instead:
+                kept.closed = False
+            else:
+                kept = self._kept[alert.key] = _Kept(alert)
         return self._try(kept)
 
     def now_open(self, group: Hashable, keys: Collection[str], *, whole: bool) -> None:
@@ -173,9 +181,10 @@ class AlertBook:
     def _try(self, kept: _Kept) -> SendAnswer:
         alert = kept.alert
         answer = self._ask(alert)
-        if answer.answer is Send.REFUSED and alert.title != REFUSED_TITLE:
+        if answer.answer is Send.REFUSED and not kept.instead:
             LOG.error("an alert was refused as it was written", key=alert.key, reason=answer.reason)
             kept.alert = replace(alert, title=REFUSED_TITLE, message=INSTEAD)
+            kept.instead = True
             answer = self._ask(kept.alert)
         with self._lock:
             if answer.answer is not Send.SENT:

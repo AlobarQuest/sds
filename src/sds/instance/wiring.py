@@ -388,7 +388,6 @@ def wire(
                 ReporterOffTheLoop(
                     SaysWhereItLooked(exposure_lane(settings, outside, name)), background
                 ),
-                only_alerts=True,
             ),
             NamedLane(
                 "the client's secrets' ages lane",

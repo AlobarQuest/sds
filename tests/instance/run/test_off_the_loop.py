@@ -368,16 +368,36 @@ def test_a_slow_alerts_answer_isnt_given_once_another_alert_took_its_key(held):
     assert hub.sent == [ALERT, another, ALERT]
 
 
-def test_a_slow_alert_that_alert_hub_refused_is_never_known_to_be_sent(held):
-    class Refuses:
+def test_a_slow_alert_that_couldnt_be_sent_is_sent_again(held):
+    class CantBeReached(Hub):
         def send(self, alert):
+            super().send(alert)
             return SendAnswer(Send.COULDNT_SEND, reason="made-up")
 
-    sender = SenderOffTheLoop(Refuses(), Background(start=held, grace=0))
+    hub = CantBeReached()
+    sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
     sender.send(ALERT)
     held.finish()
 
     assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    held.finish()
+    assert hub.sent == [ALERT, ALERT]
+
+
+def test_a_slow_alert_that_alert_hub_refused_is_known_to_be_refused_and_isnt_sent_again(held):
+    class Refuses(Hub):
+        def send(self, alert):
+            super().send(alert)
+            return SendAnswer(Send.REFUSED, reason="made-up")
+
+    hub = Refuses()
+    sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
+    sender.send(ALERT)
+    held.finish()
+
+    answer = sender.send(ALERT)
+    assert (answer.answer, answer.reason) == (Send.REFUSED, "made-up")
+    assert hub.sent == [ALERT]
 
 
 def test_a_reply_given_and_not_kept_is_given_again_and_the_station_isnt_asked_twice(
