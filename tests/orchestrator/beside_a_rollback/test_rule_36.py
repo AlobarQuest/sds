@@ -32,7 +32,7 @@ def shown(beside):
     return place_in_the_reply(entries)["runs_while_the_branch_catches_up"]
 
 
-@pytest.fixture(params=ENDED.values(), ids=ENDED.keys())
+@pytest.fixture(params=ENDED.values(), ids=list(ENDED))
 def ended(beside, request):
     beside.other()
     assert set(request.param(beside)) == {STORED}
