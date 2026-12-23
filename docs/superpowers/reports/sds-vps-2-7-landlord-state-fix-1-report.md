@@ -1,7 +1,7 @@
 Outcome: done
 # The landlord's own state is copied off the server and restored: fix round 1
 
-This holds all of #327, whose own report is `sds-vps-2-7-landlord-state-report.md`, and replaces it. `main` hadn't moved since.
+This holds all of #327, whose own report is `sds-vps-2-7-landlord-state-report.md`, and replaces it. `main` is merged in again.
 
 ## What I built
 
@@ -17,7 +17,7 @@ This holds all of #327, whose own report is `sds-vps-2-7-landlord-state-report.m
 - `make check`, one whole run: PENDING
 - The state copy's tests: 99 passed. The three tests of the new lines failed before the code changed.
 - With the landlord's credential dropped from the excluded set, both cases of its test failed and nothing else did. I put it back, and they passed.
-- `/code-review`: PENDING. `code-standards risk`: `normal`.
+- `/code-review` (low): no findings. `code-standards risk`: `normal`.
 - Nothing ran against a real R2, Coolify, or Docker.
 
 ## Concerns
