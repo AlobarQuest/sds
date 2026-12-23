@@ -7,6 +7,9 @@ import os
 import pytest
 
 from tests.landlord.backups.conftest import made_up_r2_credential, place
+from tests.landlord.conftest import log_lines
+
+UNSEEN = "a secret's file can't be looked at"
 
 
 def _everything_in(copying):
@@ -33,8 +36,15 @@ def test_rule_23_no_placed_secret_is_copied_wherever_it_sits(copying, capfd):
     assert "state/created/a-database.json" in copying.held(key)
 
 
+def _point_to(copying, placed, path):
+    """Has the buckets file name `path` where it named `placed`."""
+    text = copying.buckets.read_text()
+    copying.buckets.write_text(text.replace(str(copying.folder / placed), str(path)))
+
+
+@pytest.mark.parametrize("placed", ["r2-client-b", "r2-landlord"])
 @pytest.mark.parametrize("linked", [False, True])
-def test_rule_23_a_credential_under_a_records_name_is_left_out(copying, linked):
+def test_rule_23_a_credential_under_a_records_name_is_left_out(copying, linked, placed):
     secret = ":".join(made_up_r2_credential())
     record = copying.folder / "state" / "created" / "made-up.json"
     place(record, secret)
@@ -43,11 +53,39 @@ def test_rule_23_a_credential_under_a_records_name_is_left_out(copying, linked):
         # The same file by another name: the buckets file gives that one.
         pointed_to = copying.folder / "made-up-link"
         os.link(record, pointed_to)
-    text = copying.buckets.read_text()
-    copying.buckets.write_text(text.replace(str(copying.folder / "r2-client-b"), str(pointed_to)))
+    _point_to(copying, placed, pointed_to)
     held = copying.held()
     assert "state/created/made-up.json" not in held
     assert secret.encode() not in b"".join(held.values())
+
+
+def test_rule_23_a_credential_that_cant_be_looked_at_is_logged_and_left_out(
+    copying, monkeypatch, capsys
+):
+    secret = ":".join(made_up_r2_credential())
+    record = copying.folder / "state" / "created" / "made-up.json"
+    place(record, secret)
+    _point_to(copying, "r2-client-b", record)
+    looks = os.stat
+
+    def refused(path, *given, **named):
+        if path == record:
+            raise PermissionError(f"made up, and quoting {secret}")
+        return looks(path, *given, **named)
+
+    monkeypatch.setattr("sds.landlord.state_files.os.stat", refused)
+    held = copying.held()
+    captured = capsys.readouterr()
+    [line] = [line for line in log_lines(captured) if line["event"] == UNSEEN]
+    assert (line["file"], line["error"]) == (str(record), "PermissionError")
+    assert secret not in captured.out + captured.err
+    assert "state/created/made-up.json" not in held
+
+
+def test_rule_23_a_credential_that_isnt_there_is_not_logged(copying, capsys):
+    (copying.folder / "r2-client-b").unlink()
+    copying.copy()
+    assert UNSEEN not in {line["event"] for line in log_lines(capsys.readouterr())}
 
 
 def test_rule_23_a_placed_file_the_settings_name_is_left_out(copying):

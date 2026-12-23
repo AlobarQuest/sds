@@ -26,6 +26,7 @@ from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.client_list import KEPT, LOCK
 from sds.landlord.journal import BACKUPS, CREATED, MIGRATIONS, RESTARTS
 from sds.landlord.launches import is_a_launch_name
+from sds.landlord.logs import log
 
 # The landlord's note of its last good copy, in its state folder.
 COPIED: Final = "state-copied.json"
@@ -140,9 +141,15 @@ class _Never:
         for each in paths:
             try:
                 found = os.stat(each)
-            except OSError:
-                # Not swallowed: one that isn't there, or can't be reached, is still known by its
-                # path, and it's the client's backup that says it can't be read.
+            except FileNotFoundError:
+                # Not swallowed: a file that isn't there holds no secret to leave out, and its path
+                # is still never read.
+                continue
+            except OSError as error:
+                # Not swallowed: its path is still never read, and the log says that a second name
+                # for it wouldn't be known.
+                name = type(error).__name__
+                log("a secret's file can't be looked at", file=str(each), error=name)
                 continue
             self._files.add((found.st_dev, found.st_ino))
 

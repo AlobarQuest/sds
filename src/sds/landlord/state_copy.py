@@ -95,7 +95,8 @@ class StateCopies:
                 return None
         except Exception as error:
             # Not swallowed: a table that can't be read is one that's set, so the last good copy's
-            # age still answers, and each pass logs the reason.
+            # age still answers, and the reason is logged.
+            log("the landlord's bucket can't be read", **why(error))
             unreadable = "; ".join(why(error).values())
         else:
             unreadable = ""
@@ -131,8 +132,9 @@ class StateCopies:
             night -= timedelta(days=1)
         try:
             last = self._last()
-        except StateFailed:
-            # Not swallowed: the health answer says it, and a new copy writes the note again.
+        except StateFailed as error:
+            # Not swallowed: it's logged, and a new copy writes the note again.
+            log("the landlord's state is copied again", **why(error))
             return True
         return last is None or not night <= last <= now
 

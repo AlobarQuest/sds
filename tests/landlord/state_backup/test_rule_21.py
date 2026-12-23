@@ -16,6 +16,7 @@ from sds.landlord.backup_turns import LOCK
 from sds.landlord.heartbeat import Heartbeat
 from sds.landlord.readiness import readiness_of
 from sds.landlord.state_copy import COPY_EVERY_S, MOST_AGE, StateFailed
+from sds.landlord.state_files import COPIED
 from sds.landlord.vendors import VendorFailed
 from tests.landlord.backups.conftest import backup_body, place
 from tests.landlord.conftest import FakeSender, log_lines, outbound
@@ -92,6 +93,26 @@ def test_rule_21_a_night_missed_across_a_restart_is_reported_and_asks_go_on(copy
     status, body = copying.running.ask("/health/ready", None, method="GET", credential="")
     assert (status, json.loads(body)["state_backup"]) == (503, "failed")
     assert copying.running.ask(GITHUB_TOKEN_PATH, {"resource": "a-web"})[0] == 200
+
+
+def test_rule_21_a_note_that_cant_be_read_is_logged_and_the_copy_is_made_again(copying, capsys):
+    copying.copies.copy_when_due()
+    (copying.folder / "state" / COPIED).write_text("made up")
+    capsys.readouterr()
+    copying.copies.copy_when_due()
+    lines = {line["event"]: line for line in log_lines(capsys.readouterr())}
+    assert lines["the landlord's state is copied again"]["reason"] == "its note doesn't give a time"
+    assert len(copying.archives) == 2 and passed(copying.copies.look())
+
+
+def test_rule_21_a_bucket_that_cant_be_read_is_logged_while_the_last_copy_answers(copying, capsys):
+    copying.copies.copy_when_due()
+    copying.buckets.write_text("made up")
+    capsys.readouterr()
+    assert passed(copying.copies.look())
+    [line] = log_lines(capsys.readouterr())
+    assert line["event"] == "the landlord's bucket can't be read"
+    assert line["reason"] == "the buckets file can't be read: TOMLDecodeError"
 
 
 def test_rule_21_a_night_and_its_retries_pass_before_the_age_is_reported():
