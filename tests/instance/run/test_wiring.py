@@ -62,6 +62,7 @@ from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import numbered, try_name
+from sds.orchestrator.work_name import work_name
 from sds.propose.draft_station import DraftStation
 from sds.release.deploy import DEPLOY
 from sds.release.deploy_pause import DEPLOY_PAUSE
@@ -84,7 +85,13 @@ from tests.propose.draft.conftest import reply
 WORK = "work-a"
 GITHUB_HOST = "api.github.com"
 RUN = RunAsk(launch="launch-1", step=1, command=("npm", "ci"), time_limit_s=600)
-ROUND = RoundAsk(work=WORK, round=1, launch="launch-1", base=MERGED, message="A made-up message")
+ROUND = RoundAsk(
+    work=work_name(WORK, START),
+    round=1,
+    launch="launch-1",
+    base=MERGED,
+    message="A made-up message",
+)
 TASKS = ("Add the page.", "Link it from the menu.")
 
 
