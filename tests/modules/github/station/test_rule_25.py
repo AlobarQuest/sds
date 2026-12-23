@@ -12,15 +12,14 @@ from sds.modules.github import (
     round_write_call,
 )
 from tests.modules.github.branch_delete.conftest import Delete
-from tests.modules.github.revert.conftest import Revert as RevertMade
 from tests.modules.github.round_write.conftest import ASKED
-from tests.modules.github.station.conftest import MEMBER, github_call
+from tests.modules.github.station.conftest import MEMBER, TheWorksRevert, github_call
 from tests.modules.github.writes.conftest import Write
 
-ROLLBACK = RevertMade.ROLLBACK
+ROLLBACK = TheWorksRevert.ROLLBACK
 WRITES = {
     "a put": put_call.ask(Write.CANDIDATE, Write.VERIFIED),
-    "a rollback": revert_call.ask(ROLLBACK.work, ROLLBACK.merged, ROLLBACK.before),
+    "a rollback": revert_call.ask(ROLLBACK),
     "a round's write": round_write_call.ask(ASKED),
 }
 

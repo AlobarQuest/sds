@@ -1,12 +1,12 @@
 """A rollback as a call: what Watch and report asks the GitHub module, and what the module replies.
 
-The ask holds the `work`, the `merged` commit, and the commit `before` the merge, so it names what
-will be written before anything is sent (rule 25). Which repository is the station's. The reply
-holds the same three, the rollback's `answer` by its value, the `commit` the default branch holds
-for done and already there, the revert commit's `tree` for done, and the case's value as `why` for
-refused. A refusal for GitHub's own reason also holds GitHub's message as `githubs_reason`, when
-the writer kept one. It never holds the rollback's reason (rule 23). The same answer gives the same
-text.
+The ask holds the `work`, the `merged` commit, the commit `before` the merge, and the `branch` the
+revert commit is written on, so it names what will be written before anything is sent (rule 25).
+Which repository is the station's. The reply holds the same four, the rollback's `answer` by its
+value, the revert `commit` its branch holds for done and already there, the revert commit's `tree`
+for done, and the case's value as `why` for refused. A refusal for GitHub's own reason also holds
+GitHub's message as `githubs_reason`, when the writer kept one. It never holds the rollback's reason
+(rule 23). The same answer gives the same text.
 
 `read_reply` is strict (rule 30): text of any other shape, GitHub's reason on any answer but a
 refusal for GitHub's own reason, and a reply about another work or commit, raise `CouldntCheck`,
@@ -22,10 +22,10 @@ from sds.modules.github.revert_answers import Revert, RevertAnswer, Why
 from sds.modules.github.revert_writer import Rollback
 
 WHAT: Final = "the rollback"
-ASKED: Final = "the merged commit rolled back on the default branch"
+ASKED: Final = "the merged commit's revert written on its own branch"
 COULDNT_REVERT: Final = "the GitHub module couldn't check the rollback"
 
-ASK_KEYS: Final = frozenset({"work", "merged", "before"})
+ASK_KEYS: Final = frozenset({"work", "merged", "before", "branch"})
 REPLY_KEYS: Final = ASK_KEYS | {"answer"}
 WITH_COMMIT: Final = REPLY_KEYS | {"commit"}
 WITH_TREE: Final = WITH_COMMIT | {"tree"}
@@ -33,10 +33,9 @@ WITH_WHY: Final = REPLY_KEYS | {"why"}
 WITH_GITHUBS_REASON: Final = WITH_WHY | {"githubs_reason"}
 
 
-def ask(work: str, merged: str, before: str) -> str:
-    """The ask to roll back `merged` to the files of `before`, for the work `work`. Anything but a
-    work's id and two commits is refused with `ValueError`."""
-    return compact_text(_named(Rollback(work, merged, before)))
+def ask(rollback: Rollback) -> str:
+    """The ask to write `rollback`'s revert commit on its branch."""
+    return compact_text(_named(rollback))
 
 
 def asked(text: str) -> Rollback:
@@ -82,11 +81,11 @@ def read_reply(text: object, rollback: Rollback) -> RevertAnswer:
     try:
         named = _rollback_in(body)
     except ValueError:
-        # Not swallowed: a work's id of the wrong shape, or one commit named twice, is couldn't
-        # check, in fixed words.
-        raise CouldntCheck("the reply's work and commits aren't a rollback's") from None
+        # Not swallowed: a work's id or a branch of the wrong shape, or one commit named twice, is
+        # couldn't check, in fixed words.
+        raise CouldntCheck("the reply's work, commits, and branch aren't a rollback's") from None
     if named != rollback:
-        raise CouldntCheck("the reply is about a work or a commit that isn't the one asked")
+        raise CouldntCheck("the reply is about a rollback that isn't the one asked")
     if answer is Revert.DONE:
         return RevertAnswer(
             ASKED, answer, commit_in(body, "commit", WHAT), tree=commit_in(body, "tree", WHAT)
@@ -101,16 +100,21 @@ def read_reply(text: object, rollback: Rollback) -> RevertAnswer:
 
 
 def _named(rollback: Rollback) -> dict[str, object]:
-    return {"work": rollback.work, "merged": rollback.merged, "before": rollback.before}
+    return {
+        "work": rollback.work,
+        "merged": rollback.merged,
+        "before": rollback.before,
+        "branch": rollback.branch,
+    }
 
 
 def _rollback_in(body: dict[str, object]) -> Rollback:
-    """The rollback `body` names. A work's id that isn't text raises `CouldntCheck`; one of the
-    wrong shape, `ValueError`."""
-    work = body["work"]
-    if type(work) is not str:
-        raise CouldntCheck("the work in the rollback isn't text")
-    return Rollback(work, commit_in(body, "merged", WHAT), commit_in(body, "before", WHAT))
+    """The rollback `body` names. A work's id or a branch that isn't text raises `CouldntCheck`;
+    one of the wrong shape, `ValueError`."""
+    work, branch = body["work"], body["branch"]
+    if type(work) is not str or type(branch) is not str:
+        raise CouldntCheck("the work or the branch in the rollback isn't text")
+    return Rollback(work, commit_in(body, "merged", WHAT), commit_in(body, "before", WHAT), branch)
 
 
 def _keys(answer: Revert) -> tuple[frozenset[str], ...]:

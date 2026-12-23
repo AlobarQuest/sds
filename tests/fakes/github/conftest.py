@@ -30,6 +30,8 @@ NOT_FOUND = Reply(404, b'{"message": "Not Found"}')
 TOKEN_LIFETIME = timedelta(hours=1)
 # The app that runs every required check, as the branch's rule names it.
 CHECKS_APP = 15368
+# What GitHub gives, and takes, for a ref that isn't there.
+NO_COMMIT = "0" * 40
 
 
 # Every archive's one folder.
@@ -71,13 +73,20 @@ def json_reply(status, body):
 @dataclass
 class Repository:
     """One repository: blobs, trees (each path's mode and blob), commits (each tree, parents, and
-    message), branches, and pull requests. Its default branch requires a pull request, and the
-    checks in `required`, strictly; each of those passes on every commit."""
+    message), branches, and pull requests.
+
+    Its default branch is protected: it requires the checks in `required`, strictly, and a pull
+    request unless `by_pull_request` is False. Nothing moves it to a commit those checks haven't
+    passed on, by any of GitHub's ways, and with a pull request required, nothing moves it but a
+    pull request's merge. A required check passes on every commit but those in `conclusions`, which
+    gives each its conclusion, or None for a check that hasn't completed."""
 
     owner: str
     name: str
     default: str = "main"
     required: tuple[str, ...] = ("tests",)
+    by_pull_request: bool = True
+    conclusions: dict = field(default_factory=dict)
     blobs: dict = field(default_factory=dict)
     trees: dict = field(default_factory=dict)
     commits: dict = field(default_factory=dict)
@@ -116,6 +125,17 @@ class Repository:
     def files_at(self, commit):
         tree = self.trees[self.commits[commit]["tree"]]
         return {path: (mode, self.blobs[sha]) for path, (mode, sha) in tree.items()}
+
+    def refuses(self, branch, commit, *, merge=False):
+        """Why the default branch's rule refuses to move `branch` to `commit`, by the merge of a
+        pull request or not, in GitHub's words; None when it doesn't."""
+        if branch != self.default:
+            return None
+        if self.by_pull_request and not merge:
+            return "Changes must be made through a pull request."
+        if self.required and self.conclusions.get(commit, "success") != "success":
+            return "Required status check is expected."
+        return None
 
     def ancestors(self, commit):
         """`commit` and every commit before it."""
@@ -198,8 +218,9 @@ class GitHub:
         )
 
     def _graphql(self, variables):
-        """The repository's node id and default branch, or `updateRefs`, which moves or deletes
-        each branch only while it's at the commit given."""
+        """The repository's node id and default branch, or `updateRefs`, which makes, moves, or
+        deletes each branch only while it's at the commit given, zeros for no branch, and only as
+        the default branch's rule allows."""
         if "input" not in variables:
             repository = self.repositories[f"{variables['owner']}/{variables['name']}"]
             node = {"id": repository.node_id, "defaultBranchRef": {"name": repository.default}}
@@ -210,14 +231,22 @@ class GitHub:
         ]
         for update in given["refUpdates"]:
             branch = update["name"].removeprefix("refs/heads/")
-            if repository.branches.get(branch) != update["beforeOid"]:
-                error = {"type": "STALE_DATA", "message": "the ref isn't at the commit given"}
-                return json_reply(200, {"data": {"updateRefs": None}, "errors": [error]})
-            if set(update["afterOid"]) == {"0"}:
+            if repository.branches.get(branch, NO_COMMIT) != update["beforeOid"]:
+                return _refused("STALE_DATA", "the ref isn't at the commit given")
+            why = repository.refuses(branch, update["afterOid"])
+            if why is not None:
+                return _refused("UNPROCESSABLE", why)
+            if update["afterOid"] == NO_COMMIT:
                 del repository.branches[branch]
             else:
                 repository.branches[branch] = update["afterOid"]
         return json_reply(200, {"data": {"updateRefs": {"clientMutationId": None}}})
+
+
+def _refused(kind, message):
+    """GitHub's GraphQL refusal of an `updateRefs`."""
+    error = {"type": kind, "message": message}
+    return json_reply(200, {"data": {"updateRefs": None}, "errors": [error]})
 
 
 class _Answers:
@@ -256,11 +285,7 @@ class _Answers:
                 200, {"name": default, "protected": True}
             ),
             ("GET", f"branches/{default}/protection"): lambda rest, query, given: json_reply(
-                200,
-                {
-                    "required_status_checks": self._required(),
-                    "required_pull_request_reviews": {"required_approving_review_count": 0},
-                },
+                200, self._protection()
             ),
             (
                 "GET",
@@ -294,6 +319,9 @@ class _Answers:
         forward = self.r.branches[branch] in self.r.ancestors(given["sha"])
         if not forward and not given.get("force"):
             return json_reply(422, {"message": "Update is not a fast forward"})
+        why = self.r.refuses(branch, given["sha"])
+        if why is not None:
+            return json_reply(422, {"message": why})
         self.r.branches[branch] = given["sha"]
         return self._ref(branch)
 
@@ -407,12 +435,20 @@ class _Answers:
             body = {"sha": sha, "commit": {"tree": {"sha": commit["tree"]}}}
             return json_reply(200, body | {"parents": [{"sha": p} for p in commit["parents"]]})
         named = [name for name in self.r.required if name == query["check_name"]]
-        listed = [_run(sha, name) for name in named]
+        conclusion = self.r.conclusions.get(sha, "success")
+        listed = [_run(sha, name, conclusion) for name in named]
         return json_reply(200, {"total_count": len(listed), "check_runs": listed})
 
     def _workflow_runs(self, query):
         listed = [_run(query["head_sha"], "CI")]
         return json_reply(200, {"total_count": 1, "workflow_runs": listed})
+
+    def _protection(self):
+        protection = {"required_status_checks": self._required()}
+        if self.r.by_pull_request:
+            reviews = {"required_approving_review_count": 0}
+            protection["required_pull_request_reviews"] = reviews
+        return protection
 
     def _required(self):
         names = list(self.r.required)
@@ -460,6 +496,9 @@ class _Answers:
             return json_reply(409, {"message": "Head branch was modified"})
         if base not in self.r.ancestors(head):
             return json_reply(405, {"message": "Head branch is out of date"})
+        why = self.r.refuses(pull["base"], head, merge=True)
+        if why is not None:
+            return json_reply(405, {"message": why})
         merged = self.r.commit(self.r.commits[head]["tree"], [base, head], "Merge pull request")
         self.r.branches[pull["base"]] = merged
         pull["merged"] = merged
@@ -474,7 +513,9 @@ def _changed(path, before, after):
     return {"filename": path, "status": status, "patch": "\n".join(lines)}
 
 
-def _run(sha, name):
-    """A run by the app the branch's rule names, as GitHub's check runs name their app."""
-    run = {"id": 1, "name": name, "head_sha": sha, "status": "completed", "conclusion": "success"}
+def _run(sha, name, conclusion="success"):
+    """A run by the app the branch's rule names, as GitHub's check runs name their app; one with no
+    `conclusion` is still running."""
+    status = "in_progress" if conclusion is None else "completed"
+    run = {"id": 1, "name": name, "head_sha": sha, "status": status, "conclusion": conclusion}
     return run | {"app": {"id": CHECKS_APP}}

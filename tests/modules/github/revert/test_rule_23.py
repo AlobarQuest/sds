@@ -5,6 +5,7 @@ GitHub's reason, even when GitHub or the network echoes it back.
 """
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -14,9 +15,9 @@ from sds.modules.github.revert_writer import GitHubRevertWriter
 
 
 def test_rule_23_the_token_goes_only_in_the_authorization_header(roll_back, github, a_revert, made):
-    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=a_revert.errors("FORBIDDEN"))
+    a_revert.ready(github, update=a_revert.errors("FORBIDDEN"))
     roll_back()
-    assert len(github.sent) == 7
+    assert len(github.sent) == 8
     for sent in github.sent:
         assert made.TOKEN not in sent.url
         assert made.TOKEN.encode() not in (sent.body or b"")
@@ -39,8 +40,9 @@ def test_rule_23_a_token_given_as_text_is_refused_without_repeating_it(repositor
 def test_rule_23_a_work_that_holds_the_token_is_refused_before_anything_is_sent(
     writer, github, a_revert, made
 ):
+    rollback = replace(a_revert.ROLLBACK, work=f"a work {made.TOKEN}")
     with pytest.raises(ValueError) as refused:
-        writer.roll_back(f"a work {made.TOKEN}", a_revert.MERGED, a_revert.BEFORE)
+        writer.roll_back(rollback)
     assert made.TOKEN not in str(refused.value)
     assert github.sent == []
 
@@ -55,10 +57,10 @@ def echoes(token):
 
 
 @pytest.mark.parametrize("case", ["an error's message", "a 401's message", "a 5xx's message"])
-def test_rule_23_a_move_reply_that_echoes_the_token_never_repeats_it(
+def test_rule_23_a_branch_reply_that_echoes_the_token_never_repeats_it(
     roll_back, github, a_revert, made, case
 ):
-    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=echoes(made.TOKEN)[case])
+    a_revert.ready(github, update=echoes(made.TOKEN)[case])
     answer = roll_back()
     assert answer.answer in {Revert.REFUSED, Revert.COULDNT_CHECK}
     assert answer.githubs_reason is None
@@ -99,6 +101,6 @@ def test_rule_23_a_sender_error_holding_the_token_never_reaches_the_answer(
 ):
     a_revert.ready(github)
     failing = writer_failing_update(OSError(f"refused for {made.TOKEN}"))
-    answer = failing.roll_back(a_revert.WORK, a_revert.MERGED, a_revert.BEFORE)
+    answer = failing.roll_back(a_revert.ROLLBACK)
     assert answer.answer is Revert.COULDNT_CHECK
     assert made.TOKEN not in repr(answer)

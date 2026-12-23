@@ -43,7 +43,7 @@ from sds.modules.github.write_answers import Put, PutAnswer, Why, refused
 CREATED: Final = 201
 # A 4xx reply to the merge: GitHub didn't take it.
 REFUSALS: Final = range(400, 500)
-BODY: Final = "Opened by SDS to merge the round's candidate, the commit Verify checked."
+BODY: Final = "Opened by SDS to merge its commit, once the branch's required checks passed on it."
 
 
 def permit_to_open(repository: Repository) -> Permit:

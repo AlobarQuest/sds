@@ -1,5 +1,6 @@
 """Held work and the Warden's lift of its hold (rule 36, HQ decision D-156): work someone asked
-for, whose change Watch and report rolled back and held on the conveyor, in round 1, a login checker
+for, whose change Watch and report rolled back and held on the conveyor, in round 1, its default
+branch holding the revert, a login checker
 that knows one token and names the Warden for it, and a way to send a lift.
 
 The held work is made as `tests/orchestrator/watch_and_report/test_the_revert.py`'s is. The
@@ -16,8 +17,7 @@ from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stage_contract import Returned
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close.conftest import checker, token
-from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
-from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
+from tests.orchestrator.watch_and_report.conftest import Watching
 
 __all__ = ["checker", "token"]
 
@@ -25,15 +25,12 @@ __all__ = ["checker", "token"]
 def held_work(approval=None):
     """Work held at Watch and report, in round 1. Decide's line names `approval` as what approved
     the work, when it's given; otherwise the scripted Decide's default facts say it."""
-    watching = Watching(deployed=True).merges_after_a_health_read()
+    watching = Watching(deployed=True).fails_and_goes_back()
     if approval is not None:
         watching.flow.stages[Stage.DECIDE].script = lambda given: Returned(
             Outcome.DONE, "approved", facts=(APPROVED_BY.said(approval),)
         )
-    watching.reads = [COMMIT, REVERT_COMMIT]
-    watching.healths = [PASSED, FAILED]
-    watching.run_to_watch_and_report()
-    assert watching.run().kind is StepKind.CHANGE_HELD
+    assert watching.rolls_back().kind is StepKind.CHANGE_HELD
     return watching
 
 

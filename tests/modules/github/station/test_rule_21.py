@@ -9,9 +9,8 @@ from sds.modules.github.round_write import RoundWrite
 from sds.modules.github.write_answers import Put
 from tests.modules.github.branch.conftest import BASE, COMMIT, HELLO, TREE, Round
 from tests.modules.github.branch_delete.conftest import Delete
-from tests.modules.github.revert.conftest import Revert as RevertMade
 from tests.modules.github.round_write.conftest import ASKED, blobs
-from tests.modules.github.station.conftest import MEMBER, github_call, writing
+from tests.modules.github.station.conftest import MEMBER, TheWorksRevert, github_call, writing
 from tests.modules.github.writes.conftest import Write
 
 
@@ -34,17 +33,17 @@ def test_rule_21_a_put_asked_again_is_already_there_and_not_written_again(statio
 
 
 def test_rule_21_a_rollback_asked_again_is_already_there_and_not_written_again(station, github):
-    RevertMade.ready(github)
-    rollback = RevertMade.ROLLBACK
-    asked = writing(revert_call.ask(rollback.work, rollback.merged, rollback.before))
+    TheWorksRevert.ready(github)
+    rollback = TheWorksRevert.ROLLBACK
+    asked = writing(revert_call.ask(rollback))
     first = station.call(asked)
-    RevertMade.ready(github, RevertMade.REVERT)
-    RevertMade.on_revert(github)
-    written = len(RevertMade.writes(github))
+    TheWorksRevert.ready(github, TheWorksRevert.REVERT)
+    TheWorksRevert.on_revert(github)
+    written = len(TheWorksRevert.writes(github))
     second = station.call(asked)
     answers = [revert_call.read_reply(reply.data, rollback).answer for reply in (first, second)]
     assert answers == [Revert.DONE, Revert.ALREADY_THERE]
-    assert len(RevertMade.writes(github)) == written
+    assert len(TheWorksRevert.writes(github)) == written
 
 
 def test_rule_21_a_branch_delete_asked_again_finds_the_branch_already_gone(station, github):

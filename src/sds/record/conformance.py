@@ -42,11 +42,11 @@ from sds.record.errors import (
 from sds.record.member_entries import MemberEntry
 from sds.record.rows import is_same_entry
 from sds.record.samples import (
+    BEFORE,
     CLIENT,
     INSTANCE,
     MODULE,
     NOON,
-    REVERT,
     WARDEN,
     called,
     every_kind,
@@ -389,7 +389,7 @@ def _a_cancel_from_the_hold_is_taken(record: Record, work: str) -> list[str]:
 
 
 def _held(work: str, round: int) -> Held:
-    return Held(work=work, **_at_watch(round), by=INSTANCE, at=NOON, commit=REVERT)
+    return Held(work=work, **_at_watch(round), by=INSTANCE, at=NOON, commit=BEFORE)
 
 
 def _lifted(work: str, round: int) -> Lifted:

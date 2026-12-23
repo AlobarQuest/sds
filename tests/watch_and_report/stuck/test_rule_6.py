@@ -1,22 +1,20 @@
-"""Rule 6: every stage is accounted for. A refused rollback, for each of its reasons, a head read
-after the revert that isn't the revert commit, and a refused deploy of the revert each give the
-work out as stuck at Watch and report, naming the reply in this round that holds why, and the stage
-contract passes it (D-154 addition 2, D-158, D-162)."""
+"""Rule 6: every stage is accounted for. Each way the rollback after a failed health check can't go
+on gives the work out as stuck at Watch and report, naming the reply in this round that holds why,
+and the stage contract passes it (D-154 addition 2, D-158, D-162)."""
 
 import pytest
 
-from sds.orchestrator.entries import Outcome
 from sds.orchestrator.stage_contract import contract_problems
+from tests.watch_and_report.conftest import stuck
 from tests.watch_and_report.stuck.conftest import STUCK
 
 
-@pytest.mark.parametrize(("due", "name"), STUCK.values(), ids=STUCK.keys())
-def test_rule_6_each_refusal_after_the_failed_health_check_gives_the_work_out_as_stuck(due, name):
+@pytest.mark.parametrize(("due", "line", "name"), STUCK.values(), ids=STUCK.keys())
+def test_rule_6_each_step_that_cant_go_on_gives_the_work_out_as_stuck(due, line, name):
     at = due()
 
     returned = at.run()
 
-    assert returned.outcome is Outcome.STUCK
-    assert returned.stuck_on == name
-    assert (returned.call, returned.names, returned.facts, returned.held) == (None, (), (), None)
+    stuck(returned, line, name)
+    assert (returned.names, returned.facts) == ((), ())
     assert contract_problems(at.given(), returned) == ()

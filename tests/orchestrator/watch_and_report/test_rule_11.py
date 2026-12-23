@@ -6,8 +6,8 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Held
 from sds.orchestrator.stages import Stage
-from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
-from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
+from tests.orchestrator.watch_and_report.conftest import Watching
+from tests.watch_and_report.conftest import BASE
 
 
 def test_rule_11_only_an_instance_holds_the_work():
@@ -23,14 +23,12 @@ def test_rule_11_every_other_actor_is_refused(kind):
             round=1,
             by=Actor(kind, "someone"),
             at=Watching().flow.now,
-            commit=REVERT_COMMIT,
+            commit=BASE,
         )
 
 
 def test_rule_11_the_held_entry_on_the_conveyor_names_the_instance():
-    watching = Watching(deployed=True).merges_after_a_health_read()
-    watching.reads, watching.healths = [COMMIT, REVERT_COMMIT], [PASSED, FAILED]
-    watching.run_to_watch_and_report()
+    watching = Watching(deployed=True).fails_and_goes_back()
 
     assert watching.run().kind is StepKind.CHANGE_HELD
 

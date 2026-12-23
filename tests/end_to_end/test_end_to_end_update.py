@@ -45,14 +45,14 @@ def approve_in_change_manager(running):
     browser = running.browser
     browser.sign_in()
     work = running.work()
-    page = until(lambda: _link(browser.request("GET", "/")[2], work), "the work's link")
+    page = until(lambda: link_to(browser.request("GET", "/")[2], work), "the work's link")
     form = until(lambda: ANSWER_FORM.search(browser.request("GET", page)[2]), "the answer form")
     posted = {"fingerprint": html.unescape(form[2]), "choice": "approve", "reason": ""}
     status, _, _ = browser.post_form(html.unescape(form[1]), posted)
     assert status == 303
 
 
-def _link(home, work):
+def link_to(home, work):
     return next(
         (
             html.unescape(path)

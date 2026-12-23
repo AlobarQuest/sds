@@ -4,20 +4,23 @@ A step reads the record, asks the Warden's stop, and does at most one act: a mov
 stage, or one call to a station. Running a step again is safe at every point. Under the Warden's
 stop, a step acts on nothing, and only keeps the reply to an ask a station sent before the stop and
 holds now (`KeepsReplies`), so the record says what happened. Work cancelled or closed while such an
-ask is under way keeps its reply too, and waits for it before it goes on. Work the client
-cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
-act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
-Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
-stays at Release, and Release doesn't run, until the Warden acts (D-127); or it stays at Watch and
-report, and that stage doesn't run, when the rollback after a failed health check was refused
-(D-158), the default branch's head moved off the revert before its deploy, or the landlord refused
-the revert's deploy (D-162), until the Warden's retry or close. Closed, it takes the path of other
-ended work at Watch and report (D-152, below), and the work ends. So is held work, once the
-Warden's stop is clear: its change was rolled back, or, for a release that changed a setting,
-nothing was (D-154 addition 3), and it stays at Watch and report, with no line, no stage run, and no
-call asked, until the Warden lifts the hold (rule 36, `sds.orchestrator.lift_the_hold`), whether or
-not the Warden closed it or the client cancelled it (D-156). The Warden lifts a hold with nothing
-rolled back only once the work is closed or cancelled (D-156 change 4).
+ask is under way keeps its reply too, and waits for it before it goes on. Work the client cancelled
+or the Warden closed before Make, stopped work, and finished work are answered without an act. So is
+work that came to the Warden at Propose, once the Warden's stop is clear: it stays at Propose, with
+no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it stays at
+Release, and Release doesn't run, until the Warden acts (D-127); or it stays at Watch and report,
+and that stage doesn't run, when the rollback after a failed health check is stuck (D-158, D-162,
+`sds.watch_and_report.revert`), until the Warden's retry or close, or, for held work the client
+cancelled, the retry or the lift of the hold. Closed, it takes the path of other ended work at Watch
+and report (D-152, below), and the work ends. Held work whose app was rolled back still runs the
+stage, even after the client's cancel, since the default branch has to follow the app
+(`Place.rolling_back`): the stage writes the revert, waits for its checks, and moves the branch, and
+then gives back held on every step, which adds nothing. Other held work, whose release changed a
+setting, so nothing was rolled back (D-154 addition 3), and held work the Warden closed are answered
+without an act, once the Warden's stop is clear. All held work stays at Watch and report, with no
+line, until the Warden lifts the hold (rule 36, `sds.orchestrator.lift_the_hold`), whether or not
+the Warden closed it or the client cancelled it (D-156). The Warden lifts a hold with nothing rolled
+back only once the work is closed or cancelled (D-156 change 4).
 
 Once the Warden lifts the hold of held work the Warden closed or the client cancelled, and the
 Warden's stop is clear, it isn't tried again: it takes the path of other ended work at Watch and
@@ -106,22 +109,25 @@ At Release, before the first ask of work that names its member, a step reads the
 `works`: a restart waits while the member's other unfinished work is at Release, and other work
 waits while a restart of the member has asked there (`sds.orchestrator.beside_a_restart`). The work
 waits under Release's limit, with no alert, and past the limit the alarm raises it (rule 21). With
-no `works` joined, the step is refused by name and adds nothing.
+no `works` joined, the step is refused by name and adds nothing. Every step at Release also waits
+while a member's default branch catches up with a rollback of other work of that member's
+(`sds.orchestrator.beside_a_rollback`), a call already out included, so nothing of theirs is
+released meanwhile.
 
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
 still out when it ended isn't asked again, so the step runs the stage, which deletes the round
-branches and adds its line. The rollback after a failed health read is a write, not a read: one
-still out when the work ended is asked like any other call, and it never waits the set time. So
-are the revert's head read and its deploy, which go to the GitHub and secret store modules. The
-running-commit read after the revert's deploy is a read like the merged commit's: by then the set
-time has passed, so it doesn't wait, and one still out when the work ended isn't asked again. Once
-it reports the revert commit, the stage gives back held, and the step adds the `Held` entry, by the
-instance, naming the revert commit (D-154, D-156). For a candidate whose statement changed a
-setting, the stage gives back held on the failed health read itself, and the step adds a `Held`
-entry that names no commit: nothing was rolled back (D-154 addition 3). Work stuck at Watch and
-report has none of the rollback's calls out, and the stage asks none for ended work, since it reads
-nothing again: the Warden's close of it asks no rollback, head read, deploy, or read of the revert.
+branches and adds its line. The rollback's calls after a failed health read never wait the set time,
+which has passed by then, and one still out when the work ended isn't asked again either: the
+Warden's close ends the work there, so nothing more is deployed, and the default branch isn't moved.
+Only the revert's own call is asked again, so the stage can delete the branch it may have written.
+Once the app reports the commit before the merge, the stage gives back held, and the step adds the
+`Held` entry, by the instance, naming that commit (D-154, D-156). At Watch and report the stage is
+also told whether the work is past its time limit, for a rollback that's then stuck. For a candidate
+whose statement changed a setting, the stage gives back held on the failed health read itself, and
+the step adds a `Held` entry that names no commit: nothing was rolled back (D-154 addition 3). Work
+stuck at Watch and report has none of the rollback's calls out, and the stage asks none for ended
+work, since it reads nothing again: the Warden's close of it asks no more of the rollback.
 
 At Make, a done line that says the round's launch was left, since the landlord refused its removal
 after the round's commit or couldn't check it in any try, comes with the `LaunchLeft` entry, by the
@@ -150,7 +156,7 @@ the text. Without the stop, the next step would ask the station again, and the w
 stop (rule 21).
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
@@ -182,6 +188,7 @@ from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.beside_a_restart import why_it_waits
+from sds.orchestrator.beside_a_rollback import why_it_waits_for_a_rollback
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, Reply, reply_problem
 from sds.orchestrator.entries import (
@@ -243,6 +250,7 @@ from sds.orchestrator.place import (
     restart_of,
     rotation_of,
     round_candidate,
+    unanswered,
     where_it_stands,
 )
 from sds.orchestrator.record import Record
@@ -258,6 +266,7 @@ from sds.orchestrator.stage_contract import (
 from sds.orchestrator.stages import FIRST, LAST, Stage
 from sds.orchestrator.stations import Stations
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
+from sds.orchestrator.waiting import past_its_limit
 from sds.orchestrator.work_name import work_name_in
 from sds.propose.dependency import Dependency
 from sds.propose.draft import Drafted, Refused, check_size_limit, read_draft
@@ -276,6 +285,7 @@ from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.health_after import is_the_health_read
 from sds.watch_and_report.read_again import is_a_read, reads_again
 from sds.watch_and_report.restart import is_the_restart_read
+from sds.watch_and_report.revert import is_the_rollbacks, writes_the_revert
 from sds.watch_and_report.wait import check_wait
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -482,9 +492,14 @@ class Orchestrator:
             return self._go_on(place, place.line, entries, now)
         if self._refuses_the_request(place, entries):
             return self._refuse_the_request(place, now)
-        if place.unanswered is not None and not _ended_read(place, place.unanswered):
+        if place.stage is Stage.RELEASE:
+            waits = self._beside_a_rollback(place, entries)
+            if waits is not None:
+                return waits
+        out = _still_asked(place, entries)
+        if out is not None:
             late = self._unanswered_at_decide(place, entries, now)
-            return late or self._ask(place, place.unanswered, entries, now)
+            return late or self._ask(place, out, entries, now)
         return self._write_or_run(place, entries, now)
 
     def _refuses_the_request(self, place: Place, entries: Sequence[Entry]) -> bool:
@@ -611,7 +626,7 @@ class Orchestrator:
         that was closed or cancelled, which goes on as other ended work at Watch and report does
         (D-152)."""
         waits = _waits_for_the_warden(place)
-        if waits is not None or place.held is None or place.ended is not None:
+        if waits is not None or place.lifted is None or place.ended is not None:
             return waits
         refused = self.budget.refuses_a_round(place)
         if refused is not None:
@@ -728,7 +743,7 @@ class Orchestrator:
         stage = self.stages.get(place.stage)
         if stage is None:
             return Step(StepKind.REFUSED, f"{place.stage.value} isn't joined")
-        given = given_to_a_stage(place, entries)
+        given = self._given(place, entries, now)
         if self._needs_the_release_part(place, given):
             part = self._release_part(given)
             if isinstance(part, Step):
@@ -745,16 +760,24 @@ class Orchestrator:
             return Step(StepKind.REFUSED, f"{place.stage.value}: {'; '.join(problems)}")
         return self._keep_what_it_gave_back(place, given, returned, now)
 
+    def _given(self, place: Place, entries: Sequence[Entry], now: datetime) -> Given:
+        """What the stage is given, with whether the work is past its time limit at Watch and
+        report, the one stage that reads it."""
+        given = given_to_a_stage(place, entries)
+        if place.stage is not Stage.WATCH_AND_REPORT:
+            return given
+        return replace(given, past_limit=past_its_limit(self.limits, place, now) is not None)
+
     def _keep_what_it_gave_back(
         self, place: Place, given: Given, returned: Returned, now: datetime
     ) -> Step:
-        """Keep what a stage gave back that the contract passed: a call, a line, for stuck work
-        the stuck entry, by the instance, naming the reply the stage is stuck on (D-127), for held
-        work the held entry, by the instance, naming the revert commit, or none (D-154), or what
-        Make made, by the module whose reply it rests on (D-141). With Make's done line that says a
-        launch was left, the `LaunchLeft` entry, by the instance, comes before the line, so a step
-        run again after it adds the line alone; the work then goes on to Verify as after any done
-        line (D-165).
+        """Keep what a stage gave back that the contract passed: a call, a line, for stuck work the
+        stuck entry, by the instance, naming the reply the stage is stuck on (D-127), for held work
+        the held entry, by the instance, naming the commit before the merge, or none (D-154), or
+        what Make made, by the module whose reply it rests on (D-141). With Make's done line that
+        says a launch was left, the `LaunchLeft` entry, by the instance, comes before the line, so a
+        step run again after it adds the line alone; the work then goes on to Verify as after any
+        done line (D-165).
 
         The contract checks that a stuck work's reply is in the record at its place, so the
         record's `RefusedStuckError` can't be reached from here. If it is, `_keep` doesn't catch it,
@@ -790,6 +813,17 @@ class Orchestrator:
         if self.works is None:
             return Step(StepKind.REFUSED, NO_WORKS)
         why = why_it_waits(place.work, entries, place.round, self.works)
+        return None if why is None else Step(StepKind.WAITING, why)
+
+    def _beside_a_rollback(self, place: Place, entries: Sequence[Entry]) -> Step | None:
+        """The wait at Release of work whose member's default branch catches up with a rollback of
+        other work; None when it doesn't wait, and for a backup, which releases nothing. Work that
+        names its member is refused with no list of works joined, as beside a restart."""
+        if first_entry(place.work, entries) is None or backup_of(place.work, entries) is not None:
+            return None
+        if self.works is None:
+            return Step(StepKind.REFUSED, NO_WORKS)
+        why = why_it_waits_for_a_rollback(place.work, entries, self.works)
         return None if why is None else Step(StepKind.WAITING, why)
 
     @staticmethod
@@ -829,8 +863,8 @@ class Orchestrator:
     def _read_waits(self, place: Place, given: Given, call: Call, now: datetime) -> bool:
         """Whether the call is Watch and report's running-commit read, a rotation's confirm, or a
         restart's read there, before the wait from the work's arrival there is over. The health
-        read comes only after the running-commit read, so it doesn't wait, and the read after the
-        revert's deploy comes later still, so the wait is over. At Release, a restart's read after
+        read comes only after the running-commit read, so it doesn't wait, and the rollback's reads
+        come later still, so the wait is over. At Release, a restart's read after
         the first waits the set time after the reply to the read before it (house rule 4)."""
         wait = timedelta(seconds=self.wait)
         if place.stage is Stage.RELEASE:
@@ -857,10 +891,12 @@ class Orchestrator:
         return stops or Step(StepKind.STUCK, stuck.said)
 
     def _held(self, place: Place, returned: Returned, now: datetime) -> Step:
-        """The `Held` entry, naming the revert commit the hold gives, or none when nothing was
-        rolled back (D-154 addition 3). The step is the one `_waits_for_the_warden` gives on the
-        next step (rule 21)."""
+        """The `Held` entry, naming the commit before the merge the hold gives, or none when nothing
+        was rolled back (D-154 addition 3). A round is held once, so a hold given back again, as
+        once the default branch followed the app, adds nothing (rule 21)."""
         assert returned.held is not None
+        if place.held is not None:
+            return Step(StepKind.CHANGE_HELD, place.held.said)
         held = Held(
             work=place.work,
             stage=place.stage,
@@ -948,17 +984,15 @@ class Orchestrator:
         """For work under the Warden's stop, cancelled, or closed, keep the reply to its ask that a
         station sent before that and holds now, so the record says what happened (rule 6). Nothing
         is sent. The step that says so; None when there's no such reply."""
-        held = self._held_by_a_station(place, entries)
-        if held is None:
-            return None
-        station, called, asked = held
-        try:
-            reply = station.finished(asked)
-        except Exception as error:
-            raise _station_raised(place, called.call) from error
-        if reply is None:
-            return None
-        return self._add_reply(place, called, asked, reply, now) or Step(StepKind.REPLIED)
+        for station, called, asked in self._held_by_stations(place, entries):
+            try:
+                reply = station.finished(asked)
+            except Exception as error:
+                raise _station_raised(place, called.call) from error
+            if reply is not None:
+                kept = self._add_reply(place, called, asked, reply, now)
+                return kept or Step(StepKind.REPLIED)
+        return None
 
     def _the_last_call_of_ended_work(
         self, place: Place, entries: Sequence[Entry], now: datetime
@@ -966,22 +1000,21 @@ class Orchestrator:
         """The wait of work cancelled or closed while a station answers its call, or the step that
         keeps that call's reply, so what follows, such as deleting the round's branches, knows what
         the call did. None when no station holds one."""
-        held = self._held_by_a_station(place, entries)
-        if held is not None and held[0].under_way(held[2]):
-            return Step(StepKind.WAITING, f"{held[1].name} is still under way")
+        for station, called, asked in self._held_by_stations(place, entries):
+            if station.under_way(asked):
+                return Step(StepKind.WAITING, f"{called.name} is still under way")
         return self._keep_a_finished_reply(place, entries, now)
 
-    def _held_by_a_station(
+    def _held_by_stations(
         self, place: Place, entries: Sequence[Entry]
-    ) -> tuple[KeepsReplies, Called, Asked] | None:
-        """The work's call with no reply, and its station, when that's one that keeps replies."""
-        called = place.unanswered
-        if called is None:
-            return None
-        station = self.stations.taking(called.call, called.stands_in_for)
-        if not isinstance(station, KeepsReplies):
-            return None
-        return station, called, self._what_is_asked(place, called, entries)
+    ) -> Iterator[tuple[KeepsReplies, Called, Asked]]:
+        """Each call here with no reply whose station keeps replies, and that station. It's every
+        one, not the first alone, since ended work goes past a call that isn't asked again to a
+        later one (`_still_asked`), and a station may hold the reply to either."""
+        for called in unanswered(entries, place.stage, place.round):
+            station = self.stations.taking(called.call, called.stands_in_for)
+            if isinstance(station, KeepsReplies):
+                yield station, called, self._what_is_asked(place, called, entries)
 
     def _add_reply(
         self, place: Place, called: Called, asked: Asked, reply: Reply, now: datetime
@@ -1320,13 +1353,27 @@ def _stops_at(entries: Sequence[Entry], place: Place) -> int:
     )
 
 
-def _ended_read(place: Place, called: Called) -> bool:
-    """Whether the call is Watch and report's running-commit read, of the merged commit or of the
-    revert, or its health read, still out when the work ended. It isn't asked again: the stage
-    reads nothing again for ended work, and runs to its line (D-152)."""
-    if place.ended is None or place.stage is not Stage.WATCH_AND_REPORT:
-        return False
-    return is_a_read(called.call) or is_the_health_read(called.call)
+def _still_asked(place: Place, entries: Sequence[Entry]) -> Called | None:
+    """The first call here with no reply that's still asked. Once the work ended at Watch and
+    report, a running-commit read, a health read, or a call of the rollback's still out isn't asked
+    again: the stage reads nothing again and rolls nothing back for ended work, and runs to its line
+    (D-152). The revert's own call is asked again, since it writes nothing but SDS's branch, and
+    the stage deletes that branch only once a reply names its commit."""
+    out = unanswered(entries, place.stage, place.round)
+    if place.ended is None or place.rolling_back or place.stage is not Stage.WATCH_AND_REPORT:
+        return next(iter(out), None)
+    return next(
+        (
+            called
+            for called in out
+            if not (
+                is_a_read(called.call)
+                or is_the_health_read(called.call)
+                or (is_the_rollbacks(called.name) and not writes_the_revert(called.name))
+            )
+        ),
+        None,
+    )
 
 
 def _ended_as(place: Place) -> StepKind:
@@ -1341,16 +1388,18 @@ def _waits_for_the_warden(place: Place) -> Step | None:
     """Work that came to the Warden at Propose, that's stuck at Make, Release, or Watch and report,
     or that's held at Watch and report, waits until the Warden acts. Stuck work at Make waits until
     the Warden's retry, which starts a new launch, or close, after which it goes on to Watch and
-    report as other work closed at Make does (D-148, D-165). Stuck work at Watch and report,
-    on a refused rollback, a moved head, or a refused deploy of the revert (D-158, D-162), waits
-    until the Warden's retry or close: closed, it's ended work, and goes on as other ended work at
-    Watch and report does (D-152). Stuck work at Release that's closed never reaches here. Held work
-    waits until the Warden lifts the hold, whether or not it was closed or cancelled (D-156)."""
+    report as other work closed at Make does (D-148, D-165). Stuck work at Watch and report, on any
+    step of the rollback (D-158, D-162), waits until the Warden's retry or close, even once the
+    client cancelled it while its default branch still has to follow the app: closed, it's ended
+    work, and goes on as other ended work at Watch and report does (D-152). Stuck work at Release
+    that's closed never reaches here. Held work waits until the Warden lifts the hold, whether or
+    not it was closed or cancelled (D-156), once no rollback goes on there
+    (`Place.rolling_back`)."""
     if place.came_to_the_warden is not None:
         return Step(StepKind.CAME_TO_THE_WARDEN, place.came_to_the_warden.said)
-    if place.stuck is not None and place.ended is None:
+    if place.stuck is not None and (place.ended is None or place.rolling_back):
         return Step(StepKind.STUCK, place.stuck.said)
-    if (held := place.held_unlifted) is not None:
+    if (held := place.held_unlifted) is not None and not place.rolling_back:
         return Step(StepKind.CHANGE_HELD, held.said)
     return None
 

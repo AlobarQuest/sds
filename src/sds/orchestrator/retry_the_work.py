@@ -2,11 +2,10 @@
 Verify on work waiting there past its time limit (D-135 and D-145, read for Verify), Release on work
 that SDS raised as stuck there, or on work waiting at Release past its time limit (HQ decisions
 D-127, D-128, D-144, and D-145), and Watch and report on work SDS raised as stuck there after a
-failed health check, because the rollback was refused (D-158), the default branch's head moved off
-the revert before its deploy, or the landlord refused the revert's deploy (D-162), on work waiting
-there past its time limit on a failed health check after the release that SDS couldn't say was
-failing before the merge, for a candidate with no statement (D-157 A), or on work closed or
-cancelled that SDS stopped there (D-153).
+failed health check, because a step of the rollback was refused, failed, or couldn't be checked
+(D-158, D-162), on work waiting there past its time limit on a failed health check after the release
+that SDS couldn't say was failing before the merge, for a candidate with no statement (D-157 A), or
+on work closed or cancelled that SDS stopped there (D-153).
 
 A retry arrives with the work's name, the round where the Warden saw the work stuck, waiting, or
 stopped, the Warden's signed login token, and when it arrived. The token is checked first, and only
@@ -26,16 +25,17 @@ cancel and the Warden's close are `sds.orchestrator.one_act`'s.
 The read and the add are two acts, so between them the Warden can close or stop the work, and
 another retry can come in. The earlier entry in the record wins, so the path reads the record again
 after its add, or after the record refuses it as another retry of the same call, and answers from
-it: stored when the work isn't closed, cancelled, or stopped, no stuck entry of the call it named
-stands, and the record holds a retry of that call at the stage and round where the work stands. A
-retry of a stop is stored, as already done, when the record reads a retry of that stop as lifting
-it, even when the work has stopped again since (`sds.orchestrator.place.lifting_retries`). A retry
-that came after a close, a stop, or the Warden's second close (D-153) is kept with no effect, and is
-refused by name. A retry of waiting work sent again within the limit the first one restarted is
-refused as not stuck or waiting, and the record adds nothing (rule 21); at Watch and report, so is
-one sent again past it, since the health read is retried once. A retry sent again once the
-work has gone round again names the round it was sent for, so it's refused as naming another round,
-and never retries the later round's call or stop (rule 21). Every retry names its round, at Make, at
+it: stored when the work isn't closed, cancelled, or stopped, apart from cancelled work whose
+default branch still has to follow the app (`Place.rolling_back`), no stuck entry of the call it
+named stands, and the record holds a retry of that call at the stage and round where the work
+stands. A retry of a stop is stored, as already done, when the record reads a retry of that stop as
+lifting it, even when the work has stopped again since (`sds.orchestrator.place.lifting_retries`). A
+retry that came after a close, a stop, or the Warden's second close (D-153) is kept with no effect,
+and is refused by name. A retry of waiting work sent again within the limit the first one restarted
+is refused as not stuck or waiting, and the record adds nothing (rule 21); at Watch and report, so
+is one sent again past it, since the health read is retried once. A retry sent again once the work
+has gone round again names the round it was sent for, so it's refused as naming another round, and
+never retries the later round's call or stop (rule 21). Every retry names its round, at Make, at
 Release, and at Watch and report, so there's one rule for the field.
 
 No answer repeats the token or the work's name as it arrived (rule 23).
@@ -133,7 +133,7 @@ class _Retry(Act):
             if any(retry.key == entry.key for retry in lifting_retries(kept)):
                 return None
             return "the record doesn't read the retry as lifting the stop it named"
-        if place.closed is not None or place.cancelled is not None:
+        if place.ended is not None and not place.rolling_back:
             return "the record reads the work as ended"
         if place.stopped is not None:
             return "the record reads the work as stopped"

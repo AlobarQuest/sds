@@ -1,9 +1,10 @@
-"""The GitHub branch deleter: one delete, a round's branch, only while its head is SDS's commit.
+"""The GitHub branch deleter: one delete, a round's branch or a rollback's, only while its head is
+SDS's commit.
 
-The branch is one `branch_writer.round_branch` names. GitHub's REST delete of a ref takes no
-condition, so a read before it leaves a moment in which the branch could move. GitHub's GraphQL
-`updateRefs` does take one: it reads the repository's node id, with its default branch, in one
-GraphQL query, then sends one `updateRefs` whose one update names `refs/heads/<branch>`, with
+The branch is one `branch_writer.round_branch` or `revert_branch` names. GitHub's REST delete of a
+ref takes no condition, so a read before it leaves a moment in which the branch could move. GitHub's
+GraphQL `updateRefs` does take one: it reads the repository's node id, with its default branch, in
+one GraphQL query, then sends one `updateRefs` whose one update names `refs/heads/<branch>`, with
 `beforeOid` SDS's commit, `afterOid` forty zeros, which deletes, and `force` false. GitHub applies
 it only while the branch's head is that commit. It never sends a REST DELETE.
 
@@ -51,8 +52,8 @@ from sds.modules.github.update_refs import (
 )
 from sds.modules.github.writer import WRITE_HEADERS, WRITER_HEADERS
 
-# The only names `round_branch` gives.
-ROUND_BRANCH: Final = re.compile(rf"sds/[0-9a-f]{{{WORK_DIGITS}}}/round-[1-9][0-9]*")
+# The only names `round_branch` and `revert_branch` give.
+SDS_BRANCH: Final = re.compile(rf"sds/[0-9a-f]{{{WORK_DIGITS}}}/(?:round|revert)-[1-9][0-9]*")
 
 DEFAULT_BRANCH: Final = "the branch is the repository's default branch, which is never deleted"
 OWN_REASON: Final = "GitHub refused the delete for its own reason"
@@ -62,10 +63,12 @@ NOT_SENT_AGAIN: Final = "The delete wasn't sent again"
 SAID: Final = {Outcome.REFUSED: OWN_REASON, Outcome.SAID_GONE: SAID_ISNT_THERE}
 
 
-def a_round_branch(branch: object) -> str:
-    """`branch`, if it's a name `round_branch` gives."""
-    if not isinstance(branch, str) or ROUND_BRANCH.fullmatch(branch) is None:
-        raise ValueError("a round's branch is sds/<the work's fingerprint>/round-<round>")
+def an_sds_branch(branch: object) -> str:
+    """`branch`, if it's a name `round_branch` or `revert_branch` gives."""
+    if not isinstance(branch, str) or SDS_BRANCH.fullmatch(branch) is None:
+        raise ValueError(
+            "a branch SDS deletes is sds/<the work's fingerprint>/round-<round> or revert-<round>"
+        )
     return a_branch(branch)
 
 
@@ -79,13 +82,13 @@ def an_sds_commit(commit: object) -> str:
 
 def asked_to_delete(branch: str, commit: str) -> str:
     """What the delete says it will delete, before it does (rule 25)."""
-    return f"delete the branch {a_round_branch(branch)} at {an_sds_commit(commit)}"
+    return f"delete the branch {an_sds_branch(branch)} at {an_sds_commit(commit)}"
 
 
 def update_refs(node_id: str, branch: str, commit: str) -> bytes:
     """The body of the one `updateRefs`: the branch deleted only while its head is `commit`."""
     update = {
-        "name": f"refs/heads/{a_round_branch(branch)}",
+        "name": f"refs/heads/{an_sds_branch(branch)}",
         "beforeOid": an_sds_commit(commit),
         "afterOid": NO_COMMIT,
         "force": False,
@@ -100,7 +103,7 @@ def permit_for_delete(
     repository, the one `updateRefs` for `branch` at `commit`, unless it's the default branch."""
     requests: set[Request] = {
         ("POST", GRAPHQL, id_read(repository)),
-        ("GET", f"{repository.path}/git/ref/heads/{a_round_branch(branch)}", None),
+        ("GET", f"{repository.path}/git/ref/heads/{an_sds_branch(branch)}", None),
     }
     if found is not None and found.default_branch != branch:
         requests.add(("POST", GRAPHQL, update_refs(found.node_id, branch, commit)))

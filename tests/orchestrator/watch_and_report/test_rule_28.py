@@ -8,17 +8,15 @@ import pytest
 
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import ConflictError, Held
-from tests.orchestrator.watch_and_report.conftest import COMMIT, Watching
-from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
+from tests.orchestrator.watch_and_report.conftest import Watching
 
 
 def held_flow():
     """Work held at Watch and report, and its flow."""
-    watching = Watching(deployed=True).merges_after_a_health_read()
-    watching.reads, watching.healths = [COMMIT, REVERT_COMMIT], [PASSED, FAILED]
+    watching = Watching(deployed=True).fails_and_goes_back()
     watching.run_to_watch_and_report()
     before = list(watching.flow.record.kept)
-    watching.run()
+    watching.rolls_back()
     return watching.flow, before
 
 

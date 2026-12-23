@@ -4,8 +4,13 @@
 candidate it's given, Release's line in the last round, and, for an app Release deployed, Release's
 running-commit read in that round. Given `before`, Release's health read before the merge, with
 that answer, and the write that merged come before Release's line. `answer` runs the stage and adds
-a reply to each call it gives back, as a station would, until it gives back a line or `steps` calls
-are answered.
+a reply to each call it gives back, as a station would, and the hold it gives back, as the conveyor
+would, until it gives back a line, stuck, the hold again, or `steps` calls are answered. `takes`
+does one such step for a call of a given name.
+
+After a failed health read, `rollback_due` and the builders after it each stand one step further
+along the rollback: the read of what the app runs, the deploy, the read after it, the hold, the
+health read, the revert, its checks, the put, and the default branch holding the revert.
 """
 
 import json
@@ -21,29 +26,44 @@ from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Deploys, DoesntDeploy
 from sds.members_and_directives.people import Client, Member
-from sds.modules.github import branch_delete_call, head_call, put_call, revert_call
-from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github import branch_delete_call, member_checks_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete, DeleteAnswer
 from sds.modules.github.branch_deleter import asked_to_delete
-from sds.modules.github.branch_writer import round_branch
+from sds.modules.github.branch_writer import revert_branch, round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
+from sds.modules.github.member_checks_call import MemberChecks
 from sds.modules.github.revert_answers import Revert, RevertAnswer
 from sds.modules.github.revert_writer import Rollback
 from sds.modules.github.write_answers import Put, PutAnswer
+from sds.modules.github.write_answers import Why as PutWhy
 from sds.modules.health import call as health
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModuleCall, Reply
-from sds.orchestrator.entries import Called, Entry, Made, Outcome, Replied, Requested, StageLine
+from sds.orchestrator.entries import (
+    Called,
+    Entry,
+    Held,
+    Made,
+    Outcome,
+    Replied,
+    Requested,
+    StageLine,
+)
 from sds.orchestrator.stage_contract import Given, Hold, Returned
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.work_name import work_name
+from sds.watch_and_report.app_back import (
+    ROLLBACK_DEPLOY,
+    ROLLBACK_HEALTH,
+    ROLLBACK_READ,
+    RUNNING,
+)
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.read_again import READ
-from sds.watch_and_report.revert import REVERT
-from sds.watch_and_report.revert_deploy import REVERT_DEPLOY, REVERT_HEAD, REVERT_READ
+from sds.watch_and_report.revert import CHECKS, PUT, REVERT
 from sds.watch_and_report.stage import WatchAndReportStage
 from tests.orchestrator.conftest import START
 
@@ -92,6 +112,14 @@ def branch(round, work=WORK):
     return round_branch(work_name(work, START), round)
 
 
+def the_reverts_branch(round=1, work=WORK):
+    """The branch `work`'s rollback of `round` writes its revert on."""
+    return revert_branch(work_name(work, START), round)
+
+
+ROLLBACK = Rollback(WORK, COMMIT, BASE, the_reverts_branch())
+
+
 def delete_reply(branch, commit, answer, head=None, by=MODULE_ACTOR, acted_on=None, deleted=None):
     """The module's reply to the delete of `branch` at `commit`: deleted acted on and deleted the
     branch, unless `acted_on` or `deleted` says otherwise; every other answer, nothing."""
@@ -126,23 +154,48 @@ ALREADY_REVERTED = RevertAnswer(revert_call.ASKED, Revert.ALREADY_THERE, REVERT_
 NOT_REVERTED = RevertAnswer(revert_call.ASKED, Revert.COULDNT_CHECK, reason="made-up")
 
 
-HEAD_IS_THE_REVERT = GitHubAnswer(head_call.ASKED, Read.THE_ANSWER, REVERT_COMMIT)
-HEAD_MOVED = GitHubAnswer(head_call.ASKED, Read.THE_ANSWER, HEAD)
-HEAD_COULDNT = GitHubAnswer(head_call.ASKED, Read.COULDNT_CHECK, reason=head_call.COULDNT_READ)
+CHECKS_PASSED = MemberChecks(Answer.PASSED, ("test",))
+CHECKS_FAILED = MemberChecks(Answer.FAILED, ("test",), ("test",))
+CHECKS_NOT_DONE = MemberChecks(Answer.COULDNT_CHECK, reason=member_checks_call.NOT_DONE)
+NO_CHECKS = MemberChecks(Answer.COULDNT_CHECK, reason=member_checks_call.NO_CHECKS)
+CHECKS_COULDNT = MemberChecks(Answer.COULDNT_CHECK, reason=member_checks_call.COULDNT_READ)
 
-STARTED = DeployAnswer(Deploy.STARTED, resource=DEPLOYS.app, commit=REVERT_COMMIT)
+PUT_DONE = PutAnswer(put_call.ASKED, Put.DONE, REVERT_COMMIT)
+PUT_MERGED = PutAnswer(put_call.ASKED, Put.MERGED, OTHER, tree=TREE, candidate_tree=TREE)
+PUT_OTHER_FILES = PutAnswer(put_call.ASKED, Put.MERGED, OTHER, tree=HEAD, candidate_tree=TREE)
+PUT_COULDNT = PutAnswer(put_call.ASKED, Put.COULDNT_CHECK, reason=put_call.COULDNT_PUT)
+
+STARTED = DeployAnswer(Deploy.STARTED, resource=DEPLOYS.app, commit=BASE)
 DEPLOY_REFUSED = DeployAnswer(Deploy.REFUSED, refusal=Refusal.NOT_ON_THE_LIST)
 NOT_DEPLOYED = DeployAnswer(Deploy.COULDNT_CHECK, reason=deploy_call.COULDNT_DEPLOY)
 
 
-def head_reply(answer=HEAD_IS_THE_REVERT, asked=REVERT_COMMIT, by=MODULE_ACTOR, acted_on=()):
-    """The GitHub module's head read about `asked`: the revert commit by default."""
-    return Reply(by=by, data=head_call.reply(asked, answer), acted_on=acted_on)
+def put_refused(why=PutWhy.BRANCH_MOVED, githubs_reason=None):
+    """The default branch's move refused for `why`."""
+    return PutAnswer(
+        put_call.ASKED, Put.REFUSED, why=why, reason=why.value, githubs_reason=githubs_reason
+    )
 
 
-def deploy_reply(
-    answer=STARTED, app=DEPLOYS.app, commit=REVERT_COMMIT, by=MODULE_ACTOR, acted_on=None
+def checks_reply(answer=CHECKS_PASSED, commit=REVERT_COMMIT, by=MODULE_ACTOR, acted_on=()):
+    """The GitHub module's read of the member's checks at `commit`, passed by default."""
+    return Reply(by=by, data=member_checks_call.reply(commit, answer), acted_on=acted_on)
+
+
+def put_reply(
+    answer=PUT_DONE, candidate=REVERT_COMMIT, verified=COMMIT, by=MODULE_ACTOR, acted_on=None
 ):
+    """The GitHub module's reply to the default branch's move to `candidate`: one that landed acted
+    on the member, unless `acted_on` says otherwise; every other answer, nothing."""
+    landed = answer.answer in (Put.DONE, Put.MERGED, Put.ALREADY_THERE)
+    return Reply(
+        by=by,
+        data=put_call.reply(candidate, verified, answer),
+        acted_on=((MEMBER,) if landed else ()) if acted_on is None else acted_on,
+    )
+
+
+def deploy_reply(answer=STARTED, app=DEPLOYS.app, commit=BASE, by=MODULE_ACTOR, acted_on=None):
     """The secret store module's reply to the deploy of `app` at `commit`: started acted on the
     member, unless `acted_on` says otherwise; every other answer, nothing."""
     started = answer.answer is Deploy.STARTED
@@ -160,13 +213,13 @@ def refused(why, githubs_reason=None):
     )
 
 
-def revert_reply(answer=WRITTEN, by=MODULE_ACTOR, acted_on=None, deleted=()):
-    """The GitHub module's reply to the rollback of `COMMIT` to `BASE`: done and already there
-    acted on the member, unless `acted_on` says otherwise; every other answer, nothing."""
+def revert_reply(answer=WRITTEN, by=MODULE_ACTOR, acted_on=None, deleted=(), rollback=ROLLBACK):
+    """The GitHub module's reply to `rollback`, of `COMMIT` to `BASE` by default: done and already
+    there acted on the member, unless `acted_on` says otherwise; every other answer, nothing."""
     wrote = answer.answer in (Revert.DONE, Revert.ALREADY_THERE)
     return Reply(
         by=by,
-        data=revert_call.reply(Rollback(WORK, COMMIT, BASE), answer),
+        data=revert_call.reply(rollback, answer),
         acted_on=((MEMBER,) if wrote else ()) if acted_on is None else acted_on,
         deleted=deleted,
     )
@@ -177,23 +230,40 @@ class AtWatch:
     """A work's record at Watch and report in the last round. `made` holds each round's candidate,
     or None where Make made nothing. `released` is Release's line in the last round, or None, and
     `deployed` says whether Release's running-commit read is in that round. `part` is the release
-    part given to the stage, and `ended` whether the work's close or cancel counts."""
+    part given to the stage, `ended` whether the work's close or cancel counts, and `past_limit`
+    whether the work is past the stage's time limit. `hold` is the round's hold, once it's kept."""
 
     made: list[Candidate | None] = field(default_factory=lambda: [candidate()])
     released: Outcome | None = Outcome.DONE
     deployed: bool = False
     part: Deploys | DoesntDeploy | None = None
     ended: bool = False
+    past_limit: bool = False
+    hold: Held | None = None
     before: HealthAnswer | None = None
     extra: list[Entry] = field(default_factory=list)
-    replies: list[tuple[str, Reply, str | None]] = field(default_factory=list)
+    replies: list[tuple[str, Reply, str | None, str]] = field(default_factory=list)
 
     @property
     def round(self):
         return len(self.made)
 
-    def reply(self, name, reply, stood_in_for=None):
-        self.replies.append((name, reply, stood_in_for))
+    def reply(self, name, reply, stood_in_for=None, ask="made-up"):
+        self.replies.append((name, reply, stood_in_for, ask))
+        return self
+
+    def takes(self, name, reply):
+        """The run gives back the call named `name`, and `reply` answers it."""
+        call = called(self.run())
+        assert call.name == name
+        return self.reply(name, reply, ask=call.ask)
+
+    def holds(self):
+        """The run gives back the hold, and the record keeps it."""
+        returned = self.run()
+        assert returned.held is not None
+        at = self._at(Stage.WATCH_AND_REPORT, self.round)
+        self.hold = Held(**at, commit=returned.held.commit)
         return self
 
     def entries(self):
@@ -217,8 +287,8 @@ class AtWatch:
             line = StageLine(**self._at(Stage.RELEASE, self.round), outcome=self.released, line="-")
             kept.append(line)
         kept += self.extra
-        for name, reply, stood_in_for in self.replies:
-            call = ModuleCall(name=name, ask="made-up", module=GITHUB)
+        for name, reply, stood_in_for, ask in self.replies:
+            call = ModuleCall(name=name, ask=ask, module=GITHUB)
             at = self._at(Stage.WATCH_AND_REPORT, self.round)
             kept.append(Called(**at, call=call, stands_in_for=stood_in_for))
             kept.append(
@@ -226,6 +296,8 @@ class AtWatch:
                     **{**at, "by": reply.by}, call_name=name, reply=reply, stood_in_for=stood_in_for
                 )
             )
+        if self.hold is not None:
+            kept.append(self.hold)
         return tuple(kept)
 
     def given(self):
@@ -236,6 +308,7 @@ class AtWatch:
             self.entries(),
             release_part=self.part,
             ended=self.ended,
+            past_limit=self.past_limit,
         )
 
     def run(self) -> Returned:
@@ -247,18 +320,21 @@ class AtWatch:
         assert type(raised.value) is kind
         return raised.value
 
-    def answer(self, station, steps=12):
-        """Run the stage, adding `station`'s reply to each call it gives back, until it gives back
-        anything but a call, or `steps` calls are answered. Gives back the calls and what the last
-        run gave back."""
+    def answer(self, station, steps=16):
+        """Run the stage, adding `station`'s reply to each call it gives back, and the hold the
+        first time it gives it back, until it gives back anything else, or after `steps` runs. Gives
+        back the calls and what the last run gave back."""
         calls = []
         for _ in range(steps):
             returned = self.run()
+            if returned.outcome is Outcome.HELD and self.hold is None:
+                self.holds()
+                continue
             if returned.outcome is not Outcome.CALL:
                 return calls, returned
             assert isinstance(returned.call, ModuleCall)
             calls.append(returned.call)
-            self.reply(returned.call.name, station(returned.call))
+            self.reply(returned.call.name, station(returned.call), ask=returned.call.ask)
         return calls, self.run()
 
     def _merged_after_a_health_read(self, answer):
@@ -302,54 +378,96 @@ def health_due(before=None):
     return at.reply(READ, read_reply(COMMIT))
 
 
-def revert_due():
+def rollback_due():
     """Work whose health read after the release failed, and that passed its health read before the
-    merge, so the rollback is next."""
-    return health_due(PASSED).reply(HEALTH, health_reply(FAILED))
+    merge, so the read of what the app runs is next."""
+    return health_due(PASSED).takes(HEALTH, health_reply(FAILED))
 
 
-def deploy_due(answer=WRITTEN):
-    """Work whose rollback answered `answer`, done by default, and whose head read gave the revert
-    commit, so the revert's deploy is next."""
-    return revert_due().reply(REVERT, revert_reply(answer)).reply(REVERT_HEAD, head_reply())
+def deploy_due():
+    """The app reports the merged commit, so the rollback's deploy is next."""
+    return rollback_due().takes(RUNNING, read_reply(COMMIT))
 
 
-def revert_read_due():
-    """Work whose revert's deploy started, so the running-commit read of the revert is next."""
-    return deploy_due().reply(REVERT_DEPLOY, deploy_reply())
+def back_due():
+    """The rollback's deploy started, so the running-commit read after it is next."""
+    return deploy_due().takes(ROLLBACK_DEPLOY, deploy_reply())
 
 
-def station(deletes=None, reads=None, healths=None, reverts=None, heads=None, deploys=None):
+def hold_due():
+    """The app reports the commit before the merge, so the hold is next."""
+    return back_due().takes(ROLLBACK_READ, read_reply(BASE))
+
+
+def health_again_due():
+    """The work is held, so the health read of the app that's back is next."""
+    return hold_due().holds()
+
+
+def revert_due():
+    """The app that's back passed its health check, so the revert is next."""
+    return health_again_due().takes(ROLLBACK_HEALTH, health_reply(PASSED))
+
+
+def checks_due(answer=WRITTEN):
+    """The revert answered `answer`, done by default, so its checks are next."""
+    return revert_due().takes(REVERT, revert_reply(answer))
+
+
+def put_due(answer=CHECKS_PASSED):
+    """The revert's checks answered `answer`, passed by default, so the default branch's move is
+    next."""
+    return checks_due().takes(CHECKS, checks_reply(answer))
+
+
+def followed():
+    """The default branch holds the revert."""
+    return put_due().takes(PUT, put_reply())
+
+
+def station(
+    deletes=None,
+    reads=None,
+    healths=None,
+    reverts=None,
+    checks=None,
+    puts=None,
+    deploys=None,
+):
     """A station that answers each branch delete with `deletes`' answer for its branch, deleted by
     default, as `(answer, head)`; each running-commit read with the next commit in `reads`; each
-    health read with the next answer in `healths`, passed once it's empty; each rollback, told
-    apart from a delete by its ask, with the next answer in `reverts`, done once it's empty; each
-    head read with the next answer in `heads`, the revert commit once it's empty; and each deploy
-    with the next answer in `deploys`, started once it's empty."""
+    health read with the next answer in `healths`, passed once it's empty; and each call of the
+    rollback's, told apart from a delete by its ask, with the next answer in its own list, once
+    it's empty done, passed, or started: `reverts`, `checks`, `puts`, and `deploys`."""
     deletes = deletes or {}
     reads = list(reads or [])
     healths = list(healths or [])
     reverts = list(reverts or [])
-    heads = list(heads or [])
+    checks = list(checks or [])
+    puts = list(puts or [])
     deploys = list(deploys or [])
 
     def answering(call):
-        if call.module == GITHUB and set(json.loads(call.ask)) == revert_call.ASK_KEYS:
-            return revert_reply(reverts.pop(0) if reverts else WRITTEN)
-        if call.module == GITHUB and set(json.loads(call.ask)) == head_call.ASK_KEYS:
-            asked = head_call.asked(call.ask)
-            return head_reply(heads.pop(0) if heads else HEAD_IS_THE_REVERT, asked)
         if call.module == SECRET_STORE:
             app, commit = deploy_call.asked(call.ask)
             return deploy_reply(deploys.pop(0) if deploys else STARTED, app, commit)
-        if call.module == GITHUB:
-            asked_branch, asked_commit = branch_delete_call.asked(call.ask)
-            answer, head = deletes.get(asked_branch, (BranchDelete.DELETED, None))
-            return delete_reply(asked_branch, asked_commit, answer, head)
         if call.module == health.MODULE:
             return health_reply(healths.pop(0) if healths else PASSED)
-        assert call.module == running_commit.MODULE
-        return read_reply(reads.pop(0))
+        if call.module == running_commit.MODULE:
+            return read_reply(reads.pop(0))
+        assert call.module == GITHUB
+        keys = set(json.loads(call.ask))
+        if keys == revert_call.ASK_KEYS:
+            asked = revert_call.asked(call.ask)
+            return revert_reply(reverts.pop(0) if reverts else WRITTEN, rollback=asked)
+        if keys == member_checks_call.ASK_KEYS:
+            at = member_checks_call.asked(call.ask)
+            return checks_reply(checks.pop(0) if checks else CHECKS_PASSED, at)
+        if keys == put_call.ASK_KEYS:
+            return put_reply(puts.pop(0) if puts else PUT_DONE, *put_call.asked(call.ask))
+        asked_branch, asked_commit = branch_delete_call.asked(call.ask)
+        answer, head = deletes.get(asked_branch, (BranchDelete.DELETED, None))
+        return delete_reply(asked_branch, asked_commit, answer, head)
 
     return answering
 
@@ -361,14 +479,20 @@ def called(returned: Returned) -> ModuleCall:
     return returned.call
 
 
-def held(returned: Returned, read: str = REVERT_READ) -> None:
-    """A run gave back held, adding nothing but the hold: the revert commit, on the revert's read
-    named `read`."""
+def held(returned: Returned, read: str = ROLLBACK_READ) -> None:
+    """A run gave back held, adding nothing but the hold: the commit before the merge, on the read
+    named `read` that reported it."""
     assert returned.outcome is Outcome.HELD
-    assert returned.held == Hold(read, REVERT_COMMIT)
+    assert returned.held == Hold(read, BASE)
     assert (returned.call, returned.names, returned.facts, returned.stuck_on) == (
         None,
         (),
         (),
         None,
     )
+
+
+def stuck(returned: Returned, line: str, on: str) -> None:
+    """A run gave the work out as stuck on the reply named `on`, with `line` and nothing else."""
+    assert (returned.outcome, returned.line, returned.stuck_on) == (Outcome.STUCK, line, on)
+    assert (returned.call, returned.held) == (None, None)

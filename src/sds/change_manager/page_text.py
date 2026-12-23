@@ -146,6 +146,14 @@ UNREAD_WORKS: Final = "Works that couldn't be read"
 NO_LINK: Final = "Its name can't be opened as a page."
 WAITING: Final = "Waiting for your answer."
 WHERE_IT_STANDS: Final = "Where it stands"
+ROLLED_BACK_TO: Final = (
+    "This release failed its health check, so SDS put the app back. It runs the version from before"
+    " this change:"
+)
+BRANCH_CATCHES_UP: Final = (
+    "The app's default branch doesn't have the rollback yet. SDS releases nothing else for this app"
+    " until it does."
+)
 NOT_IN_THE_FLOW: Final = "It hasn't reached a stage yet."
 WHAT_HAPPENED: Final = "What happened"
 NOTHING_HAPPENED: Final = "Nothing yet."

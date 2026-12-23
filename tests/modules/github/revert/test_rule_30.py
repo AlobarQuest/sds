@@ -3,7 +3,7 @@ arrives through the rollback's call is read strictly.
 
 A reply of any other shape is couldn't check, never done, in fixed words that never repeat the
 reply. A read of the wrong shape sends nothing that writes; a commit create whose reply names
-another tree or parent than was sent moves no branch.
+another tree or parent than was sent makes no branch.
 """
 
 import json
@@ -86,8 +86,27 @@ def test_rule_30_an_id_read_of_the_wrong_shape_writes_nothing(roll_back, github,
 
 @pytest.mark.parametrize("reply", HEAD_READS.values(), ids=HEAD_READS.keys())
 def test_rule_30_a_head_read_of_the_wrong_shape_writes_nothing(roll_back, github, a_revert, reply):
-    a_revert.ready(github)
-    github.on(a_revert.READ_REF, reply)
+    a_revert.ready(github, default=reply)
+    answer = roll_back()
+    assert answer.answer is Revert.COULDNT_CHECK
+    assert MARKER not in answer.reason
+    assert a_revert.writes(github) == []
+
+
+# Read as the rollback's branch, each is wrong but a 404, which says there's no such branch.
+BRANCH_READS = {
+    "not JSON": Reply(200, MARKER.encode()),
+    "another ref": Made.ref(REVERT),
+    "a short id": Made.ref(SHORT, branch=Made.BRANCH),
+    "a 500": Reply(500, b"{}"),
+}
+
+
+@pytest.mark.parametrize("reply", BRANCH_READS.values(), ids=BRANCH_READS.keys())
+def test_rule_30_a_read_of_its_branch_of_the_wrong_shape_writes_nothing(
+    roll_back, github, a_revert, reply
+):
+    a_revert.ready(github, reply)
     answer = roll_back()
     assert answer.answer is Revert.COULDNT_CHECK
     assert MARKER not in answer.reason
@@ -120,7 +139,7 @@ def test_rule_30_a_head_commit_of_the_wrong_shape_is_never_already_there(
 
 
 @pytest.mark.parametrize("reply", CREATED.values(), ids=CREATED.keys())
-def test_rule_30_a_created_commit_of_the_wrong_shape_moves_no_branch(
+def test_rule_30_a_created_commit_of_the_wrong_shape_makes_no_branch(
     roll_back, github, a_revert, reply
 ):
     a_revert.ready(github, created=reply)
@@ -141,7 +160,7 @@ UPDATES = {
 def test_rule_30_an_update_reply_of_the_wrong_shape_is_settled_by_the_read(
     roll_back, github, a_revert, reply
 ):
-    a_revert.ready(github, a_revert.MERGED, a_revert.MERGED, update=reply)
+    a_revert.ready(github, update=reply)
     answer = roll_back()
     assert answer.answer is Revert.COULDNT_CHECK
     assert len(a_revert.updates(github)) == 1
@@ -157,6 +176,8 @@ REPLIES = {
     "another work": body(work=f"another {MARKER}"),
     "a work that isn't text": body(work=7),
     "another merged commit": body(merged="6" * 40),
+    "another branch": body(branch=f"sds/{'d' * 20}/revert-1"),
+    "a branch that isn't text": body(branch=7),
     "refused with no case": body(answer="refused", commit=None, tree=None),
     "refused of no case": body(answer="refused", commit=None, tree=None, why=MARKER),
     "GitHub's reason on a moved branch": body(

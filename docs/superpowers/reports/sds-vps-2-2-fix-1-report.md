@@ -2,7 +2,7 @@ Outcome: done
 
 # Long work doesn't hold up other work, up to date with main
 
-This replaces #296: its work, merged with `main`, where #299 now sends a launch's start off the loop.
+This replaces #296: its work, merged with `main`, where #299 now sends a launch's start off the loop, and #302 has a rollback's default branch follow the app.
 
 ## What I built
 
@@ -11,7 +11,7 @@ This replaces #296: its work, merged with `main`, where #299 now sends a launch'
 - **Numbers at once:** 2 model calls, 1 backup or migrations' run, 1 start, 4 other module calls, 5 reports, 2 alert sends. A work never has two calls running. Other module calls, reports, and alert sends hold the loop for at most 5 seconds (`GRACE`); the rest never do.
 - **The Warden's stop** is read in the model loop before each send, write, and command. Anything but clear ends the attempt as `Ended.STOPPED`, which isn't a failed round.
 - **A request to end the process** is honored between works.
-- **Work cancelled or closed during a call** waits for the reply and keeps it before going on.
+- **Work cancelled or closed during a call** waits for the reply and keeps it before going on. Closed work can have an earlier call that isn't asked again and a later one under way, such as a branch's delete, so each call with no reply is looked at. `conveyor.py`'s docstring keeps both changes' text.
 
 ## The calls, each with its longest time
 
@@ -35,8 +35,8 @@ R is `read_timeout` (120 s at most). A GET is tried 3 times: 3R + 4 s, 364 s at 
 
 - **`make check` here: failed, on one test of 21,266.** `tests/checks/test_secret_files_check.py::test_a_lines_readers_take_time_that_grows_with_its_length` compares two timings. It and the code it times are the same as on `main`. Rerun alone while the machine was busy, its 5 cases all passed in 3 of 5 runs, and 1 or 2 failed in the others. The other 21,265 tests and every other check passed.
 - **CI:** its result is in the PR's description only.
-- The new start tests fail with the lane taken out, and pass with it.
-- `code-standards risk`: `normal`. `/code-review` (low) of the whole branch: no findings.
+- The new start tests fail with the lane taken out, and the new test of a later call under way (`close_waiting/`) fails when only the first call is looked at.
+- `code-standards risk`: `normal`. `/code-review` (low), run before #302 was merged in: no findings.
 
 ## Concerns
 
@@ -44,13 +44,12 @@ R is `read_timeout` (120 s at most). A GET is tried 3 times: 3R + 4 s, 364 s at 
 - **A process that ends in the middle of a send uses up the work's budget:** an unanswered send counts the most it was allowed (rule 37, as before). Nothing is sent twice, but the work stops for the Warden.
 - **Closing or cancelling work doesn't end its attempt,** as before; only the Warden's stop does.
 - **A slow alert** is logged as not known to be sent, even if it arrives later. One still waiting when the process ends is lost.
-
 - **That timing test can fail on a busy machine** whatever a change does. It isn't this piece's to fix.
 - **CI's tests run close to their 1,500-second limit** (`pytest_check.py`). Recent `make check` steps took about 1,000 to 1,520 seconds in all, on `main` and on branches, so a slow runner gives couldn't check. This piece's first run did. Its own tests add only seconds.
 
 ## My calls
 
-- The rollback change for a protected branch isn't on `main`, so `conveyor.py` needed nothing for it.
+- `_held_by_a_station` became `_held_by_stations`, which gives every call with no reply, not only the first and the one `_still_asked` picks: one rule covers both.
 - #296's own report stays as that piece's history; this one has the current figures.
 - One work, one call at a time, across every lane. Each pass starts at the next work, so none is always last.
 - No new setting; the numbers and the grace are constants.
