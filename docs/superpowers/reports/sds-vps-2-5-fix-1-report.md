@@ -17,7 +17,8 @@ Seven new test cases failed before the code changed: the lane told under a set s
 
 ## Checks
 
-- `make check`: its result is added once the run ends.
+- `make check`, run whole once, before the last merge of `main`: failed, 22,115 of 22,116 tests passed, every other check passed. The one failure was mine: a test that compares the tree with a copy of it met this report, added during the run.
+- After that merge, the suite was run in two halves side by side: 22,173 and 75 passed, none failed. One of those tests runs `make check` on a clean copy of the tree, without its own file, and it passed. I didn't run the whole command again by itself.
 - `code-standards risk`: normal. `/code-review` (low) of this change: no findings.
 - CI: its result is in the PR's description only.
 
@@ -31,6 +32,7 @@ Seven new test cases failed before the code changed: the lane told under a set s
 
 - `only_alerts` stays a mark on the lane, held by a test that wires the real lanes with an exposure and old secrets due. A lane added later needs its own due condition in that test.
 - While the fixed words wait to be taken, any alert raised on that key is answered by them, even one worded differently. Why: one alert for each key at a time, and the log says why the first was refused.
+- Merging `main` met one conflict, in `src/sds/intake/npm_updates.py`, which isn't mine: I kept #317's control flow and `main`'s new name for the locked version.
 - One test's name said "refused" but its sender couldn't be reached. I renamed it, and added one for a real refusal.
 
 ## Rules followed
