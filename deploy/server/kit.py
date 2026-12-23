@@ -1,7 +1,7 @@
 """Puts SDS on one server for one named client, from that server's settings file (rule 15): the
 firewall's boot service, the client's networks, the landlord, the record's database, the landlord's
-list, which names the record so that it can be backed up, the instance, and Change Manager. Run it
-on the server, as root, from the root of this repository:
+list, which names the record so that it can be backed up, the landlord's secrets, the instance, and
+Change Manager. Run it on the server, as root, from the root of this repository:
 
     .venv/bin/python deploy/server/kit.py <settings file>
 
@@ -42,6 +42,7 @@ from kit_landlord import (
     landlord,
     landlords_files,
     landlords_readiness,
+    landlords_secrets,
     nobody_elses,
     place_in_coolify,
     read_the_secrets,
@@ -106,6 +107,8 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     # As soon as the uuid is known, so that a record's step that stops the run holds up no change to
     # what the client may reach.
     (THE_LIST, the_list),
+    # Only now, so that no landlord holds a secret before its list says whose it is.
+    ("landlord's secrets", landlords_secrets),
     ("record", record),
     ("record's migrations", migrations),
     ("instance", instance),

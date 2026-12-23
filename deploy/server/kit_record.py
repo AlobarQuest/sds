@@ -31,6 +31,7 @@ from kit_run import (
 from kit_server import Server
 from kit_settings import INSTANCE, RECORD, KitSettings
 
+from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.private_hosts import Private
 from sds.landlord.clients import ListError, clients_from
@@ -78,29 +79,43 @@ print(json.load(reply)["list"])
 """
 # The landlord's setting that names its buckets file.
 [BUCKETS_SETTING] = [each["backup_buckets"][0] for each in OPTIONAL if "backup_buckets" in each]
-# Prints why the landlord has nowhere to put the client's backups, or nothing when it has: on its
-# own settings, as its own user, by its own readers. The credential never leaves it.
+# Prints, as a JSON object, the answer to whether the landlord has somewhere to put the client's
+# backups, and the reason: on its own settings, as its own user, by its own readers. What isn't
+# there is failed, and what's there and can't be read is couldn't check. The credential never leaves
+# it.
 NO_BUCKET: Final = f"""
-import os, sys
+import json, os, sys
 from pathlib import Path
+from sds.checks.result import Answer
+from sds.identity_and_secrets.placed_file import PlacedFile
+from sds.identity_and_secrets.store import Read
 from sds.landlord.backup_settings import read_buckets, read_storage_credential
 from sds.landlord.backups import NO_BACKUPS, NO_BUCKET
 from sds.landlord.clients import ListError
 
-def why():
+def found():
     path = os.environ.get("{BUCKETS_SETTING}")
     if not path:
-        return NO_BACKUPS
+        return Answer.FAILED, NO_BACKUPS
     try:
+        os.lstat(path)
         bucket = read_buckets(Path(path)).get(sys.argv[1])
+    except FileNotFoundError:
+        return Answer.FAILED, "the buckets file isn't there"
+    except OSError as error:
+        return Answer.COULDNT_CHECK, "the buckets file can't be read: " + type(error).__name__
     except ListError as error:
-        return str(error)
+        return Answer.COULDNT_CHECK, str(error)
     if bucket is None:
-        return NO_BUCKET
+        return Answer.FAILED, NO_BUCKET
     credential = read_storage_credential(bucket)
-    return credential if isinstance(credential, str) else ""
+    if not isinstance(credential, str):
+        return Answer.PASSED, ""
+    missing = PlacedFile(bucket.credential).read().answer is Read.NOT_THERE
+    return (Answer.FAILED if missing else Answer.COULDNT_CHECK), credential
 
-print(why())
+answer, reason = found()
+print(json.dumps(dict(answer=answer.value, reason=reason)))
 """
 A_BUCKET: Final = (
     "give the client a bucket for its backups, as `docs/operations/landlord-backups.md` says, with"
@@ -253,20 +268,23 @@ def listed_check(server: Server, settings: KitSettings, landlord: str) -> Result
 
 def backups_check(server: Server, settings: KitSettings, landlord: str) -> Result:
     """Whether the landlord, as it runs now, has a bucket for the client's backups, and can read its
-    credential."""
+    credential. A file that's there and can't be read is couldn't check."""
     asked = (PYTHON, "-c", NO_BUCKET, settings.name)
     try:
         ran = server.execute(landlord, asked, "/", EXEC_LIMIT, EXEC_CAP)
     except VendorFailed as error:
         # Not swallowed: what can't be asked is couldn't check, with the reason.
         return Result(BACKUPS, Answer.COULDNT_CHECK, str(error))
-    if ran.exit_code != 0:
-        reason = "the landlord didn't say whether the client has a bucket"
-        return Result(BACKUPS, Answer.COULDNT_CHECK, reason)
-    if missing := ran.output.decode(errors="replace").strip():
-        reason = f"{Names(settings.name).record} can't be backed up: {missing}"
+    said = object_from(ran.output) if ran.exit_code == 0 else None
+    answer, why = (said or {}).get("answer"), (said or {}).get("reason")
+    if answer == Answer.PASSED.value:
+        return Result(BACKUPS, Answer.PASSED)
+    if answer == Answer.FAILED.value:
+        reason = f"{Names(settings.name).record} can't be backed up: {why}"
         return Result(BACKUPS, Answer.FAILED, reason)
-    return Result(BACKUPS, Answer.PASSED)
+    if answer != Answer.COULDNT_CHECK.value:
+        why = "the landlord didn't say whether the client has a bucket"
+    return Result(BACKUPS, Answer.COULDNT_CHECK, str(why))
 
 
 def backups(kit: Kit) -> bool:

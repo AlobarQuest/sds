@@ -54,11 +54,12 @@ record's backup on a schedule yet.
 | `step` | Passed | Failed | Couldn't check |
 |---|---|---|---|
 | `record on the landlord's list` | The landlord calls its list good, and the list names the record by the kit's name, its database, and the uuid of a database on the client's instance network | There's no list, it's bad, or it doesn't name the record so | The landlord or Docker didn't answer, or no container has that uuid |
-| `record's backups` | The landlord, as it runs now, has a bucket for the client and can read its credential | The record can't be backed up, and `reason` says why | The landlord couldn't be asked |
+| `record's backups` | The landlord, as it runs now, has a bucket for the client and can read its credential | There's no bucket for the client, or its buckets file or credential isn't there, and `reason` says which | The landlord couldn't be asked, or the buckets file or the credential is there and can't be read |
 
 A run ends with `record's backups` too. With no bucket for the client, it does everything else, says
 `<client>-record can't be backed up`, and exits 4, a person's step, at every run until
-[the client has one](#steps-for-one-client).
+[the client has one](#steps-for-one-client). When the buckets file or the credential is there and can't
+be read, it exits 3, couldn't check, and `reason` names the one to mend.
 
 **What a clash answers.** A clash is a record whose name or uuid is also something else's.
 

@@ -2,6 +2,7 @@
 its database is made, and never writes a list without it; and `--check` answers for it, and for
 whether it can be backed up, with one of the three answers."""
 
+import json
 import os
 import subprocess
 import sys
@@ -240,6 +241,14 @@ def another_clients_bucket(world, files):
     put(files, BUCKETS_FILE, buckets_table("somebody-else"))
 
 
+def no_credential(world, files):
+    del files[BUCKETS_CREDENTIAL]
+
+
+def buckets_not_toml(world, files):
+    put(files, BUCKETS_FILE, b"not toml [")
+
+
 def another_users_credential(world, files):
     put(files, BUCKETS_CREDENTIAL, b"made up")
 
@@ -253,7 +262,9 @@ def buckets_unreadable(world, files):
     [
         (no_buckets_file, "failed"),
         (another_clients_bucket, "failed"),
-        (another_users_credential, "failed"),
+        (no_credential, "failed"),
+        (buckets_not_toml, "couldn't check"),
+        (another_users_credential, "couldn't check"),
         (buckets_unreadable, "couldn't check"),
     ],
 )
@@ -261,10 +272,21 @@ def test_a_record_with_nowhere_to_be_backed_up_is_never_fine(world, capsys, brea
     world.run()
     breaks(world, files_of(world))
     code, lines, changes = world.run()
-    assert (code in (3, A_PERSONS_STEP), changes) == (True, [])
+    # What's missing is a person's to make; what couldn't be read says why.
+    assert (code, changes) == (A_PERSONS_STEP if answer == "failed" else 3, [])
     assert (lines[-1]["at"], lines[-1]["answer"]) == (BACKUPS, "couldn't check")
     code, lines = checked(world, capsys)
     assert (lines[BACKUPS]["answer"], code) == (answer, 1 if answer == "failed" else 3)
+
+
+@pytest.mark.parametrize("answered", ["", "\n", '{"answer": "another"}', "[]"])
+def test_a_landlord_that_doesnt_say_whether_theres_a_bucket_is_couldnt_check(
+    world, monkeypatch, answered
+):
+    monkeypatch.setattr(world.server, "_no_bucket", lambda box, client: answered)
+    code, lines, _ = world.run()
+    assert (code, lines[-1]["at"]) == (3, BACKUPS)
+    assert "didn't say" in lines[-2]["reason"]
 
 
 def test_a_client_with_no_backups_set_has_everything_made_and_is_told_its_record_has_none(
@@ -295,35 +317,48 @@ def test_the_check_asks_the_running_landlord_and_not_the_settings_file(world, ca
 
 
 @pytest.mark.parametrize(
-    ("breaks", "said"),
+    ("breaks", "answer", "reason"),
     [
-        (None, ""),
-        ("no setting", "the landlord has no backups set"),
-        ("no file", "the buckets file can't be read: FileNotFoundError"),
-        ("no client", "the buckets file gives the client no bucket"),
-        ("credential others read", "the client's R2 credential couldn't be read"),
-        ("no credential", "the client's R2 credential isn't there"),
+        (None, "passed", ""),
+        ("no setting", "failed", "the landlord has no backups set"),
+        ("no file", "failed", "the buckets file isn't there"),
+        ("no client", "failed", "the buckets file gives the client no bucket"),
+        ("no credential", "failed", "the client's R2 credential isn't there"),
+        ("file unreadable", "couldn't check", "the buckets file can't be read: PermissionError"),
+        ("file in a file", "couldn't check", "the buckets file can't be read: NotADirectoryError"),
+        ("file not toml", "couldn't check", "the buckets file can't be read: TOMLDecodeError"),
+        ("credential others read", "couldn't check", "the client's R2 credential couldn't be read"),
+        (
+            "credential unreadable",
+            "couldn't check",
+            "the client's R2 credential couldn't be read",
+        ),
+        ("credential misshapen", "couldn't check", "the client's R2 credential isn't of its shape"),
     ],
 )
 def test_the_backups_script_says_by_the_landlords_own_readers_why_theres_no_bucket(
-    tmp_path, breaks, said
+    tmp_path, breaks, answer, reason
 ):
     credential, buckets = tmp_path / "credential", tmp_path / "buckets.toml"
     value = f"{'a' * 32}:{'b' * 32}"
     if breaks != "no credential":
-        credential.write_text(value)
-        credential.chmod(0o444 if breaks == "credential others read" else 0o400)
+        credential.write_text("made up" if breaks == "credential misshapen" else value)
+        modes = {"credential others read": 0o444, "credential unreadable": 0}
+        credential.chmod(modes.get(breaks, 0o400))
     client = "somebody-else" if breaks == "no client" else "testclient"
     if breaks != "no file":
         text = buckets_table(client).decode().replace(BUCKETS_CREDENTIAL, str(credential))
-        buckets.write_text(text)
-    environment = {BUCKETS_SETTING: "" if breaks == "no setting" else str(buckets)}
+        buckets.write_text("not toml [" if breaks == "file not toml" else text)
+        buckets.chmod(0 if breaks == "file unreadable" else 0o400)
+    path = buckets / "below" if breaks == "file in a file" else buckets
+    environment = {BUCKETS_SETTING: "" if breaks == "no setting" else str(path)}
     ran = subprocess.run(
         [sys.executable, "-c", NO_BUCKET, "testclient"],
         env=os.environ | environment,
         capture_output=True,
     )
-    assert (ran.returncode, ran.stdout.decode().strip()) == (0, said)
+    assert ran.returncode == 0
+    assert json.loads(ran.stdout) == {"answer": answer, "reason": reason}
     assert value.encode() not in ran.stdout + ran.stderr
 
 

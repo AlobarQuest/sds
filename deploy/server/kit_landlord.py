@@ -1,7 +1,8 @@
 """The kit's steps for the landlord: the images, the client's place in Coolify, the landlord itself,
 a Coolify service made from `landlord.compose.yaml` that holds the hosting credential (rule 18), and
 its list, once the record that the list names is made. The landlord joins the client's landlord
-network after each start, since Coolify makes its container on the service's own network alone."""
+network after each start, since Coolify makes its container on the service's own network alone. Its
+two secrets come last, once its list says whose it is."""
 
 import tomllib
 from typing import Final
@@ -18,7 +19,7 @@ from kit_derived import (
     landlords_environment,
     landlords_list,
 )
-from kit_networks import HERE, join
+from kit_networks import CLIENT_LABEL, HERE, join
 from kit_run import PYTHON, Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
 from kit_server import Details
 from kit_settings import LANDLORD
@@ -157,15 +158,15 @@ def _sockets_group(kit: Kit) -> int:
 
 
 def landlords_files(kit: Kit) -> bool:
-    """The landlord's launches' folder, its two secrets, and its place on the client's landlord
-    network. It reads each file at each ask, so none needs a restart."""
+    """The landlord's place on the client's landlord network, which says whose it is until its list
+    does, and its launches' folder; then it answers. A landlord with no container until this run may
+    have another client's list on its volume, so that's looked at again first."""
     server, container = kit.server, kit.landlord
+    _check_nobody_elses(kit, container)
     changed = join(server, container, kit.names.landlord_network)
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
         changed = True
-    for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
-        changed = place(kit, container, name, kit.secrets[secret].reveal()) or changed
     kit.answers(container, f"http://127.0.0.1:{Private.LANDLORD.port}/health")
     return changed
 
@@ -179,6 +180,15 @@ def the_list(kit: Kit) -> bool:
     _check_nobody_elses(kit, kit.landlord)
     _change_list(kit, listed)
     return True
+
+
+def landlords_secrets(kit: Kit) -> bool:
+    """The landlord's two secrets, placed only once its list is in place. It reads each at each ask,
+    so neither needs a restart."""
+    changed = False
+    for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
+        changed = place(kit, kit.landlord, name, kit.secrets[secret].reveal()) or changed
+    return changed
 
 
 def _change_list(kit: Kit, listed: str) -> None:
@@ -201,8 +211,15 @@ def landlords_readiness(kit: Kit) -> bool:
 
 
 def _check_nobody_elses(kit: Kit, container: str) -> None:
-    """Stops when a landlord's list, the one in place or the last good one it still uses while that
-    is bad, holds another client, which writing it would drop."""
+    """Stops when a landlord is another client's: it's on that client's network, which it joins
+    before it has a list; or its list, the one in place or the last good one it still uses while
+    that is bad, holds that client, which writing it would drop."""
+    found = kit.server.inspect(container)
+    on = () if found is None else found.networks
+    for network in kit.server.every_network():
+        whose = network.labels.get(CLIENT_LABEL)
+        if network.name in on and whose not in (None, kit.settings.name):
+            raise failed("the landlord is on another client's network; it's left as it is")
     for path in (CLIENTS_FILE, f"{LAUNCHES_FOLDER}/{KEPT}"):
         held = kit.server.read_file(container, path)
         try:

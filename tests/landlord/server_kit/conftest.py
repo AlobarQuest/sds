@@ -238,15 +238,26 @@ class FakeServer(Server):
 
     def _no_bucket(self, box, client):
         """What the landlord's own readers say of the client's bucket."""
+        answer, reason = self._bucket_found(box, client)
+        return json.dumps({"answer": answer, "reason": reason}) + "\n"
+
+    def _bucket_found(self, box, client):
         path = box.environment.get("SDS_LANDLORD_BACKUP_BUCKETS")
         if not path:
-            return "the landlord has no backups set\n"
+            return "failed", "the landlord has no backups set"
         held = box.files.get(path)
-        if held is None or f"[clients.{client}]".encode() not in held[0]:
-            return "the buckets file gives the client no bucket\n"
-        if box.files.get(BUCKETS_CREDENTIAL, (b"", 0, ROOT_OWNER))[1:] != (0o400, SDS_OWNER):
-            return "the client's R2 credential couldn't be read\n"
-        return "\n"
+        if held is None:
+            return "failed", "the buckets file isn't there"
+        if b"[clients." not in held[0]:
+            return "couldn't check", "the buckets file can't be read: TOMLDecodeError"
+        if f"[clients.{client}]".encode() not in held[0]:
+            return "failed", "the buckets file gives the client no bucket"
+        credential = box.files.get(BUCKETS_CREDENTIAL)
+        if credential is None:
+            return "failed", "the client's R2 credential isn't there"
+        if credential[1:] != (0o400, SDS_OWNER):
+            return "couldn't check", "the client's R2 credential couldn't be read"
+        return "passed", ""
 
     def _issue(self, box, given):
         assert given["--to"] not in box.files
