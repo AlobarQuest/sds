@@ -9,7 +9,7 @@ Outcome: done
 - **Read-outs:** paths' names and links' targets count against the cap on bytes, in both reads. Changed paths count against the cap on what's read out.
 
 ## Checks
-- `make check`: PENDING
+- `make check`, with `main` merged in: `all checks: passed`, 22,788 tests. Only this report changed after it. The run before it on the same commit failed one test, `test_the_clean_tree_is_passed`, whose nested `make check` passed its own 600-second limit while other full checks ran on the host.
 - The new tests ran on `main`'s code, with a stand-in for one new function's name: 19 failed, at least one for each of the four items. The rest guard behavior that already held.
 - The test that a slow create holds up no other client was added later. It fails when one lock is held across the whole create.
 - `code-standards risk`: normal. `/code-review`: 2 findings, both fixed: the shared lock was held while Coolify was asked, and the runbook didn't cover going back a version. It didn't run again on the fixes.
@@ -49,3 +49,5 @@ Outcome: done
 - Code Brain 5: nothing logged holds a secret or a body.
 - Infra Brain 3, 2, 591-593: no image, secret, or token is added.
 - `STANDARDS.md`: no suppression comment is added.
+
+Outcome: done
