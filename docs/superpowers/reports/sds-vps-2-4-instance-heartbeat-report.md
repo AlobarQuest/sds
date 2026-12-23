@@ -6,7 +6,7 @@ Outcome: done
 
 - **Health.** `/health/ready` is 503 when no runner pass finished within `pass_every` + `pass_time_limit`, and couldn't check before the first one's time is up. It reads what the runner last wrote, so it never waits for it. A process that only waits for the record's lock says so and is ready. The reply also gives each lane, the stop, the alerts, and whether the heartbeat is set up. `/health/live` keeps its meaning.
 - **Heartbeat.** A thread of its own beats every `heartbeat_every`: success when passes, every lane's last run, and the alert path are in time; the failure signal when one failed; nothing when one couldn't check. The log and the health answer name the lane. A stop set on purpose isn't a failure; an unreadable one is couldn't check.
-- **Alert path.** A failed one fails the beat, also in the book of a runner that waits for the lock. One not known for longer than `alert_path_time_limit` sends nothing. The path is checked again after that long with nothing taken, and a send with no answer yet is couldn't check, not failed.
+- **Alert path.** A failed one fails the beat, also in the book of a runner that waits for the lock. One not known for longer than `alert_path_time_limit` sends nothing. The path is checked again after that long with nothing taken. A send with no answer yet is couldn't check, but a failure before it stands until alert-hub takes something.
 - **Address.** The placed file `/run/sds/heartbeat-address`, read at each beat, with no Bitwarden. With none, the instance starts, sends nothing, and says it isn't set up. The sender is shared with the landlord's heartbeat, whose behavior doesn't change.
 - **Logs.** Each line of an instance names its `instance`, from its settings.
 - **The stop** is asked before each lane starts, and by the exposed credentials' lane before each alert and each entry.
@@ -21,7 +21,7 @@ Confirmed on `main`'s code first: a hung runner still gave ready 200, a stop set
 - `make check` here: its result goes here once it has run.
 - CI: its result is in the PR's description only.
 - `/code-review` (high): six findings, five fixed; the sixth is the first concern below.
-- `code-standards risk`: high-risk (secrets), so `vendor-review` ran: its result goes here once it has run.
+- `code-standards risk`: high-risk (secrets), so `vendor-review` ran twice: Claude and Codex finished, agy is off by configuration. Codex found two faults, both reproduced and fixed with a test: a failed alert path stopped counting as failed while its next check waited, and sends that each fail slowly never counted as failed. The fix for the second came after the last review run. Codex's third point I didn't take; it's under my calls.
 - The page's two commands, run on a local process and a local folder: they worked. Nothing ran on a real server or Healthchecks.
 
 ## Concerns
@@ -38,6 +38,7 @@ Confirmed on `main`'s code first: a hung runner still gave ready 200, a stop set
 - Lanes, stop, alerts, and heartbeat don't change ready's status, so a failing lane doesn't take the pages down.
 - A pass that raised didn't finish, so it fails only at the limit, and its alert goes at once; a lane that raised fails the next beat.
 - `alert_path_time_limit` also sets how often a quiet path is checked again: one fact, one setting.
+- A path whose last answer is passed stays passed until the next check, however old it is (Codex's third point): a stalled runner is caught by the pass limit, and an age limit here would drop the beats of a healthy, quiet instance just before each check.
 - A person places the address, not the kit: it's a secret, and the kit isn't given it.
 - A line logged before the settings are read has no name to give.
 - The second lock test with the same race got the same wait.

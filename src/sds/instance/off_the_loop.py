@@ -343,22 +343,21 @@ class NotAnsweredYet(SendAnswer):
     """Couldn't send, for now: the send is under way or queued, so alert-hub may still take it."""
 
 
-def _not_answered_yet() -> NotAnsweredYet:
-    return NotAnsweredYet(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
-
-
 class SenderOffTheLoop:
     """`sender`, each send run by `background`. A send not answered within the grace goes on, and
     one that finds the lane full is sent once a slot is free. Either is `NotAnsweredYet`, since its
-    answer isn't known. The same alert asked for while it's still being sent isn't sent again; asked
-    for once alert-hub took it, or refused it as it's written, it's given that answer, once, and
-    isn't sent again either. That answer is dropped when another alert is asked for on the same key,
-    or after `KEPT_ANSWER_FOR`."""
+    answer isn't known, unless the send before it on the same key couldn't be sent: that answer
+    stands until the next one is known, so sends that each fail slowly aren't silent. The same alert
+    asked for while it's still being sent isn't sent again; asked for once alert-hub took it, or
+    refused it as it's written, it's given that answer, once, and isn't sent again either. That
+    answer is dropped when another alert is asked for on the same key, or after
+    `KEPT_ANSWER_FOR`."""
 
     def __init__(self, sender: SendsAlerts, background: Background) -> None:
         self._sender = sender
         self._background = background
         self._answered: dict[str, tuple[Alert, SendAnswer, float]] = {}
+        self._couldnt: dict[str, SendAnswer] = {}
 
     def send(self, alert: Alert) -> SendAnswer:
         answers: list[SendAnswer] = []
@@ -366,7 +365,10 @@ class SenderOffTheLoop:
         def send() -> None:
             try:
                 answer = self._sender.send(alert)
-                if answer.answer is not Send.COULDNT_SEND:
+                if answer.answer is Send.COULDNT_SEND:
+                    self._couldnt[alert.key] = answer
+                else:
+                    self._couldnt.pop(alert.key, None)
                     self._answered[alert.key] = (alert, answer, time.monotonic())
                 answers.append(answer)
             except Exception as error:
@@ -374,20 +376,25 @@ class SenderOffTheLoop:
                 # one may be waiting for the answer.
                 reason = f"the sender raised: {type(error).__name__}"
                 LOG.error("an alert couldn't be sent", key=alert.key, reason=reason)
-                answers.append(SendAnswer(Send.COULDNT_SEND, reason=reason))
+                self._couldnt[alert.key] = answer = SendAnswer(Send.COULDNT_SEND, reason=reason)
+                answers.append(answer)
 
         # Asked in this order, since a send that ends has kept its answer first.
         if self._background.under_way(alert):
-            return _not_answered_yet()
+            return self._not_answered_yet(alert.key)
         answered, before, at = self._answered.pop(alert.key, (None, None, 0.0))
         in_time = time.monotonic() - at <= KEPT_ANSWER_FOR
         if answered == alert and before is not None and in_time:
             return before
         self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
-            return _not_answered_yet()
+            return self._not_answered_yet(alert.key)
         self._answered.pop(alert.key, None)
         return answers[0]
+
+    def _not_answered_yet(self, key: str) -> SendAnswer:
+        waits = NotAnsweredYet(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+        return self._couldnt.get(key, waits)
 
 
 class Closes(Protocol):

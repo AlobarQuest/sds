@@ -218,3 +218,23 @@ def test_a_failed_path_stays_failed_while_its_next_check_waits_for_an_answer(clo
         book.end_of_pass()
         said.append(book.path().answer)
     assert said == [Answer.FAILED] * 3 + [Answer.PASSED]
+
+
+def test_a_path_whose_every_send_fails_slowly_is_failed(clock):
+    """Each send ends after the loop has gone on, so no pass sees one end."""
+    waiting = []
+    hub = Hub()
+    slow = SenderOffTheLoop(hub, Background(start=waiting.append, grace=0))
+    book = AlertBook(slow, clock, EVERY, CHECK)
+    hub.takes = False
+    book.end_of_pass()
+    assert book.path().answer is Answer.COULDNT_CHECK
+    for _ in range(3):
+        waiting.pop()()
+        book.end_of_pass()
+        assert book.path().answer is Answer.FAILED
+
+    hub.takes = True
+    waiting.pop()()
+    book.end_of_pass()
+    assert book.path().answer is Answer.PASSED
