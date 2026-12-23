@@ -1,41 +1,36 @@
-"""The ask to back up one of the client's databases (D-171). Its body is checked against its
-contract before use (rule 30), the instance's caller's contract being the authority
-(`landlord_backup`).
+"""Backing up a database: a client's ask for one of its own (D-171), and what a record's backup
+shares with it (`back_up`). The ask's body is checked against its contract before use (rule 30), the
+instance's caller's contract being the authority (`landlord_backup`).
 
 - The database is picked from the asking client's own list (`created`), on the landlord's own
-  knowledge alone (rule 18): another client's database, a name on no list, or any name for a
-  client the list no longer gives is the one refusal, and nothing is dumped.
+  knowledge alone (rule 18): another client's database, a name on no list, or any name for a client
+  the list no longer gives is the one refusal, and nothing is dumped.
 - Asked again with an ask id whose backup was stored, it gives the first reply and dumps nothing
-  (rule 21); an ask id stored for another database is `400`. One client's backups take turns, so
-  one ask id asked twice at once dumps once. A backup that failed recorded no reply, so asking
-  again tries it whole again: one that failed after its upload, at the record, leaves that object,
-  which retention deletes in its time.
+  (rule 21); an ask id stored for another database is `400`. One backup runs at a time across every
+  client, so their dumps never share the server's memory, processor, and disk; one that can't start
+  within `WAIT_SECONDS` is couldn't check, with nothing done. So one ask id asked twice at once
+  dumps once. A backup that failed recorded no reply, so asking again tries it whole again: one that
+  failed after its upload, at its manifest or the record, leaves what it stored, which retention
+  deletes in its time.
 - A database whose engine, as the hosting gives it, isn't Postgres is refused, `not_postgres`.
-- The dump: `pg_dump` in its custom format, run in the database's container, which Coolify names by
-  the database's uuid, as the database's own user over its local socket, which Coolify's Postgres
-  trusts (Infra Brain lesson 551): no password is read or sent. `timeout` stops it in its
-  container at the time limit, and the landlord stops reading at the limit too. The end of its
-  standard error is read, capped, and a dump that fails gives a fixed reason for the failure it
-  names (`FAILURES`): never its text, which can quote the database. Its output is
-  written to the client's file in the landlord's own folder, for the landlord's user alone, up to
-  the cap on a dump's size, where it's stopped and refused, `too_large`, and within the time
-  limit. The file is read back and removed before the upload, whatever the answer.
-- The upload: into the client's own bucket with the client's own credential (`backup_settings`),
-  under `object_key`. Once it's stored, the reply is recorded (`journal`), then given.
-- Retention: then each of that database's backups older than the retention is deleted, each named
-  in a log line before it's deleted (rule 25). A key that isn't one of its backups is never
-  deleted. A list or a delete that fails doesn't fail the backup: it's logged, and the next backup
-  tries again.
+- What's dumped is a `Source` (`dumps`): a member's database, or a client's record. A dump past the
+  cap on its size is refused, `too_large`.
+- The upload: from the dump's file, a piece at a time, into the client's own bucket with the
+  client's own credential (`backup_settings`), under `object_key`; then, for a record, its manifest
+  beside it (`record_manifest`). Once they're stored, the reply is recorded (`journal`), then given.
+- Retention: then each of that database's backups older than the retention for its kind is deleted,
+  a record's manifests too, each named in a log line before it's deleted (rule 25). A key that isn't
+  one of its backups is never deleted. A list or a delete that fails doesn't fail the backup: it's
+  logged, and the next backup tries again.
 
 A body not of its contract is `400`. A list, a buckets file, a record, a vendor, or the landlord's
 own folder that fails is `503`, with its reason logged; no reason holds a credential or the dump.
 """
 
-import hashlib
-import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.landlord_backup import (
@@ -65,39 +60,21 @@ from sds.landlord.backup_settings import (
     read_storage_credential,
 )
 from sds.landlord.clients import NOBODYS, ListError
+from sds.landlord.dumps import DumpFailed, Source, dump_file, dump_into
 from sds.landlord.journal import JournalError
+from sds.landlord.launches import Launches
 from sds.landlord.logs import log
-from sds.landlord.vendors import Docker, PastCap, Storage, StorageCredential, VendorFailed
+from sds.landlord.record_manifest import Manifest, dump_key_of, manifest_key
+from sds.landlord.vendors import PastCap, Storage, StorageCredential, VendorFailed
 
 # Coolify's `database_type` for a Postgres database.
 POSTGRES: Final = "standalone-postgresql"
-
-
-def pg_dump_command(seconds: int) -> tuple[str, ...]:
-    """`pg_dump` in its custom format, stopped in its container by `timeout` at `seconds`. Fixed
-    text but the whole number: the shell reads the user and the database from the container's own
-    environment."""
-    return (
-        "sh",
-        "-c",
-        f"exec timeout {int(seconds)} pg_dump --format=custom --no-password "
-        '--username="$POSTGRES_USER" --dbname="$POSTGRES_DB"',
-    )
-
-
-# A failure pg_dump names in its standard error, by words it writes for it, and the fixed reason
-# the landlord gives in its place.
-FAILURES: Final = (
-    ((b"connection to server", b"could not connect"), "it couldn't connect to the database"),
-    ((b"permission denied",), "it was refused part of the database"),
-    ((b"server version mismatch",), "its version doesn't match the database's"),
-)
 NO_BACKUPS: Final = "the landlord has no backups set"
 NO_BUCKET: Final = "the buckets file gives the client no bucket"
-
-
-class DumpFailed(Exception):
-    """The dump gave nothing to store. The message is the reason, which never holds the dump."""
+ANOTHER_RUNS: Final = "another backup is running; ask again"
+LOCK: Final = "backups"
+# How long a backup waits for the one before it. The caller waits for this too (`BACKUP_TIMEOUT`).
+WAIT_SECONDS: Final = 120.0
 
 
 def answer_backup_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:
@@ -110,106 +87,112 @@ def answer_backup_ask(landlord: Landlord, path: str, client: str, body: bytes) -
         return Answer(MALFORMED, resource=resource)
     try:
         listed = landlord.clients.read().get(client, NOBODYS)
-        database = listed.databases.get(resource)
-        if database is None:
-            return refused(resource)
-        if landlord.backups is None:
-            return couldnt_check(resource, NO_BACKUPS)
-        with landlord.launches.lock(f"backups {client}"):
-            return _back_up(landlord, landlord.backups, client, resource, database, ask_id)
+    except (ListError, JournalError) as error:
+        # Not swallowed: couldn't check is answered 503, and its reason goes to the log line.
+        return couldnt_check(resource, str(error))
+    database = listed.databases.get(resource)
+    if database is None:
+        return refused(resource)
+    return back_up(landlord, Source(client, resource, database), ask_id)
+
+
+def back_up(landlord: Landlord, source: Source, ask_id: str) -> Answer:
+    """Backs up `source` once for `ask_id`, when no other backup is running."""
+    resource = source.resource
+    if landlord.backups is None:
+        return couldnt_check(resource, NO_BACKUPS)
+    try:
+        before = _stored(landlord.launches, source, ask_id)
+        if before is not None:
+            return before
+        return _back_up(landlord, landlord.backups, source, ask_id)
     except (ListError, JournalError, VendorFailed, DumpFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret
         # and never the dump, goes to the log line.
         return couldnt_check(resource, str(error))
 
 
-def _back_up(
-    landlord: Landlord, backups: Backups, client: str, resource: str, database: str, ask_id: str
-) -> Answer:
-    journal = landlord.launches.journal
-    stored = journal.read_backup(client, ask_id)
-    if stored is not None:
-        if stored[RESOURCE] != resource:
-            return Answer(MALFORMED, resource=resource)
-        return Answer(BACKED_UP_STATUS, stored, resource)
-    if landlord.hosting.database_engine(database) != POSTGRES:
+@contextmanager
+def _turn(launches: Launches) -> Iterator[bool]:
+    """Holds the one lock on every backup, and gives whether it's held."""
+    lock = launches.lock(LOCK)
+    held = lock.acquire(timeout=WAIT_SECONDS)
+    try:
+        yield held
+    finally:
+        if held:
+            lock.release()
+
+
+def _stored(launches: Launches, source: Source, ask_id: str) -> Answer | None:
+    """The first reply to `ask_id`, when its backup was stored."""
+    stored = launches.journal.read_backup(source.client, ask_id)
+    if stored is None:
+        return None
+    if stored[RESOURCE] != source.resource:
+        return Answer(MALFORMED, resource=source.resource)
+    return Answer(BACKED_UP_STATUS, stored, source.resource)
+
+
+def _back_up(landlord: Landlord, backups: Backups, source: Source, ask_id: str) -> Answer:
+    resource, launches = source.resource, landlord.launches
+    if landlord.hosting.database_engine(source.container) != POSTGRES:
         return _refused(resource, Refusal.NOT_POSTGRES)
-    bucket = read_buckets(backups.settings.buckets).get(client)
+    bucket = read_buckets(backups.settings.buckets).get(source.client)
     if bucket is None:
         return couldnt_check(resource, NO_BUCKET)
     credential = read_storage_credential(bucket)
     if isinstance(credential, str):
         return couldnt_check(resource, credential)
-    began = landlord.launches.now().replace(microsecond=0)
-    try:
-        dump = _dump(landlord.launches.docker, backups, client, database)
-    except PastCap:
-        return _refused(resource, Refusal.TOO_LARGE)
-    key = object_key(resource, began, ask_id)
-    backups.storage.put(bucket.name, credential, key, dump)
-    reply: dict[str, object] = {
-        RESOURCE: resource,
+    with _turn(launches) as mine:
+        if not mine:
+            return couldnt_check(resource, ANOTHER_RUNS)
+        # Again, since the backup it waited for may have been this one.
+        before = _stored(launches, source, ask_id)
+        if before is not None:
+            return before
+        began = launches.now().replace(microsecond=0)
+        try:
+            reply = _store(launches, backups, source, ask_id, began, bucket, credential)
+        except PastCap:
+            return _refused(resource, Refusal.TOO_LARGE)
+    # After its turn, so that a slow list or delete keeps no other client's backup waiting.
+    past = began - timedelta(days=source.days_kept(backups.settings))
+    delete_old(backups.storage, bucket, credential, source.client, resource, past)
+    return Answer(BACKED_UP_STATUS, reply, resource)
+
+
+def _store(
+    launches: Launches,
+    backups: Backups,
+    source: Source,
+    ask_id: str,
+    began: datetime,
+    bucket: Bucket,
+    credential: StorageCredential,
+) -> dict[str, Any]:
+    """Dumps `source`, stores its dump and any manifest, and records and gives the reply."""
+    key = object_key(source.resource, began, ask_id)
+    with dump_file(backups.dumps) as file:
+        dump = dump_into(file, launches.docker, backups.settings, source)
+        backups.storage.put(bucket.name, credential, key, dump.body)
+    if dump.tables is not None:
+        manifest = Manifest(dump.body.size, dump.sha256, dump.tables)
+        backups.storage.put(bucket.name, credential, manifest_key(key), manifest.as_json())
+    reply: dict[str, Any] = {
+        RESOURCE: source.resource,
         ASK_ID_KEY: ask_id,
         TIME_KEY: began.isoformat(),
-        SIZE_KEY: len(dump),
-        SHA256_KEY: hashlib.sha256(dump).hexdigest(),
+        SIZE_KEY: dump.body.size,
+        SHA256_KEY: dump.sha256,
         KEY_KEY: key,
     }
-    journal.write_backup(client, ask_id, reply)
-    before = began - timedelta(days=backups.settings.retention_days)
-    delete_old(backups.storage, bucket, credential, client, resource, before)
-    return Answer(BACKED_UP_STATUS, reply, resource)
+    launches.journal.write_backup(source.client, ask_id, reply)
+    return reply
 
 
 def _refused(resource: str, refusal: Refusal) -> Answer:
     return Answer(REFUSED_STATUS, {REFUSED_KEY: refusal.value}, resource)
-
-
-def _dump(docker: Docker, backups: Backups, client: str, database: str) -> bytes:
-    """The database's dump, written to the client's file in the landlord's folder and read back.
-    The file is removed whatever happens."""
-    path = backups.dumps / f"{client}.dump"
-    settings = backups.settings
-    try:
-        backups.dumps.mkdir(mode=0o700, exist_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
-        with os.fdopen(os.open(path, flags, 0o600), "wb") as into:
-            ran = docker.execute_into(
-                database,
-                pg_dump_command(settings.seconds),
-                into,
-                settings.seconds,
-                settings.most_bytes,
-            )
-        dump = path.read_bytes()
-    except OSError as error:
-        raise DumpFailed(
-            f"the dump's file can't be written or read: {type(error).__name__}"
-        ) from None
-    finally:
-        _remove(path)
-    if ran.exit_code != 0:
-        raise DumpFailed(failed_reason(ran.exit_code, ran.output))
-    if not dump:
-        raise DumpFailed("pg_dump wrote nothing")
-    return dump
-
-
-def failed_reason(code: int, errors: bytes) -> str:
-    """Why pg_dump failed, from its exit code and the first failure in `FAILURES` its standard
-    error names, in fixed words alone."""
-    for words, reason in FAILURES:
-        if any(each in errors for each in words):
-            return f"pg_dump exited {code}: {reason}"
-    return f"pg_dump exited {code}"
-
-
-def _remove(path: Path) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except OSError as error:
-        # Not swallowed: the answer stands, and the file left behind is logged by its type alone.
-        log("a dump's file can't be removed", error=type(error).__name__)
 
 
 def delete_old(
@@ -220,11 +203,11 @@ def delete_old(
     resource: str,
     before: datetime,
 ) -> None:
-    """Deletes each backup of `resource` in `bucket` begun before `before`, naming each in a log
-    line before it's deleted (rule 25)."""
+    """Deletes each backup of `resource` in `bucket` begun before `before`, its dump and any
+    manifest, naming each in a log line before it's deleted (rule 25)."""
     try:
         for key in storage.keys(bucket.name, credential, f"{resource}/"):
-            began = key_time(resource, key)
+            began = key_time(resource, dump_key_of(key))
             if began is not None and began < before:
                 log("deleting an old backup", client=client, resource=resource, key=key)
                 storage.delete(bucket.name, credential, key)

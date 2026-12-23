@@ -4,14 +4,15 @@ so nothing reaches R2."""
 
 import base64
 import hashlib
+import io
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.outbound import FileBody, Reply
 from sds.identity_and_secrets.values import SecretValue
-from sds.landlord.r2 import R2, presigned
+from sds.landlord.r2 import R2, RANGE, presigned
 from sds.landlord.vendors import StorageCredential, VendorFailed
 from tests.landlord.backups.conftest import made_up_r2_credential
 from tests.landlord.conftest import FakeSender, outbound
@@ -146,3 +147,53 @@ def test_an_answer_not_expected_fails_without_rs_text(credential, call, reply):
 def test_no_answer_fails_naming_its_type_alone(credential):
     with pytest.raises(VendorFailed, match="R2 gave no answer: NoAnswer"):
         r2(FakeSender(OSError("made-up text"))).put("sds-client-a", credential, KEY, b"x")
+
+
+def test_a_put_from_a_file_has_the_checksum_of_what_is_sent(credential):
+    sender = FakeSender(Reply(200, b""))
+    body = FileBody(io.BytesIO(b"a line\nmade-up dump"), 12, start=7)
+    r2(sender).put("sds-client-a", credential, KEY, body)
+    [sent] = sender.sent
+    assert sent.body is body
+    checksum = base64.b64encode(hashlib.sha256(b"made-up dump").digest()).decode()
+    assert sent.headers["x-amz-checksum-sha256"] == checksum
+
+
+def test_a_small_object_is_read_whole_up_to_the_callers_cap(credential):
+    caps = []
+
+    def sender(method, url, headers, body, timeout, largest_body=None):
+        caps.append((method, urlsplit(url).path, largest_body))
+        return Reply(200, b"made-up manifest")
+
+    assert r2(sender).get("sds-client-a", credential, KEY, 64) == b"made-up manifest"
+    assert caps == [("GET", f"/sds-client-a/{KEY}", 64)]
+
+
+def test_a_large_object_is_read_in_ranges_and_written_in_order(credential):
+    first, second = b"a" * RANGE, b"b" * 5
+    sender = FakeSender(Reply(206, first), Reply(206, second))
+    into = io.BytesIO()
+    r2(sender).get_into("sds-client-a", credential, KEY, RANGE + 5, into)
+    assert into.getvalue() == first + second
+    assert [sent.headers["Range"] for sent in sender.sent] == [
+        f"bytes=0-{RANGE - 1}",
+        f"bytes={RANGE}-{RANGE + 4}",
+    ]
+
+
+def test_a_small_last_piece_leaves_room_for_an_errors_own_body(credential):
+    caps = []
+
+    def sender(method, url, headers, body, timeout, largest_body=None):
+        caps.append(largest_body)
+        return Reply(206, b"12345")
+
+    r2(sender).get_into("sds-client-a", credential, KEY, 5, io.BytesIO())
+    assert caps[0] >= 1024
+
+
+@pytest.mark.parametrize("reply", [Reply(200, b"12345"), Reply(206, b"1234"), Reply(416, b"")])
+def test_a_range_not_answered_as_asked_fails(credential, reply):
+    with pytest.raises(VendorFailed):
+        r2(FakeSender(reply)).get_into("sds-client-a", credential, KEY, 5, io.BytesIO())

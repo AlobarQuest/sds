@@ -9,7 +9,12 @@ landlord: only a signature does, which is good for that one method, path, query,
 headers, for `EXPIRES` seconds. The body isn't signed (`UNSIGNED-PAYLOAD`); its SHA-256 is sent in
 the signed `x-amz-checksum-sha256` header, so R2 refuses a body that doesn't match it.
 
-- A put: `PUT /<bucket>/<key>`, answered `200`. The guard never sends it twice.
+- A put: `PUT /<bucket>/<key>`, answered `200`. The guard never sends it twice. A body from a file
+  is read and sent a piece at a time.
+- A small object: `GET /<bucket>/<key>`, answered `200`, refused past the caller's cap.
+- A large one, whose size the caller knows: the same `GET` with a `Range` for each piece of it,
+  each answered `206` with exactly the bytes asked, so it's never held whole. Whether it's the
+  object that was put is the caller's to check, by its checksum.
 - Keys: `GET /<bucket>?list-type=2&prefix=<prefix>`, answered `200` with a `ListBucketResult`:
   each `Contents`' `Key`, a page of at most 1,000, and its `IsTruncated`, which every page states.
   A page whose `IsTruncated` is `true` gives its
@@ -27,11 +32,11 @@ import hmac
 import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
-from typing import Final
+from typing import IO, Final
 from urllib.parse import quote
 from xml.etree import ElementTree
 
-from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
+from sds.identity_and_secrets.outbound import Body, FileBody, NoAnswer, Outbound, Refused
 from sds.landlord.vendors import StorageCredential, VendorFailed
 
 ALGORITHM: Final = "AWS4-HMAC-SHA256"
@@ -45,7 +50,13 @@ LIST: Final = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 # The longest an upload may take, in seconds, and every other call.
 PUT_TIMEOUT: Final = 900.0
 TIMEOUT: Final = 30.0
+# The longest one piece of a large object may take, in seconds.
+RANGE_TIMEOUT: Final = 120.0
 HEADERS: Final = {"User-Agent": "sds-landlord/1"}
+# The bytes of a large object asked for at once.
+RANGE: Final = 8 * 1024 * 1024
+# The least cap on a piece's reply, so an error's own body is read and its status is known.
+LEAST_REPLY: Final = 16 * 1024
 # The characters S3 sends unescaped in a query; every other is escaped.
 UNRESERVED: Final = "-_.~"
 SIGNED_PATH: Final = re.compile(r"(?:/[A-Za-z0-9._-]+)+")
@@ -113,12 +124,31 @@ class R2:
     def __repr__(self) -> str:
         return f"R2({self._host})"
 
-    def put(self, bucket: str, credential: StorageCredential, key: str, body: bytes) -> None:
-        checksum = base64.b64encode(hashlib.sha256(body).digest()).decode()
+    def put(self, bucket: str, credential: StorageCredential, key: str, body: Body) -> None:
+        checksum = base64.b64encode(_sha256(body)).decode()
         signed = {CHECKSUM: checksum}
         headers = {"Content-Type": "application/octet-stream"} | signed
         path = f"/{bucket}/{key}"
         self._send("PUT", path, (), signed, credential, headers, body, 200, PUT_TIMEOUT)
+
+    def get(self, bucket: str, credential: StorageCredential, key: str, most: int) -> bytes:
+        path = f"/{bucket}/{key}"
+        return self._send("GET", path, (), {}, credential, {}, None, 200, TIMEOUT, most)
+
+    def get_into(
+        self, bucket: str, credential: StorageCredential, key: str, size: int, into: IO[bytes]
+    ) -> None:
+        path = f"/{bucket}/{key}"
+        for start in range(0, size, RANGE):
+            length = min(RANGE, size - start)
+            asked = {"Range": f"bytes={start}-{start + length - 1}"}
+            cap = max(length, LEAST_REPLY)
+            piece = self._send(
+                "GET", path, (), {}, credential, asked, None, 206, RANGE_TIMEOUT, cap
+            )
+            if len(piece) != length:
+                raise VendorFailed("R2 gave another number of bytes than were asked for")
+            into.write(piece)
 
     def keys(self, bucket: str, credential: StorageCredential, prefix: str) -> list[str]:
         keys: list[str] = []
@@ -145,9 +175,10 @@ class R2:
         signed: Mapping[str, str],
         credential: StorageCredential,
         headers: Mapping[str, str],
-        body: bytes | None,
+        body: Body | None,
         expected: int,
         timeout: float,
+        largest_reply: int | None = None,
     ) -> bytes:
         """The reply's body, when R2 answers `expected`; otherwise `VendorFailed`."""
         try:
@@ -162,12 +193,22 @@ class R2:
                 credential=None,
                 body=body,
                 timeout=timeout,
+                largest_body=largest_reply,
             )
         except (Refused, NoAnswer, ValueError) as error:
             raise VendorFailed(f"R2 gave no answer: {type(error).__name__}") from None
         if reply.status != expected:
             raise VendorFailed(f"R2 answered {reply.status} to {method}, not {expected}")
         return reply.body
+
+
+def _sha256(body: Body) -> bytes:
+    if not isinstance(body, FileBody):
+        return hashlib.sha256(body).digest()
+    try:
+        return body.sha256()
+    except OSError as error:
+        raise VendorFailed(f"the body's file can't be read: {type(error).__name__}") from None
 
 
 def _keys(listed: bytes) -> tuple[list[str], str | None]:

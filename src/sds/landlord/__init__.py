@@ -17,7 +17,8 @@ of each client's credential (`credentials`), its record of each launch and each 
 member's code (`members_code`), Coolify's token (`coolify`), and each client's R2 credential and
 bucket (`backup_settings`, `r2`), each where it's placed, and Docker over its socket (`docker`). Its
 tools take: `issue_credential`, a client's name, the hashes file, and the path to write a new
-credential to; `change_list`, a new list on its standard input.
+credential to; `change_list`, a new list on its standard input; `restore`, a client's name, its
+record's backup by key, and the container and the empty database to restore it into.
 
 Gives out:
 For an ask, the contract's reply: a token for the one repository, started (202, the ask echoed), set
@@ -34,7 +35,9 @@ On its schedules (`schedule`), it removes each launch past its time limit (`reap
 firewall (`launch_network`), and holds the proxy at its address on each client's networks
 (`proxy_networks`). Its tools: `change_list` puts a new list in place, whole, only when all of it is
 good, and names each problem; `issue_credential` writes a new credential to the file given, for the
-owner alone, and stores only its SHA-256, which rotates one client's credential alone.
+owner alone, and stores only its SHA-256, which rotates one client's credential alone; `restore`
+restores a record's backup into an empty database, compares it with the backup's manifest, and
+answers passed, failed, or couldn't check.
 
 It runs outside every instance, as its own image (`python -m sds.landlord`), and no other area
 imports it: its code never ships in an instance.
