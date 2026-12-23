@@ -134,6 +134,20 @@ class FakeApp:
 
 
 @dataclass
+class FakeDeploys:
+    """Whether Release ever deployed the member's app, by the landlord's name. `error`, when given,
+    is raised."""
+
+    deployed: bool = False
+    error: Exception | None = None
+
+    def before(self, app):
+        if self.error is not None:
+            raise self.error
+        return self.deployed and app == APP
+
+
+@dataclass
 class FakePush:
     """Whether the required checks ran on a branch SDS pushed. Each push records what it was
     given."""
@@ -162,11 +176,17 @@ def app():
 
 
 @pytest.fixture
-def readers(repository, app, push):
+def deploys():
+    return FakeDeploys()
+
+
+@pytest.fixture
+def readers(repository, app, push, deploys):
     return Readers(
         repository=repository,
         running_commit=app.read_running_commit,
         health=app.read_health,
         https=app.read_https,
         pushed_checks=push.ran,
+        deployed=deploys.before,
     )

@@ -1,13 +1,13 @@
 """House rule 4's lane: each member's app that's down is always reported to the Warden, and it's
-restarted unless a deploy or a rollback of it is acting (rules 4, 21, 30, 35).
+restarted unless a deploy or a rollback of it is acting (rules 4, 21, 30, 35). Telling acts on
+nothing, so the lane runs, reads, and tells whatever the Warden's stop says.
 
 The runner asks it on every pass, and it runs once `every` has passed since its last run. Each run
-reads the client's members, then, for each one, asks the Warden's stop at Intake (rule 35), reads
-the member's footprint Release part, and for an app that deploys reads the health address it keeps,
-up to `TRIES` times. One read that passes is up. A reply that isn't 200 on each try is down. Any
-other mix is couldn't check, which is never down: it starts no work, and once an app has been
-couldn't check for longer than `couldnt_check_after`, Intake's time limit, each run reports it as
-couldn't check, which the runner raises as an alert (rule 21).
+reads the client's members, then, for each one, the member's footprint Release part, and for an app
+that deploys the health address it keeps, up to `TRIES` times. One read that passes is up. A reply
+that isn't 200 on each try is down. Any other mix is couldn't check, which is never down: it starts
+no work, and once an app has been couldn't check for longer than `couldnt_check_after`, Intake's
+time limit, each run reports it as couldn't check, which the runner raises as an alert (rule 21).
 
 An app that's down gives an `AppDown`, whatever else is true of its member, and the runner raises it
 as an alert. It says what SDS does about it (`Then`). An app that's back gives an `AppBack`, which
@@ -28,6 +28,9 @@ The restart starts by reporting the fact `APP_DOWN`, by the health module, throu
   Release's first reply to its restart ask, so a restart closed before Release counts for none and
   each of the Warden's retries, which asks anew, counts for one. The lane reports that it's past the
   limit too, which the runner raises as an alert of its own;
+- while the Warden's stop, asked at Intake once all else is read and right before each restart, is
+  anything but clear (rule 35). Nothing is added to the record then, and the first run after it's
+  lifted starts the restart of an app that's still down;
 - while the member's own work can't be read, since it may be a deploy or a restart. The report names
   the work. A work that can't be read holds back no other member, and one that can't be said to be
   any member's holds back none: it's reported for the client's members as a whole.
@@ -99,6 +102,7 @@ class Then(Enum):
     ACTING = "SDS doesn't restart it while a deploy or a rollback of it is under way"
     RESTART_OPEN = "SDS starts no other restart while one of it is open"
     PAST_THE_LIMIT = "SDS doesn't restart it: its restarts are past their limit"
+    STOPPED = "SDS doesn't restart it while the Warden's stop is set, missing, or can't be read"
     COULDNT_CHECK = "SDS doesn't restart it now: the member's work couldn't be checked"
 
 
@@ -188,8 +192,6 @@ class RestartLane:
         reports: list[LaneReport] = []
         self._unread_of_anyone = ()
         for member in members:
-            if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
-                break
             reports += self._member(member, listed, now)
         if self._unread_of_anyone:
             why = couldnt_check(unread_reason(self._unread_of_anyone))
@@ -263,6 +265,9 @@ class RestartLane:
             return Then.RESTART_OPEN
         if sum(1 for at in standing.restarts if at > now - self.window) >= self.attempts:
             return Then.PAST_THE_LIMIT
+        # Asked last, right before the restart starts.
+        if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
+            return Then.STOPPED
         return Then.RESTARTED
 
     def _start(self, member: MemberName, app: str, listed: object, now: datetime) -> IntakeAnswer:

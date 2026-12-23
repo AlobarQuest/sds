@@ -24,7 +24,12 @@ from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
 from sds.record.onboarding_approval import latest_proposed
 from sds.record.onboarding_entries import OnboardingAnswered
-from tests.members_and_directives.readiness.conftest import FakeApp, FakePush, FakeRepository
+from tests.members_and_directives.readiness.conftest import (
+    FakeApp,
+    FakeDeploys,
+    FakePush,
+    FakeRepository,
+)
 from tests.record.conftest import InMemoryMemberRecord
 
 NOW = datetime(2026, 12, 18, 9, tzinfo=UTC)
@@ -137,15 +142,29 @@ def app():
     )
 
 
-def deployed(app: FakeApp) -> None:
-    """The app's first deploy: it reports its running commit, is healthy, and redirects."""
+@pytest.fixture
+def deploys():
+    return FakeDeploys()
+
+
+def deployed(app: FakeApp, deploys: FakeDeploys) -> None:
+    """The app's first deploy, by Release: it reports its running commit, is healthy, and
+    redirects."""
+    deploys.deployed = True
     up = FakeApp()
     app.running_commit, app.health, app.https = up.running_commit, up.health, up.https
 
 
 @pytest.fixture
-def readers(repository, push, app):
-    return Readers(repository, app.read_running_commit, app.read_health, app.read_https, push.ran)
+def readers(repository, push, app, deploys):
+    return Readers(
+        repository,
+        app.read_running_commit,
+        app.read_health,
+        app.read_https,
+        push.ran,
+        deploys.before,
+    )
 
 
 @pytest.fixture

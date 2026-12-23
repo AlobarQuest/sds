@@ -10,14 +10,15 @@ Only one runner acts on a record: `sds.instance.one_runner` holds its lock, and 
 
 The Warden's stop is read on every pass, and again before each lane starts (rule 35). Read at
 Intake, anything but clear holds the reporters, so no fact enters, one set in the middle of a pass
-holds the lanes after it, and a reporter asks it again before each dependency and each fact;
-each step reads it again for its own stage, so no work acts. Sending an alert isn't acting, so the
-alarm, and each lane that only alerts, runs whatever the stop says. A stop that's missing or can't
-be read is an alert too. A pass never waits out a model's attempt, a backup's ask, or any other call
-outside the instance: each runs off the loop (`sds.instance.off_the_loop`), so the loop goes on
-reading the stop, stepping the other works, and running the lanes and the alarm. A call's reply is
-kept at the work's first step once it's done, and a reporter's reports at the first pass, even under
-the stop, since an ask already sent can't be taken back.
+holds the lanes after it, and a reporter asks it again before each dependency and each fact; each
+step reads it again for its own stage, so no work acts. Sending an alert isn't acting, so the alarm,
+and each lane that only alerts under it, runs whatever the stop says. House rule 4's is one: it
+tells of an app that's down, and asks the stop itself right before each restart. A stop that's
+missing or can't be read is an alert too. A pass never waits out a model's attempt, a backup's ask,
+or any other call outside the instance: each runs off the loop (`sds.instance.off_the_loop`), so the
+loop goes on reading the stop, stepping the other works, and running the lanes and the alarm. A
+call's reply is kept at the work's first step once it's done, and a reporter's reports at the first
+pass, even under the stop, since an ask already sent can't be taken back.
 
 The runner tells `Wired`'s `RunnerHealth` of each pass that finished, each read of the stop, and
 each lane the stop holds, so the health answer and the heartbeat see a pass that hangs.
@@ -248,7 +249,7 @@ class Runner:
 
     def _run_the_reporters(self) -> None:
         """Run each lane. The Warden's stop is asked before each: while it holds them, run only
-        those that only alert, and keep the reports of any other's run that was under way."""
+        those that only alert under it, and keep the reports of any other's run under way."""
         stop = self._ask_the_stop(None)
         for lane in self._wired.reporters:
             stop = self._ask_the_stop(stop)

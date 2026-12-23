@@ -25,6 +25,8 @@ Run for a member that's onboarded, it corrects the onboarding by the same steps:
   readiness isn't the one in force. With neither changed, it proposes nothing. When a
   read that fails now leaves unknown whether a feature changed, or whether one that's on still
   passes, it's couldn't check, so a passing fault never asks the client to turn a feature off.
+  So is a created app that's down: the record of work says Release deployed it, and it reports no
+  running commit now.
 - Until the client approves the new one, and after they refuse it, the last approved one stays in
   force. Readiness that was refused is proposed again only once it changes.
 - Once approved, it creates only what onboarding didn't create for the member before, and then adds
@@ -36,7 +38,8 @@ The features on are `features_once_created`'s, once each create is answered crea
 caller checks that reply names exactly the resource asked (HQ's call: no other landlord ask). They
 are those the approved proposal passed; Backups, when a database is ready; and Deploy for an app
 onboarding creates, when all that couldn't be read is at its addresses, since nothing answers there
-before the first deploy. Until that deploy, a run finds the same and proposes nothing for it.
+before the first deploy. Until the record has that deploy, a run finds the same and proposes nothing
+for it.
 
 A record that can't be read or added to, and a landlord's ask or a reader that raises, is couldn't
 check, named by the error's type alone, which repeats no row, address, or ask.
@@ -63,11 +66,10 @@ from sds.members_and_directives.readiness import (
     database_item,
 )
 from sds.members_and_directives.readiness_checks import (
-    HEALTH_ITEM,
+    DOWN,
     NOT_DEPLOYED,
     NOT_YET,
     Readers,
-    https_item,
     readiness_of,
 )
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
@@ -247,11 +249,10 @@ def _nothing_to_propose(
     before = _answers(force.proposed, on)
     now = _answers(proposal, features_once_created(proposal))
     lacked = _lacks_from_outside(force.proposed)
-    answered = _answered_before(force.onboarded, lacked)
     unsure = [
         each.feature
         for each in found.features
-        if (answered and any(item.reason == NOT_DEPLOYED for item in each.unread))
+        if any(item.reason == DOWN for item in each.unread)
         or (
             any(item.reason not in KNOWN_UNREAD for item in each.unread)
             and (
@@ -279,16 +280,6 @@ def _answers(proposed: OnboardingProposed, on: tuple[ReadyFor, ...]) -> dict[Rea
 
 def _lacks_from_outside(proposed: OnboardingProposed) -> tuple[FeatureMissing, ...]:
     return tuple(each for each in proposed.missing if each[1].added_by is AddedBy.OUTSIDE_SDS)
-
-
-def _answered_before(onboarded: Onboarded, lacked: tuple[FeatureMissing, ...]) -> bool:
-    """Whether the onboarding in force lacks something only the app's own answers can say, so an app
-    that reports no running commit now is down, and not one that isn't deployed yet."""
-    at = onboarded.deploys
-    if at is None:
-        return False
-    said = {HEALTH_ITEM, https_item(at.running_commit_host), https_item(at.health_host)}
-    return any(item.what in said for _, item in lacked)
 
 
 def _may_only_seem_changed(

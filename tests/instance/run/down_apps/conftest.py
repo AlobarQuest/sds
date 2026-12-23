@@ -8,13 +8,14 @@ from dataclasses import replace
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
-from sds.instance.reporting import NamedLane, SaysWhereItLooked
+from sds.instance.reporting import SaysWhereItLooked
 from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert
 from sds.instance.wiring import wire
+from sds.intake.restart_lane import RestartLane
 from sds.modules.alert_hub.replies import WITHOUT_AN_ID
 from tests.instance.conftest import ALERT_ID
-from tests.instance.run.conftest import CREDENTIAL
+from tests.instance.run.conftest import CREDENTIAL, unwrapped
 from tests.members_and_directives.restart.conftest import NAME, RestartFlow
 
 
@@ -58,10 +59,12 @@ class KeepsAlerts:
 
 
 class DownApp:
-    """One member's app, and an instance that looks at it. `off` turns house rule 4 off."""
+    """One member's app, and an instance that looks at it. `off` turns house rule 4 off. The lane
+    and the runner ask the same `stop`."""
 
-    def __init__(self, wired_again, clock, hub):
+    def __init__(self, wired_again, clock, hub, stop):
         self.flow = RestartFlow()
+        self.flow.stop = stop
         self.app = self.flow.app
         self.hub = hub
         self.off = False
@@ -70,10 +73,13 @@ class DownApp:
         self.start()
 
     def start(self):
-        """A new instance over the same record, holding nothing in memory."""
+        """A new instance over the same record, holding nothing in memory. Its lane is held as the
+        wiring holds house rule 4's."""
         off = frozenset({NAME.name}) if self.off else frozenset()
         lane = SaysWhereItLooked(self.flow.a_lane(off=off))
-        wired = replace(self._wired_again(), reporters=(NamedLane("the lane", lane),))
+        wired = self._wired_again()
+        [joined] = [each for each in wired.reporters if type(unwrapped(each)) is RestartLane]
+        wired = replace(wired, reporters=(replace(joined, reporter=lane),))
         self._runner = Runner(wired, self._clock, wait=lambda seconds: True)
 
     def look(self, *answers, up=False):
@@ -97,5 +103,8 @@ def hub():
 
 
 @pytest.fixture
-def down_app(settings, outside, clock, hub):
-    return DownApp(lambda: wire(settings, outside, clock=clock, credential=CREDENTIAL), clock, hub)
+def down_app(settings, outside, clock, hub, stop):
+    def wired_again():
+        return wire(settings, outside, clock=clock, credential=CREDENTIAL)
+
+    return DownApp(wired_again, clock, hub, stop)

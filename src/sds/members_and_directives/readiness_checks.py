@@ -19,15 +19,17 @@ creates has nothing at its addresses yet, so their checks are couldn't check, ne
 app is missing, onboarding creating it; a database it creates is missing the same way, until the
 landlord's reply to its create names it. `created` names those onboarding created for the member
 before, so they're on the landlord's list: such a database passes, and such an app is read at its
-addresses, once it reports a running commit. Until then it isn't known to be deployed, so none of
-its addresses is read, and each is couldn't check. When its addresses are all that keep Deploy from
-passing, before the create or after it, Deploy lists `ADDRESSES_ITEM` too, and is on once the
-client approves (`onboarding_proposal.features_on`): nothing answers there before the first deploy,
-which only Deploy gives. Any other app or database the footprint names that onboarding doesn't
-create exists, and onboarding doesn't take it over: taking it over onto the landlord's list is the
-Warden's decision (D-174), so it's missing, added outside SDS, and its check is couldn't check,
-never passed. So at a member's first onboarding Backups passes only with no database, and Deploy
-never passes. Nothing here asks the landlord. Every other missing item is added outside SDS.
+addresses, once it reports a running commit. While it reports none, none of its other addresses is
+read, and each is couldn't check: it isn't deployed yet (`NOT_DEPLOYED`), or, when the record says
+Release deployed it, it's down (`DOWN`). When the addresses of an app that isn't deployed yet are
+all that keep Deploy from passing, before the create or after it, Deploy lists `ADDRESSES_ITEM` too,
+and is on once the client approves (`onboarding_proposal.features_on`): nothing answers there before
+the first deploy, which only Deploy gives. Any other app or database the footprint names that
+onboarding doesn't create exists, and onboarding doesn't take it over: taking it over onto the
+landlord's list is the Warden's decision (D-174), so it's missing, added outside SDS, and its check
+is couldn't check, never passed. So at a member's first onboarding Backups passes only with no
+database, and Deploy never passes. Nothing here asks the landlord. Every other missing item is added
+outside SDS.
 
 What GitHub and the app return is checked by their modules before it gets here (rule 30); the
 redirect's read gives a check's `Result`. GitHub's
@@ -75,6 +77,7 @@ HEALTH: Final = "the app's health"
 HTTPS: Final = "the app's HTTPS"
 NOT_YET: Final = "it isn't there until onboarding creates it"
 NOT_DEPLOYED: Final = "the app onboarding created reports no running commit yet"
+DOWN: Final = "the app was deployed, and reports no running commit now"
 
 
 class ReadsTheRepository(ReadsNpmsFiles, Protocol):
@@ -91,13 +94,15 @@ class Readers:
     """`running_commit` and `health` each read the app at the host and path they're given, and
     `https` whether plain HTTP to the host it's given is redirected to it over HTTPS.
     `pushed_checks` pushes a branch at the commit it's given and gives whether the required checks
-    it's given ran on it; it's asked at most once."""
+    it's given ran on it; it's asked at most once. `deployed` gives whether Release ever deployed
+    the member's app, by the landlord's name, from the record of work."""
 
     repository: ReadsTheRepository
     running_commit: Callable[[str, str], RunningCommitAnswer]
     health: Callable[[str, str], HealthAnswer]
     https: Callable[[str], Result]
     pushed_checks: PushedChecks
+    deployed: Callable[[str], bool]
 
 
 def readiness_of(
@@ -152,6 +157,8 @@ def _deploy(
         return [dockerfile, app, *_not_deployed(NOT_YET, dockerfile, behind), behind]
     running = readers.running_commit(at.running_commit_host, at.running_commit_path)
     if at.app in created and running.answer is not Report.REPORTED:
+        if readers.deployed(at.app):
+            return [dockerfile, *_unread_addresses(DOWN, None), behind]
         return [dockerfile, *_not_deployed(NOT_DEPLOYED, dockerfile, behind), behind]
     hosts = dict.fromkeys((at.running_commit_host, at.health_host))
     return [
@@ -170,6 +177,10 @@ def _not_deployed(why: str, dockerfile: Found, behind: Found) -> list[Found]:
     thing that keeps Deploy off."""
     only_these = dockerfile == behind == PASSED
     item = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING) if only_these else None
+    return _unread_addresses(why, item)
+
+
+def _unread_addresses(why: str, item: Missing | None) -> list[Found]:
     return [Found(item, Unread(what, why)) for what in (RUNNING_COMMIT, HEALTH, HTTPS)]
 
 

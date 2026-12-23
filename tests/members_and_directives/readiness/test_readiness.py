@@ -18,6 +18,7 @@ from sds.members_and_directives.readiness_checks import (
     APP_ITEM,
     BEHIND_ITEM,
     DOCKERFILE_ITEM,
+    DOWN,
     HEALTH_ITEM,
     MIGRATIONS_ITEM,
     NOT_YET,
@@ -327,6 +328,18 @@ def test_an_app_onboarding_created_that_isnt_deployed_yet_keeps_deploy_on_and_is
     assert feature(readiness, ReadyFor.DEPLOY).missing == (ADDRESSES,)
     assert ReadyFor.DEPLOY in on(EVERYTHING, readiness)
     assert app.asked == [("running_commit", "app.example.test", "/commit")]
+
+
+def test_an_app_onboarding_created_thats_deployed_and_now_down_isnt_one_not_deployed_yet(
+    readers, app, deploys
+):
+    deploys.deployed = True
+    app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason="no answer")
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, frozenset({APP, DATABASE}))
+    deploy = feature(readiness, ReadyFor.DEPLOY)
+    assert (deploy.answer, deploy.missing) == (Answer.COULDNT_CHECK, ())
+    assert {each.reason for each in deploy.unread} == {DOWN}
+    assert ReadyFor.DEPLOY not in on(EVERYTHING, readiness)
 
 
 def test_an_app_onboarding_created_before_is_read_at_its_addresses(readers, app):

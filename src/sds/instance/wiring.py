@@ -432,7 +432,10 @@ def wire(
         alarm=alarm,
         reporters=(
             off_the_loop("the npm lane", SaysWhereItLooked(npm)),
-            off_the_loop("house rule 4's restart lane", SaysWhereItLooked(restarts)),
+            # It asks the stop itself before each restart, and only alerts while it isn't clear.
+            off_the_loop(
+                "house rule 4's restart lane", SaysWhereItLooked(restarts), only_alerts=True
+            ),
             on_the_loop(
                 "house rule 5's backup lane", SaysWhereItLooked(backup_lane(settings, outside))
             ),

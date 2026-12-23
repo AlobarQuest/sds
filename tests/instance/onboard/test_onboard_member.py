@@ -9,6 +9,7 @@ from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord_create_caller import CreateCaller
 from sds.identity_and_secrets.landlord_create_reply import couldnt_create
 from sds.identity_and_secrets.values import SecretValue
+from sds.instance import onboard_member
 from sds.instance.onboard_member import (
     AWAITING_THE_CLIENT,
     COULDNT_CHECK,
@@ -17,12 +18,14 @@ from sds.instance.onboard_member import (
     main,
     the_instances_onboarding,
 )
+from sds.instance.outside import PostgresRecordOfWork
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.modules.github.pushed_checks import STOPPED, Ran
 from sds.modules.github.repository_token import RepositoryToken
 from sds.record.member_parts import Onboarded
 from tests.members_and_directives.onboarding.conftest import (
+    APP,
     CHANGE_MANAGER,
     DATABASE,
     FOOTPRINT,
@@ -136,3 +139,22 @@ def test_the_instances_readers_push_no_branch_while_the_wardens_stop_cant_be_rea
     readers = parts.readers(onboarding_from(FOOTPRINT, "client-a", WARDEN, NOW))
     assert readers is not None
     assert readers.pushed_checks("a" * 40, ()) == Ran(Answer.COULDNT_CHECK, reason=STOPPED)
+
+
+def test_the_instances_readers_ask_its_record_of_work_for_the_members_own_deploys(
+    settings_file, monkeypatch
+):
+    monkeypatch.setattr(RepositoryToken, "token", lambda _: SecretValue("made-up-token-for-tests"))
+    asked = []
+
+    def deployed_before(works, member, app):
+        asked.append((type(works), member, app))
+        return True
+
+    monkeypatch.setattr(onboard_member, "deployed_before", deployed_before)
+    settings = read_the_instances_settings(settings_file)
+    parts = the_instances_onboarding(settings, lambda: datetime.now(UTC))
+    readers = parts.readers(onboarding_from(FOOTPRINT, "client-a", WARDEN, NOW))
+    assert readers is not None
+    assert readers.deployed(APP) is True
+    assert asked == [(PostgresRecordOfWork, MEMBER, APP)]

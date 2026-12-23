@@ -35,6 +35,7 @@ import argparse
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -80,6 +81,7 @@ from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, read_stop
 from sds.record.member_parts import Onboarded
+from sds.release.deployed import deployed_before
 
 LOG = structlog.get_logger(__name__)
 
@@ -157,6 +159,7 @@ def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) 
             health=lambda host, path: HealthReader(host, path, outbound, timeout=timeout).read(),
             https=lambda host: read_redirect(host, timeout=timeout),
             pushed_checks=pushed.ran,
+            deployed=partial(deployed_before, outside.record, footprint.member),
         )
 
     return Onboarding(outside.member_record, creates, readers)

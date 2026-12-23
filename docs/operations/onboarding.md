@@ -90,6 +90,7 @@ it. That's so while the change waits, after the client refuses it, and when a cr
 | 2 | `the client refused the onboarding proposed last` | Change the file, or leave it. Refused readiness is proposed again once it changes |
 | 2 | `this onboarding was proposed before` | See below |
 | 3 | `nothing is proposed: <features> can't be checked now` | Something can't be read now, so whether a feature changed isn't known. Run it again once it can be |
+| 3 | The same, for Deploy, of an app SDS deployed that's down | Run it again once the app is up |
 | 3 | Another reason | Read `reason`, and run it again |
 
 **Nothing is removed.** When the file no longer names an app, a database, or a repository that the
