@@ -1,5 +1,5 @@
-"""A launch's network of its own, cut from the launches' range (D-161), and the check that the
-server's firewall holds it before it's used.
+"""A launch's network of its own, or a migration's build's (`migrations`), cut from the launches'
+range (D-161), and the check that the server's firewall holds it before it's used.
 
 Two standing firewall rules on the server refuse a launch's new connections: to the server's own
 addresses, on its own ports and the ones Docker publishes alike (D-161), and to every address that
@@ -35,7 +35,7 @@ from sds.landlord.launches import (
     Target,
 )
 from sds.landlord.logs import log
-from sds.landlord.vendors import NewContainer, VendorFailed
+from sds.landlord.vendors import Docker, NewContainer, VendorFailed
 
 SUBNET_PREFIX: Final = 28
 # What a launch is refused beside the server's own addresses: every private range, the range
@@ -107,6 +107,12 @@ def open_network(launches: Launches, name: str, labels: Mapping[str, str]) -> st
     return found.reason
 
 
+def remove_left_probes(docker: Docker, network: str) -> None:
+    """Removes the probe on `network` and its control, when a stopped landlord left them."""
+    for prefix in (PROBE_PREFIX, CONTROL_PREFIX):
+        docker.remove_container(prefix + network)
+
+
 def free_subnet(launch_range: IPv4Network, in_use: frozenset[str]) -> str | None:
     """The first subnet of `SUBNET_PREFIX` in `launch_range` that overlaps none in use."""
     used = [ip_network(each, strict=False) for each in in_use]
@@ -123,8 +129,7 @@ def probe_on_schedule(launches: Launches) -> None:
     expiry = launches.now() + PROBE_LIMIT
     labels = {LABEL: KIND_PROBE, EXPIRES_LABEL: expiry.isoformat()}
     try:
-        for prefix in (PROBE_PREFIX, CONTROL_PREFIX):
-            docker.remove_container(prefix + SCHEDULED)
+        remove_left_probes(docker, SCHEDULED)
         docker.remove_network(SCHEDULED)
         reason = open_network(launches, SCHEDULED, labels)
         docker.remove_network(SCHEDULED)

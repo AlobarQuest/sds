@@ -21,6 +21,7 @@ from urllib.parse import quote, urlencode
 from sds.checks.json_object import list_from, object_from
 from sds.landlord.unix_http import UnixConnection
 from sds.landlord.vendors import (
+    BuildFailed,
     Container,
     Executed,
     NewContainer,
@@ -133,6 +134,7 @@ class Docker:
         memory_mib: int,
         timeout: float,
         labels: Mapping[str, str],
+        network: str,
     ) -> None:
         query = urlencode(
             {
@@ -145,6 +147,7 @@ class Docker:
                 "cpuperiod": CPU_PERIOD,
                 "cpuquota": cpu_millicores * QUOTA_PER_MILLICORE,
                 "labels": json.dumps(dict(labels)),
+                "networkmode": network,
             }
         )
         deadline = time.monotonic() + timeout
@@ -164,7 +167,7 @@ class Docker:
             # Closing the connection ends a build that's still going: Docker cancels it.
             connection.close()
         if not built:
-            raise VendorFailed("Docker's build of the image failed")
+            raise BuildFailed("Docker's build of the image failed")
         self._call("GET", f"/images/{quote(image, safe='')}/json", None, (200,))
 
     def labelled_images(self, label: str) -> list[Container]:
@@ -438,8 +441,8 @@ def _build_output(
     connection: http.client.HTTPConnection, reply: IO[bytes], deadline: float
 ) -> bool:
     """Reads a build's output, a JSON object a line, until it ends, keeping none of it: whether
-    the build passed, which a line naming an error, or one that isn't JSON, says it didn't.
-    `VendorFailed` past `deadline`, by the monotonic clock, however its output comes."""
+    the build passed, which a line naming an error says it didn't. `VendorFailed` for a line that
+    isn't a JSON object, and past `deadline`, by the monotonic clock, however its output comes."""
     passed, piece_of_a_long_line = True, False
     while True:
         left = deadline - time.monotonic()
@@ -453,7 +456,9 @@ def _build_output(
         whole = line.endswith(b"\n")
         if not piece_of_a_long_line and whole and line.strip():
             read = object_from(line)
-            passed = passed and read is not None and not {"error", "errorDetail"} & set(read)
+            if read is None:
+                raise VendorFailed("a line of Docker's build output isn't a JSON object")
+            passed = passed and not {"error", "errorDetail"} & set(read)
         piece_of_a_long_line = not whole
 
 

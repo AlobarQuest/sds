@@ -15,7 +15,7 @@ from sds.checks.tool import Output, run_tool
 # pytest's time limit. The suite runs `make check` again inside it, in copies of the tree
 # (`tests/checks/test_make_check.py`), which is most of its time. It stays well inside the job's
 # `timeout-minutes`, which `tests/checks/test_pytest_time_limit.py` checks.
-SECONDS = 1500
+SECONDS = 2400
 PLUGIN = "sds.checks.pytest_report"
 REPORT_OPTION = "--sds-report"
 # The variable that holds the address of the PostgreSQL server the tests make their databases on.

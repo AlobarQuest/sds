@@ -62,9 +62,10 @@ class FakeDocker:
     """Docker, with each container's filesystem a folder under `root`. A command runs as one of
     `programs`, by its first argument, given the folder it runs in and its other arguments. Each
     method in `failing` raises `VendorFailed`; a probe exits `probe_exit`, and a migration's run
-    `run_exit`. A network with a container attached isn't removed. `id` gives `process_user`'s uid
-    or gid. Each build is recorded with all it was given, and each container and image removed by
-    its name."""
+    `run_exit`; `start_run` and `wait_run` in `failing` fail a migration's run alone. A network with
+    a container attached isn't removed. `id` gives `process_user`'s uid or gid. Each build is
+    recorded with all it was given and its network's subnet and labels, and raises `build_raises`
+    when it's set; each container, image, and network removed is recorded by its name."""
 
     def __init__(self, root):
         self.root = root
@@ -84,6 +85,9 @@ class FakeDocker:
         self.archived = 0
         self.process_user = (1000, 1001)
         self.builds: list[dict] = []
+        self.build_networks: list[tuple[str, dict]] = []
+        self.build_raises: BaseException | None = None
+        self.removed_networks: list[str] = []
         self.images: set[str] = set()
         self.image_labels: dict[str, dict[str, str]] = {}
         self.created_runs: list[tuple[str, NewRun]] = []
@@ -114,7 +118,8 @@ class FakeDocker:
         self._fail("remove_network")
         if any(name in container.networks for container in self.containers_.values()):
             raise VendorFailed("Docker answered 403 to DELETE /networks")
-        self.networks_.pop(name, None)
+        if self.networks_.pop(name, None) is not None:
+            self.removed_networks.append(name)
 
     def subnets(self):
         return frozenset(subnet for subnet, _ in self.networks_.values())
@@ -137,7 +142,12 @@ class FakeDocker:
 
     def build_image(self, image, context, dockerfile, **limits):
         self.builds.append({"image": image, "context": context, "dockerfile": dockerfile, **limits})
+        if limits["network"] not in self.networks_:
+            raise VendorFailed("Docker answered 404 to POST /build")
+        self.build_networks.append(self.networks_[limits["network"]])
         self._fail("build_image")
+        if self.build_raises is not None:
+            raise self.build_raises
         self.images.add(image)
         self.image_labels[image] = dict(limits.get("labels", {}))
 
@@ -164,13 +174,17 @@ class FakeDocker:
 
     def start(self, name):
         self._fail("start")
+        is_a_run = isinstance(self.containers_[name].new, NewRun)
+        if is_a_run:
+            self._fail("start_run")
         self.containers_[name].started = True
-        if isinstance(self.containers_[name].new, NewRun):
+        if is_a_run:
             self.started_runs.append(name)
 
     def wait(self, name, timeout):
         self._fail("wait")
         if isinstance(self.containers_[name].new, NewRun):
+            self._fail("wait_run")
             return self.run_exit
         if self.containers_[name].new.network == CONTROL_NETWORK:
             return self.control_exit

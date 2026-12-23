@@ -53,10 +53,14 @@ SOURCES = {
 }
 
 
+def address(host: str, scheme: str = "postgres", rest: str = ":5432/app") -> str:
+    """A database's address at `host`, its password made when the test runs."""
+    return f"{scheme}://app_role:{secrets.token_hex(8)}-{VALUE_MARK}@{host}{rest}"
+
+
 def made_up_settings() -> AppSettings:
     """An app's own settings, its database role's among them, each value made when the test runs."""
-    role = f"postgres://app_role:{secrets.token_hex(8)}-{VALUE_MARK}@dbuuida1:5432/app"
-    return AppSettings({"DATABASE_URL": role, "THEME": f"dark-{VALUE_MARK}"})
+    return AppSettings({"DATABASE_URL": address("dbuuida1"), "THEME": f"dark-{VALUE_MARK}"})
 
 
 @dataclass
@@ -66,6 +70,10 @@ class MigratingHosting(FakeHosting):
     sources: dict[str, AppSource] = field(default_factory=lambda: dict(SOURCES))
     settings: dict[str, AppSettings] = field(default_factory=dict)
     asked_settings: list[str] = field(default_factory=list)
+    settings_failing: bool = False
+    # The host the hosting reports for a database, by its uuid: the uuid itself unless given here.
+    database_hosts: dict[str, str] = field(default_factory=dict)
+    host_failing: bool = False
 
     def app_source(self, app: str) -> AppSource:
         if self.failing:
@@ -74,7 +82,14 @@ class MigratingHosting(FakeHosting):
 
     def app_settings(self, app: str) -> AppSettings:
         self.asked_settings.append(app)
+        if self.settings_failing:
+            raise VendorFailed("Coolify answered 500, not 200")
         return self.settings.setdefault(app, made_up_settings())
+
+    def database_host(self, database: str) -> str:
+        if self.host_failing:
+            raise VendorFailed("Coolify answered 500, not 200")
+        return self.database_hosts.get(database, database)
 
 
 class MigratingDocker(FakeDocker):
@@ -88,6 +103,15 @@ class MigratingDocker(FakeDocker):
     def remove_container(self, name):
         print(json.dumps({"event": "fake remove", "name": name}), flush=True)
         super().remove_container(name)
+
+    def remove_network(self, name):
+        print(json.dumps({"event": "fake remove a network", "name": name}), flush=True)
+        super().remove_network(name)
+
+    @property
+    def removed_for_the_run(self) -> list[str]:
+        """Each container and image removed but the firewall's probes."""
+        return [each for each in self.removed if not each.startswith(("probe-", "control-"))]
 
 
 @dataclass

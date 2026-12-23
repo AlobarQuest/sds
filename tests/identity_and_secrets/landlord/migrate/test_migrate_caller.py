@@ -25,7 +25,15 @@ def test_a_run_gives_done_with_its_exit_code_alone(migrations, landlord, code):
     assert (sent.method, sent.path, sent.json) == ("POST", MIGRATE_PATH, ASKED)
 
 
-@pytest.mark.parametrize("refusal", [Refusal.NOT_ON_THE_LIST, Refusal.COMMIT_NOT_ON_BRANCH])
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        Refusal.NOT_ON_THE_LIST,
+        Refusal.COMMIT_NOT_ON_BRANCH,
+        Refusal.WRONG_DATABASE,
+        Refusal.BUILD_FAILED,
+    ],
+)
 def test_each_of_the_landlords_refusals_is_refused_by_name(migrations, landlord, refusal):
     landlord.answer(reply(403, {"refused": refusal.value}))
     answer = migrations.migrate(RUN)

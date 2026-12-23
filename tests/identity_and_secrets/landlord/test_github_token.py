@@ -247,7 +247,7 @@ def test_each_answer_has_its_one_shape():
     )
 
 
-def test_the_refusals_are_the_contracts_seven():
+def test_the_refusals_are_the_contracts_nine():
     assert {refusal.value for refusal in Refusal} == {
         "commit_not_on_branch",
         "not_on_the_list",
@@ -256,6 +256,8 @@ def test_the_refusals_are_the_contracts_seven():
         "not_postgres",
         "too_large",
         "no_id_program",
+        "wrong_database",
+        "build_failed",
     }
 
 

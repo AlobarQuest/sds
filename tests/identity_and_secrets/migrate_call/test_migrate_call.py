@@ -64,6 +64,8 @@ def test_an_ask_of_another_shape_is_refused(changed):
         MigrateAnswer(Migrate.DONE, exit_code=0),
         MigrateAnswer(Migrate.DONE, exit_code=255),
         MigrateAnswer(Migrate.REFUSED, refusal=Refusal.NOT_ON_THE_LIST),
+        MigrateAnswer(Migrate.REFUSED, refusal=Refusal.WRONG_DATABASE),
+        MigrateAnswer(Migrate.REFUSED, refusal=Refusal.BUILD_FAILED),
     ],
 )
 def test_each_answer_is_read_back_as_it_was_written(answer):
