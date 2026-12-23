@@ -32,6 +32,18 @@ def check_reminder(remind_after: object, limits: TimeLimits) -> timedelta:
     return remind_after
 
 
+def expired_and_not_ended(place: Place, entries: Sequence[Entry]) -> bool:
+    """Whether the round's version expired and Decide's line, the next step's, hasn't ended the work
+    yet. So it's where the work stands until that step."""
+    return (
+        place.stage is Stage.DECIDE
+        and place.line is None
+        and place.ended is None
+        and place.stopped is None
+        and any(isinstance(entry, Expired) and entry.round == place.round for entry in entries)
+    )
+
+
 def what_the_wait_calls_for(
     place: Place,
     entries: Sequence[Entry],

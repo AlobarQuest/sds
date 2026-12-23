@@ -128,14 +128,13 @@ def test_what_the_station_raised_is_raised_at_the_next_call_and_then_asked_again
     assert len(held.waiting) == 1
 
 
-def test_finished_gives_a_done_reply_once_and_never_sends(off, station, held):
+def test_finished_gives_a_done_reply_and_never_sends(off, station, held):
     assert off.finished(asked()) is None
     off.call(asked())
     assert off.finished(asked()) is None
     held.finish()
 
     assert off.finished(asked()).data == asked().call.ask
-    assert off.finished(asked()) is None
     assert len(station.asked) == 1
     assert held.waiting == []
 
@@ -339,16 +338,69 @@ def test_an_alert_answered_within_the_grace_gives_its_answer():
     assert hub.sent == [ALERT]
 
 
-def test_a_slow_alert_isnt_known_to_be_sent_and_one_raised_again_is_sent_again(held):
+def test_a_slow_alert_is_sent_again_when_raised_again_and_then_known_to_be_sent(held):
     hub = Hub()
     sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
 
     assert sender.send(ALERT).answer is Send.COULDNT_SEND
-    held.finish()
     assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    held.finish()
+    assert sender.send(ALERT).answer is Send.SENT
     held.finish()
 
     assert hub.sent == [ALERT, ALERT]
+
+
+def test_a_slow_alert_that_alert_hub_refused_is_never_known_to_be_sent(held):
+    class Refuses:
+        def send(self, alert):
+            return SendAnswer(Send.COULDNT_SEND, reason="made-up")
+
+    sender = SenderOffTheLoop(Refuses(), Background(start=held, grace=0))
+    sender.send(ALERT)
+    held.finish()
+
+    assert sender.send(ALERT).answer is Send.COULDNT_SEND
+
+
+def test_a_reply_given_and_not_kept_is_given_again_and_the_station_isnt_asked_twice(
+    off, station, held
+):
+    off.call(asked())
+    held.finish()
+    reply = off.call(asked())
+    assert reply is not None
+
+    assert off.call(asked()) is reply
+    assert off.finished(asked()) is reply
+    assert held.waiting == []
+
+
+def test_a_reply_the_record_dealt_with_isnt_given_again_and_the_same_call_asks_anew(
+    off, station, held
+):
+    off.call(asked())
+    held.finish()
+    assert off.call(asked()) is not None
+
+    off.dealt_with(asked())
+
+    assert off.finished(asked()) is None
+    assert off.call(asked()) is None
+    held.finish()
+    assert off.call(asked()) is not None
+    assert len(station.asked) == 2
+
+
+def test_dealing_with_another_call_leaves_a_works_reply_kept(off, held):
+    off.call(asked())
+    held.finish()
+    reply = off.call(asked())
+    assert reply is not None
+
+    off.dealt_with(asked(database="db-2"))
+
+    assert off.call(asked()) is reply
 
 
 def alert(key):
@@ -432,3 +484,26 @@ def test_a_start_that_raises_leaves_no_ask_in_flight(station):
         off.call(asked())
     assert off.call(asked()) is None
     assert len(start.waiting) == 1
+
+
+def test_waiting_until_idle_waits_for_what_runs_and_for_every_queued_alert():
+    hub, gate = Hub(), threading.Event()
+    background = Background(grace=0)
+
+    class Slow:
+        def send(self, alert):
+            assert gate.wait(5)
+            return hub.send(alert)
+
+    sender = SenderOffTheLoop(Slow(), background)
+    keys = [f"alert-{number}" for number in range(ALERTS.most + 2)]
+    for key in keys:
+        sender.send(alert(key))
+    waiting = threading.Thread(target=background.wait_until_idle)
+    waiting.start()
+    assert hub.sent == []
+
+    gate.set()
+    waiting.join(5)
+    assert not waiting.is_alive()
+    assert sorted(each.key for each in hub.sent) == keys

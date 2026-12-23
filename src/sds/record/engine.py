@@ -3,7 +3,8 @@
 Every wait on the database has a limit (rule 21). Connecting stops at one, for each address the host
 has. A statement stops at another, which the server keeps, a wait for a lock included; and a server
 that has gone silent, so can't keep it, is given up on `SILENT_FOR` seconds later, and its
-connection closed.
+connection closed. The server asks after a client that has gone silent too, and ends its session, so
+no lock it held is kept for long.
 """
 
 from collections.abc import Callable
@@ -19,6 +20,9 @@ from sds.record.errors import BadAddressError
 
 # A session in UTC gives back each time with a fixed offset. The zone is kept beside the time.
 UTC_SESSION = "-c TimeZone=UTC"
+# The server asks after a client it hasn't heard from for 30 seconds, and ends its session after
+# three asks, 10 seconds apart, with no answer.
+CLIENT_GONE = "-c tcp_keepalives_idle=30 -c tcp_keepalives_interval=10 -c tcp_keepalives_count=3"
 
 # The seconds each may take where no setting says. `sds.instance.outside_settings` holds the
 # instance's two settings.
@@ -54,7 +58,7 @@ def open_engine(
         pool_pre_ping=True,
         connect_args={
             "connect_timeout": connect_limit,
-            "options": f"{UTC_SESSION} -c statement_timeout={statement_limit}s",
+            "options": f"{UTC_SESSION} {CLIENT_GONE} -c statement_timeout={statement_limit}s",
         },
     )
 

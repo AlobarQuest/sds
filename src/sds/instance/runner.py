@@ -2,8 +2,11 @@
 conveyor, and runs the work alarm; then the loop waits the set time (`PASS_EVERY`) and runs the
 next, until the loop's `ending` is set. A request to end is honored between works: the pass runs no
 further reporter, steps no further work, sends the alarm for only the works it stepped to an alert,
-which a later pass might not raise again, and is the last. Work off the loop that's under way then
-is safe to run again at the next start (rule 21).
+which a later pass might not raise again, and is the last. `finish` then waits for the work off the
+loop to end, the alerts' sends included, and keeps the replies that are done. Work the process is
+ended in the middle of is safe to run again at the next start (rule 21).
+
+Only one runner acts on a record: `sds.instance.one_runner` holds its lock, and runs this.
 
 The Warden's stop is read on every pass (rule 35). Read at Intake, anything but clear holds the
 reporters, so no fact enters, and a reporter asks it again before each dependency and each fact;
@@ -17,16 +20,18 @@ the stop, since an ask already sent can't be taken back.
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
 goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the
 works. A step that raises, or a work the alarm can't read, is logged and alerted for its work, and
-the other works go on. A report that couldn't check, or that Intake refused, is an alert, and so are
+the other works go on. Every alert is raised again while what it says still holds, by this runner or
+the next, but one: a version that expired at Decide, since the next step ends its work. So that step
+waits until alert-hub has the alert, and a runner that finds an expired version whose work hasn't
+ended raises it first. A report that couldn't check, or that Intake refused, is an alert, and so are
 an app whose restarts are past their limit (house rule 4) and a member whose last good backup is
 older than a night (house rule 5). Each telling of an exposed credential SDS can't rotate is an
-alert when the Warden is told too, and so is a client's own secret past its rotation age. Each
-alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its
-key is the same for the same condition, so alert-hub counts it again as a repeat. Every log line is
-one JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which
-can hold a secret (Code Brain 5, 8). An error that says why in SDS's own words
-(`sds.orchestrator.says_why`), raised by a pass, a reporter, a read, or a step, is named with those
-reasons too.
+alert when the Warden is told too, and so is a client's own secret past its rotation age. Each alert
+is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the member; its key is
+the same for the same condition, so alert-hub counts it again as a repeat. Every log line is one
+JSON object on stdout (Code Brain 3), and names an error by its type, never its text, which can hold
+a secret (Code Brain 5, 8). An error that says why in SDS's own words (`sds.orchestrator.says_why`),
+raised by a pass, a reporter, a read, or a step, is named with those reasons too.
 """
 
 import threading
@@ -38,7 +43,9 @@ from typing import Final, cast
 import structlog
 
 from sds.checks.result import Answer as CheckAnswer
-from sds.instance.alarm import Answer
+from sds.decide.expiry import expired_and_not_ended
+from sds.instance.acting import EndingError
+from sds.instance.alarm import Answer, Condition
 from sds.instance.alert_keys import (
     backup_key,
     client_age_key,
@@ -51,7 +58,7 @@ from sds.instance.alert_keys import (
     rotation_key,
     step_key,
 )
-from sds.instance.off_the_loop import KeepsReports
+from sds.instance.off_the_loop import KeepsReports, NotConnectedYetError, the_loop
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
 from sds.instance.wiring import Report, Wired
 from sds.intake.answers import Taken
@@ -73,11 +80,14 @@ LOG = structlog.get_logger(__name__)
 # pass; any other waits for the next pass. A work takes at most this many steps in one pass.
 GOING_ON: Final = frozenset({StepKind.MOVED, StepKind.RAN, StepKind.REPLIED})
 MOST_STEPS: Final = 100
+EXPIRY_NOT_RAISED: Final = "the proposal version expired, and alert-hub hasn't its alert yet"
+ATTEMPT_ENDED: Final = "a model's attempt ended between sends, since the runner is asked to end"
 
 
 class Runner:
     """`clock` gives the time, with a zone. `wait` waits the seconds it's given, and says whether
-    the loop is to end; by default, it waits on the loop's `ending`."""
+    the loop is to end; by default, it waits on the loop's `ending`. `connected` raises unless the
+    record has a connection the loop can use now; it's asked at the start of each pass."""
 
     def __init__(
         self,
@@ -85,12 +95,17 @@ class Runner:
         clock: Callable[[], datetime],
         *,
         wait: Callable[[float], bool] | None = None,
+        connected: Callable[[], None] = lambda: None,
     ) -> None:
         self._wired = wired
         self._clock = clock
         self._wait = wait
         self._ending = threading.Event()
         self._passes = 0
+        self._connected = connected
+        # The works this runner has looked at for an expiry, and those whose alert isn't sent.
+        self._looked_at: set[str] = set()
+        self._expiries_to_raise: set[str] = set()
 
     def run(self, ending: threading.Event) -> None:
         self._ending = ending
@@ -103,21 +118,38 @@ class Runner:
 
     def _guarded_pass(self) -> None:
         try:
-            self.one_pass()
+            with the_loop():
+                self._connected()
+                self.one_pass()
         except Exception as error:
-            # Not swallowed: logged and raised as an alert, by the error's type and the reasons
-            # it says in SDS's own words, and the loop goes on to the next pass.
-            _log_raised("a pass raised", error)
-            self._alert(
+            # Not swallowed: `_raised` logs it and raises it as an alert, and the loop goes on to
+            # the next pass.
+            self._raised(
+                "a pass raised",
+                error,
                 pass_key(self._wired.instance),
                 RunnerAlert.PASS_RAISED,
                 f"A pass of the instance's runner raised {named(error)}.",
             )
 
+    def finish(self) -> None:
+        """Once the loop has ended: wait for the work off it to end, then keep each reply that's
+        done, so what it cost and did is in the record, and the next runner doesn't ask again."""
+        self._wired.background.wait_until_idle()
+        for work in self._wired.works.works():
+            try:
+                self._wired.orchestrator.keep_a_finished_reply(work, self._clock())
+            except Exception as error:
+                # Not swallowed: logged by its type. The next runner asks again, and raises what
+                # it meets.
+                if _is_the_ending(error):
+                    LOG.info(ATTEMPT_ENDED, work=work)
+                else:
+                    _log_raised("a reply couldn't be kept", error, work=work)
+
     def one_pass(self) -> None:
-        now = self._clock()
         wired = self._wired
-        self._run_the_reporters(now)
+        self._run_the_reporters()
         # An exposure's notice never moves through the flow: its lane raises it.
         works = sorted(work for work in wired.works.works() if not is_an_exposure(work))
         # Each pass starts at the next work, so the same work isn't always the last to ask for a
@@ -125,13 +157,16 @@ class Runner:
         first = self._passes % len(works) if works else 0
         works = works[first:] + works[:first]
         self._passes += 1
-        steps = self._step_each(works, now)
+        steps = self._step_each(works)
         if self._ending.is_set():
             works = [work for work, step in steps.items() if step.alert]
         entered = [work for work in works if self._has_entered(work)]
         steps = {work: step for work, step in steps.items() if work in entered}
-        for answer in wired.alarm.run(now, entered, steps):
+        # Read now, after the steps, so no work has arrived where it stands later than this.
+        for answer in wired.alarm.run(self._clock(), entered, steps):
             if answer.answer is Answer.ALERTED:
+                if answer.condition is Condition.EXPIRED:
+                    self._expiries_to_raise.discard(answer.work)
                 LOG.info("an alert was sent", work=answer.work, key=answer.key)
             elif answer.answer is not Answer.NOTHING_TO_RAISE:
                 LOG.error(
@@ -142,7 +177,7 @@ class Runner:
                 )
         LOG.info("a pass ran", works=len(works))
 
-    def _run_the_reporters(self, now: datetime) -> None:
+    def _run_the_reporters(self) -> None:
         """Run each reporter, unless the Warden's stop holds them; then, only keep the reports of a
         run that was under way."""
         held = read_stop(self._wired.stop, Stage.INTAKE)
@@ -155,16 +190,16 @@ class Runner:
         for reporter in self._wired.reporters:
             if self._ending.is_set():
                 return
-            self._report(partial(reporter.report, now))
+            self._report(partial(reporter.report, self._clock()))
 
-    def _step_each(self, works: Sequence[str], now: datetime) -> dict[str, Step]:
+    def _step_each(self, works: Sequence[str]) -> dict[str, Step]:
         """Each work's last step in this pass, but for one whose step raised, until the process is
         asked to end."""
         steps: dict[str, Step] = {}
         for work in works:
             if self._ending.is_set():
                 break
-            step = self._step(work, now)
+            step = self._step(work)
             if step is not None:
                 steps[work] = step
         return steps
@@ -173,10 +208,11 @@ class Runner:
         try:
             reports = report()
         except Exception as error:
-            # Not swallowed: logged and raised as an alert, by the error's type and the reasons
-            # it says in SDS's own words, and the pass goes on to step the works and run the alarm.
-            _log_raised("a reporter raised", error)
-            self._alert(
+            # Not swallowed: `_raised` logs it and raises it as an alert, and the pass goes on to
+            # step the works and run the alarm.
+            self._raised(
+                "a reporter raised",
+                error,
                 reporter_key(self._wired.instance),
                 RunnerAlert.REPORTER_RAISED,
                 f"A reporter of the instance's runner raised {named(error)}.",
@@ -190,34 +226,54 @@ class Runner:
         try:
             return where_it_stands(work, self._wired.orchestrator.record.entries(work)) is not None
         except Exception as error:
-            # Not swallowed: logged and raised as an alert for the work, by the error's type and
-            # the reasons it says in SDS's own words.
-            _log_raised("a work couldn't be read", error, work=work)
-            self._alert(
+            # Not swallowed: `_raised` logs it and raises it as an alert for the work.
+            self._raised(
+                "a work couldn't be read",
+                error,
                 read_key(self._wired.instance, work),
                 RunnerAlert.READ_FAILED,
                 f"The record of {work} couldn't be read for the alarm: {named(error)}.",
+                work=work,
             )
             return False
 
-    def _step(self, work: str, now: datetime) -> Step | None:
-        """The work's last step in this pass, or None when a step raised."""
+    def _step(self, work: str) -> Step | None:
+        """The work's last step in this pass, or None when a step raised. A work whose version
+        expired isn't stepped until alert-hub has the expiry's alert, which the alarm sends."""
         try:
+            if self._expiry_to_raise(work):
+                return Step(StepKind.EXPIRED, EXPIRY_NOT_RAISED)
             for _ in range(MOST_STEPS):
-                step = self._wired.orchestrator.step(work, now)
+                step = self._wired.orchestrator.step(work, self._clock())
+                if step.kind is StepKind.EXPIRED:
+                    self._expiries_to_raise.add(work)
                 if step.kind not in GOING_ON or self._ending.is_set():
                     break
         except Exception as error:
-            # Not swallowed: logged and raised as an alert for the work, by the error's type and
-            # the reasons it says in SDS's own words, never its text.
-            _log_raised("a step raised", error, work=work)
-            self._alert(
+            # Not swallowed: `_raised` logs it and raises it as an alert for the work. The step may
+            # have added the expiry all the same, so the next one looks.
+            self._looked_at.discard(work)
+            self._raised(
+                "a step raised",
+                error,
                 step_key(self._wired.instance, work),
                 RunnerAlert.STEP_RAISED,
                 f"A step of {work} raised {named(error)}.",
+                work=work,
             )
             return None
         return step
+
+    def _expiry_to_raise(self, work: str) -> bool:
+        """Whether the work's version expired and its alert isn't known to be sent. The record is
+        read for it once, since a runner before this one may have added the expiry."""
+        if work not in self._looked_at:
+            entries = self._wired.orchestrator.record.entries(work)
+            place = where_it_stands(work, entries)
+            if place is not None and expired_and_not_ended(place, entries):
+                self._expiries_to_raise.add(work)
+            self._looked_at.add(work)
+        return work in self._expiries_to_raise
 
     def _reported(self, reports: Sequence[Report]) -> None:
         for report in reports:
@@ -329,8 +385,35 @@ class Runner:
         message = f"The age of the client's own secret {report.secret}: {report.reason}"
         self._alert(key, RunnerAlert.REPORT_COULDNT_CHECK, message)
 
+    def _raised(
+        self,
+        event: str,
+        error: Exception,
+        key: str,
+        alert: RunnerAlert,
+        message: str,
+        **fields: str,
+    ) -> None:
+        """Log what was raised, and raise it as an alert, by the error's type and the reasons it
+        says in SDS's own words, never its text. A connection still being opened is only logged: a
+        later pass finds it open, or raises why it didn't open."""
+        if isinstance(error, NotConnectedYetError):
+            LOG.info("the loop waits for a connection to the record", **fields)
+            return
+        if _is_the_ending(error):
+            LOG.info(ATTEMPT_ENDED, **fields)
+            return
+        _log_raised(event, error, **fields)
+        self._alert(key, alert, message)
+
     def _alert(self, key: str, alert: RunnerAlert, message: str) -> None:
         send_alert(self._wired.sender, key, alert, message)
+
+
+def _is_the_ending(error: Exception) -> bool:
+    """Whether it's a model's attempt that ended because the runner is asked to end, which the
+    conveyor raises as its station's."""
+    return isinstance(error.__cause__, EndingError)
 
 
 def _log_raised(event: str, error: Exception, **fields: str) -> None:

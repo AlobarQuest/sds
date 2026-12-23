@@ -25,6 +25,7 @@ approved, in one of three answers, and each member's onboarding proposed last, w
 answer to it. A row that can't be read whole raises by name. Whether the
 migrations keep every entry of a copy, whether a record meets the orchestrator's contract, and
 whether a record meets the contract for entries about a member, each in one of three answers.
+Whether one runner alone holds the record, by a lock on a connection of its own (`runner_lock`).
 The Warden's separate way to delete one work's rows, a command no operational part calls
 (`delete_work`).
 """

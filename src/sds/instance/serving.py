@@ -9,13 +9,14 @@ read through the instance's outbound guard. A server error's alert goes to alert
 instance's own sender.
 
 `together` runs the server on a thread and, once it's listening, the runner's loop on the calling
-thread until `ending` is set, which SIGTERM does, then stops both and gives 0. Uvicorn listens for
-no signal off the main thread, so the process's own SIGTERM handler is the one that ends it. When
-either stops without being asked, or the server can't start, the other is stopped too, or never
-started, and it gives `STOPPED_ALONE`, so the process exits non-zero and the hosting restarts it.
-Every log line is one JSON object on stdout (Code Brain 3), the server's own too; there's no access
-log and no server header, as in Change Manager. A request still running when the server is told to
-stop gets `GRACEFUL_SHUTDOWN` seconds, then is cut off.
+thread until `ending` is set, which SIGTERM does, and gives 0 once both have stopped. The server is
+told to stop as soon as `ending` is set, since the runner may wait for its work under way. Uvicorn
+listens for no signal off the main thread, so the process's own SIGTERM handler is the one that ends
+it. When either stops without being asked, or the server can't start, the other is stopped too, or
+never started, and it gives `STOPPED_ALONE`, so the process exits non-zero and the hosting restarts
+it. Every log line is one JSON object on stdout (Code Brain 3), the server's own too; there's no
+access log and no server header, as in Change Manager. A request still running when the server is
+told to stop gets `GRACEFUL_SHUTDOWN` seconds, then is cut off.
 """
 
 import threading
@@ -43,7 +44,7 @@ LOG = structlog.get_logger(__name__)
 PORT: Final = Private.INSTANCE.port
 STOPPED_ALONE: Final = 1
 # The seconds a request may take to finish once the server is told to stop; then it's cut off, so
-# the process always exits.
+# the server always stops.
 GRACEFUL_SHUTDOWN: Final = 10
 # How often, in seconds, the start looks whether the server is listening yet.
 LISTENING_POLL: Final = 0.05
@@ -94,6 +95,7 @@ def together(
     """Serves on a thread and runs `run`, the runner's loop, here, until `ending` is set or either
     stops. 0 when `ending` was set first; otherwise `STOPPED_ALONE`."""
     server_stopped = threading.Event()
+    stopped_alone = threading.Event()
 
     def serve() -> None:
         try:
@@ -107,9 +109,16 @@ def together(
             # was given, and the process exits non-zero below.
             LOG.error("the server stopped", error=type(error).__name__)
         finally:
+            if not server.should_exit or not ending.is_set():
+                stopped_alone.set()
             server_stopped.set()
             ending.set()
 
+    def stop_the_server() -> None:
+        ending.wait()
+        server.should_exit = True
+
+    threading.Thread(target=stop_the_server, name="server's end", daemon=True).start()
     serving = threading.Thread(target=serve, name="server")
     serving.start()
     runner_raised = False
@@ -122,7 +131,8 @@ def together(
         LOG.error("the runner stopped", error=type(error).__name__)
         runner_raised = True
     finally:
-        asked = ending.is_set() and not server_stopped.is_set()
+        asked = ending.is_set() and not stopped_alone.is_set()
+        ending.set()
         server.should_exit = True
         serving.join()
     if runner_raised or not asked:
