@@ -1,13 +1,17 @@
 """The outbound guard: the permit is asked first, about the path that is sent, a credential goes
 only into the Authorization header, and a second secret only into the header its caller names."""
 
+import hashlib
+import io
 import math
 
 import pytest
 
 from sds.identity_and_secrets.outbound import (
     ATTEMPTS,
+    PIECE,
     RETRY_WAIT,
+    FileBody,
     HeaderSecret,
     NoAnswer,
     Outbound,
@@ -545,3 +549,58 @@ def test_a_cap_that_isnt_a_number_of_bytes_is_refused_and_nothing_is_sent(cap):
     with pytest.raises(ValueError):
         send(Outbound(sender, sleep=lambda _: None), largest_body=cap)
     assert sender.caps == []
+
+
+def a_file(content, before=b""):
+    return FileBody(io.BytesIO(before + content + b"after"), len(content), start=len(before))
+
+
+def test_a_files_body_is_its_part_of_the_file_in_pieces_and_again_when_read_again():
+    content = b"a" * PIECE + b"b" * 7
+    body = a_file(content, before=b"a line\n")
+    for _ in range(2):
+        assert [len(piece) for piece in body.pieces()] == [PIECE, 7]
+        assert b"".join(body.pieces()) == content
+    assert body.sha256() == hashlib.sha256(content).digest()
+
+
+def test_a_files_body_goes_to_the_sender_unread(waits):
+    sender = Sender(Reply(200, b""))
+    body = a_file(b"made-up dump")
+    send(Outbound(sender, sleep=waits.append), "PUT", body=body)
+    assert sender.sent[0][3] is body
+
+
+@pytest.mark.parametrize("before", [0, 1, 15, 31, 32])
+@pytest.mark.parametrize("which", ["credential", "header_secret"])
+def test_a_files_body_that_holds_a_secret_is_refused_wherever_the_pieces_meet(
+    waits, held, which, before
+):
+    """`before` is how much of the secret is in the first piece; the rest is in the second."""
+    sender = Sender()
+    value = held.reveal().encode()
+    content = b"x" * (PIECE - before) + value + b"y" * 9
+    secret = held if which == "credential" else HeaderSecret("X-Second", held)
+    with pytest.raises(Refused) as refused:
+        send(
+            Outbound(sender, sleep=waits.append),
+            "PUT",
+            **{"body": a_file(content), which: secret},
+        )
+    assert held.reveal() not in str(refused.value)
+    assert sender.sent == []
+
+
+def test_a_files_body_that_nearly_holds_a_secret_is_sent(waits, held):
+    sender = Sender(Reply(200, b""))
+    value = held.reveal().encode()
+    content = b"x" * (PIECE - 5) + value[:5] + b"-" + value[5:]
+    send(Outbound(sender, sleep=waits.append), "PUT", body=a_file(content), credential=held)
+    assert len(sender.sent) == 1
+
+
+def test_a_files_body_that_ends_early_is_refused_and_nothing_is_sent(waits):
+    sender = Sender()
+    with pytest.raises(Refused, match="OSError"):
+        send(Outbound(sender, sleep=waits.append), "PUT", body=FileBody(io.BytesIO(b"short"), 9))
+    assert sender.sent == []
