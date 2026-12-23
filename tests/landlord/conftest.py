@@ -90,6 +90,14 @@ memory_mib = 8192
 """
 
 
+def record_table(client: str = "client-a", **changed: str) -> str:
+    """`client`'s record as the landlord's list gives it, with `changed` in place of its values."""
+    given = {"name": f"{client}-record", "uuid": f"recorduuid{client[-1]}1"}
+    given |= {"database": "sds_record"} | changed
+    lines = [f'{key} = "{value}"' for key, value in given.items()]
+    return "\n".join(["", f"[clients.{client}.record]", *lines, ""])
+
+
 def made_up_credential() -> str:
     return "sdsl_" + secrets.token_urlsafe(32)
 

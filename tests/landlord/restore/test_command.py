@@ -42,7 +42,7 @@ def said(capsys):
 )
 def test_each_answer_has_its_exit_code_and_its_words(monkeypatch, capsys, result, code):
     asked = []
-    monkeypatch.setattr(command, "restore", lambda *given: asked.append(given[2]) or result)
+    monkeypatch.setattr(command, "restore", lambda *given: asked.append(given[-1]) or result)
     assert run(GOOD | BACKUPS) == code
     assert said(capsys) == (result.answer.value, result.reason)
     assert asked == [command.Asked("client-a", KEY, "recorduuida1", "sds_record_proof")]

@@ -13,15 +13,47 @@ trusts local connections, so no password is used), and writes it to a file with 
 file, a piece at a time, under `<database name>/<UTC time>.<ask id>.dump`. It then deletes that
 database's backups older than the retention, naming each in a log line first.
 
+A dump past the size cap is refused, `too_large`. It's stopped in the database's container first, so
+it isn't still running there when the next backup starts.
+
 One backup runs at a time across every client. One that can't start within two minutes is couldn't
 check, with `another backup is running; ask again` in the log. Asking again with the same ask id is
 always safe: a stored backup gives its first reply, and one that wasn't stored is tried whole.
 
-**A client's record** is backed up the same way, by its own database's name (`sds_record`), with a
-manifest beside it, `<name>/<UTC time>.<ask id>.manifest.json`: the dump's size and SHA-256, and each
-table's row count and newest row's key and time, all from the dump's own moment. Its backups are kept
-30 days. Nothing asks for one yet: the landlord can make it (`back_up`), and no ask or schedule does.
-[Restoring a record](restore.md) says how to restore one.
+**A client's record** is backed up by the same ask, with the landlord's name for the record as its
+`resource`, and only for that client. The landlord's list names it, in a table of its own:
+
+```toml
+[clients.<client>.record]
+name = "<client>-record"
+uuid = "<the uuid of the record's database in Coolify>"
+database = "sds_record"
+```
+
+- `name` is the landlord's name for the record, a lowercase DNS label like its other names. It's what the
+  ask gives, and what the backups' keys start with.
+- `database` is the database's name inside PostgreSQL. The landlord reads it from the list, never from an
+  ask.
+- Neither the name nor the uuid may be anything else's: another resource on the list, another client's
+  record, or something the landlord created. The list's `standing` table may use the same name, since it
+  gives only the container's limits. A client with no such table has no record to back up, and an
+  ask for one is refused like any name not on its list.
+- Being a record opens the backup ask alone. Every other ask that takes a name refuses it.
+
+[Changing the landlord's list](server-run.md#changing-the-landlords-list) says how to change it. The
+server kit doesn't write this table yet, and where it writes the list, each run of it takes the table
+off: put it back after every run. Until it's back, the record isn't backed up, and the restore command
+doesn't know its container is live. Nothing asks for a record's backup on a schedule yet.
+
+When the list names a record that's also something the landlord created, every client's ask is couldn't
+check until it's mended, and the log line's `reason` names both. The command that changes the list
+doesn't catch this one, and the landlord still says it's ready, so after adding a record ask for a
+backup of it, and read the log if it's refused or couldn't check.
+
+A record's backup has a manifest beside it, `<name>/<UTC time>.<ask id>.manifest.json`: the dump's size
+and SHA-256, and each table's row count and newest row's key and time, all from the dump's own moment.
+Its backups are kept 30 days, whatever the retention setting says. [Restoring a record](restore.md) says
+how to restore one.
 
 ## Steps for one client
 
@@ -51,7 +83,7 @@ table's row count and newest row's key and time, all from the dump's own moment.
 | `SDS_LANDLORD_BACKUP_BUCKETS` | The buckets file's absolute path |
 | `SDS_LANDLORD_BACKUP_BYTES` | The most bytes one dump may be; 268435456 (256 MiB) when unset, at most 1 GiB |
 | `SDS_LANDLORD_BACKUP_SECONDS` | The time limit on one dump; 900 when unset, at most 3600 |
-| `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | How many days a backup is kept; 14 when unset |
+| `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | How many days a member's backup is kept; 14 when unset. A record's is kept 30 days |
 
 The first two are set together or not at all; one without the other refuses the start. Set a
 retention that keeps the account inside R2's free tier: the sum of each database's dump size times

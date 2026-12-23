@@ -5,7 +5,7 @@ Each runs as the database's own user over its local socket, which Coolify's Post
 Brain lesson 551), so no password is read, sent, or on a command line. Each is fixed text but a
 whole number: the shell reads the user from the container's own environment, and a database's name
 and a script reach it as arguments, never as part of its text. `timeout` stops each in its container
-at its time limit.
+at its time limit, and a dump is cut off there past its size cap (`CUT_OFF`).
 
 A record's dump and its manifest's facts are of one moment: `psql` opens a transaction, shares its
 snapshot, and prints what the record holds (`record_manifest`), one line of JSON; `pg_dump` then
@@ -23,6 +23,14 @@ PSQL: Final = (
     'printf %s "$2" | '
     "timeout {seconds} psql --no-psqlrc --quiet --no-align --tuples-only --set=ON_ERROR_STOP=1 "
     f'{AS_ITS_USER} --dbname="$1"'
+)
+# Runs `{command}` and exits as it does, its output cut off after `{most}` bytes. `head` ends there,
+# so the command's next write fails and it ends too. The shell waits for both, so once its own
+# output has ended, nothing it ran is still running. A `head` that failed may have lost some of the
+# output, so that's a failure whatever the command's own exit code.
+CUT_OFF: Final = (
+    "exec 4>&1; code=$({{ {{ {command}; echo $? >&3; }} | head -c {most} >&4; }} 3>&1) || exit 1; "
+    "exit ${{code:-1}}"
 )
 # One query for each table outside Postgres's own schemas, whatever the migrations made: its name,
 # its rows, and, when it has a time `at` and a primary key, its newest row's key and time.
@@ -83,29 +91,44 @@ RESTORE: Final = (
 )
 # A failure a tool names in its standard error, by words it writes for it, and the fixed reason the
 # landlord gives in its place.
+NOT_CONNECTED: Final = "it couldn't connect to the database"
+DISCONNECTED: Final = "it lost its connection to the database"
 FAILURES: Final = (
-    ((b"connection to server", b"could not connect"), "it couldn't connect to the database"),
+    (
+        (
+            b"server closed the connection",
+            b"terminating connection",
+            b"connection has been closed",
+            b"no connection to the server",
+            b"could not receive data from server",
+            b"could not send data to server",
+        ),
+        DISCONNECTED,
+    ),
+    ((b"connection to server", b"could not connect"), NOT_CONNECTED),
     ((b"permission denied",), "it was refused part of the database"),
     ((b"server version mismatch",), "its version doesn't match the database's"),
     ((b'ERROR:  role "',), "a role the backup names isn't on the database's server"),
 )
 
 
-def pg_dump_command(seconds: int) -> tuple[str, ...]:
-    """A dump of the container's default database, in `pg_dump`'s custom format."""
-    return (
-        "sh",
-        "-c",
-        f"exec timeout {int(seconds)} pg_dump --format=custom --no-password "
-        '--username="$POSTGRES_USER" --dbname="$POSTGRES_DB"',
+def pg_dump_command(seconds: int, most_bytes: int) -> tuple[str, ...]:
+    """A dump of the container's default database, in `pg_dump`'s custom format, cut off one byte
+    past `most_bytes`."""
+    dump = (
+        f"timeout {int(seconds)} pg_dump --format=custom --no-password "
+        '--username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
     )
+    return _cut_off(("sh", "-c", dump), most_bytes)
 
 
-def record_dump_command(database: str, seconds: int) -> tuple[str, ...]:
-    """A line of JSON that says what the record's `database` holds, then its dump."""
+def record_dump_command(database: str, seconds: int, most_bytes: int) -> tuple[str, ...]:
+    """A line of JSON that says what the record's `database` holds, then its dump, the two cut off
+    together one byte past `most_bytes`."""
     dump = DUMP_THAT_MOMENT.format(seconds=int(seconds))
     script = SAME_MOMENT + LIST_THE_TABLES + DESCRIBE + dump
-    return _in_shell('export DATABASE="$1"; ' + PSQL, seconds, database, script)
+    whole = _in_shell('export DATABASE="$1"; ' + PSQL, seconds, database, script)
+    return _cut_off(whole, most_bytes)
 
 
 def describe_command(database: str, seconds: int) -> tuple[str, ...]:
@@ -129,10 +152,29 @@ def _in_shell(text: str, seconds: int, database: str, *more: str) -> tuple[str, 
     return ("sh", "-c", text.format(seconds=int(seconds)), "sh", database, *more)
 
 
+def _cut_off(command: tuple[str, ...], most_bytes: int) -> tuple[str, ...]:
+    """`command`, a shell's, with its output cut off one byte past `most_bytes`: that byte is how
+    its reader knows there was more."""
+    shell, option, text, *arguments = command
+    return (shell, option, CUT_OFF.format(command=text, most=int(most_bytes) + 1), *arguments)
+
+
+def restore_is_undone(code: int, errors: bytes) -> bool:
+    """Whether a restore that exited `code`, not 0, is known to have left nothing: `pg_restore` ran,
+    and reported an error of its own, which it exits 1 for. One that was killed or never ran exits
+    otherwise, and one that couldn't connect, or lost its connection, can't say what the database
+    did."""
+    return code == 1 and _why(errors) not in (NOT_CONNECTED, DISCONNECTED)
+
+
 def failed_reason(tool: str, code: int, errors: bytes) -> str:
     """Why `tool` failed, from its exit code and the first failure in `FAILURES` its standard error
     names, in fixed words alone."""
-    for words, reason in FAILURES:
-        if any(each in errors for each in words):
-            return f"{tool} exited {code}: {reason}"
-    return f"{tool} exited {code}"
+    why = _why(errors)
+    return f"{tool} exited {code}" + ("" if why is None else f": {why}")
+
+
+def _why(errors: bytes) -> str | None:
+    """The first of the reasons in `FAILURES` that a tool's standard error names, if any."""
+    named = (reason for words, reason in FAILURES if any(each in errors for each in words))
+    return next(named, None)
