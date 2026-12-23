@@ -22,6 +22,7 @@ from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.restart_settings import RESTART_SETTINGS
 from sds.intake.rotation_settings import ROTATION_SETTINGS
 from sds.make.launch_settings import LAUNCH_SETTINGS
+from sds.make.step_ask_pause import STEP_ASK_PAUSE
 from sds.modules.bitwarden.settings import BITWARDEN_SETTINGS
 from sds.orchestrator.limit_settings import DECIDE_REMINDER_AFTER, TIME_LIMIT_SETTINGS
 from sds.propose.draft_tries import DRAFT_TRIES
@@ -35,7 +36,7 @@ from sds.watch_and_report.wait import WAIT
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_seventy_nine(read):
+def test_good_settings_read_and_name_all_eighty(read):
     settings = read()
     expected = tuple(
         s.name
@@ -47,6 +48,7 @@ def test_good_settings_read_and_name_all_seventy_nine(read):
             SLOWER_READ_EVERY,
             MEMBER_CHECKS_PAUSE,
             DEPLOY_PAUSE,
+            STEP_ASK_PAUSE,
             RAISE_HELD_AGAIN_AFTER,
             ALERT_AGAIN_AFTER,
             *HEARTBEAT_SETTINGS,
@@ -66,13 +68,14 @@ def test_good_settings_read_and_name_all_seventy_nine(read):
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 79
+    assert len(settings.names) == 80
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(DRAFT_TRIES) == 3
     assert settings.value_of(WAIT) == 600
     assert settings.value_of(READ_PAUSE) == 0
     assert settings.value_of(MEMBER_CHECKS_PAUSE) == 0
     assert settings.value_of(DEPLOY_PAUSE) == 0
+    assert settings.value_of(STEP_ASK_PAUSE) == 0
     assert settings.value_of(RAISE_HELD_AGAIN_AFTER) == 3600
 
 
@@ -85,6 +88,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         SLOWER_READ_EVERY,
         MEMBER_CHECKS_PAUSE,
         DEPLOY_PAUSE,
+        STEP_ASK_PAUSE,
         RAISE_HELD_AGAIN_AFTER,
         ALERT_AGAIN_AFTER,
         *HEARTBEAT_SETTINGS,
