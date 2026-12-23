@@ -52,7 +52,7 @@ lost an entry it had when that was meant, look at the file, then delete it. Ever
 starts again:
 
 ```sh
-docker exec <landlord> rm /var/lib/sds-landlord/running-release.json
+docker exec <landlord> rm /var/lib/sds-landlord/launches/running-release.json
 ```
 
 ## The alert
@@ -89,5 +89,6 @@ counted. When they couldn't be counted, or there are more than 1,000, the line s
 
 Every setting here has a default, so a settings file made before them still works, and so does a landlord's
 service made before them. That service doesn't pass the three settings on, though: the landlord runs on
-their defaults, and the kit stops at the service if the settings file gives one another value, until
-the service is made again from the kit's compose file.
+their defaults. If the settings file gives one another value, each run of the kit restarts the landlord,
+which comes back on the defaults, and then stops at the service, until the service is made again from the
+kit's compose file.
