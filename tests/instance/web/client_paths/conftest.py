@@ -207,6 +207,9 @@ class ReadsAndAddsOnPostgres(PostgresRecord):
     def works(self):
         return self.listed.works()
 
+    def opening(self, work):
+        return self.listed.opening(work)
+
 
 class CountsCalls:
     """Members, or a record, that count each call before they answer it."""

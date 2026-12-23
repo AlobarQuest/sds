@@ -21,14 +21,18 @@ for (`off`, a setting), asks the Warden's stop at Intake (rule 35), and:
   record, that nothing was backed up and why, once for each due time, and starts no work; for one
   with some, it reports the fact `BACKUP_DUE`, naming them, which starts the backup's work.
 
-A run that can't read the members, the record of work, or a member's footprint reports couldn't
-check, which the runner raises as an alert; a later run, once `CHECK_EVERY` has passed, tries
-again. What arrives from the footprint and the members' list is checked by the door (rule 30); a
-reader that raises is couldn't check, naming the error's type and never its text.
+A work that can't be read may be an open backup, so its own member's backup doesn't start, and the
+report names the work; the other members' go on. One that can't be said to be any member's holds
+back none, and it's reported for the client's members as a whole.
+
+A run that can't read the members, the record of work, a member's footprint, or a work reports
+couldn't check, which the runner raises as an alert; a later run, once `CHECK_EVERY` has passed,
+tries again. What arrives from the footprint and the members' list is checked by the door (rule 30);
+a reader that raises is couldn't check, naming the error's type and never its text.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, time, timedelta
 from typing import Final, Protocol
 
@@ -47,7 +51,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
-from sds.record.work_list import WorkList
+from sds.record.work_list import UnreadWork, WorkList, read_work, unread_reason
 
 # The secret store module holds the landlord's backup caller, so it reports a backup that's due.
 REPORTER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
@@ -82,12 +86,14 @@ class BackupMissed:
 @dataclass(frozen=True)
 class _Standing:
     """What the record holds of one member's backups: whether one is open, when the latest started,
-    when the first started, and when the latest that Release finished started."""
+    when the first started, when the latest that Release finished started, and the member's works
+    that can't be read."""
 
     open: bool = False
     latest: datetime | None = None
     first: datetime | None = None
     last_good: datetime | None = None
+    unread: tuple[UnreadWork, ...] = ()
 
 
 def is_missed(last_good: datetime, now: datetime, grace: timedelta) -> bool:
@@ -148,6 +154,9 @@ class BackupLane:
                 break
             if member.name not in self.off:
                 reports += self._member(member, listed, standing.get(member, _Standing()), due, now)
+        if None in standing:
+            why = couldnt_check(unread_reason(standing[None].unread))
+            reports.append(BackupReport(None, why))
         return tuple(reports)
 
     def _member(
@@ -165,6 +174,9 @@ class BackupLane:
         since = standing.last_good or standing.first
         if databases.names and since is not None and is_missed(since, now, self.grace):
             reports.append(BackupMissed(member, since))
+        if standing.unread:
+            why = couldnt_check(unread_reason(standing.unread))
+            return [*reports, BackupReport(member, why)]
         if told or standing.open or (standing.latest is not None and standing.latest >= due):
             return reports
         answer = self._send(member, listed, databases.names, due, now)
@@ -208,11 +220,18 @@ class BackupLane:
             type(entry) is Reported and entry.name == name for entry in self.record.entries(member)
         )
 
-    def _standing(self) -> dict[MemberName, _Standing]:
-        """Each member's backups, as the record holds them. Raises when it can't be read."""
-        found: dict[MemberName, _Standing] = {}
+    def _standing(self) -> dict[MemberName | None, _Standing]:
+        """Each member's backups, as the record holds them, and, under None, the works that can't be
+        read and may be anyone's. Raises when the record can't be read."""
+        found: dict[MemberName | None, _Standing] = {}
         for work in tuple(self.works.works()):
-            entries = tuple(self.works.entries(work))
+            entries = read_work(self.works, work)
+            if isinstance(entries, UnreadWork):
+                # A rotation is no member's, and its own lane reports it.
+                if entries.member is not None or entries.is_anyones:
+                    was = found.get(entries.member, _Standing())
+                    found[entries.member] = replace(was, unread=(*was.unread, entries))
+                continue
             backup = backup_of(work, entries)
             if backup is None:
                 continue
@@ -237,7 +256,8 @@ def _with(was: _Standing, work: str, started: datetime, entries: Sequence[Entry]
         and (entry.stage, entry.outcome) == (Stage.RELEASE, Outcome.DONE)
         for entry in entries
     )
-    return _Standing(
+    return replace(
+        was,
         open=was.open or is_open,
         latest=max(filter(None, (was.latest, started))),
         first=min(filter(None, (was.first, started))),

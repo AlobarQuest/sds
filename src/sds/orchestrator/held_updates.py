@@ -10,7 +10,8 @@ nothing, as a client's request starts fresh.
 `HeldUpdatesOnTheRecord` reads a `WorkList` for one member, named by the work's first entry, and
 gives every standing held update of that member's works. It only reads. Work whose first entry
 names another member is ruled out. Where it can't say whether a work that may be the member's holds
-an update, it raises, so couldn't check is never "not held": an entry that can't be read, the
+an update, it raises, so couldn't check is never "not held": the member's work whose entries can't
+all be read, or such work that can't say whose it is, which stops every member's read; the
 member's held work whose versions name more than one update, or held work with no first entry that
 names its member. No error repeats a dependency's name or version, which came from outside SDS
 (rule 30): it names the work and the round.
@@ -31,7 +32,7 @@ from sds.orchestrator.place import first_entry
 from sds.orchestrator.says_why import SaysWhyError
 from sds.propose.dependency import Dependency
 from sds.record.member_entries import MemberName
-from sds.record.work_list import WorkList
+from sds.record.work_list import UnreadWork, WorkList, read_work
 from sds.verify.major_version import same_precedence
 
 
@@ -111,9 +112,9 @@ def _standing_rounds(entries: Sequence[Entry]) -> list[int]:
 
 class ReadsHeldUpdates(Protocol):
     def held_updates(self, member: MemberName) -> tuple[HeldUpdate, ...]:
-        """Every standing held update of the member's works. Raises when any work's entries can't
-        be read, or when a work that may be the member's can't say what it holds, so a work it
-        can't see is never "not held"."""
+        """Every standing held update of the member's works. Raises when the entries of a
+        work that may be the member's can't be read, or can't say what it holds, so a work it can't
+        see is never "not held"."""
         ...
 
 
@@ -127,7 +128,11 @@ class HeldUpdatesOnTheRecord:
         """In order of work, then round, so that reading twice gives the same answer."""
         found = []
         for work in sorted(self._work_list.works()):
-            entries = self._work_list.entries(work)
+            entries = read_work(self._work_list, work)
+            if isinstance(entries, UnreadWork):
+                if entries.may_be_of(member):
+                    raise entries.error
+                continue
             # Work that names another member is ruled out; work that names none can't be.
             if _member_of(work, entries) in (member, None):
                 found.extend(held_updates_of(work, entries))

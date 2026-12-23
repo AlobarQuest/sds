@@ -88,6 +88,9 @@ class RunnersRecord:
     def works(self) -> Sequence[str]:
         return self._record.works()
 
+    def opening(self, work: str) -> Entry | None:
+        return self._record.opening(work)
+
     def add(self, entry: Entry) -> None:
         """A send to a model starts with its entry, so refusing the entry refuses the send. Asked
         to end, a long attempt ends there, with every send it made settled."""

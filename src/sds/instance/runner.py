@@ -33,13 +33,13 @@ one that couldn't be, such as a step under the stop, closes nothing. A condition
 after a restart, but for one: a version that expired at Decide, since the next step ends its work.
 So that step waits until alert-hub has the alert, and a runner that finds an expired version whose
 work hasn't ended raises it first. A report that couldn't check, or that Intake refused, is an
-alert, and so are an app whose restarts are past their limit (house rule 4) and a member whose last
-good backup is older than a night (house rule 5). Each telling of an exposed credential SDS can't
-rotate is an alert when the Warden is told too, and so is a client's own secret past its rotation
-age. Change Manager's credential that isn't put back, or whose check doesn't pass in time, is an
-alert that stays open until the check passes. So is a night the instance's own record wasn't backed
-up, until a backup is stored. Each alert is one of `runner_alerts.RunnerAlert`'s,
-and its message names the work or the member; its key is the same for the same condition, so
+alert, and so are an app that's down, one whose restarts are past their limit (house rule 4), and a
+member whose last good backup is older than a night (house rule 5). Each telling of an exposed
+credential SDS can't rotate is an alert when the Warden is told too, and so is a client's own secret
+past its rotation age. Change Manager's credential that isn't put back, or whose check doesn't pass
+in time, is an alert that stays open until the check passes. So is a night the instance's own record
+wasn't backed up, until a backup is stored. Each alert is one of `runner_alerts.RunnerAlert`'s, and
+its message names the work or the member; its key is the same for the same condition, so
 alert-hub counts it again as a repeat. Every log line is one JSON object on stdout (Code Brain 3),
 and names an error by its type, never its text, which can hold a secret (Code Brain 5, 8). An error
 that says why in SDS's own words (`sds.orchestrator.says_why`), raised by a pass, a reporter, a
@@ -64,6 +64,7 @@ from sds.instance.alert_keys import (
     backup_key,
     client_age_key,
     credential_key,
+    down_key,
     exposure_key,
     not_stored_key,
     pass_key,
@@ -87,7 +88,7 @@ from sds.intake.backup_lane import BackupMissed, BackupReport
 from sds.intake.client_ages_lane import ClientAgeReport
 from sds.intake.exposure_lane import ExposureReport
 from sds.intake.npm_updates import NpmReport
-from sds.intake.restart_lane import RestartReport
+from sds.intake.restart_lane import AppDown, RestartReport
 from sds.intake.rotation_lane import RotationReport
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.exposures import is_an_exposure
@@ -398,6 +399,8 @@ class Runner:
         """What the report is about, and the key of the alert it raised, or None for none."""
         if isinstance(report, RestartReport):
             return report.member, self._restart_reported(report)
+        if isinstance(report, AppDown):
+            return report.member, self._app_down_reported(report)
         if isinstance(report, RotationReport):
             return report.secret, self._rotation_reported(report)
         if isinstance(report, BackupReport | BackupMissed):
@@ -443,6 +446,17 @@ class Runner:
         message = f"House rule 4's report for {who}: {answer.reason}"
         return self._not_stored(key, answer.taken, message)
 
+    def _app_down_reported(self, report: AppDown) -> str:
+        """A member's app that's down is always an alert, keyed by the member and by how many times
+        a restart brought it back, so each time it goes down is one. It says what SDS does about
+        it."""
+        message = (
+            f"The app {report.app} of {report.member.name} failed its health check in every try."
+            f" {report.then.value}."
+        )
+        key = down_key(self._wired.instance, report.member, report.came_back)
+        return self._alert(key, RunnerAlert.APP_DOWN, message)
+
     def _rotation_reported(self, report: RotationReport) -> str | None:
         """House rule 2's report: none for a secret within its age, a stored fact is logged, and
         couldn't check and a refusal are each an alert, keyed by the secret."""
@@ -452,7 +466,8 @@ class Runner:
         if answer.taken is Taken.STORED:
             LOG.info("a secret to rotate was reported", work=answer.work)
             return None
-        message = f"House rule 2's report for {report.secret}: {answer.reason}"
+        about = report.secret or "the client's secrets"
+        message = f"House rule 2's report for {about}: {answer.reason}"
         key = rotation_key(self._wired.instance, report.secret)
         return self._not_stored(key, answer.taken, message)
 

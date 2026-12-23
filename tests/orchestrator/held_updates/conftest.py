@@ -131,6 +131,9 @@ class OnPostgres:
     def works(self):
         return self.listed.works()
 
+    def opening(self, work):
+        return self.listed.opening(work)
+
     def entries(self, work):
         return self.listed.entries(work)
 

@@ -107,6 +107,9 @@ class PostgresRecordOfWork:
     def works(self) -> tuple[str, ...]:
         return self._list.works()
 
+    def opening(self, work: str) -> Entry | None:
+        return self._list.opening(work)
+
 
 def outside_parts(
     settings: Settings,

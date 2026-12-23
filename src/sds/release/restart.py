@@ -116,12 +116,17 @@ def read_waits_from(given: Given, call: Call) -> datetime | None:
     return max((entry.at for entry in replies), default=None)
 
 
+def is_the_restarts_read(name: str) -> bool:
+    """Whether `name` is a health read's after the restart, under any retry, read, or try."""
+    return name.startswith(READ)
+
+
 def _is_a_read(given: Given, call: Call) -> bool:
     return (
         given.stage is Stage.RELEASE
         and isinstance(call, ModuleCall)
         and call.module == health.MODULE
-        and call.name.startswith(READ)
+        and is_the_restarts_read(call.name)
     )
 
 

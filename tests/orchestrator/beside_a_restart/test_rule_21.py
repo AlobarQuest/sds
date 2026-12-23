@@ -20,6 +20,9 @@ from tests.orchestrator.beside_a_restart.conftest import (
 
 def test_rule_21_a_restart_waiting_beside_a_deploy_is_raised_past_releases_limit(flow):
     flow.at(DEPLOY_WORK, DEPLOY, Stage.RELEASE)
+    flow.now += timedelta(minutes=2)
+    flow.asks(DEPLOY_WORK)
+    flow.now -= timedelta(minutes=2)
     flow.at(RESTART_WORK, APP_DOWN, Stage.RELEASE)
     hub = MadeUpAlertHub()
     sender = AlertSender(

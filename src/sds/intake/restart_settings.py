@@ -3,7 +3,7 @@ restarts it may start for one app within a window (rules 20 and 32).
 
 None has a default: an instance doesn't start without each (rule 20). Each range is the code's, and
 a value can only narrow it (rule 32): a member named in `HOUSE_RULE_4_OFF` has no restart, and zero
-`RESTART_ATTEMPTS` starts none.
+`RESTART_ATTEMPTS` starts none. Neither keeps an app that's down from being reported to the Warden.
 """
 
 from typing import Final
@@ -16,7 +16,7 @@ HOUSE_RULE_4_OFF: Final = Names(
     name="restarts_off_for",
     meaning=(
         "The client's members, by name, that house rule 4 is turned off for: an app of theirs"
-        " that's down isn't restarted."
+        " that's down is reported to the Warden, and isn't restarted."
     ),
     longest=LONGEST_NAME,
 )
@@ -31,7 +31,8 @@ RESTART_ATTEMPTS: Final = WholeNumber(
     name="restart_attempts",
     meaning=(
         "The restarts house rule 4 may start for one member's app within restart_window. Past"
-        " them, the lane raises an alert instead. Zero starts none."
+        " them, the lane raises an alert instead. Zero starts none. An app that's down is reported"
+        " either way."
     ),
     lowest=1,
     highest=20,
