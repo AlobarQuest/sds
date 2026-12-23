@@ -7,7 +7,7 @@ from sds.checks.result import Answer
 from sds.identity_and_secrets.record_rotation import new_password
 from sds.identity_and_secrets.rotation_call import Outcome, Why
 from sds.identity_and_secrets.values import SecretValue
-from tests.identity_and_secrets.record_rotation.conftest import REFUSED, SECRET, WORK
+from tests.identity_and_secrets.record_rotation.conftest import CHANGED, REFUSED, SECRET, WORK
 
 
 def test_house_rule_1_the_records_password_is_rotated_in_place(world):
@@ -41,17 +41,22 @@ def test_house_rule_1_the_new_value_is_stored_before_the_role_changes(world):
     assert world.vault.main[SECRET] in held[0]
 
 
-def test_house_rule_1_a_new_value_that_doesnt_open_the_record_puts_the_old_one_back(world):
+def test_house_rule_1_a_role_given_neither_value_is_given_the_new_one_at_the_next_try(world):
     asked = world.ready()
-    change, gives = world.landlord.change, []
-
-    def gives_another_first(verifier):
-        gives.append(verifier)
-        given = verifier if len(gives) > 1 else SecretValue("made-up-other-value")
-        return change(given)
-
-    world.landlord.change = gives_another_first
+    change = world.landlord.change
+    world.landlord.change = lambda verifier: change(SecretValue("made-up-other-value"))
     world.new_instance()
+    assert world.switch(asked).outcome is Outcome.COULDNT_CHECK
+
+    world.landlord.change = change
+    world.new_instance()
+    assert world.switch(asked).outcome is Outcome.DONE
+    assert world.signs_in(world.vault.main[SECRET]) is Answer.PASSED
+
+
+def test_house_rule_1_a_new_value_the_role_never_got_leaves_the_old_one_in_place(world):
+    asked = world.ready()
+    world.landlord.answer = CHANGED
     answer = world.switch(asked)
 
     assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.NEW_REFUSED)
@@ -59,14 +64,26 @@ def test_house_rule_1_a_new_value_that_doesnt_open_the_record_puts_the_old_one_b
     assert world.signs_in(world.old) is Answer.PASSED
 
 
-def test_house_rule_1_a_landlord_that_refuses_is_never_taken_for_the_old_value_being_back(world):
+def test_house_rule_1_a_landlord_that_refuses_changed_nothing_so_the_old_value_still_stands(world):
     asked = world.ready()
     world.landlord.answer = REFUSED
     answer = world.switch(asked)
 
-    assert (answer.outcome, answer.why) == (Outcome.NOT_PUT_BACK, Why.PLACE_REFUSED)
+    assert (answer.outcome, answer.why) == (Outcome.FAILED, Why.PLACE_REFUSED)
+    assert world.landlord.asked == 2  # One in the check, before the refusal, and one in the switch.
+    assert world.vault.main[SECRET] == world.old
     assert world.signs_in(world.old) is Answer.PASSED
-    assert len(world.vault.temporaries) == 2
+
+
+def test_house_rule_1_a_record_that_takes_nobody_just_now_isnt_one_that_refused_a_value(world):
+    asked = world.ready()
+    with world.takes_nobody():
+        switched = world.switch(asked)
+        confirmed = world.rotation.confirm(SECRET)
+
+    assert switched.outcome is confirmed.outcome is Outcome.COULDNT_CHECK
+    assert world.switch(asked).outcome is Outcome.DONE
+    assert world.rotation.confirm(SECRET).outcome is Outcome.DONE
 
 
 def test_house_rule_1_the_check_shows_the_landlord_can_change_it_before_any_switch(world):

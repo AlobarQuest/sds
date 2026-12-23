@@ -105,6 +105,7 @@ class RotationLane:
     rotation_age: timedelta = ROTATION_AGE
     every: timedelta = LANE_EVERY
     _last: datetime | None = field(default=None, init=False)
+    _held: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         check_rotation_age(self.rotation_age)
@@ -113,9 +114,11 @@ class RotationLane:
             raise ValueError("a secret to rotate is reported by a module")
 
     def report(self, now: datetime) -> tuple[RotationReport, ...]:
+        """A run the stop held a rotation back in is made again as soon as the stop is clear."""
         if self._last is not None and now < self._last + self.every:
-            return ()
-        self._last = now
+            if not self._held or read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
+                return ()
+        self._last, self._held = now, False
         read = self._read()
         reports = [self._report(secret, read, now) for secret in ROTATED]
         of_anyone = [each for each in read.unread if each.is_anyones]
@@ -160,6 +163,7 @@ class RotationLane:
             said, past = PAST_ITS_AGE.format(secret=secret, at=switched.isoformat()), True
         stop = read_stop(self.stop, Stage.INTAKE)
         if stop.switch is not Switch.CLEAR:
+            self._held = True
             return RotationReport(secret, couldnt_check(stop.reason), past)
         fact = RotationFact(
             client=self.client.name,

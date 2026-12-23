@@ -122,6 +122,17 @@ def test_house_rule_2_the_wardens_stop_stops_the_lane(flow):
     assert flow.record.works() == ()
 
 
+def test_house_rule_2_a_rotation_the_stop_held_starts_once_its_clear_not_at_the_next_run(flow):
+    held = lane(flow, changed(91), stop=Switch.STOPPED, every=timedelta(hours=1))
+    held.report(NOW)
+    assert held.report(NOW + timedelta(minutes=1)) == ()
+
+    held.stop.switch = Switch.CLEAR
+    [started] = held.report(NOW + timedelta(minutes=2))
+    assert answered(started).taken is Taken.STORED
+    assert held.report(NOW + timedelta(minutes=3)) == ()
+
+
 def test_house_rule_2_the_lane_run_again_starts_no_second_work(flow):
     [first] = lane(flow, changed(91)).report(NOW)
     [again] = lane(flow, changed(91)).report(NOW + timedelta(hours=1))

@@ -480,7 +480,7 @@ class Runner:
         if stored:
             LOG.info("a secret to rotate was reported", work=answer.work)
         if report.past and report.secret is not None:
-            came = "SDS is rotating it" if stored else f"SDS isn't rotating it: {answer.reason}"
+            came = "Its rotation is open" if stored else f"SDS isn't rotating it: {answer.reason}"
             return self._alert(
                 client_age_key(self._wired.instance, report.secret),
                 RunnerAlert.SECRET_PAST_ITS_AGE,
@@ -535,11 +535,11 @@ class Runner:
         theirs = report.secret not in WARDENS_SECRETS
         whose = "the client's" if theirs else "SDS's"
         if report.answer is CheckAnswer.FAILED and report.changed is not None:
-            alert, who = RunnerAlert.SECRET_PAST_ITS_AGE, "Only the Warden"
+            alert, who = RunnerAlert.WARDENS_SECRET_PAST_ITS_AGE, "the Warden"
             if theirs:
                 alert, who = (
                     RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE,
-                    "Only the Warden or the client",
+                    "the Warden or the client",
                 )
             message = (
                 f"{report.secret}, {whose} own secret, last changed at"

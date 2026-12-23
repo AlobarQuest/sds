@@ -124,8 +124,9 @@ def test_a_secret_only_the_warden_rotates_says_so_in_each_alert(wired, clock, hu
     report = replace(told(1, True), secret=LANDLORD_CREDENTIAL)
     assert raise_exposure(sender, "instance-made-up", report) is True
 
-    assert aged["title"] == RunnerAlert.SECRET_PAST_ITS_AGE.title
-    assert "Only the Warden can rotate it" in aged["message"]
+    assert aged["title"] == RunnerAlert.WARDENS_SECRET_PAST_ITS_AGE.title
+    assert RunnerAlert.WARDENS_SECRET_PAST_ITS_AGE.severity == "critical"
+    assert ". Only the Warden can rotate it" in aged["message"]
     assert "only the Warden can rotate it" in hub.sent[-1]["message"]
 
 

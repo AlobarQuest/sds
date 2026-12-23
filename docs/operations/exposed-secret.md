@@ -23,11 +23,14 @@ It ends in one JSON line. `response` says what started, and `work` is the name i
 | 2 | Refused, and nothing was recorded: `reason` says why. A name that isn't in the table isn't repeated, in case it was a value | Give the name as the table does |
 | 3 | Couldn't check, and nothing is known to be recorded: `reason` says why | Run it again. It adds nothing that's there already |
 
-- **Reported again** while its rotation or notice is open, a secret finds that one, and nothing more starts.
-- **`another rotation of the secret is open`** (exit 3): a rotation that was already under way may have switched
-  to the very value that's exposed. Run it again once that work has ended.
-- **With the Warden's stop set,** the report is recorded, and the Warden and the client are told. No rotation
-  starts until the stop is cleared, and the line's `waits` says so. Clear it as
+- **Reported again** while its notice is open, or its rotation hasn't reached its switch, a secret finds that one,
+  and nothing more starts.
+- **`another rotation of the secret is open`** (exit 3): a rotation that's under way may have switched already, so
+  the value that's exposed may be the new one. That can be the rotation your first report started. If the new value
+  is exposed too, run it again once that work has ended.
+- **With the Warden's stop set,** the report is recorded. A notice is still raised to the Warden and the client. A
+  rotation doesn't start until the stop is cleared, and the line's `waits` says so: the Warden gets an alert that the
+  work is stopped, and the client sees the work in Change Manager. Clear it as
   [The Warden's stop](server-run.md#the-wardens-stop) says.
 
 If the instance doesn't run, or can't open its record, rotate the secret by hand first, and report it once the

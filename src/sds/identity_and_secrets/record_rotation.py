@@ -139,7 +139,7 @@ class RecordRotation(RotatedValues):
         signed_in = self._signs_in(main)
         if signed_in is Answer.PASSED:
             return done()
-        if signed_in is Answer.FAILED:
+        if signed_in is Answer.FAILED and isinstance(self._live(main), SecretValue):
             return not_done(Outcome.FAILED, Why.NOT_HEALTHY)
         return not_done(Outcome.COULDNT_CHECK, Why.HEALTH_COULDNT_CHECK)
 
@@ -159,7 +159,8 @@ class RecordRotation(RotatedValues):
         return not_done(Outcome.COULDNT_CHECK, Why.HEALTH_COULDNT_CHECK)
 
     def _live(self, main: SecretValue) -> SecretValue | StepAnswer:
-        """The value the role has now: the secret's, or one set aside."""
+        """The value the role has now: the secret's, or one set aside. Couldn't check when none
+        signs in: the record may take nobody just now."""
         signed_in = self._signs_in(main)
         if signed_in is Answer.PASSED:
             return main
@@ -169,7 +170,7 @@ class RecordRotation(RotatedValues):
         if aside is None:
             return not_done(Outcome.COULDNT_CHECK, Why.STORE_COULDNT_CHECK)
         found = next((each for each in aside if self._signs_in(each) is Answer.PASSED), None)
-        return NOT_SIGNED_IN[Answer.FAILED] if found is None else found
+        return NOT_SIGNED_IN[Answer.COULDNT_CHECK] if found is None else found
 
     def _made_live(self, secret: str, old: SecretValue, new: SecretValue) -> StepAnswer | None:
         """The role has the new value and no longer the old (rule 16), or why not: failed once the
@@ -180,14 +181,14 @@ class RecordRotation(RotatedValues):
                 return NOT_CHANGED[changed]
             if changed is not RolePassword.CHANGED:
                 return self._put_back(secret, old, Why.PLACE_REFUSED)
-        # The new value again last: a server that takes nobody just then would look like one that
-        # refuses the old value.
-        for value, expected, why in (
-            (new, Answer.PASSED, Why.NEW_REFUSED),
-            (old, Answer.FAILED, Why.OLD_OPENS),
-            (new, Answer.PASSED, Why.NEW_REFUSED),
+        for value, other, expected, why in (
+            (new, old, Answer.PASSED, Why.NEW_REFUSED),
+            (old, new, Answer.FAILED, Why.OLD_OPENS),
         ):
             signed_in = self._signs_in(value)
+            # A record that takes nobody just then would look like one that refuses this value.
+            if signed_in is Answer.FAILED and self._signs_in(other) is not Answer.PASSED:
+                signed_in = Answer.COULDNT_CHECK
             if signed_in is Answer.COULDNT_CHECK:
                 return NOT_SIGNED_IN[signed_in]
             if signed_in is not expected:
@@ -196,9 +197,13 @@ class RecordRotation(RotatedValues):
 
     def _put_back(self, secret: str, old: SecretValue, why: Why) -> StepAnswer:
         """The role has the old value again, and the secret holds it: failed, naming `why`. Until
-        both are shown, the old value isn't known to be back."""
+        both are shown, the old value isn't known to be back. A landlord that refused the change
+        changed nothing, and isn't asked for another."""
         back = (
-            self._change(verifier_for(old)).answer is RolePassword.CHANGED
+            (
+                why is Why.PLACE_REFUSED
+                or self._change(verifier_for(old)).answer is RolePassword.CHANGED
+            )
             and self._signs_in(old) is Answer.PASSED
             and self._holds(secret, old)
         )

@@ -68,5 +68,5 @@ def test_a_secret_past_its_age_is_one_alert_that_says_what_became_of_its_rotatio
 
     assert rotating["title"] == held["title"] == RunnerAlert.SECRET_PAST_ITS_AGE.title
     assert rotating["key"] != held["key"]
-    assert SECRET in rotating["message"] and "SDS is rotating it" in rotating["message"]
+    assert SECRET in rotating["message"] and "Its rotation is open" in rotating["message"]
     assert "isn't rotating it: the stop is set" in held["message"]

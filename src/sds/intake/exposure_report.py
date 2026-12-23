@@ -6,7 +6,8 @@ a secret to rotate (`rotation`), and is rotated at once. One SDS can't rotate go
 an exposed credential (`exposure`), and the client and the Warden are told until it's marked
 rotated. A name the secret inventory doesn't hold is refused in words that don't repeat it: a value
 may have been given in a name's place. Reported again while its response is open, the secret finds
-that work or notice.
+that work or notice; once a rotation may have switched, a report is couldn't check until it ends,
+since the exposed value may be the new one.
 
 The entry is by the command, as a module (`COMMAND`), and its fact names the Warden who reported it
 and when: the last release reads no entry of these kinds that's by the Warden.

@@ -4,6 +4,7 @@ the verifier it's asked for. Every value is made when the tests run."""
 
 import os
 import secrets
+from contextlib import contextmanager
 from functools import partial
 from typing import Any
 
@@ -107,6 +108,14 @@ class RecordWorld:
         url = self.server.url.set(database=self.database.name, username=self.server.running)
         address = url.set(password=value.reveal()).render_as_string(hide_password=False)
         return psycopg.connect(address, connect_timeout=10)
+
+    @contextmanager
+    def takes_nobody(self):
+        """The server takes the role's password, and then has no connection left for it."""
+        role = self.server.running
+        self.server.run(f"ALTER ROLE {role} CONNECTION LIMIT 0")
+        yield
+        self.server.run(f"ALTER ROLE {role} CONNECTION LIMIT -1")
 
     @property
     def signs_in(self):

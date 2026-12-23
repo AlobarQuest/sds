@@ -42,7 +42,8 @@ class RunnerAlert(Enum):
     EXPOSED_CREDENTIAL = "A credential SDS can't rotate is exposed"
     CREDENTIAL_NOT_KNOWN_TO_WORK = "Change Manager's credential isn't known to work"
     CLIENTS_SECRET_PAST_ITS_AGE = "A client's own secret is past its rotation age"
-    SECRET_PAST_ITS_AGE = "A secret SDS keeps for itself is past its rotation age"
+    SECRET_PAST_ITS_AGE = "A secret SDS makes for itself is past its rotation age"
+    WARDENS_SECRET_PAST_ITS_AGE = "A secret only the Warden can rotate is past its rotation age"
 
     @property
     def title(self) -> str:
@@ -59,7 +60,7 @@ _ABOUT_A_REPORT: Final = {
     Taken.REFUSED: RunnerAlert.REPORT_REFUSED,
 }
 
-# SDS may be rotating a secret past its age already.
+# SDS rotates a secret past its age that it makes itself.
 _WARNINGS: Final = frozenset({*_ABOUT_A_REPORT.values(), RunnerAlert.SECRET_PAST_ITS_AGE})
 
 
