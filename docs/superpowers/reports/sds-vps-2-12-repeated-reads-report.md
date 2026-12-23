@@ -13,7 +13,7 @@ Outcome: done
 
 ## Checks
 
-- **`make check`:** RESULT
+- **`make check`:** `all checks: passed`, exit 0 (21,769 tests collected, 21,769 passed). It was the second run on this code. The first failed one test, `tests/checks/test_secret_files_check.py::test_a_lines_readers_take_time_that_grows_with_its_length`, a timing test an earlier report names as unreliable on a busy machine; it passed alone, and this change touches neither it nor the code it times.
 - **CI:** its result is in the PR's description only.
 - `code-standards risk`: `normal`. `/code-review` (medium): no new bug; its three notes are the first two concerns and the first call below.
 
