@@ -12,8 +12,9 @@ longer gives. A record of another shape raises
 `JournalError`, and a name that the list file gives too raises `ListError`.
 
 The share a client uses is the limits of its standing launches, of each migration this process is
-building or running for it (`Launches.migrating`), and of every resource the landlord created for
-it, finished or not. An app listed by hand has no limits here, so it isn't counted. A container
+building or running for it (`Launches.migrating`), of every resource the landlord created for
+it, finished or not, and of SDS's own containers that its list gives (`Client.standing`). An app
+listed by hand has no limits here, so it isn't counted. A container
 counts only when the landlord made it (`is_the_landlords`), so an image's own labels count against
 no one; one whose limits' labels aren't whole numbers raises `VendorFailed`, for its client alone.
 """
@@ -27,7 +28,7 @@ from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
-from sds.landlord.clients import Client, ListError, Share, read_clients
+from sds.landlord.clients import Client, ListError, read_clients
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -105,13 +106,17 @@ def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
 
 
 def is_over_share(
-    launches: Launches, name: str, share: Share, cpu_millicores: int, memory_mib: int
+    launches: Launches, name: str, client: Client, cpu_millicores: int, memory_mib: int
 ) -> bool:
-    """Whether `cpu_millicores` and `memory_mib` more would take the client `name` past `share`.
+    """Whether `cpu_millicores` and `memory_mib` more would take the client `name`, listed as
+    `client`, past its share; a client with no share is past it.
 
     A migration this landlord is running counts from `launches.migrating`, whose limits hold from
     the build on; one left from before a restart counts from its container's labels."""
-    standing = [
+    share = client.share
+    if share is None:
+        return True
+    launched = [
         each
         for each in launches.docker.containers(LABEL)
         if is_the_landlords(each)
@@ -121,8 +126,10 @@ def is_over_share(
     ]
     created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
     migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]
-    cpu = sum(_limit(each, CPU_LABEL) for each in standing)
-    memory = sum(_limit(each, MEMORY_LABEL) for each in standing)
+    cpu = sum(_limit(each, CPU_LABEL) for each in launched)
+    memory = sum(_limit(each, MEMORY_LABEL) for each in launched)
+    cpu += sum(each.cpu_millicores for each in client.standing.values())
+    memory += sum(each.memory_mib for each in client.standing.values())
     cpu += sum(each_cpu for each_cpu, _ in migrating)
     memory += sum(each_memory for _, each_memory in migrating)
     cpu += cpu_millicores + sum(record[CPU_KEY] for record in created)

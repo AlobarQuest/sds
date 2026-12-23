@@ -124,7 +124,7 @@ def _started(launch: str, ask: StartAsk, expiry: datetime) -> Answer:
 def _over_share(launches: Launches, name: str, client: Client, ask: StartAsk) -> str | None:
     if client.share is None:
         return "the client's list gives it no share of the server"
-    if is_over_share(launches, name, client.share, ask.cpu_millicores, ask.memory_mib):
+    if is_over_share(launches, name, client, ask.cpu_millicores, ask.memory_mib):
         return "the start would pass the client's share of the server"
     return None
 

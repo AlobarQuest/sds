@@ -1,6 +1,6 @@
-"""The dev run's example settings and the runbook's settings table match the code: each example is
-read by the reader that reads the real file, and each table row gives a setting that reader
-declares, with the example's value."""
+"""The example's settings and the settings tables match the code: what the kit makes of the example
+for each part is read by that part's own reader, and each table row gives a setting that reader
+declares, with the value the kit gives it."""
 
 import re
 import tomllib
@@ -8,6 +8,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from kit_derived import (
+    IMAGES_OWN,
+    change_managers_settings,
+    instances_settings,
+    landlords_environment,
+    read_settings,
+)
 
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS, read_change_managers_settings
 from sds.change_manager.sign_in_parts import sign_in_parts
@@ -17,17 +24,23 @@ from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.outside import outside_parts
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS, read_the_instances_settings
 from sds.instance.wiring import wire
-from sds.landlord.clients import read_clients
 from sds.landlord.settings import READERS, settings_from
-from tests.landlord.dev_kit.conftest import KIT
+from tests.landlord.server_kit.conftest import EXAMPLE
 
 TABLE = Path(__file__).parents[3] / "docs" / "operations" / "dev-coolify-secrets-and-settings.md"
 # A settings row: | `name` | `value` | ...
 ROW = re.compile(r"\| `(?P<name>[A-Za-z_]+)` \| `(?P<value>[^`]+)` \|")
 
 
-def _example(name):
-    return tomllib.loads((KIT / name).read_text())
+SETTINGS = read_settings(EXAMPLE)
+# The two containers Coolify names, as the tables give them.
+LANDLORD, RECORD = "landlord-placeholderserviceuuid01", "placeholderdatabaseuuid1"
+GIVEN = {
+    "instance": tomllib.loads(instances_settings(SETTINGS, LANDLORD, RECORD)),
+    "change_manager": tomllib.loads(change_managers_settings(SETTINGS)),
+    # An optional setting left out is given empty, and the table says it's unset.
+    "landlord": {name: text for name, text in landlords_environment(SETTINGS).items() if text},
+}
 
 
 def _table():
@@ -49,7 +62,9 @@ def _nowhere():
 
 
 def test_the_instances_example_is_read_whole_and_wires_as_its_start_wires_it(tmp_path):
-    settings = read_the_instances_settings(KIT / "instance.settings.example.toml")
+    path = tmp_path / "settings.toml"
+    path.write_text(instances_settings(SETTINGS, LANDLORD, RECORD))
+    settings = read_the_instances_settings(path)
     assert set(settings.names) == {setting.name for setting in THE_INSTANCES_SETTINGS}
     outside = outside_parts(
         settings,
@@ -63,38 +78,27 @@ def test_the_instances_example_is_read_whole_and_wires_as_its_start_wires_it(tmp
     wire(settings, outside, clock=lambda: datetime.now(UTC), credential=credential)
 
 
-def test_change_managers_example_is_read_whole_and_builds_its_sign_in():
-    settings = read_change_managers_settings(KIT / "change_manager.settings.example.toml")
+def test_change_managers_example_is_read_whole_and_builds_its_sign_in(tmp_path):
+    path = tmp_path / "settings.toml"
+    path.write_text(change_managers_settings(SETTINGS))
+    settings = read_change_managers_settings(path)
     assert set(settings.names) == {setting.name for setting in CHANGE_MANAGER_SETTINGS}
     sign_in_parts(settings, _nowhere())
 
 
-def test_the_landlords_example_is_read_whole_by_its_reader():
-    environment = _example("landlord.environment.example.toml")
-    settings_from(environment)
-    assert set(environment) == {name for name, _ in READERS.values()}
+def test_the_landlords_settings_are_read_whole_by_its_reader():
+    settings_from(GIVEN["landlord"] | {IMAGES_OWN: "0" * 40})
+    assert set(GIVEN["landlord"]) == {name for name, _ in READERS.values()} - {IMAGES_OWN}
 
 
-def test_the_landlords_list_example_is_read_whole_by_its_reader():
-    clients = read_clients(KIT / "clients.example.toml")
-    assert set(clients) == {_example("instance.settings.example.toml")["client_name"]}
-
-
-@pytest.mark.parametrize(
-    "example",
-    [
-        "instance.settings.example.toml",
-        "change_manager.settings.example.toml",
-        "landlord.environment.example.toml",
-    ],
-)
-def test_the_runbooks_table_gives_each_setting_with_the_examples_value(example):
+@pytest.mark.parametrize("part", GIVEN)
+def test_the_table_gives_each_setting_with_the_value_the_kit_gives(part):
     table = _table()
-    for name, value in _example(example).items():
-        assert table.get(name) == value, f"{name} isn't in the table with the example's value"
+    for name, value in GIVEN[part].items():
+        assert table.get(name) == value, f"{name} isn't in the table with the kit's value"
 
 
-def test_the_runbooks_table_gives_no_setting_the_code_doesnt_declare():
+def test_the_table_gives_no_setting_the_code_doesnt_declare():
     declared = {s.name for s in (*THE_INSTANCES_SETTINGS, *CHANGE_MANAGER_SETTINGS)}
     declared |= {name for name, _ in READERS.values()}
     assert set(_table()) <= declared

@@ -16,8 +16,8 @@ It's the authority on what each area is for, and on every rule and word used her
 - `tests/end_to_end/` holds the tests that start every part together, and `tests/fakes/` the fakes
   they share with an area's tests.
 - `images/<name>/Dockerfile` builds an image (below), and `deploy/<kit>/` holds a deploy kit's
-  scripts and examples, such as `deploy/dev/` for the dev Coolify run
-  (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
+  scripts and examples: `deploy/server/` puts SDS on a server (`docs/operations/server-run.md`), and
+  `deploy/dev/` checks the dev Coolify run (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
   and its tests sit in an area's tests.
 
 ## Commands

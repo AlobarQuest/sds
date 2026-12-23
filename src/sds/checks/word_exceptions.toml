@@ -62,3 +62,8 @@ reason = "The model names the running-commit reply's field so (D-142), and the t
 file = "src/sds/modules/bitwarden/replies.py"
 phrase = "CHANGED_FIELD: Final = \"revision_date\""
 reason = "Bitwarden's SDK names the field that dates a secret's last change so; this is the one place the name is written."
+
+[[exception]]
+file = "deploy/server/kit_networks.py"
+phrase = "FIRST_SECTION: Final = \"[Unit]\""
+reason = "systemd names this section of a service's file so; this is the one place the name is written."

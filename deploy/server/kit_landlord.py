@@ -1,0 +1,178 @@
+"""The kit's steps up to the landlord: the images, the client's place in Coolify, and the landlord
+itself, a Coolify service made from `landlord.compose.yaml` that holds the hosting credential
+(rule 18). It joins the client's landlord network after each start, since Coolify makes its
+container on the service's own network alone."""
+
+import tomllib
+from typing import Final
+
+from kit_derived import (
+    CLIENTS_FILE,
+    COOLIFY_TOKEN,
+    DOCKER_SOCKET,
+    ENVIRONMENT,
+    GITHUB_APP_KEY,
+    LANDLORD_NAME,
+    LAUNCHES_FOLDER,
+    STATE,
+    landlords_environment,
+    landlords_list,
+)
+from kit_networks import HERE, join
+from kit_run import Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
+from kit_settings import LANDLORD
+
+from sds.identity_and_secrets.private_hosts import Private
+from sds.instance.places import PLACED
+
+COMPOSE: Final = "landlord.compose.yaml"
+# The network of the destination every Coolify server starts with, where the service's record goes.
+COOLIFYS_NETWORK: Final = "coolify"
+SECRET_MODE: Final = 0o400
+STATE_MODE: Final = 0o600
+
+
+def nobody_elses(kit: Kit) -> bool:
+    """No landlord on the server serves another client: this one's settings and range would replace
+    that client's. Checked before anything is changed."""
+    for container in kit.server.named("landlord-"):
+        _check_nobody_elses(kit.settings.name, kit.server.read_file(container, CLIENTS_FILE))
+    return False
+
+
+def read_the_secrets(kit: Kit) -> bool:
+    kit.secrets = kit.read_secrets(kit.settings)
+    return False
+
+
+def images(kit: Kit) -> bool:
+    """Each pinned image is on the server, pulled when it isn't."""
+    changed = False
+    for name, image in kit.settings.images.items():
+        if kit.server.run(["docker", "image", "inspect", image]).code == 0:
+            continue
+        if kit.server.run(["docker", "pull", "--quiet", image]).code != 0:
+            raise a_persons_step(
+                f"the {name} image couldn't be pulled",
+                "check its digest, and log root's Docker in to its registry if it's private",
+            )
+        changed = True
+    return changed
+
+
+def place_in_coolify(kit: Kit) -> bool:
+    """The client's project, and the destinations of its two networks, which a person adds:
+    Coolify's API makes a destination only with a new network of its own, outside the reserved
+    range."""
+    kit.project, changed = kit.coolify.project(kit.names.project)
+    kit.destinations = kit.coolify.destinations(kit.settings.coolify["server"])
+    wanted = (kit.names.apps_network, kit.names.instance_network)
+    missing = [each for each in wanted if each not in kit.destinations]
+    if missing:
+        raise a_persons_step(
+            f"Coolify has no destination for {' or '.join(missing)}",
+            "in Coolify's UI, add a destination on the server for each, and set its network to"
+            " that name, which is there already",
+        )
+    if COOLIFYS_NETWORK not in kit.destinations:
+        raise couldnt_check(f"Coolify has no destination for its own network, {COOLIFYS_NETWORK}")
+    return changed
+
+
+def landlord(kit: Kit) -> bool:
+    """The landlord's service, running on the settings the file gives."""
+    coolify, server, settings = kit.coolify, kit.server, kit.settings
+    limits, image = settings.limits[LANDLORD], settings.images[LANDLORD]
+    environment = landlords_environment(settings)
+    variables = environment | {
+        "SDS_LANDLORD_IMAGE": image,
+        "SDS_LANDLORD_CPUS": f"{limits.cpu_millicores / 1000:g}",
+        "SDS_LANDLORD_MEMORY": f"{limits.memory_mib}m",
+        "SDS_DOCKER_SOCKET_GID": str(_sockets_group(kit)),
+    }
+    project, changed = coolify.project(LANDLORD_NAME)
+    service = coolify.service_named(project, ENVIRONMENT, LANDLORD_NAME)
+    if service is None:
+        service = coolify.create_service(
+            LANDLORD_NAME,
+            project,
+            ENVIRONMENT,
+            settings.coolify["server"],
+            kit.destinations[COOLIFYS_NETWORK],
+            (HERE / COMPOSE).read_text(),
+        )
+        changed = True
+    kit.landlord = f"landlord-{service}"
+
+    def on_these_settings() -> bool | None:
+        found = kit.runs(kit.landlord)
+        given = {} if found is None else found.environment
+        same = all(given.get(name, "") == value for name, value in environment.items())
+        return True if found is not None and same else None
+
+    standing = server.details(kit.landlord)
+    if standing is not None:
+        check_runs_as_given(standing, image, limits)
+    if on_these_settings() is None:
+        changed = True
+        coolify.set_service_variables(service, variables)
+        if standing is not None and standing.running:
+            coolify.stop_service(service)
+            kit.until("the landlord's stop", lambda: None if kit.runs(kit.landlord) else True)
+        coolify.start_service(service)
+        kit.until("the landlord on its settings", on_these_settings)
+        started = server.details(kit.landlord)
+        if started is not None:
+            check_runs_as_given(started, image, limits)
+    return changed
+
+
+def _sockets_group(kit: Kit) -> int:
+    try:
+        return (kit.root / DOCKER_SOCKET.lstrip("/")).stat().st_gid
+    except OSError as error:
+        raise couldnt_check(
+            f"Docker's socket's group couldn't be read: {type(error).__name__}"
+        ) from None
+
+
+def landlords_files(kit: Kit) -> bool:
+    """The landlord's launches' folder, its list, its two secrets, and its place on the client's
+    landlord network. It reads each file at each ask, so none needs a restart."""
+    server, container = kit.server, kit.landlord
+    changed = join(server, container, kit.names.landlord_network)
+    if server.kind(container, LAUNCHES_FOLDER) is None:
+        kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
+        changed = True
+    listed = landlords_list(kit.settings, kit.project, kit.destinations).encode()
+    held = server.read_file(container, CLIENTS_FILE)
+    if held != listed:
+        _check_nobody_elses(kit.settings.name, held)
+        folder, _, name = CLIENTS_FILE.rpartition("/")
+        owner = server.owner(container, STATE)
+        server.write_file(container, folder, name, listed, STATE_MODE, owner)
+        changed = True
+    for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
+        changed = place(kit, container, name, kit.secrets[secret].reveal()) or changed
+    kit.answers(container, f"http://127.0.0.1:{Private.LANDLORD.port}/health")
+    return changed
+
+
+def _check_nobody_elses(client: str, held: bytes | None) -> None:
+    """Stops when a landlord's list already holds another client, which writing it would drop."""
+    try:
+        clients = tomllib.loads((held or b"").decode()).get("clients", {})
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise failed(f"the landlord's list can't be read: {type(error).__name__}") from None
+    if set(clients) - {client}:
+        raise failed("the landlord's list holds another client; it's left as it is")
+
+
+def place(kit: Kit, container: str, name: str, value: str) -> bool:
+    """Places a file under `/run/sds` for the container's own user alone, unless one is there;
+    whether it did. One that's there may be newer than the store's, so it's never replaced."""
+    if kit.server.read_file(container, f"{PLACED}/{name}") is not None:
+        return False
+    owner = kit.server.owner(container, str(PLACED))
+    kit.server.write_file(container, str(PLACED), name, value.encode(), SECRET_MODE, owner)
+    return True

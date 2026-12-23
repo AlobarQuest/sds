@@ -1,0 +1,159 @@
+# Putting SDS on a server
+
+`deploy/server/` is one kit that puts SDS on one server for one named client, from one settings file:
+the firewall's boot service, the client's three networks, the landlord, the record's database, the
+instance, and Change Manager. A new server is a new settings file, not new steps. The dev server uses
+the same kit ([the dev Coolify run](dev-coolify-run.md)).
+
+The kit creates. It doesn't move a standing part to another image or other limits, which is a
+release's work: it stops and leaves that part as it is. It serves one client on a server: when the
+landlord's list already holds another client, it stops and leaves the list alone.
+
+It's written for Coolify 4.7.13, from that version's source. No run against a real Coolify has been
+made yet, so read each line of a first run, and check each part at the source.
+
+## What the server needs
+
+- Coolify 4.7.13, with its proxy running, and its API at an https host with no port.
+- systemd, iptables, Docker, git, uv, and Python 3.12 or later.
+- This repository at the commit to run, in a folder only root can change, with `uv sync --frozen` run
+  in it.
+- A private address range nothing else on the server uses. The kit checks it before it makes
+  anything: taken is failed, a server it can't read is couldn't check, and either stops the run.
+
+## What a person does
+
+The kit mints and stores no credential. Each of these is a person's, and a run that needs one not
+done yet stops, names the step, and goes on from there when it's run again.
+
+**Before the first run:**
+
+1. **The GitHub App.** Create one with no webhook, and these repository permissions: Contents and
+   Pull requests read and write; Checks, Commit statuses, Administration, and Metadata read. Install
+   it on the client's repositories alone. Its id and the installation's id go in the settings file.
+   Add it to Coolify too, as the source the client's apps are built from: its uuid there is
+   `coolify.github_app`.
+2. **Bitwarden's projects and machine accounts.** Three projects: the landlord's own, SDS's project
+   for the client, and the client's. Two machine accounts: the instance's, with read and write on
+   SDS's project for the client and read on the client's; and the kit's, with read on the landlord's
+   and on SDS's project for the client.
+3. **The secrets,** each a value only. Their IDs go in the settings file.
+
+   | Setting | Project | What it holds |
+   |---|---|---|
+   | `secrets.coolify_token` | The landlord's | A Coolify API token with `read`, `read:sensitive`, `write`, and `deploy` |
+   | `secrets.github_app_key` | The landlord's | The GitHub App's private key, PEM |
+   | `secrets.instance_token` | The landlord's | The access token of the instance's machine account |
+   | `secrets.record_owner_password` | SDS's for the client | 20 to 200 letters and digits, nothing else |
+   | `instance.record_password_secret` | SDS's for the client | The same shape, another value |
+   | `instance.change_manager_credential_secret` | SDS's for the client | 43 random URL-safe characters |
+   | `instance.alert_hub_token_secret` | SDS's for the client | The client's alert-hub token |
+   | `instance.model_secret` | The client's | The client's model key |
+
+4. **The login service.** Register Change Manager, sending back to `change_manager_address`, and make
+   the client's login.
+5. **DNS.** Point Change Manager's host, and each member app's, at the server. The instance and the
+   landlord have no public name, so they get none.
+6. **The settings file.** Copy `deploy/server/server.example.toml` outside the repository and fill it
+   in. It holds no secret, only IDs. Every image is pinned by its digest; the `Images` workflow's job
+   summary gives each SDS image's. `probe_port` is one a process on the server itself listens on,
+   never one Docker publishes. The limits of SDS's four containers and one of Make's launches must
+   fit `[share]`, or the file is refused. The example's stay within 2 processors and 3 GB with one
+   test client.
+7. **The kit's Bitwarden token.** Place it at `secrets.kit_token_file`, owned by root, mode `0400`,
+   with no line end. Never put it on a command line.
+8. **The registry.** When an image is private, log root's Docker in to its registry, the token on
+   `docker login --password-stdin`.
+
+**When the first run stops at `place in Coolify`:** in Coolify's UI, add two destinations on the
+server, one for each network the run names, and set each one's network to that name. The networks are
+there already. It's a person's step because Coolify's API makes a destination only with a new network
+of its own, outside the reserved range.
+
+**When the run is done:** the instance acts on nothing until a person clears the Warden's stop (rule
+35):
+
+```sh
+printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/wardens-stop'
+```
+
+Then onboard each member with `sds-onboard`.
+
+## Running it
+
+On the server, as root, from the repository's root:
+
+```sh
+.venv/bin/python deploy/server/kit.py <settings file>
+```
+
+Each line is one JSON object: a step's `answer`, and whether it `changed` anything. The last is the
+run's. No line holds a secret.
+
+| Exit | Answer | What to do |
+|---|---|---|
+| 0 | Passed | Nothing |
+| 1 | Failed: `reason` says why, and `problems` names each bad setting | Fix it, and run again |
+| 3 | Couldn't check | Read `reason`, and run again |
+| 4 | A person's step is next: `person` says what | Do it, and run again |
+
+A run with nothing left to do changes nothing, so running it again is always safe. Run it again:
+
+- **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
+  container, with none of the files placed in the last one and not on the client's landlord network.
+  A new instance's stop holds again until a person clears it;
+- after every restart of the proxy, which can leave the client's networks or change its address there;
+- after a change to the settings file. A change to `[landlord]` starts the landlord again.
+
+A restart of the server needs no run: the boot service, `sds-firewall.service`, puts the firewall rule
+back before Docker starts, and Docker keeps its containers' files and networks. If the
+rule can't be put back, the service tries again every 10 seconds, and Docker starts all the same: until
+it works, a member's app can reach the server's own addresses. `systemctl is-active
+sds-firewall.service` says whether it's in place.
+
+A secret already placed is never replaced, since a rotation may have placed a newer one. To place a
+new value by hand, delete the file from the container and run the kit again.
+
+**Checking alone.** This changes nothing and needs no secret:
+
+```sh
+.venv/bin/python deploy/server/kit.py --check <settings file>
+```
+
+It checks that nothing else uses the reserved range, and that the client's landlord network holds the
+landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
+
+## The networks
+
+Each client has three, each in the reserved range:
+
+| Network | On it | Way out |
+|---|---|---|
+| `sds-<client>-apps` | The members' apps, and the proxy | Yes |
+| `sds-<client>-instance` | The instance, the record, Change Manager, and the proxy | Yes |
+| `sds-<client>-landlord` | The landlord and this client's instance alone | No |
+
+No network holds two clients' instances. The instance and the landlord call each other over plain
+HTTP by their containers' names there, and the landlord checks the credential at every ask.
+
+## Undoing a run
+
+It deletes the client's record and the landlord's state. Look at what each holds, and take a copy of
+the record, before deleting it. In this order:
+
+1. In Coolify, delete the client's members' apps, `<client>-change-manager`, `<client>-instance`,
+   `<client>-record`, and the service `sds-landlord`, each with its volumes. Then delete the two
+   destinations, and the projects `sds-<client>` and `sds-landlord`.
+2. The networks, for each of the first two:
+   `docker network disconnect <network> <proxy>`. Then
+   `docker network rm sds-<client>-apps sds-<client>-instance sds-<client>-landlord`.
+3. The firewall, last, since a launch's network must never stand without it:
+   `systemctl disable sds-firewall.service`; delete `/etc/systemd/system/sds-firewall.service` and
+   `/usr/local/lib/sds/firewall.sh`; `systemctl daemon-reload`; and
+   `iptables -w -D INPUT -s <reserved range> -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m comment --comment sds-d161 -j REJECT`.
+4. Delete `/opt/sds/<client>`, and the kit's token file.
+5. A person revokes the Coolify token, the two machine accounts' tokens, and the GitHub App, and
+   deletes the secrets.
+
+Undo it whole. The landlord's state says what it created, so a Change Manager deleted by itself is
+never made again.

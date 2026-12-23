@@ -10,6 +10,9 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
 - `[clients.<client>.share]`: the client's share of the server (D-155), `cpu_millicores` and
   `memory_mib`, each a positive whole number. A client with no share listed starts no launch and
   creates nothing.
+- `[clients.<client>.standing.<name>]`: the `cpu_millicores` and `memory_mib` of one of SDS's own
+  containers that stand for the client and that the landlord didn't create, such as its instance,
+  its record's database, and the landlord itself. Each counts toward the client's share.
 - `[clients.<client>.hosting]`: where the onboarding asks create the client's resources in Coolify
   (`HOSTING_KEYS`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches its
   repositories through (`github_app`), its `environment`'s name, its two networks (D-155) by name,
@@ -36,7 +39,7 @@ from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
 REPOSITORY_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # A Coolify application's uuid, which Coolify makes of lowercase letters and digits.
 APP_ID: Final = RESOURCE_NAME
-CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share", "hosting"})
+CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share", "standing", "hosting"})
 REPOSITORY_KEYS: Final = frozenset({"repository", "installation"})
 SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
 IMAGE_KEYS: Final = frozenset({"change_manager_image", "database_image"})
@@ -97,13 +100,15 @@ class Hosting:
 @dataclass(frozen=True)
 class Client:
     """The client's resources by name: its repositories, its apps (each a Coolify application's
-    uuid), its databases (each a Coolify database's uuid), its share, and its hosting."""
+    uuid), its databases (each a Coolify database's uuid), its share, its hosting, and the limits of
+    SDS's own containers that stand for it, by their names."""
 
     repositories: Mapping[str, Repository]
     apps: Mapping[str, str]
     share: Share | None = None
     hosting: Hosting | None = None
     databases: Mapping[str, str] = field(default_factory=dict)
+    standing: Mapping[str, Share] = field(default_factory=dict)
 
     def names(self) -> tuple[str, ...]:
         """Every name the client holds, its resources' and its networks', each as often as it's
@@ -147,16 +152,18 @@ def _name(name: object, what: str) -> str:
 
 def _client(listed: object) -> Client:
     if not isinstance(listed, dict) or not set(listed) <= CLIENT_KEYS:
-        raise ListError("a client lists repositories, apps, and a share, and nothing else")
+        raise ListError(f"a client lists {', '.join(sorted(CLIENT_KEYS))}, and nothing else")
     repositories = listed.get("repositories", {})
     apps = listed.get("apps", {})
-    if not isinstance(repositories, dict) or not isinstance(apps, dict):
-        raise ListError("a client's repositories and apps are each a table")
+    standing = listed.get("standing", {})
+    if not all(isinstance(each, dict) for each in (repositories, apps, standing)):
+        raise ListError("a client's repositories, apps, and standing are each a table")
     return Client(
         repositories={_name(n, "a repository"): _repository(r) for n, r in repositories.items()},
         apps={_name(n, "an app"): _app(app) for n, app in apps.items()},
         share=_share(listed["share"]) if "share" in listed else None,
         hosting=_hosting(listed["hosting"]) if "hosting" in listed else None,
+        standing={_name(n, "a container"): _share(limits) for n, limits in standing.items()},
     )
 
 
@@ -178,9 +185,11 @@ def _hosting(listed: object) -> Hosting:
 
 def _share(listed: object) -> Share:
     if not isinstance(listed, dict) or set(listed) != SHARE_KEYS:
-        raise ListError("a share gives cpu_millicores and memory_mib, and nothing else")
+        raise ListError(
+            "a share, or a container's limits, gives cpu_millicores and memory_mib, nothing else"
+        )
     if any(type(value) is not int or value < 1 for value in listed.values()):
-        raise ListError("a share's limits are positive whole numbers")
+        raise ListError("a share, or a container's limits, are positive whole numbers")
     return Share(listed["cpu_millicores"], listed["memory_mib"])
 
 

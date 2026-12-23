@@ -1,0 +1,193 @@
+# One server's settings for the kit, `deploy/server/kit.py`. Copy this file outside the repository,
+# one copy for each server, and fill it in: `docs/operations/server-run.md` says where each value
+# comes from. It holds no secret, only Bitwarden IDs, and every value here is made up.
+#
+# These limits are for a small server that other work shares: SDS, with one test client, stays
+# within 2 processors and 3 GB. `tests/landlord/server_kit/test_limits.py` adds them up.
+
+[client]
+name = "testclient"
+# The public hosts of its members' apps.
+app_hosts = ["member.example.test"]
+
+# Each repository the landlord may reach for the client, by the landlord's own name for it.
+[client.repositories.testclient-member]
+repository = "example-owner/testclient-member"
+installation = 1
+
+# Each app a person made in Coolify, by the landlord's own name for it and Coolify's uuid. One that
+# onboarding creates isn't listed.
+[client.apps]
+
+[server]
+# A private range that nothing else on the server uses, and a subnet of it for each of the client's
+# networks. The landlord cuts each launch's network from the rest.
+reserved_range = "10.240.0.0/16"
+apps_subnet = "10.240.250.0/24"
+instance_subnet = "10.240.251.0/24"
+landlord_subnet = "10.240.249.0/24"
+# The server's own address, and a port there that a process on the server itself answers on.
+address = "192.0.2.10"
+probe_port = 22
+# The shared proxy's container.
+proxy = "coolify-proxy"
+
+# Every image, pinned by its digest.
+[images]
+landlord = "registry.example.test/sds-landlord@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+instance = "registry.example.test/sds-instance@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+change_manager = "registry.example.test/sds-change-manager@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+record = "registry.example.test/postgres@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+probe = "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+
+[coolify]
+host = "coolify.example.test"
+# Coolify's uuids of the server and of the GitHub App it reaches the client's repositories through.
+server = "placeholderserveruuid001"
+github_app = "placeholdergithubuuid01"
+
+[secrets]
+# Where a person places the kit's own Bitwarden token: a file only root can read.
+kit_token_file = "/root/sds-kit-token"
+# The Bitwarden project of the first three secrets below. The others, and those that [instance]
+# names, are in the client's own project for SDS, `bitwarden_sds_project`.
+landlord_project = "00000000-0000-4000-8000-000000000010"
+coolify_token = "00000000-0000-4000-8000-000000000011"
+github_app_key = "00000000-0000-4000-8000-000000000012"
+instance_token = "00000000-0000-4000-8000-000000000013"
+record_owner_password = "00000000-0000-4000-8000-000000000014"
+
+# The most the client may use of the server: SDS's four containers, Make's launches, and its
+# members' apps, databases, and migrations.
+[share]
+cpu_millicores = 2000
+memory_mib = 3072
+
+[limits.landlord]
+cpu_millicores = 200
+memory_mib = 256
+
+[limits.record]
+cpu_millicores = 250
+memory_mib = 384
+
+[limits.instance]
+cpu_millicores = 400
+memory_mib = 640
+
+[limits.change_manager]
+cpu_millicores = 150
+memory_mib = 256
+
+# The landlord's settings that the kit doesn't work out itself (`src/sds/landlord/settings.py`).
+[landlord]
+SDS_LANDLORD_GITHUB_APP_ID = "1"
+SDS_LANDLORD_LOGS_LINES = "1000"
+SDS_LANDLORD_LOGS_BYTES = "262144"
+SDS_LANDLORD_READ_MIB = "2048"
+SDS_LANDLORD_READ_ENTRIES = "250000"
+SDS_LANDLORD_READ_SECONDS = "120"
+SDS_LANDLORD_BACKUP_BYTES = "268435456"
+SDS_LANDLORD_BACKUP_SECONDS = "900"
+SDS_LANDLORD_BACKUP_RETENTION_DAYS = "14"
+
+# The instance's settings that the kit doesn't work out itself.
+[instance]
+# Propose, Verify, Release, Watch and report, and holds.
+proposal_size_limit = 200
+propose_draft_tries = 3
+watch_and_report_wait = 60
+running_commit_read_pause = 30
+member_checks_read_pause = 30
+deploy_try_pause = 30
+raise_held_again_after = 86400
+
+# The login service (D-106, D-128): its issuer, its keys, and the audiences and logins the Warden
+# sets up there.
+login_service = "https://id.example.test"
+login_service_published_keys = "https://id.example.test/.well-known/jwks.json"
+change_manager = "sds-testclient-change-manager"
+login = "testclient-person"
+wardens_view = "sds-wardens-view"
+wardens_login = "warden"
+
+# Bitwarden (D-104): the Warden's organization and the test client's two projects.
+bitwarden_organization = "00000000-0000-4000-8000-000000000001"
+bitwarden_sds_project = "00000000-0000-4000-8000-000000000002"
+bitwarden_client_project = "00000000-0000-4000-8000-000000000003"
+bitwarden_api_server = "https://api.bitwarden.com"
+bitwarden_identity_server = "https://identity.bitwarden.com"
+bitwarden_time_limit = 30
+
+# Make's launches (D-155, D-163).
+make_launch_cpu_millicores = 500
+make_launch_memory_mib = 1024
+make_launch_time_limit = 1800
+make_install_time_limit = 600
+
+# Each stage's time limit (rule 21), and Decide's reminder.
+intake_time_limit = 3600
+propose_time_limit = 3600
+decide_time_limit = 86400
+make_time_limit = 3600
+verify_time_limit = 3600
+release_time_limit = 3600
+watch_and_report_time_limit = 3600
+decide_reminder_after = 43200
+
+# The runner, and the model (D-170, rule 37). Update work calls no model, and a cost of zero allows
+# no model spend.
+pass_every = 30
+model_attempts = 1
+model_cost = 0
+model_way = ["client_key"]
+model_name = "claude-sonnet-5-5"
+model_input_price = 300
+model_output_price = 1500
+model_token_limit = 0
+model_secret = "00000000-0000-4000-8000-000000000004"
+read_timeout = 10
+
+# House rule 4: turned off for no member; the lane reads each app's health every five minutes, and
+# starts at most three restarts of one app in an hour.
+restarts_off_for = []
+restart_lane_every = 300
+restart_attempts = 3
+restart_window = 3600
+
+# House rule 5: turned off for no member; each member is backed up at 02:00 UTC, and a last good
+# backup older than a day and two hours is raised to the Warden.
+backups_off_for = []
+backup_at = 120
+backup_grace = 7200
+
+# House rule 2: a secret SDS makes for itself is rotated 90 days after it last changed, the house
+# rule's default and its most; the lane looks each hour.
+rotation_age = 7776000
+rotation_lane_every = 3600
+
+# An exposed credential SDS can't rotate: raised to the client and the Warden at once, then daily,
+# the default and the most, until the client marks it rotated; no member has its own interval, and
+# no member's is raised to the client alone.
+exposure_raised_again_every = 86400
+exposure_raised_again_every_for = {}
+exposure_tells_the_warden = true
+exposure_warden_not_told_for = []
+
+# The record's database and its two roles, alert-hub, and the time limits on the record. Each
+# `_secret` is a Bitwarden ID in `bitwarden_sds_project`.
+record_database = "sds_record"
+record_role = "sds_running"
+record_owner_role = "sds_owner"
+record_password_secret = "00000000-0000-4000-8000-000000000005"
+record_connect_time_limit = 10
+record_statement_time_limit = 30
+alert_hub_host = "alert-hub.example.test"
+alert_hub_token_secret = "00000000-0000-4000-8000-000000000006"
+change_manager_credential_secret = "00000000-0000-4000-8000-000000000007"
+
+# Change Manager's settings that aren't the instance's too.
+[change_manager]
+change_manager_address = "https://change-manager.example.test/signed-in"
+login_service_authorization = "https://id.example.test/authorize"
+login_service_token = "https://id.example.test/api/oidc/token"
