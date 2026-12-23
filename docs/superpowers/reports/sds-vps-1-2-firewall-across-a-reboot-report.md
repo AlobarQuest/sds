@@ -13,7 +13,7 @@ Outcome: done
 - **`verify.py --firewall`** checks the installed script, the boot service, and the rules on the server.
 
 ## Checks
-- `make check`: MAKE_CHECK_RESULT
+- `make check`: `all checks: passed`, 21,321 tests among them, before the commit that adds this line.
 - `firewall.sh` ran for real against a fake iptables; the probe's own code ran against local ports.
 - `shellcheck` and `systemd-analyze verify` are clean.
 - `/code-review`: 6 findings. 5 fixed; the sixth, a server an earlier kit set up, is in the runbook.
