@@ -12,7 +12,7 @@ Outcome: done
 ## Checks
 - The fault was confirmed on `main`'s code first: 7 of the new or changed tests failed, among them other work's wait after a close.
 - A lift is proved possible, through the Warden's real path, in each ended state where the wait lasts: closed; cancelled; stuck then closed; stuck then cancelled; stopped then closed; cancelled then stopped; and cancelled, stopped, then closed a second time. In each, the page agrees with the wait.
-- `make check` on the committed code: see the PR's description.
+- `make check` on the committed code: `all checks: passed` (21584 tests). Only this report changed since. An earlier run failed on a type error in a new test, now fixed.
 - `code-standards risk`: normal. `/code-review` (low): no findings. One test was reworked after that review.
 
 ## Concerns
