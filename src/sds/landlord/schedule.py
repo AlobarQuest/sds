@@ -1,7 +1,8 @@
 """What the landlord does on a schedule, each on a thread of its own: the time limit's reaper
 (`reaper`), the firewall's probe (`launch_network`), the proxy's place on each client's networks
 (`proxy_networks`), the read of Coolify's version (`coolify_version`), the asks of whether Docker
-and Coolify reply (`health_checks`), and the heartbeat (`heartbeat`). A pass that fails is logged,
+and Coolify reply (`health_checks`), the copy of its own state (`state_copy`), and the heartbeat
+(`heartbeat`). A pass that fails is logged,
 and the next tries again (rule 21).
 """
 
@@ -9,8 +10,10 @@ import threading
 from collections.abc import Callable
 
 from sds.landlord.clients import ListError
+from sds.landlord.dumps import DumpFailed
 from sds.landlord.journal import JournalError
 from sds.landlord.logs import log
+from sds.landlord.state_files import StateFailed
 from sds.landlord.vendors import VendorFailed
 
 
@@ -42,6 +45,6 @@ def every(
 def why(error: Exception) -> dict[str, str]:
     """What a log line says of `error`: the reason of one of the landlord's own, which holds no
     secret, and the type alone of any other, since its text can quote Docker's reply."""
-    if isinstance(error, VendorFailed | JournalError | ListError):
+    if isinstance(error, VendorFailed | JournalError | ListError | DumpFailed | StateFailed):
         return {"reason": str(error)}
     return {"error": type(error).__name__}
