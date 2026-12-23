@@ -102,7 +102,10 @@ def test_a_starts_own_probe_is_the_last_result_too(landlord, docker):
 
 
 def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docker, tmp_path):
-    given = GOOD | {"SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"])}
+    given = GOOD | {
+        "SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"]),
+        "SDS_LANDLORD_STATE": str(tmp_path / "state"),
+    }
     settings = settings_from(given)
     landlord.paths["clients"].write_text(HOSTED_LIST)
     docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}

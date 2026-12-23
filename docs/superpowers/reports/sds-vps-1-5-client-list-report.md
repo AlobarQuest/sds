@@ -22,6 +22,8 @@ Confirmed as still needed on `main` first, with four failing tests, now in
 - `make check`: `all checks: passed`, 21,759 tests. The run before it, on the same code, failed one timing
   test that this branch doesn't touch (`tests/checks/test_secret_files_check.py`, `grows_with_its_length`)
   on a busy machine; it passed three times alone and in the whole run after.
+- That was before a later merge of `main`. After it: lint, format, types, and all of `tests/landlord` pass,
+  with one of `main`'s tests given a real state folder.
 - `/code-review`, medium: six findings. Four fixed: a list that can't be kept fell back to an older one;
   the command and the landlord had no shared lock; the kit looked only at the list in place for another
   client; and it took any exit 1 as "failed". The other two are under Concerns.
