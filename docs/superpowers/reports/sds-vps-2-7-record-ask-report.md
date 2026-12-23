@@ -4,7 +4,7 @@ Outcome: done
 
 ## What I built
 
-Each fault was confirmed on `main` first. The missing record on the list, the restore's missing container check, and its answer for a killed `pg_restore` were read in the code; the dump that ran on failed a test.
+Each fault was confirmed on `main` first, with a failing test: the list refused a record, an empty database in the live record's container was restored into, a killed or unconnected `pg_restore` was failed, and a dump past its cap ran on.
 
 - **The list names a record**, in its own table, `[clients.<client>.record]`: `name`, `uuid`, `database`. Each is checked, and a bad one is refused by its key. A list without one loads.
 - **Nothing else shares its name or uuid**: not another resource, another client's record, or anything the landlord created.
@@ -16,8 +16,9 @@ Each fault was confirmed on `main` first. The missing record on the list, the re
 
 ## Checks
 
-- `make check`: @@RESULT@@. CI's result is in the PR's description only.
+- `make check` on this change: `all checks: passed`, 21,993 tests. `main` then moved by one commit, merged in; it needed one line in a test's fixture. After it I reran every check but the tests, and the landlord's and end-to-end tests, all passed; CI runs the whole. CI's result is in the PR's description only.
 - Nine deliberate breaks, one for each main behaviour: each fails a test. One wasn't caught at first, and its test was mended.
+- The workshop's own security scanner isn't installed here, so it didn't run; this repository's secrets checks did, and passed.
 - `code-standards risk`: `normal`. A separate review of the diff made four findings: three were gaps in the pages, now mended, and one is the third concern.
 
 ## Concerns

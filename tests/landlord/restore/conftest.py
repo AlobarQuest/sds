@@ -26,7 +26,7 @@ from sds.landlord.vendors import Container, Executed, PastCap
 from sds.record.member_entries import MemberName
 from sds.record.samples import about_member, every_kind
 from tests.landlord.backups.conftest import FakeStorage, backing_landlord
-from tests.landlord.conftest import LIST, record_table
+from tests.landlord.conftest import LIST, SERVED_HERE, record_table
 from tests.record.conftest import Server, read_test_address
 
 TOOLS = ("sh", "timeout", "psql", "pg_dump", "pg_restore")
@@ -146,7 +146,7 @@ def recording(tmp_path):
             clients.write_text(LIST + record_table(database=record.name))
             launches = replace(backing.running.launches, docker=docker)
             landlord = types.SimpleNamespace(
-                clients=ClientList(clients, tmp_path / "state", launches.journal),
+                clients=ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE),
                 launches=launches,
                 hosting=backing.running.hosting,
                 backups=backing.backups,
