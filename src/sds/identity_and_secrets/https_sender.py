@@ -7,7 +7,8 @@ own networks alone, and nothing is sent to any other. Its headers are added as u
 urllib never copies them to another request.
 Every status is a reply, a redirect's with the address it names. A body past `LARGEST_BODY`, or past
 the cap a caller gives, is refused, not read; a caller can ask for no more than `LARGEST_ASKED`. A
-cap of 0 reads none of the body: the reply is its status, with no body.
+cap of 0 reads none of the body: the reply is its status, with no body. A request's own body that's
+a `FileBody` goes out a piece at a time, its length said first.
 
 The timeout is one limit on the whole request: the name's lookup, the connection, the headers, and
 the body (`time_limit`). Past it the connection is shut and the sender raises `TimeoutError`.
@@ -22,7 +23,7 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Any, Final, Protocol
 
-from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.outbound import Body, FileBody, Reply
 from sds.identity_and_secrets.time_limit import TimeLimit, shut
 
 LARGEST_BODY: Final = 16 * 1024 * 1024
@@ -120,13 +121,17 @@ class HttpsSender:
         method: str,
         url: str,
         headers: Mapping[str, str],
-        body: bytes | None,
+        body: Body | None,
         timeout: float,
         largest_body: int = LARGEST_BODY,
     ) -> Reply:
         limit = TimeLimit(timeout)
-        request = _Request(url, data=body, method=method)
+        from_file = isinstance(body, FileBody)
+        request = _Request(url, data=body.pieces() if from_file else body, method=method)
         request.limit = limit
+        if from_file:
+            # Without it urllib would send the pieces chunked, with no length.
+            request.add_unredirected_header("Content-Length", str(body.size))
         for name, value in headers.items():
             request.add_unredirected_header(name, value)
         cap = min(largest_body, LARGEST_ASKED)

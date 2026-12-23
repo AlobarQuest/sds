@@ -2,8 +2,9 @@
 client's bucket, and each client's credential at its bucket.
 
 - The settings (`BackupSettings`): the buckets file's path, the cap on one dump's size in bytes,
-  the time limit on one dump in seconds, and the retention in days. Each cap and limit is a
-  setting no larger than the code's own most (rule 32).
+  the time limit on one dump in seconds, and the retention in days, a member's and a record's
+  each its own. Each cap and limit is a setting no larger than the code's own most (rule 32); a
+  record's retention has no setting yet, and is `RECORD_RETENTION_DAYS`.
 - The buckets file, its own TOML file, read whole at each ask, as the client's list is, so a new
   client's bucket needs no restart: under `[clients.<client>]`, the client's `bucket`, an R2
   bucket's name, and `credential`, the absolute path of the client's R2 credential file. A bucket
@@ -29,7 +30,7 @@ from sds.landlord.vendors import Storage, StorageCredential
 BUCKET: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
 BUCKET_KEYS: Final = frozenset({"bucket", "credential"})
 STORAGE_CREDENTIAL: Final = re.compile(r"[A-Za-z0-9]{16,128}:[A-Za-z0-9+/=_-]{16,128}")
-# The code's own most for each setting. A dump is held in memory whole while it's uploaded.
+# The code's own most for each setting. A dump is on the landlord's disk while it's uploaded.
 MOST_DUMP_BYTES: Final = 1024**3
 MOST_DUMP_SECONDS: Final = 3600
 MOST_RETENTION_DAYS: Final = 3650
@@ -38,6 +39,8 @@ MOST_RETENTION_DAYS: Final = 3650
 DEFAULT_DUMP_BYTES: Final = 256 * 1024**2
 DEFAULT_DUMP_SECONDS: Final = 900
 DEFAULT_RETENTION_DAYS: Final = 14
+# How long a record's backups are kept (the Warden, 2026-12-23).
+RECORD_RETENTION_DAYS: Final = 30
 
 
 @dataclass(frozen=True)
@@ -46,12 +49,13 @@ class BackupSettings:
     most_bytes: int
     seconds: int
     retention_days: int
+    record_retention_days: int = RECORD_RETENTION_DAYS
 
 
 @dataclass(frozen=True)
 class Backups:
     """What the backup ask is served from: the bucket store, the settings, and the landlord's own
-    folder for a dump while it's uploaded."""
+    folder for a dump while it's uploaded or restored."""
 
     storage: Storage
     settings: BackupSettings

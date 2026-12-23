@@ -8,10 +8,20 @@ both of its settings are set, every backup ask is couldn't check, and nothing is
 An instance asks `POST /v1/backup` with `{"resource": "<database name>", "ask_id": "<id>"}`. The
 landlord picks the database from that client's own list, checks with Coolify that it's Postgres,
 runs `pg_dump --format=custom` in the database's container over Docker's socket (Coolify's Postgres
-trusts local connections, so no password is used), writes it to `<state>/dumps/<client>.dump`,
-reads it back, removes the file, and puts it into the client's bucket under
-`<database name>/<UTC time>.<ask id>.dump`. It then deletes that database's backups older than the
-retention, naming each in a log line first.
+trusts local connections, so no password is used), and writes it to a file with no name in
+`<state>/dumps`, which is gone once it's closed. It puts the dump into the client's bucket from that
+file, a piece at a time, under `<database name>/<UTC time>.<ask id>.dump`. It then deletes that
+database's backups older than the retention, naming each in a log line first.
+
+One backup runs at a time across every client. One that can't start within two minutes is couldn't
+check, with `another backup is running; ask again` in the log. Asking again with the same ask id is
+always safe: a stored backup gives its first reply, and one that wasn't stored is tried whole.
+
+**A client's record** is backed up the same way, by its own database's name (`sds_record`), with a
+manifest beside it, `<name>/<UTC time>.<ask id>.manifest.json`: the dump's size and SHA-256, and each
+table's row count and newest row's key and time, all from the dump's own moment. Its backups are kept
+30 days. Nothing asks for one yet: the landlord can make it (`back_up`), and no ask or schedule does.
+[Restoring a record](restore.md) says how to restore one.
 
 ## Steps for one client
 
@@ -46,6 +56,29 @@ retention, naming each in a log line first.
 The first two are set together or not at all; one without the other refuses the start. Set a
 retention that keeps the account inside R2's free tier: the sum of each database's dump size times
 its days kept.
+
+## After a loss: never repeat a create
+
+The landlord's journal, on its state volume, says what it created for each client. If the journal is
+lost, or an older one is put back, the landlord doesn't know of a resource that still stands in
+Coolify. A create asked again then makes a second one, with an empty database or a second app beside
+the real one. So after any loss of the landlord's state, ask for no create, and run nothing that does,
+such as `sds-onboard`, until each resource that exists is known.
+
+List what exists first, for each client:
+
+1. **In Coolify**, open the client's project, `sds-<client>`, and its environment. It lists each
+   application and database with its name; the uuid is the last part of its page's address.
+2. **On the server**, as root, `docker ps --all --format '{{.Names}}\t{{.Image}}\t{{.Status}}'` lists
+   each container. Coolify names a database's container by its uuid, and starts an application's with
+   its uuid.
+3. **In the journal**, if there is one,
+   `docker exec <landlord> sh -c 'head -n 99 /var/lib/sds-landlord/created/*.json'` prints each
+   resource the landlord knows of, by its name, with its uuid.
+
+A resource in the first two lists and not in the third is one the landlord has forgotten. Don't delete
+it, and don't ask for it again: tell the Warden which they are. Putting the landlord's own state back
+isn't built yet.
 
 ## Checking it
 

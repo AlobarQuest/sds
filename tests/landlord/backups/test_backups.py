@@ -4,13 +4,14 @@ dump or an upload that fails is couldn't check, a dump past the cap or of anothe
 refused, and the dump's file is removed whatever the answer."""
 
 import hashlib
+import io
 import json
 from datetime import UTC, datetime
 
 import pytest
 
 from sds.identity_and_secrets.landlord_backup import object_key
-from sds.landlord.backups import pg_dump_command
+from sds.landlord.postgres_commands import pg_dump_command
 from tests.landlord.backups.conftest import ASK_ID, MOST_BYTES, backup_body, place
 from tests.landlord.conftest import log_lines
 
@@ -168,6 +169,26 @@ def test_a_body_not_of_the_contract_is_400_and_nothing_is_dumped(backing, body):
     status, reply = backing.running.ask("/v1/backup", body)
     assert (status, reply) == (400, b"")
     assert backing.dumped == []
+
+
+def test_a_full_disk_is_couldnt_check_with_its_reason(backing, monkeypatch, capsys):
+    """The last bytes stay in the file's buffer, and closing it tries to write them again."""
+    full = OSError(28, "No space left on device")
+
+    class Full(io.BytesIO):
+        def flush(self):
+            raise full
+
+        def close(self):
+            raise full
+
+        def seek(self, *given):
+            raise full
+
+    monkeypatch.setattr("sds.landlord.dumps.tempfile.TemporaryFile", lambda dir: Full())
+    assert backing.ask(backup_body()) == (503, b"")
+    [line] = log_lines(capsys.readouterr())
+    assert line["reason"] == "the dump's file failed: OSError"
 
 
 def test_the_dump_is_stopped_in_its_container_at_the_time_limit():

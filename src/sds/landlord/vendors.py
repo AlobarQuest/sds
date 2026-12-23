@@ -3,8 +3,8 @@
 a deploy, a set, a create, a restart, a read of logs, a database's engine, and an app's source,
 branch, and settings (`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a
 database's dump, and a migration's build and run, and its images by label (`Docker`, which
-`docker` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests give
-fakes of each.
+`docker` gives), Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and
+a client's bucket for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -19,6 +19,7 @@ from enum import Enum
 from ipaddress import IPv4Address, IPv4Network
 from typing import IO, Protocol
 
+from sds.identity_and_secrets.outbound import Body, FileBody
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.clients import Repository
 
@@ -248,7 +249,20 @@ class Executed:
     cut: bool
 
 
-class Docker(Protocol):
+class DumpingDocker(Protocol):
+    """The one call a dump, or a question to a database, needs of Docker."""
+
+    def execute_into(
+        self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
+    ) -> Executed:
+        """Runs `command`, an argument list with no shell, in the container, writing its standard
+        output into `into`; its exit code, with the end of its standard error as its output, at
+        most the adapter's own cap. Output past `cap` bytes raises `PastCap`, and a run past
+        `timeout` seconds `VendorFailed`; a frame of a stream not asked for fails."""
+        ...
+
+
+class Docker(DumpingDocker, Protocol):
     """Docker's Engine API, as the launch asks need it. Each method raises `VendorFailed` when
     Docker fails or answers outside what it states; a name that isn't there is stated per method."""
 
@@ -357,13 +371,17 @@ class Docker(Protocol):
         """Runs `command`, an argument list with no shell, in `folder` in the container."""
         ...
 
-    def execute_into(
-        self, name: str, command: Sequence[str], into: IO[bytes], timeout: float, cap: int
+
+class RestoringDocker(DumpingDocker, Protocol):
+    """What a restore needs of Docker (`docker_input`)."""
+
+    def execute_from(
+        self, name: str, command: Sequence[str], given: FileBody, timeout: float
     ) -> Executed:
-        """Runs `command`, an argument list with no shell, in the container, writing its standard
-        output into `into`; its exit code, with the end of its standard error as its output, at
-        most the adapter's own cap. Output past `cap` bytes raises `PastCap`, and a run past
-        `timeout` seconds `VendorFailed`; a frame of a stream not asked for fails."""
+        """Runs `command`, an argument list with no shell, in the container, with `given` as its
+        whole standard input, sent a piece at a time; its exit code, and the end of its two
+        streams, at most the adapter's own cap. A run past `timeout` seconds raises
+        `VendorFailed`."""
         ...
 
 
@@ -415,8 +433,19 @@ class Storage(Protocol):
     """A client's bucket, reached with that client's own credential. Each method raises
     `VendorFailed` when the bucket fails or answers outside what it states."""
 
-    def put(self, bucket: str, credential: StorageCredential, key: str, body: bytes) -> None:
-        """Stores `body` under `key`."""
+    def put(self, bucket: str, credential: StorageCredential, key: str, body: Body) -> None:
+        """Stores `body` under `key`, a file's a piece at a time."""
+        ...
+
+    def get(self, bucket: str, credential: StorageCredential, key: str, most: int) -> bytes:
+        """The object under `key`, which is at most `most` bytes."""
+        ...
+
+    def get_into(
+        self, bucket: str, credential: StorageCredential, key: str, size: int, into: IO[bytes]
+    ) -> None:
+        """Writes the first `size` bytes of the object under `key` into `into`, a piece at a time.
+        The caller checks them."""
         ...
 
     def keys(self, bucket: str, credential: StorageCredential, prefix: str) -> list[str]:

@@ -4,7 +4,9 @@ A handler stands for the network inside the real opener, so urllib's own redirec
 handling run as they would against a server.
 """
 
+import http.server
 import io
+import threading
 import urllib.request
 import urllib.response
 from email.message import Message
@@ -18,7 +20,7 @@ from sds.identity_and_secrets.https_sender import (
     HttpsSender,
     no_redirect_opener,
 )
-from sds.identity_and_secrets.outbound import Reply
+from sds.identity_and_secrets.outbound import PIECE, FileBody, Reply
 
 
 class FakeHttps(urllib.request.BaseHandler):
@@ -158,3 +160,39 @@ def test_a_cap_of_none_of_the_body_gives_the_status_alone(status):
     network = FakeHttps(status, b"x" * 11)
     reply = sender_over(network)("GET", "https://api.example.test/a", {}, None, 4.0, 0)
     assert reply == Reply(status, b"")
+
+
+class _Keeping(http.server.BaseHTTPRequestHandler):
+    """A server that keeps each request's headers and body."""
+
+    kept: list
+
+    def do_PUT(self):
+        length = int(self.headers["Content-Length"])
+        self.kept.append((dict(self.headers), self.rfile.read(length)))
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        """Left out: the test reads what was kept."""
+
+
+def test_a_files_body_arrives_whole_with_its_length_and_not_chunked():
+    """Over a real connection, since how urllib sends pieces is what's in question."""
+    kept = []
+    content = bytes(range(256)) * (PIECE // 256) + b"the rest"
+    with http.server.HTTPServer(
+        ("127.0.0.1", 0), type("Keeping", (_Keeping,), {"kept": kept})
+    ) as server:
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        body = FileBody(io.BytesIO(b"a line\n" + content), len(content), start=7)
+        url = f"http://127.0.0.1:{server.server_address[1]}/bucket/key"
+        reply = https_sender.https_sender()("PUT", url, {"User-Agent": "t"}, body, 10.0)
+        thread.join(timeout=10)
+    assert reply.status == 200
+    [(headers, sent)] = kept
+    assert headers["Content-Length"] == str(len(content))
+    assert "Transfer-Encoding" not in headers
+    assert sent == content

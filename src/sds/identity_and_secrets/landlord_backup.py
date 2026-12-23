@@ -18,10 +18,13 @@ the name, the refusals, and how an ask is sent (`Asker`), is in `landlord_replie
   cap on a dump's size.
 - Anything else couldn't check, and the landlord's text never reaches a reason.
 
-The landlord answers once the dump is stored, which can take as long as its own time limits on the
-dump and the upload, so the caller's `Asker` is given `BACKUP_TIMEOUT`, longer than the landlord's
-code allows both together, with room for retention's list and deletes after the upload. The
-landlord's area can't be imported here, so its tests hold the timeout above its limits.
+The landlord runs one backup at a time across all its clients, so an ask can wait for another's, up
+to the landlord's own limit; past it the answer is couldn't check, and asking again with the same
+ask id is safe. The landlord answers once the dump is stored, which can take as long as that wait
+and its time limits on the dump and the upload, so the caller's `Asker` is given `BACKUP_TIMEOUT`,
+longer than the landlord's code allows them all together, with room for retention's list and
+deletes after the upload. The landlord's area can't be imported here, so its tests hold the timeout
+above its limits.
 """
 
 import re
@@ -56,7 +59,8 @@ BACKUP_REFUSALS: Final = frozenset(
     {Refusal.NOT_ON_THE_LIST, Refusal.NOT_POSTGRES, Refusal.TOO_LARGE}
 )
 SHA256_HEX: Final = re.compile(r"[0-9a-f]{64}")
-# Seconds: the landlord's most for one dump (3600) and its upload's limit (900), and five minutes.
+# Seconds: the landlord's wait for another backup (120), its most for one dump (3600), its upload's
+# limit (900), and three minutes.
 BACKUP_TIMEOUT: Final = 4800.0
 # The time in an object's key: UTC, to the second, with no character a URL escapes.
 KEY_TIME: Final = "%Y%m%dT%H%M%SZ"

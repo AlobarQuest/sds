@@ -5,7 +5,9 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from sds.landlord import backups
 from tests.landlord.backups.conftest import backup_body
+from tests.landlord.conftest import log_lines
 
 
 def test_rule_21_a_backup_asked_again_gives_the_first_reply_and_dumps_once(backing):
@@ -59,3 +61,55 @@ def test_rule_21_an_ask_id_asked_again_for_another_database_dumps_nothing(backin
     assert backing.ask(backup_body())[0] == 200
     assert backing.ask(backup_body(resource="a-second-database")) == (400, b"")
     assert backing.dumped == ["dbuuida1"]
+
+
+def test_rule_21_two_clients_backups_never_run_at_once(backing):
+    running, most = [], []
+
+    def slowly(root, arguments):
+        running.append(1)
+        most.append(len(running))
+        time.sleep(0.2)
+        running.pop()
+        return 0, backing.dump
+
+    backing.docker.programs["sh"] = slowly
+    asks = [("a-database", "client-a"), ("b-database", "client-b")]
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(
+            pool.map(lambda each: backing.ask(backup_body(resource=each[0]), client=each[1]), asks)
+        )
+    assert [status for status, _ in replies] == [200, 200]
+    assert most == [1, 1]
+
+
+def test_rule_21_a_backup_that_cant_start_in_time_is_couldnt_check_and_safe_to_ask_again(
+    backing, monkeypatch, capsys
+):
+    monkeypatch.setattr(backups, "WAIT_SECONDS", 0.05)
+    with backing.running.launches.lock(backups.LOCK):
+        assert backing.ask(backup_body()) == (503, b"")
+        assert (backing.dumped, backing.storage.calls) == ([], [])
+    [line] = log_lines(capsys.readouterr())
+    assert line["reason"] == backups.ANOTHER_RUNS
+    assert backing.ask(backup_body())[0] == 200
+    assert backing.dumped == ["dbuuida1"]
+
+
+def test_rule_21_a_stored_backup_is_answered_while_another_runs(backing):
+    first = backing.ask(backup_body())
+    with backing.running.launches.lock(backups.LOCK):
+        assert backing.ask(backup_body()) == first
+
+
+def test_rule_21_a_slow_clean_up_keeps_no_other_backup_waiting(backing):
+    held = []
+    keys = backing.storage.keys
+
+    def looking(*arguments):
+        held.append(backing.running.launches.lock(backups.LOCK).locked())
+        return keys(*arguments)
+
+    backing.storage.keys = looking
+    assert backing.ask(backup_body())[0] == 200
+    assert held == [False]
