@@ -94,7 +94,8 @@ def test_after_the_wardens_retry_the_alert_says_what_the_latest_reply_does(messa
     watching, _ = stuck_on_the("another commit")
     assert message(watching).endswith(ANOTHER)
     retry(watching)
-    watching.reads, watching.deploys = [COMMIT], [DEPLOY_REFUSED]
+    watching.reads = [COMMIT]
+    watching.deploys = [DEPLOY_REFUSED]
     assert watching.run().kind is StepKind.STUCK
 
     assert message(watching).endswith(FAILED_RELEASE)
