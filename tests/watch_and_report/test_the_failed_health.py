@@ -13,6 +13,7 @@ from sds.orchestrator.entries import Outcome, Retried
 from sds.orchestrator.stage_contract import Hold
 from sds.orchestrator.stages import Stage
 from sds.propose.what_it_may_touch import ItemKind
+from sds.watch_and_report.app_back import RUNNING
 from sds.watch_and_report.health_after import (
     HEALTH,
     FailedHealth,
@@ -64,7 +65,7 @@ def test_unknown_before_raises_saying_the_work_waits_for_the_wardens_retry():
 def test_after_the_wardens_retry_of_the_health_read_the_stage_asks_for_the_rollback():
     at = unknown()
     at.extra.append(retry())
-    assert called(at.run()).name == REVERT
+    assert called(at.run()).name == RUNNING
 
 
 def test_a_retry_naming_another_call_asks_no_rollback():

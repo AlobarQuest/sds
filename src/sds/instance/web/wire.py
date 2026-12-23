@@ -19,7 +19,9 @@ instance's web framework, the record, Decide, or the orchestrator.
   (`MAY_ANSWER`), and a work's place whether the client may accept its round (`MAY_ACCEPT`), each
   beside a `REFUSAL`. A work's place also says whether its record says it was merged but not
   deployed (`MERGED_BUT_NOT_DEPLOYED`), and whether a setting was changed but not deployed
-  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check. The read also gives the
+  (`SETTING_CHANGED_BUT_NOT_DEPLOYED`), each with null for couldn't check, and the commit the app
+  runs while its default branch catches up with a rollback (`RUNS_WHILE_THE_BRANCH_CATCHES_UP`), or
+  null when it doesn't. The read also gives the
   client's onboardings (`ONBOARDINGS`): each member's onboarding proposed last, with its content,
   its fingerprint, the client's answer to it or null, and whether the client may answer it. And it
   gives each exposed credential SDS can't rotate (`EXPOSURES`): its notice's name, the secret, the
@@ -100,6 +102,7 @@ STOPPED: Final = "stopped"
 CANCELLED: Final = "cancelled"
 CLOSED: Final = "closed"
 MERGED_BUT_NOT_DEPLOYED: Final = "merged_but_not_deployed"
+RUNS_WHILE_THE_BRANCH_CATCHES_UP: Final = "runs_while_the_branch_catches_up"
 SETTING_CHANGED_BUT_NOT_DEPLOYED: Final = "setting_changed_but_not_deployed"
 # An onboarding in the read: `MEMBER`, `CONTENT`, `FINGERPRINT`, `ANSWER`, and `MAY_ANSWER`. Its
 # answer is null, or `ANSWER`, `REASON`, and `BY`, the name of the person who gave it.

@@ -1,6 +1,7 @@
-"""Rule 20 for the pause before each later try of Release's deploy ask: the instance's start reads
-it, and a missing value, one past its ceiling, or one whose tries, with the running-commit read's,
-don't fit below Release's time limit refuses, naming it (rule 32)."""
+"""Rule 20 for the pause before each later try of a deploy ask: the instance's start reads it, and a
+missing value, one past its ceiling, or one whose tries, with the running-commit read's, don't fit
+below Release's time limit, or whose tries don't fit below Watch and report's, refuses, naming it
+(rule 32)."""
 
 import pytest
 
@@ -9,8 +10,10 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
 from sds.release.deploy_pause import DEPLOY_PAUSE, DEPLOY_PAUSE_HIGHEST
 from sds.watch_and_report.read_pause import READ_PAUSE
+from sds.watch_and_report.wait import WAIT
 
 RELEASES = TIME_LIMIT_SETTING_OF[Stage.RELEASE]
+WATCH_AND_REPORTS = TIME_LIMIT_SETTING_OF[Stage.WATCH_AND_REPORT]
 # The deploy pauses before each try after the first; the running-commit read before every try.
 DEPLOY_PAUSES = TRIES - 1
 
@@ -54,3 +57,10 @@ def test_rule_20_a_pause_whose_tries_are_just_below_releases_limit_reads(read):
     limit = DEPLOY_PAUSES * 100 + TRIES * 10 + 1
     settings = read(**{DEPLOY_PAUSE.name: "100", READ_PAUSE.name: "10", RELEASES.name: str(limit)})
     assert settings.value_of(DEPLOY_PAUSE) == 100
+
+
+def test_rule_20_a_pause_whose_tries_reach_watch_and_reports_limit_refuses_naming_both(refused):
+    limit = {WATCH_AND_REPORTS.name: str(DEPLOY_PAUSES * 100), WAIT.name: "1"}
+    (problem,) = refused(**{DEPLOY_PAUSE.name: "100"}, **limit)
+    assert problem.startswith(f"{DEPLOY_PAUSE.name}: ")
+    assert WATCH_AND_REPORTS.name in problem

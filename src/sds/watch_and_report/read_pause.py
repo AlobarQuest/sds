@@ -1,5 +1,5 @@
 """The pause before each read of the commit an app runs: Release's after its deploy, and Watch and
-report's of the merged commit and of the revert (rule 21).
+report's, after the release and in a rollback (rule 21).
 
 The wiring wraps the running-commit station in `sds.orchestrator.paused_reads.PausedReads`, so each
 try of a read waits this pause from when it was first asked.

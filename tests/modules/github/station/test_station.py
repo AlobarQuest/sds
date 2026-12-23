@@ -21,7 +21,7 @@ from sds.modules.github import (
 )
 from sds.modules.github.answers import Read
 from sds.modules.github.branch_delete_answers import BranchDelete
-from sds.modules.github.branch_writer import round_branch
+from sds.modules.github.branch_writer import revert_branch, round_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.github.revert_answers import Revert
@@ -32,10 +32,10 @@ from sds.modules.github.write_answers import Put
 from sds.modules.health.call import MODULE as HEALTH
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import ModelCall, ModuleCall, PersonCall, reply_problem
+from sds.orchestrator.stages import Stage
 from sds.orchestrator.stations import Station, Stations
 from tests.modules.github.branch_delete.conftest import Delete
 from tests.modules.github.conftest import TIMEOUT, Made
-from tests.modules.github.revert.conftest import Revert as RevertMade
 from tests.modules.github.round_write.conftest import ASKED, github_ready
 from tests.modules.github.station.conftest import (
     ACTOR,
@@ -44,6 +44,7 @@ from tests.modules.github.station.conftest import (
     NOW,
     RESOURCE,
     WORK_NAME,
+    TheWorksRevert,
     asking,
     github_call,
     writing,
@@ -179,14 +180,55 @@ def test_a_put_asked_without_the_works_name_outside_is_refused_before_anything_i
 
 
 def test_the_rollback_is_done_and_acts_on_the_member(station, github):
-    RevertMade.ready(github)
-    rollback = RevertMade.ROLLBACK
-    asked = writing(revert_call.ask(rollback.work, rollback.merged, rollback.before))
+    TheWorksRevert.ready(github)
+    rollback = TheWorksRevert.ROLLBACK
+    asked = writing(revert_call.ask(rollback))
     reply = station.call(asked)
     answer = revert_call.read_reply(reply.data, rollback)
-    assert (answer.answer, answer.commit) == (Revert.DONE, RevertMade.REVERT)
+    assert (answer.answer, answer.commit) == (Revert.DONE, TheWorksRevert.REVERT)
     assert reply.acted_on == (MEMBER,)
     assert reply_problem(asked, reply) is None
+
+
+def test_a_put_at_watch_and_report_opens_its_pull_request_from_the_rollbacks_branch(
+    station, github
+):
+    Write.on_default_branch(github, protected=True)
+    protection = {
+        "required_status_checks": {"strict": True, "contexts": []},
+        "required_pull_request_reviews": {},
+    }
+    github.on(f"{Write.REPO}/branches/{Write.BRANCH}/protection", protection)
+    Write.on_tip(github, Write.VERIFIED)
+    Write.on_ancestry(github, Write.CANDIDATE, Write.VERIFIED, is_ancestor=False)
+    Write.on_ancestry(github, Write.VERIFIED, Write.CANDIDATE, is_ancestor=True)
+    put = writing(put_call.ask(Write.CANDIDATE, Write.VERIFIED))
+    station.call(replace(put, stage=Stage.WATCH_AND_REPORT))
+    [listed] = [sent for sent in github.sent if sent.path == f"{Write.REPO}/pulls"]
+    assert listed.query["head"] == f"example-owner:{TheWorksRevert.BRANCH}"
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [revert_branch(WORK_NAME, 2), round_branch(WORK_NAME, 1), f"sds/{'c' * 20}/revert-1"],
+    ids=["another round's", "the round's own", "another work's"],
+)
+def test_a_rollback_on_a_branch_that_isnt_its_works_is_refused_sending_nothing(
+    station, github, branch
+):
+    rollback = replace(TheWorksRevert.ROLLBACK, branch=branch)
+    with pytest.raises(ValueError):
+        station.call(writing(revert_call.ask(rollback)))
+    assert github.sent == []
+
+
+def test_a_rollback_asked_without_the_works_name_outside_is_refused_sending_nothing(
+    station, github
+):
+    asked = replace(writing(revert_call.ask(TheWorksRevert.ROLLBACK)), work_name=None)
+    with pytest.raises(ValueError, match="the work's name outside"):
+        station.call(asked)
+    assert github.sent == []
 
 
 def test_the_branch_delete_deletes_the_branch_it_names(station, github):

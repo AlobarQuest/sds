@@ -224,8 +224,8 @@ class Alarm:
         hold raises. A refusal isn't in the record, so it's said from the step. A wait for the
         client names the work and the stage only, never the call's ask. Stuck work names the call
         whose reply holds GitHub's reason, never the reply's words. Held work says its `Held`
-        entry's words: the revert commit, or that nothing was rolled back, and nothing from any
-        reply or setting; and it counts the periods since its `Held`."""
+        entry's words: the commit the app is back on, or that nothing was rolled back, and nothing
+        from any reply or setting; and it counts the periods since its `Held`."""
         place = where_it_stands(work, self._orchestrator.record.entries(work))
         if place is None:
             raise LookupError("the work hasn't entered the flow")

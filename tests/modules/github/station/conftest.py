@@ -6,13 +6,14 @@ launch's files out, as `read_out` does. Every request the station sends goes thr
 the real readers and writers, and their real permits, to the fake GitHub.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from sds.identity_and_secrets.landlord import GitHubToken, GitHubTokenAnswer
 from sds.identity_and_secrets.values import SecretValue
+from sds.modules.github.branch_writer import revert_branch
 from sds.modules.github.files_changed_call import MODULE
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.github.station import GitHubStation
@@ -21,6 +22,7 @@ from sds.orchestrator.calls import Asked, Call, ModuleCall
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.work_name import work_name
 from tests.modules.github.conftest import MADE_UP_TOKEN, TIMEOUT
+from tests.modules.github.revert.conftest import Revert
 from tests.modules.github.round_write.conftest import StandInReadOut, read
 
 ACTOR = Actor(ActorKind.MODULE, "GitHub module")
@@ -36,6 +38,16 @@ A_TOKEN = GitHubTokenAnswer(
 # The work as the conveyor gives it: its id, and its name outside the record.
 WORK = "work-1"
 WORK_NAME = work_name(WORK, NOW)
+
+
+class TheWorksRevert(Revert):
+    """A rollback on the branch the station's own work names for its round."""
+
+    BRANCH = revert_branch(WORK_NAME, 1)
+    ROLLBACK = replace(Revert.ROLLBACK, branch=BRANCH)
+    READ_BRANCH = f"{Revert.REPO}/git/ref/heads/{BRANCH}"
+
+
 NO_TOKEN = GitHubTokenAnswer(GitHubToken.COULDNT_CHECK, reason="the landlord gave no answer")
 
 

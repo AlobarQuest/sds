@@ -26,11 +26,11 @@ def test_rule_36_after_the_lift_the_next_step_moves_the_work_to_make_in_the_next
     assert flow.of(Moved)[-1] == moved
 
 
-def test_rule_36_no_release_runs_and_no_call_is_placed_between_the_hold_and_make(flow, lift):
-    hold_at = next(n for n, entry in enumerate(flow.record.kept) if isinstance(entry, Held))
+def test_rule_36_no_release_runs_and_no_call_is_placed_between_the_lift_and_make(flow, lift):
+    before = len(flow.record.kept)
     lift()
     flow.step()
-    after = flow.record.kept[hold_at + 1 :]
+    after = flow.record.kept[before:]
     assert [type(entry) for entry in after] == [Lifted, Moved]
     assert not any(isinstance(entry, Called) for entry in after)
     assert [entry.stage for entry in after] == [Stage.WATCH_AND_REPORT, Stage.MAKE]

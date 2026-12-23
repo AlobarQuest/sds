@@ -14,6 +14,7 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES
 from sds.release.deploy import DEPLOY, HEAD, READ
 from sds.release.deploy_pause import is_a_later_deploy_try
+from sds.watch_and_report.app_back import ROLLBACK_DEPLOY
 from tests.release.after_the_merge.deploys.conftest import (
     COULDNT_DEPLOY,
     Deploying,
@@ -78,7 +79,11 @@ def asked(name, stage=Stage.RELEASE):
         (tried(retried(DEPLOY, 1), 2), Stage.RELEASE, True),
         (tried(HEAD, 2), Stage.RELEASE, False),
         (tried(DEPLOY, 2), Stage.WATCH_AND_REPORT, False),
+        (ROLLBACK_DEPLOY, Stage.WATCH_AND_REPORT, False),
+        (tried(ROLLBACK_DEPLOY, 2), Stage.WATCH_AND_REPORT, True),
+        (tried(retried(ROLLBACK_DEPLOY, 1), 2), Stage.WATCH_AND_REPORT, True),
+        (tried(ROLLBACK_DEPLOY, 2), Stage.RELEASE, False),
     ],
 )
-def test_only_a_later_try_of_releases_deploy_waits(name, stage, waits):
+def test_only_a_later_try_of_releases_or_the_rollbacks_deploy_waits(name, stage, waits):
     assert is_a_later_deploy_try(asked(name, stage)) is waits

@@ -183,6 +183,15 @@ class Place:
         return self.held if self.lifted is None else None
 
     @property
+    def rolling_back(self) -> bool:
+        """Whether the app is back on the commit before the merge, and the default branch follows it
+        or already has (D-154): the change is held here, rolled back, and the Warden neither lifted
+        the hold nor closed the work. The client's cancel doesn't stop it, since the branch still
+        holds the failed release."""
+        held = self.held_unlifted
+        return held is not None and held.commit is not None and not self.closed_by_the_warden
+
+    @property
     def finished(self) -> bool:
         if self.stage is not LAST or self.line is None:
             return False
@@ -565,18 +574,24 @@ def _approved_by(entries: Sequence[Entry]) -> Approval | None:
 
 
 def _unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> Called | None:
-    """A call with no reply of its name. A call to a person at the client at Decide is answered
-    by the client's answer in its round too, whatever the call's name, and ended by the version's
-    expiry there (rule 21)."""
+    """The first of `unanswered`."""
+    return next(iter(unanswered(entries, stage, round)), None)
+
+
+def unanswered(entries: Sequence[Entry], stage: Stage, round: int) -> tuple[Called, ...]:
+    """Each call here with no reply of its name. A call to a person at the client at Decide is
+    answered by the client's answer in its round too, whatever the call's name, and ended by the
+    version's expiry there (rule 21)."""
     here = [entry for entry in entries if (entry.stage, entry.round) == (stage, round)]
     answered = {entry.name for entry in here if isinstance(entry, Replied)}
     client_answered = any(isinstance(entry, (Answered, Expired)) for entry in here)
-    for entry in here:
-        if not isinstance(entry, Called) or entry.name in answered:
-            continue
-        if not (client_answered and asks_the_client_at_decide(entry)):
-            return entry
-    return None
+    return tuple(
+        entry
+        for entry in here
+        if isinstance(entry, Called)
+        and entry.name not in answered
+        and not (client_answered and asks_the_client_at_decide(entry))
+    )
 
 
 def asks_the_client_at_decide(called: Called) -> bool:

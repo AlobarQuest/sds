@@ -11,11 +11,12 @@ None, and no reply once `reads` is empty. The health station answers each of Wat
 health reads with the next answer in `healths`, no reply for None, and passed once it's empty.
 With `merges_after_a_health_read`, the scripted Release first asks the health read before the merge,
 which takes its answer from `healths` too, and the write, which the GitHub station answers done; the
-GitHub station answers each rollback, told apart from a delete by its ask, with the next answer in
-`reverts`, no reply for None, and done once it's empty, and each head read, told apart by its ask
-too, with the next answer in `heads`, no reply for None, and the revert commit once it's empty.
-The secret store station answers each deploy with the next answer in `deploys`, no reply for None,
-and started once it's empty. The revert's running-commit read takes its commit from `reads`.
+GitHub station answers each call of the rollback's, told apart by its ask, with the next answer in
+its own list, no reply for None: a revert's from `reverts`, done once it's empty; the member's
+checks' from `checks`, passed once it's empty; and the default branch's move from `puts`, done once
+it's empty. The secret store station answers each deploy with the next answer in `deploys`, no reply
+for None, and started once it's empty. The rollback's running-commit reads take their commits from
+`reads`, and its health read its answer from `healths`: `fails_and_goes_back` sets both.
 """
 
 import json
@@ -25,11 +26,13 @@ from datetime import timedelta
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.make.candidate import Candidate
-from sds.modules.github import branch_delete_call, head_call, put_call, revert_call
+from sds.modules.github import branch_delete_call, member_checks_call, put_call, revert_call
 from sds.modules.github.branch_delete_answers import BranchDelete
+from sds.modules.github.branch_writer import revert_branch, round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.health import call as health
+from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit import call as running_commit
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StepKind
@@ -44,16 +47,20 @@ from tests.release.after_the_merge.conftest import THE_MEMBER, deploys, doesnt_d
 from tests.release.conftest import MEMBER, first_entry
 from tests.watch_and_report.conftest import (
     BASE,
-    HEAD_IS_THE_REVERT,
+    CHECKS_PASSED,
+    FAILED,
     HOST,
     PASSED,
     PATH,
+    PUT_DONE,
+    REVERT_COMMIT,
     STARTED,
     WRITTEN,
+    checks_reply,
     delete_reply,
     deploy_reply,
-    head_reply,
     health_reply,
+    put_reply,
     read_reply,
     revert_reply,
 )
@@ -96,10 +103,11 @@ class Watching:
         self.commits = {1: COMMIT} if commits is None else commits
         self.statement: tuple[tuple[ItemKind, str], ...] = ()
         self.deletes = {}
-        self.reads = []
-        self.healths = []
+        self.reads: list[str | None] = []
+        self.healths: list[HealthAnswer | None] = []
         self.reverts = []
-        self.heads = []
+        self.checks = []
+        self.puts = []
         self.deploys = []
         self.at_verify: Callable[[], None] = flow.accept
         self.github = ScriptedStation(flow.module_actor)
@@ -131,6 +139,20 @@ class Watching:
 
         self.flow.stages[Stage.RELEASE].script = script
         return self
+
+    def fails_and_goes_back(self):
+        """The app passes its health check before the merge and fails it after the release, and then
+        reports the merged commit, and the commit before the merge once that's deployed."""
+        self.merges_after_a_health_read()
+        self.reads = [COMMIT, COMMIT, BASE]
+        self.healths = [PASSED, FAILED]
+        return self
+
+    def rolls_back(self):
+        """Run until the work is held, once the app is back, then until the default branch follows
+        it, or the work is stuck or waits. Gives back the last step."""
+        assert self.run().kind is StepKind.CHANGE_HELD
+        return self.run()
 
     def reverts_asked(self):
         return [entry for entry in self.calls() if _is_a_rollback(entry.call)]
@@ -217,13 +239,18 @@ class Watching:
         )
 
     def _delete(self, placed):
+        by, ask = self.flow.module_actor, placed.call.ask
         if _is_a_rollback(placed.call):
-            return self._revert()
-        if set(json.loads(placed.call.ask)) == head_call.ASK_KEYS:
-            answer = self.heads.pop(0) if self.heads else HEAD_IS_THE_REVERT
-            if answer is None:
-                return None
-            return head_reply(answer, head_call.asked(placed.call.ask), by=self.flow.module_actor)
+            answer = self.reverts.pop(0) if self.reverts else WRITTEN
+            rollback = revert_call.asked(ask)
+            return None if answer is None else revert_reply(answer, by=by, rollback=rollback)
+        if set(json.loads(ask)) == member_checks_call.ASK_KEYS:
+            answer = self.checks.pop(0) if self.checks else CHECKS_PASSED
+            commit = member_checks_call.asked(ask)
+            return None if answer is None else checks_reply(answer, commit, by=by)
+        if placed.stage is Stage.WATCH_AND_REPORT and set(json.loads(ask)) == put_call.ASK_KEYS:
+            answer = self.puts.pop(0) if self.puts else PUT_DONE
+            return None if answer is None else put_reply(answer, *put_call.asked(ask), by=by)
         if placed.call.name == WRITE.name:
             done = PutAnswer("made-up", Put.DONE, COMMIT)
             data = put_call.reply(COMMIT, BASE, done)
@@ -239,12 +266,6 @@ class Watching:
             return None
         return read_reply(self.reads.pop(0))
 
-    def _revert(self):
-        if not self.reverts:
-            return revert_reply(WRITTEN, by=self.flow.module_actor)
-        answer = self.reverts.pop(0)
-        return None if answer is None else revert_reply(answer, by=self.flow.module_actor)
-
     def _deploy(self, placed):
         app, commit = deploy_call.asked(placed.call.ask)
         answer = self.deploys.pop(0) if self.deploys else STARTED
@@ -259,11 +280,41 @@ class Watching:
         return None if answer is None else health_reply(answer)
 
 
+def deletes(entry):
+    """Whether the call `entry` holds may delete a branch."""
+    return isinstance(entry.call, ModuleCall) and bool(entry.call.may_delete)
+
+
 def _is_a_rollback(call):
     return (
         isinstance(call, ModuleCall)
         and call.module == GITHUB
         and set(json.loads(call.ask)) == revert_call.ASK_KEYS
+    )
+
+
+def rolled_back(flow, round=1):
+    """What a close or a cancel says of work whose app is back and whose default branch holds the
+    revert. It's written out here, so a test doesn't read it from the code it checks."""
+    name = flow.work_name()
+    return "; ".join(
+        [
+            f"the app runs the commit before the merge, {BASE}",
+            f"the default branch holds the revert {REVERT_COMMIT}",
+            f"Watch and report deleted the round branch {round_branch(name, round)}, or found it "
+            "gone",
+            f"Watch and report deleted the rollback's branch {revert_branch(name, round)}, or "
+            "found it gone",
+        ]
+    )
+
+
+def ended_line(flow, round=1):
+    """Watch and report's line for ended work whose default branch holds the revert."""
+    name = flow.work_name()
+    return (
+        f"the round branch {round_branch(name, round)} was deleted; "
+        f"the rollback's branch {revert_branch(name, round)} was deleted"
     )
 
 

@@ -8,8 +8,9 @@ symlink, or the toolchain's module refuses the member's manifest, and the retry 
 (D-165); Release raises work as stuck when GitHub refuses its merge for its own reason (D-127), when
 the landlord refuses the deploy (D-143), or when the default branch's head moved past the merge
 before the deploy (D-147); Watch and report raises work as stuck after a failed health check when
-the rollback is refused (D-158), when the default branch's head moved off the revert before its
-deploy, or when the landlord refuses the revert's deploy (D-162). The retry of stuck work at Watch
+a step of the rollback is refused, fails, or can't be checked (`sds.watch_and_report.revert`, D-158,
+D-162), and the retry is allowed even once the client cancelled it, while the default branch still
+has to follow the app (`Place.rolling_back`). The retry of stuck work at Watch
 and report asks again from the call it's stuck on, and doesn't read the health address again. The
 Warden may also retry work waiting at Make, at Verify, or at Release past its time limit
 (`sds.orchestrator.waiting`, D-165 applying D-145 at Make, and D-135 and D-145 read for Verify): at
@@ -86,7 +87,7 @@ def refusal_to_retry(
         return None
     if place.closed_by_the_warden:
         return CantRetry.CLOSED
-    if place.cancelled is not None:
+    if place.cancelled is not None and not place.rolling_back:
         return CantRetry.CANCELLED
     if place.stopped is not None:
         return CantRetry.STOPPED

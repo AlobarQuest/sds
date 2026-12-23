@@ -17,6 +17,7 @@ CLOSED_AT_RELEASE = {
     "cancelled": False,
     "closed": True,
     "setting_changed_but_not_deployed": False,
+    "runs_while_the_branch_catches_up": None,
     "may_accept": False,
     "refusal": "CLOSED",
 }

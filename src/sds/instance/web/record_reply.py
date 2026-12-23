@@ -6,14 +6,16 @@ couldn't be read, by its name and why: the `Unreadable` member's name. Its error
 read route's log line.
 
 - Each entry is its row, as `sds.record.rows.row_of` gives it, with `at` in ISO 8601 with its zone.
-- Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or
-  closed, and whether the client may accept or not accept the round it stands in, as
-  `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't,
-  `refusal` names the `CantAccept` member, or `CouldntRead`. It also says whether the record says
-  the work was merged but not deployed, as `sds.release.not_deployed` judges it, and whether a
-  setting was changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160),
-  each with null for couldn't check. Neither names a setting or its value. A work that hasn't
-  entered the flow has a null place. Its entries say the rest.
+- Where a work stands is its stage, its round, whether it's finished, stopped, cancelled, or closed,
+  and whether the client may accept or not accept the round it stands in, as
+  `sds.orchestrator.accepting.refusal_to_accept` judges it (D-132). When the client can't, `refusal`
+  names the `CantAccept` member, or `CouldntRead`. It also says whether the record says the work was
+  merged but not deployed, as `sds.release.not_deployed` judges it, and whether a setting was
+  changed but not deployed, as `sds.release.settings_not_deployed` judges it (D-160), each with null
+  for couldn't check. Neither names a setting or its value. It gives the commit the app runs while
+  its default branch catches up with a rollback, as `sds.watch_and_report.catching_up` reads it, or
+  null when it doesn't. A work that hasn't entered the flow has a null place. Its entries say the
+  rest.
 - Each version gives its number, its content, its fingerprint as `sha256:<hex>`, and whether the
   client may answer it now. When the client can't, `refusal` names the `CantAnswer` member, or
   `CouldntRead`.
@@ -57,6 +59,7 @@ from sds.instance.web.wire import (
     REASON,
     REFUSAL,
     ROUND,
+    RUNS_WHILE_THE_BRANCH_CATCHES_UP,
     SECRET,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
@@ -77,6 +80,7 @@ from sds.record.read_the_record import ShownExposure, ShownVersion, ShownWork, U
 from sds.record.rows import row_of
 from sds.release.not_deployed import merged_but_not_deployed
 from sds.release.settings_not_deployed import settings_set_but_not_deployed
+from sds.watch_and_report.catching_up import catching_up
 
 
 def reply_of(
@@ -148,6 +152,7 @@ def _place(place: Place | None, entries: tuple[Entry, ...]) -> dict[str, object]
         CLOSED: place.closed_by_the_warden,
         MERGED_BUT_NOT_DEPLOYED: merged_but_not_deployed(place, entries),
         SETTING_CHANGED_BUT_NOT_DEPLOYED: _setting_changed(place, entries),
+        RUNS_WHILE_THE_BRANCH_CATCHES_UP: catching_up(place, entries),
         MAY_ACCEPT: refusal is None,
         REFUSAL: _refusal_name(refusal),
     }
