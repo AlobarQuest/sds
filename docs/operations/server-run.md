@@ -56,8 +56,10 @@ done yet stops, names the step, and goes on from there when it's run again.
    landlord have no public name, so they get none.
 6. **The settings file.** Copy `deploy/server/server.example.toml` outside the repository and fill it
    in. It holds no secret, only IDs. Every image is pinned by its digest; the `Images` workflow's job
-   summary gives each SDS image's. [The firewall](#the-firewall) says how to choose the probe's three
-   targets, `launch_dns`, and `served_here`. The limits of SDS's four containers and one of Make's launches must
+   summary gives each SDS image's. The probe's image isn't a setting: the kit reads it from
+   `images/base/Dockerfile`, and refuses a file that has an `images.probe` line.
+   [The firewall](#the-firewall) says how to choose the probe's three targets, `launch_dns`, and
+   `served_here`. The limits of SDS's four containers and one of Make's launches must
    fit `[share]`, or the file is refused. The example's stay within 2 processors and 3 GB with one
    test client.
 7. **The kit's Bitwarden token.** Place it at `secrets.kit_token_file`, owned by root, mode `0400`,

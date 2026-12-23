@@ -169,10 +169,11 @@ def entries_shown(work: Work) -> str:
 
 
 def place_shown(place: Place | None) -> str:
-    """Where the work stands, or fixed text for work that hasn't reached a stage."""
+    """Where the work stands, or fixed text for work that hasn't reached a stage. After a rollback
+    the default branch doesn't hold yet, it says which version runs."""
     if place is None:
         return f"<p>{text.NOT_IN_THE_FLOW}</p>"
-    return _columns(
+    return _rolled_back(place.runs_while_the_branch_catches_up) + _columns(
         {
             "stage": place.stage,
             "round": place.round,
@@ -181,6 +182,15 @@ def place_shown(place: Place | None) -> str:
             "cancelled": place.cancelled,
             "closed": place.closed,
         }
+    )
+
+
+def _rolled_back(commit: str | None) -> str:
+    if commit is None:
+        return ""
+    return (
+        f"<p>{text.ROLLED_BACK_TO} <code>{escaped(commit)}</code></p>"
+        f"<p>{text.BRANCH_CATCHES_UP}</p>"
     )
 
 

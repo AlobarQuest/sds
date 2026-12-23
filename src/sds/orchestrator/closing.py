@@ -11,21 +11,21 @@ manifest (D-165), and a close of it goes on to Watch and report, which deletes a
 the landlord refuses a set of a setting (D-160) or the deploy (D-143), or when the default branch's
 head moved past the merge before the sets or the deploy (D-147); a close of work stuck at Release
 says which settings Release had set and hadn't deployed (`sds.orchestrator.stage_account`); Watch
-and report raises work as stuck after a failed health check when the rollback is refused (D-158),
-when the default branch's head moved off the revert before its deploy, or when the landlord refuses
-the revert's deploy (D-162). A close of work stuck at Watch and report says where the rollback stood
-(`sds.orchestrator.stage_account`), and the work ends there as other closed work at Watch and report
-does (D-152). And the Warden may close work waiting at Make, at Verify, at Release, or at Watch and
-report, past its time limit (`sds.orchestrator.waiting`), whether or not a call there is still out;
-a close at Verify goes on to Watch and report, which deletes any round branch (D-148). The
-Warden may close held work too, inside Watch and report's limit or past it: work SDS holds at Watch
-and report, its change rolled back, or with nothing rolled back for a release that changed a setting
-(D-154 addition 3), whose hold the Warden hasn't lifted (D-156). It stays held until the lift, and
-the hold ends at the lift, so lifted work is read as any other. A close at Watch and report is that
-stage's account: the stage deletes the round branches, reads nothing again, and the work ends
-(D-152), for held work once the hold is lifted. Work that's closed, cancelled, or finished is
-refused, and so is work that neither came to the Warden, nor is stuck, nor is held, nor is waiting,
-nor is stopped. The first of a cancel and a close in the record wins.
+and report raises work as stuck after a failed health check when a step of the rollback is refused,
+fails, or can't be checked (`sds.watch_and_report.revert`, D-158, D-162). A close of work stuck at
+Watch and report says where the rollback stood (`sds.orchestrator.stage_account`), and the work ends
+there as other closed work at Watch and report does (D-152). And the Warden may close work waiting
+at Make, at Verify, at Release, or at Watch and report, past its time limit
+(`sds.orchestrator.waiting`), whether or not a call there is still out; a close at Verify goes on to
+Watch and report, which deletes any round branch (D-148). The Warden may close held work too, inside
+Watch and report's limit or past it: work SDS holds at Watch and report, its change rolled back, or
+with nothing rolled back for a release that changed a setting (D-154 addition 3), whose hold the
+Warden hasn't lifted (D-156). It stays held until the lift, and the hold ends at the lift, so lifted
+work is read as any other. A close at Watch and report is that stage's account: the stage deletes
+the round branches, reads nothing again, and the work ends (D-152), for held work once the hold is
+lifted. Work that's closed, cancelled, or finished is refused, and so is work that neither came to
+the Warden, nor is stuck, nor is held, nor is waiting, nor is stopped. The first of a cancel and a
+close in the record wins.
 
 The Warden may close work SDS stopped at Make or later, wherever it stands, Watch and report
 included (D-150): the close lifts the stop, and the work goes on to Watch and report, which deletes

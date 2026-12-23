@@ -13,7 +13,8 @@ MERGED = "4" * 40
 BEFORE = "5" * 40
 REVERT = "7" * 40
 TREE = "e" * 40
-ROLLBACK = Rollback(WORK, MERGED, BEFORE)
+BRANCH = f"sds/{'c' * 20}/revert-1"
+ROLLBACK = Rollback(WORK, MERGED, BEFORE, BRANCH)
 # Distinctive, so a test can show it never reaches the reply's text or a reason.
 MARKER = "zz-revert-marker-r7"
 
@@ -24,6 +25,7 @@ def body(**changed):
         "work": WORK,
         "merged": MERGED,
         "before": BEFORE,
+        "branch": BRANCH,
         "answer": Revert.DONE.value,
         "commit": REVERT,
         "tree": TREE,
@@ -37,6 +39,7 @@ ANSWERS = [
     RevertAnswer("x", Revert.ALREADY_THERE, REVERT),
     RevertAnswer("x", Revert.REFUSED, why=Why.BRANCH_MOVED, reason="x"),
     RevertAnswer("x", Revert.REFUSED, why=Why.NOT_THE_MERGE, reason="x"),
+    RevertAnswer("x", Revert.REFUSED, why=Why.TAKEN, reason="x"),
     RevertAnswer("x", Revert.REFUSED, why=Why.GITHUB, reason="x", githubs_reason="Protected"),
     RevertAnswer("x", Revert.REFUSED, why=Why.GITHUB, reason="x"),
     RevertAnswer("x", Revert.COULDNT_CHECK, reason=f"a reason with {MARKER}"),
@@ -44,39 +47,27 @@ ANSWERS = [
 
 
 def test_the_ask_comes_back_as_its_rollback():
-    assert asked(ask(WORK, MERGED, BEFORE)) == ROLLBACK
+    assert asked(ask(ROLLBACK)) == ROLLBACK
 
 
-def test_the_ask_names_the_work_and_both_commits():
-    assert json.loads(ask(WORK, MERGED, BEFORE)) == {
+def test_the_ask_names_the_work_both_commits_and_the_branch():
+    assert json.loads(ask(ROLLBACK)) == {
         "work": WORK,
         "merged": MERGED,
         "before": BEFORE,
+        "branch": BRANCH,
     }
-
-
-@pytest.mark.parametrize(
-    ("work", "merged", "before"),
-    [
-        ("", MERGED, BEFORE),
-        (WORK, "main", BEFORE),
-        (WORK, MERGED, "5" * 39),
-        (WORK, MERGED, MERGED),
-    ],
-)
-def test_an_ask_names_only_a_work_and_two_commits(work, merged, before):
-    with pytest.raises(ValueError):
-        ask(work, merged, before)
 
 
 @pytest.mark.parametrize(
     "text",
     [
         MARKER,
-        json.dumps({"work": WORK, "merged": MERGED}),
-        json.dumps({"work": 7, "merged": MERGED, "before": BEFORE}),
-        json.dumps({"work": WORK, "merged": MARKER, "before": BEFORE}),
-        json.dumps({"work": WORK, "merged": MERGED, "before": BEFORE, "x": MARKER}),
+        json.dumps({"work": WORK, "merged": MERGED, "before": BEFORE}),
+        json.dumps({"work": 7, "merged": MERGED, "before": BEFORE, "branch": BRANCH}),
+        json.dumps({"work": WORK, "merged": MARKER, "before": BEFORE, "branch": BRANCH}),
+        json.dumps({"work": WORK, "merged": MERGED, "before": BEFORE, "branch": MARKER}),
+        json.dumps(json.loads(ask(ROLLBACK)) | {"x": MARKER}),
     ],
 )
 def test_an_ask_of_another_shape_is_refused_without_repeating_it(text):
@@ -119,7 +110,7 @@ def test_a_reply_holds_a_rollback_and_its_answer(given):
         reply(*given)
 
 
-@pytest.mark.parametrize("rollback", ["a rollback", (WORK, MERGED, BEFORE)])
+@pytest.mark.parametrize("rollback", ["a rollback", (WORK, MERGED, BEFORE, BRANCH)])
 def test_a_reply_is_read_for_a_rollback(rollback):
     with pytest.raises(ValueError):
         read_reply(body(), rollback)

@@ -84,8 +84,8 @@ MODEL = Actor(ActorKind.MODEL, "model-1")
 NOON = datetime(2026, 1, 1, 12, 30, 15, 123456, UTC)
 WEST = NOON.astimezone(timezone(timedelta(hours=-5)))
 ODD = NOON.astimezone(timezone(timedelta(hours=5, minutes=45, seconds=7)))
-# A revert commit, as a hold names it.
-REVERT = "7" * 40
+# The commit before a merge, as a hold names it.
+BEFORE = "7" * 40
 # The second of the two times that the clock shows 01:30 on that day.
 NAMED = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ZoneInfo("America/New_York"))
 
@@ -331,7 +331,7 @@ def every_kind(work: str) -> tuple[Entry, ...]:
         *_stuck(work),
         *_stuck_at_make(work),
         *_stuck_at_watch(work),
-        Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=REVERT),
+        Held(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=INSTANCE, at=WEST, commit=BEFORE),
         # A hold with nothing rolled back, in a round of its own (D-154 addition 3).
         Held(work=work, stage=Stage.WATCH_AND_REPORT, round=4, by=INSTANCE, at=ODD, commit=None),
         Lifted(work=work, stage=Stage.WATCH_AND_REPORT, round=3, by=WARDEN, at=NAMED),
@@ -389,17 +389,17 @@ def _stuck_at_make(work: str) -> tuple[Entry, ...]:
 
 
 def _stuck_at_watch(work: str) -> tuple[Entry, ...]:
-    """The revert after a failed health check was refused (D-154 addition 2, D-158): the revert's
+    """The rollback's deploy after a failed health check was refused (D-154 addition 2, D-162): its
     call at Watch and report, its reply, the stuck entry that names that reply, and the Warden's
-    retry that names the stuck entry. Then the retried revert is written, so the hold follows."""
-    revert = ModuleCall(name="revert", ask="?", module="module-1")
+    retry that names the stuck entry. Then the retried rollback deploys, so the hold follows."""
+    deploy = ModuleCall(name="roll back", ask="?", module="module-1")
     refusal = Reply(MODULE, 'refused: "é", \U0001f600, \\, and a second\nline')
     at_watch = {"stage": Stage.WATCH_AND_REPORT, "round": 3}
     return (
-        replace(called(work, revert), **at_watch, at=ODD),
-        replace(replied(work, revert.name, refusal), **at_watch, at=ODD),
-        Stuck(work=work, **at_watch, by=INSTANCE, at=WEST, call_name=revert.name),
-        Retried(work=work, **at_watch, by=WARDEN, at=NAMED, call_name=revert.name),
+        replace(called(work, deploy), **at_watch, at=ODD),
+        replace(replied(work, deploy.name, refusal), **at_watch, at=ODD),
+        Stuck(work=work, **at_watch, by=INSTANCE, at=WEST, call_name=deploy.name),
+        Retried(work=work, **at_watch, by=WARDEN, at=NAMED, call_name=deploy.name),
     )
 
 

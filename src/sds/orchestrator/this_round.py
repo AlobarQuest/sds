@@ -40,12 +40,15 @@ from sds.orchestrator.stage_contract import Given
 TRIES: Final = 3
 
 _AFTER: Final = ", after the Warden's retry {}"
+_READ: Final = ", read {}"
 _TRY: Final = ", try {}"
+_READ_AND_TRY: Final = "(?:{})?(?:{})?".format(
+    re.escape(_READ).replace(r"\{\}", "(?:[2-9]|[1-9][0-9]+)"),
+    re.escape(_TRY).replace(r"\{\}", "([2-9]|[1-9][0-9]+)"),
+)
+_A_TRY: Final = re.compile(_READ_AND_TRY)
 _SUFFIXES: Final = re.compile(
-    "(?:{})?(?:{})?".format(
-        re.escape(_AFTER).replace(r"\{\}", "[1-9][0-9]*"),
-        re.escape(_TRY).replace(r"\{\}", "([2-9]|[1-9][0-9]+)"),
-    )
+    "(?:{})?{}".format(re.escape(_AFTER).replace(r"\{\}", "[1-9][0-9]*"), _READ_AND_TRY)
 )
 
 
@@ -78,16 +81,16 @@ def after_retries(given: Given, name: str) -> str:
 
 def chain_after_retries(given: Given, steps: Sequence[Sequence[str]]) -> tuple[str, ...]:
     """The name of each call in `steps`, in order, as it's called in this round. A retry that names
-    a try of one of a step's calls, by the name the call had then, asks that step and every step
-    after it again, under names that count the retries up to it; the steps before it keep their
-    names, and their kept replies stand."""
+    a try of one of a step's calls, or of a later numbered read of it, by the name the call had
+    then, asks that step and every step after it again, under names that count the retries up to it;
+    the steps before it keep their names, and their kept replies stand."""
     counts = [0] * len(steps)
     for number, retry in enumerate(_retries(given), start=1):
         named = next(
             (
                 at
                 for at, step in enumerate(steps)
-                if any(retry.call_name in _try_names(_after(name, counts[at])) for name in step)
+                if any(_names_a_try(retry.call_name, _after(name, counts[at])) for name in step)
             ),
             None,
         )
@@ -114,8 +117,15 @@ def _after(name: str, retries: int) -> str:
     return name if retries == 0 else name + _AFTER.format(retries)
 
 
-def _try_names(name: str) -> tuple[str, ...]:
-    return tuple(try_name(name, number) for number in range(1, TRIES + 1))
+def _names_a_try(called: str, name: str) -> bool:
+    """Whether `called` is a try of the call named `name`, or of a later numbered read of it."""
+    return called.startswith(name) and _A_TRY.fullmatch(called, len(name)) is not None
+
+
+def numbered(name: str, number: int) -> str:
+    """Read `number` of the read named `name`: the first keeps the read's name, and each later one
+    counts."""
+    return name if number == 1 else name + _READ.format(number)
 
 
 def try_name(name: str, number: int) -> str:
@@ -127,7 +137,8 @@ def try_name(name: str, number: int) -> str:
 
 def try_of(name: str, call: str) -> int | None:
     """The number of the try that `name` names of the call named `call`, after any count of the
-    Warden's retries (`after_retries`, `try_name`), or None when it names no try of that call."""
+    Warden's retries and at any numbered read (`after_retries`, `numbered`, `try_name`), or None
+    when it names no try of that call."""
     if not name.startswith(call):
         return None
     matched = _SUFFIXES.fullmatch(name, len(call))

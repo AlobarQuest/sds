@@ -1,6 +1,6 @@
 """The record keeps the held entry whole, in memory and on PostgreSQL, and a row that isn't one
 can't be read (rule 36, D-154). The entry itself refuses any stage but Watch and report, and a
-revert commit that isn't 40 lowercase hex characters. A hold with nothing rolled back has no commit
+commit that isn't 40 lowercase hex characters. A hold with nothing rolled back has no commit
 (D-154 addition 3): its row's body is empty, and a row whose body has no commit reads as one, while
 a row stored with a commit reads as it always has (rule 28)."""
 
@@ -12,11 +12,11 @@ from sds.orchestrator.entries import Held
 from sds.orchestrator.stages import Stage
 from sds.record.errors import UnreadableEntryError
 from sds.record.rows import entry_of, is_same_entry, row_of
-from sds.record.samples import INSTANCE, NOON, REVERT
+from sds.record.samples import BEFORE, INSTANCE, NOON
 from tests.orchestrator.conftest import InMemoryRecord
 
 
-def _held(work, commit: str | None = REVERT, **changes):
+def _held(work, commit: str | None = BEFORE, **changes):
     place = {"work": work, "stage": Stage.WATCH_AND_REPORT, "round": 2, "at": NOON}
     return Held(**(place | changes), by=INSTANCE, commit=commit)
 
@@ -28,15 +28,15 @@ def either(request):
     return request.getfixturevalue("record")
 
 
-@pytest.mark.parametrize("commit", [REVERT, None], ids=["rolled back", "nothing rolled back"])
+@pytest.mark.parametrize("commit", [BEFORE, None], ids=["rolled back", "nothing rolled back"])
 def test_it_comes_back_whole(work, commit):
     entry = _held(work, commit)
     assert is_same_entry(entry_of(row_of(entry) | {"number": 1}), entry)
 
 
-def test_its_row_has_no_name_and_holds_the_revert_commit(work):
+def test_its_row_has_no_name_and_holds_the_commit(work):
     row = row_of(_held(work))
-    assert (row["kind"], row["name"], row["body"]) == ("Held", "", {"commit": REVERT})
+    assert (row["kind"], row["name"], row["body"]) == ("Held", "", {"commit": BEFORE})
 
 
 def test_with_nothing_rolled_back_its_row_has_an_empty_body(work):
@@ -45,11 +45,11 @@ def test_with_nothing_rolled_back_its_row_has_an_empty_body(work):
 
 
 def test_a_row_stored_with_a_commit_reads_as_it_always_has(work):
-    row = {**row_of(_held(work, None)), "body": {"commit": REVERT}, "number": 1}
+    row = {**row_of(_held(work, None)), "body": {"commit": BEFORE}, "number": 1}
     assert entry_of(row) == _held(work)
 
 
-@pytest.mark.parametrize("commit", [REVERT, None], ids=["rolled back", "nothing rolled back"])
+@pytest.mark.parametrize("commit", [BEFORE, None], ids=["rolled back", "nothing rolled back"])
 def test_it_is_added_and_read_back(either, work, commit):
     either.add(_held(work, commit))
     assert tuple(either.entries(work)) == (_held(work, commit),)
@@ -84,15 +84,16 @@ def test_it_is_refused_at_any_stage_but_watch_and_report(work, stage):
 @pytest.mark.parametrize("commit", ["7" * 39, "7" * 41, "g" * 40, "A" * 40, "", 7])
 def test_it_is_refused_with_a_commit_that_isnt_40_lowercase_hex(work, commit):
     with pytest.raises(
-        ValueError, match="^a hold names the revert commit, 40 lowercase hex, or none$"
+        ValueError, match="^a hold names the commit the app is back on, 40 lowercase hex, or none$"
     ):
         replace(_held(work), commit=commit)
 
 
-def test_it_says_it_was_rolled_back_the_revert_commit_and_the_hold(work):
+def test_it_says_it_was_rolled_back_the_commit_it_runs_and_the_hold(work):
     assert _held(work).said == (
-        f"held at Watch and report: the change was rolled back, the app runs the revert commit "
-        f"{REVERT}, and the work is held until the Warden lifts the hold"
+        f"held at Watch and report: the change was rolled back, and the app runs the commit "
+        f"before the merge, {BEFORE}, while the default branch follows it with a revert; the "
+        "work is held until the Warden lifts the hold"
     )
 
 

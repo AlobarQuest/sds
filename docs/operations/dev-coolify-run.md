@@ -178,15 +178,17 @@ changes nothing. Check:
 - its last line is `"answer": "passed"`, and running it again gives `"changed": []`;
 - `--check` gives `passed`;
 - `.venv/bin/python deploy/dev/verify.py --firewall`, on the server as root, gives `passed`;
-- the firewall refuses a client network, as the landlord's probe does. Run it for port 22 and for 443:
-  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); sys.exit(0 if s.connect_ex(('<server address>', 22)) else 1)\"; echo exit $?")`
+- the firewall refuses a client network, as the landlord's probe does. `<probe image>`, here and
+  below, is the image on the `AS python` line of `images/base/Dockerfile`, tag and digest. Run it for
+  port 22 and for 443:
+  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps <probe image> python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); sys.exit(0 if s.connect_ex(('<server address>', 22)) else 1)\"; echo exit $?")`
   gives `exit 0` (refused). `exit 1` means the server answered: stop, the rule isn't working;
 - the landlord has a way out, by its service's own network:
   `vps_exec(instance="dev", command="sudo docker exec <landlord container> /app/.venv/bin/python -c \"import urllib.request as u; print(u.urlopen('https://api.github.com/zen', timeout=10).status)\"")`
   prints `200`;
 - nothing on the apps network reaches the instance (rule 19). Run this twice, the first time with
   `--network sds-devtest-instance`, which must give `exit 0`, since otherwise the second shows nothing:
-  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import socket; socket.create_connection(('<its address on sds-devtest-instance>', 8000), 5)\"; echo exit $?")`
+  `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps <probe image> python3 -c \"import socket; socket.create_connection(('<its address on sds-devtest-instance>', 8000), 5)\"; echo exit $?")`
   as written gives `exit 1`. `exit 0` means the apps network reached it: stop;
 - `verify.py` with Change Manager's entry and its commit gives `passed`.
 

@@ -69,7 +69,7 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_PRIVATE_PORT` | `"80"` | A port that answers at that address |
 | `SDS_LANDLORD_LAUNCH_DNS` | `'["1.1.1.1", "1.0.0.1"]'` | The public DNS servers a launch asks, since it can't reach a private one |
 | `SDS_LANDLORD_SERVED_HERE` | `'["id.example.test"]'` | The public names this server's proxy serves that SDS's own containers call, such as the login service's: a new Change Manager reaches each through the proxy |
-| `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
+| `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@<digest>"` | The probe's image, the Python base the SDS images pin (rule 33). The kit reads it from `images/base/Dockerfile`, which gives the digest |
 | `SDS_LANDLORD_CLIENT_NAMES` | `'{"testclient": {"change_manager": ["change-manager.example.test"], "apps": ["member.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (rule 19). The instance and the landlord have no public name, so neither is here |
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, which the landlord holds at one fixed address on each client's networks, where those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
@@ -95,8 +95,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `propose_draft_tries` | `3` | The most times a model is asked for a draft in one round at Propose, from 1 to 3 |
 | `watch_and_report_wait` | `60` | Seconds before Watch and report reads the running commit again |
 | `running_commit_read_pause` | `30` | Seconds each try of a running-commit read waits, at Release and Watch and report, from 0 to 600; 3 of them must be below `release_time_limit` and `watch_and_report_time_limit` |
-| `member_checks_read_pause` | `30` | Seconds each try of Verify's read of the member's checks waits, from 0 to 900; 3 of them must be below `verify_time_limit` |
-| `deploy_try_pause` | `30` | Seconds each try of Release's deploy ask after the first waits, from 0 to 600; 2 of them and 3 of `running_commit_read_pause` must be below `release_time_limit` |
+| `member_checks_read_pause` | `30` | Seconds each try of a read of the member's checks waits, at Verify and for a rollback, from 0 to 900; 3 of them must be below `verify_time_limit` and `watch_and_report_time_limit` |
+| `deploy_try_pause` | `30` | Seconds each try of a deploy ask after the first waits, at Release and for a rollback, from 0 to 600; 2 of them must be below `watch_and_report_time_limit`, and with 3 of `running_commit_read_pause` below `release_time_limit` |
 | `raise_held_again_after` | `86400` | Seconds before a held change is raised again |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |

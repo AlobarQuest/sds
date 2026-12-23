@@ -22,6 +22,7 @@ AT_THE_GATE = {
     wire.CLOSED: False,
     wire.MERGED_BUT_NOT_DEPLOYED: False,
     wire.SETTING_CHANGED_BUT_NOT_DEPLOYED: False,
+    wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
     wire.MAY_ACCEPT: True,
     wire.REFUSAL: None,
 }

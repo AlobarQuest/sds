@@ -67,3 +67,23 @@ reason = "Bitwarden's SDK names the field that dates a secret's last change so; 
 file = "deploy/server/kit_networks.py"
 phrase = "FIRST_SECTION: Final = \"[Unit]\""
 reason = "systemd names this section of a service's file so; this is the one place the name is written."
+
+[[exception]]
+file = "src/sds/checks/advisories_check.py"
+phrase = "ABOUT: Final = \"package\""
+reason = "OSV names this key of an ask and of an advisory so; this is the one place the key is written."
+
+[[exception]]
+file = ".github/dependabot.yml"
+phrase = "package-ecosystem: uv"
+reason = "Dependabot names this key so, in each of its entries."
+
+[[exception]]
+file = ".github/dependabot.yml"
+phrase = "package-ecosystem: docker"
+reason = "Dependabot names this key so, in each of its entries."
+
+[[exception]]
+file = ".github/dependabot.yml"
+phrase = "package-ecosystem: github-actions"
+reason = "Dependabot names this key so, in each of its entries."

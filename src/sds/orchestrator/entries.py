@@ -666,11 +666,9 @@ class Stuck(Entry):
     the member's manifest (D-165). At Release: GitHub refused Release's merge for its own reason (HQ
     decision D-127), the landlord refused a set of a setting (D-160) or the deploy (D-143), or a
     head read, before the sets or after them, found the default branch moved past the merge (D-147).
-    At Watch and report, after a failed health check: the rollback was refused, so no revert was
-    written (D-154 addition 2, D-158); or the revert was written, and the default branch's head read
-    before its deploy wasn't the revert commit, or the landlord refused the revert's deploy, so it
-    wasn't deployed (D-162). Either way the app is still running the failed release. It isn't a
-    failed round.
+    At Watch and report, after a failed health check: a step of the rollback was refused, failed, or
+    couldn't be checked (`sds.watch_and_report.revert`, D-158, D-162), before the app went back, or
+    once it had and the default branch hadn't followed. It isn't a failed round.
 
     `call_name` names the call whose `Replied`, at the same work, stage, and round, holds why: that
     reply is the one home of what was said, GitHub's or the landlord's words or the moved head, and
@@ -759,15 +757,15 @@ class Held(Entry):
     check after the release. The work waits held, with no line, and it's raised to the Warden as an
     alert (rule 21).
 
-    `commit` is the revert commit when the change was rolled back: SDS wrote the revert and deployed
-    it, and the app reports it. The work waits until the Warden lifts the hold. It's None when
-    nothing was rolled back, since the release changed a setting, which a revert doesn't undo
-    (D-154 addition 3): the app still runs the failed release, and there's nothing to retry, so the
-    work waits until it's closed or cancelled, and the hold until the Warden lifts it (D-156
-    change 4).
+    `commit` is the commit before the merge when the change was rolled back: SDS deployed it, and
+    the app reports it. The default branch then follows, and the work waits until the Warden lifts
+    the hold. It's None when nothing was rolled back, since the release changed a setting, which a
+    revert doesn't undo (D-154 addition 3): the app still runs the failed release, and there's
+    nothing to retry, so the work waits until it's closed or cancelled, and the hold until the
+    Warden lifts it (D-156 change 4).
 
     It's the instance's act under house rule 3 (rule 11). Its key has no name, so a work holds one
-    in each round. It holds the revert commit's id, or none, and nothing from any reply.
+    in each round. It holds that commit's id, or none, and nothing from any reply.
     """
 
     by_whom = frozenset({ActorKind.INSTANCE})
@@ -781,13 +779,15 @@ class Held(Entry):
         if self.commit is not None and (
             type(self.commit) is not str or COMMIT.fullmatch(self.commit) is None
         ):
-            raise ValueError("a hold names the revert commit, 40 lowercase hex, or none")
+            raise ValueError(
+                "a hold names the commit the app is back on, 40 lowercase hex, or none"
+            )
 
     @property
     def said(self) -> str:
-        """That the change was rolled back, the commit the app runs, and that the work is held; or,
-        with nothing rolled back, that the app still runs the failed release, and what ends the
-        hold. Never the setting, nor its value (rule 23)."""
+        """That the change was rolled back, the commit the app runs while the default branch
+        follows, and that the work is held; or, with nothing rolled back, that the app still runs
+        the failed release, and what ends the hold. Never the setting, nor its value (rule 23)."""
         if self.commit is None:
             return (
                 f"held at {self.stage.value}: the app failed its health check after the release, "
@@ -796,8 +796,9 @@ class Held(Entry):
                 "Nothing is retried: the Warden lifts the hold once the work is closed or cancelled"
             )
         return (
-            f"held at {self.stage.value}: the change was rolled back, the app runs the revert "
-            f"commit {self.commit}, and the work is held until the Warden lifts the hold"
+            f"held at {self.stage.value}: the change was rolled back, and the app runs the commit "
+            f"before the merge, {self.commit}, while the default branch follows it with a revert; "
+            "the work is held until the Warden lifts the hold"
         )
 
 

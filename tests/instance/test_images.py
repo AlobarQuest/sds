@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 
 from sds.change_manager.run import PORT
+from sds.checks.base_images import read_base_images
 from sds.instance.build_commit import COMMIT_FILE
 from sds.instance.serving import PORT as INSTANCE_PORT
 
 ROOT = Path(__file__).parents[2]
+ARGUMENTS = {"COMMIT"} | {image.argument for image in read_base_images(ROOT).values()}
 IMAGES = {"instance": "sds-instance", "change_manager": "sds-change-manager"}
 SETTINGS = "/etc/sds/settings.toml"
 
@@ -47,8 +49,8 @@ def test_each_image_writes_the_commit_where_the_code_reads_it(directory):
 
 
 @pytest.mark.parametrize("directory", IMAGES)
-def test_no_build_argument_but_the_commit(directory):
-    assert set(re.findall(r"^ARG (\w+)", dockerfile(directory), re.M)) == {"COMMIT"}
+def test_no_build_argument_but_the_commit_and_the_base_images(directory):
+    assert set(re.findall(r"^ARG (\w+)", dockerfile(directory), re.M)) == ARGUMENTS
 
 
 @pytest.mark.parametrize(

@@ -47,13 +47,13 @@ served_here = ["id.example.test"]
 # The shared proxy's container.
 proxy = "coolify-proxy"
 
-# Every image, pinned by its digest.
+# Every image, pinned by its digest. The landlord's probe runs the Python image SDS's own are built
+# from, which the kit reads from `images/base/Dockerfile`.
 [images]
 landlord = "registry.example.test/sds-landlord@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 instance = "registry.example.test/sds-instance@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 change_manager = "registry.example.test/sds-change-manager@sha256:3333333333333333333333333333333333333333333333333333333333333333"
 record = "registry.example.test/postgres@sha256:4444444444444444444444444444444444444444444444444444444444444444"
-probe = "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 
 [coolify]
 host = "coolify.example.test"

@@ -7,7 +7,8 @@ Bitwarden IDs, and where a person places the kit's own Bitwarden token.
 
 `[instance]`, `[change_manager]`, and `[landlord]` hold those three parts' own settings, by the
 names the parts declare. What the kit works out itself (`kit_derived`), such as a container's name,
-is refused there, so no fact is given twice. Each part's settings are read here with the part's own
+is refused there, so no fact is given twice. The probe's image is read from the base images' one
+home (`sds.checks.base_images`). Each part's settings are read here with the part's own
 reader, so what a part would refuse at its start is refused before anything is made. The two hosts
 that Coolify names when it makes them stand in as `NOT_YET` for that check.
 
@@ -23,6 +24,7 @@ from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 from pathlib import Path
 from typing import Any, Final
 
+from sds.checks.base_images import PYTHON, BaseImagesError, read_base_images
 from sds.identity_and_secrets.landlord_create_reply import checked_domains
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
@@ -41,9 +43,12 @@ LANDLORD: Final = "landlord"
 RECORD: Final = "record"
 INSTANCE: Final = "instance"
 CHANGE_MANAGER: Final = "change_manager"
+PROBE: Final = "probe"
 PARTS: Final = (LANDLORD, RECORD, INSTANCE, CHANGE_MANAGER)
 SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet", "launch_subnet")
 LAUNCH_LIMITS: Final = ("make_launch_cpu_millicores", "make_launch_memory_mib")
+
+REPOSITORY: Final = Path(__file__).parents[2]
 
 type Read = Callable[[object], object | None]
 
@@ -126,7 +131,7 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
         "served_here": _hosts,
         "proxy": _NAME,
     },
-    "images": {part: _image for part in (*PARTS, "probe")},
+    "images": {part: _image for part in PARTS},
     "coolify": {"host": _matches(HOST), "server": _NAME, "github_app": _NAME},
     "secrets": {
         "kit_token_file": _placed_at,
@@ -144,7 +149,8 @@ TABLES: Final = frozenset({*READERS, *PARTS_TABLES, "limits", "share"})
 
 @dataclass(frozen=True)
 class KitSettings:
-    """The file's settings, by table. `limits` holds each of `PARTS`' limits."""
+    """The file's settings, by table. `images` holds each of `PARTS`' and `PROBE`'s, and `limits`
+    each of `PARTS`' limits."""
 
     client: Mapping[str, Any]
     server: Mapping[str, Any]
@@ -173,6 +179,7 @@ def read_file(path: Path) -> KitSettings:
         ) from None
     problems = [f"{name}: nothing declares it" for name in given if name not in TABLES]
     tables = {name: _read(name, given.get(name), problems) for name in READERS}
+    tables["images"] |= _probe(problems)
     limits = _limits(given.get("limits"), problems)
     share = _share("share", given.get("share"), problems)
     own = {name: _table(given.get(name)) for name in PARTS_TABLES}
@@ -205,6 +212,18 @@ def _read(name: str, given: object, problems: list[str]) -> dict[str, Any]:
         if value is None
     ]
     return read
+
+
+def _probe(problems: list[str]) -> dict[str, str]:
+    try:
+        return {PROBE: read_base_images(REPOSITORY)[PYTHON].pinned}
+    except BaseImagesError as error:
+        # Not swallowed: the settings are refused with it.
+        problems.append(f"images.{PROBE}: {error}")
+    except KeyError:
+        # Not swallowed, as above.
+        problems.append(f"images.{PROBE}: the base images name no {PYTHON}")
+    return {}
 
 
 def _limits(given: object, problems: list[str]) -> dict[str, Share]:

@@ -6,15 +6,15 @@ on a token made for the Warden's system-wide view.
   `sds.orchestrator.close_the_work.close_the_work` as a `CloseArrival`, with the token and the
   instance's time. The Warden closes a request that came to the Warden, work that Make raised as
   stuck (D-165), work that Release raised as stuck (D-127), work that Watch and report raised as
-  stuck after a failed health check, when the rollback was refused, the head moved before the
-  revert's deploy, or the landlord refused that deploy (D-158, D-162), or work waiting at Release or
+  stuck after a failed health check, when a step of the rollback was refused, failed, or couldn't
+  be checked (D-158, D-162), or work waiting at Release or
   at Watch and report past its time limit (D-144, D-145, D-152), which at Watch and report includes
   a failed health check with no rollback asked (D-157 A).
 - `POST /retries` takes `work`, the work's name, and `round`, the round where the work stands, and
   gives them to `sds.orchestrator.retry_the_work.retry_the_work` as a `RetryArrival`, with the token
   and the instance's time. The Warden retries Make on work that Make raised as stuck (D-165),
   Release on work that Release raised as stuck (D-127), or on work waiting at Release past its time
-  limit (D-144, D-145), and Watch and report on work it raised as stuck in any of those three ways
+  limit (D-144, D-145), and Watch and report on work it raised as stuck in any of those ways
   (D-158, D-162), on work waiting there past its time limit on a failed health check after the
   release that SDS couldn't say was failing before the merge, for a candidate with no statement,
   whose retry asks for the rollback and the hold (D-157 A), or on work closed or cancelled that SDS
