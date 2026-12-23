@@ -13,7 +13,9 @@ This branch holds all of #341 (`7c50e7e1`) and `main` with #340, and this change
 ## Checks
 - **The tests** in `tests/instance/run/down_apps/` run the lane and the runner, with the sender's real body, over a made-up alert-hub that keeps which alerts are open. They cover each case in the handoff, and four more: a restart between two looks, a second outage before the resolve arrived, and one or two outages that ended before their alerts arrived.
 - **The second-outage tests fail on `7c50e7e1`**, with house rule 4 on and off, and with the instance restarted between. In all, 9 of the 12 fail there. The other 3 hold there too: still down, couldn't check, and a restart between two looks.
-RESULTS
+- **`make check` on the final code: `all checks: passed`.** 23347 of 23347 tests passed, in four parts side by side. Only these results were added to this report after it.
+- `/code-review`, low: one finding, fixed, with a test that failed before the fix. After several outages with alert-hub unreachable, a waiting alert could be sent twice and out of order.
+- `code-standards risk`: `normal`.
 
 ## Concerns
 - **One extra notification is possible after the instance starts:** when an app is down at the lane's first look, and a restart brought it back at any time before, the alert is resolved and raised again. The instance can't tell a new outage from the old one then, and twice is better than never.
