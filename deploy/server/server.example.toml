@@ -41,7 +41,7 @@ private_port = 80
 # The public DNS servers a launch asks: it can't reach a private one, which the server's own may be.
 launch_dns = ["1.1.1.1", "1.0.0.1"]
 # The public names this server's own proxy serves that the instance or Change Manager calls, beside
-# the client's: the login service's and alert-hub's, when they're here. Each is reached through the
+# the client's: the login service's, alert-hub's, and Healthchecks', when they're here. Each is reached through the
 # proxy's address on the client's network, since the firewall refuses the server's. Empty when none.
 served_here = ["id.example.test"]
 # The shared proxy's container.
@@ -180,6 +180,17 @@ read_timeout = 10
 # it's left out.
 # npm_read_every = 21600
 # slower_read_every = 900
+
+# Optional, in seconds, each with the value it has when it's left out: how often the instance sends a
+# heartbeat, from 30 to 300; how long a pass of its runner may take, from 60 to 3600, after the wait
+# of `pass_every`; how long one run of a lane may take, from 60 to 21600; and how long the path to
+# alert-hub may go before it's checked again, and may go unknown, from 60 to 3600. A person places the heartbeat's address after the
+# first run, and after each deploy of the instance: "The instance's health and heartbeat" in
+# `docs/operations/server-run.md` gives the command, and what each answer means.
+# heartbeat_every = 60
+# pass_time_limit = 900
+# lane_time_limit = 1800
+# alert_path_time_limit = 900
 
 # House rule 4: turned off for no member; the lane reads each app's health every five minutes, and
 # starts at most three restarts of one app in an hour.

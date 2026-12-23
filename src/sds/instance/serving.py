@@ -7,7 +7,7 @@ add to the record the runner adds to, and they check Change Manager's credential
 `Wired` holds, and the login tokens with the checkers the settings give, whose published keys are
 read through the instance's outbound guard. A server error's alert goes to alert-hub through the
 instance's own sender, and one that isn't taken is tried again by the runner. Health shows whether
-the runner's alerts arrive.
+the runner's alerts arrive, what's known of the runner, and whether the heartbeat is set up.
 
 `together` runs the server on a thread and, once it's listening, the runner's loop on the calling
 thread until `ending` is set, which SIGTERM does, and gives 0 once both have stopped. The server is
@@ -29,6 +29,7 @@ import structlog
 import uvicorn
 from fastapi import FastAPI
 
+from sds.identity_and_secrets.heartbeat import Heartbeat
 from sds.identity_and_secrets.login_settings import (
     login_token_checker,
     wardens_login_token_checker,
@@ -56,6 +57,7 @@ def instance_application(
     settings: Settings,
     wired: Wired,
     outside: Outside,
+    heartbeat: Heartbeat,
     commit: str,
     *,
     clock: Callable[[], datetime],
@@ -75,17 +77,20 @@ def instance_application(
         onboardings=outside.onboardings,
         clock=clock,
         limits=wired.orchestrator.limits,
-        alerts=wired.sender.path,
+        alerts=wired.health.alerts,
+        runner=wired.health.look,
+        heartbeat=heartbeat.set_up,
     )
 
 
-def server_config(application: FastAPI) -> uvicorn.Config:
-    """Uvicorn's configuration, which also sets its logging to JSON lines on stdout."""
+def server_config(application: FastAPI, instance: str) -> uvicorn.Config:
+    """Uvicorn's configuration, which also sets its logging to JSON lines on stdout, each naming
+    `instance`."""
     return uvicorn.Config(
         application,
         host="0.0.0.0",
         port=PORT,
-        log_config=server_log_config(),
+        log_config=server_log_config(instance),
         access_log=False,
         server_header=False,
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN,

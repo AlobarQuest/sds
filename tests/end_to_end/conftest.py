@@ -54,7 +54,9 @@ from sds.identity_and_secrets.login_settings import (
     PUBLISHED_KEYS,
 )
 from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.identity_and_secrets.placed_file import PlacedFile
 from sds.identity_and_secrets.values import fingerprint_of
+from sds.instance.heartbeat import instances_heartbeat
 from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
@@ -484,7 +486,8 @@ def started_instance(stack, folder, router, settings, sdk, credential):
     looping.start()
     stack.callback(looping.join, 10)
     stack.callback(ending.set)
-    return wired, instance_application(settings, wired, outside, "1" * 40, clock=now)
+    heartbeat = instances_heartbeat(PlacedFile(folder / "heartbeat-address"), outside.outbound)
+    return wired, instance_application(settings, wired, outside, heartbeat, "1" * 40, clock=now)
 
 
 def started_change_manager(folder, router, credential):

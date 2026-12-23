@@ -30,14 +30,17 @@ from sqlalchemy import create_engine
 
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.heartbeat import SetUp
 from sds.identity_and_secrets.login_tokens import Checked, Refusal, TokenAnswer
 from sds.identity_and_secrets.values import fingerprint_of
+from sds.instance.runner_health import Look, RunnerState
 from sds.instance.web.application import web_application
 from sds.instance.web.request_ids import HEADER, BindRequestId, refuse_every_given_id
 from sds.instance.web.server_error_answer import ServerErrorAnswer
 from sds.members_and_directives.coverage import Unread
 from sds.orchestrator.limits import TimeLimits
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
 from sds.record.onboardings import Onboardings
 from tests.orchestrator.conftest import InMemoryRecord
 from tests.record.conftest import InMemoryMemberRecord
@@ -59,6 +62,10 @@ new_database = _record.new_database
 
 BUILD = "build-a1"
 UNUSED_DATABASE = "postgresql+psycopg://unused.example.test/sds_test_unused"
+
+
+# A runner whose passes finish, with no lanes.
+LOOK = Look(RunnerState.IN_TIME, {}, Switch.CLEAR, Result("alerts", Answer.PASSED))
 
 
 class RefusesEveryToken:
@@ -202,6 +209,8 @@ def path_inputs(checker, wardens_checker, credential, record, members, onboardin
         "clock": clock,
         "limits": limits,
         "alerts": lambda: Result("alerts", Answer.PASSED),
+        "runner": lambda: LOOK,
+        "heartbeat": lambda: SetUp.SET_UP,
     }
 
 

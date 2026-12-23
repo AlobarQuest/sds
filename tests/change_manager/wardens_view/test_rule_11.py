@@ -9,6 +9,7 @@ from sqlalchemy import create_engine
 from sds.change_manager.caller import Caller
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.heartbeat import SetUp
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.values import SecretValue, fingerprint_of
 from sds.instance.web.application import web_application
@@ -19,7 +20,7 @@ from tests.decide.conftest import KnowsOneToken
 from tests.identity_and_secrets.placed_file.conftest import source_of
 from tests.instance.conftest import HOST as ALERTS_HOST
 from tests.instance.conftest import MADE_UP_TOKEN, MadeUpAlertHub
-from tests.instance.web.conftest import BUILD, UNUSED_DATABASE, ErrorSetup
+from tests.instance.web.conftest import BUILD, LOOK, UNUSED_DATABASE, ErrorSetup
 from tests.orchestrator.close.conftest import KnowsOneToken as NamesTheWarden
 from tests.orchestrator.conftest import Flow
 from tests.record.reading.conftest import PORTFOLIO
@@ -50,6 +51,8 @@ def test_rule_11_the_wardens_read_adds_nothing_to_the_record(
         clock=lambda: max(entry.at for entry in record.kept),
         limits=Flow().limits,
         alerts=lambda: Result("alerts", Answer.PASSED),
+        runner=lambda: LOOK,
+        heartbeat=lambda: SetUp.SET_UP,
     )
     caller = Caller(
         INSTANCE,

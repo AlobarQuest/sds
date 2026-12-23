@@ -9,6 +9,7 @@ import json
 import logging
 import socket
 import threading
+import time
 
 import pytest
 import uvicorn
@@ -29,6 +30,7 @@ from sds.instance.outside_settings import (
     RECORD_ROLE,
 )
 from sds.instance.run import Start, main
+from sds.instance.runner_health import RunnerState
 from sds.instance.serving import (
     GRACEFUL_SHUTDOWN,
     PORT,
@@ -65,11 +67,11 @@ class Served:
     def __init__(self, code=0):
         self.code = code
         self.handed = []
-        self.runner = None
+        self.runner = self.beats = None
 
-    def __call__(self, runner, application):
-        self.runner = runner
-        self.handed.append((runner.wired, application))
+    def __call__(self, parts):
+        self.runner, self.beats = parts.runner, parts.beats
+        self.handed.append((parts.runner.wired, parts.application))
         return self.code
 
 
@@ -108,15 +110,17 @@ def started(tmp_path, values, database, capsys):
                 sender=never_sent,
                 stop_file=stop_file,
                 landlord_credential_file=tmp_path / "landlord-credential",
+                heartbeat_file=start.heartbeat_file,
             ),
             serve=served,
         )
-        start.runner = served.runner
+        start.runner, start.beats = served.runner, served.beats
         lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         return returned, served.handed, lines
 
-    start.runner = None
+    start.runner = start.beats = None
     start.commit_file = commit_file
+    start.heartbeat_file = tmp_path / "heartbeat-address"
     start.bitwarden = bitwarden
     start.settings_file = path
     return start
@@ -144,6 +148,40 @@ def test_the_runners_parts_dont_act_before_it_holds_the_records_lock(started):
     assert started.bitwarden.sdk.calls == asked
 
 
+def another_is_waited_for(health):
+    end = time.monotonic() + 10
+    while health.look().runner is not RunnerState.WAITS and time.monotonic() < end:
+        time.sleep(0.01)
+    return health.look().runner is RunnerState.WAITS
+
+
+def test_every_line_after_the_settings_are_read_names_the_instance(started):
+    """The runner's thread's lines too, and none names the client's own login or host."""
+    ending = threading.Event()
+    _code, _handed, [begun] = started()
+    ending.set()
+    running = threading.Thread(target=started.runner.run, args=(ending,))
+    running.start()
+    running.join(10)
+    _code, _handed, logged = started()
+    names = {line.get("instance") for line in (begun, *logged)}
+    assert len(logged) > 1
+    assert names == {"made-up-instance"}
+
+
+def test_with_no_address_placed_the_instance_starts_and_says_the_heartbeat_isnt_set_up(started):
+    """`never_sent` fails the test on any request."""
+    ending = threading.Event()
+    ending.set()
+    code, [(_wired, application)], _logged = started()
+    assert code == 0
+    started.beats.run(ending)
+    _code, _handed, logged = started()
+    [said] = [line for line in logged if line["event"] == "no heartbeat is sent: its address"]
+    assert said["answer"] == "not set up"
+    assert TestClient(application).get("/health/ready").json()["heartbeat"] == "not set up"
+
+
 def test_the_application_is_ready_while_another_runner_holds_the_records_lock(started, database):
     """A rolling deploy: the new container turns healthy while the old one still acts."""
     engine = open_engine(database.address("running"))
@@ -155,8 +193,10 @@ def test_the_application_is_ready_while_another_runner_holds_the_records_lock(st
         with capture_logs() as logs:
             waiting = threading.Thread(target=started.runner.run, args=(ending,))
             waiting.start()
+            assert another_is_waited_for(started.runner.wired.health)
             response = TestClient(application).get("/health/ready")
-            assert (response.status_code, response.json()) == (200, {"status": "ready"})
+            assert (response.status_code, response.json()["status"]) == (200, "ready")
+            assert response.json()["runner"] == RunnerState.WAITS.value
             ending.set()
             waiting.join(20)
         assert not waiting.is_alive()
@@ -177,7 +217,9 @@ def test_what_serve_returns_is_the_exit_code(started):
 def test_the_application_reads_the_record_as_the_running_part(started):
     _code, [(_wired, application)], _logged = started()
     response = TestClient(application).get("/health/ready")
-    assert (response.status_code, response.json()) == (200, {"status": "ready"})
+    # The record is read, and is this build's: only the runner's first pass is waited for.
+    assert response.json()["status"] == "couldn't check"
+    assert response.json()["reason"] == RunnerState.FIRST.value
 
 
 @pytest.mark.parametrize(("method", "path"), PATHS)
@@ -222,17 +264,18 @@ def test_a_credential_that_cant_be_read_refuses_to_start_naming_it(started):
 
 
 def test_the_server_listens_on_its_port_with_no_access_log():
-    config = server_config(FastAPI())
+    config = server_config(FastAPI(), "made-up-instance")
     assert (config.host, config.port, config.access_log) == ("0.0.0.0", PORT, False)
     assert config.server_header is False
     assert config.timeout_graceful_shutdown == GRACEFUL_SHUTDOWN
 
 
-def test_the_servers_own_log_lines_are_json_on_stdout(capsys):
-    server_config(FastAPI())
+def test_the_servers_own_log_lines_are_json_on_stdout_and_name_the_instance(capsys):
+    server_config(FastAPI(), "made-up-instance")
     logging.getLogger("uvicorn.error").warning("made-up line")
     [line] = capsys.readouterr().out.splitlines()
-    assert json.loads(line)["event"] == "made-up line"
+    logged = json.loads(line)
+    assert (logged["event"], logged["instance"]) == ("made-up line", "made-up-instance")
 
 
 class LocalServer(uvicorn.Server):

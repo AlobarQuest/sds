@@ -12,6 +12,7 @@ from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.exposures import MarkedRotated, exposure_of
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
 from tests.orchestrator.conftest import InMemoryRecord
 
 CLIENT = "client-made-up"
@@ -68,11 +69,33 @@ def warden():
     return MadeUpWarden()
 
 
+class SettableStop:
+    def __init__(self):
+        self.switch = Switch.CLEAR
+
+    def ask(self, stage):
+        return self.switch
+
+
 @pytest.fixture
-def lane(record, warden):
+def stop():
+    return SettableStop()
+
+
+@pytest.fixture
+def lane(record, warden, stop):
     """The lane over the record, raising every day to the made-up Warden, with any field changed."""
     return lambda **changes: ExposureLane(
-        **({"works": record, "by": INSTANCE, "raise_to_warden": warden, "every": A_DAY} | changes)
+        **(
+            {
+                "works": record,
+                "by": INSTANCE,
+                "raise_to_warden": warden,
+                "stop": stop,
+                "every": A_DAY,
+            }
+            | changes
+        )
     )
 
 

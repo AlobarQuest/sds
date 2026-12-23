@@ -61,6 +61,10 @@ check with a reason that never names the value or the path. The landlord caller 
 credential from it at each call, the Bitwarden module reads its token at each login, and Change
 Manager reads its credential at each call.
 
+The heartbeat (`heartbeat`) takes the placed file that holds its address, the outbound guard, and,
+at each beat, the health of the part that sends it, the landlord or the instance. It sends success,
+the failure signal, or nothing, and gives out whether an address is set up, never the address.
+
 The login token check's four settings, which the instance reads: the login service, its published
 keys, the client's Change Manager, and the login. The Warden's login token check reads the same
 login service and published keys, with the Warden's system-wide view and the Warden's login. From

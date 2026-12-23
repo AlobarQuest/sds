@@ -11,6 +11,8 @@ not the lock is held, so in a rolling deploy the new container answers while the
   silently. That's the one alert a runner without the lock sends, on a book of its own
   (`sds.instance.alert_book`), so it's sent again as any open condition is; the works' and the
   lanes' alerts are the acting runner's alone.
+- **While it waits,** health says so (`sds.instance.runner_health`), and hears of an alert on that
+  book that didn't arrive.
 - **Losing it.** `Acting` finds the loss before the next act, and `run` looks before each pass. The
   runner ends, waits for nothing, and `run` raises, so the process exits non-zero and the hosting
   starts it again. What this process holds in memory may be behind what another runner did since,
@@ -77,6 +79,7 @@ class OneRunner:
             LOG.info("the runner ended before it held the record's lock")
             return
         self._acting.begin(ending)
+        self.wired.health.holds_the_lock()
         LOG.info("the runner holds the record's lock")
 
         def wait(seconds: float) -> bool:
@@ -97,12 +100,14 @@ class OneRunner:
 
     def _taken(self, ending: threading.Event) -> bool:
         waited, raise_at, try_at = 0.0, LONG_WAIT, 0.0
+        self.wired.health.asks_for_the_lock(self._alerts.path)
         while not ending.is_set():
             pause = self._poll
             try:
                 with the_loop():
                     if self._lock.take():
                         return True
+                self.wired.health.waits()
                 if not waited:
                     LOG.info("the runner waits for the record's lock, which another holds")
                 if waited >= raise_at:

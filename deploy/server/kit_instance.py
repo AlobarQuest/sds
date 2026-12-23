@@ -3,7 +3,9 @@ none of the files placed in the last and on its destination's network alone; so 
 this step places them again and joins the instance to the client's landlord network.
 
 A new container's Warden's stop holds: the instance acts on nothing until a person clears it (rule
-35). Change Manager is the landlord's to create, on the instance's own ask, as onboarding asks it.
+35). Nor does a new container have the heartbeat's address, which a person places: Healthchecks
+makes it, so the kit never holds it. Change Manager is the landlord's to create, on the instance's
+own ask, as onboarding asks it.
 """
 
 import hashlib
@@ -38,6 +40,7 @@ from sds.checks.json_object import object_from
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import (
     BITWARDEN_TOKEN_FILE,
+    HEARTBEAT_ADDRESS_FILE,
     LANDLORD_CREDENTIAL_FILE,
     PLACED,
     WARDENS_STOP_FILE,
@@ -55,6 +58,10 @@ ASK_REFUSED: Final = 2
 # How a person clears the stop, as root on the server. `docs/operations/server-run.md` gives it too.
 CLEAR_THE_STOP: Final = (
     f"printf '{CLEAR}\\n' | docker exec -i -u 0 {{instance}} sh -c 'cat > {WARDENS_STOP_FILE}'"
+)
+NO_HEARTBEAT: Final = (
+    "the instance sends no heartbeat until a person places its address:"
+    " `docs/operations/server-run.md`, under The instance's health and heartbeat, says how"
 )
 
 
@@ -110,14 +117,19 @@ def _is_on(found: Details | None, hosts: Sequence[HostEntry]) -> bool:
 
 
 def wardens_stop(kit: Kit) -> bool:
-    """Says what a person has to do when the instance's Warden's stop still holds (rule 35). The
-    kit never clears it."""
+    """Says what a person has to do when the instance's Warden's stop still holds (rule 35), which
+    the kit never clears, and when its heartbeat has no address."""
+    left = []
+    if kit.server.kind(kit.names.instance, str(HEARTBEAT_ADDRESS_FILE)) is None:
+        left.append(NO_HEARTBEAT)
     held = kit.server.read_file(kit.names.instance, str(WARDENS_STOP_FILE))
     if held is None or not is_clear(held):
-        kit.left = (
+        # Last, so the line ends with the command alone.
+        left.append(
             "the Warden's stop is set, so the instance acts on nothing until a person clears it: "
             + CLEAR_THE_STOP.format(instance=kit.names.instance)
         )
+    kit.left = "; and ".join(left)
     return False
 
 

@@ -18,10 +18,12 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
   twice is better than never. An alert raised for something that happened once, and that alert-hub
   never took, ends with the process, and its log line stays.
 
-The path to alert-hub is checked at the first pass, and again at each pass until something is
-taken, by sending `check`: an alert as resolved, on a key that never fires. alert-hub ignores a
-resolved alert that isn't open, and tells no one (`sds.modules.alert_hub.sender`). `path` gives
-what's known as a check's answer, which health shows.
+The path to alert-hub is checked at the first pass, again at each pass until something is taken, and
+again once nothing has been taken for `check_every`. The check sends `check`: an alert as resolved,
+on a key that never fires. alert-hub ignores a resolved alert that isn't open, and tells no one
+(`sds.modules.alert_hub.sender`). `path` gives what's known as a check's answer, which health shows
+and the heartbeat rests on. A send that alert-hub hasn't answered yet is couldn't check there, not
+failed, but a failure before it stands until something is taken.
 
 The runner's loop calls everything here but `owe` and `path`, which any thread may.
 """
@@ -38,6 +40,7 @@ from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.instance.alarm import SendsAlerts
 from sds.instance.kinds import WholeNumber
+from sds.instance.off_the_loop import NotAnsweredYet
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
 
@@ -59,28 +62,32 @@ INSTEAD: Final = (
 
 PATH_CHECK: Final = "alerts reach alert-hub"
 NOT_CHECKED: Final = "nothing has been sent to alert-hub since this process started"
+NOT_ANSWERED: Final = "alert-hub hasn't answered what was last sent to it yet"
 NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instance's log says why"
 
 
 @dataclass
 class _Kept:
     """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
-    while it hasn't, and `failed` says it had one in any pass. `closed` says the condition isn't
-    open any more, or never stays open. `instead` says the alert as it was written was refused, so
-    `alert` is the one in fixed words."""
+    while it hasn't, and `failed` says that one in any pass was more than an answer not come yet.
+    `unanswered` says one was that. `closed` says the condition isn't open any more, or never stays
+    open. `instead` says the alert as it was written was refused, so `alert` is the one in fixed
+    words."""
 
     alert: Alert
     taken: SendAnswer | None = None
     at: datetime | None = None
     tried: SendAnswer | None = None
     failed: bool = False
+    unanswered: bool = False
     closed: bool = False
     instead: bool = False
 
 
 class AlertBook:
     """`clock` gives the time, with a zone. `check` is the alert that checks the path, or None for
-    a book that never checks it."""
+    a book that never checks it, and `check_every` how long the path may go with nothing taken
+    before it's checked again."""
 
     def __init__(
         self,
@@ -88,8 +95,10 @@ class AlertBook:
         clock: Callable[[], datetime],
         every: timedelta,
         check: Alert | None = None,
+        check_every: timedelta = timedelta.max,
     ) -> None:
         self.every = every
+        self._check_every = check_every
         self._sender = sender
         self._clock = clock
         self._check = check
@@ -97,6 +106,9 @@ class AlertBook:
         self._kept: dict[str, _Kept] = {}
         self._open: dict[Hashable, frozenset[str]] = {}
         self._last: SendAnswer | None = None
+        # Whether the last send that was answered failed.
+        self._failed = False
+        self._last_at = clock()
 
     def send(self, alert: Alert) -> SendAnswer:
         """alert-hub's answer to `alert`, sent now unless this pass tried it already or alert-hub
@@ -148,7 +160,7 @@ class AlertBook:
         with self._lock:
             for kept in self._kept.values():
                 kept.tried = None
-        if self._check is not None and (self._last is None or self._last.answer is not Send.SENT):
+        if self._check is not None and self._path_is_due():
             answer = self._ask(self._check)
             if answer.answer is Send.SENT:
                 LOG.info("the path to alert-hub was checked")
@@ -157,26 +169,35 @@ class AlertBook:
 
     def path(self) -> Result:
         """Passed when alert-hub took the last thing sent and every alert raised; failed when it
-        didn't; couldn't check while nothing has been sent."""
+        didn't, until it takes something; couldn't check while nothing has been sent, or an answer
+        hasn't come yet."""
         return run_check(PATH_CHECK, self._path)
 
     def _path(self) -> Found:
-        last = self._last
-        if any(kept.failed for kept in self._not_taken()) or (
-            last is not None and last.answer is not Send.SENT
-        ):
+        last, waited_for = self._last, self._not_taken()
+        if self._failed or any(kept.failed for kept in waited_for):
             return Found(1, "path to alert-hub", problems=(NOT_TAKEN,))
         if last is None:
             raise CouldntCheckError(NOT_CHECKED)
+        if isinstance(last, NotAnsweredYet) or any(kept.unanswered for kept in waited_for):
+            raise CouldntCheckError(NOT_ANSWERED)
         return Found(1, "path to alert-hub")
 
     def _not_taken(self) -> list[_Kept]:
         with self._lock:
             return [kept for kept in self._kept.values() if kept.taken is None]
 
+    def _path_is_due(self) -> bool:
+        if self._last is None or self._last.answer is not Send.SENT:
+            return True
+        return self._has_passed(self._check_every, self._last_at)
+
     def _is_due(self, kept: _Kept) -> bool:
-        """Due too when it was taken later than now, by a clock that was wrong."""
-        return kept.at is None or not timedelta(0) <= self._clock() - kept.at < self.every
+        return kept.at is None or self._has_passed(self.every, kept.at)
+
+    def _has_passed(self, period: timedelta, since: datetime) -> bool:
+        """So too when `since` is later than now, by a clock that was wrong."""
+        return not timedelta(0) <= self._clock() - since < period
 
     def _try(self, kept: _Kept) -> SendAnswer:
         alert = kept.alert
@@ -188,7 +209,11 @@ class AlertBook:
             answer = self._ask(kept.alert)
         with self._lock:
             if answer.answer is not Send.SENT:
-                kept.tried, kept.failed = answer, True
+                kept.tried = answer
+                if isinstance(answer, NotAnsweredYet):
+                    kept.unanswered = True
+                else:
+                    kept.failed = True
                 return answer
             kept.taken, kept.at = answer, self._clock()
             if kept.closed and self._kept.get(alert.key) is kept:
@@ -204,7 +229,9 @@ class AlertBook:
             answer = SendAnswer(
                 Send.COULDNT_SEND, reason=f"the sender raised: {type(error).__name__}"
             )
-        self._last = answer
+        self._last, self._last_at = answer, self._clock()
+        if not isinstance(answer, NotAnsweredYet):
+            self._failed = answer.answer is not Send.SENT
         return answer
 
 

@@ -8,6 +8,7 @@ import pytest
 
 from sds.checks.result import Answer
 from sds.instance.alert_book import AlertBook, SentOrOwed
+from sds.instance.off_the_loop import Background, NotAnsweredYet, SenderOffTheLoop
 from sds.instance.runner_alerts import path_check
 from sds.modules.alert_hub.alert import Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
@@ -166,3 +167,74 @@ def test_an_alert_thats_being_sent_now_doesnt_fail_the_path(clock):
     book.end_of_pass()
     book.send(ALERT)
     assert hub.during is Answer.PASSED
+
+
+def test_the_path_is_checked_again_once_nothing_was_taken_for_its_time(made_up, clock):
+    book = AlertBook(made_up, clock, EVERY, CHECK, timedelta(minutes=15))
+    book.end_of_pass()
+    clock.later(14 * 60)
+    book.end_of_pass()
+    assert made_up.sent == [CHECK]
+
+    made_up.takes = False
+    clock.later(60)
+    book.end_of_pass()
+    assert made_up.sent == [CHECK] * 2
+    assert book.path().answer is Answer.FAILED
+
+
+def test_a_send_with_no_answer_yet_is_couldnt_check_and_not_failed(clock):
+    """The send goes on off the loop, and alert-hub takes it later."""
+    waiting = []
+    slow = SenderOffTheLoop(Hub(), Background(start=waiting.append, grace=0))
+    book = AlertBook(slow, clock, EVERY, CHECK)
+    book.send(ALERT)
+    book.end_of_pass()
+    assert book.path().answer is Answer.COULDNT_CHECK
+
+    # The path's own check is taken first, which doesn't say that the alert was.
+    waiting.pop()()
+    book.end_of_pass()
+    assert book.path().answer is Answer.COULDNT_CHECK
+
+    while waiting:
+        waiting.pop(0)()
+    book.end_of_pass()
+    assert book.path().answer is Answer.PASSED
+
+
+def test_a_failed_path_stays_failed_while_its_next_check_waits_for_an_answer(clock):
+    failed = SendAnswer(Send.COULDNT_SEND, reason="made-up")
+    waits = NotAnsweredYet(Send.COULDNT_SEND, reason="made-up")
+    answers = [failed, waits, waits, SendAnswer(Send.SENT, outcome="created")]
+
+    class Slow:
+        def send(self, alert):
+            return answers.pop(0)
+
+    book = AlertBook(Slow(), clock, EVERY, CHECK)
+    said = []
+    for _ in range(4):
+        book.end_of_pass()
+        said.append(book.path().answer)
+    assert said == [Answer.FAILED] * 3 + [Answer.PASSED]
+
+
+def test_a_path_whose_every_send_fails_slowly_is_failed(clock):
+    """Each send ends after the loop has gone on, so no pass sees one end."""
+    waiting = []
+    hub = Hub()
+    slow = SenderOffTheLoop(hub, Background(start=waiting.append, grace=0))
+    book = AlertBook(slow, clock, EVERY, CHECK)
+    hub.takes = False
+    book.end_of_pass()
+    assert book.path().answer is Answer.COULDNT_CHECK
+    for _ in range(3):
+        waiting.pop()()
+        book.end_of_pass()
+        assert book.path().answer is Answer.FAILED
+
+    hub.takes = True
+    waiting.pop()()
+    book.end_of_pass()
+    assert book.path().answer is Answer.PASSED

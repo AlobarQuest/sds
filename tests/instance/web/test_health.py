@@ -18,6 +18,14 @@ from sds.record.engine import open_engine
 
 # Port 1 on this machine: nothing answers there. The password is made up.
 UNREACHABLE = "postgresql://someone:made-up-password@127.0.0.1:1/sds_test_unreachable"
+# What ready says of the made-up runner, `LOOK`, whatever its status.
+ABOUT = {
+    "runner": "its passes finish in time",
+    "lanes": {},
+    "stop": "clear",
+    "alerts": "passed",
+    "heartbeat": "set up",
+}
 
 
 def test_live_names_the_build_as_the_running_commit_too(client):
@@ -36,7 +44,7 @@ def test_live_says_none_when_the_build_is_unknown_and_never_opens_the_database(r
 def test_ready_when_every_migration_is_applied(ready_client, database):
     response = ready_client(database.engine("running")).get("/health/ready")
     assert response.status_code == 200
-    assert response.json() == {"status": "ready"}
+    assert response.json() == {"status": "ready"} | ABOUT
 
 
 def test_not_ready_when_no_migration_is_applied(ready_client, new_database):
@@ -64,7 +72,7 @@ def test_couldnt_check_when_the_database_doesnt_answer(ready_client, capsys, cap
     assert answer["status"] == "couldn't check"
     assert answer["reason"].endswith(": OperationalError")
     written = response.text + capsys.readouterr().out + caplog.text
-    assert "ready couldn't check" in written
+    assert "the instance isn't ready" in written
     assert "made-up-password" not in written
     assert "someone" not in written
 
@@ -73,10 +81,14 @@ def test_couldnt_check_when_the_running_part_cant_read_the_migrations(ready_clie
     ungranted = new_database().migrated()
     response = ready_client(ungranted.engine("running")).get("/health/ready")
     assert response.status_code == 503
-    assert response.json() == {
-        "status": "couldn't check",
-        "reason": "the record's database or its migrations couldn't be read: ProgrammingError",
-    }
+    assert (
+        response.json()
+        == {
+            "status": "couldn't check",
+            "reason": "the record's database or its migrations couldn't be read: ProgrammingError",
+        }
+        | ABOUT
+    )
 
 
 def test_not_ready_and_couldnt_check_give_different_reasons(ready_client, new_database):

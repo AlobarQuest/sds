@@ -37,7 +37,8 @@ get back only that. They're built for each call's member (`sds.instance.member_s
 (`sds.instance.off_the_loop`) and puts it in front of everything the loop would otherwise wait on
 outside the instance: the model station, each module's station that reaches outside, each reporter
 that does, and the runner's and the alarm's sends, which go through one `AlertBook`
-(`sds.instance.alert_book`). Only the model loop's read of an attempt and
+(`sds.instance.alert_book`). Each lane is timed inside that, for `RunnerHealth`
+(`sds.instance.runner_health`). Only the model loop's read of an attempt and
 house rule 5's lane, which reach nothing but the record, run on the loop.
 """
 
@@ -65,12 +66,18 @@ from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_book import ALERT_AGAIN_AFTER, AlertBook
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.change_manager_check import credential_taken
+from sds.instance.heartbeat_settings import (
+    ALERT_PATH_TIME_LIMIT,
+    LANE_TIME_LIMIT,
+    PASS_TIME_LIMIT,
+)
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.instance_secrets import client_of
 from sds.instance.member_stations import EachMembersStation, ReadsRepositories
 from sds.instance.off_the_loop import (
     Background,
     ReporterOffTheLoop,
+    Reports,
     SenderOffTheLoop,
     StationOffTheLoop,
 )
@@ -85,6 +92,7 @@ from sds.instance.run_settings import (
     budget_cost,
 )
 from sds.instance.runner_alerts import path_check, raise_exposure
+from sds.instance.runner_health import Limits, RunnerHealth
 from sds.instance.settings import Settings
 from sds.intake.backup_lane import BackupLane, BackupMissed, BackupReport
 from sds.intake.backup_settings import BACKUP_AT, BACKUP_GRACE, HOUSE_RULE_5_OFF
@@ -247,7 +255,8 @@ class Wired:
     """`every` is the seconds the runner waits between passes; `instance` is the instance's name;
     `sender` is the book of the runner's alerts, which the alarm sends through too;
     `background` runs the work off the loop, which a runner asked to end waits for;
-    `credential` is Change Manager's, which the web application checks each call against."""
+    `credential` is Change Manager's, which the web application checks each call against;
+    `health` is what the runner tells of itself, which the health answer and the heartbeat read."""
 
     orchestrator: Orchestrator
     alarm: Alarm
@@ -259,6 +268,7 @@ class Wired:
     every: int
     credential: ChangeManagerCredential
     background: Background
+    health: RunnerHealth
 
 
 def wire(
@@ -295,6 +305,7 @@ def wire(
         clock,
         timedelta(seconds=settings.value_of(ALERT_AGAIN_AFTER)),
         path_check(name),
+        timedelta(seconds=settings.value_of(ALERT_PATH_TIME_LIMIT)),
     )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
@@ -365,33 +376,40 @@ def wire(
         stop=outside.stop,
         every=timedelta(seconds=settings.value_of(NPM_READ_EVERY)),
     )
+    health = RunnerHealth(
+        Limits(
+            a_pass=settings.value_of(PASS_EVERY) + settings.value_of(PASS_TIME_LIMIT),
+            a_lane=settings.value_of(LANE_TIME_LIMIT),
+            alerts=settings.value_of(ALERT_PATH_TIME_LIMIT),
+        ),
+        sender.path,
+    )
+
+    def on_the_loop[R](lane: str, reporter: Reports[R]) -> NamedLane[R]:
+        return NamedLane(lane, health.timed(lane, reporter))
+
+    def off_the_loop[R](
+        lane: str, reporter: Reports[R], *, only_alerts: bool = False
+    ) -> NamedLane[R]:
+        timed = health.timed(lane, reporter)
+        return NamedLane(lane, ReporterOffTheLoop(timed, background), only_alerts)
+
+    restarts = restart_lane(settings, outside, timeout)
+    exposures = exposure_lane(settings, outside, name)
     return Wired(
         orchestrator=orchestrator,
         alarm=alarm,
         reporters=(
-            NamedLane("the npm lane", ReporterOffTheLoop(SaysWhereItLooked(npm), background)),
-            NamedLane(
-                "house rule 4's restart lane",
-                ReporterOffTheLoop(
-                    SaysWhereItLooked(restart_lane(settings, outside, timeout)), background
-                ),
-            ),
-            NamedLane(
+            off_the_loop("the npm lane", SaysWhereItLooked(npm)),
+            off_the_loop("house rule 4's restart lane", SaysWhereItLooked(restarts)),
+            on_the_loop(
                 "house rule 5's backup lane", SaysWhereItLooked(backup_lane(settings, outside))
             ),
-            NamedLane(
-                "house rule 2's rotation lane",
-                ReporterOffTheLoop(rotation_lane(settings, outside), background),
-            ),
-            NamedLane(
-                "the exposed credentials' lane",
-                ReporterOffTheLoop(
-                    SaysWhereItLooked(exposure_lane(settings, outside, name)), background
-                ),
-            ),
-            NamedLane(
+            off_the_loop("house rule 2's rotation lane", rotation_lane(settings, outside)),
+            off_the_loop("the exposed credentials' lane", SaysWhereItLooked(exposures)),
+            off_the_loop(
                 "the client's secrets' ages lane",
-                ReporterOffTheLoop(client_ages_lane(settings, outside), background),
+                client_ages_lane(settings, outside),
                 only_alerts=True,
             ),
         ),
@@ -402,6 +420,7 @@ def wire(
         every=settings.value_of(PASS_EVERY),
         credential=credential,
         background=background,
+        health=health,
     )
 
 
@@ -465,6 +484,7 @@ def exposure_lane(settings: Settings, outside: Outside, instance: str) -> Exposu
         works=outside.record,
         by=Actor(ActorKind.INSTANCE, instance),
         raise_to_warden=partial(raise_exposure, outside.sender, instance),
+        stop=outside.stop,
         every=timedelta(seconds=settings.value_of(EXPOSURE_RAISED_AGAIN_EVERY)),
         every_for={member: timedelta(seconds=every) for member, every in every_for.items()},
         tells_the_warden=settings.value_of(EXPOSURE_TELLS_THE_WARDEN),

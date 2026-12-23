@@ -31,6 +31,7 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.json_logs import configure_logging
 from sds.instance.outside import record_engine
 from sds.instance.outside_settings import RECORD_OWNER_ROLE, RECORD_ROLE
+from sds.instance.run_settings import INSTANCE_NAME
 from sds.instance.settings import SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.record.access import let_read_and_add
@@ -59,6 +60,7 @@ def main(argv: Sequence[str] | None = None, *, given: TextIO | None = None) -> i
     except SettingsRefusedError as refusal:
         LOG.error("the command refuses to start on its settings", problems=list(refusal.problems))
         return REFUSES_TO_START
+    configure_logging(settings.value_of(INSTANCE_NAME))
     password = _password((given or sys.stdin).read())
     if password is None:
         LOG.error("the command refuses to start: no owner's password on standard input")

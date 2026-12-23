@@ -1,4 +1,5 @@
-"""The three settings an instance starts without: each has its default when the file leaves it out,
+"""Three of the settings an instance starts without, beside the heartbeat's
+(`heartbeat/test_rule_32.py`): each has its default when the file leaves it out,
 and a bad value of one that's there refuses the start, naming it (rule 20)."""
 
 import pytest
