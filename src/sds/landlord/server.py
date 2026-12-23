@@ -3,9 +3,11 @@ private network it shares with the instances (`private_hosts`). It has no public
 request on each connection; nothing is ever redirected.
 
 - `GET /health`: `200` `{"status": "live"}`.
-- `GET /health/ready`: `200` when the firewall's last probe passed, or `503`: `{"status",
-  "firewall", "age_s"}`, `ready` or `not ready`, the probe's answer, and its age in seconds, null
-  before the first (`launch_network.readiness`). A `503`'s reason is in the log line alone.
+- `GET /health/ready`: `200` when the firewall's last probe passed and the list in place is good, or
+  `503`: `{"status", "firewall", "list", "age_s"}`, `ready` or `not ready`, the probe's answer, the
+  list's (`client_list`), and the probe's age in seconds, null before the first
+  (`launch_network.readiness`). While the list in place is bad, asks are still answered from the
+  last good one. A `503`'s reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
@@ -32,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
 
 from sds.checks.result import Answer as Found
+from sds.checks.result import combine
 from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
 from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
@@ -179,14 +182,17 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _ready(landlord: Landlord) -> Answer:
-    result, age = readiness(landlord.launches)
-    ready = result.answer is Found.PASSED
+    firewall, age = readiness(landlord.launches)
+    listed = landlord.clients.in_place()
+    ready = combine("the landlord's readiness", (firewall, listed)).answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
-        "firewall": result.answer.value,
+        "firewall": firewall.answer.value,
+        "list": listed.answer.value,
         "age_s": None if age is None else round(age),
     }
-    return Answer(200 if ready else COULDNT_CHECK, body, reason=result.reason)
+    reason = "; ".join(each.reason for each in (firewall, listed) if each.reason)
+    return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
 
 
 def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:

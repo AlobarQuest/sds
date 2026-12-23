@@ -6,6 +6,7 @@ from ipaddress import IPv4Address, IPv4Network
 
 import pytest
 
+from sds.landlord.client_list import ClientList
 from sds.landlord.clients import ListError
 from sds.landlord.docker import API, Docker
 from sds.landlord.proxy_networks import hold_everywhere, others_range, proxys_address
@@ -25,7 +26,9 @@ def docker(creating):
 
 
 def hold(creating):
-    hold_everywhere(creating.launches.docker, PROXY, creating.paths["clients"])
+    path, journal = creating.paths["clients"], creating.launches.journal
+    clients = ClientList(path, path.parent / "state", journal)
+    hold_everywhere(creating.launches.docker, PROXY, clients)
 
 
 def test_a_replaced_proxy_joins_every_clients_networks_again_at_its_address(creating, docker):

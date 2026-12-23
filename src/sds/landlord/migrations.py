@@ -63,7 +63,7 @@ from sds.identity_and_secrets.landlord_replies import RESOURCE, is_a_name
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
 from sds.landlord.clients import NOBODYS, Client, ListError
-from sds.landlord.created import is_over_share, listed_clients
+from sds.landlord.created import is_over_share
 from sds.landlord.journal import EXIT_CODE, MIGRATION_KEYS, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -132,7 +132,7 @@ def answer_migrate_ask(landlord: Landlord, path: str, client: str, body: bytes) 
     if len(checked) != len(given) or not _is_shaped(checked):
         return Answer(MALFORMED, resource=resource)
     try:
-        listed = listed_clients(landlord.clients, landlord.launches.journal).get(client, NOBODYS)
+        listed = landlord.clients.read().get(client, NOBODYS)
         app = listed.apps.get(checked[APP_KEY])
         if app is None or listed.databases.get(checked[RESOURCE]) is None:
             return refused(resource)

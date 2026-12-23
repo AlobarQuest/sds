@@ -53,7 +53,7 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | Setting | Example's value | What it says |
 |---|---|---|
 | `SDS_LANDLORD_COMMIT` | `"0000000000000000000000000000000000000000"` | The commit its image was built from: the image gives it itself, and the kit never does |
-| `SDS_LANDLORD_CLIENTS` | `"/var/lib/sds-landlord/clients.toml"` | Its list of each client's resources, on its state volume |
+| `SDS_LANDLORD_CLIENTS` | `"/var/lib/sds-landlord/clients.toml"` | Its list of each client's resources and public names, on its state volume, read at each ask: [how to change it](server-run.md#changing-the-landlords-list) |
 | `SDS_LANDLORD_CREDENTIAL_HASHES` | `"/var/lib/sds-landlord/hashes.json"` | Each client's credential hash, on its state volume |
 | `SDS_LANDLORD_GITHUB_APP_ID` | `"1"` | The GitHub App's id: step W1 gives it |
 | `SDS_LANDLORD_GITHUB_APP_KEY_FILE` | `"/run/sds/github-app-key"` | Where the App's key is placed |
@@ -70,7 +70,6 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_LAUNCH_DNS` | `'["1.1.1.1", "1.0.0.1"]'` | The public DNS servers a launch asks, since it can't reach a private one |
 | `SDS_LANDLORD_SERVED_HERE` | `'["id.example.test"]'` | The public names this server's proxy serves that SDS's own containers call, such as the login service's: a new Change Manager reaches each through the proxy |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@<digest>"` | The probe's image, the Python base the SDS images pin (rule 33). The kit reads it from `images/base/Dockerfile`, which gives the digest |
-| `SDS_LANDLORD_CLIENT_NAMES` | `'{"testclient": {"change_manager": ["change-manager.example.test"], "apps": ["member.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (rule 19). The instance and the landlord have no public name, so neither is here |
 | `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, which the landlord holds at one fixed address on each client's networks, where those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |

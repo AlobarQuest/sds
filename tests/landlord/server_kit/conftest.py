@@ -20,6 +20,8 @@ from kit_server import Details, Network, Ran, Server
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
+from sds.landlord.client_list import good_clients
+from sds.landlord.clients import ListError
 from sds.landlord.credentials import hash_of, new_credential
 from sds.landlord.vendors import Container, Executed, PathKind, VendorFailed
 
@@ -233,6 +235,8 @@ class FakeServer(Server):
             case ["bash", script, *_]:
                 assert Path(script).is_file()
                 return self._firewall()
+            case ["docker", "exec", "-i", name, _, "-m", "sds.landlord.change_list"]:
+                return self._change_list(name, (given or "").encode())
             case ["docker", "exec", "-i", _, "sh", "-c", psql]:
                 return self._psql(psql, given or "")
             case ["docker", "exec", "-i", _, _, "-", *arguments]:
@@ -240,6 +244,16 @@ class FakeServer(Server):
             case ["docker", "run", *_]:
                 return self._migrate()
         raise AssertionError(f"a command the fake doesn't know: {command}")
+
+    def _change_list(self, name, given):
+        """The landlord's own check of a new list, on a landlord with no created record."""
+        try:
+            good_clients(given, {})
+        except ListError as error:
+            return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
+        self.boxes[name].files["/var/lib/sds-landlord/clients.toml"] = (given, 0o600, SDS_OWNER)
+        self.changes.append(f"change list {name}")
+        return Ran(0, '{"answer": "passed"}\n')
 
     def _firewall(self):
         if "firewall" in self.failing:

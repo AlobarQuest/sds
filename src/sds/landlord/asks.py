@@ -51,9 +51,8 @@ from sds.identity_and_secrets.landlord_set import (
 )
 from sds.landlord.answers import COULDNT_CHECK, MALFORMED, Answer, refused
 from sds.landlord.backup_settings import Backups
-from sds.landlord.client_names import ClientNames
+from sds.landlord.client_list import ClientList
 from sds.landlord.clients import NOBODYS, Client, ListError
-from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.launches import Launches
 from sds.landlord.on_branch import on_branch
@@ -64,18 +63,16 @@ from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 
 @dataclass(frozen=True)
 class Landlord:
-    """What the asks are served from: the list's and the hashes' paths, the vendors, the
-    launches, the caps on a read of logs, each client's public names (`client_names`), the public
-    names served on this server that SDS's own containers call, and what a backup needs, none when
-    backups aren't set."""
+    """What the asks are served from: the clients' list, the hashes' path, the vendors, the
+    launches, the caps on a read of logs, the public names served on this server that SDS's own
+    containers call, and what a backup needs, none when backups aren't set."""
 
-    clients: Path
+    clients: ClientList
     hashes: Path
     tokens: TokenIssuer
     hosting: Hosting
     launches: Launches
     logs_caps: LogsCaps
-    client_names: ClientNames
     served_here: tuple[str, ...]
     backups: Backups | None = None
     migrations: MigrationSettings | None = None
@@ -152,7 +149,7 @@ def answer_ask(landlord: Landlord, path: str, client: str, body: bytes) -> Answe
     if len(checked) != len(given) or not ask.shaped(checked):
         return Answer(MALFORMED, resource=checked[RESOURCE])
     try:
-        clients = listed_clients(landlord.clients, landlord.launches.journal)
+        clients = landlord.clients.read()
         return ask.act(landlord, clients.get(client, NOBODYS), checked)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,

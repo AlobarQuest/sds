@@ -24,7 +24,7 @@ from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.placed_file import CredentialAnswer
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
-from sds.landlord.client_names import ClientHosts, ClientNames
+from sds.landlord.client_list import ClientList
 from sds.landlord.clients import Repository
 from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
@@ -45,19 +45,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 BUILT_FROM = "89abcdef0123456789abcdef0123456789abcdef"
 EXPIRES = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
-# Each client's public names, and the proxy's container, all made up.
-CLIENT_NAMES = ClientNames(
-    clients={
-        "client-a": ClientHosts(
-            change_manager=("change-manager-a.example.test",),
-            apps=("web-a.example.test",),
-        ),
-        "client-b": ClientHosts(
-            change_manager=("change-manager-b.example.test",),
-            apps=("web-b.example.test",),
-        ),
-    },
-)
+# The proxy's container, made up.
 PROXY = "made-up-proxy"
 # The public names the server's proxy serves that SDS's own containers call.
 SERVED_HERE = ("id.example.test",)
@@ -76,6 +64,10 @@ installation = 101
 [clients.client-a.apps]
 a-web-app = "appuuida1"
 
+[clients.client-a.public_names]
+change_manager = ["change-manager-a.example.test"]
+apps = ["web-a.example.test"]
+
 [clients.client-a.share]
 cpu_millicores = 4000
 memory_mib = 8192
@@ -86,6 +78,10 @@ installation = 202
 
 [clients.client-b.apps]
 b-web-app = "appuuidb1"
+
+[clients.client-b.public_names]
+change_manager = ["change-manager-b.example.test"]
+apps = ["web-b.example.test"]
 
 [clients.client-b.share]
 cpu_millicores = 4000
@@ -226,13 +222,12 @@ def running_landlord(
     write_hashes(hashes, credentials)
     launches = launches or fake_launches(tmp_path)
     served = Landlord(
-        clients=clients,
+        clients=ClientList(clients, tmp_path / "state", launches.journal),
         hashes=hashes,
         tokens=tokens,
         hosting=hosting,
         launches=launches,
         logs_caps=logs_caps,
-        client_names=CLIENT_NAMES,
         served_here=SERVED_HERE,
         backups=backups,
         migrations=migrations,

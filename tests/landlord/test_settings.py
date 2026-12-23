@@ -13,7 +13,6 @@ from sds.landlord.backup_settings import (
     DEFAULT_DUMP_SECONDS,
     DEFAULT_RETENTION_DAYS,
 )
-from sds.landlord.client_names import ClientHosts, ClientNames
 from sds.landlord.docker import MIB
 from sds.landlord.launches import DEFAULT_READ_CAPS
 from sds.landlord.settings import (
@@ -25,14 +24,6 @@ from sds.landlord.settings import (
 )
 from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
 
-CLIENT_NAMES_SETTING = json.dumps(
-    {
-        "client-a": {
-            "change_manager": ["change-manager-a.example.test"],
-            "apps": ["web-a.example.test"],
-        }
-    }
-)
 GOOD = {
     "SDS_LANDLORD_COMMIT": BUILT_FROM,
     "SDS_LANDLORD_CLIENTS": "/made-up/clients.toml",
@@ -52,7 +43,6 @@ GOOD = {
     "SDS_LANDLORD_LAUNCH_DNS": '["1.1.1.1", "1.0.0.1"]',
     "SDS_LANDLORD_SERVED_HERE": '["id.example.test"]',
     "SDS_LANDLORD_PROBE_IMAGE": PROBE_IMAGE,
-    "SDS_LANDLORD_CLIENT_NAMES": CLIENT_NAMES_SETTING,
 }
 
 
@@ -82,9 +72,6 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         read_mib=DEFAULT_READ_CAPS.most_bytes // MIB,
         read_entries=DEFAULT_READ_CAPS.most_entries,
         read_seconds=DEFAULT_READ_CAPS.seconds,
-        client_names=ClientNames(
-            {"client-a": ClientHosts(("change-manager-a.example.test",), ("web-a.example.test",))}
-        ),
         proxy=DEFAULT_PROXY,
         backup_bytes=DEFAULT_DUMP_BYTES,
         backup_seconds=DEFAULT_DUMP_SECONDS,
@@ -123,12 +110,6 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         ("SDS_LANDLORD_SERVED_HERE", None),
         ("SDS_LANDLORD_SERVED_HERE", '["https://id.example.test"]'),
         ("SDS_LANDLORD_PROBE_IMAGE", "registry.example.test/made-up/probe:3.12"),
-        ("SDS_LANDLORD_CLIENT_NAMES", None),
-        ("SDS_LANDLORD_CLIENT_NAMES", "landlord.example.test"),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": ["*.example.test"], "apps": []}}'),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": []}}'),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"A": {"change_manager": [], "apps": []}}'),
-        ("SDS_LANDLORD_CLIENT_NAMES", '{"c": {"change_manager": [], "app": []}}'),
         ("SDS_LANDLORD_PROXY", "Coolify Proxy"),
     ],
 )

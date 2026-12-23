@@ -1,6 +1,6 @@
-"""The landlord's list of each client's resources (D-126), its own TOML file, read whole at each
-ask so a change to it needs no restart. The landlord refuses a name not on the asking client's list
-on this list alone, never on anything an ask claims (rule 18).
+"""The landlord's list of each client's resources (D-126), its own TOML file, and what it has to
+look like. The landlord refuses a name not on the asking client's list on this list alone, never on
+anything an ask claims (rule 18). `client_list` reads it at each ask and says which list is used.
 
 The shape, under `[clients.<client>]`, where every name is a lowercase DNS label:
 
@@ -14,52 +14,50 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
   containers that stand for the client and that the landlord didn't create, such as its instance,
   its record's database, and the landlord itself. Each counts toward the client's share.
 - `[clients.<client>.hosting]`: where the onboarding asks create the client's resources in Coolify
-  (`HOSTING_KEYS`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches its
+  (`Hosting`): the uuids of its `project`, `server`, and the GitHub App Coolify reaches its
   repositories through (`github_app`), its `environment`'s name, its two networks (D-155) by name,
   `apps_network` and `instance_network`, each with its Coolify destination's uuid
   (`apps_destination`, `instance_destination`), and the Change Manager and Postgres images to create
   for it, each pinned by its digest (`change_manager_image`, `database_image`, rule 33). A client
   with no hosting listed creates nothing.
+- `[clients.<client>.public_names]`: the public names the proxy serves for the client, two lists of
+  hosts, `change_manager`, its Change Manager's, and `apps`, its members' apps' (`client_names`). A
+  client with none listed has none. There's no place here for an instance or the landlord, since
+  neither has a public name.
 
-The resources the landlord created for a client are in its journal, not here (`created`). A name
-stands for one resource: a name listed twice, for one client or two, a network's among them, makes
-the list unreadable. A list it can't read whole raises `ListError`, naming what's wrong.
+The resources the landlord created for a client are in its journal, not here (`created`), and what
+no two clients may both hold is in `held_twice`. A list not of this shape raises `ListError`, which
+names every problem by its key and gives no value.
 """
 
 import re
 import tomllib
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_replies import RESOURCE_NAME
+from sds.identity_and_secrets.outbound import HOST
 
 REPOSITORY_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # A Coolify application's uuid, which Coolify makes of lowercase letters and digits.
 APP_ID: Final = RESOURCE_NAME
-CLIENT_KEYS: Final = frozenset({"repositories", "apps", "share", "standing", "hosting"})
-REPOSITORY_KEYS: Final = frozenset({"repository", "installation"})
+CLIENT_KEYS: Final = frozenset(
+    {"repositories", "apps", "share", "standing", "hosting", "public_names"}
+)
 SHARE_KEYS: Final = frozenset({"cpu_millicores", "memory_mib"})
 IMAGE_KEYS: Final = frozenset({"change_manager_image", "database_image"})
-HOSTING_KEYS: Final = frozenset(
-    {
-        "project",
-        "environment",
-        "server",
-        "github_app",
-        "apps_network",
-        "apps_destination",
-        "instance_network",
-        "instance_destination",
-        *IMAGE_KEYS,
-    }
-)
 
 
 class ListError(Exception):
-    """The list can't be read whole. The message says what's wrong."""
+    """A file of the landlord's, its list or its buckets, can't be used. `problems` says each thing
+    wrong with it, by key, and never a value."""
+
+    def __init__(self, *problems: str) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
 
 
 @dataclass(frozen=True)
@@ -98,10 +96,18 @@ class Hosting:
 
 
 @dataclass(frozen=True)
+class PublicNames:
+    """The public names of one client's Change Manager and of its members' apps."""
+
+    change_manager: tuple[str, ...] = ()
+    apps: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Client:
     """The client's resources by name: its repositories, its apps (each a Coolify application's
-    uuid), its databases (each a Coolify database's uuid), its share, its hosting, and the limits of
-    SDS's own containers that stand for it, by their names."""
+    uuid), its databases (each a Coolify database's uuid), its share, its hosting, its public names,
+    and the limits of SDS's own containers that stand for it, by their names."""
 
     repositories: Mapping[str, Repository]
     apps: Mapping[str, str]
@@ -109,6 +115,7 @@ class Client:
     hosting: Hosting | None = None
     databases: Mapping[str, str] = field(default_factory=dict)
     standing: Mapping[str, Share] = field(default_factory=dict)
+    public_names: PublicNames = field(default_factory=PublicNames)
 
     def names(self) -> tuple[str, ...]:
         """Every name the client holds, its resources' and its networks', each as often as it's
@@ -127,84 +134,134 @@ class Client:
 NOBODYS: Final = Client(repositories={}, apps={})
 
 
-def read_clients(path: Path) -> dict[str, Client]:
-    """Each client's resources, by the client's name."""
+@dataclass(frozen=True)
+class _Shape:
+    """What a value has to be, and how a problem says so."""
+
+    fits: Callable[[Any], bool]
+    said: str
+
+
+def _matching(pattern: re.Pattern[str], said: str) -> _Shape:
+    return _Shape(lambda v: isinstance(v, str) and pattern.fullmatch(v) is not None, said)
+
+
+_LABEL: Final = _matching(RESOURCE_NAME, "a lowercase DNS label")
+_APP: Final = _matching(APP_ID, "a Coolify application's uuid")
+_WHOLE: Final = _Shape(lambda v: type(v) is int and v >= 1, "a positive whole number")
+_IMAGE: Final = _Shape(is_a_pinned_image, "an image pinned by its digest")
+_HOSTS: Final = _Shape(
+    lambda v: isinstance(v, list) and all(isinstance(e, str) and HOST.fullmatch(e) for e in v),
+    "a list of public hosts",
+)
+_REPOSITORY: Final = {
+    "repository": _matching(REPOSITORY_NAME, "owner/name"),
+    "installation": _WHOLE,
+}
+_SHARE: Final = dict.fromkeys(sorted(SHARE_KEYS), _WHOLE)
+_HOSTING: Final = {
+    each.name: _IMAGE if each.name in IMAGE_KEYS else _LABEL for each in fields(Hosting)
+}
+_PUBLIC_NAMES: Final = {each.name: _HOSTS for each in fields(PublicNames)}
+
+
+def read_list(path: Path) -> bytes:
     try:
-        listed = tomllib.loads(path.read_text())
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        return path.read_bytes()
+    except OSError as error:
         raise ListError(f"the list can't be read: {type(error).__name__}") from None
-    if set(listed) != {"clients"} or not isinstance(listed["clients"], dict):
-        raise ListError("the list holds one table, clients, and nothing else")
-    clients = {
-        _name(client, "a client"): _client(each) for client, each in listed["clients"].items()
-    }
-    names = [name for client in clients.values() for name in client.names()]
-    if len(names) != len(set(names)):
-        raise ListError("the list names one resource twice")
+
+
+def clients_from(given: bytes) -> dict[str, Client]:
+    """Each client's resources, by the client's name, from the list's content, or `ListError`
+    naming everything in it that isn't of its shape."""
+    try:
+        listed = tomllib.loads(given.decode())
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        # The error's text can quote the list, so only its type is said.
+        raise ListError(f"the list isn't TOML: {type(error).__name__}") from None
+    problems = [f"{key}: nothing declares it" for key in listed if key != "clients"]
+    if "clients" not in listed:
+        problems.append("clients: it's missing")
+    named = _named(listed.get("clients", {}), "clients", problems)
+    clients = {name: _client(each, f"clients.{name}", problems) for name, each in named.items()}
+    if problems:
+        raise ListError(*problems)
     return clients
 
 
-def _name(name: object, what: str) -> str:
-    if not isinstance(name, str) or RESOURCE_NAME.fullmatch(name) is None:
-        raise ListError(f"the list names {what} with what isn't a lowercase DNS label")
-    return name
+def _table(given: object, at: str, problems: list[str]) -> dict[str, Any]:
+    if isinstance(given, dict):
+        return given
+    problems.append(f"{at}: it isn't a table")
+    return {}
 
 
-def _client(listed: object) -> Client:
-    if not isinstance(listed, dict) or not set(listed) <= CLIENT_KEYS:
-        raise ListError(f"a client lists {', '.join(sorted(CLIENT_KEYS))}, and nothing else")
-    repositories = listed.get("repositories", {})
-    apps = listed.get("apps", {})
-    standing = listed.get("standing", {})
-    if not all(isinstance(each, dict) for each in (repositories, apps, standing)):
-        raise ListError("a client's repositories, apps, and standing are each a table")
-    return Client(
-        repositories={_name(n, "a repository"): _repository(r) for n, r in repositories.items()},
-        apps={_name(n, "an app"): _app(app) for n, app in apps.items()},
-        share=_share(listed["share"]) if "share" in listed else None,
-        hosting=_hosting(listed["hosting"]) if "hosting" in listed else None,
-        standing={_name(n, "a container"): _share(limits) for n, limits in standing.items()},
-    )
+def _named(given: object, at: str, problems: list[str]) -> dict[str, Any]:
+    """A table whose keys are names."""
+    table = _table(given, at, problems)
+    problems += [
+        f"{at}.{name}: its name isn't {_LABEL.said}" for name in table if not _LABEL.fits(name)
+    ]
+    return table
 
 
-def _hosting(listed: object) -> Hosting:
-    if not isinstance(listed, dict) or set(listed) != HOSTING_KEYS:
-        raise ListError("a hosting gives each of its keys, and nothing else")
-    images = {key: listed[key] for key in IMAGE_KEYS}
-    if not all(is_a_pinned_image(image) for image in images.values()):
-        raise ListError("a hosting's images are each pinned by its digest")
-    named = {
-        key: _name(value, "a hosting's uuid or network")
-        for key, value in listed.items()
-        if key not in IMAGE_KEYS
+def _fields(
+    given: object, at: str, shapes: Mapping[str, _Shape], problems: list[str]
+) -> dict[str, Any] | None:
+    """The table's values, one for each of `shapes` and nothing else; None, each problem said,
+    when it isn't so."""
+    table = _table(given, at, problems)
+    if not isinstance(given, dict):
+        return None
+    found = [f"{at}.{key}: nothing declares it" for key in table if key not in shapes]
+    found += [f"{at}.{key}: it's missing" for key in shapes if key not in table]
+    found += [
+        f"{at}.{key}: it isn't {shape.said}"
+        for key, shape in shapes.items()
+        if key in table and not shape.fits(table[key])
+    ]
+    problems += found
+    return None if found else table
+
+
+def _client(given: object, at: str, problems: list[str]) -> Client:
+    table = _table(given, at, problems)
+    problems += [f"{at}.{key}: nothing declares it" for key in table if key not in CLIENT_KEYS]
+
+    def each_named(key: str) -> dict[str, Any]:
+        return _named(table.get(key, {}), f"{at}.{key}", problems)
+
+    def one(key: str, shapes: Mapping[str, _Shape]) -> dict[str, Any] | None:
+        return _fields(table[key], f"{at}.{key}", shapes, problems) if key in table else None
+
+    repositories = {
+        name: _fields(each, f"{at}.repositories.{name}", _REPOSITORY, problems)
+        for name, each in each_named("repositories").items()
     }
-    if named["apps_network"] == named["instance_network"]:
-        raise ListError("a client's apps network and instance network are two networks")
-    return Hosting(**named, **images)
-
-
-def _share(listed: object) -> Share:
-    if not isinstance(listed, dict) or set(listed) != SHARE_KEYS:
-        raise ListError(
-            "a share, or a container's limits, gives cpu_millicores and memory_mib, nothing else"
-        )
-    if any(type(value) is not int or value < 1 for value in listed.values()):
-        raise ListError("a share, or a container's limits, are positive whole numbers")
-    return Share(listed["cpu_millicores"], listed["memory_mib"])
-
-
-def _repository(listed: object) -> Repository:
-    if not isinstance(listed, dict) or set(listed) != REPOSITORY_KEYS:
-        raise ListError("a repository gives its repository and its installation, and nothing else")
-    full_name, installation = listed["repository"], listed["installation"]
-    if not isinstance(full_name, str) or REPOSITORY_NAME.fullmatch(full_name) is None:
-        raise ListError("a repository is owner/name")
-    if type(installation) is not int or installation < 1:
-        raise ListError("an installation is a positive whole number")
-    return Repository(full_name, installation)
-
-
-def _app(app: object) -> str:
-    if not isinstance(app, str) or APP_ID.fullmatch(app) is None:
-        raise ListError("an app stands for a Coolify application's uuid")
-    return app
+    standing = {
+        name: _fields(each, f"{at}.standing.{name}", _SHARE, problems)
+        for name, each in each_named("standing").items()
+    }
+    apps = each_named("apps")
+    problems += [
+        f"{at}.apps.{name}: it isn't {_APP.said}"
+        for name, app in apps.items()
+        if not _APP.fits(app)
+    ]
+    share, hosting = one("share", _SHARE), one("hosting", _HOSTING)
+    if hosting is not None and hosting["apps_network"] == hosting["instance_network"]:
+        problems.append(f"{at}.hosting.instance_network: it's {at}.hosting.apps_network too")
+    names = one("public_names", _PUBLIC_NAMES) or {}
+    return Client(
+        repositories={
+            name: Repository(each["repository"], each["installation"])
+            for name, each in repositories.items()
+            if each is not None
+        },
+        apps=apps,
+        share=None if share is None else Share(**share),
+        hosting=None if hosting is None else Hosting(**hosting),
+        standing={name: Share(**each) for name, each in standing.items() if each is not None},
+        public_names=PublicNames(**{kind: tuple(hosts) for kind, hosts in names.items()}),
+    )

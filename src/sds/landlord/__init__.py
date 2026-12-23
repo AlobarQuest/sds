@@ -1,9 +1,9 @@
 """The landlord.
 
 Takes in:
-An instance's ask, over HTTP on the private network it shares with the landlord, which has no
-public address (`sds.identity_and_secrets.private_hosts`): `POST` to one of the asks' paths with
-the instance's landlord credential as a bearer token and a JSON body of the ask's contract, as the
+An instance's ask, over HTTP on the private network it shares with the landlord, which has no public
+address (`sds.identity_and_secrets.private_hosts`): `POST` to one of the asks' paths with the
+instance's landlord credential as a bearer token and a JSON body of the ask's contract, as the
 instance's landlord caller states it (`sds.identity_and_secrets.landlord*`): a short-lived GitHub
 token for one repository, a deploy of one app at one commit, a set of one variable on one app, a
 secret value to place in one app's container, one of the six launch asks (start, write, run, close
@@ -11,29 +11,30 @@ its network, read out, and remove), one of the three onboarding asks (create a m
 database, or the client's Change Manager, `create_asks`), a restart or a read of logs
 (`hosting_asks`), or a backup of one of the client's databases (`backups`). Its settings
 (`settings`) come from its environment at start. At each ask it reads its list of each client's
-resources and share (`clients`), the SHA-256 of each client's credential (`credentials`), its
-record of each launch and each resource it created (`journal`, `created`), and, through its vendor
-adapters, the GitHub App's key (`github_app`), a member's code (`members_code`), Coolify's token
-(`coolify`), and each client's R2 credential and bucket (`backup_settings`, `r2`), each where it's
-placed, and Docker over its socket (`docker`). Its tool (`issue_credential`) takes a client's name,
-the hashes file, and the path to write a new credential to.
+resources, share, and public names (`clients`; `client_list` says which list is in use), the SHA-256
+of each client's credential (`credentials`), its record of each launch and each resource it created
+(`journal`, `created`), and, through its vendor adapters, the GitHub App's key (`github_app`), a
+member's code (`members_code`), Coolify's token (`coolify`), and each client's R2 credential and
+bucket (`backup_settings`, `r2`), each where it's placed, and Docker over its socket (`docker`). Its
+tools take: `issue_credential`, a client's name, the hashes file, and the path to write a new
+credential to; `change_list`, a new list on its standard input.
 
 Gives out:
-For an ask, the contract's reply: a token for the one repository, started (202, the ask echoed),
-set or placed (200, the value never echoed), a launch's answer (`launch_asks`), created (200, the
-name), or backed up (200, the backup's time, size, checksum, and key); the one refusal (403) for a
-name not on the asking client's own list or a launch it didn't create for that client, a create's
-refusal for limits past the client's share, and a backup's for a database not of Postgres or a dump
-past its cap; 401 with no detail for a credential it doesn't know; 400 for a body not of its
-contract; 413 past its cap on a body; and 503 with no detail when a vendor, its list, its record,
-its hashes, the client's share, or the firewall's probe couldn't check. `/health` gives 200,
-`/health/ready` what the firewall's last probe found and its age, and `/version` the commit it was
-built from. Each request writes one JSON log line to stdout that holds
-no secret. On its schedules (`schedule`), it removes each launch past
-its time limit (`reaper`), probes the firewall (`launch_network`), and holds the proxy at its
-address on each client's networks (`proxy_networks`). Its tool writes a new
-credential to the file given, for the owner alone, and stores only its SHA-256, which rotates one
-client's credential alone.
+For an ask, the contract's reply: a token for the one repository, started (202, the ask echoed), set
+or placed (200, the value never echoed), a launch's answer (`launch_asks`), created (200, the name),
+or backed up (200, the backup's time, size, checksum, and key); the one refusal (403) for a name not
+on the asking client's own list or a launch it didn't create for that client, a create's refusal for
+limits past the client's share, and a backup's for a database not of Postgres or a dump past its
+cap; 401 with no detail for a credential it doesn't know; 400 for a body not of its contract; 413
+past its cap on a body; and 503 with no detail when a vendor, its list, its record, its hashes, the
+client's share, or the firewall's probe couldn't check. `/health` gives 200, `/health/ready` what
+the firewall's last probe found and its age, and whether the list in place is good, and `/version`
+the commit it was built from. Each request writes one JSON log line to stdout that holds no secret.
+On its schedules (`schedule`), it removes each launch past its time limit (`reaper`), probes the
+firewall (`launch_network`), and holds the proxy at its address on each client's networks
+(`proxy_networks`). Its tools: `change_list` puts a new list in place, whole, only when all of it is
+good, and names each problem; `issue_credential` writes a new credential to the file given, for the
+owner alone, and stores only its SHA-256, which rotates one client's credential alone.
 
 It runs outside every instance, as its own image (`python -m sds.landlord`), and no other area
 imports it: its code never ships in an instance.

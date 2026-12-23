@@ -8,8 +8,8 @@ among its databases. A created resource's record is `{"client", "kind", "uuid", 
 is null: when Coolify was asked. Its uuid is null from just before the landlord asks
 Coolify until Coolify answers: a record left so is a create left unfinished, which Coolify may
 hold, so it's on no list and never asked for again; so is a record for a client the list file no
-longer gives. A record of another shape raises
-`JournalError`, and a name that the list file gives too raises `ListError`.
+longer gives. A record of another shape raises `JournalError`. A record is written through
+`client_list`, which refuses one that names what's held already.
 
 The share a client uses is the limits of its standing launches, of each migration this process is
 building or running for it (`Launches.migrating`), of every resource the landlord created for
@@ -23,12 +23,11 @@ import re
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
-from sds.landlord.clients import Client, ListError, read_clients
+from sds.landlord.clients import Client
 from sds.landlord.journal import CLIENT, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
@@ -90,19 +89,15 @@ def asked_at(record: Mapping[str, Any]) -> datetime | None:
     return datetime.fromisoformat(given) if isinstance(given, str) else None
 
 
-def listed_clients(path: Path, journal: Journal) -> dict[str, Client]:
-    """Each client's resources, from the list file at `path` and each create `journal` records as
-    finished."""
-    clients = read_clients(path)
-    listed = {name for client in clients.values() for name in client.names()}
-    for name, record in read_created(journal).items():
-        if record[UUID] is None or record[CLIENT] not in clients:
+def with_created(clients: Mapping[str, Client], created: Created) -> dict[str, Client]:
+    """`clients`, each with the resources that `created` records as finished for it."""
+    whole = dict(clients)
+    for name, record in created.items():
+        if record[UUID] is None or record[CLIENT] not in whole:
             # Unfinished, or for a client no longer listed: on no list, so no ask reaches it.
             continue
-        if name in listed:
-            raise ListError("the list and the landlord's record name one resource twice")
-        clients[record[CLIENT]] = _with(clients[record[CLIENT]], name, record)
-    return clients
+        whole[record[CLIENT]] = _with(whole[record[CLIENT]], name, record)
+    return whole
 
 
 def is_over_share(
