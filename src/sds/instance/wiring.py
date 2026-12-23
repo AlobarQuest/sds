@@ -635,9 +635,8 @@ def module_stations(
     its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of Verify's
     member's checks read waits `member_checks_pause`, and each try of Release's deploy ask after the
     first `deploy_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`).
-    `background` runs each call that reaches outside the
-    instance off the loop, its pause's look at the clock included, so a call that's under way never
-    starts its pause again."""
+    `background` runs each call that reaches outside the instance off the loop, its pause's look at
+    the clock included, so a call that's under way never starts its pause again."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
