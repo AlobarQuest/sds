@@ -239,14 +239,18 @@ def running_landlord(
     logs_caps=DEFAULT_LOGS_CAPS,
     backups=None,
     migrations=None,
+    state_copies=None,
+    credentials=None,
 ):
     """A landlord served on 127.0.0.1 with `tokens`, `hosting`, and `launches` (a fake Docker and
     a fake member's code unless given), its list, its caps on logs, what its backups need and its
-    migrations' limits, each none unless given, and a credential for each of two clients."""
-    credentials = {"client-a": made_up_credential(), "client-b": made_up_credential()}
+    migrations' limits, each none unless given, and a credential for each of two clients.
+    Given their `credentials`, it starts on the list and the hashes already there."""
     clients, hashes = tmp_path / "clients.toml", tmp_path / "hashes.json"
-    clients.write_text(LIST)
-    write_hashes(hashes, credentials)
+    if credentials is None:
+        credentials = {"client-a": made_up_credential(), "client-b": made_up_credential()}
+        clients.write_text(LIST)
+        write_hashes(hashes, credentials)
     launches = launches or fake_launches(tmp_path)
 
     def seconds():
@@ -271,6 +275,7 @@ def running_landlord(
         heartbeat=Heartbeat(PlacedFile(address), outbound(FakeSender())),
         backups=backups,
         migrations=migrations,
+        state_copies=state_copies,
     )
     server = landlord_server(("127.0.0.1", 0), served, built_from=BUILT_FROM)
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)

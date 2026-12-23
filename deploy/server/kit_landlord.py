@@ -2,7 +2,10 @@
 a Coolify service made from `landlord.compose.yaml` that holds the hosting credential (rule 18), and
 its list, once the record that the list names is made. The landlord joins the client's landlord
 network after each start, since Coolify makes its container on the service's own network alone. Its
-two secrets come last, once its list says whose it is."""
+two secrets come last, once its list says whose it is.
+
+And a check of the backup of the landlord's own state, which changes nothing: a person makes its
+bucket (`docs/operations/landlord-backups.md`)."""
 
 import tomllib
 from typing import Final
@@ -20,17 +23,28 @@ from kit_derived import (
     landlords_list,
 )
 from kit_networks import CLIENT_LABEL, HERE, join
-from kit_run import PYTHON, Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
-from kit_server import Details
-from kit_settings import LANDLORD
+from kit_run import (
+    EXEC_CAP,
+    EXEC_LIMIT,
+    PYTHON,
+    Kit,
+    a_persons_step,
+    check_runs_as_given,
+    couldnt_check,
+    failed,
+)
+from kit_server import Details, Server
+from kit_settings import LANDLORD, KitSettings
 
 from sds.checks.json_object import object_from
-from sds.checks.result import Answer
+from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import PLACED
 from sds.landlord.client_list import KEPT
 from sds.landlord.clients import Share
 from sds.landlord.coolify import DIGEST
+from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP
+from sds.landlord.vendors import VendorFailed
 
 COMPOSE: Final = "landlord.compose.yaml"
 # What its compose file mounts: a volume for each folder it writes to, and Docker's socket.
@@ -41,6 +55,17 @@ MOUNTS: Final = frozenset(
 COOLIFYS_NETWORK: Final = "coolify"
 SECRET_MODE: Final = 0o400
 CHANGE_LIST: Final = "sds.landlord.change_list"
+STATES_BACKUP: Final = "landlord's state's backup"
+# Prints what the landlord's health gives under one name. It's a 503, with the same body, while any
+# check hasn't passed.
+HEALTHS_ANSWER: Final = """
+import json, sys, urllib.error, urllib.request
+try:
+    reply = urllib.request.urlopen(sys.argv[1], timeout=10)
+except urllib.error.HTTPError as error:
+    reply = error
+print(json.load(reply)[sys.argv[2]])
+"""
 
 
 def nobody_elses(kit: Kit) -> bool:
@@ -208,6 +233,36 @@ def landlords_readiness(kit: Kit) -> bool:
     own probe is one: it refuses every launch until that shows the firewall's rules in place."""
     kit.answers(kit.landlord, f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready")
     return False
+
+
+def healths_answer(server: Server, landlord: str, name: str) -> str:
+    """What the landlord's health gives under `name`, or nothing when it doesn't say."""
+    address = f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready"
+    asked = (PYTHON, "-c", HEALTHS_ANSWER, address, name)
+    ran = server.execute(landlord, asked, "/", EXEC_LIMIT, EXEC_CAP)
+    return ran.output.decode(errors="replace").strip() if ran.exit_code == 0 else ""
+
+
+def states_backup_check(server: Server, _: KitSettings, landlord: str) -> Result:
+    """Whether the landlord has a good copy of its own state, recent enough, by its own health."""
+    try:
+        said = healths_answer(server, landlord, STATE_BACKUP)
+    except VendorFailed as error:
+        # Not swallowed: what can't be asked is couldn't check, with the reason.
+        return Result(STATES_BACKUP, Answer.COULDNT_CHECK, str(error))
+    if said == Answer.PASSED.value:
+        return Result(STATES_BACKUP, Answer.PASSED)
+    if said == NO_BACKUP:
+        reason = (
+            "the landlord's state has no backup: `docs/operations/landlord-backups.md`, under"
+            " Steps for the landlord's own state, says how to set one up"
+        )
+        return Result(STATES_BACKUP, Answer.FAILED, reason)
+    if said == Answer.FAILED.value:
+        reason = f"the landlord's state has no recent copy: `docker logs {landlord}` says why"
+        return Result(STATES_BACKUP, Answer.FAILED, reason)
+    reason = "the landlord doesn't say whether its state is backed up"
+    return Result(STATES_BACKUP, Answer.COULDNT_CHECK, reason)
 
 
 def _check_nobody_elses(kit: Kit, container: str) -> None:

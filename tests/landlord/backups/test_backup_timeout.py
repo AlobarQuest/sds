@@ -4,7 +4,7 @@ import the landlord's area, so this test holds the two apart sides together."""
 
 from sds.identity_and_secrets.landlord_backup import BACKUP_TIMEOUT
 from sds.landlord.backup_settings import MOST_DUMP_SECONDS
-from sds.landlord.backups import WAIT_SECONDS
+from sds.landlord.backup_turns import WAIT_SECONDS
 from sds.landlord.r2 import PUT_TIMEOUT, TIMEOUT
 
 

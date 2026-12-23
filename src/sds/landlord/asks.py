@@ -61,6 +61,7 @@ from sds.landlord.launches import Launches
 from sds.landlord.on_branch import on_branch
 from sds.landlord.place_secret import is_placeable, place
 from sds.landlord.settings import LogsCaps, MigrationSettings
+from sds.landlord.state_copy import StateCopies
 from sds.landlord.vendors import Hosting, TokenIssuer, VendorFailed
 
 
@@ -69,7 +70,8 @@ class Landlord:
     """What the asks are served from: the clients' list, the hashes' path, the vendors, the
     launches, the caps on a read of logs, what was found of Coolify's version, the public names
     served on this server that SDS's own containers call, and what a backup needs, none when backups
-    aren't set. The health checks and the heartbeat are its health's alone: no ask reads them."""
+    aren't set. The health checks, the heartbeat, and the copies of its own state are its health's
+    alone: no ask reads them."""
 
     clients: ClientList
     hashes: Path
@@ -83,6 +85,7 @@ class Landlord:
     heartbeat: Heartbeat
     backups: Backups | None = None
     migrations: MigrationSettings | None = None
+    state_copies: StateCopies | None = None
 
 
 @dataclass(frozen=True)
