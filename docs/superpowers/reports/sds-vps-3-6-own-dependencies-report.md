@@ -19,7 +19,11 @@ Read from Dependabot's published source; nothing was run.
 - **Only a real run shows:** that GitHub accepts the file, that the pull requests open and touch only the home, that the `*python` ignore matches the image's name, and that a failed weekly run reaches the owner.
 
 ## Checks
-@@CHECKS@@
+- `make check`: `all checks: passed`, 21,283 tests.
+- The advisory check against the real osv.dev: failed before the two updates, naming each advisory and fix; passed after (42 locked dependencies). Tests cover its three answers and replies of the wrong shape.
+- `/code-review` (medium): four nits. Three fixed; the fourth is the point on accepted advisories, under Concerns.
+- `code-standards risk`: `high-risk` (CI files), so `vendor-review` ran: Claude and Codex finished, agy off by configuration. Codex found that the `Images` build step didn't itself refuse an unpinned base image. Reproduced with three failing tests, then fixed. The review wasn't run again after that fix.
+- Not run here: a real image build (this machine has no Docker). The build step's script ran against a stand-in `docker`; CI builds the three images.
 
 ## Concerns
 - **A server's settings file with an `images.probe` line is now refused.** Delete that line before the kit's next run. `server-run.md` says so.
