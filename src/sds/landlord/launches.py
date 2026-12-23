@@ -97,7 +97,8 @@ class Probed:
 class LaunchSettings:
     """The range a launch's network is cut from (D-161), and what a probe tries from it: a port of
     the server's own and one Docker publishes, at the server's address, and a private address with
-    its port (D-164), with the probe's image, pinned by its digest; the public DNS servers a launch
+    its port (D-164), with the probe's image, pinned by its digest; the images a launch may start
+    from, each pinned so (rule 33); the public DNS servers a launch
     asks, since it reaches no private one; and the caps on a read-out."""
 
     launch_range: IPv4Network
@@ -106,6 +107,7 @@ class LaunchSettings:
     published_port: int
     private_target: Target
     probe_image: str
+    launch_images: tuple[str, ...]
     dns: tuple[str, ...]
     read_caps: ReadCaps = DEFAULT_READ_CAPS
 

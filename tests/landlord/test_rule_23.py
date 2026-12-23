@@ -43,6 +43,7 @@ from tests.landlord.conftest import (
 from tests.landlord.test_coolify import HOST, PINNED, STARTED
 from tests.landlord.test_github_app import github_reply
 
+VERSION = Reply(200, b"4.7.13")
 VALUE = "made-up-value-" + made_up_token()
 
 
@@ -64,7 +65,10 @@ def test_rule_23_no_secret_reaches_a_log_line(tmp_path, capfd, app_key, outcome)
     else:
         github_replies = [github_reply(issued, repositories=[{"full_name": issued}])]
         coolify_replies = [echoing(400, coolify_token), echoing(422, VALUE, coolify_token)]
-    github_sender, coolify_sender = FakeSender(*github_replies), FakeSender(*coolify_replies)
+    github_sender, coolify_sender = (
+        FakeSender(*github_replies),
+        FakeSender(VERSION, *coolify_replies),
+    )
     now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
     tokens = GitHubApp("12345", Placed(pem), outbound(github_sender), now=lambda: now)
     hosting = Coolify(HOST, Placed(coolify_token), outbound(coolify_sender))

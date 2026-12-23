@@ -57,6 +57,11 @@ def refused(path):
             'app_hosts = ["change-manager.example.test"]',
             "client: clients.testclient.public_names.apps",
         ),
+        (
+            'app_hosts = ["member.example.test"]',
+            'app_hosts = ["id.example.test"]',
+            "client: clients.testclient.public_names.apps",
+        ),
     ],
 )
 def test_rule_20_a_bad_setting_is_refused_by_name(changed_settings, old, new, named):

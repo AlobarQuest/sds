@@ -88,12 +88,15 @@ def test_the_landlord_is_started_again_on_changed_settings_and_keeps_its_state(
     hashes = world.server.boxes[landlord].files["/var/lib/sds-landlord/hashes.json"]
     path = changed_settings(('SDS_LANDLORD_LOGS_LINES = "1000"', 'SDS_LANDLORD_LOGS_LINES = "500"'))
     world.kit.settings = read_settings(path)
-    code, lines, _ = world.run()
+    code, lines, changes = world.run()
     assert code == 0
     assert {"landlord", "landlord's files"} <= set(lines[-1]["changed"])
     box = world.server.boxes[landlord]
     assert box.environment["SDS_LANDLORD_LOGS_LINES"] == "500"
     assert box.files["/var/lib/sds-landlord/hashes.json"] == hashes
+    # Its placed files are on a volume, so it has them from its first moment.
+    assert {"/run/sds/coolify-token", "/run/sds/github-app-key"} <= box.files.keys()
+    assert not any(landlord in each and "/run/sds" in each for each in changes)
     assert "sds-testclient-landlord" in box.networks
     assert world.run()[2] == []
 

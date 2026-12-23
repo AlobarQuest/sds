@@ -22,7 +22,7 @@ from sds.landlord.settings import (
     Settings,
     settings_from,
 )
-from tests.landlord.conftest import BUILT_FROM, PROBE_IMAGE
+from tests.landlord.conftest import BUILT_FROM, PINNED_IMAGE, PROBE_IMAGE
 
 GOOD = {
     "SDS_LANDLORD_COMMIT": BUILT_FROM,
@@ -43,6 +43,7 @@ GOOD = {
     "SDS_LANDLORD_LAUNCH_DNS": '["1.1.1.1", "1.0.0.1"]',
     "SDS_LANDLORD_SERVED_HERE": '["id.example.test"]',
     "SDS_LANDLORD_PROBE_IMAGE": PROBE_IMAGE,
+    "SDS_LANDLORD_LAUNCH_IMAGES": json.dumps([PINNED_IMAGE]),
 }
 
 
@@ -67,6 +68,7 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         launch_dns=("1.1.1.1", "1.0.0.1"),
         served_here=("id.example.test",),
         probe_image=PROBE_IMAGE,
+        launch_images=(PINNED_IMAGE,),
         logs_lines=DEFAULT_LOGS_CAPS.most_lines,
         logs_bytes=DEFAULT_LOGS_CAPS.most_bytes,
         read_mib=DEFAULT_READ_CAPS.most_bytes // MIB,

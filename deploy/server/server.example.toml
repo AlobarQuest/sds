@@ -48,7 +48,9 @@ served_here = ["id.example.test"]
 proxy = "coolify-proxy"
 
 # Every image, pinned by its digest. The landlord's probe runs the Python image SDS's own are built
-# from, which the kit reads from `images/base/Dockerfile`.
+# from, which the kit reads from `images/base/Dockerfile`, and the landlord accepts a launch only from
+# the npm image, which it reads from `src/sds/modules/toolchain/launch_image.py`. The job summary of
+# the `Images` workflow's run gives each SDS image's digest.
 [images]
 landlord = "registry.example.test/sds-landlord@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 instance = "registry.example.test/sds-instance@sha256:2222222222222222222222222222222222222222222222222222222222222222"
@@ -162,6 +164,12 @@ model_output_price = 1500
 model_token_limit = 0
 model_secret = "00000000-0000-4000-8000-000000000004"
 read_timeout = 10
+
+# Optional: how often each member's npm dependencies are read, and, for work past Watch and report's
+# time limit, the commit its app runs. Each is in seconds, from 60 to 86400, and has this value when
+# it's left out.
+# npm_read_every = 21600
+# slower_read_every = 900
 
 # House rule 4: turned off for no member; the lane reads each app's health every five minutes, and
 # starts at most three restarts of one app in an hour.

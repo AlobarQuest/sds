@@ -31,7 +31,8 @@ EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3
 def main(environment: Mapping[str, str], given: bytes) -> int:
     try:
         settings = settings_from(environment)
-        clients = ClientList(settings.clients, settings.state, Journal(settings.state))
+        journal = Journal(settings.state)
+        clients = ClientList(settings.clients, settings.state, journal, settings.served_here)
         changed = clients.change(given)
     except ListError as error:
         return _said(Answer.FAILED, problems=list(error.problems))

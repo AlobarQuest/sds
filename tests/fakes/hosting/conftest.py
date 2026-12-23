@@ -14,6 +14,7 @@ from sds.instance.build_commit import COMMIT_FIELD
 APPLICATIONS = "/api/v1/applications/"
 DEPLOY = "/api/v1/deploy"
 VERSION_PATH = "/version"
+COOLIFYS_VERSION_PATH = "/api/v1/version"
 HEALTH_PATH = "/health"
 
 
@@ -45,9 +46,9 @@ class App:
 @dataclass
 class Coolify:
     """Coolify's API for its applications, each an `App` by its uuid, deployed from the
-    repository (`owner/name`) and the branch `sources` gives by uuid: a GET reads those, a PATCH
-    pins the commit, and a deploy starts it. Each deploy started is kept, as the uuid and the
-    commit."""
+    repository (`owner/name`) and the branch `sources` gives by uuid: a GET reads those, or
+    Coolify's version, a PATCH pins the commit, and a deploy starts it. Each deploy started is
+    kept, as the uuid and the commit."""
 
     apps: dict[str, App]
     sources: dict[str, tuple[str, str]]
@@ -58,6 +59,8 @@ class Coolify:
     def __call__(self, method, url, headers, body, timeout, largest_body=None):
         parts = urlsplit(url)
         with self._lock:
+            if (method, parts.path) == ("GET", COOLIFYS_VERSION_PATH):
+                return Reply(200, b"4.7.13")
             uuid = parts.path.removeprefix(APPLICATIONS)
             if (method, parts.path) == ("GET", APPLICATIONS + uuid) and uuid in self.sources:
                 repository, branch = self.sources[uuid]

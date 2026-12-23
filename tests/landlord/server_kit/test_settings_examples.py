@@ -25,11 +25,14 @@ from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.outside import outside_parts
 from sds.instance.the_instances_settings import THE_INSTANCES_SETTINGS, read_the_instances_settings
 from sds.instance.wiring import wire
+from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.landlord.settings import READERS, settings_from
+from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
+from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 from tests.landlord.server_kit.conftest import EXAMPLE
 
 ROOT = Path(__file__).parents[3]
-# The table names the base images' one home for this digest, and doesn't copy it.
+# The table names the one home of this digest, and of the launch image, and copies neither.
 PYTHON_DIGEST = read_base_images(ROOT)[PYTHON].digest
 TABLE = ROOT / "docs" / "operations" / "dev-coolify-secrets-and-settings.md"
 # A settings row: | `name` | `value` | ...
@@ -53,6 +56,7 @@ def _table():
         if found := ROW.match(line):
             assert found["name"] not in rows, f"{found['name']} is in the table twice"
             value = found["value"].replace("<digest>", PYTHON_DIGEST)
+            value = value.replace("<launch image>", NPM_LAUNCH_IMAGE)
             rows[found["name"]] = tomllib.loads(f"value = {value}")["value"]
     return rows
 
@@ -107,3 +111,17 @@ def test_the_table_gives_no_setting_the_code_doesnt_declare():
     declared = {s.name for s in (*THE_INSTANCES_SETTINGS, *CHANGE_MANAGER_SETTINGS)}
     declared |= {name for name, _ in READERS.values()}
     assert set(_table()) <= declared
+
+
+def test_the_examples_optional_settings_are_read_when_theyre_given_and_are_the_defaults(
+    changed_settings, tmp_path
+):
+    names = ("npm_read_every", "slower_read_every")
+    path = changed_settings(*((f"# {name} = ", f"{name} = ") for name in names))
+    given = instances_settings(read_settings(path), LANDLORD, RECORD)
+    assert set(names) <= tomllib.loads(given).keys() - GIVEN["instance"].keys()
+    placed = tmp_path / "settings.toml"
+    placed.write_text(given)
+    settings = read_the_instances_settings(placed)
+    for setting in (NPM_READ_EVERY, SLOWER_READ_EVERY):
+        assert settings.value_of(setting) == setting.default

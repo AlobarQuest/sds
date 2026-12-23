@@ -60,6 +60,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   references resolved, used when it's given as text): each one its running container has, so not a
   preview's, and not one marked as for the build alone. Coolify's token needs its `read:sensitive`
   ability for the values. They go to the migration's container alone, never into a reason.
+- Coolify's own version is text, not JSON (`GET /api/v1/version`, answered `200`), such as `4.7.13`:
+  `coolify_version` judges it.
 - The restart, the logs, the engine, the source, the branch, and the settings are Coolify's
   documented API, not yet run against the dev Coolify.
 
@@ -69,6 +71,7 @@ value set.
 
 import base64
 import json
+import re
 import threading
 from collections.abc import Mapping, Sequence
 from typing import Final
@@ -97,6 +100,9 @@ APPLICATIONS: Final = "/api/v1/applications"
 DEPLOY: Final = "/api/v1/deploy"
 DATABASES: Final = "/api/v1/databases"
 PROJECTS: Final = "/api/v1/projects"
+VERSION: Final = "/api/v1/version"
+# A version, whole: dotted numbers, and a pre-release's own part.
+A_VERSION: Final = re.compile(rb"[0-9]{1,4}(?:\.[0-9]{1,4}){2}(?:-[a-z0-9.]{1,20})?")
 # What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
 # found, or not valid. It made nothing.
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
@@ -123,6 +129,12 @@ class Coolify:
     def deploy(self, app: str, commit: str) -> None:
         with self._lock_for(app):
             self._pin_and_start(app, commit)
+
+    def version(self) -> str:
+        given = self._send("GET", VERSION, None, 200).strip()
+        if A_VERSION.fullmatch(given) is None:
+            raise VendorFailed("Coolify's reply isn't one version")
+        return given.decode("ascii")
 
     def _lock_for(self, app: str) -> threading.Lock:
         """One lock for each application, so one deploy's pin and start never interleave with

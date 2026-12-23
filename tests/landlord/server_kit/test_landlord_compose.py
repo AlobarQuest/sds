@@ -1,5 +1,6 @@
 """The landlord's compose file (`deploy/server/landlord.compose.yaml`): it passes each of the
-landlord's settings through by its own name and holds no value, sets the container's limits, and
+landlord's settings through by its own name and holds no value, sets the container's limits, gives
+it the least access it runs with, and
 gives the process the Docker socket's group, which Coolify drops from Custom Docker Options."""
 
 import re
@@ -51,6 +52,30 @@ def test_the_process_gets_the_sockets_group_and_the_socket():
 
 
 def test_its_image_and_limits_are_the_settings():
-    assert '    image: "${SDS_LANDLORD_IMAGE:?}"\n' in COMPOSE
+    image = "${SDS_LANDLORD_IMAGE_NAME:?}@sha256:${SDS_LANDLORD_IMAGE_SHA256:?}"
+    assert f'    image: "{image}"\n' in COMPOSE
     assert '    cpus: "${SDS_LANDLORD_CPUS:?}"\n' in COMPOSE
     assert '    mem_limit: "${SDS_LANDLORD_MEMORY:?}"\n' in COMPOSE
+
+
+def test_it_has_a_read_only_root_file_system_no_capability_and_no_way_to_gain_one():
+    assert "    read_only: true\n" in COMPOSE
+    assert "    cap_drop:\n      - ALL\n" in COMPOSE
+    assert "    security_opt:\n      - no-new-privileges:true\n" in COMPOSE
+    assert not re.search(r"^\s*(privileged|cap_add|pid|ipc|devices|userns_mode):", COMPOSE, re.M)
+
+
+def test_what_is_written_there_goes_to_its_two_named_volumes():
+    """Its state, and the files placed in it: Docker puts no file in a read-only container but on a
+    volume."""
+    [volumes] = re.findall(r"^    volumes:\n((?:      - .+\n)+)", COMPOSE, re.M)
+    mounts = dict(line.strip("- \n").split(":", 1) for line in volumes.splitlines())
+    mounts.pop("/var/run/docker.sock")
+    assert mounts == {
+        "sds-landlord-state": "/var/lib/sds-landlord",
+        "sds-landlord-placed": "/run/sds",
+    }
+    assert COMPOSE.endswith("\nvolumes:\n  sds-landlord-state:\n  sds-landlord-placed:\n")
+    written = [value for value in landlords_environment(read_settings(EXAMPLE)).values()]
+    under = [value for value in written if value.startswith("/") and "docker.sock" not in value]
+    assert under and all(value.startswith(tuple(mounts.values())) for value in under)

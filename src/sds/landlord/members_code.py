@@ -1,6 +1,6 @@
 """The member's code adapter: a commit's files from GitHub's git API, with a token from the
-landlord's GitHub App for the one repository (rule 25), through the outbound guard. The token goes
-only into the Authorization header; it never reaches a launch (rule 23).
+landlord's GitHub App that can only read the one repository (rule 25), through the outbound guard.
+The token goes only into the Authorization header; it never reaches a launch (rule 23).
 
 - The tree: `GET /repos/{owner}/{name}/git/trees/{commit}?recursive=1`, answered `200` with every
   path, git's mode, and its blob id, not truncated. A submodule's entry is left out, as GitHub's
@@ -77,7 +77,7 @@ class GitHubCode:
 
     def tree(self, repository: Repository, commit: str) -> dict[str, TreeEntry]:
         path = f"/repos/{repository.full_name}/git/trees/{commit}"
-        token = self._tokens.token_for(repository).token
+        token = self._tokens.read_token_for(repository).token
         given = object_from(self._get(token, path, HEADERS, query=(("recursive", "1"),)))
         entries = (given or {}).get("tree")
         if given is None or given.get("truncated") is not False or not isinstance(entries, list):
@@ -100,7 +100,7 @@ class GitHubCode:
         wanted = {path for path in tree if not under or path.startswith(f"{under}/")}
         if not wanted:
             return {}
-        token = self._tokens.token_for(repository).token
+        token = self._tokens.read_token_for(repository).token
         found = files_in(self._archive(repository, token, commit), tree)
         contents = {path: found[path] for path in wanted & found.keys()}
         left = wanted - contents.keys()
@@ -122,7 +122,7 @@ class GitHubCode:
 
     def is_on_branch(self, repository: Repository, branch: str, commit: str) -> bool:
         path = f"/repos/{repository.full_name}/compare/{quote(branch)}...{commit}"
-        token = self._tokens.token_for(repository).token
+        token = self._tokens.read_token_for(repository).token
         given = object_from(self._get(token, path, HEADERS, query=(("per_page", "1"),))) or {}
         status, base = given.get("status"), given.get("merge_base_commit")
         if not isinstance(status, str):

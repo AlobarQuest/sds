@@ -1,8 +1,8 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, a database's engine, and an app's source,
-branch, and settings (`Hosting`, which `coolify` gives), Docker for a launch, a placed secret, a
-database's dump, and a migration's build and run, and its images by label (`Docker`, which
+a deploy, a set, a create, a restart, a read of logs, a database's engine, an app's source, branch,
+and settings, and its own version (`Hosting`, which `coolify` gives), Docker for a launch, a placed
+secret, a database's dump, and a migration's build and run, and its images by label (`Docker`, which
 `docker` gives), Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and
 a client's bucket for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
 
@@ -45,7 +45,11 @@ class IssuedToken:
 
 class TokenIssuer(Protocol):
     def token_for(self, repository: Repository) -> IssuedToken:
-        """A token for `repository` alone, or `VendorFailed`."""
+        """A token for `repository` alone, with what a round needs, or `VendorFailed`."""
+        ...
+
+    def read_token_for(self, repository: Repository) -> IssuedToken:
+        """A token that only reads the code of `repository` alone, or `VendorFailed`."""
         ...
 
 
@@ -104,6 +108,10 @@ class HostEntry:
 
 
 class Hosting(Protocol):
+    def version(self) -> str:
+        """The hosting's own version, or `VendorFailed`."""
+        ...
+
     def deploy(self, app: str, commit: str) -> None:
         """Starts a deploy of the application `app` at `commit`, or raises `VendorFailed`."""
         ...
