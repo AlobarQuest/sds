@@ -15,7 +15,7 @@ def test_rule_21_an_ask_asked_again_gives_the_first_reply_and_runs_nothing_again
 
 
 def test_rule_21_a_run_never_seen_to_end_is_couldnt_check_and_never_run_again(migrating):
-    migrating.docker.failing.add("wait")
+    migrating.docker.failing.add("wait_run")
     assert migrating.ask(migrate_body())[0] == 503
     migrating.docker.failing.clear()
     assert migrating.ask(migrate_body())[0] == 503
@@ -37,7 +37,7 @@ def test_rule_21_an_ask_id_asked_again_for_another_run_is_malformed(migrating):
 
 
 def test_rule_21_a_start_docker_failed_is_never_run_again_since_it_may_have_started(migrating):
-    migrating.docker.failing.add("start")
+    migrating.docker.failing.add("start_run")
     assert migrating.ask(migrate_body())[0] == 503
     migrating.docker.failing.clear()
     assert migrating.ask(migrate_body())[0] == 503

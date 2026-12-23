@@ -16,9 +16,12 @@ def test_rule_25_each_remove_is_named_in_a_log_line_before_it_is_made(migrating,
         (line["event"].split(":")[0], line["name"])
         for line in log_lines(capsys.readouterr())
         if line["event"].startswith(("removing a migration's", "fake remove"))
+        and not line["name"].startswith(("probe-", "control-"))
     ]
     image = run_image(NAME, COMMIT)
     assert lines == [
+        ("removing a migration's build network", NAME),
+        ("fake remove a network", NAME),
         ("removing a migration's container", NAME),
         ("fake remove", NAME),
         ("removing a migration's image", image),

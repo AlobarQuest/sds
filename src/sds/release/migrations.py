@@ -1,23 +1,25 @@
-"""Release's runs of the member's migrations, after the merge and the sets, before the deploy: one
-run for each database the candidate's statement names (D-172, D-173).
+"""Release's run of the member's migrations, after the merge and the sets, before the deploy: one
+run, on the one database the candidate's statement names (D-172, D-173). The stage refuses a member
+with two databases for its app before this (`sds.release.stage`).
 
-Each run is one call to the secret store module, whose migrate caller makes the landlord's ask
-(rule 18), in the statement's order, and each is asked until its reply is in this round. The ask
-names the footprint's app, the database, the migration command the member's footprint picks (D-166),
-the commit the write put live, and the run's ask id (`migrate_call.ask_id_of`), and nothing else
-(rule 25): the landlord builds that commit's image itself and runs the command from it with the
-app's own settings, so no setting, credential, or file is sent. Done with exit code 0 goes on to
-the next database. Done with any other exit code, or refused, gives the work out as stuck, naming
-the run's reply, and asks nothing after it, so nothing is deployed (as D-143).
+The run is one call to the secret store module, whose migrate caller makes the landlord's ask (rule
+18), and it's asked until its reply is in this round. The ask names the footprint's app, the
+database, the migration command the member's footprint picks (D-166), the commit the write put live,
+and the run's ask id (`migrate_call.ask_id_of`), and nothing else (rule 25): the landlord builds
+that commit's image itself and runs the command from it with the app's own settings, so no setting,
+credential, or file is sent. Done with exit code 0 goes on to the deploy. Done with any other exit
+code, or refused, gives the work out as stuck, naming the run's reply, and asks nothing after it, so
+nothing is deployed (as D-143). The reply holds the refusal by name, such as `build_failed` or
+`wrong_database`, which is where the Warden reads why.
 
-Each reply is read only when the module itself gave it (rule 16), and strictly: one about another
-run is couldn't check, raised by name (rule 30). Done acted on the work's member alone, whatever its
+The reply is read only when the module itself gave it (rule 16), and strictly: one about another run
+is couldn't check, raised by name (rule 30). Done acted on the work's member alone, whatever its
 exit code, since a run that failed may still have changed the database; the other answers acted on
 nothing. Nothing may be deleted. The module's own couldn't check is asked again with the same ask,
-up to `this_round.TRIES` tries (rule 21): the same ask id never runs twice, so asking again is
-safe. After the last try, it raises `CouldntCheckError`, so the work waits at Release and is an
-alert past its time limit (as D-145). Each name takes the Warden's retries' suffix, with the same
-ask id, so a retry gets the first run's answer and never runs it again. Nothing given back holds the
+up to `this_round.TRIES` tries (rule 21): the same ask id never runs twice, so asking again is safe.
+After the last try, it raises `CouldntCheckError`, so the work waits at Release and is an alert past
+its time limit (as D-145). The run's name takes the Warden's retries' suffix, with the same ask id,
+so a retry gets the first run's answer and never runs it again. Nothing given back holds the
 landlord's words or the run's output (rule 23).
 """
 
@@ -50,11 +52,11 @@ RUN_TRIES_USED: Final = (
 
 @dataclass(frozen=True)
 class ToMigrate:
-    """The migration command the member's footprint picks, and the databases the candidate's
-    statement names, in its order."""
+    """The migration command the member's footprint picks, and the database the candidate's
+    statement names."""
 
     command: str
-    databases: tuple[str, ...]
+    database: str
 
 
 def run_name(database: str) -> str:
@@ -62,31 +64,26 @@ def run_name(database: str) -> str:
     return f"the run of the member's migrations on the database {database}"
 
 
-def the_runs(
+def the_run(
     given: Given, part: Deploys, member: str, commit: str, to_migrate: ToMigrate
 ) -> Returned | None:
-    """The call or stuck outcome to give back, or None once each database's run is done with exit
-    code 0. `commit` is the one the write put live."""
-    for database in to_migrate.databases:
-        run = MigrationRun(
-            app=part.app,
-            database=database,
-            command=to_migrate.command,
-            commit=commit,
-            ask_id=migrate_call.ask_id_of(given.work_name(), commit, database),
-        )
-        done = asked(
-            given,
-            _ask(given, run, member),
-            lambda data, run=run: _read(given, data, run, member),
-        )
-        if isinstance(done, Returned):
-            return done
-        replied, answer = done
-        if answer.answer is Migrate.REFUSED:
-            return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=replied.call_name)
-        if answer.exit_code != 0:
-            return Returned(Outcome.STUCK, FAILED_LINE, stuck_on=replied.call_name)
+    """The call or stuck outcome to give back, or None once the run is done with exit code 0.
+    `commit` is the one the write put live."""
+    run = MigrationRun(
+        app=part.app,
+        database=to_migrate.database,
+        command=to_migrate.command,
+        commit=commit,
+        ask_id=migrate_call.ask_id_of(given.work_name(), commit, to_migrate.database),
+    )
+    done = asked(given, _ask(given, run, member), lambda data: _read(given, data, run, member))
+    if isinstance(done, Returned):
+        return done
+    replied, answer = done
+    if answer.answer is Migrate.REFUSED:
+        return Returned(Outcome.STUCK, REFUSED_LINE, stuck_on=replied.call_name)
+    if answer.exit_code != 0:
+        return Returned(Outcome.STUCK, FAILED_LINE, stuck_on=replied.call_name)
     return None
 
 

@@ -80,6 +80,9 @@ of its own, outside the reserved range.
 printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/wardens-stop'
 ```
 
+Place the landlord's heartbeat address, so its silence raises an alert:
+[how](#the-landlords-health-and-heartbeat).
+
 Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
 whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
 member's workflows and from its repository's and organization's secrets. A test-only secret, and one
@@ -195,6 +198,54 @@ use it: the last good list stays in use, across a restart too. Its log says `the
 and isn't used`, with each problem, and `/health/ready` is 503 with `list` `failed` until a good list is
 in place. With no good list ever read, it refuses every ask.
 
+## The landlord's health and heartbeat
+
+The landlord's `/health/ready` is 200 only when every check below passed, and 503 otherwise. It gives
+each check's answer, `passed`, `failed`, or `couldn't check`, and the reason is in
+`docker logs <landlord>`. The kit waits for it at the end of a run.
+
+| Name | Passed means | When it isn't |
+|---|---|---|
+| `firewall` | [The firewall's probe](#the-firewall) passed in the last 12 minutes; `age_s` is its age | No launch starts |
+| `list` | [The list in place](#changing-the-landlords-list) is good | Mend the list; the last good one stays in use |
+| `coolify` | [Coolify's version](#what-the-landlord-runs-with) is a tested one | Every ask is refused |
+| `docker_replies` | Docker answered its last ping | Look at Docker on the server |
+| `coolify_replies` | Coolify answered the last ask for its version. `couldn't check` with a status such as 401, or a token that couldn't be read, is the landlord's Coolify token | Look at Coolify, or its token |
+| `reaper` | The pass that removes launches past their time limit finished within `SDS_LANDLORD_REAPER_SECONDS` | Look at the log for a pass that failed, and start the landlord again. One thing it can't remove is in the log alone |
+| `disk` | Docker's storage has at least `SDS_LANDLORD_DISK_FREE_MIB` free. The landlord reads it on its state volume, which Docker keeps there | Free some disk |
+
+The last four change only this answer and the heartbeat: they never make the landlord refuse an ask.
+Docker and Coolify are each asked every `SDS_LANDLORD_CHECK_SECONDS`, never by a request for the
+health, and an answer older than `SDS_LANDLORD_STALE_SECONDS` is `couldn't check`. The kit refuses a
+settings file without these settings, so add them to an older one from the example's `[landlord]`.
+
+`heartbeat` says `set up`, `not set up` with no address placed, or `couldn't check` when what's placed
+can't be read or isn't an address. It doesn't change the status.
+
+**The heartbeat** goes to the self-hosted Healthchecks every `SDS_LANDLORD_HEARTBEAT_SECONDS`, so a
+landlord that stops, or loses Docker, still raises an alert. It says success when every check passed,
+and failure when one failed. When one couldn't check it sends nothing, and Healthchecks alerts on the
+silence. A send that fails is in the log, and the next beat sends again.
+
+**To place its address:**
+
+1. In Healthchecks, add a check for this landlord, with a period of `SDS_LANDLORD_HEARTBEAT_SECONDS`, a
+   grace time of 10 minutes, so a start or one slow answer raises nothing, and its alerts going to
+   alert-hub.
+2. On the server, as root, once the kit has made the landlord, run this, paste the check's ping
+   address, and press Enter. It's https, with no port, no query, and no closing slash. It's a secret,
+   since whoever has it can send a false heartbeat, so it never goes on a command line:
+
+   ```sh
+   read -rs address && printf %s "$address" | docker exec -i <landlord> sh -c \
+     'f=$(mktemp -p /run/sds) && cat > "$f" && chmod 400 "$f" && mv -f "$f" /run/sds/heartbeat-address'; unset address
+   ```
+
+3. Within two beats the check in Healthchecks is up, and `/health/ready` gives `heartbeat` as `set up`.
+
+The same command replaces an address, with no restart. The file is on the landlord's own volume, so a
+deploy keeps it.
+
 ## The firewall
 
 Two rules, in `PREROUTING` of the `mangle` table, where a port Docker publishes still has the server's
@@ -216,9 +267,8 @@ works, a member's app can reach the server's own addresses, and the landlord ref
 **The landlord's probe** tries three targets from a client network, before each launch and every four
 minutes: `probe_port`, which a process on the server itself answers on; `published_port`, which Docker
 publishes; and `private_address` at `private_port`, off the server. If any connects, or it couldn't
-check, no launch starts. The landlord's `/health/ready` gives the last result and its age in seconds, and
-is 200 only when that passed in the last 12 minutes, [its list](#changing-the-landlords-list) is good,
-and [Coolify's version](#what-the-landlord-runs-with) is a tested one. The kit waits for it at the end of a run; the reason it isn't ready is in `docker logs <landlord>`.
+check, no launch starts. The last result and its age in seconds are in
+[the landlord's health](#the-landlords-health-and-heartbeat), and one over 12 minutes old couldn't check.
 
 A refusal proves something only where the target answers others, so each must answer a container on
 Docker's own network. Try one before choosing it, with the settings file's probe image:

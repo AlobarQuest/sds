@@ -1,26 +1,32 @@
 """Restores one backup of a client's record into an empty database, and checks it. A person runs it
 inside the landlord's own container, as its user (`docs/operations/restore.md`):
 
-    python -m sds.landlord.restore --client <name> --backup <key> --container <uuid> \\
+    python -m sds.landlord.restore --client <name> --backup <key> --container <name> \\
         --database <name>
 
 It isn't an ask and has no address, so no instance can restore anything. It uses the client's own
 bucket and credential, and the hosting's own access to the database, so no password is asked for.
 
-1. It reads the backup's manifest (`record_manifest`).
-2. It says what it will restore, and where, in one log line.
-3. It refuses a database that holds anything, before the download, and again just before writing to
+1. It refuses a container that holds the live record, or a member's database, of any client on the
+   landlord's list (`live_databases`). With no good list in place it can't tell, so it's couldn't
+   check.
+2. It reads the backup's manifest (`record_manifest`).
+3. It says what it will restore, and where, in one log line.
+4. It refuses a database that holds anything, before the download, and again just before writing to
    it. It never drops, empties, or makes one.
-4. It downloads the dump to a file, a piece at a time, and checks its size and SHA-256.
-5. It restores all of it, or none of it, with its owners, grants, and triggers.
-6. It asks the restored database what it holds, and compares that with the manifest: each table's
+5. It downloads the dump to a file, a piece at a time, and checks its size and SHA-256.
+6. It restores all of it, or none of it, with its owners, grants, and triggers. When `pg_restore`
+   was killed, or couldn't reach the database or lost it, nothing says which, so it's couldn't
+   check, and a person looks at what the database holds.
+7. It asks the restored database what it holds, and compares that with the manifest: each table's
    rows, and its newest row's key and time.
 
 Its last log line gives the answer, with a reason unless it passed: passed, exit 0; failed, exit 1,
-when the database isn't empty, the dump isn't the one the manifest names, the restore was undone, or
-what was restored isn't what was backed up; or couldn't check, exit 3. Run again after it passed, it
-refuses the database, which isn't empty now, so a second run does no harm (rule 21). No line holds
-an entry's content, a credential, or a tool's own text (rule 23).
+when the container is a live one, the database isn't empty, the dump isn't the one the manifest
+names, the restore was undone, or what was restored isn't what was backed up; or couldn't check,
+exit 3. Run again after it passed, it refuses the database, which isn't empty now, so a second run
+does no harm (rule 21). No line holds an entry's content, a credential, or a tool's own text (rule
+23).
 """
 
 import argparse
@@ -44,9 +50,12 @@ from sds.landlord.backup_settings import (
     read_storage_credential,
 )
 from sds.landlord.backups import NO_BACKUPS, NO_BUCKET
+from sds.landlord.client_list import ClientList
 from sds.landlord.clients import ListError
 from sds.landlord.docker_input import DockerWithInput
 from sds.landlord.dumps import DumpFailed, dump_file
+from sds.landlord.journal import JournalError
+from sds.landlord.live_databases import InspectingDocker, live_database
 from sds.landlord.logs import log
 from sds.landlord.postgres_commands import (
     DATABASE_NAME,
@@ -54,6 +63,7 @@ from sds.landlord.postgres_commands import (
     describe_command,
     failed_reason,
     restore_command,
+    restore_is_undone,
 )
 from sds.landlord.record_manifest import (
     MOST_MANIFEST,
@@ -68,6 +78,7 @@ from sds.landlord.settings import SettingError, settings_from
 from sds.landlord.vendors import PastCap, RestoringDocker, VendorFailed
 
 CHECK: Final = "the restore"
+LOOK: Final = "look at what the database holds before another try"
 EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3}
 
 
@@ -100,10 +111,10 @@ def main(arguments: Sequence[str], environment: Mapping[str, str]) -> int:
         asked = _asked(arguments)
         settings = settings_from(environment)
         docker = DockerWithInput(str(settings.docker_socket))
-        backups = landlord_from(settings, https_sender(), docker).backups
-        if backups is None:
+        landlord = landlord_from(settings, https_sender(), docker)
+        if landlord.backups is None:
             raise _Ended(Answer.COULDNT_CHECK, NO_BACKUPS)
-        result = restore(backups, docker, asked)
+        result = restore(landlord.backups, landlord.clients, docker, asked)
     except _Ended as ended:
         result = ended.result
     except SettingError as error:
@@ -117,7 +128,7 @@ def _asked(arguments: Sequence[str]) -> Asked:
     parser = _Parser(prog="python -m sds.landlord.restore", description="Restore a record's backup")
     parser.add_argument("--client", required=True, help="the client whose bucket holds the backup")
     parser.add_argument("--backup", required=True, help="the dump's key in the bucket")
-    parser.add_argument("--container", required=True, help="the database's uuid in Coolify")
+    parser.add_argument("--container", required=True, help="the database server's container")
     parser.add_argument("--database", required=True, help="the empty database to restore into")
     given = parser.parse_args(arguments)
     if not is_a_name(given.client) or not is_a_name(given.container):
@@ -129,9 +140,12 @@ def _asked(arguments: Sequence[str]) -> Asked:
     return Asked(given.client, given.backup, given.container, given.database)
 
 
-def restore(backups: Backups, docker: RestoringDocker, asked: Asked) -> Result:
+def restore(
+    backups: Backups, clients: ClientList, docker: InspectingDocker, asked: Asked
+) -> Result:
     """Restores what's `asked` and checks it."""
     try:
+        _refuse_if_live(clients, docker, asked)
         with dump_file(backups.dumps) as file:
             manifest = _download(backups, docker, asked, file)
             # Again, since the download can take long enough for something to be put there.
@@ -140,9 +154,20 @@ def restore(backups: Backups, docker: RestoringDocker, asked: Asked) -> Result:
         return _compared(docker, asked, manifest)
     except _Ended as ended:
         return ended.result
-    except (ListError, VendorFailed, DumpFailed) as error:
+    except (ListError, JournalError, VendorFailed, DumpFailed) as error:
         # Not swallowed: couldn't check, with its reason, which holds no secret.
         return Result(CHECK, Answer.COULDNT_CHECK, str(error))
+
+
+def _refuse_if_live(clients: ClientList, docker: InspectingDocker, asked: Asked) -> None:
+    # The last good list, which an ask falls back to, may not name a database the one in place does.
+    in_place = clients.in_place()
+    if in_place.answer is not Answer.PASSED:
+        reason = f"the landlord's list can't say which databases are live: {in_place.reason}"
+        raise _Ended(Answer.COULDNT_CHECK, reason)
+    whose = live_database(clients.read(), docker, asked.container)
+    if whose is not None:
+        raise _Ended(Answer.FAILED, f"the container is {whose}; nothing is written")
 
 
 def _download(backups: Backups, docker: RestoringDocker, asked: Asked, file: IO[bytes]) -> Manifest:
@@ -187,11 +212,13 @@ def _restore(docker: RestoringDocker, asked: Asked, dump: FileBody) -> None:
     try:
         ran = docker.execute_from(asked.container, command, dump, MOST_DUMP_SECONDS)
     except VendorFailed as error:
-        reason = f"{error}; look at what the database holds before another try"
-        raise _Ended(Answer.COULDNT_CHECK, reason) from None
-    if ran.exit_code != 0:
-        reason = failed_reason("pg_restore", ran.exit_code, ran.output)
-        raise _Ended(Answer.FAILED, f"{reason}; what it had written is undone")
+        raise _Ended(Answer.COULDNT_CHECK, f"{error}; {LOOK}") from None
+    if ran.exit_code == 0:
+        return
+    reason = failed_reason("pg_restore", ran.exit_code, ran.output)
+    if not restore_is_undone(ran.exit_code, ran.output):
+        raise _Ended(Answer.COULDNT_CHECK, f"{reason}; {LOOK}")
+    raise _Ended(Answer.FAILED, f"{reason}; what it had written is undone")
 
 
 def _compared(docker: RestoringDocker, asked: Asked, manifest: Manifest) -> Result:

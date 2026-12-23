@@ -1,8 +1,8 @@
 """The time limit (D-163): every launch past its expiry is removed, found by the landlord's own
 labels, so a launch an instance left behind, or one started before the landlord restarted, never
 runs on. A probe left behind, a launch's network left without its container, and a migration's run
-the landlord left, by a restart, with its image, go the same way. Each removal is named in the log
-before it's done (rule 25).
+the landlord left, by a restart, with its image, and a build's network, go the same way. Each
+removal is named in the log before it's done (rule 25).
 
 A pass goes on past what it can't finish: a container or network it can't remove, a launch whose
 record can't be read, and a launch whose lock an ask holds. Each is logged by its name, and the next
@@ -10,9 +10,11 @@ pass tries it again, so one client's launch never holds up another's time limit.
 
 The reaper acts only on what is the landlord's own by its label and its name both
 (`is_the_landlords`): a launch, or its network, named as `launch_name` names one, a probe named as
-`launch_network` names one, or a migration's run named as `run_name` names one, and that run's
-image, tagged with its commit. Any other, even one with the label, is never touched. One of its own
-whose expiry can't be read couldn't check: it's left, and logged, never taken as expired.
+`launch_network` names one, or a migration's run, or its build's network, named as `run_name` names
+one, and that run's image, tagged with its commit. The network of a build still going in this
+landlord (`Launches.migrating`) is left, whatever its expiry says. Any other, even one with the
+label, is never touched. One of its own whose expiry can't be read couldn't check: it's left, and
+logged, never taken as expired.
 
 `reap`, and the image pass for a migration's image left with no run (`left_images`), run once at
 start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass that fails is logged,
@@ -27,6 +29,7 @@ from typing import Final
 
 from sds.identity_and_secrets.landlord_deploy import is_a_commit
 from sds.landlord.launches import (
+    CLIENT_LABEL,
     COMMIT_LABEL,
     KIND_LAUNCH,
     KIND_MIGRATION,
@@ -34,7 +37,6 @@ from sds.landlord.launches import (
     LOCK_TAKEN,
     Launches,
     expiry_of,
-    is_a_launch_name,
     is_the_landlords,
     remove_launch,
 )
@@ -50,7 +52,8 @@ NOT_REMOVED: Final = "it can't be removed, so it's left for the next pass"
 
 
 def reap(launches: Launches) -> list[str]:
-    """Removes each launch, probe, and launch's network past its expiry; the names removed."""
+    """Removes each launch, migration's run, probe, and network of the first two past its expiry;
+    the names removed."""
     now, docker = launches.now(), launches.docker
     removed = [
         container.name
@@ -62,11 +65,10 @@ def reap(launches: Launches) -> list[str]:
     standing = {container.name for container in docker.containers(LABEL)}
     for network in docker.networks(LABEL):
         if (
-            network.labels.get(LABEL) == KIND_LAUNCH
-            and is_a_launch_name(network.name)
+            is_the_landlords(network)
             and network.name not in standing
             and _is_past(network, now)
-            and _is_removed(network.name, lambda name=network.name: _remove_network(launches, name))
+            and _is_removed(network.name, lambda each=network: _remove_network(launches, each))
         ):
             removed.append(network.name)
     return removed
@@ -103,7 +105,22 @@ def _remove(launches: Launches, container: Container) -> bool:
     return True
 
 
-def _remove_network(launches: Launches, name: str) -> bool:
+def _remove_network(launches: Launches, network: Container) -> bool:
+    """Removes the network; False when it's a migration's build's and still in use, or its client's
+    lock is taken. That lock is the one a migration holds while it claims its name in `migrating`,
+    so a build can't claim this name between the check and the remove."""
+    if network.labels.get(LABEL) != KIND_MIGRATION:
+        return _remove_the_network(launches, network.name)
+    with launches.lock_if_free(f"client {network.labels.get(CLIENT_LABEL)}") as held:
+        if not held:
+            log(LOCK_TAKEN, name=network.name)
+            return False
+        if network.name in launches.migrating:
+            return False
+        return _remove_the_network(launches, network.name)
+
+
+def _remove_the_network(launches: Launches, name: str) -> bool:
     log(f"removing: {PAST_ITS_TIME_LIMIT}", name=name)
     launches.docker.remove_network(name)
     return True
@@ -119,7 +136,10 @@ def _is_past(container: Container, now: datetime) -> bool:
     return expiry <= now
 
 
-def reap_every(launches: Launches, stop: threading.Event) -> None:
-    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set."""
+def reap_every(
+    launches: Launches, stop: threading.Event, finished: Callable[[], object] = lambda: None
+) -> None:
+    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set.
+    `finished` is called after each time both finish."""
     passes = (partial(reap, launches), partial(reap_left_images, launches))
-    every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes)
+    every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes, finished=finished)

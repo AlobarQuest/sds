@@ -1,6 +1,6 @@
 """The Coolify adapter: deploy one application at one commit, set one variable on one application,
-create one application or database, restart one application, read one application's or
-database's logs, and read one database's engine, through Coolify's API with its token, read where
+create one application or database, restart one application, read one application's or database's
+logs, and read one database's engine and its host, through Coolify's API with its token, read where
 it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one resource named
 (rule 25), and each reply is checked before use (rule 30).
 
@@ -50,6 +50,9 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   for these. The text goes back to the ask alone, never into a reason.
 - A database's engine is its `database_type` (`GET /api/v1/databases/{uuid}`, answered `200`),
   such as `standalone-postgresql`.
+- A database's host is the one in its `internal_db_url`, from the same endpoint: the address a
+  container on its network reaches it at, whose password Coolify's token needs its
+  `read:sensitive` ability for. Only the host is kept.
 - An application's branch is where it's deployed from (`GET /api/v1/applications/{uuid}`, answered
   `200`): its `git_repository`, as `owner/name`, and its `git_branch`, a name git allows.
 - An application's source is where it's built from, from the same one read: its branch, its
@@ -62,8 +65,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   ability for the values. They go to the migration's container alone, never into a reason.
 - Coolify's own version is text, not JSON (`GET /api/v1/version`, answered `200`), such as `4.7.13`:
   `coolify_version` judges it.
-- The restart, the logs, the engine, the source, the branch, and the settings are Coolify's
-  documented API, not yet run against the dev Coolify.
+- The restart, the logs, the engine, the host, the source, the branch, and the settings are
+  Coolify's documented API, not yet run against the dev Coolify.
 
 Anything else raises `VendorFailed`, whose reason never holds Coolify's text, its token, or the
 value set.
@@ -83,6 +86,7 @@ from sds.identity_and_secrets.landlord_create_app import is_a_branch
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.outbound import NoAnswer, Outbound, Refused
 from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
+from sds.landlord.app_database import host_in
 from sds.landlord.clients import APP_ID, REPOSITORY_NAME
 from sds.landlord.vendors import (
     AppBranch,
@@ -228,6 +232,14 @@ class Coolify:
         if not isinstance(engine, str) or not engine.strip():
             raise VendorFailed("Coolify's reply doesn't give the database's engine")
         return engine
+
+    def database_host(self, database: str) -> str:
+        given = object_from(self._send("GET", f"{DATABASES}/{database}", None, 200)) or {}
+        address = given.get("internal_db_url")
+        host = host_in(address) if isinstance(address, str) else None
+        if host is None:
+            raise VendorFailed("Coolify's reply doesn't give the database's address")
+        return host
 
     def app_source(self, app: str) -> AppSource:
         given = self._application(app)

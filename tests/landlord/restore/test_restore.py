@@ -11,11 +11,12 @@ import pytest
 from sqlalchemy import text
 
 from sds.checks.result import Answer
+from sds.landlord.created import DATABASE, created_record
 from sds.landlord.record_manifest import manifest_from, manifest_key
-from sds.landlord.vendors import VendorFailed
+from sds.landlord.vendors import Executed, VendorFailed
 from sds.record.samples import every_kind
 from tests.landlord.conftest import log_lines
-from tests.landlord.restore.conftest import RESOURCE, WORKS
+from tests.landlord.restore.conftest import CONTAINER, IDS, RESOURCE, SCRATCH, WORKS
 
 
 def scalar(database, query):
@@ -131,6 +132,93 @@ def test_the_live_record_is_refused_and_unchanged(recording):
     assert [recording.record.rows(work) for work in WORKS] == before
 
 
+def refused_before_anything_ran(recording, key, container):
+    """The result of a restore into an empty database in `container`, which ran nothing."""
+    empty = recording.server.make_database()
+    ran, called = len(recording.docker.executed), len(recording.storage.calls)
+    result = recording.restore(key, empty, container)
+    assert (len(recording.docker.executed), len(recording.storage.calls)) == (ran, called)
+    assert held(empty) == 0
+    empty.close()
+    return result
+
+
+@pytest.mark.parametrize("container", [CONTAINER, IDS[CONTAINER]])
+def test_the_live_records_container_is_refused_even_for_an_empty_database(recording, container):
+    result = refused_before_anything_ran(recording, recording.backed_up(), container)
+    assert result.answer is Answer.FAILED
+    assert "client-a's live record" in result.reason
+
+
+@pytest.mark.parametrize("client", ["client-a", "client-b"])
+def test_any_clients_databases_container_is_refused(recording, client):
+    key = recording.backed_up()
+    made = created_record(client, DATABASE, SCRATCH, 1, 1)
+    recording.landlord.launches.journal.write_created("made-up-database", made)
+    result = refused_before_anything_ran(recording, key, SCRATCH)
+    assert result.answer is Answer.FAILED
+    assert f"{client}'s database made-up-database" in result.reason
+
+
+@pytest.mark.parametrize("broken", ["list", "records", "container"])
+def test_a_restore_that_cant_tell_whose_container_it_is_couldnt_check(recording, broken):
+    key, container = recording.backed_up(), SCRATCH
+    if broken == "list":
+        # The landlord's asks fall back to the last good list, which this one was.
+        recording.landlord.clients.read()
+        recording.clients.write_text("not toml [")
+    elif broken == "records":
+        recording.landlord.launches.journal.write_created("made-up", {"client": "client-a"})
+    else:
+        container = "no-such-container"
+    result = refused_before_anything_ran(recording, key, container)
+    assert (result.answer, bool(result.reason)) == (Answer.COULDNT_CHECK, True)
+
+
+@pytest.mark.parametrize(
+    ("code", "errors", "answer"),
+    [
+        (1, b"pg_restore: error: connection to server failed: made up", Answer.COULDNT_CHECK),
+        (1, b"pg_restore: error: server closed the connection unexpectedly", Answer.COULDNT_CHECK),
+        (1, b"FATAL:  terminating connection due to made-up reasons", Answer.COULDNT_CHECK),
+        (124, b"", Answer.COULDNT_CHECK),
+        (127, b"", Answer.COULDNT_CHECK),
+        (137, b"", Answer.COULDNT_CHECK),
+        (143, b"", Answer.COULDNT_CHECK),
+        (1, b"pg_restore: error: made-up words no list names", Answer.FAILED),
+        (1, b"pg_restore: error: permission denied for schema made_up", Answer.FAILED),
+    ],
+)
+def test_only_a_pg_restore_that_ran_and_reported_an_error_is_failed(
+    recording, tmp_path, code, errors, answer
+):
+    key, empty = recording.backed_up(), recording.server.make_database()
+    recording.docker.execute_from = lambda *given: Executed(code, errors, False)
+    result = recording.restore(key, empty)
+    assert result.answer is answer
+    undone, look = "is undone" in result.reason, "look at what" in result.reason
+    assert (undone, look) == (answer is Answer.FAILED, answer is Answer.COULDNT_CHECK)
+    empty.close()
+
+
+def test_a_pg_restore_killed_in_its_container_is_couldnt_check(recording, tmp_path):
+    key, empty = recording.backed_up(), recording.server.make_database()
+    tool(recording, tmp_path, "pg_restore", "kill -KILL $$")
+    result = recording.restore(key, empty)
+    assert result.answer is Answer.COULDNT_CHECK
+    assert "look at what the database holds" in result.reason
+    empty.close()
+
+
+def tool(recording, tmp_path, name, script):
+    """Puts a stand-in for one of PostgreSQL's tools ahead of it in the container."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / name).write_text(f"#!/bin/sh\n{script}\n")
+    (tools / name).chmod(0o755)
+    recording.docker.settings["PATH"] = f"{tools}:{recording.docker.settings['PATH']}"
+
+
 def test_a_dump_changed_in_the_bucket_is_failed_and_never_restored(recording):
     key = recording.backed_up()
     dump = recording.objects[key]
@@ -222,7 +310,7 @@ def test_what_is_restored_and_where_is_said_before_anything_is_written(recording
     assert recording.restore(key, empty).answer is Answer.PASSED
     [line] = [each for each in said if each["event"] == "restoring a backup"]
     assert (line["client"], line["backup"]) == ("client-a", key)
-    assert (line["container"], line["database"]) == ("recorduuida1", empty.name)
+    assert (line["container"], line["database"]) == (SCRATCH, empty.name)
     assert line["rows"]["record.entries"] == len(WORKS) * len(every_kind("any"))
 
 

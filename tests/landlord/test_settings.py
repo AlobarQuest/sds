@@ -78,6 +78,12 @@ def test_good_settings_are_read_and_the_proxy_has_a_default():
         backup_bytes=DEFAULT_DUMP_BYTES,
         backup_seconds=DEFAULT_DUMP_SECONDS,
         backup_retention_days=DEFAULT_RETENTION_DAYS,
+        check_seconds=60,
+        stale_seconds=300,
+        reaper_seconds=300,
+        disk_free_mib=5120,
+        heartbeat_seconds=60,
+        heartbeat_file=Path("/run/sds/heartbeat-address"),
     )
     assert settings_from(GOOD | {"SDS_LANDLORD_PROXY": "other-proxy"}).proxy == "other-proxy"
 

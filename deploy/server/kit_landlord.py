@@ -189,8 +189,8 @@ def _change_list(kit: Kit, listed: str) -> None:
 
 
 def landlords_readiness(kit: Kit) -> bool:
-    """Waits until the landlord's own probe has shown the firewall's rules in place, until when it
-    refuses every launch, and its list in place is good."""
+    """Waits until every check of the landlord's health has passed (`sds.landlord.readiness`). Its
+    own probe is one: it refuses every launch until that shows the firewall's rules in place."""
     kit.answers(kit.landlord, f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready")
     return False
 

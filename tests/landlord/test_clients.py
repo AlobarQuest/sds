@@ -5,8 +5,16 @@ import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
 from sds.landlord.client_list import good_clients
-from sds.landlord.clients import Client, ListError, PublicNames, Repository, Share, clients_from
-from tests.landlord.conftest import LIST
+from sds.landlord.clients import (
+    Client,
+    ListError,
+    PublicNames,
+    Record,
+    Repository,
+    Share,
+    clients_from,
+)
+from tests.landlord.conftest import LIST, record_table
 
 
 def test_the_list_gives_each_clients_repositories_apps_and_share():
@@ -24,6 +32,13 @@ def test_a_client_with_nothing_listed_has_nothing():
     assert clients_from(b"[clients.client-a]\n")["client-a"] == Client(
         repositories={}, apps={}, share=None
     )
+
+
+def test_the_list_gives_a_clients_record_apart_from_its_databases():
+    clients = clients_from((LIST + record_table()).encode())
+    assert clients["client-a"].record == Record("client-a-record", "recorduuida1", "sds_record")
+    assert clients["client-a"].databases == {}
+    assert clients["client-b"].record is None
 
 
 @pytest.mark.parametrize(

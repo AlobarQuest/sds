@@ -19,12 +19,14 @@ value is the approved proposal version's (D-160), read with the record helper Ve
 a statement setting with no value there broke Verify's guarantee and raises, and nothing blank is
 ever set. A database is one Make named because the round changes a migration (D-172): after the
 merge and the sets, and before the deploy, Release asks the landlord to run the member's migration
-command on each (`sds.release.migrations`), with the command the member's footprint Make part picks,
+command on it (`sds.release.migrations`), with the command the member's footprint Make part picks,
 which the conveyor passes in for such work. A setting whose name isn't one the landlord can set, a
 setting or a database for a member whose app doesn't deploy, so there's no app to set it on or to
 run its migrations from, and a database for a member whose footprint names no migrations, are
-refused by name before the write; a database with no Make part given raises an error by name, since
-the stage never reads one.
+refused by name before the write. So is a database for a member whose footprint, or the statement,
+names two for its one app: the run uses the app's own settings, which say one database, and nothing
+says yet which name is that one, so neither is migrated. A database with no Make part given
+raises an error by name, since the stage never reads one.
 
 Every step is given the member's footprint Release part, which the conveyor reads and passes in;
 with none, the stage raises an error by name, since it never reads one. Before the write is first
@@ -59,7 +61,7 @@ its tree is the candidate's tree, so the files put live are the ones Verify chec
 merge commit whose tree isn't the candidate's gives the work out as stuck, and nothing is said to be
 live. For an app that doesn't deploy, Release's done line names that commit. For an app that
 deploys, `sds.release.deploy` reads the head, sets the statement's settings, runs the member's
-migrations on its databases, and reads the head again when there are any, deploys, and reads the
+migrations on its database, and reads the head again when there are any, deploys, and reads the
 commit the app runs, each with that commit, and gives the done line only once the app reports it
 running.
 
@@ -143,6 +145,10 @@ NO_APP: Final = (
 )
 NO_MIGRATIONS: Final = (
     "the candidate's statement names a database, and the member's footprint names no migrations"
+)
+TWO_DATABASES: Final = (
+    "the member's migrations name more than one database for its one app, and nothing says which "
+    "one the app's own settings reach, so none is migrated"
 )
 NO_MEMBER: Final = "the work names no member"
 
@@ -371,14 +377,14 @@ def _settings(given: Given, candidate: Candidate) -> tuple[SettingValue, ...]:
 def _check_an_app(given: Given, part: ReleasePart, write: _Write) -> None:
     """A setting is set on the member's app, and a migration runs from it, so a member whose app
     doesn't deploy has none to set it on or run it from, and is refused by name; so is a database
-    for a member whose footprint names no migrations."""
+    for a member whose footprint names no migrations, or two databases for its app."""
     if (write.settings or write.databases) and isinstance(part, DoesntDeploy):
         raise NotReleasableError(given.work, NO_APP)
     _to_migrate(given, write)
 
 
 def _to_migrate(given: Given, write: _Write) -> ToMigrate | None:
-    """The statement's databases, with the migration command the member's footprint picks; None
+    """The statement's one database, with the migration command the member's footprint picks; None
     for a statement that names none."""
     if not write.databases:
         return None
@@ -387,7 +393,10 @@ def _to_migrate(given: Given, write: _Write) -> ToMigrate | None:
         raise NoMakePartError(given.work)
     if make_part.migrations is None:
         raise NotReleasableError(given.work, NO_MIGRATIONS)
-    return ToMigrate(make_part.migrations.command, write.databases)
+    database, *others = write.databases
+    if others or len(make_part.migrations.databases) > 1:
+        raise NotReleasableError(given.work, TWO_DATABASES)
+    return ToMigrate(make_part.migrations.command, database)
 
 
 def _member(given: Given) -> str:

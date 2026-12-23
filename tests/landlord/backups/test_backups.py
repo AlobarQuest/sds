@@ -30,7 +30,7 @@ def test_a_backup_is_dumped_stored_in_the_clients_bucket_and_described(backing):
         "sha256": hashlib.sha256(backing.dump).hexdigest(),
         "key": key,
     }
-    assert backing.docker.executed == [("dbuuida1", pg_dump_command(60))]
+    assert backing.docker.executed == [("dbuuida1", pg_dump_command(60, MOST_BYTES))]
     assert backing.storage.buckets == {"sds-client-a": {key: backing.dump}}
     key_id = backing.credentials["client-a"][0]
     assert ("put", "sds-client-a", key_id, key) in backing.storage.calls
@@ -192,6 +192,6 @@ def test_a_full_disk_is_couldnt_check_with_its_reason(backing, monkeypatch, caps
 
 
 def test_the_dump_is_stopped_in_its_container_at_the_time_limit():
-    command = pg_dump_command(900)
+    command = pg_dump_command(900, MOST_BYTES)
     assert command[:2] == ("sh", "-c")
-    assert command[2].startswith("exec timeout 900 pg_dump --format=custom --no-password ")
+    assert "timeout 900 pg_dump --format=custom --no-password " in command[2]

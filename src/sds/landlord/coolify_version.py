@@ -5,8 +5,9 @@ landlord holds the full hosting credential (rule 18).
 The list is code, not a setting: a version is added once SDS has been proven on it. A version that
 isn't on it is failed, and one that couldn't be read is couldn't check, never a pass. Either way
 every ask is couldn't check, and the landlord isn't ready. The version is read again at the next
-ask, at the next look at its readiness, and every `READ_EVERY_S` seconds, since the kit places
-Coolify's token only after the first start. A tested one isn't read again until the next start.
+ask, and every `READ_EVERY_S` seconds, since the kit places Coolify's token only after the first
+start. A tested one isn't read again until the next start. A look at the landlord's readiness never
+reads it: that's `found`.
 """
 
 import threading
@@ -29,6 +30,12 @@ class CoolifysVersion:
         self._read = read
         self._lock = threading.Lock()
         self._found: Result | None = None
+
+    def found(self) -> Result:
+        """What was last found, with nothing read."""
+        if self._found is None:
+            return Result(CHECK, Answer.COULDNT_CHECK, "Coolify's version hasn't been read yet")
+        return self._found
 
     def look(self) -> Result:
         """What's found, after reading the version again unless a tested one was read already. While

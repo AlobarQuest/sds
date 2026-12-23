@@ -3,6 +3,7 @@ its contract is a 400 and reaches no vendor; a vendor's reply not of its contrac
 check, which the landlord answers 503 with no detail, never as started, set, or a token."""
 
 import base64
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -15,17 +16,19 @@ from sds.identity_and_secrets.landlord_launch_run import RUN_PATH
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
 from sds.identity_and_secrets.landlord_set import SET_PATH
 from sds.identity_and_secrets.outbound import Reply
-from sds.landlord.clients import Repository
+from sds.landlord.clients import ListError, Repository, clients_from
 from sds.landlord.coolify import Coolify
 from sds.landlord.github_app import PERMISSIONS, GitHubApp
 from sds.landlord.vendors import VendorFailed
 from tests.landlord.conftest import (
     COMMIT,
+    LIST,
     FakeSender,
     Placed,
     json_reply,
     made_up_token,
     outbound,
+    record_table,
     start_body,
     started,
 )
@@ -254,3 +257,31 @@ def test_rule_30_a_hard_link_to_a_file_the_read_leaves_out_couldnt_check(landlor
     (work / ".git/held").write_bytes(b"made up\n")
     (work / "src/linked.py").hardlink_to(work / ".git/held")
     assert landlord.ask(READ_PATH, {"launch": launch}) == (503, b"")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("name", "sds_record"),
+        ("name", ""),
+        ("uuid", "Zz Marker"),
+        ("uuid", "../containers/zz-marker"),
+        ("database", "host=zz-marker.example.test"),
+        ("database", "Zz-Marker"),
+        ("extra", "zz-marker"),
+    ],
+)
+def test_rule_30_a_record_on_the_list_not_of_its_shape_is_refused_by_its_key(key, value):
+    with pytest.raises(ListError) as refused:
+        clients_from((LIST + record_table(**{key: value})).encode())
+    [problem] = refused.value.problems
+    assert problem.startswith(f"clients.client-a.record.{key}: ")
+    assert "marker" not in problem.lower()
+
+
+@pytest.mark.parametrize("missing", ["name", "uuid", "database"])
+def test_rule_30_a_record_on_the_list_with_a_key_missing_is_refused_by_that_key(missing):
+    table = re.sub(rf"{missing} = .*\n", "", record_table())
+    with pytest.raises(ListError) as refused:
+        clients_from((LIST + table).encode())
+    assert refused.value.problems == (f"clients.client-a.record.{missing}: it's missing",)

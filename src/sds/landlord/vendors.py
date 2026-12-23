@@ -1,10 +1,11 @@
 """The small interfaces the asks reach a vendor through: GitHub for a token (`TokenIssuer`, which
 `github_app` gives) and for a member's code (`MembersCode`, which `members_code` gives), Coolify for
-a deploy, a set, a create, a restart, a read of logs, a database's engine, an app's source, branch,
-and settings, and its own version (`Hosting`, which `coolify` gives), Docker for a launch, a placed
-secret, a database's dump, and a migration's build and run, and its images by label (`Docker`, which
-`docker` gives), Docker for a record's restore (`RestoringDocker`, which `docker_input` gives), and
-a client's bucket for its backups (`Storage`, which `r2` gives). Tests give fakes of each.
+a deploy, a set, a create, a restart, a read of logs, a database's engine and host, an app's source,
+branch, and settings, and its own version (`Hosting`, which `coolify` gives), Docker for a launch, a
+placed secret, a database's dump, and a migration's build and run, and its images by label
+(`Docker`, which `docker` gives), Docker for a record's restore (`RestoringDocker`, which
+`docker_input` gives), and a client's bucket for its backups (`Storage`, which `r2` gives). Tests
+give fakes of each.
 
 A vendor that refuses, fails, or answers outside its contract raises `VendorFailed`, which the
 server answers as couldn't check, never as a token, started, or set. Its reason names what went
@@ -31,6 +32,10 @@ class VendorFailed(Exception):
 
 class NothingMade(VendorFailed):
     """The ask made nothing: it was never sent, or the vendor refused it outright."""
+
+
+class BuildFailed(VendorFailed):
+    """Docker ran an image's build, and says it failed."""
 
 
 class PastCap(VendorFailed):
@@ -180,6 +185,10 @@ class Hosting(Protocol):
         """The engine of the database `database`, as Coolify names it, or `VendorFailed`."""
         ...
 
+    def database_host(self, database: str) -> str:
+        """The host the database `database` is reached at on its own network, or `VendorFailed`."""
+        ...
+
     def app_source(self, app: str) -> AppSource:
         """Where the application `app` is built from, or `VendorFailed`."""
         ...
@@ -304,10 +313,13 @@ class Docker(DumpingDocker, Protocol):
         memory_mib: int,
         timeout: float,
         labels: Mapping[str, str],
+        network: str,
     ) -> None:
-        """Builds `image` from the tar `context` with the Dockerfile at `dockerfile` in it, within
-        the limits and `timeout` seconds, the image labelled with `labels`; a build that fails
-        raises `VendorFailed`. Nothing else goes into the build: no build argument, no secret."""
+        """Builds `image` from the tar `context` with the Dockerfile at `dockerfile` in it, its
+        `RUN` steps on `network`, within the limits and `timeout` seconds, the image labelled with
+        `labels`. A build Docker ran and says failed raises `BuildFailed`; one it didn't start, one
+        past `timeout`, or one whose end was never seen, `VendorFailed`. Nothing else goes into the
+        build: no build argument, no secret."""
         ...
 
     def labelled_images(self, label: str) -> list[Container]:

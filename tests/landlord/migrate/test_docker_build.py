@@ -9,10 +9,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from sds.landlord.docker import API, BUILD_LINE_CAP, Docker
-from sds.landlord.vendors import AppSettings, NewRun, VendorFailed
+from sds.landlord.vendors import AppSettings, BuildFailed, NewRun, VendorFailed
 
 IMAGE = "migration-0123:0123456789abcdef0123456789abcdef01234567"
 LABELS = {"sds.landlord": "migration", "sds.landlord.client": "client-a"}
+NETWORK = "migration-0123"
 MARKER = "zz-docker-marker"
 
 
@@ -25,6 +26,7 @@ def build(docker_api):
         memory_mib=512,
         timeout=30,
         labels=LABELS,
+        network=NETWORK,
     )
 
 
@@ -45,6 +47,7 @@ def test_a_build_is_sent_with_its_limits_and_labels_and_no_build_argument(docker
         "cpuperiod": "100000",
         "cpuquota": "150000",
         "labels": json.dumps(LABELS),
+        "networkmode": NETWORK,
     }
     assert docker_api.asked[1][:2] == ("GET", f"{API}/images/{IMAGE.replace(':', '%3A')}/json")
 
@@ -54,13 +57,30 @@ def test_a_build_is_sent_with_its_limits_and_labels_and_no_build_argument(docker
     [
         f'{{"stream": "Step 1/2"}}\r\n{{"errorDetail": {{"message": "{MARKER}"}}}}\r\n'.encode(),
         f'{{"error": "{MARKER}"}}\n'.encode(),
-        f"not json {MARKER}\n".encode(),
     ],
 )
-def test_a_build_that_fails_in_its_stream_is_vendor_failed_without_dockers_text(docker_api, stream):
+def test_a_build_docker_says_failed_is_build_failed_without_dockers_text(docker_api, stream):
     docker_api.replies.append((200, stream))
+    with pytest.raises(BuildFailed) as failed:
+        build(docker_api)
+    assert MARKER not in str(failed.value)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (200, f"not json {MARKER}\n".encode()),
+        (200, b'{"stream": "Step 1/2"}\n', [("Transfer-Encoding", "chunked")]),
+        (404, f'{{"message": "{MARKER}"}}'.encode()),
+        (500, f'{{"message": "{MARKER}"}}'.encode()),
+    ],
+    ids=["not of the contract", "cut off", "no such network", "not started"],
+)
+def test_a_build_not_started_or_lost_is_vendor_failed_and_never_build_failed(docker_api, reply):
+    docker_api.replies.append(reply)
     with pytest.raises(VendorFailed) as failed:
         build(docker_api)
+    assert not isinstance(failed.value, BuildFailed)
     assert MARKER not in str(failed.value)
 
 

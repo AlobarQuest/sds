@@ -3,11 +3,12 @@ private network it shares with the instances (`private_hosts`). It has no public
 request on each connection; nothing is ever redirected.
 
 - `GET /health`: `200` `{"status": "live"}`.
-- `GET /health/ready`: `200` when the firewall's last probe passed, the list in place is good, and
-  Coolify's version is a tested one, or `503`: `{"status", "firewall", "list", "coolify", "age_s"}`,
-  `ready` or `not ready`, the probe's answer, the list's (`client_list`), the version's
-  (`coolify_version`), and the probe's age in seconds, null before the first
-  (`launch_network.readiness`). While the list in place is bad, asks are still answered from the
+- `GET /health/ready`: `200` when every check passed (`readiness`), or `503`: `status`, `ready` or
+  `not ready`; each check's answer by its name: `firewall`, the last probe's (`launch_network`),
+  `list` (`client_list`), `coolify`, its version's (`coolify_version`), and `docker_replies`,
+  `coolify_replies`, `reaper`, and `disk` (`health_checks`); `age_s`, the probe's age in seconds,
+  null before the first; and `heartbeat`, whether its address is placed (`heartbeat`), which changes
+  no status. It asks no vendor. While the list in place is bad, asks are still answered from the
   last good one. A `503`'s reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
@@ -36,7 +37,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
 
 from sds.checks.result import Answer as Found
-from sds.checks.result import combine
 from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
 from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
@@ -48,9 +48,9 @@ from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
 from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
-from sds.landlord.launch_network import readiness
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
+from sds.landlord.readiness import readiness_of
 from sds.modules.running_commit.replies import COMMIT_FIELD
 
 __all__ = ["LARGEST_BODY", "Landlord", "landlord_server"]
@@ -184,20 +184,16 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _ready(landlord: Landlord) -> Answer:
-    firewall, age = readiness(landlord.launches)
-    listed = landlord.clients.in_place()
-    version = landlord.coolifys_version.look()
-    each_part = (firewall, listed, version)
-    ready = combine("the landlord's readiness", each_part).answer is Found.PASSED
+    found = readiness_of(landlord)
+    whole = found.whole
+    ready = whole.answer is Found.PASSED
     body: dict[str, object] = {
         "status": "ready" if ready else "not ready",
-        "firewall": firewall.answer.value,
-        "list": listed.answer.value,
-        "coolify": version.answer.value,
-        "age_s": None if age is None else round(age),
+        **{name: each.answer.value for name, each in found.checks.items()},
+        "age_s": None if found.age_s is None else round(found.age_s),
+        "heartbeat": landlord.heartbeat.set_up().value,
     }
-    reason = "; ".join(each.reason for each in each_part if each.reason)
-    return Answer(200 if ready else COULDNT_CHECK, body, reason=reason)
+    return Answer(200 if ready else COULDNT_CHECK, body, reason=whole.reason)
 
 
 def _answered(landlord: Landlord, path: str, client: str, body: bytes) -> Answer:

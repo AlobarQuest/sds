@@ -14,7 +14,7 @@ def test_rule_23_no_setting_reaches_a_log_line_or_the_reply(migrating, capfd):
 
 
 def test_rule_23_no_setting_reaches_a_log_line_when_the_run_fails(migrating, capfd):
-    migrating.docker.failing.add("wait")
+    migrating.docker.failing.add("wait_run")
     assert migrating.ask(migrate_body())[0] == 503
     assert VALUE_MARK not in capfd.readouterr().out
 

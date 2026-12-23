@@ -161,9 +161,15 @@ def is_a_run_name(name: str) -> bool:
     return MIGRATION_NAME.fullmatch(name) is not None
 
 
+def _is_probed(network: str) -> bool:
+    """Whether `network` is named as one the landlord probes: a launch's, or a build's."""
+    return is_a_launch_name(network) or is_a_run_name(network)
+
+
 def is_the_landlords(container: Container) -> bool:
     """Whether the landlord made the container: a launch, a migration's run, or a probe, by its
-    label and its name both. What the reaper removes and what counts against a client's share."""
+    label and its name both. What the reaper removes and what counts against a client's share. A
+    network of a launch's or a migration's build is the landlord's by the same two."""
     kind, name = container.labels.get(LABEL), container.name
     if kind == KIND_LAUNCH:
         return is_a_launch_name(name)
@@ -171,7 +177,7 @@ def is_the_landlords(container: Container) -> bool:
         return is_a_run_name(name)
     if kind == KIND_PROBE:
         return any(
-            name.startswith(prefix) and is_a_launch_name(name.removeprefix(prefix))
+            name.startswith(prefix) and _is_probed(name.removeprefix(prefix))
             for prefix in (PROBE_PREFIX, CONTROL_PREFIX)
         )
     return False
