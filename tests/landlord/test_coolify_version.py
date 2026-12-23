@@ -2,9 +2,11 @@
 then every ask is couldn't check, and its readiness says which it is."""
 
 import json
+import threading
 
 import pytest
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.outbound import Reply
@@ -55,6 +57,26 @@ def test_a_version_read_later_is_enough_and_a_tested_one_is_read_once(landlord):
 def test_an_ask_with_no_credential_it_knows_never_has_it_read(landlord):
     assert landlord.ask(GITHUB_TOKEN_PATH, {}, credential="made-up")[0] == 401
     assert landlord.hosting.versions_read == 0
+
+
+def test_an_ask_never_waits_for_another_asks_read_of_it():
+    reading, done = threading.Event(), threading.Event()
+
+    def slow():
+        reading.set()
+        assert done.wait(10)
+        return "4.7.13"
+
+    version = CoolifysVersion(slow)
+    first = threading.Thread(target=version.look)
+    first.start()
+    try:
+        assert reading.wait(10)
+        assert version.look().answer is Answer.COULDNT_CHECK
+    finally:
+        done.set()
+        first.join(10)
+    assert version.look().answer is Answer.PASSED
 
 
 def test_its_schedule_logs_what_it_found_until_its_a_tested_one(capfd):

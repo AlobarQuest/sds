@@ -241,7 +241,9 @@ def _pinned(given: str) -> str | None:
 
 def _pinned_images(given: str) -> tuple[str, ...] | None:
     listed = list_from(given)
-    images = tuple(each for each in listed or [] if is_a_pinned_image(each))
+    images = tuple(
+        each for each in listed or [] if isinstance(each, str) and is_a_pinned_image(each)
+    )
     return images if images and listed is not None and len(images) == len(listed) else None
 
 

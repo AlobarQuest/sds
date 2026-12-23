@@ -31,11 +31,17 @@ class CoolifysVersion:
         self._found: Result | None = None
 
     def look(self) -> Result:
-        """What's found, after reading the version again unless a tested one was read already."""
-        with self._lock:
-            if self._found is None or self._found.answer is not Answer.PASSED:
-                self._found = self._judged()
+        """What's found, after reading the version again unless a tested one was read already. While
+        another thread reads it, this is couldn't check at once, so no ask waits its turn."""
+        if self._found is not None and self._found.answer is Answer.PASSED:
             return self._found
+        if not self._lock.acquire(blocking=False):
+            return Result(CHECK, Answer.COULDNT_CHECK, "Coolify's version is being read")
+        try:
+            self._found = self._judged()
+            return self._found
+        finally:
+            self._lock.release()
 
     def look_on_schedule(self) -> None:
         """Looks, and logs what's found, until it's a tested one."""

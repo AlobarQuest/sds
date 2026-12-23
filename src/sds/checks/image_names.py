@@ -25,8 +25,10 @@ KEY: Final = re.compile(
     r"(?:\s+(?P<quote>['\"]?)(?P<value>[^'\"\s#{\[|>&*][^'\"\s]*)(?P=quote))?\s*(?:\s#.*)?"
 )
 # Any line that names either key, in any form: one `KEY` doesn't read fails, so none is skipped.
-MENTIONS_KEY: Final = re.compile(r"(?<![\w.-])(?:image|container)['\"]?\s*:(?:\s|$)")
-DIGEST_GIVEN: Final = r"@sha256:(?:[0-9a-f]{64}(?![0-9a-f])|<digest>)"
+MENTIONS_KEY: Final = re.compile(
+    r"(?<![\w.-])(?:(?:image|container)\s*:(?:\s|$)|(['\"])(?:image|container)\1\s*:)"
+)
+DIGEST_GIVEN: Final = r"(?::[\w.-]+)?@sha256:(?:[0-9a-f]{64}(?![0-9a-f])|<digest>)"
 
 
 def image_keys(lines: list[str], name: Path) -> tuple[int, list[str]]:

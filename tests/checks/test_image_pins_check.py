@@ -259,7 +259,15 @@ def test_an_image_key_with_no_digest_fails_naming_the_file_and_line(check, path,
 
 
 @pytest.mark.parametrize(
-    "line", ["image: >-", "image:", "image: &one postgres", "one: {image: postgres}", '"image": x']
+    "line",
+    [
+        "image: >-",
+        "image:",
+        "image: &one postgres",
+        "one: {image: postgres}",
+        'one: {"image":"x"}',
+        '"image": x',
+    ],
 )
 def test_an_image_key_the_check_cant_read_fails(check, line):
     checked = check({COMPOSE: f"services:\n  {line}\n"})
@@ -289,6 +297,7 @@ def test_a_workflows_container_is_an_image_or_a_mapping_that_holds_one(check):
         ("docker run sds-one:1.2.3", Answer.FAILED),
         ("registry.example.test/sds-one@sha256:abc", Answer.FAILED),
         (f"registry.example.test/us/sds-one@{DIGEST}", Answer.PASSED),
+        (f"registry.example.test/us/sds-one:1.2@{DIGEST}", Answer.PASSED),
         ("docker pull registry.example.test/us/sds-one@sha256:<digest>", Answer.PASSED),
         ("the service `sds-one`, at /var/lib/sds-one, on sds-one-state:/state", Answer.PASSED),
     ],

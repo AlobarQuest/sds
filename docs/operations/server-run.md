@@ -60,7 +60,8 @@ done yet stops, names the step, and goes on from there when it's run again.
    `images/base/Dockerfile`, and refuses a file that has an `images.probe` line.
    [The firewall](#the-firewall) says how to choose the probe's three targets, `launch_dns`, and
    `served_here`. The limits of SDS's four containers and one of Make's launches must
-   fit `[share]`, or the file is refused. The example's stay within 2 processors and 3 GB with one
+   fit `[share]`, or the file is refused.
+   `npm_read_every` and `slower_read_every` may be left out, and the example gives what each then is. The example's stay within 2 processors and 3 GB with one
    test client.
 7. **The kit's Bitwarden token.** Place it at `secrets.kit_token_file`, owned by root, mode `0400`,
    with no line end. Never put it on a command line.
@@ -102,8 +103,9 @@ run's. No line holds a secret.
 A run with nothing left to do changes nothing, so running it again is always safe. Run it again:
 
 - **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
-  container, with none of the files placed in the last one and not on the client's landlord network.
-  A new instance's stop holds again until a person clears it;
+  container that isn't on the client's landlord network, and a new instance or Change Manager has none
+  of the files placed in the last one. A new instance's stop holds again until a person clears it. The
+  landlord's placed secrets are on a volume of its own, so its new container still has them;
 - after a change to the settings file. A change to `[landlord]` starts the landlord again. A change to
   the client's repositories, apps, hosts, or share changes [the landlord's list](#changing-the-landlords-list),
   with no restart of the landlord.
@@ -113,7 +115,8 @@ Docker keeps its containers' files and networks. Nor does a restart of the proxy
 back on each client's networks, at its fixed address, within a minute.
 
 A secret already placed is never replaced, since a rotation may have placed a newer one. To place a
-new value by hand, delete the file from the container and run the kit again.
+new value by hand, delete the file from the container and run the kit again. The landlord's too: a
+deploy of it doesn't take a new value.
 
 **Checking alone.** This changes nothing and needs no secret:
 
@@ -123,6 +126,27 @@ new value by hand, delete the file from the container and run the kit again.
 
 It checks that nothing else uses the reserved range, and that the client's landlord network holds the
 landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
+
+## What the landlord runs with
+
+`deploy/server/landlord.compose.yaml` gives the landlord's container the least access it runs with
+(rule 26): its image by digest, limits on its processors and memory, a read-only root file system, no
+capability, and no way to gain one. It writes to two volumes and nowhere else: `sds-landlord-state`, at
+`/var/lib/sds-landlord`, and `sds-landlord-placed`, at `/run/sds`, where the kit places its secrets.
+The kit reads this back from Docker before it places a secret, and stops at a landlord with more access,
+which it leaves as it is. A launch and the probe have no capability either.
+
+**A launch's image.** A launch starts only from an image that `SDS_LANDLORD_LAUNCH_IMAGES` lists, by
+digest, and the landlord doesn't start without that list. The kit fills it in from
+`src/sds/modules/toolchain/launch_image.py`. When an instance's release changes that image, run the kit
+from the release's commit too, or the landlord refuses every launch the new instance asks for.
+
+**Coolify's version.** The landlord reads Coolify's version at its start, and answers every ask with 503
+until it has read one that SDS is tested with, trying again every minute. `/health/ready` gives the
+result as `coolify`: `failed` is a version that isn't tested, `couldn't check` is one it couldn't read,
+and either makes it 503. `TESTED_VERSIONS`, in `src/sds/landlord/coolify_version.py`, is the list.
+Before Coolify is upgraded, test SDS with the new version, add it there, and release the landlord. It
+doesn't read the version again once it has passed, so start the landlord again after an upgrade.
 
 ## Changing the landlord's list
 
@@ -153,7 +177,8 @@ one step only when all of it is good. It prints one JSON line:
 | 3 | `couldn't check`: `problems` says what couldn't be read or written | Look at the landlord, and run it again |
 
 No two clients may have the same app, database, project, repository, or destination, and each of the
-landlord's names and each public name is given once in all. `server` and `github_app` may be shared.
+landlord's names and each public name is given once in all. A client's public name can't be one that
+`served_here` lists. `server` and `github_app` may be shared.
 A record counts while its create is unfinished, and after its client is off the list: the command names
 it, and the name or the app stays that record's.
 
@@ -184,8 +209,8 @@ works, a member's app can reach the server's own addresses, and the landlord ref
 minutes: `probe_port`, which a process on the server itself answers on; `published_port`, which Docker
 publishes; and `private_address` at `private_port`, off the server. If any connects, or it couldn't
 check, no launch starts. The landlord's `/health/ready` gives the last result and its age in seconds, and
-is 200 only when that passed in the last 12 minutes and [its list](#changing-the-landlords-list) is
-good. The kit waits for it at the end of a run; the reason it isn't ready is in `docker logs <landlord>`.
+is 200 only when that passed in the last 12 minutes, [its list](#changing-the-landlords-list) is good,
+and [Coolify's version](#what-the-landlord-runs-with) is a tested one. The kit waits for it at the end of a run; the reason it isn't ready is in `docker logs <landlord>`.
 
 A refusal proves something only where the target answers others, so each must answer a container on
 Docker's own network. Try one before choosing it, with the settings file's probe image:
@@ -213,6 +238,10 @@ This kit's networks keep one address back for the proxy, and an earlier kit's do
 another shape, and stops with them left as they are. [Undo that run](#undoing-a-run) first, before a
 landlord of this version starts there: it would move the proxy to its fixed address, and an app created
 before would still call it at the old one.
+
+An earlier kit's landlord has more access than this one's, and the kit changes no standing part, so it
+stops there too, or waits for that landlord until its time limit when its container is gone. Undo that
+run as well, which deletes the landlord's state.
 
 ## The networks
 

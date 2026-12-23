@@ -1,12 +1,12 @@
 """Starting a launch (D-163), as `landlord_launch` states the ask.
 
-The repository must be on the asking client's list, and the image on the landlord's list of launch
-images (rule 33), or the start is the one refusal (rule 18), with the reason logged for an image. A
-start that stands answers that launch again; one that has ended, by a remove or its time limit, is
-gone (410), and never started again (rule 21). A new start must fit the client's share (D-155): the
-new one's limits, with what the client already uses (`created`), within the share the list gives.
-One that would pass it, or a client with no share listed, is couldn't check, with the reason
-logged.
+The repository must be on the asking client's list, and a new start's image on the landlord's list
+of launch images (rule 33), or the start is the one refusal (rule 18), with the reason logged for an
+image. A start that stands answers that launch again; one that has ended, by a remove or its time
+limit, is gone (410), and never started again (rule 21). A new start must fit the client's share
+(D-155): the new one's limits, with what the client already uses (`created`), within the share the
+list gives. One that would pass it, or a client with no share listed, is couldn't check, with the
+reason logged.
 
 A new launch is a container from the image, pinned by its digest (rule 33), with no secret and
 the limits asked, on a network of its own that the firewall's probe has checked (D-161), with a
@@ -72,33 +72,14 @@ def start(launches: Launches, client_name: str, client: Client, ask: StartAsk) -
     repository = client.repositories.get(ask.repository)
     if repository is None:
         return refused(ask.repository)
-    if ask.image not in launches.settings.launch_images:
-        return replace(refused(ask.repository), reason=NOT_AN_IMAGE_WE_TAKE)
-    return _start(launches, client_name, client, repository, ask)
-
-
-def _start(
-    launches: Launches, client_name: str, client: Client, repository: Repository, ask: StartAsk
-) -> Answer:
     launch = launch_name(client_name, ask.names())
     with launches.lock(launch):
-        container = launches.docker.inspect(launch)
-        if container is not None and not is_a_launch_of(container, client_name):
-            # Never the landlord's for this client, so nothing here touches it.
-            return couldnt_check(launch, "a container that isn't this client's launch has its name")
         record = launches.journal.read(launch)
-        ended = record is not None and record.get(ENDED) is True
-        if container is not None:
-            expiry = expiry_of(container)
-            if ended or expiry is None or is_expired(container, launches.now()):
-                remove_launch(launches, container, ENDED_OR_EXPIRED)
-                return Answer(ENDED_STATUS, ask.names(), launch)
-            if container.running:
-                return _started(launch, ask, expiry)
-        if ended:
-            return Answer(ENDED_STATUS, ask.names(), launch)
-        if record is not None and record.get(STEPS):
-            return _not_made_again(launches, launch, record, ask, gone=container is None)
+        before = _made_before(launches, launch, client_name, record, ask)
+        if before is not None:
+            return before
+        if ask.image not in launches.settings.launch_images:
+            return replace(refused(ask.repository), reason=NOT_AN_IMAGE_WE_TAKE)
         # One client's starts take turns, so two at once can't each fit the share alone.
         with launches.lock(f"client {client_name}"):
             over = _over_share(launches, client_name, client, ask)
@@ -114,6 +95,34 @@ def _start(
                 launches.docker.remove_container(launch)
                 launches.docker.remove_network(launch)
             return _new(launches, launch, client_name, repository, ask)
+
+
+def _made_before(
+    launches: Launches,
+    launch: str,
+    client_name: str,
+    record: dict[str, object] | None,
+    ask: StartAsk,
+) -> Answer | None:
+    """The answer for a launch that stands, has ended, or can't be made again; none for one still
+    to be made."""
+    container = launches.docker.inspect(launch)
+    if container is not None and not is_a_launch_of(container, client_name):
+        # Never the landlord's for this client, so nothing here touches it.
+        return couldnt_check(launch, "a container that isn't this client's launch has its name")
+    ended = record is not None and record.get(ENDED) is True
+    if container is not None:
+        expiry = expiry_of(container)
+        if ended or expiry is None or is_expired(container, launches.now()):
+            remove_launch(launches, container, ENDED_OR_EXPIRED)
+            return Answer(ENDED_STATUS, ask.names(), launch)
+        if container.running:
+            return _started(launch, ask, expiry)
+    if ended:
+        return Answer(ENDED_STATUS, ask.names(), launch)
+    if record is not None and record.get(STEPS):
+        return _not_made_again(launches, launch, record, ask, gone=container is None)
+    return None
 
 
 def _not_made_again(
