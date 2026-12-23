@@ -50,6 +50,8 @@ class Details:
     entries, its networks, its access, and its mounts."""
 
     name: str
+    # Docker's own for this one container. One that replaces it can take its name, not this.
+    id: str
     image: str
     cpu_millicores: int
     memory_mib: int
@@ -219,11 +221,14 @@ def _details(given: dict) -> Details:
     image, cpus, memory = config.get("Image"), host.get("NanoCpus"), host.get("Memory")
     if not isinstance(image, str) or type(cpus) is not int or type(memory) is not int:
         raise VendorFailed("Docker doesn't give a container's image and limits")
+    if not isinstance(identity := given.get("Id"), str) or not identity:
+        raise VendorFailed("Docker doesn't give a container's ID")
     pairs = [each.partition("=") for each in config.get("Env") or []]
     state = given.get("State") or {}
     running, restarting = state.get("Running") is True, state.get("Restarting") is True
     return Details(
         name=str(given.get("Name", "")).lstrip("/"),
+        id=identity,
         image=image,
         cpu_millicores=cpus // NANO_PER_MILLICORE,
         memory_mib=memory // MIB,

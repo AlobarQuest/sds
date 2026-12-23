@@ -92,6 +92,12 @@ class Names:
     def change_manager(self) -> str:
         return f"{self.client}-change-manager"
 
+    @property
+    def new_credential(self) -> str:
+        """Where the landlord makes the instance's credential, in its own container. The kit removes
+        whatever is there."""
+        return f"{STATE}/{self.client}-credential"
+
 
 def read_settings(path: Path) -> KitSettings:
     """The settings file at `path`, or `SettingsRefusedError` naming every setting that's bad."""
@@ -258,7 +264,8 @@ def _backups_problems(settings: KitSettings) -> list[str]:
     state looks for it, and never over a file of the landlord's own."""
     given = settings.landlord.get(BUCKETS_SETTING)
     path = Path(given if isinstance(given, str) else "/")
-    theirs = {Path(CLIENTS_FILE), Path(HASHES_FILE), Path(LAUNCHES_FOLDER)}
+    kept = (CLIENTS_FILE, HASHES_FILE, LAUNCHES_FOLDER, Names(settings.name).new_credential)
+    theirs = {Path(each) for each in kept}
     if not settings.backups or (path.parent == Path(STATE) and path not in theirs):
         return []
     return [f"it needs landlord.{BUCKETS_SETTING}, a file of its own directly in {STATE}"]

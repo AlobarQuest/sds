@@ -67,6 +67,7 @@ def test_a_file_that_cant_be_changed_stops_the_run_and_is_left(whole, held):
         ('0000000201"', '0000000201x"', "backups.client.access_key_id"),
         ("/var/lib/sds-landlord/buckets.toml", "/elsewhere/buckets.toml", "backups: "),
         ("/var/lib/sds-landlord/buckets.toml", "/var/lib/sds-landlord/clients.toml", "backups: "),
+        ("landlord/buckets.toml", "landlord/testclient-credential", "backups: "),
         ("[server]\n", "[server]\nput_back_every = 5\n", "server.put_back_every"),
         ("[secrets]\n", "[secrets]\nsomething = 1\n", "secrets.something"),
     ],

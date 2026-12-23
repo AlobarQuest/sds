@@ -5,6 +5,8 @@ the settings file names, and does far less than a run of the kit:
 - It never creates, deploys, resizes, or issues anything, and it asks Coolify nothing.
 - A container that's missing, stopped, not exactly one, of another image, or another client's is
   left alone, with everything meant for it, and reported.
+- What's checked is what's given: each container is used by Docker's ID for it, so one that takes
+  its name during a pass gets nothing until the next pass has checked it.
 - A file that's there is never replaced, whatever it holds. The Warden's stop is the one exception:
   the stricter of the server's and the container's holds in both (`kit_stop`).
 - A secret is read from Bitwarden only when its file is missing, and no other is. While it can't be
@@ -105,7 +107,7 @@ def put_back(kit: Kit) -> Pass:
     instance = done.attempt("the instance", lambda: _checked(kit, kit.names.instance, INSTANCE))
     manager = done.attempt("Change Manager", lambda: _change_manager(kit))
     # An instance whose stop couldn't be settled is given nothing to start on (rule 35).
-    if instance is not None and not _settled(kit, done):
+    if instance is not None and not _settled(kit, done, instance):
         instance = None
     if landlord is not None:
         kit.landlord = landlord.name
@@ -118,9 +120,9 @@ def put_back(kit: Kit) -> Pass:
         _put_settings(kit, done, CHANGE_MANAGER, manager, lambda: text)
     if landlord is not None:
         for each in landlords(kit.settings):
-            _put_secret(kit, done, landlord.name, f"the landlord's {each.file}", each)
+            _put_secret(kit, done, landlord.id, f"the landlord's {each.file}", each)
     if instance is not None:
-        _put_instances_secrets(kit, done, instance.name)
+        _put_instances_secrets(kit, done, instance.id)
     # The landlord reads nothing the pass places at its start, so it's never due a restart.
     for part, found in ((INSTANCE, instance), (CHANGE_MANAGER, manager), (LANDLORD, landlord)):
         if found is not None:
@@ -147,8 +149,8 @@ def _landlord(kit: Kit) -> Details:
     """The landlord, once its list says it's this client's: with no list, it may be anybody's, or
     wait for a restore."""
     found = _checked(kit, standing_landlord(kit.server, kit.settings), LANDLORD)
-    check_nobody_elses(kit, found.name)
-    listed = kit.server.read_file(found.name, CLIENTS_FILE)
+    check_nobody_elses(kit, found.id)
+    listed = kit.server.read_file(found.id, CLIENTS_FILE)
     if listed is None:
         raise couldnt_check("the landlord has no list; it's left as it is")
     try:
@@ -174,11 +176,11 @@ def _change_manager(kit: Kit) -> Details:
 
 
 def _join(kit: Kit, done: Pass, found: Details, name: str) -> None:
-    done.put(name, lambda: join(kit.server, found.name, kit.names.landlord_network))
+    done.put(name, lambda: join(kit.server, found.id, kit.names.landlord_network))
 
 
-def _settled(kit: Kit, done: Pass) -> bool:
-    wrote = done.attempt("the Warden's stop", lambda: stop_switch(kit).settle())
+def _settled(kit: Kit, done: Pass, found: Details) -> bool:
+    wrote = done.attempt("the Warden's stop", lambda: stop_switch(kit, found.id).settle())
     if wrote:
         done.put_back.append("the Warden's stop")
     return wrote is not None
@@ -192,11 +194,11 @@ def _instances_text(kit: Kit) -> str:
 
 def _put_settings(kit: Kit, done: Pass, part: str, found: Details, text: Callable[[], str]) -> None:
     def step() -> bool:
-        if kit.server.kind(found.name, SETTINGS_FILE) is not None:
+        if kit.server.kind(found.id, SETTINGS_FILE) is not None:
             return False
         given = text()
         with _restart_due(kit, part):
-            return place_settings(kit, found.name, given)
+            return place_settings(kit, found.id, given)
 
     done.put(f"{SPOKEN[part]} settings", step)
 
@@ -279,7 +281,7 @@ def _restart_or_say(kit: Kit, done: Pass, part: str, found: Details) -> None:
     def step() -> None:
         mark = restart_mark(kit, part)
         if mark.exists():
-            kit.server.restart(found.name)
+            kit.server.restart(found.id)
             mark.unlink()
             done.restarted.append(found.name)
         elif not found.running:

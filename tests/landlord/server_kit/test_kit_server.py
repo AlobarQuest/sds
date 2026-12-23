@@ -39,6 +39,7 @@ NETWORK = {
 }
 CONTAINER = {
     "Name": "/made-up",
+    "Id": "cd" * 32,
     "Config": {"Image": "made@sha256:up", "Env": ["A=b=c", "EMPTY="]},
     "HostConfig": {"NanoCpus": 250_000_000, "Memory": 384 * MIB, "ExtraHosts": None},
     "NetworkSettings": {"Networks": {"one": {}, "two": {}}},
@@ -127,6 +128,7 @@ def test_a_containers_details_are_what_it_runs_as(docker_api, server):
     docker_api.replies = [(200, body(CONTAINER)), (404, b"{}")]
     assert server.details("made-up") == Details(
         "made-up",
+        "cd" * 32,
         "made@sha256:up",
         250,
         384,
@@ -140,8 +142,9 @@ def test_a_containers_details_are_what_it_runs_as(docker_api, server):
     assert server.details("gone") is None
 
 
-def test_details_with_no_limits_given_raise(docker_api, server):
-    docker_api.replies = [(200, body(CONTAINER | {"HostConfig": {}}))]
+@pytest.mark.parametrize("without", [{"HostConfig": {}}, {"Id": None}])
+def test_details_with_no_limits_or_no_id_raise(docker_api, server, without):
+    docker_api.replies = [(200, body(CONTAINER | without))]
     with pytest.raises(VendorFailed):
         server.details("made-up")
 

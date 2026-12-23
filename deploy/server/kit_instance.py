@@ -18,7 +18,6 @@ from typing import Final
 from kit_derived import (
     ENVIRONMENT,
     HASHES_FILE,
-    STATE,
     change_managers_host,
     change_managers_settings,
     instances_settings,
@@ -146,8 +145,9 @@ def wardens_stop(kit: Kit) -> bool:
     return False
 
 
-def stop_switch(kit: Kit) -> StopSwitch:
-    return StopSwitch(kit.server, kit.names.instance, clients_folder(kit))
+def stop_switch(kit: Kit, container: str = "") -> StopSwitch:
+    """The client's switch, for the instance's container by its name, or by the ID given."""
+    return StopSwitch(kit.server, container or kit.names.instance, clients_folder(kit))
 
 
 def _credential_is_kept(kit: Kit) -> bool:
@@ -216,7 +216,7 @@ def _credential(kit: Kit) -> bool:
     command. A new one passes from file to file, and only a person stores it."""
     server, client, landlord = kit.server, kit.settings.name, kit.landlord
     path = str(LANDLORD_CREDENTIAL_FILE)
-    made = f"{STATE}/{client}-credential"
+    made = kit.names.new_credential
     remove = ("rm", "-f", "--", made)
     if server.read_file(landlord, made) is not None:
         # One left by a run that stopped here: the command never writes over a file.

@@ -29,6 +29,8 @@ SYSTEMDS_LIMIT: Final = PASS_LIMIT + 30
 # Counted from the end of the last pass, so one that takes long is never followed at once.
 SINCE_THE_LAST: Final = "OnUnitInactiveSec"
 PAUSE: Final = f"{SETTINGS_FOLDER}/put-back.paused"
+# There from before the files are written until systemd has taken them.
+NOT_TAKEN: Final = f"{SETTINGS_FOLDER}/put-back.timer-due"
 LAST: Final = f"{SETTINGS_FOLDER}/put-back.last.json"
 RESUME: Final = ".venv/bin/python deploy/server/put_back.py --resume"
 PAUSED: Final = (
@@ -82,8 +84,9 @@ def _files(kit: Kit) -> dict[Path, str]:
 
 def put_back_timer(kit: Kit) -> bool:
     """The kit's step: the service and its timer, on and counting."""
+    left_over = not write_if_other(kit.root / NOT_TAKEN, "")
     # Each is written, so not `any` over a generator, which stops at the first.
-    changed = any([write_if_other(path, text) for path, text in _files(kit).items()])
+    changed = any([write_if_other(path, text) for path, text in _files(kit).items()]) or left_over
     if changed:
         systemctl(kit, "daemon-reload")
     if not _says_yes(kit, "is-enabled"):
@@ -92,6 +95,7 @@ def put_back_timer(kit: Kit) -> bool:
     if changed or not _says_yes(kit, "is-active"):
         changed = True
         systemctl(kit, "restart", TIMER)
+    (kit.root / NOT_TAKEN).unlink()
     return changed
 
 
@@ -128,6 +132,7 @@ def _timer_check(kit: Kit) -> Result:
     check = "put-back timer"
     try:
         installed = all(_there(p) and p.read_text() == text for p, text in _files(kit).items())
+        installed = installed and not _there(kit.root / NOT_TAKEN)
         on = _says_yes(kit, "is-enabled") and _says_yes(kit, "is-active")
     except (OSError, UnicodeDecodeError) as error:
         # Not swallowed: what can't be read is couldn't check, by the error's type.

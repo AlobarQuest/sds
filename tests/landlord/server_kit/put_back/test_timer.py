@@ -9,6 +9,8 @@ from kit_derived import read_settings
 from kit_lock import held
 from kit_timer import SERVICE, TIMER, service, timer, timer_checks
 
+from sds.checks.result import Answer
+from sds.landlord.vendors import VendorFailed
 from tests.landlord.server_kit.put_back.test_rule_21 import INSTANCE
 
 SERVICES = "etc/systemd/system"
@@ -133,3 +135,25 @@ def test_refused_settings_are_named_and_nothing_is_done(whole, changed_settings,
     code, line, changes = whole.put_back(str(path))
     assert (code, changes) == (1, [])
     assert json.dumps(line["problems"]) == '["server.probe_port: it\'s of the wrong shape"]'
+
+
+@pytest.mark.parametrize("stopped_at", ["daemon-reload", "restart"])
+def test_a_run_that_stopped_before_systemd_took_the_new_timer_is_finished_by_the_next(
+    whole, changed_settings, stopped_at
+):
+    path = changed_settings(("[server]\n", "[server]\nput_back_every = 300\n"), optional=True)
+    whole.kit.settings = read_settings(path)
+    ran = whole.server.run
+
+    def stops(command, given=None):
+        if command[:2] == ["systemctl", stopped_at]:
+            raise VendorFailed("made up")
+        return ran(command, given)
+
+    whole.server.run = stops
+    assert whole.run()[0] == 3
+    whole.server.run = ran
+    assert checks(whole)["put-back timer"].answer is Answer.FAILED
+    assert whole.run()[2] == ["systemctl daemon-reload", f"systemctl restart {TIMER}"]
+    assert checks(whole)["put-back timer"].answer is Answer.PASSED
+    assert whole.run()[2] == []

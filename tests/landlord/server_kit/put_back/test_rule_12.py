@@ -117,3 +117,19 @@ def test_rule_12_the_kit_places_the_stored_credential_rather_than_make_another(w
     code, _, changes = whole.run()
     assert (code, box.files["/run/sds/landlord-credential"]) == (0, before)
     assert "issue credential" not in changes
+
+
+def test_rule_12_a_container_that_takes_the_name_during_a_pass_is_given_no_secret(whole):
+    whole.redeploy(INSTANCE)
+    read = whole.bitwarden.read
+
+    def slowly(settings, names):
+        """Another image's container takes the instance's name while Bitwarden answers."""
+        whole.redeploy(INSTANCE).image = "made-up@sha256:other"
+        return read(settings, names)
+
+    whole.kit.read_secrets = slowly
+    code, line, _ = whole.put_back()
+    assert code == 3 and line["said"] == "couldn't check"
+    new = whole.server.boxes[INSTANCE]
+    assert new.files == {} and not new.running

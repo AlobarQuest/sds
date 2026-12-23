@@ -10,6 +10,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from kit import HeldToken, run
@@ -101,6 +102,8 @@ class Box:
     mounts: set[tuple[str, str]] = field(default_factory=set)
     # Its address on each network it was given one on.
     addresses: dict[str, IPv4Address] = field(default_factory=dict)
+    # Docker's own for this container alone: one that replaces it has another.
+    id: str = field(default_factory=lambda: uuid4().hex)
 
 
 class FakeServer(Server):
@@ -144,6 +147,15 @@ class FakeServer(Server):
         ranges = () if others is None else (others,)
         self.networks_[name] = Network(name, identity, labels or {}, (subnet,), internal, ranges)
 
+    def _named(self, given):
+        """The name of the container that has this name or ID now, as Docker takes either."""
+        return next((name for name, box in self.boxes.items() if box.id == given), given)
+
+    def _there(self, given):
+        if (name := self._named(given)) not in self.boxes:
+            raise VendorFailed("Docker answered 404 to a container's path")
+        return name
+
     def _fail(self, what):
         if what in self.failing:
             raise VendorFailed(f"Docker answered 500 to {what}")
@@ -162,7 +174,8 @@ class FakeServer(Server):
         return frozenset(name for name, box in self.boxes.items() if network in box.networks)
 
     def connect(self, name, network, address=None):
-        if name not in self.boxes or network not in self.networks_:
+        name = self._there(name)
+        if network not in self.networks_:
             raise VendorFailed("Docker answered 404 to POST /networks/connect")
         self.boxes[name].networks.add(network)
         if address is not None:
@@ -178,6 +191,7 @@ class FakeServer(Server):
         return IPv4Network(self.networks_[network].subnets[0])
 
     def inspect(self, name):
+        name = self._named(name)
         box = self.boxes.get(name)
         return None if box is None else Container(name, {}, tuple(box.networks), box.running)
 
@@ -188,11 +202,13 @@ class FakeServer(Server):
         return sorted(name for name in self.boxes if name.startswith(prefix))
 
     def details(self, name):
+        name = self._named(name)
         box = self.boxes.get(name)
         if box is None:
             return None
         return Details(
             name,
+            box.id,
             box.image,
             box.cpu_millicores,
             box.memory_mib,
@@ -213,26 +229,32 @@ class FakeServer(Server):
         return self.boxes[name].addresses.get(network, picked)
 
     def restart(self, name):
+        name = self._there(name)
         self._fail("restart")
         self._fail(f"restart {name}")
         self.boxes[name].running = True
         self.changes.append(f"restart {name}")
 
     def kind(self, name, path):
-        box = self.boxes[name]
+        box = self.boxes.get(self._named(name))
+        if box is None:
+            return None
         if path in box.folders:
             return PathKind.FOLDER
         return PathKind.FILE if path in box.files else None
 
     def read_file(self, name, path):
         self._fail(f"read {path}")
-        found = self.boxes[name].files.get(path)
+        box = self.boxes.get(self._named(name))
+        found = None if box is None else box.files.get(path)
         return None if found is None else found[0]
 
     def owner(self, name, folder):
+        self._there(name)
         return SDS_OWNER if folder in {"/run/sds", "/var/lib/sds-landlord"} else ROOT_OWNER
 
     def write_file(self, name, folder, file, data, mode, owner):
+        name = self._there(name)
         self._fail(f"write {folder}/{file}")
         self.boxes[name].files[f"{folder}/{file}"] = (data, mode, owner)
         self.changes.append(f"write {name} {folder}/{file}")
