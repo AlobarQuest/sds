@@ -48,7 +48,8 @@ Every reply is read strictly by its call's own reader, and only when the module 
 same outcome; a launch expired since then answers gone at the run. Couldn't check is asked again
 up to `this_round.TRIES` tries, then raises. An install or a write still running is asked again on
 a later step, under a name that counts its asks (`still_running`), and isn't a try. Each of those
-later asks waits a pause first, which bounds how many one step has (`step_ask_pause`).
+later asks waits a pause first, which bounds how many one step has unless it's set to zero
+(`step_ask_pause`).
 
 Which answers give the work out as stuck, on the reply that holds why, and each line, are
 `stuck`'s.

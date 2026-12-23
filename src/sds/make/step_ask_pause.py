@@ -50,19 +50,18 @@ _MAKES: Final = TIME_LIMIT_SETTING_OF[Stage.MAKE]
 
 def check_the_step_ask_pause_fits(settings: Settings) -> None:
     """The `TRIES` pauses of one later ask of each call asked while it's running are below Make's
-    limit, and one pause of each, after an install that took its whole time limit, ends before the
-    launch does; or a refusal naming the settings. A launch removed during a pause would lose what
-    its step did. An install's limit that alone isn't below the launch's is refused by its own
-    check."""
-    pause = settings.value_of(STEP_ASK_PAUSE)
-    calls = len(ASKED_WHILE_RUNNING)
+    limit, and after an install that took its whole time limit, they end before the launch does; or
+    a refusal naming the settings. A launch removed during a pause would lose what its step did. An
+    install's limit that alone isn't below the launch's is refused by its own check."""
+    pauses = len(ASKED_WHILE_RUNNING) * TRIES
+    waited = pauses * settings.value_of(STEP_ASK_PAUSE)
     problems: list[str] = []
-    if calls * TRIES * pause >= settings.value_of(_MAKES):
-        problems.append(f"{STEP_ASK_PAUSE.name}: {calls * TRIES} pauses aren't below {_MAKES.name}")
+    if waited >= settings.value_of(_MAKES):
+        problems.append(f"{STEP_ASK_PAUSE.name}: {pauses} pauses aren't below {_MAKES.name}")
     install, launch = settings.value_of(INSTALL_TIME_LIMIT), settings.value_of(LAUNCH_TIME_LIMIT)
-    if install < launch <= install + calls * pause:
+    if install < launch <= install + waited:
         problems.append(
-            f"{STEP_ASK_PAUSE.name}: {calls} pauses and {INSTALL_TIME_LIMIT.name} aren't below"
+            f"{STEP_ASK_PAUSE.name}: {pauses} pauses and {INSTALL_TIME_LIMIT.name} aren't below"
             f" {LAUNCH_TIME_LIMIT.name}"
         )
     if problems:

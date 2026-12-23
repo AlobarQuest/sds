@@ -5,7 +5,8 @@ the GitHub module answers the round's write running while the launch's step runs
 running is asked again, with the same ask, on a later step. Each ask is a call of its own name, so
 the record keeps every ask and its reply (rule 28), and each has `this_round.TRIES` tries of its
 own. Each ask after the first waits a pause before it reaches the module
-(`sds.make.step_ask_pause`), which bounds how many asks one step has.
+(`sds.make.step_ask_pause`), which bounds how many asks one step has, unless the pause is set to
+zero: then only Make's time limit does.
 
 `ask_names` is the one place the names are made, and `is_a_later_ask` reads them back.
 """
