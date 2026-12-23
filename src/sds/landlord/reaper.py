@@ -4,17 +4,18 @@ runs on. A probe left behind, a launch's network left without its container, and
 the landlord left, by a restart, with its image, and a build's network, go the same way. Each
 removal is named in the log before it's done (rule 25).
 
-A pass goes on past what it can't finish: a container or network it can't remove, a launch whose
-record can't be read, and a launch whose lock an ask holds. Each is logged by its name, and the next
-pass tries it again, so one client's launch never holds up another's time limit.
+A pass goes on past what it can't finish: a container or network it can't remove, and a launch whose
+lock an ask holds. Each is logged by its name, and the next pass tries it again, so one client's
+launch never holds up another's time limit. A launch whose record is damaged is removed as any other
+is: the record isn't what says whose it is or when it expires.
 
 The reaper acts only on what is the landlord's own by its label and its name both
 (`is_the_landlords`): a launch, or its network, named as `launch_name` names one, a probe named as
 `launch_network` names one, or a migration's run, or its build's network, named as `run_name` names
 one, and that run's image, tagged with its commit. The network of a build still going in this
 landlord (`Launches.migrating`) is left, whatever its expiry says. Any other, even one with the
-label, is never touched. One of its own whose expiry can't be read couldn't check: it's left, and
-logged, never taken as expired.
+label, is never touched, and such a container is logged. One of its own whose expiry can't be read
+couldn't check: it's left, and logged, never taken as expired.
 
 `reap`, and the image pass for a migration's image left with no run (`left_images`), run once at
 start, and then every `REAP_EVERY_S` seconds on a thread of its own; a pass that fails is logged,
@@ -58,7 +59,7 @@ def reap(launches: Launches) -> list[str]:
     removed = [
         container.name
         for container in docker.containers(LABEL)
-        if is_the_landlords(container)
+        if _is_its_own(container)
         and _is_past(container, now)
         and _is_removed(container.name, lambda each=container: _remove(launches, each))
     ]
@@ -124,6 +125,14 @@ def _remove_the_network(launches: Launches, name: str) -> bool:
     log(f"removing: {PAST_ITS_TIME_LIMIT}", name=name)
     launches.docker.remove_network(name)
     return True
+
+
+def _is_its_own(container: Container) -> bool:
+    """Whether the landlord made the container; one that's only labelled so is logged, and left."""
+    if is_the_landlords(container):
+        return True
+    log("it's labelled as the landlord's and isn't named so, so it's left", name=container.name)
+    return False
 
 
 def _is_past(container: Container, now: datetime) -> bool:

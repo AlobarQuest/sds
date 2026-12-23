@@ -8,8 +8,13 @@ among its databases. A created resource's record is `{"client", "kind", "uuid", 
 null: when Coolify was asked. Its uuid is null from just before the landlord asks Coolify until
 Coolify answers: a record left so is a create left unfinished, which Coolify may hold, so it's on no
 list and never asked for again; so is a record for a client the list file no longer gives. A record
-of another shape raises `JournalError`. A record is written through `client_list`, which refuses one
-that names what's held already.
+is written through `client_list`, which refuses one that names what's held already.
+
+A damaged record, one that can't be read or isn't of its shape, is never taken as absent. Its file's
+name, which the landlord wrote, gives its client and the resource's name: that client alone is
+couldn't check, and the name stays held (`Records`). Where the file's name gives no client, or the
+record names another one, whose it is can't be told, so it's `JournalError` for everyone, since
+passing over it could let a client exceed its share.
 
 The share a client uses is the limits of its standing launches, of each migration this process is
 building or running for it (`Launches.migrating`), of every resource the landlord created for
@@ -21,14 +26,14 @@ no one; one whose limits' labels aren't whole numbers raises `VendorFailed`, for
 
 import re
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
 
 from sds.identity_and_secrets.landlord_launch import CPU_KEY, MEMORY_KEY
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.landlord.clients import Client
-from sds.landlord.journal import CLIENT, Journal, JournalError
+from sds.landlord.journal import CLIENT, CreatedFile, Journal, JournalError
 from sds.landlord.launches import (
     CLIENT_LABEL,
     CPU_LABEL,
@@ -55,13 +60,65 @@ LIMIT: Final = re.compile(r"[0-9]{1,9}")
 type Created = Mapping[str, Mapping[str, Any]]
 
 
-def read_created(journal: Journal) -> Created:
-    """Each created resource's record, by the landlord's name for it, each of the record's shape."""
-    created = journal.read_created()
-    for name, record in created.items():
-        if not is_a_name(name) or not _is_a_record(record):
-            raise JournalError("a created resource's record isn't of its shape")
-    return created
+@dataclass(frozen=True)
+class Damaged:
+    """A damaged record: the client it's for, and what's wrong with it."""
+
+    client: str
+    problem: str
+
+
+@dataclass(frozen=True)
+class Records:
+    """The created resources' records, by the landlord's name for each: the whole ones, each of the
+    record's shape, and the damaged ones."""
+
+    whole: Created
+    damaged: Mapping[str, Damaged]
+
+    def for_client(self, client: str) -> Created:
+        """The whole records, for an ask of `client`'s; `JournalError` when one of its own is
+        damaged."""
+        return self._unless([each for each in self.damaged.values() if each.client == client])
+
+    def for_everyone(self) -> Created:
+        """The whole records, for what needs them all; `JournalError` when any is damaged."""
+        return self._unless(list(self.damaged.values()))
+
+    def _unless(self, damaged: list[Damaged]) -> Created:
+        if damaged:
+            raise JournalError("; ".join(each.problem for each in damaged))
+        return self.whole
+
+
+def read_records(journal: Journal) -> Records:
+    """Each created resource's record. `JournalError` when they can't be listed, or whose a damaged
+    one is can't be told."""
+    whole: dict[str, Mapping[str, Any]] = {}
+    damaged: dict[str, Damaged] = {}
+    for file in journal.created_files():
+        name, record = file.name, file.record
+        if not is_a_name(name) or not (file.client is None or is_a_name(file.client)):
+            raise JournalError("a created resource's record isn't named as the landlord names one")
+        if name in whole or name in damaged:
+            raise JournalError(f"the landlord holds two records of {name}")
+        if record is not None and _is_a_record(record) and file.client in (None, record[CLIENT]):
+            whole[name] = record
+        else:
+            damaged[name] = _damaged(file)
+    return Records(whole, damaged)
+
+
+def _damaged(file: CreatedFile) -> Damaged:
+    problem = file.problem or "isn't of its shape"
+    if file.client is None:
+        raise JournalError(f"the landlord's record of {file.name} {problem}")
+    named = (file.record or {}).get(CLIENT)
+    if is_a_name(named) and named != file.client:
+        raise JournalError(f"the landlord's record of {file.name} names two clients")
+    return Damaged(
+        file.client, f"the landlord's record of {file.name}, for {file.client}, {problem}"
+    )
 
 
 def created_record(
@@ -119,7 +176,8 @@ def is_over_share(
         and each.labels.get(CLIENT_LABEL) == name
         and each.name not in launches.migrating
     ]
-    created = [r for r in read_created(launches.journal).values() if r[CLIENT] == name]
+    records = read_records(launches.journal).for_client(name)
+    created = [r for r in records.values() if r[CLIENT] == name]
     migrating = [limits for client, *limits in list(launches.migrating.values()) if client == name]
     cpu = sum(_limit(each, CPU_LABEL) for each in launched)
     memory = sum(_limit(each, MEMORY_LABEL) for each in launched)

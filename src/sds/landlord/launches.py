@@ -28,7 +28,7 @@ from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, N
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, refused
 from sds.landlord.docker import MIB
-from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, UNKNOWN, Journal
+from sds.landlord.journal import CLIENT, ENDED, STATUS, STEPS, UNKNOWN, Journal, JournalError
 from sds.landlord.logs import log
 from sds.landlord.vendors import Container, Docker, MembersCode
 
@@ -61,7 +61,8 @@ MEMBERS_COPY: Final = "/work"
 @dataclass(frozen=True)
 class ReadCaps:
     """The most a read-out goes through in a launch's copy, ignored files and all: the bytes its
-    files hold together, its entries, folders among them, and the seconds it takes."""
+    files hold and its paths' names and links' targets take together, its entries, folders among
+    them, and the seconds it takes."""
 
     most_bytes: int
     most_entries: int
@@ -218,10 +219,16 @@ def remove_launch(launches: Launches, container: Container, why: str) -> None:
     """Names the launch in the log, saying `why` (rule 25); records it as ended, so it's never
     started again; and then removes its container and its network. A removal that fails part way
     is finished by asking again or by the reaper. An ended launch's steps are forgotten, since it
-    answers only gone from then on."""
+    answers only gone from then on; so a damaged record, logged, never keeps a launch standing: it's
+    replaced by one that says it ended."""
     log(f"removing: {why}", name=container.name)
     client = container.labels.get(CLIENT_LABEL, "")
-    record = launches.journal.read(container.name) or new_record(client)
+    try:
+        record = launches.journal.read(container.name) or new_record(client)
+    except JournalError as error:
+        # Not swallowed: logged, and nothing the record held is needed once the launch has ended.
+        log("its record is damaged, so it's replaced", name=container.name, reason=str(error))
+        record = new_record(client)
     launches.journal.write(container.name, record | {ENDED: True, STEPS: {}})
     launches.docker.remove_container(container.name)
     launches.docker.remove_network(container.name)
