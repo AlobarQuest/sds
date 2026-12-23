@@ -429,9 +429,9 @@ def test_no_venv_is_couldnt_check(copy):
     ("tool", "names"),
     [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
 )
-def test_a_missing_tool_is_couldnt_check(copy, tool, names):
-    (copy / ".venv" / "bin" / tool).unlink()
-    checked = Checked(copy)
+def test_a_missing_tool_is_couldnt_check(stand_in_copy, tool, names):
+    (stand_in_copy / ".venv" / "bin" / tool).unlink()
+    checked = Checked(stand_in_copy)
     checked.assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
     for name in names:
         assert f"{tool} is missing" in checked.line(name)
@@ -441,13 +441,13 @@ def test_a_missing_tool_is_couldnt_check(copy, tool, names):
     ("tool", "names"),
     [("ruff", ("lint", "format")), ("pyright", ("types",)), ("pytest", ("tests",))],
 )
-def test_a_tool_that_cannot_start_is_couldnt_check(copy, tool, names):
-    path = copy / ".venv" / "bin" / tool
+def test_a_tool_that_cannot_start_is_couldnt_check(stand_in_copy, tool, names):
+    path = stand_in_copy / ".venv" / "bin" / tool
     # uv can hard-link a tool to its cache, so writing into the file would break every .venv.
     path.unlink()
     path.write_text("#!/no/such/interpreter\n")
     path.chmod(0o755)
-    Checked(copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
+    Checked(stand_in_copy).assert_answers(3, COULDNT, **dict.fromkeys(names, COULDNT))
 
 
 def test_a_file_that_pyright_passes_over_is_couldnt_check(copy):
