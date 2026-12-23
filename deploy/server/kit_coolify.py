@@ -4,7 +4,7 @@ landlord's adapter with these added, so each reply is checked the same way (rule
 is never in a reason. Coolify answers 405 to a GET of a deploy, a start, or a stop, so each is a
 POST.
 
-What each answers is from Coolify 4.7.13's source; none has been run against a Coolify yet.
+What each answers is from Coolify 4.7.13's source. The kit's run against a real one passed.
 """
 
 import base64
