@@ -8,8 +8,11 @@
    which must be there before the client can approve; asked again, the landlord answers the same
    name. It then runs the readiness checks and proposes the footprint, what's missing, and each
    feature's answer, as the Warden's `OnboardingProposed`, and stops: the client approves it in
-   Change Manager. A proposal is for this file when it holds the file's footprint and lists, as
-   onboarding creates it, just what the file's `[creates]` creates.
+   Change Manager. The checks push one branch to the member's repository and wait for its checks,
+   up to a time limit, unless the file says those checks hold a production secret. A proposal is for
+   this file when it holds the file's footprint; lists, as onboarding creates it, just what the
+   file's `[creates]` creates; and says those checks hold a production secret just when the file
+   does.
 3. With it proposed and unanswered, it stops, and asks and adds nothing.
 4. With it refused, it stops. A new proposal is a run with a changed file.
 5. With it approved, it asks the landlord to create each database, then the app, the file names,
@@ -45,6 +48,7 @@ from sds.members_and_directives.readiness_checks import (
     database_item,
     readiness_of,
 )
+from sds.members_and_directives.update_readiness import SECRETS_ITEM
 from sds.modules.github.repository_token import NO_TOKEN
 from sds.orchestrator.entries import Answer, ConflictError
 from sds.record.errors import RefusedOnboardingError
@@ -100,9 +104,11 @@ class Onboarding:
     readers: Callable[[Onboarded], Readers | None]
 
 
-def onboard(footprint: Onboarded, creates: Creates, parts: Onboarding) -> Outcome:
-    """The next step of onboarding `footprint`'s member, which the file gives with `creates`. What
-    it adds is by `footprint`'s actor, at its time."""
+def onboard(
+    footprint: Onboarded, creates: Creates, checks_hold_secrets: bool, parts: Onboarding
+) -> Outcome:
+    """The next step of onboarding `footprint`'s member, which the file gives with `creates` and
+    `checks_hold_secrets`. What it adds is by `footprint`'s actor, at its time."""
     try:
         entries = parts.record.entries(footprint.member)
     except Exception as error:
@@ -114,15 +120,18 @@ def onboard(footprint: Onboarded, creates: Creates, parts: Onboarding) -> Outcom
             return Outcome(Step.ALREADY_ONBOARDED)
         return Outcome(Step.REFUSED, ANOTHER)
     proposed = latest_proposed(entries)
-    if proposed is not None and _for_the_file(proposed, footprint, creates):
+    asked = proposed is not None and _for_the_file(
+        proposed, footprint, creates, checks_hold_secrets
+    )
+    if proposed is not None and asked:
         answered = answer_to(entries, proposed)
         if answered is None:
             return Outcome(Step.AWAITING)
         if answered.answer is not Answer.APPROVE:
             return Outcome(Step.REFUSED_BY_THE_CLIENT)
     try:
-        if proposed is None or not _for_the_file(proposed, footprint, creates):
-            return _propose(footprint, creates, entries, parts)
+        if proposed is None or not asked:
+            return _propose(footprint, creates, checks_hold_secrets, entries, parts)
         return _create_and_record(footprint, creates, proposed, parts)
     except Exception as error:
         # Not swallowed: couldn't check, named by the error's type alone; a landlord's or a
@@ -142,9 +151,14 @@ def features_on(proposed: OnboardingProposed, creates: Creates) -> tuple[ReadyFo
     return tuple(feature for feature in ReadyFor if feature in on)
 
 
-def _for_the_file(proposed: OnboardingProposed, footprint: Onboarded, creates: Creates) -> bool:
-    """Whether `proposed` holds the file's footprint and lists, as onboarding creates it, just
-    what the file creates."""
+def _for_the_file(
+    proposed: OnboardingProposed, footprint: Onboarded, creates: Creates, checks_hold_secrets: bool
+) -> bool:
+    """Whether `proposed` holds the file's footprint, lists, as onboarding creates it, just what
+    the file creates, and says the checks hold a production secret just when the file does."""
+    said = any(item.what == SECRETS_ITEM for _, item in proposed.missing)
+    if said is not checks_hold_secrets:
+        return False
     created = {item for _, item in proposed.missing if item.added_by is AddedBy.ONBOARDING}
     return proposed.footprint() == footprint.footprint() and created == _created_items(creates)
 
@@ -156,7 +170,11 @@ def _created_items(creates: Creates) -> set[Missing]:
 
 
 def _propose(
-    footprint: Onboarded, creates: Creates, entries: Sequence[MemberEntry], parts: Onboarding
+    footprint: Onboarded,
+    creates: Creates,
+    checks_hold_secrets: bool,
+    entries: Sequence[MemberEntry],
+    parts: Onboarding,
 ) -> Outcome:
     asked = parts.landlord.create_change_manager(creates.change_manager)
     if asked.answer is not Create.CREATED:
@@ -164,7 +182,7 @@ def _propose(
     readers = parts.readers(footprint)
     if readers is None:
         return _couldnt(NO_TOKEN)
-    readiness = readiness_of(footprint, creates.names, readers)
+    readiness = readiness_of(footprint, creates.names, checks_hold_secrets, readers)
     proposal = OnboardingProposed.of(footprint, readiness)
     if any(type(each) is OnboardingProposed and each.name == proposal.name for each in entries):
         return Outcome(Step.REFUSED, PROPOSED_BEFORE)

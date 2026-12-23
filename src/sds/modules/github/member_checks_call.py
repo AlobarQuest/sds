@@ -34,7 +34,7 @@ from sds.checks.json_text import compact_text
 from sds.checks.result import Answer
 from sds.modules.github._call_json import STATUS, commit_in, json_object, status_in, status_said
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read, is_http_status
-from sds.modules.github.branch_rule import RequiredCheck
+from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.reader import CheckRun, GitHubReader
 from sds.modules.github.repository import a_check_name, a_commit
 

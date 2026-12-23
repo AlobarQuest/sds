@@ -6,20 +6,27 @@ container, as the instance's user, with the instance's settings:
 
 It reads the instance's settings and the footprint file (`onboarding_file`), and does the next step
 of the member's onboarding (`sds.members_and_directives.onboard`) as the Warden named `--by`
-(rule 11). The first run asks the landlord for the client's Change Manager, proposes the onboarding,
-and stops; the Warden runs it again once the client has answered in Change Manager. It never waits
-in a loop, and a second run does no harm (rule 21).
+(rule 11). The first run asks the landlord for the client's Change Manager, runs the readiness
+checks, proposes the onboarding, and stops; the Warden runs it again once the client has answered in
+Change Manager. A second run does no harm (rule 21).
+
+To see which checks run on the branches SDS pushes, the first run pushes one branch to the member's
+repository at its default branch's head, waits for its checks, up to 30 minutes, and deletes it
+(`sds.modules.github.pushed_checks`). It logs the branch's name before it pushes it and before it
+deletes it (rule 25). It pushes nothing when the file says those checks hold a production secret, or
+while the Warden's stop isn't clear (rule 35).
 
 It reaches the record, the landlord, GitHub, and the app as the instance does: the record through
 the instance's role, the landlord with the credential placed in the container, and GitHub on a
 short-lived token for the member's one repository, asked of the landlord (rule 23). No secret is
 on its command line or in a log line.
 
-Each run ends in one JSON log line on stdout, which names the step and never repeats the file's
-text, a setting's value, or a row. Proposed or awaiting the client's answer, it gives the address
-of the member's onboarding page in Change Manager. It exits 0 when onboarding's entry is on the
-record, 4 when the client's answer is awaited, 2 when onboarding is refused (the file, the
-settings, the landlord, the record, or the client), and 3 when it couldn't check.
+Each run ends in one JSON log line on stdout, which names the step and the file's answer about the
+checks' secrets, and never repeats the file's text, a setting's value, or a row. Proposed or
+awaiting the client's answer, it gives the address of the member's onboarding page in Change
+Manager. It exits 0 when onboarding's entry is on the record, 4 when the client's answer is awaited,
+2 when onboarding is refused (the file, the settings, the landlord, the record, or the client), and
+3 when it couldn't check.
 """
 
 import argparse
@@ -52,17 +59,24 @@ from sds.instance.settings import Settings, SettingsRefusedError
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.members_and_directives.onboard import Onboarding, Outcome, Step, onboard
 from sds.members_and_directives.onboarding_file import (
+    CHECKS_HOLD_SECRETS,
     OnboardingFileError,
+    checks_hold_secrets_from,
     creates_from,
     onboarding_from,
 )
 from sds.members_and_directives.readiness_checks import Readers
+from sds.modules.github.branch_deleter import GitHubBranchDeleter
+from sds.modules.github.onboarding_brancher import GitHubOnboardingBrancher
+from sds.modules.github.pushed_checks import PushedChecks
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import RepositoryToken
 from sds.modules.health.reader import HealthReader
 from sds.modules.https_redirect.reader import read_redirect
 from sds.modules.running_commit.reader import RunningCommitReader
 from sds.orchestrator.actors import Actor, ActorKind
+from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch, read_stop
 from sds.record.member_parts import Onboarded
 
 LOG = structlog.get_logger(__name__)
@@ -122,13 +136,25 @@ def the_instances_onboarding(settings: Settings, clock: Callable[[], datetime]) 
         ).token()
         if token is None:
             return None
+        reader = GitHubReader(repository, token, outbound, timeout=timeout)
+        pushed = PushedChecks(
+            repository=repository,
+            brancher=GitHubOnboardingBrancher(repository, token, outbound, timeout=timeout),
+            reader=reader,
+            deleter=GitHubBranchDeleter(repository, token, outbound, timeout=timeout),
+            may_act=lambda: read_stop(outside.stop, Stage.INTAKE).switch is Switch.CLEAR,
+            says=LOG.info,
+            sleep=time.sleep,
+            clock=time.monotonic,
+        )
         return Readers(
-            repository=GitHubReader(repository, token, outbound, timeout=timeout),
+            repository=reader,
             running_commit=lambda host, path: RunningCommitReader(
                 host, path, outbound, timeout=timeout
             ).read(),
             health=lambda host, path: HealthReader(host, path, outbound, timeout=timeout).read(),
             https=lambda host: read_redirect(host, timeout=timeout),
+            pushed_checks=pushed.ran,
         )
 
     return Onboarding(outside.member_record, creates, readers)
@@ -159,6 +185,7 @@ def main(
             settings.value_of(CHANGE_MANAGER_CONTAINER),
             settings.value_of(CHANGE_MANAGER_HOST),
         )
+        checks_hold_secrets = checks_hold_secrets_from(text)
     except SettingsRefusedError as refusal:
         LOG.error("onboarding is refused: the settings", problems=list(refusal.problems))
         return REFUSED
@@ -173,13 +200,17 @@ def main(
         why = str(error) if type(error) is OnboardingFileError else type(error).__name__
         LOG.error(Step.REFUSED.value, reason=why)
         return REFUSED
-    outcome = onboard(footprint, creates, parts_of(settings, now))
-    _log(outcome, footprint.member.name, by.name, settings.value_of(CHANGE_MANAGER_HOST))
+    outcome = onboard(footprint, creates, checks_hold_secrets, parts_of(settings, now))
+    said = {
+        "member": footprint.member.name,
+        "by": by.name,
+        CHECKS_HOLD_SECRETS: checks_hold_secrets,
+    }
+    _log(outcome, said, footprint.member.name, settings.value_of(CHANGE_MANAGER_HOST))
     return EXIT_CODES[outcome.step]
 
 
-def _log(outcome: Outcome, member: str, by: str, change_manager_host: str) -> None:
-    said = {"member": member, "by": by}
+def _log(outcome: Outcome, said: dict[str, object], member: str, change_manager_host: str) -> None:
     if outcome.reason:
         said["reason"] = outcome.reason
     if outcome.step in (Step.PROPOSED, Step.AWAITING):

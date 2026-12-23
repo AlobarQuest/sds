@@ -8,6 +8,7 @@ import pytest
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.members_and_directives.npm_on_the_record import LockedVersionsUnreadError, NpmOnTheRecord
 from sds.members_and_directives.on_the_record import MemberUnreadError
+from sds.modules.toolchain.npm import Locked, Refusal
 from tests.members_and_directives.on_the_record.conftest import MEMBER
 from tests.modules.github.conftest import FakeGitHub, Made
 from tests.modules.github.station.conftest import NO_TOKEN, NOW, StandInTokens
@@ -46,8 +47,21 @@ def on_the_default_branch(github, manifest=MANIFEST, locked=LOCKED):
 def test_each_direct_dependency_has_its_locked_version(npm, onboard, github, tokens):
     onboard()
     on_the_default_branch(github)
-    assert npm.locked_versions(MEMBER) == {"left-pad": "1.3.0", "@types/node": "20.1.0"}
+    assert npm.locked_versions(MEMBER) == {
+        "left-pad": Locked("1.3.0"),
+        "@types/node": Locked("20.1.0"),
+    }
     assert tokens.asked == [("repository-resource-1", "example-owner/example-app", NOW)]
+
+
+def test_a_dependency_make_cant_update_says_why(npm, onboard, github):
+    onboard()
+    manifest = {"dependencies": {"left-pad": ">=1.3.0", "@types/node": "20.1.0"}}
+    on_the_default_branch(github, manifest=manifest)
+    assert npm.locked_versions(MEMBER) == {
+        "left-pad": Locked("1.3.0", Refusal.NOT_A_KEPT_FORM),
+        "@types/node": Locked("20.1.0"),
+    }
 
 
 def test_the_npm_members_are_the_records(npm, onboard):

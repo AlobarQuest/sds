@@ -208,15 +208,19 @@ build got no `SOURCE_COMMIT`: set it and deploy again. Put the app's uuid in the
 settings file's `[client.apps]` as `devtest-member-app`, and run the kit again (K): it writes the
 landlord's list.
 
-**S13b. Onboard the test member.** `sds-onboard`, in the instance's container, with the file in
-[the test member's page](dev-test-member.md#its-footprint), as the Warden by name (rule 11). Each
-run does the next step and stops, so a second run does no harm (rule 21). The first asks the
-landlord for the client's Change Manager, which answers the one the kit's ask created
+**S13b. Onboard the test member.** `sds-onboard`, in the instance's container, with the file in [the
+test member's page](dev-test-member.md#its-footprint), as the Warden by name (rule 11). Each run
+does the next step and stops, so a second run does no harm (rule 21). The first asks the landlord
+for the client's Change Manager, which answers the one the kit's ask created
 (`devtest-change-manager`, the instance's `change_manager_container`), runs the readiness checks,
 and proposes the onboarding; the test client approves it in Change Manager; the next run adds
-onboarding's entry. The member's app exists already (S9), so the file creates nothing but Change
-Manager, and its Deploy readiness is couldn't check: taking the app over is the Warden's decision
-(D-174). Nothing reads the features on yet, so Release still deploys it in S15.
+onboarding's entry. The first run also pushes one branch to the member's repository, waits up to 30
+minutes for its checks, and deletes it, logging its name before each. It pushes nothing while the
+Warden's stop holds, and Update is then couldn't check, so do S14 first when Update is to be on. The
+checks run once for a file: to run them again, change the file. The member's app exists already
+(S9), so the file creates nothing but Change Manager, and its Deploy readiness is couldn't check:
+taking the app over is the Warden's decision (D-174). Nothing reads the features on yet, so Release
+still deploys it in S15.
 
 ```sh
 orb -m local-dev-ops-vm sudo docker exec -i devtest-instance sh -c 'cat > /tmp/footprint.toml' < footprint.toml

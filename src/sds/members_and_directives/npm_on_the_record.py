@@ -4,7 +4,8 @@ Meets `sds.intake.npm_updates.NpmDependencies`. The npm members are those whose 
 says their footprint names npm (`MembersOnTheRecord`). A member's locked versions are read through
 the GitHub module's reader, on a short-lived token for the member's repository asked of the secret
 store module at each read, and kept nowhere: its default branch's head, the manifest at that commit
-for its direct dependencies' names, then the lock file at that commit, once, for their versions.
+for its direct dependencies' names and why the toolchain module doesn't update any it refuses, then
+the lock file at that commit, once, for their versions.
 Each is checked as it arrives: a commit, a manifest of the shape npm reads, and a lock file whose
 entry for each direct dependency holds version text. Anything else, and no token, raises
 `LockedVersionsUnreadError`, which never repeats what GitHub sent. The versions are read whole, so a
@@ -22,7 +23,7 @@ from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.github.reader import GitHubReader
 from sds.modules.github.repository_token import NO_TOKEN, GitHubTokens, RepositoryToken
-from sds.modules.toolchain.npm import direct_dependencies
+from sds.modules.toolchain.npm import Locked, direct_dependencies, refusals
 from sds.record.member_entries import MemberName
 
 NOT_READ: Final = "the member's locked versions couldn't be read"
@@ -52,7 +53,7 @@ class NpmOnTheRecord:
     def npm_members(self) -> tuple[MemberName, ...]:
         return self._members.npm_members()
 
-    def locked_versions(self, member: MemberName) -> dict[str, str]:
+    def locked_versions(self, member: MemberName) -> dict[str, Locked]:
         found = self._members.repository_of(member)
         token = RepositoryToken(
             member.name, found.repository, found.resource, self._tokens, self._clock
@@ -62,8 +63,10 @@ class NpmOnTheRecord:
         reader = GitHubReader(found.repository, token, self._outbound, timeout=self._timeout)
         head = _value(reader.default_branch_head())
         try:
-            names = direct_dependencies(_value(reader.manifest_text(head)))
-            return _value(reader.locked_versions(head, names))
+            manifest = _value(reader.manifest_text(head))
+            refused = refusals(manifest)
+            versions = _value(reader.locked_versions(head, direct_dependencies(manifest)))
+            return {name: Locked(each, refused.get(name)) for name, each in versions.items()}
         except CouldntCheckError as error:
             # Not swallowed: raised as unread, with the manifest's fixed reason.
             raise LockedVersionsUnreadError(f"{NOT_READ}: {error}") from None

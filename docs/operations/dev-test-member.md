@@ -156,6 +156,7 @@ owner = "AlobarQuest"
 repository = "sds-devtest-member"
 resource = "devtest-member"
 npm = true
+checks_hold_production_secrets = false   # its one workflow holds no secret
 commands = ["test"]
 # databases = ["<the landlord's name for each database>"]   # optional; the test member has none
 

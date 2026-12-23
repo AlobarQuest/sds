@@ -1,13 +1,14 @@
 """Intake's npm reporter: a newer release of a member's dependency starts Update work, through the
 "something happened" door, and nothing else does."""
 
-from sds.intake.answers import Taken
+from sds.intake.answers import Refusal, Taken
 from sds.intake.kinds_of_fact import NPM_NEWER_VERSION
 from sds.members_and_directives.coverage import Unread
 from sds.members_and_directives.kinds_of_change import (
     TO_A_NEW_MAJOR_VERSION,
     WITHIN_ITS_MAJOR_VERSION,
 )
+from sds.modules.toolchain import npm
 from sds.orchestrator.actors import ActorKind
 from sds.orchestrator.entries import Happened
 from sds.record.member_entries import Reported
@@ -36,6 +37,23 @@ def test_a_newer_major_release_starts_work_to_a_new_major(reporter, registry, wo
     registry.versions["left-pad"] = "2.0.0"
     [answer] = reporter.report(NOW)
     assert works.entries(answer.answer.work)[0].kind == TO_A_NEW_MAJOR_VERSION.name
+
+
+def test_a_newer_release_make_cant_move_to_is_refused_and_starts_nothing(
+    reporter, dependencies, registry, works, member_record
+):
+    registry.versions["left-pad"] = "1.4.0"
+    dependencies.refused["left-pad"] = npm.Refusal.NOT_A_KEPT_FORM
+    [answer] = reporter.report(NOW)
+    assert answer.answer.refusal is Refusal.CANT_UPDATE
+    assert npm.Refusal.NOT_A_KEPT_FORM.value in answer.answer.reason
+    assert works.kept == []
+    assert [entry.kind for entry in member_record.entries(NAMED)] == [None]
+
+
+def test_a_dependency_make_cant_update_with_nothing_newer_reports_nothing(reporter, dependencies):
+    dependencies.refused["left-pad"] = npm.Refusal.HAS_WORKSPACES
+    assert reporter.report(NOW) == ()
 
 
 def test_the_same_version_reports_nothing(reporter, works, member_record):
