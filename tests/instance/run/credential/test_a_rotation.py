@@ -66,13 +66,16 @@ def test_a_rotation_and_a_put_back_never_place_at_once(
     waits, and the rotation still ends with the new value placed."""
     lanes = (RotationLane, CredentialLane)
     wired = joined(lanes, ages=DueAges(client_of(settings), clock()))
-    during = []
+    during, placed_by_then = [], []
 
     def steps_meanwhile():
         if not during:
-            clock.later(SETTLES)
             [work] = wired.works.works()
             during.extend(wired.orchestrator.step(work, clock()).kind for _ in range(60))
+            # The switch has been asked for by now, and its first wait ends here.
+            clock.later(SETTLES)
+            during.extend(wired.orchestrator.step(work, clock()).kind for _ in range(5))
+            placed_by_then.extend(landlord.places)
 
     landlord.after = steps_meanwhile
 
@@ -80,6 +83,7 @@ def test_a_rotation_and_a_put_back_never_place_at_once(
 
     assert finished
     assert during[-1] is StepKind.WAITING
+    assert placed_by_then == [MADE_UP_CREDENTIAL]
     new = held(settings, bitwarden).reveal()
     assert landlord.places == [MADE_UP_CREDENTIAL, new]
     assert container.file.read_text() == new
