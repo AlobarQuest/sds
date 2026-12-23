@@ -152,7 +152,7 @@ ROLLED_BACK_TO: Final = (
 )
 BRANCH_CATCHES_UP: Final = (
     "The app's default branch doesn't have the rollback yet. SDS releases nothing else for this app"
-    " until it does."
+    " until it does, or until the Warden lifts the hold on this change."
 )
 NOT_IN_THE_FLOW: Final = "It hasn't reached a stage yet."
 WHAT_HAPPENED: Final = "What happened"

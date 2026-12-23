@@ -9,8 +9,12 @@ another work of its member's is rolling back at Watch and report:
   still runs the failed release and a fix that moves forward may be what the Warden chooses;
 - then until the default branch holds the revert (`sds.watch_and_report.catching_up`), stuck or not.
 
-The Warden's close, or the lift of the hold, ends the wait. Each wait is under Release's time limit,
-past which the alarm raises the work.
+Until the app is back, the Warden's close ends the wait. Once the work is held, only the branch or
+the Warden's lift of the hold does: a close or a cancel isn't a lift (rule 36, D-156), and the next
+release would put the held change live. The lift is how the Warden chooses a fix that moves forward
+(rule 9). It's taken wherever the branch is once the work is closed or cancelled
+(`sds.orchestrator.lift_the_hold`), so there's always a way out, and the reason says it. Each wait
+is under Release's time limit, past which the alarm raises the work with that reason.
 """
 
 from collections.abc import Sequence
@@ -40,16 +44,31 @@ def why_it_waits_for_a_rollback(work: str, entries: Sequence[Entry], works: Work
         ):
             continue
         place = where_it_stands(other, theirs)
-        if place is not None and _rolls_back(place, theirs):
-            return f"the work waits at Release while {other}, of its member, is rolled back"
+        if place is None:
+            continue
+        waits = f"the work waits at Release while {other}, of its member, is rolled back"
+        if catching_up(place, theirs) is not None:
+            return f"{waits}: the wait ends {_what_ends_it(place)}"
+        if _goes_back(place, theirs):
+            return waits
     return None
 
 
-def _rolls_back(place: Place, entries: tuple[Entry, ...]) -> bool:
-    if place.stage is not Stage.WATCH_AND_REPORT:
+def _what_ends_it(place: Place) -> str:
+    """What ends the wait beside held work whose default branch is behind."""
+    lift = f"once the Warden lifts the hold on {place.work}"
+    if not place.rolling_back:
+        return lift
+    either = f"once the default branch holds the revert, or {lift}"
+    if place.ended is not None:
+        return either
+    return f"{either}, which needs that work closed or cancelled first"
+
+
+def _goes_back(place: Place, entries: tuple[Entry, ...]) -> bool:
+    """Whether the rollback was asked and the app isn't back yet."""
+    if place.stage is not Stage.WATCH_AND_REPORT or place.held is not None:
         return False
-    if place.held is not None:
-        return catching_up(place, entries) is not None
     if place.ended is not None or place.stuck is not None or place.stopped is not None:
         return False
     return rollback_asked(Given(place.work, place.stage, place.round, entries))

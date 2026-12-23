@@ -195,7 +195,7 @@ class Alarm:
         found: list[Raised] = []
         past = self._orchestrator.past_limit(work, now)
         if past is not None:
-            found.append(_past_limit(past))
+            found.append(_past_limit(past, step))
         if step is not None:
             condition = condition_of(step)
             if condition is Condition.EXPIRED:
@@ -359,15 +359,20 @@ def _held(work: str, place: Place, now: datetime, every: timedelta) -> Raised:
     )
 
 
-def _past_limit(past: PastLimit) -> Raised:
+def _past_limit(past: PastLimit, step: Step | None) -> Raised:
     """Said from when the limit counts from, the work's arrival or the Warden's last retry that
     counts, and from the limit, never from the time of the pass, so each pass sends the same
-    alert."""
+    alert while the work waits for the same thing. At Release, it also says why the work waits, in
+    the step's own words, since what ends the wait may be the Warden's act on other work
+    (`sds.orchestrator.beside_a_rollback`)."""
     stage = past.stage.value
+    why = ""
+    if step is not None and step.kind is StepKind.WAITING and past.stage is Stage.RELEASE:
+        why = f" Now, {step.reason}."
     return Raised(
         past.work,
         Condition.PAST_LIMIT,
         f"Work past its time limit at {stage}: {past.work}",
         f"{past.work}'s time at {stage} counts from {past.since.isoformat()}, and its limit there "
-        f"is {past.limit}.",
+        f"is {past.limit}.{why}",
     )
