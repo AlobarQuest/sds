@@ -4,8 +4,8 @@ way, and so is Change Manager's credential.
 
 The placed source's contract is here: `PlacedCredential` is any source of one placed value, and
 `CredentialAnswer` its answer. `PlacedFile` is the source that reads the file; the wiring passes the
-path. `read_placed` gives a source's value, or the reason it couldn't be read, naming the value by
-what it is.
+path. `placed_answer` gives a source's answer, whatever the source does, and `read_placed` its
+value, or the reason it couldn't be read. Both name the value by what it is.
 
 `PlacedFile` reads the file anew at each ask and keeps nothing but the path, so the value can be
 rotated in place without a restart. The checks are made on the opened file, not on the path, so
@@ -60,23 +60,34 @@ class PlacedCredential(Protocol):
     def read(self) -> object: ...
 
 
-def read_placed(
-    placed: PlacedCredential, named: str, shape: re.Pattern[str] | None = None
-) -> SecretValue | str:
-    """`placed`'s value, or the reason it couldn't be read, which names the value as `named` and
-    never holds it. With `shape`, a value that doesn't fully match it couldn't be read."""
+def placed_answer(placed: PlacedCredential, named: str) -> CredentialAnswer:
+    """`placed`'s answer. A source that raises, or gives what isn't an answer, couldn't check. A
+    reason names the value as `named` and never holds it."""
     try:
         answer = placed.read()
     except Exception as error:
         # Not swallowed: a source that fails is couldn't check, naming only the error's type,
         # since its text can hold where the value is or the value itself.
-        return f"{named} couldn't be read: {type(error).__name__}"
+        reason = f"{named} couldn't be read: {type(error).__name__}"
+        return CredentialAnswer(Read.COULDNT_CHECK, reason=reason)
     if not isinstance(answer, CredentialAnswer):
-        return f"{named}'s source gave what isn't an answer"
+        reason = f"{named}'s source gave what isn't an answer"
+        return CredentialAnswer(Read.COULDNT_CHECK, reason=reason)
+    if answer.answer is Read.COULDNT_CHECK:
+        return CredentialAnswer(Read.COULDNT_CHECK, reason=f"{named} couldn't be read")
+    return answer
+
+
+def read_placed(
+    placed: PlacedCredential, named: str, shape: re.Pattern[str] | None = None
+) -> SecretValue | str:
+    """`placed`'s value, or the reason it couldn't be read, which names the value as `named` and
+    never holds it. With `shape`, a value that doesn't fully match it couldn't be read."""
+    answer = placed_answer(placed, named)
     if answer.answer is Read.NOT_THERE:
         return f"{named} isn't there"
-    if answer.answer is Read.COULDNT_CHECK or answer.value is None:
-        return f"{named} couldn't be read"
+    if answer.value is None:
+        return answer.reason
     if shape is not None and shape.fullmatch(answer.value.reveal()) is None:
         return f"{named} isn't of its shape"
     return answer.value

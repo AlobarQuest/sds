@@ -9,6 +9,7 @@ import sds
 from sds.change_manager.settings import CHANGE_MANAGER_SETTINGS
 from sds.identity_and_secrets.login_settings import EVERY_LOGIN_SETTING
 from sds.instance.alert_book import ALERT_AGAIN_AFTER
+from sds.instance.credential_settings import CREDENTIAL_SETTINGS
 from sds.instance.heartbeat_settings import HEARTBEAT_SETTINGS
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.kinds import Setting
@@ -34,7 +35,7 @@ from sds.watch_and_report.wait import WAIT
 CHANGE_MANAGERS_OWN = tuple(s for s in CHANGE_MANAGER_SETTINGS if s not in EVERY_LOGIN_SETTING)
 
 
-def test_good_settings_read_and_name_all_seventy_seven(read):
+def test_good_settings_read_and_name_all_seventy_nine(read):
     settings = read()
     expected = tuple(
         s.name
@@ -49,6 +50,7 @@ def test_good_settings_read_and_name_all_seventy_seven(read):
             RAISE_HELD_AGAIN_AFTER,
             ALERT_AGAIN_AFTER,
             *HEARTBEAT_SETTINGS,
+            *CREDENTIAL_SETTINGS,
             *EVERY_LOGIN_SETTING,
             *BITWARDEN_SETTINGS,
             *LAUNCH_SETTINGS,
@@ -64,7 +66,7 @@ def test_good_settings_read_and_name_all_seventy_seven(read):
         )
     )
     assert settings.names == expected
-    assert len(settings.names) == 77
+    assert len(settings.names) == 79
     assert settings.value_of(SIZE_LIMIT) == 40
     assert settings.value_of(DRAFT_TRIES) == 3
     assert settings.value_of(WAIT) == 600
@@ -86,6 +88,7 @@ def test_the_tuple_holds_each_home_once_and_no_name_twice():
         RAISE_HELD_AGAIN_AFTER,
         ALERT_AGAIN_AFTER,
         *HEARTBEAT_SETTINGS,
+        *CREDENTIAL_SETTINGS,
         *EVERY_LOGIN_SETTING,
         *BITWARDEN_SETTINGS,
         *LAUNCH_SETTINGS,

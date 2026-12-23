@@ -117,6 +117,11 @@ def rotation_key(instance: str, secret: str) -> str:
     return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"
 
 
+def credential_key(instance: str, state: str) -> str:
+    """One key for each way Change Manager's credential isn't known to work."""
+    return f"sds:{key_part(instance)}:credential:{key_part(state)}"
+
+
 def exposure_key(instance: str, work: str) -> str:
     """One key for each exposure's notice, raised each time it's told."""
     return f"sds:{key_part(instance)}:exposure:{key_part(work)}"
