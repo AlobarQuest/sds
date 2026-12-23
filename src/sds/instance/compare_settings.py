@@ -12,7 +12,8 @@ NAME = "settings and the record"
 
 
 def compare_settings(in_use: Settings, recorded: Mapping[str, object]) -> Result:
-    """`recorded` is each setting's name and its value, as a configuration file holds it."""
+    """`recorded` is each setting's name and its value, as a configuration file holds it. One left
+    out says its default, when it has one."""
     return run_check(NAME, lambda: _compare(in_use, recorded))
 
 
@@ -24,6 +25,9 @@ def _compare(in_use: Settings, recorded: Mapping[str, object]) -> Found:
     unchecked = []
     for setting in in_use.declared:
         if setting.name not in said:
+            default = setting.when_missing
+            if default is not None and default == in_use.value_of(setting):
+                continue
             problems.append(f"{setting.name}: the record doesn't say it")
             continue
         try:

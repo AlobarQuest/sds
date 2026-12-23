@@ -505,10 +505,10 @@ def started_change_manager(folder, router, credential):
 
 
 def fakes(router, login_service):
-    """The member's repository, with its manifest and lock file on its default branch, and the
-    fakes for GitHub, Coolify, the member's app, the npm registry, the login service, and
-    alert-hub, each joined to `router` at its host."""
-    repository = Repository(OWNER, NAME)
+    """The member's repository, with its manifest and lock file on its default branch and its own
+    checks passing on every commit, and the fakes for GitHub, Coolify, the member's app, the npm
+    registry, the login service, and alert-hub, each joined to `router` at its host."""
+    repository = Repository(OWNER, NAME, ci="success")
     head = repository.commit_files(
         {
             MANIFEST: ("100644", json.dumps(THE_MANIFEST, indent=2).encode()),

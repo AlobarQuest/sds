@@ -48,8 +48,8 @@ def test_the_loop_runs_a_pass_each_period_until_it_is_told_to_end(wired, clock, 
     runner = Runner(wired, clock, wait=lambda seconds: passes.append(seconds) or len(passes) > 2)
     runner.run(ending)
     assert passes == [wired.every] * 3
-    # Each pass reads left-pad's latest release and its advisories.
-    assert len(registry.sent) == 6
+    # The first pass reads left-pad's latest release and its advisories, and the others aren't due.
+    assert len(registry.sent) == 2
 
 
 def test_sigterm_ends_the_loop_after_the_pass_it_is_in(wired, clock, dependencies):

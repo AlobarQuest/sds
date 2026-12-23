@@ -47,17 +47,19 @@ from sds.modules.toolchain import spec_form_call
 from sds.modules.toolchain.spec_form_call import MODULE as TOOLCHAIN
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModuleCall
-from sds.orchestrator.entries import BrokenDown, Proposed, Requested
+from sds.orchestrator.entries import BrokenDown, Called, Moved, Proposed, Replied, Requested
 from sds.orchestrator.limit_settings import TIME_LIMIT_SETTING_OF
 from sds.orchestrator.paused_reads import PausedReads
 from sds.orchestrator.stages import Stage
-from sds.orchestrator.this_round import try_name
+from sds.orchestrator.this_round import numbered, try_name
 from sds.propose.draft_station import DraftStation
 from sds.release.deploy import DEPLOY
 from sds.release.deploy_pause import DEPLOY_PAUSE
 from sds.verify.member_checks_pause import MEMBER_CHECKS_PAUSE
 from sds.verify.stage import MEMBER_CHECKS
+from sds.watch_and_report.read_again import READ
 from sds.watch_and_report.read_pause import READ_PAUSE
+from sds.watch_and_report.slower_reads import SLOWER_READ_EVERY
 from tests.identity_and_secrets.landlord.conftest import MERGED, NOW, RESOURCE_NAME
 from tests.instance.run.conftest import CREDENTIAL, START, changed, let_the_work_off_the_loop_finish
 from tests.intake.npm.conftest import CLIENT, MEMBER
@@ -159,6 +161,7 @@ def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
         each.reporter if isinstance(each, ReporterOffTheLoop) else each for each in wired.reporters
     )
     assert type(npm) is NpmReporter
+    assert npm.every == timedelta(hours=6)
     assert type(restarts) is RestartLane
     assert (restarts.off, restarts.every, restarts.attempts) == (
         frozenset(),
@@ -274,6 +277,37 @@ def test_a_running_commit_read_waits_the_pause_its_setting_gives(
     assert reply is not None
     assert reply.by == Actor(ActorKind.MODULE, RUNNING_COMMIT)
     assert [sent.url for sent in registry.sent] == ["https://app.example.test/commit"]
+
+
+def test_a_read_waiting_past_the_time_limit_is_made_as_often_as_its_setting_says(
+    tmp_path, values, outside, record, registry, clock
+):
+    path = tmp_path / "slower.toml"
+    slower = values | {SLOWER_READ_EVERY.name: "120"}
+    path.write_text("".join(f"{name} = {value}\n" for name, value in slower.items()))
+    settings = read_the_instances_settings(path)
+    wired = wire(settings, outside, clock=clock, credential=CREDENTIAL)
+    stage = Stage.WATCH_AND_REPORT
+    by = Actor(ActorKind.MODULE, RUNNING_COMMIT)
+    instance = wired.orchestrator.instance
+    at = {"work": WORK, "stage": stage, "round": 1}
+    record.add(Moved(**at, by=instance, at=clock()))
+    ask = running_commit.ask("app.example.test", "/commit")
+    call = ModuleCall(name=READ, ask=ask, module=RUNNING_COMMIT)
+    station = wired.orchestrator.stations.taking(call, None)
+    assert station is not None
+    clock.later(settings.value_of(TIME_LIMIT_SETTING_OF[stage]) + 1)
+    reply = station.call(Asked(work=WORK, stage=stage, round=1, call=call))
+    assert reply is not None
+    record.add(Called(**at, by=instance, at=clock(), call=call))
+    record.add(Replied(**at, by=by, at=clock(), call_name=READ, reply=reply))
+    again = Asked(work=WORK, stage=stage, round=1, call=replace(call, name=numbered(READ, 2)))
+    sent = []
+    for _ in range(9):
+        assert station.call(again) is None
+        sent.append(len(registry.sent))
+        clock.later(30)
+    assert sent == [1, 1, 1, 1, 2, 2, 2, 2, 3]
 
 
 def test_a_member_checks_read_at_verify_waits_the_pause_its_setting_gives(

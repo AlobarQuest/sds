@@ -13,11 +13,11 @@ also waits its pause before it's read (`read_pause`). Once the read passes, the 
 the health read (`health_after`), which has no wait of its own.
 
 The merged commit gives its part of the done line. Another commit gives a new read under the next
-read's name, with tries of its own, so the work stays at Watch and report. The reply is read only
-when the module itself gave it, and strictly: one about another host or path is couldn't check,
-raised by name (rule 30). A read acts on nothing, and nothing given back holds the app's address
-outside the read's own ask (rule 23).
-"""
+read's name, with tries of its own, so the work stays at Watch and report. Past the stage's time
+limit, the reads slow down, and one that gives the same answer again isn't recorded
+(`slower_reads`). The reply is read only when the module itself gave it, and strictly: one about
+another host or path is couldn't check, raised by name (rule 30). A read acts on nothing, and
+nothing given back holds the app's address outside the read's own ask (rule 23)."""
 
 from typing import Final
 

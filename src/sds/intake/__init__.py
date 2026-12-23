@@ -24,7 +24,8 @@ is stored again and adds nothing), refused with its refusal by name, or couldn't
 reason. It also gives out a check of whether a path meets that contract, in one of three answers.
 
 Its stage gives one line, done, saying the door the work came in by. Its npm reporter, given each
-npm member's dependencies and locked versions, a registry reader, and the record, reports each
+npm member's dependencies and locked versions, a registry reader, and the record, reads each member
+as often as `npm_settings.NPM_READ_EVERY` says, by what the member's record holds, and reports each
 newer release through the "something happened" door, as the kind of fact `NPM_NEWER_VERSION`, and
 each known vulnerability the registry's advisory data names in a locked version, as the kind of
 fact `NPM_KNOWN_VULNERABILITY`, whose rule gives house rule 7's patch, and gives Intake's answer for

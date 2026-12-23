@@ -1,6 +1,13 @@
 """Intake's first reporter: a newer release of a member's npm dependency (D-118, D-120, D-122),
 and a known vulnerability in one (house rule 7).
 
+The runner asks it on every pass, and it reads a member's dependencies once `every`
+(`npm_settings.NPM_READ_EVERY`) has passed since it last did. Before each such read, it adds a fact
+of its own to the member's record, with no kind, so it starts no work: that the dependencies are
+read now. When a member was last read is that record's to say, so a restart neither forgets it nor
+reads again early. A read that fails, or that the Warden's stop cuts short, is read again at the
+next one.
+
 For each member whose footprint names npm, it reads each direct dependency in the member's
 manifest with the version its lock file locks, and asks the npm registry module for the
 dependency's latest release. A release later than the locked version is reported, by the registry
@@ -23,10 +30,10 @@ contract, and the wiring joins the reader.
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final, Protocol
 
-from sds.intake.answers import IntakeAnswer, couldnt_check
+from sds.intake.answers import IntakeAnswer, Taken, couldnt_check
 from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_KNOWN_VULNERABILITY, NPM_NEWER_VERSION
 from sds.intake.something_happened import ReportedFact, something_happened
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
@@ -39,11 +46,13 @@ from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import Switch, WardensStop, read_stop
 from sds.propose.dependency import NO_NEW_VERSION
 from sds.propose.proposal_texts import IDS_SPLIT
-from sds.record.member_entries import MemberName
+from sds.record.member_entries import MemberName, Reported
 from sds.record.member_record import MemberRecord
 from sds.verify.major_version import is_a_full_version, is_later
 
 REPORTER: Final = Actor(ActorKind.MODULE, "the npm registry module")
+# The start of the name of the fact that a member's dependencies are read, before the time.
+READ_AT: Final = "npm dependencies read at "
 
 
 class NpmDependencies(Protocol):
@@ -76,6 +85,7 @@ class NpmReport:
 @dataclass(kw_only=True)
 class NpmReporter:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
+    `every` is the time between two reads of a member's dependencies.
     `stop` is the Warden's stop, asked at Intake before each dependency is read, before its
     advisories are read, and again before each fact is reported: anything but clear ends the
     report, and admits no further fact (rule 35)."""
@@ -86,10 +96,12 @@ class NpmReporter:
     works: Record
     members: Callable[[], object]
     stop: WardensStop
+    every: timedelta
 
     def report(self, now: datetime) -> tuple[NpmReport, ...]:
         """One report for each newer release, each known vulnerability, and each read that
-        couldn't check; none for a dependency at its latest release with no known vulnerability."""
+        couldn't check; none for a dependency at its latest release with no known vulnerability,
+        nor for a member whose dependencies aren't due to be read."""
         try:
             npm_members = tuple(self.dependencies.npm_members())
             members = self.members()
@@ -108,6 +120,16 @@ class NpmReporter:
 
     def _member(self, member: MemberName, members: object, now: datetime) -> list[NpmReport]:
         try:
+            if not self._due(member, now):
+                return []
+            started = self._read_starts(member, members, now)
+        except Exception as error:
+            # Not swallowed: couldn't check for the member, naming the error's type. Nothing is
+            # read, since a read the record doesn't hold would be made again on every pass.
+            return [_couldnt(member, None, "the member's npm reads couldn't be checked", error)]
+        if started.taken is not Taken.STORED:
+            return [NpmReport(member, None, started)]
+        try:
             locked = dict(self.dependencies.locked_versions(member))
         except Exception as error:
             # Not swallowed: couldn't check for the member, naming the error's type.
@@ -118,6 +140,27 @@ class NpmReporter:
                 break
             reports += self._dependency(member, name, version, members, now)
         return reports
+
+    def _due(self, member: MemberName, now: datetime) -> bool:
+        """Whether `every` has passed since the member's record last says its dependencies were
+        read. A time after now, from a clock that was wrong, holds nothing back."""
+        reads = (
+            entry.at
+            for entry in self.record.entries(member)
+            if type(entry) is Reported and entry.kind is None and entry.fact.startswith(READ_AT)
+        )
+        last = max((at for at in reads if at <= now), default=None)
+        return last is None or now >= last + self.every
+
+    def _read_starts(self, member: MemberName, members: object, now: datetime) -> IntakeAnswer:
+        fact = ReportedFact(
+            member=member,
+            fact=f"{READ_AT}{now.isoformat()}",
+            happened="the member's npm dependencies are read, and the registry asked about each",
+            by=REPORTER,
+            at=now,
+        )
+        return self._to_the_door(fact, members)
 
     def _dependency(
         self, member: MemberName, name: object, locked: object, members: object, now: datetime
@@ -186,10 +229,12 @@ class NpmReporter:
         return self._reported(fact, name, members)
 
     def _reported(self, fact: ReportedFact, name: str, members: object) -> NpmReport:
-        answer = something_happened(
+        return NpmReport(fact.member, name, self._to_the_door(fact, members))
+
+    def _to_the_door(self, fact: ReportedFact, members: object) -> IntakeAnswer:
+        return something_happened(
             self.record, self.works, members, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
         )
-        return NpmReport(fact.member, name, answer)
 
 
 def _couldnt(member: MemberName | None, name: str | None, what: str, error: Exception) -> NpmReport:
