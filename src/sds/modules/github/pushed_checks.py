@@ -26,9 +26,9 @@ from sds.modules.github.branch_delete_answers import BranchDelete
 from sds.modules.github.branch_deleter import GitHubBranchDeleter, asked_to_delete
 from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.branch_writer import onboarding_branch
-from sds.modules.github.member_checks_call import COMPLETED, DIDNT_RUN
+from sds.modules.github.member_checks_call import DIDNT_RUN
 from sds.modules.github.onboarding_brancher import GitHubOnboardingBrancher, asked_to_push
-from sds.modules.github.reader import BranchRuns, GitHubReader
+from sds.modules.github.reader import COMPLETED, BranchRuns, GitHubReader
 from sds.modules.github.repository import Repository
 
 # How long the branch's checks are waited for, and how often they're read, in seconds. The limit is

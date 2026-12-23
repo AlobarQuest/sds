@@ -35,7 +35,7 @@ from sds.checks.result import Answer
 from sds.modules.github._call_json import STATUS, commit_in, json_object, status_in, status_said
 from sds.modules.github.answers import CouldntCheck, GitHubAnswer, Read, is_http_status
 from sds.modules.github.branch_ruleset import RequiredCheck
-from sds.modules.github.reader import CheckRun, GitHubReader
+from sds.modules.github.reader import COMPLETED, CheckRun, GitHubReader
 from sds.modules.github.repository import a_check_name, a_commit
 
 WHAT: Final = "the member's checks read"
@@ -45,8 +45,7 @@ NOT_DONE: Final = "a required check hasn't completed at the commit"
 NOT_READ: Final = "a required check's runs at the commit couldn't be read"
 NOT_RUN: Final = "a required check completed without running at the commit"
 WRONG_NAMES: Final = "the reply's checks don't agree with its answer"
-# GitHub's conclusion for a check run that passed, once its status is completed.
-COMPLETED: Final = "completed"
+# GitHub's conclusion for a check run that passed.
 SUCCESS: Final = "success"
 # GitHub's conclusions for a check run that completed without running.
 DIDNT_RUN: Final = frozenset({"skipped", "neutral"})

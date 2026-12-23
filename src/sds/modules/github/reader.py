@@ -143,6 +143,7 @@ TREE_MODES: Final = frozenset({"100644", "100755", "120000", "160000", "040000"}
 # GitHub's own app for its Actions, by the name in its address. Another app's suite can stay queued
 # for good with no run, since GitHub makes one for each app that asks for them.
 ACTIONS: Final = "github-actions"
+# GitHub's status for a check run or a check suite that ended.
 COMPLETED: Final = "completed"
 
 
