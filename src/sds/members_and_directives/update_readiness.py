@@ -40,7 +40,7 @@ NPM_ITEM: Final = "the footprint naming npm, the toolchain SDS reads"
 MANIFEST_ITEM: Final = f"npm's manifest, {MANIFEST}, at the default branch"
 LOCK_FILE_ITEM: Final = f"npm's lock file, {LOCK_FILE}, at the default branch"
 WORKSPACES_ITEM: Final = (
-    f"a {MANIFEST} with no workspaces: SDS updates a repository that holds one npm package"
+    f"a {MANIFEST} with no workspaces: SDS updates a repository that holds one npm project"
 )
 CHECKS_ITEM: Final = (
     "the member's checks in its CI, required by its default branch's branch protection: SDS doesn't"

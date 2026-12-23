@@ -2,10 +2,12 @@
 to SDS's own cap. A file that was read and can't be used says so."""
 
 import base64
+import json
 
 import pytest
 
 from sds.modules.github.answers import GitHubAnswer, Read
+from sds.modules.github.reader import ENTRIES_KEY
 from sds.modules.github.whole_file import LARGEST_FILE
 
 SHA = "d" * 40
@@ -73,8 +75,8 @@ def test_a_blob_that_isnt_the_file_whole_is_couldnt_check_and_not_the_files_faul
     [
         b"made-up-text",
         b'{"lockfileVersion": 1, "dependencies": {}}',
-        b'{"lockfileVersion": 3, "packages": []}',
-        b'{"lockfileVersion": 3, "packages": {}}',
+        json.dumps({"lockfileVersion": 3, ENTRIES_KEY: []}).encode(),
+        json.dumps({"lockfileVersion": 3, ENTRIES_KEY: {}}).encode(),
         b"\xff",
     ],
     ids=["not JSON", "version 1", "no entries", "not locked", "not UTF-8"],
