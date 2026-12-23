@@ -19,6 +19,46 @@ docker exec <client>-instance /app/.venv/bin/sds-onboard --settings /etc/sds/set
 
 Keep each member's file: a correction starts from it.
 
+## What each feature being off means
+
+The page the client approves says, for each feature, whether it's on once they approve. A feature runs only
+while it's on in the onboarding in force, and a correction is how one is turned on or off.
+
+| Feature | While it's off for the member |
+|---|---|
+| Update | SDS proposes no dependency update, a known vulnerability's patch included, and reads nothing for one |
+| Deploy | An approved change is merged and not deployed, and the work's done line says so. A change that needs a setting is refused before the merge |
+| Migrations | A change that needs a database migrated is refused before the merge. Migrations is on only while Deploy is |
+| Backups | None of the member's databases is backed up |
+
+- **A refusal names the feature**, and the default branch hasn't moved. Turn the feature on with a
+  correction, or make the change without what needs it.
+- **Rollback is never off.** A release SDS deployed that fails its health check goes back, though Deploy
+  was turned off since.
+- **A release that's under way finishes.** Turned off after a setting was set, a migration ran, or the deploy
+  was asked, a feature is off from the next change on.
+- **Backups goes by database.** Each database onboarding created is backed up. One that existed before isn't,
+  since taking it over is the Warden's decision. The page names it as not backed up, it raises no alert, and
+  it never stops the others' backup.
+- **When whether a feature is on can't be read**, nothing is done and it's couldn't check, never off.
+- **A member onboarded by hand**, before the client was asked, has every feature on for what its footprint
+  holds, until a correction is in force.
+
+## An app onboarding creates
+
+Nothing answers at a new app's addresses until its first deploy, so its running commit, health, and HTTPS
+couldn't be checked, and what's missing lists the app's addresses. Those alone don't keep Deploy off: it's on
+once the client approves, and the first approved change deploys the app. Something else missing, such as a
+Dockerfile, does keep it off.
+
+An app created before this has Deploy off, as its client approved. Run `sds-onboard` with the same file: it
+proposes Deploy on.
+
+Coolify doesn't deploy the app when its branch is pushed. Only SDS's deploy does, at the commit it merged. The
+landlord creates the app that way and reads the setting back; if Coolify says otherwise, or doesn't say, the
+create stays couldn't check. Turn off the app's automatic deploys in Coolify, and run `sds-onboard` again. An app
+the landlord didn't create keeps the setting it has.
+
 ## Correcting an onboarding
 
 A member's database is added, its health address moves, or something it lacked is there now. The client

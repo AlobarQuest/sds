@@ -19,11 +19,15 @@ creates has nothing at its addresses yet, so their checks are couldn't check, ne
 app is missing, onboarding creating it; a database it creates is missing the same way, until the
 landlord's reply to its create names it. `created` names those onboarding created for the member
 before, so they're on the landlord's list: such a database passes, and such an app is read at its
-addresses. Any other app or database the footprint names that onboarding doesn't create exists, and
-onboarding doesn't take it over: taking it over onto the landlord's list is the Warden's decision
-(D-174), so it's missing, added outside SDS, and its check is couldn't check, never passed. So at a
-member's first onboarding Backups passes only with no database, and Deploy never does. Nothing here
-asks the landlord. Every other missing item is added outside SDS.
+addresses, once it reports a running commit. Until then it isn't known to be deployed, so none of
+its addresses is read, and each is couldn't check. When its addresses are all that keep Deploy from
+passing, before the create or after it, Deploy lists `ADDRESSES_ITEM` too, and is on once the
+client approves (`onboarding_proposal.features_on`): nothing answers there before the first deploy,
+which only Deploy gives. Any other app or database the footprint names that onboarding doesn't
+create exists, and onboarding doesn't take it over: taking it over onto the landlord's list is the
+Warden's decision (D-174), so it's missing, added outside SDS, and its check is couldn't check,
+never passed. So at a member's first onboarding Backups passes only with no database, and Deploy
+never passes. Nothing here asks the landlord. Every other missing item is added outside SDS.
 
 What GitHub and the app return is checked by their modules before it gets here (rule 30); the
 redirect's read gives a check's `Result`. GitHub's
@@ -36,7 +40,9 @@ from typing import Final, Protocol
 
 from sds.checks.result import Answer, Result
 from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
     APP_ITEM,
+    TAKING_IT_OVER,
     AddedBy,
     FeatureReadiness,
     Missing,
@@ -44,6 +50,7 @@ from sds.members_and_directives.readiness import (
     ReadyFor,
     Unread,
     database_item,
+    existing_item,
 )
 from sds.members_and_directives.readiness_found import PASSED, Found, couldnt_read, lacks
 from sds.members_and_directives.update_readiness import (
@@ -67,7 +74,7 @@ RUNNING_COMMIT: Final = "the app's running commit"
 HEALTH: Final = "the app's health"
 HTTPS: Final = "the app's HTTPS"
 NOT_YET: Final = "it isn't there until onboarding creates it"
-TAKING_IT_OVER: Final = "taking it over is the Warden's decision (D-174)"
+NOT_DEPLOYED: Final = "the app onboarding created reports no running commit yet"
 
 
 class ReadsTheRepository(ReadsNpmsFiles, Protocol):
@@ -139,38 +146,51 @@ def _deploy(
     protection: Protection | Found,
 ) -> list[Found]:
     dockerfile = _file(readers.repository, head, DOCKERFILE, DOCKERFILE_ITEM)
+    behind = _behind(protection)
     if at.app in creates:
-        app = Missing(APP_ITEM, AddedBy.ONBOARDING)
-        addresses = [
-            Found(app, Unread(RUNNING_COMMIT, NOT_YET)),
-            Found(app, Unread(HEALTH, NOT_YET)),
-            Found(app, Unread(HTTPS, NOT_YET)),
-        ]
-    else:
-        hosts = dict.fromkeys((at.running_commit_host, at.health_host))
-        addresses = [
-            _running_commit(readers.running_commit(at.running_commit_host, at.running_commit_path)),
-            _health(readers.health(at.health_host, at.health_path)),
-            *(_https(host, readers.https(host)) for host in hosts),
-            PASSED if at.app in created else _already_there(f"the app {at.app}"),
-        ]
+        app = Found(Missing(APP_ITEM, AddedBy.ONBOARDING), Unread(RUNNING_COMMIT, NOT_YET))
+        return [dockerfile, app, *_not_deployed(NOT_YET, dockerfile, behind), behind]
+    running = readers.running_commit(at.running_commit_host, at.running_commit_path)
+    if at.app in created and running.answer is not Report.REPORTED:
+        return [dockerfile, *_not_deployed(NOT_DEPLOYED, dockerfile, behind), behind]
+    hosts = dict.fromkeys((at.running_commit_host, at.health_host))
+    return [
+        dockerfile,
+        _running_commit(running),
+        _health(readers.health(at.health_host, at.health_path)),
+        *(_https(host, readers.https(host)) for host in hosts),
+        PASSED if at.app in created else _already_there(f"the app {at.app}"),
+        behind,
+    ]
+
+
+def _not_deployed(why: str, dockerfile: Found, behind: Found) -> list[Found]:
+    """What Deploy finds at the addresses of an app that isn't deployed yet: nothing to read. They
+    list `ADDRESSES_ITEM` only when what can be read now passed, so it's never listed beside another
+    thing that keeps Deploy off."""
+    only_these = dockerfile == behind == PASSED
+    item = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING) if only_these else None
+    return [Found(item, Unread(what, why)) for what in (RUNNING_COMMIT, HEALTH, HTTPS)]
+
+
+def _behind(protection: Protection | Found) -> Found:
     if isinstance(protection, Found):
-        return [dockerfile, *addresses, protection]
+        return protection
     loose = protection.rule.pull_request and not protection.rule.behind_refused
-    return [dockerfile, *addresses, lacks(BEHIND_ITEM) if loose else PASSED]
+    return lacks(BEHIND_ITEM) if loose else PASSED
 
 
 def _backup(name: str, creates: frozenset[str], created: frozenset[str]) -> Found:
     if name in creates:
         asked = f"whether the database {name} is on the landlord's list"
         return Found(Missing(database_item(name), AddedBy.ONBOARDING), Unread(asked, NOT_YET))
-    return PASSED if name in created else _already_there(f"the database {name}")
+    return PASSED if name in created else _already_there(database_item(name))
 
 
 def _already_there(what: str) -> Found:
     """An app or database that exists, which onboarding doesn't create or take over (D-174)."""
     return Found(
-        Missing(f"{what}, which exists: {TAKING_IT_OVER}", AddedBy.OUTSIDE_SDS),
+        Missing(existing_item(what), AddedBy.OUTSIDE_SDS),
         Unread(f"whether {what} is SDS's", TAKING_IT_OVER),
     )
 

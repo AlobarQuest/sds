@@ -8,12 +8,13 @@ import pytest
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.landlord_create_reply import couldnt_create
+from sds.members_and_directives.feature_in_force import FeatureIs
 from sds.members_and_directives.footprint import Databases, Deploys
 from sds.members_and_directives.on_the_record import MembersOnTheRecord
 from sds.members_and_directives.onboard import PROPOSED_BEFORE, Step
 from sds.members_and_directives.onboarding_file import onboarding_from
 from sds.members_and_directives.people import Client, Portfolio
-from sds.members_and_directives.readiness import ReadyFor
+from sds.members_and_directives.readiness import ADDRESSES_ITEM, ReadyFor
 from sds.modules.github.answers import GitHubAnswer, Read
 from sds.modules.health.answers import HealthAnswer
 from sds.orchestrator.entries import Answer
@@ -32,6 +33,7 @@ from tests.members_and_directives.onboarding.conftest import (
     WARDEN,
     WITH_ANOTHER_DATABASE,
     answer,
+    deployed,
 )
 from tests.members_and_directives.readiness.conftest import couldnt
 
@@ -117,14 +119,37 @@ def test_changed_readiness_alone_is_proposed_and_its_features_are_on_once_approv
     assert ReadyFor.UPDATE not in features(record)
 
 
-def test_the_app_onboarding_created_is_read_once_its_up_and_deploy_is_proposed_on(
-    run, onboarded, record, app
+ALL_BUT_MIGRATIONS = (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+
+
+def test_the_app_onboarding_creates_has_deploy_on_before_and_after_its_first_deploy(
+    run, onboarded, record, reads, app
 ):
-    app.health = HealthAnswer(CheckAnswer.PASSED)
+    assert features(record) == ALL_BUT_MIGRATIONS
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.ON
+    assert run().step is Step.ALREADY_ONBOARDED
+    deployed(app)
+    assert run().step is Step.ALREADY_ONBOARDED
+    assert features(record) == ALL_BUT_MIGRATIONS
+
+
+def test_an_onboarding_approved_with_deploy_off_keeps_it_off_until_a_correction_turns_it_on(
+    run, record, reads
+):
+    """One approved before a created app's addresses were named says Deploy couldn't be checked, and
+    not why: the client approved it off."""
+    run()
+    proposed = latest_proposed(record.entries(MEMBER))
+    assert proposed is not None
+    named = tuple(each for each in proposed.missing if each[1].what != ADDRESSES_ITEM)
+    record.kept[-1] = replace(proposed, missing=named)
+    answer(record)
+    run()
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.OFF
     assert run().step is Step.PROPOSED
     answer(record)
     assert run().step is Step.ONBOARDED
-    assert features(record) == (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+    assert reads.feature(MEMBER, ReadyFor.DEPLOY).answer is FeatureIs.ON
 
 
 def test_an_unchanged_run_proposes_nothing_asks_nothing_and_says_so(
@@ -175,6 +200,7 @@ def test_something_lacked_that_cant_be_read_now_isnt_taken_as_there(
     run, onboarded, record, repository, app
 ):
     repository.files["Dockerfile"] = GitHubAnswer("Dockerfile", Read.NOT_THERE)
+    deployed(app)
     app.health = HealthAnswer(CheckAnswer.FAILED, reason="the app answered 500, not 200")
     assert run().step is Step.PROPOSED
     answer(record)

@@ -4,6 +4,8 @@
 member is one whose record holds onboarding's entry. Its footprint, its databases among it, its
 repository, and whether it names npm are those of the onboarding in force: the last one the client
 approved and the Warden put in force (`sds.record.onboarding_in_force`), never one only proposed.
+Which features are on for it are that onboarding's too: `feature` says so for one, its Release part
+names those that are off, and its databases name those that aren't ready to be backed up.
 Its directives and version limits are the entries the client set; none set is a read that passed and
 found none. A house rule covers what `HOUSE_RULE_KINDS` says it does, and none is turned off:
 nothing in the record turns one off yet.
@@ -16,17 +18,20 @@ its text, which can hold what a row held.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from sds.instance.member_stations import MemberRepository
 from sds.members_and_directives.coverage import Known, Unread
-from sds.members_and_directives.footprint import Databases, MakePart, ReleasePart
+from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
+from sds.members_and_directives.footprint import Databases, Deploys, MakePart, ReleasePart
 from sds.members_and_directives.kinds_of_change import HOUSE_RULE_KINDS
 from sds.members_and_directives.people import Client, Member, Portfolio
+from sds.members_and_directives.readiness import ReadyFor
 from sds.members_and_directives.version_limits import VersionLimit
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_parts import DirectiveSet, Onboarded, VersionLimitSet
 from sds.record.member_record import MemberList, MemberRecord
-from sds.record.onboarding_in_force import in_force
+from sds.record.onboarding_in_force import InForce, in_force
 
 
 class MemberUnreadError(LookupError):
@@ -68,16 +73,29 @@ class MembersOnTheRecord:
         return found, tuple(e.limit(found) for e in entries if type(e) is VersionLimitSet)
 
     def release_part(self, member: MemberName) -> tuple[Member, ReleasePart]:
-        found, onboarded, _ = self._onboarded(member)
-        return found, onboarded.release_part(found)
+        found, force, _ = self._in_force(member)
+        part = force.onboarded.release_part(found)
+        if isinstance(part, Deploys):
+            part = replace(part, off=force.off, not_deployed_yet=force.not_deployed_yet)
+        return found, part
+
+    def feature(self, member: MemberName, feature: ReadyFor) -> FeatureInForce:
+        """Whether `feature` is on for the member, by the onboarding in force."""
+        try:
+            _, force, _ = self._in_force(member)
+        except MemberUnreadError as error:
+            # Not swallowed: couldn't check, with its reason.
+            return FeatureInForce(FeatureIs.COULDNT_CHECK, str(error))
+        return FeatureInForce(FeatureIs.OFF if feature in force.off else FeatureIs.ON)
 
     def make_part(self, member: MemberName) -> tuple[Member, MakePart]:
         found, onboarded, _ = self._onboarded(member)
         return found, onboarded.make_part(found)
 
     def databases(self, member: MemberName) -> tuple[Member, Databases]:
-        found, onboarded, _ = self._onboarded(member)
-        return found, onboarded.databases_part(found)
+        found, force, _ = self._in_force(member)
+        part = force.onboarded.databases_part(found)
+        return found, replace(part, not_ready=force.databases_not_ready)
 
     def repository_of(self, member: MemberName) -> MemberRepository:
         _, onboarded, _ = self._onboarded(member)
@@ -96,22 +114,25 @@ class MembersOnTheRecord:
             why = _why(error)
             raise MemberUnreadError(f"the client's members couldn't be listed: {why}") from None
         found = ((name, self._read(name)[0]) for name in listed)
-        return tuple((name, onboarded) for name, onboarded in found if onboarded is not None)
+        return tuple((name, force.onboarded) for name, force in found if force is not None)
 
     def _onboarded(self, member: MemberName) -> tuple[Member, Onboarded, Sequence[MemberEntry]]:
+        found, force, entries = self._in_force(member)
+        return found, force.onboarded, entries
+
+    def _in_force(self, member: MemberName) -> tuple[Member, InForce, Sequence[MemberEntry]]:
         if member.client != self._client.name:
             raise MemberUnreadError("the member is another client's")
-        onboarded, entries = self._read(member)
-        if onboarded is None:
+        force, entries = self._read(member)
+        if force is None:
             raise MemberUnreadError("the member's record holds no onboarding entry")
-        return Member(member.name, self._client), onboarded, entries
+        return Member(member.name, self._client), force, entries
 
-    def _read(self, member: MemberName) -> tuple[Onboarded | None, Sequence[MemberEntry]]:
+    def _read(self, member: MemberName) -> tuple[InForce | None, Sequence[MemberEntry]]:
         """The member's onboarding in force, or None, and its entries."""
         try:
             entries = self._record.entries(member)
-            force = in_force(entries)
-            return None if force is None else force.onboarded, entries
+            return in_force(entries), entries
         except Exception as error:
             # Not swallowed: raised as unread, by its type; its text can hold a row's.
             why = _why(error)

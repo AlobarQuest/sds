@@ -8,13 +8,14 @@ from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.landlord_create_reply import Create, CreateAnswer, couldnt_create
 from sds.identity_and_secrets.landlord_replies import Refusal
 from sds.members_and_directives.onboard import Outcome, Step
-from sds.members_and_directives.readiness import AddedBy, ReadyFor
-from sds.members_and_directives.readiness_checks import TAKING_IT_OVER
+from sds.members_and_directives.readiness import TAKING_IT_OVER, AddedBy, ReadyFor
 from sds.members_and_directives.update_readiness import SECRETS_ITEM
+from sds.modules.github.answers import GitHubAnswer, Read
 from sds.orchestrator.entries import Answer
 from sds.record.member_parts import HowOnboarded, Onboarded
 from sds.record.onboarding_entries import OnboardingProposed
 from tests.members_and_directives.onboarding.conftest import (
+    ANOTHER_DATABASE,
     APP,
     CHANGE_MANAGER,
     CREATES,
@@ -24,6 +25,7 @@ from tests.members_and_directives.onboarding.conftest import (
     MEMBER,
     NOW,
     WARDEN,
+    WITH_ANOTHER_DATABASE,
     answer,
 )
 from tests.record.conftest import InMemoryMemberRecord
@@ -76,12 +78,37 @@ def test_once_approved_it_asks_the_creates_then_writes_onboardings_entry(run, re
     assert entry.footprint() == proposed_on(record).footprint()
 
 
-def test_the_features_on_are_those_passed_and_backups_once_its_databases_are_created(run, record):
+def test_the_features_on_are_those_passed_and_deploy_and_backups_for_what_onboarding_creates(
+    run, record
+):
     run()
     answer(record)
     run()
     *_, entry = record.entries(MEMBER)
-    assert entry.features == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
+    assert entry.features == (ReadyFor.UPDATE, ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+
+
+def test_an_app_onboarding_creates_has_deploy_off_while_something_else_is_missing(
+    run, record, repository
+):
+    repository.files["Dockerfile"] = GitHubAnswer("Dockerfile", Read.NOT_THERE)
+    run()
+    answer(record)
+    run()
+    *_, entry = record.entries(MEMBER)
+    assert ReadyFor.DEPLOY not in entry.features
+
+
+def test_backups_is_on_for_a_database_onboarding_creates_beside_one_that_exists(run, record):
+    text = WITH_ANOTHER_DATABASE.replace(
+        f", {ANOTHER_DATABASE} = {{ cpu_millicores = 250, memory_mib = 256 }}", ""
+    )
+    run(text)
+    answer(record)
+    assert run(text).step is Step.ONBOARDED
+    *_, entry = record.entries(MEMBER)
+    assert entry.databases == (DATABASE, ANOTHER_DATABASE)
+    assert ReadyFor.BACKUPS in entry.features
 
 
 def test_a_re_run_after_onboardings_entry_adds_and_asks_nothing(run, record, landlord):

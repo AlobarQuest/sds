@@ -4,7 +4,10 @@ and who adds it, and which features are on."""
 import pytest
 
 from sds.checks.result import Answer, Result
+from sds.members_and_directives.onboarding_proposal import features_on
 from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
+    TAKING_IT_OVER,
     AddedBy,
     FeatureReadiness,
     Missing,
@@ -18,7 +21,6 @@ from sds.members_and_directives.readiness_checks import (
     HEALTH_ITEM,
     MIGRATIONS_ITEM,
     NOT_YET,
-    TAKING_IT_OVER,
     https_item,
     readiness_of,
 )
@@ -28,6 +30,7 @@ from sds.modules.github.branch_rule import BranchRule, Protection
 from sds.modules.health.answers import HealthAnswer
 from sds.modules.https_redirect.reader import REDIRECT_CHECK
 from sds.modules.running_commit.answers import Report, RunningCommitAnswer
+from sds.record.onboarding_entries import OnboardingProposed
 from tests.members_and_directives.readiness.conftest import (
     APP,
     CHECKED,
@@ -48,21 +51,29 @@ CREATED_APP = Missing(APP_ITEM, AddedBy.ONBOARDING)
 CREATED_DATABASE = Missing(f"the database {DATABASE}", AddedBy.ONBOARDING)
 
 
+ADDRESSES = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING)
+
+
+def on(entry, readiness):
+    """The features on once the client approves the onboarding proposed from `readiness`."""
+    return features_on(OnboardingProposed.of(entry, readiness).content())
+
+
 def feature(readiness, which):
     [found] = [each for each in readiness.features if each.feature is which]
     return found
 
 
-def test_a_ready_member_onboarding_creates_has_update_and_migrations_on(readers):
+def test_a_ready_member_onboarding_creates_has_every_feature_on(readers):
     readiness = readiness_of(EVERYTHING, frozenset({APP, DATABASE}), False, readers)
-    assert readiness.on == (ReadyFor.UPDATE, ReadyFor.MIGRATIONS)
-    assert readiness.missing == (CREATED_APP, CREATED_DATABASE)
+    assert on(EVERYTHING, readiness) == tuple(ReadyFor)
+    assert readiness.missing == (CREATED_APP, ADDRESSES, CREATED_DATABASE)
 
 
 def test_a_member_that_doesnt_deploy_is_checked_for_update_and_backups_alone(readers, app):
     readiness = readiness_of(NOT_DEPLOYED, frozenset({DATABASE}), False, readers)
     assert [each.feature for each in readiness.features] == [ReadyFor.UPDATE, ReadyFor.BACKUPS]
-    assert readiness.on == (ReadyFor.UPDATE,)
+    assert on(NOT_DEPLOYED, readiness) == (ReadyFor.UPDATE, ReadyFor.BACKUPS)
     assert readiness.missing == (CREATED_DATABASE,)
     assert app.asked == []
 
@@ -139,7 +150,7 @@ def test_a_pull_request_branch_that_takes_one_behind_it_fails_deploy(readers, re
     repository.protected = answer("rule", Protection(loose, CHECKED.required))
     readiness = readiness_of(EVERYTHING, frozenset(), False, readers)
     assert Missing(BEHIND_ITEM, AddedBy.OUTSIDE_SDS) in feature(readiness, ReadyFor.DEPLOY).missing
-    assert ReadyFor.UPDATE in readiness.on
+    assert ReadyFor.UPDATE in on(EVERYTHING, readiness)
 
 
 def test_a_branch_that_requires_no_pull_request_needs_no_rule_for_one(readers, repository):
@@ -167,15 +178,14 @@ def test_an_app_onboarding_creates_is_couldnt_check_and_never_read(readers, app)
     readiness = readiness_of(EVERYTHING, frozenset({APP}), False, readers)
     deploy = feature(readiness, ReadyFor.DEPLOY)
     assert deploy.answer is Answer.COULDNT_CHECK
-    assert deploy.missing == (CREATED_APP,)
+    assert deploy.missing == (CREATED_APP, ADDRESSES)
     assert deploy.unread == (
         Unread("the app's running commit", NOT_YET),
         Unread("the app's health", NOT_YET),
         Unread("the app's HTTPS", NOT_YET),
     )
     assert app.asked == []
-    assert ReadyFor.DEPLOY not in readiness.on
-    assert CREATED_APP in readiness.missing
+    assert ReadyFor.DEPLOY in on(EVERYTHING, readiness)
 
 
 def test_an_app_that_exists_is_never_passed_and_taking_it_over_is_missing(readers):
@@ -196,6 +206,17 @@ def test_an_app_onboarding_creates_with_no_dockerfile_fails_and_still_lists_the_
     deploy = feature(readiness_of(EVERYTHING, frozenset({APP}), False, readers), ReadyFor.DEPLOY)
     assert deploy.answer is Answer.FAILED
     assert deploy.missing == (Missing(DOCKERFILE_ITEM, AddedBy.OUTSIDE_SDS), CREATED_APP)
+
+
+@pytest.mark.parametrize("unread", ["head", "protected"])
+def test_an_app_onboarding_creates_keeps_deploy_off_while_what_can_be_read_isnt(
+    readers, repository, unread
+):
+    setattr(repository, unread, couldnt("GitHub's", status=502))
+    readiness = readiness_of(EVERYTHING, frozenset({APP, DATABASE}), False, readers)
+    assert ADDRESSES not in readiness.missing
+    now_on = on(EVERYTHING, readiness)
+    assert ReadyFor.DEPLOY not in now_on and ReadyFor.MIGRATIONS not in now_on
 
 
 # Backups.
@@ -256,7 +277,7 @@ def test_the_missing_list_holds_each_item_once_in_feature_order(readers, reposit
         CREATED_APP,
         CREATED_DATABASE,
     )
-    assert readiness.on == (ReadyFor.MIGRATIONS,)
+    assert on(EVERYTHING, readiness) == (ReadyFor.BACKUPS,)
 
 
 @pytest.mark.parametrize("creates", [frozenset({"another-resource"}), {APP}, frozenset({1})])
@@ -296,6 +317,16 @@ def test_a_database_onboarding_created_before_passes_backups(readers):
     created = frozenset({DATABASE})
     readiness = readiness_of(NOT_DEPLOYED, frozenset(), False, readers, created)
     assert feature(readiness, ReadyFor.BACKUPS) == FeatureReadiness(ReadyFor.BACKUPS, Answer.PASSED)
+
+
+def test_an_app_onboarding_created_that_isnt_deployed_yet_keeps_deploy_on_and_isnt_read_further(
+    readers, app
+):
+    app.running_commit = RunningCommitAnswer(Report.COULDNT_CHECK, reason="no answer")
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, frozenset({APP, DATABASE}))
+    assert feature(readiness, ReadyFor.DEPLOY).missing == (ADDRESSES,)
+    assert ReadyFor.DEPLOY in on(EVERYTHING, readiness)
+    assert app.asked == [("running_commit", "app.example.test", "/commit")]
 
 
 def test_an_app_onboarding_created_before_is_read_at_its_addresses(readers, app):

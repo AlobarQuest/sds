@@ -7,7 +7,7 @@ member the rule is turned off for isn't backed up, and a missed night raises an 
 
 from sds.identity_and_secrets import backup_call
 from sds.intake.answers import Taken
-from sds.intake.backup_lane import BackupMissed, BackupReport
+from sds.intake.backup_lane import NONE_READY, BackupMissed, BackupReport
 from sds.intake.kinds_of_fact import BACKUP_DUE
 from sds.members_and_directives.kinds_of_change import BACKUP
 from sds.orchestrator.actors import ActorKind
@@ -118,3 +118,32 @@ def test_house_rule_5_a_night_within_the_grace_raises_nothing(flow):
     reports = flow.lane.report(flow.now)
 
     assert not [report for report in reports if type(report) is BackupMissed]
+
+
+def test_house_rule_5_a_database_that_isnt_ready_never_stops_the_others_backup(flow):
+    ready, not_ready = DATABASES
+    flow.footprints.not_ready = (not_ready,)
+
+    [report] = flow.report()
+
+    assert report.answer.taken is Taken.STORED
+    assert flow.run().kind is StepKind.FINISHED
+    assert [resource for resource, _ in flow.backups.asked] == [ready]
+    watch = flow.line_at(Stage.WATCH_AND_REPORT).line
+    assert ready in watch and not_ready not in watch
+
+
+def test_house_rule_5_a_member_with_no_database_ready_raises_no_missed_night_and_says_why(flow):
+    flow.report()
+    flow.run()
+    flow.footprints.not_ready = DATABASES
+    flow.later(days=3)
+
+    [report] = flow.report()
+
+    assert type(report) is BackupReport
+    assert report.answer.taken is Taken.STORED
+    assert len(flow.works()) == 1
+    *_, line = flow.member_record.entries(NAME)
+    assert (line.kind, line.happened) == (None, NONE_READY)
+    assert flow.lane.looked == {None, NAME}

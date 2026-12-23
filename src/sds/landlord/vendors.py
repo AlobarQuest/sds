@@ -138,8 +138,12 @@ class Hosting(Protocol):
     ) -> str:
         """Creates an application built from `repository` (`owner/name`) at `branch`, reached
         through the GitHub App Coolify knows as `github_app`, serving on `port`, at `domains`
-        over HTTPS alone, with `hosts` as its host entries, not yet deployed; its uuid, or
-        `VendorFailed`."""
+        over HTTPS alone, with `hosts` as its host entries, not yet deployed, and never deployed by
+        a push; its uuid, or `VendorFailed`."""
+        ...
+
+    def deploys_on_a_push(self, app: str) -> bool:
+        """Whether a push to its branch deploys the application `app`, or `VendorFailed`."""
         ...
 
     def create_database(self, new: NewResource, image: str) -> str:

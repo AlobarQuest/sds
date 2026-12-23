@@ -8,18 +8,21 @@ due time has come since its last run, and otherwise once `CHECK_EVERY` has passe
 the client's members and the record of work, then, for each member house rule 5 isn't turned off
 for (`off`, a setting), asks the Warden's stop at Intake (rule 35), and:
 
-- Reads the member's footprint's databases.
+- Reads the member's footprint's databases, and which of them are ready: a database that exists, and
+  that onboarding didn't create, isn't (`onboarding_proposal.databases_not_ready`). Only those that
+  are ready count below. One that isn't never holds back the others' backup, and raises nothing: the
+  client's onboarding page names it as not backed up.
 - Raises a missed night (`BackupMissed`), which the runner sends as an alert (rule 21), for a
-  member whose footprint names a database: its last good backup, or, with none yet, its first
+  member with a database ready: its last good backup, or, with none yet, its first
   backup, is older than a day and `grace` (a setting). A backup is as old as its work: it started
   when the backup was due, and no dump Release gets for it, even one a later retry gives again, is
   older, so `grace` covers the time a night's backup takes.
 - Starts nothing while one of the member's backups is open, at any stage, so a member has one open
   backup at a time, nor when one was started at or after the due time, so a run again, or after the
   instance restarts, starts no second one.
-- Otherwise, for a member with no database, it reports a fact with no kind, in the member's
+- Otherwise, for a member with no database ready, it reports a fact with no kind, in the member's
   record, that nothing was backed up and why, once for each due time, and starts no work; for one
-  with some, it reports the fact `BACKUP_DUE`, naming them, which starts the backup's work.
+  with some, it reports the fact `BACKUP_DUE`, naming those, which starts the backup's work.
 
 A work that can't be read may be an open backup, so its own member's backup doesn't start, and the
 report names the work; the other members' go on. One that can't be said to be any member's holds
@@ -41,7 +44,7 @@ from sds.intake.answers import IntakeAnswer, couldnt_check
 from sds.intake.kinds_of_fact import BACKUP_DUE, DATABASES, KINDS_OF_FACT, databases_value
 from sds.intake.members import CantReadMembers, members_in
 from sds.intake.something_happened import ReportedFact, something_happened
-from sds.members_and_directives.footprint import ReadsDatabases
+from sds.members_and_directives.footprint import Databases, ReadsDatabases
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.entries import Entry, Outcome, StageLine
@@ -59,6 +62,9 @@ REPORTER: Final = Actor(ActorKind.MODULE, SECRET_STORE)
 CHECK_EVERY: Final = timedelta(hours=1)
 A_DAY: Final = timedelta(days=1)
 NO_DATABASE: Final = "nothing was backed up: the member's footprint names no database"
+NONE_READY: Final = (
+    "nothing was backed up: none of the databases the member's footprint names is ready"
+)
 
 
 class RecordOfWork(Record, WorkList, Protocol):
@@ -164,7 +170,7 @@ class BackupLane:
     ) -> list[BackupReport | BackupMissed]:
         try:
             _, databases = self.databases.databases(member)
-            told = not databases.names and self._told(member, due)
+            told = not databases.ready and self._told(member, due)
         except Exception as error:
             # Not swallowed: couldn't check for the member, naming the error's type.
             why = f"its footprint's databases: {type(error).__name__} couldn't be checked"
@@ -172,26 +178,26 @@ class BackupLane:
         self.looked.add(member)
         reports: list[BackupReport | BackupMissed] = []
         since = standing.last_good or standing.first
-        if databases.names and since is not None and is_missed(since, now, self.grace):
+        if databases.ready and since is not None and is_missed(since, now, self.grace):
             reports.append(BackupMissed(member, since))
         if standing.unread:
             why = couldnt_check(unread_reason(standing.unread))
             return [*reports, BackupReport(member, why)]
         if told or standing.open or (standing.latest is not None and standing.latest >= due):
             return reports
-        answer = self._send(member, listed, databases.names, due, now)
+        answer = self._send(member, listed, databases, due, now)
         return [*reports, BackupReport(member, answer)]
 
     def _send(
         self,
         member: MemberName,
         listed: object,
-        databases: tuple[str, ...],
+        databases: Databases,
         due: datetime,
         now: datetime,
     ) -> IntakeAnswer:
-        """The backup that's due through the door, or, with no database, the line saying so."""
-        if databases:
+        """The backup that's due through the door, or the line saying no database is ready."""
+        if databases.ready:
             fact = ReportedFact(
                 member=member,
                 fact=_due_fact(due),
@@ -199,11 +205,12 @@ class BackupLane:
                 by=REPORTER,
                 at=now,
                 kind=BACKUP_DUE.name,
-                values=((DATABASES, databases_value(databases)),),
+                values=((DATABASES, databases_value(databases.ready)),),
             )
         else:
+            why = NONE_READY if databases.names else NO_DATABASE
             fact = ReportedFact(
-                member=member, fact=_nothing_fact(due), happened=NO_DATABASE, by=REPORTER, at=now
+                member=member, fact=_nothing_fact(due), happened=why, by=REPORTER, at=now
             )
         try:
             return something_happened(

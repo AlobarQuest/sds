@@ -68,6 +68,13 @@ class CreatingHosting(FakeHosting):
     refusing_creates: bool = False
     losing_replies: bool = False
     failing_lookups: bool = False
+    push_deploys: bool | None = False
+    """Whether a push deploys each app, or None while the hosting doesn't say."""
+
+    def deploys_on_a_push(self, app: str) -> bool:
+        if self.push_deploys is None:
+            raise VendorFailed("Coolify's reply doesn't say whether a push deploys the application")
+        return self.push_deploys
 
     def _create(self, kind: str, new: NewResource, *given: object) -> str:
         if self.failing_creates:

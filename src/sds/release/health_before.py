@@ -13,14 +13,23 @@ reply is read only when the module itself gave it (rule 16), and strictly: one a
 or path is couldn't check, raised by name (rule 30). The read acts on nothing and may delete
 nothing (rule 25). The module's own couldn't check is asked again up to `this_round.TRIES` tries
 (rule 21), and after the last try it raises `CouldntCheckError` with this read's own reason, so the
-work waits at Release and is alerted past its limit (D-145). An app that doesn't deploy has no read.
+work waits at Release and is alerted past its limit (D-145). An app that doesn't deploy, or whose
+Deploy is off, has no read.
+
+An app onboarding created answers nothing before its first deploy, which this read would hold back
+for good. So for one that wasn't deployed when its onboarding was approved
+(`footprint.Deploys.not_deployed_yet`), a read no try could check goes on to the write. Whether it
+was failing before is then couldn't check, so a failed health read after the release waits for the
+Warden (D-157 A).
 """
 
 from typing import Final
 
 from sds.checks.result import Answer
 from sds.members_and_directives.footprint import Deploys, ReleasePart
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.health import call as health
+from sds.orchestrator import this_round
 from sds.orchestrator.stage_contract import Given, Returned
 from sds.orchestrator.this_round import TRIES, after_retries
 from sds.release.asking import Ask, ReadReply, asked
@@ -36,10 +45,18 @@ HEALTH_TRIES_USED: Final = (
 
 def before_the_write(given: Given, part: ReleasePart) -> Returned | None:
     """The health read's call while it's still to be answered at this naming; None once it's
-    answered, passed or failed, or when the app doesn't deploy, so the write goes on."""
-    if not isinstance(part, Deploys):
+    answered, passed or failed, or when nothing is deployed, so the write goes on."""
+    if not isinstance(part, Deploys) or ReadyFor.DEPLOY in part.off:
         return None
-    read = asked(given, _health(given, part), lambda reply: _read_health(given, reply, part))
+    try:
+        read = asked(given, _health(given, part), lambda reply: _read_health(given, reply, part))
+    except CouldntCheckError:
+        # Not swallowed: raised again, unless the app isn't known to have been deployed and every
+        # try is used. Each try's reply stays in the record, and is read as couldn't check.
+        used = this_round.tries(given, after_retries(given, HEALTH)).next_name is None
+        if part.not_deployed_yet and used:
+            return None
+        raise
     return read if isinstance(read, Returned) else None
 
 

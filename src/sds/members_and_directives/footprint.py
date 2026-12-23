@@ -30,6 +30,7 @@ from typing import Protocol
 from sds.identity_and_secrets.landlord_replies import is_a_name
 from sds.identity_and_secrets.outbound import HOST, PATH
 from sds.members_and_directives.people import Member
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.toolchain.npm_commands import (
     NotDeclaredCommandsError,
     allowed_commands,
@@ -52,7 +53,12 @@ def _fits(shape: re.Pattern[str], text: object) -> bool:
 class Deploys:
     """The member's app runs from its default branch: `app` is the landlord's name for it, and the
     app reports its running commit at `running_commit_host` and `running_commit_path`, and answers
-    its health check at `health_host` and `health_path`."""
+    its health check at `health_host` and `health_path`.
+
+    `off` names the member's features that are off in the onboarding in force, which Release reads
+    before it merges, sets, migrates, or deploys. A rollback never asks it (house rule 3).
+    `not_deployed_yet` is whether the app onboarding created had nothing to read at its addresses
+    when that onboarding was approved, so a health read before its first deploy can't pass."""
 
     member: Member
     app: str
@@ -60,9 +66,15 @@ class Deploys:
     running_commit_path: str
     health_host: str
     health_path: str
+    off: tuple[ReadyFor, ...] = ()
+    not_deployed_yet: bool = False
 
     def __post_init__(self) -> None:
         _require_a_member(self.member)
+        if type(self.off) is not tuple or not all(type(each) is ReadyFor for each in self.off):
+            raise ValueError("a footprint's Release part names the features off")
+        if type(self.not_deployed_yet) is not bool:
+            raise ValueError("a footprint's app was deployed when it was onboarded, or not yet")
         if not is_a_name(self.app):
             raise ValueError("a footprint's app isn't a name the landlord gives")
         if not _fits(HOST, self.running_commit_host):
@@ -180,10 +192,12 @@ class ReadsMakeParts(Protocol):
 @dataclass(frozen=True)
 class Databases:
     """`names` are the landlord's names for the member's databases, each once, in the member's
-    order; none for a member with no database."""
+    order; none for a member with no database. `not_ready` are those of them that aren't ready to be
+    backed up."""
 
     member: Member
     names: tuple[str, ...] = ()
+    not_ready: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.member, Member):
@@ -192,6 +206,12 @@ class Databases:
             raise ValueError("a footprint's databases aren't names the landlord gives")
         if len(set(self.names)) != len(self.names):
             raise ValueError("a footprint names each of its databases once")
+        if type(self.not_ready) is not tuple or not set(self.not_ready) <= set(self.names):
+            raise ValueError("a footprint's databases not ready are among its databases")
+
+    @property
+    def ready(self) -> tuple[str, ...]:
+        return tuple(name for name in self.names if name not in self.not_ready)
 
 
 class ReadsDatabases(Protocol):

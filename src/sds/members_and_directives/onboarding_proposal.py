@@ -39,14 +39,22 @@ It imports nothing heavier than the checks' JSON text, the fingerprint, and the 
 result, so Change Manager can import it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Final
+from typing import Any, Final
 
 from sds.checks.json_text import compact_text
 from sds.checks.result import Answer
 from sds.identity_and_secrets.values import Fingerprint, fingerprint_of
-from sds.members_and_directives.readiness import Missing, Readiness, ReadyFor, Unread
+from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
+    Missing,
+    Readiness,
+    ReadyFor,
+    Unread,
+    database_item,
+    existing_item,
+)
 
 PARTS: Final = ("footprint", "missing", "readiness")
 FOOTPRINT_PARTS: Final = (
@@ -130,6 +138,51 @@ def content_of(
         "missing": [missing_content(each) for each in missing],
         "readiness": [answer_content(each) for each in answers],
     }
+
+
+def features_on(content: Mapping[str, Any]) -> tuple[ReadyFor, ...]:
+    """The features on for the member once the client approves the onboarding `content` holds and
+    what it creates is created, in `ReadyFor`'s order. The one home of it: the member's record takes
+    what comes in force from it, and Change Manager's page what it shows, so the client approves
+    what comes in force.
+
+    A feature is on when it passed. Two are also on when they couldn't be checked:
+
+    - Deploy, when all that couldn't be read is at the addresses of an app that isn't deployed yet,
+      which `ADDRESSES_ITEM` says.
+    - Backups, when what's missing says which databases aren't ready, and at least one is: one
+      that isn't never turns the others off (house rule 5). `databases_not_ready` names those.
+
+    Migrations is on only with Deploy, since the app would keep running its old code."""
+    missing, databases = content["missing"], content["footprint"]["databases"]
+    some_ready = len(databases_not_ready(databases, missing)) < len(databases)
+    on_all_the_same = {
+        ReadyFor.DEPLOY: any(each["missing"] == ADDRESSES_ITEM for each in missing),
+        ReadyFor.BACKUPS: some_ready
+        and any(each["feature"] == ReadyFor.BACKUPS.value for each in missing),
+    }
+    answers = [(each["feature"], each["answer"]) for each in content["readiness"]]
+    on = [
+        feature
+        for feature in ReadyFor
+        if (feature.value, Answer.PASSED.value) in answers
+        or (
+            on_all_the_same.get(feature, False)
+            and (feature.value, Answer.COULDNT_CHECK.value) in answers
+        )
+    ]
+    if ReadyFor.DEPLOY not in on:
+        on = [feature for feature in on if feature is not ReadyFor.MIGRATIONS]
+    return tuple(on)
+
+
+def databases_not_ready(
+    databases: Sequence[str], missing: Sequence[Mapping[str, Any]]
+) -> tuple[str, ...]:
+    """Those of the footprint's `databases` that house rule 5 doesn't back up, by what's `missing`,
+    as the content holds it: each that exists and that onboarding doesn't create."""
+    lacks = [each["missing"] for each in missing if each["feature"] == ReadyFor.BACKUPS.value]
+    return tuple(name for name in databases if existing_item(database_item(name)) in lacks)
 
 
 def missing_content(given: FeatureMissing) -> dict[str, object]:

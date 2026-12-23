@@ -46,3 +46,27 @@ def test_rule_30_a_vendor_that_fails_is_couldnt_check_never_created(creating):
     creating.hosting.failing_creates = True
     for path, body in ASKS.values():
         assert creating.ask(path, body()) == (503, b"")
+
+
+@pytest.mark.parametrize(
+    "held",
+    [{}, {"settings": None}, {"settings": {}}, {"settings": {"is_auto_deploy_enabled": "false"}}],
+)
+def test_rule_30_an_app_that_doesnt_say_whether_a_push_deploys_it_fails(held):
+    with pytest.raises(VendorFailed):
+        coolify(FakeSender(json_reply(200, {"uuid": "madeapp1"} | held))).deploys_on_a_push(
+            "madeapp1"
+        )
+
+
+@pytest.mark.parametrize("push_deploys", [True, None])
+def test_rule_30_an_app_a_push_may_deploy_is_couldnt_check_until_coolify_says_it_doesnt(
+    creating, push_deploys
+):
+    path, body = ASKS["app"]
+    creating.hosting.push_deploys = push_deploys
+    for _ in range(2):
+        assert creating.ask(path, body()) == (503, b"")
+    creating.hosting.push_deploys = False
+    assert creating.ask(path, body())[0] == 200
+    assert len(creating.hosting.created) == 1

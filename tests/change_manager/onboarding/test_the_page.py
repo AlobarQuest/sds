@@ -4,20 +4,40 @@ readiness, from its content alone, and its form posts the client's answer, which
 records as the client's, tied to the fingerprint shown. A fingerprint that isn't the onboarding's
 sends nothing."""
 
+import json
 import time
+from dataclasses import replace
 from urllib.parse import urlencode
 
 import pytest
 
 from sds.change_manager.answer_form import CHOICE, FINGERPRINT, REASON
 from sds.change_manager.application import change_manager_application
+from sds.change_manager.caller import Onboarding
+from sds.change_manager.onboarding_pages import onboarding_shown
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
+from sds.checks.result import Answer as CheckAnswer
 from sds.instance.web import wire
+from sds.members_and_directives.onboarding_proposal import encoding_of as onboarding_encoding_of
+from sds.members_and_directives.readiness import (
+    ADDRESSES_ITEM,
+    AddedBy,
+    Missing,
+    ReadyFor,
+    database_item,
+    existing_item,
+)
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
 from sds.record.onboarding_entries import OnboardingAnswered
-from sds.record.samples import onboarding_proposed, onboarding_with_what_isnt_written_yet
+from sds.record.onboarding_in_force import features_once_created
+from sds.record.samples import (
+    approval_of,
+    onboarded,
+    onboarding_proposed,
+    onboarding_with_what_isnt_written_yet,
+)
 from tests.change_manager.conftest import BUILD, CHANGE_MANAGER_BASE, client_of
 from tests.change_manager.test_pages import Page
 from tests.decide.conftest import WHO_ANSWERED
@@ -93,9 +113,9 @@ def test_the_page_shows_the_footprint_in_plain_words_from_its_content(
         "App app-resource-1. It reports its running commit at app.example.test/commit.",
         "Its migrations None",
         "Deploy: a health address. It's added outside SDS.",
-        "Update: Ready",
-        "Deploy: Not ready",
-        "Backups: Couldn't be checked",
+        "Update: Ready. It's on once you approve.",
+        "Deploy: Not ready. It's off.",
+        "Backups: Couldn't be checked. It's off.",
         str(proposed.fingerprint),
     ):
         assert said in text
@@ -116,6 +136,44 @@ def test_the_page_shows_what_is_created_why_an_item_couldnt_be_checked_and_what_
         str(onboarding_proposed(MEMBER).fingerprint.sha256),
     ):
         assert said in text
+
+
+def test_the_page_says_which_features_come_on_and_names_each_database_not_backed_up(
+    client, cookie, member_record, at_decide_once
+):
+    """A created app whose addresses can't be read yet, and two databases, one of which exists."""
+    entry = replace(onboarded(MEMBER), databases=("db-1", "db-2"))
+    addresses = Missing(ADDRESSES_ITEM, AddedBy.ONBOARDING)
+    exists = Missing(existing_item(database_item("db-2")), AddedBy.OUTSIDE_SDS)
+    proposed = replace(
+        approval_of(entry)[0],
+        missing=((ReadyFor.DEPLOY, addresses), (ReadyFor.BACKUPS, exists)),
+        readiness=(
+            (ReadyFor.UPDATE, CheckAnswer.FAILED),
+            (ReadyFor.DEPLOY, CheckAnswer.COULDNT_CHECK),
+            (ReadyFor.BACKUPS, CheckAnswer.COULDNT_CHECK),
+        ),
+    )
+    member_record.add(proposed)
+    text = Page(client.get(PAGE, headers=cookie).text).text
+    for said in (
+        "Update: Not ready. It's off.",
+        "Deploy: Couldn't be checked. It's on once you approve.",
+        "Backups: Couldn't be checked. It's on once you approve.",
+        "hasn't taken it over: db-2.",
+    ):
+        assert said in text
+    assert features_once_created(proposed) == (ReadyFor.DEPLOY, ReadyFor.BACKUPS)
+
+
+def test_databases_that_arent_names_are_shown_as_they_are():
+    content = json.loads(json.dumps(onboarding_proposed(MEMBER).content()))
+    content["footprint"]["databases"] = 7
+    encoding = onboarding_encoding_of(content)
+    shown = onboarding_shown(
+        Onboarding(member=MEMBER.name, encoding=encoding, answer=None, may_answer=True)
+    )
+    assert "<dd>7</dd>" in shown
 
 
 def test_an_onboarding_that_doesnt_say_what_it_creates_shows_no_such_part(
