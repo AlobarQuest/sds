@@ -11,7 +11,7 @@ Outcome: done
 
 ## Checks
 - Each fault was confirmed first on `main`'s code: 6 tests, all failing.
-- `make check`: run in two halves side by side, not as one command; both passed. One is `test_the_clean_tree_is_passed`, a real `make check` ending in `passed` over a clean copy of the whole tree but `test_make_check.py`. The other is that file's 74 other tests. Only this line changed after them; lint, format, and the quick checks passed again on it. CI runs it whole.
+- `make check`: run in two halves side by side, not as one command; both passed. One is `test_the_clean_tree_is_passed`, a real `make check` ending in `passed` over a clean copy of the whole tree but `test_make_check.py`. The other is that file's 74 other tests. They ran on this branch with `main` merged in; only this report changed after them. CI's result is in the pull request.
 - `/code-review`: 7 findings; 5 fixed, 1 partly fixed (running the checks again), 1 open (earlier proposals).
 - `code-standards risk`: high-risk. Vendor review: complete, Claude and Codex, agy off by configuration. Codex gave 4 findings: 3 fixed with tests, 1 open (earlier proposals, which it rates high). The Claude seat wrote this change and found none. Neither review ran again on the fixes.
 - GitHub is a fake in every test. Nothing ran against a real repository.
@@ -24,6 +24,7 @@ Outcome: done
 - Pushing the branch starts whatever the member's workflows do on a push. That's why the secrets question comes first.
 - A run cut short can leave the branch. The next run at the same commit deletes it; otherwise the runbook says to do it by hand.
 - Members onboarded earlier aren't checked again. A no to the secrets question is in the log, not on the record.
+- **The tests don't always fit CI's 25-minute limit.** On a slower runner they're cut off, on other branches too, and that's couldn't check. Raising the limit is HQ's call, so I left it.
 
 ## My calls
 - The branch is named by the repository and the commit, so a second run finds the first one's.
