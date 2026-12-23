@@ -75,6 +75,21 @@ def test_rule_18_a_private_hosts_container_name_is_never_a_domain(creating, kind
     assert creating.hosting.created == []
 
 
+@pytest.mark.parametrize("kind", ["app", "change manager"])
+@pytest.mark.parametrize(
+    "written",
+    ["{upper}", "{own}.", "{own}:8443", "{own}/admin", "{own},other.example.test", "{own},{own}"],
+    ids=["uppercase", "trailing dot", "port", "path", "comma list", "itself twice"],
+)
+def test_rule_18_the_clients_own_domain_written_another_way_is_refused(creating, kind, written):
+    path, body = ASKS[kind]
+    own = {"app": "web-a.example.test", "change manager": "change-manager-a.example.test"}[kind]
+    domain = written.format(own=own, upper=own.upper())
+    for domains in ([domain], [own, domain]):
+        assert creating.ask(path, body(domains=domains)) == (400, b"")
+    assert creating.hosting.created == []
+
+
 def test_rule_18_another_clients_repository_is_refused(creating):
     status, reply = creating.ask(ASKS["app"][0], app_body(repository="b-web"))
     assert (status, json.loads(reply)) == (403, REFUSAL)

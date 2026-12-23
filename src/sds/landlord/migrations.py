@@ -202,7 +202,7 @@ def _over_share(
 ) -> str | None:
     if client.share is None:
         return NO_SHARE
-    if is_over_share(launches, name, client.share, limits.cpu_millicores, limits.memory_mib):
+    if is_over_share(launches, name, client, limits.cpu_millicores, limits.memory_mib):
         return OVER_SHARE
     return None
 

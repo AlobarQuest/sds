@@ -1,29 +1,26 @@
-# The landlord on the dev server, as a Coolify service made from this file (the runbook's S8).
-# Coolify 4.7.11 drops `--group-add` from an application's Custom Docker Options (gap 7), and the
-# landlord's process reaches Docker over its socket, so this file gives it the socket's group. The
-# file holds no value: each comes from the service's variables in Coolify, the landlord's own
-# by name (`landlord.environment.example.toml`) and `SDS_DOCKER_SOCKET_GID`, the socket's group on
-# the server (`stat -c %g /var/run/docker.sock`). R2's two settings stay empty until backups are on.
-# It has no public address: no domain, and Traefik is told to leave it out. Instances call it by its
-# container's name, `landlord-<this service's uuid>`, on `sds-landlord`, which `networks.sh` makes.
-# Coolify joins its proxy to each network a file marks `external: true` in so many words, so here
-# Compose reads that word from a default instead, and the proxy stays off the network.
-# `tests/landlord/dev_kit/test_landlord_compose.py` checks it against the landlord's reader.
+# The landlord, as a Coolify service that the kit makes from this file. Coolify drops `--group-add` from
+# an application's Custom Docker Options, and the landlord's process reaches Docker over its socket,
+# so this file gives it the socket's group. The file holds no value: each comes from the service's
+# variables in Coolify, which the kit sets from the server's settings file. The optional settings stay
+# empty until backups or migrations are on. The commit it was built from is the image's own.
+# It has no public address: no domain, and Traefik is told to leave it out. It names no network, so
+# Coolify gives it one of its own, its way out; the kit joins it to each client's landlord network,
+# where that client's instance calls it by its container's name, `landlord-<this service's uuid>`.
+# `tests/landlord/server_kit/test_landlord_compose.py` checks it against the landlord's reader.
 services:
   landlord:
-    image: "ghcr.io/alobarquest/sds-landlord:${SDS_LANDLORD_COMMIT:?}"
+    image: "${SDS_LANDLORD_IMAGE:?}"
     restart: unless-stopped
+    cpus: "${SDS_LANDLORD_CPUS:?}"
+    mem_limit: "${SDS_LANDLORD_MEMORY:?}"
     group_add:
       - "${SDS_DOCKER_SOCKET_GID:?}"
     labels:
       - traefik.enable=false
-    networks:
-      - sds-landlord
     volumes:
       - sds-landlord-state:/var/lib/sds-landlord
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      SDS_LANDLORD_COMMIT: "${SDS_LANDLORD_COMMIT:?}"
       SDS_LANDLORD_CLIENTS: "${SDS_LANDLORD_CLIENTS:?}"
       SDS_LANDLORD_CREDENTIAL_HASHES: "${SDS_LANDLORD_CREDENTIAL_HASHES:?}"
       SDS_LANDLORD_GITHUB_APP_ID: "${SDS_LANDLORD_GITHUB_APP_ID:?}"
@@ -53,6 +50,3 @@ services:
       SDS_LANDLORD_MIGRATION_SECONDS: "${SDS_LANDLORD_MIGRATION_SECONDS:-}"
 volumes:
   sds-landlord-state:
-networks:
-  sds-landlord:
-    external: "${SDS_NETWORK_IS_EXTERNAL:-true}"

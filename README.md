@@ -14,8 +14,8 @@ It's the authority on what each area is for, and on every rule and word used her
 - `tests/<area>/` holds the area's tests, and is part of the area.
 - `src/sds/checks/areas.py` is the one home for the list of areas.
 - `images/<name>/Dockerfile` builds an image (below), and `deploy/<kit>/` holds a deploy kit's
-  scripts and examples, such as `deploy/dev/` for the dev Coolify run
-  (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
+  scripts and examples: `deploy/server/` puts SDS on a server (`docs/operations/server-run.md`), and
+  `deploy/dev/` checks the dev Coolify run (`docs/operations/dev-coolify-run.md`). A kit's Python is linted and formatted with the areas',
   and its tests sit in an area's tests.
 
 ## Commands

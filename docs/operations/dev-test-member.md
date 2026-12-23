@@ -173,4 +173,4 @@ change_manager = { port = 8000, cpu_millicores = 500, memory_mib = 256 }
 ```
 
 Its `[creates]` names no app or database: the app exists (S9), and the member has none. The landlord
-answers the Change Manager ask with the one S13 listed by hand.
+answers the Change Manager ask with the one the kit's ask created.

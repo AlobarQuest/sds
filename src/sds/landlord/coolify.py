@@ -6,7 +6,7 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
 
 - A deploy pins the application to the commit (`PATCH /api/v1/applications/{uuid}` with
   `git_commit_sha`, answered `200` with the same uuid), then starts it
-  (`POST /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid; Coolify 4.7.11
+  (`POST /api/v1/deploy?uuid=...`, answered `200` with a deployment for that uuid; Coolify 4.7.13
   answers a `GET` there `405`). A pin that
   fails starts nothing. Two deploys of one application take turns, so neither starts the other's
   commit. Asking again pins the same commit and starts it again (rule 21).
@@ -18,7 +18,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   answers with: an application built from a repository through Coolify's GitHub App
   (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
   deploy pins its commit; a Postgres database (`POST /api/v1/databases/postgresql`, answered
-  `200`), started; and an application from an image, its digest given as the image's tag
+  `201`), started; and an application from an image, its digest's hex given as the image's tag,
+  which Coolify reads as a digest: it refuses a tag that holds a colon
   (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application is served at
   its domains, each as `https://<host>` in `domains`, with `is_force_https_enabled`, so Coolify's
   proxy serves it over HTTPS and redirects plain HTTP there; Coolify neither makes up a domain
@@ -69,7 +70,7 @@ value set.
 import base64
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final
 from urllib.parse import quote
 
@@ -99,6 +100,8 @@ PROJECTS: Final = "/api/v1/projects"
 # What Coolify answers when it refuses an ask outright: malformed, unauthorized, forbidden, not
 # found, or not valid. It made nothing.
 NOTHING_MADE: Final = frozenset({400, 401, 403, 404, 422})
+# What stands between an image's name and its digest's hex.
+DIGEST: Final = "@sha256:"
 # What the proxy lets one address send a Change Manager: on average each minute, and at once.
 REQUESTS_A_MINUTE: Final = 120
 REQUESTS_AT_ONCE: Final = 60
@@ -165,12 +168,12 @@ class Coolify:
             "instant_deploy": False,
         }
         path = f"{APPLICATIONS}/private-github-app"
-        body = _placed(new) | built | _served(domains) | _run_options(hosts)
+        body = _placed(new) | built | _served(domains) | run_options(hosts)
         return self._create(path, body, 201)
 
     def create_database(self, new: NewResource, image: str) -> str:
         database = {"image": image, "is_public": False, "instant_deploy": True}
-        return self._create(f"{DATABASES}/postgresql", _placed(new) | database, 200)
+        return self._create(f"{DATABASES}/postgresql", _placed(new) | database, 201)
 
     def create_image_app(
         self,
@@ -179,16 +182,20 @@ class Coolify:
         port: int,
         domains: Sequence[str],
     ) -> str:
-        name, digest = image.split("@")
+        served = _served(domains) | _limited(domains, port)
+        return self._create_from_image(new, image, port, served | {"instant_deploy": True})
+
+    def _create_from_image(
+        self, new: NewResource, image: str, port: int, options: Mapping[str, object]
+    ) -> str:
+        name, digest = image.split(DIGEST)
         pulled = {
             "docker_registry_image_name": name,
             "docker_registry_image_tag": digest,
             "ports_exposes": str(port),
-            "instant_deploy": True,
         }
         path = f"{APPLICATIONS}/dockerimage"
-        served = _served(domains) | _limited(domains, port)
-        return self._create(path, _placed(new) | pulled | served, 201)
+        return self._create(path, _placed(new) | pulled | dict(options), 201)
 
     def restart(self, app: str) -> None:
         given = object_from(self._send("POST", f"{APPLICATIONS}/{app}/restart", None, 200)) or {}
@@ -378,7 +385,7 @@ def _labels_for(domain: str, port: int) -> list[str]:
     ]
 
 
-def _run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
+def run_options(hosts: Sequence[HostEntry]) -> dict[str, object]:
     """The application's host entries, as Coolify's custom options for its container."""
     entries = " ".join(f"--add-host {each.name}:{each.address}" for each in hosts)
     return {"custom_docker_run_options": entries}
