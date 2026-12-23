@@ -58,6 +58,10 @@ record, which answer couldn't check when it can't be read. From `sds-instance` w
 one log line naming each bad setting, and exit code 2; otherwise the loop, until SIGTERM, and exit
 code 0.
 
+From its lane for Change Manager's credential (`credential_lane`): the credential placed again when
+the instance refuses what Change Manager holds, as after the hosting replaced its container, and one
+alert for each way it isn't known to work, open until Change Manager's check passes.
+
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one
 firing alert. The alarm never resolves an alert: how alerts are set up isn't settled. The Warden's

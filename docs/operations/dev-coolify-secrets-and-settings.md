@@ -29,7 +29,7 @@ project, which it only reads).
 | `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once, when the kit runs it | Not placed: given on the command's standard input |
 | `devtest-alert-hub-token` | `sds-devtest-sds` | The instance's alert-hub token | The instance's alert sender, at each send | Not placed: read from Bitwarden by `alert_hub_token_secret` |
 | `devtest-model-key` | `sds-devtest-client` | The client's model key. The dev run's Update work calls no model, and `model_cost = 0` allows no spend | The model station, at each send | Not placed: read from Bitwarden by `model_secret` |
-| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container` at each rotation; the kit places the first. Not placed in the instance's |
+| `devtest-change-manager-credential` | `sds-devtest-sds`: a secret SDS makes for itself; minted by hand (W3) until B2 makes it | The credential Change Manager presents to its instance | Change Manager's caller, at each call; the instance, once at its start, by `change_manager_credential_secret`, keeping only its fingerprint; house rule 2's rotation, which writes the new value into it and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs, their IDs in the work's record and never in settings | In Change Manager's container, file `/run/sds/change-manager-credential`, by the landlord's place-one-secret ask (D-168) into `change_manager_container` at each rotation, and again whenever the instance refuses what Change Manager holds, as after a deploy; the kit places the first. Not placed in the instance's |
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
 `clear` to let it act, or `stop` (rule 35). A missing file, or any other text, stops it too and is
@@ -113,6 +113,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `lane_time_limit` | unset | Seconds one run of a lane may take until the heartbeat says failure, from 60 to 21600; 1800 when it's unset |
 | `alert_path_time_limit` | unset | Seconds the path to alert-hub may go with nothing taken before a pass checks it again, and may go unknown until no heartbeat is sent, from 60 to 3600; 900 when it's unset |
 | `alert_again_after` | unset | Seconds before the alert for a condition that's still open is sent again, from 60 to 86400; 21600, 6 hours, when it's unset |
+| `credential_check_every` | unset | Seconds between two checks that the instance takes the credential Change Manager holds, from 60 to 3600; 300 when it's unset |
+| `credential_check_time_limit` | unset | Seconds that check may go without passing until it's raised, from 60 to 3600; 900 when it's unset |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |
 | `change_manager` | `"sds-testclient-change-manager"` | Both. Change Manager's audience at Alobar ID |
@@ -176,7 +178,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `change_manager_credential_secret` | `"00000000-0000-4000-8000-000000000007"` | `devtest-change-manager-credential`'s ID: step W3 gives it |
 | `landlord_host` | `"landlord-placeholderserviceuuid01"` | The landlord's container, by its name on the client's own landlord network, `sds-<client>-landlord`, which it shares with that client's instance alone; called over HTTP at port 8080: Coolify gives it |
 | `change_manager_container` | `"testclient-change-manager"` | The landlord's name for Change Manager's container, as its list gives it; house rule 2's rotation places the new credential there |
-| `change_manager_host` | `"change-manager.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed |
+| `change_manager_host` | `"change-manager.example.test"` | Change Manager's host, whose `/health/live` the rotation reads at Release and at Watch and report, and whose `/health/credential` it asks at Release, after the new value is placed; the instance asks that one every `credential_check_every` too |
 
 ## Change Manager's settings
 

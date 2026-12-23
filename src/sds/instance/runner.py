@@ -36,12 +36,13 @@ work hasn't ended raises it first. A report that couldn't check, or that Intake 
 alert, and so are an app whose restarts are past their limit (house rule 4) and a member whose last
 good backup is older than a night (house rule 5). Each telling of an exposed credential SDS can't
 rotate is an alert when the Warden is told too, and so is a client's own secret past its rotation
-age. Each alert is one of `runner_alerts.RunnerAlert`'s, and its message names the work or the
-member; its key is the same for the same condition, so alert-hub counts it again as a repeat. Every
-log line is one JSON object on stdout (Code Brain 3), and names an error by its type, never its
-text, which can hold a secret (Code Brain 5, 8). An error that says why in SDS's own words
-(`sds.orchestrator.says_why`), raised by a pass, a reporter, a read, or a step, is named with those
-reasons too.
+age. Change Manager's credential that isn't put back, or whose check doesn't pass in time, is an
+alert that stays open until the check passes. Each alert is one of `runner_alerts.RunnerAlert`'s,
+and its message names the work or the member; its key is the same for the same condition, so
+alert-hub counts it again as a repeat. Every log line is one JSON object on stdout (Code Brain 3),
+and names an error by its type, never its text, which can hold a secret (Code Brain 5, 8). An error
+that says why in SDS's own words (`sds.orchestrator.says_why`), raised by a pass, a reporter, a
+read, or a step, is named with those reasons too.
 """
 
 import threading
@@ -54,12 +55,14 @@ import structlog
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.decide.expiry import expired_and_not_ended
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.instance.acting import EndingError
 from sds.instance.alarm import Answer, Condition, WorkAnswer
 from sds.instance.alert_keys import (
     alarm_key,
     backup_key,
     client_age_key,
+    credential_key,
     exposure_key,
     not_stored_key,
     pass_key,
@@ -71,6 +74,7 @@ from sds.instance.alert_keys import (
     step_key,
     stop_key,
 )
+from sds.instance.credential_lane import CredentialReport
 from sds.instance.off_the_loop import KeepsReports, NotConnectedYetError, the_loop
 from sds.instance.reporting import Looked, NamedLane
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
@@ -374,7 +378,7 @@ class Runner:
             subject, key = self._raised_by(report)
             if key is not None:
                 raised.setdefault(subject, []).append(key)
-            if isinstance(report, RotationReport | ClientAgeReport):
+            if _looked_whole(report):
                 looked.add(subject)
         for subject in looked | raised.keys():
             keys = raised.get(subject, [])
@@ -392,6 +396,8 @@ class Runner:
             return None, self._exposure_reported(report)
         if isinstance(report, ClientAgeReport):
             return report.secret, self._client_age_reported(report)
+        if isinstance(report, CredentialReport):
+            return CHANGE_MANAGER_CREDENTIAL, self._credential_reported(report)
         assert isinstance(report, NpmReport)
         return report.member, self._npm_reported(report)
 
@@ -487,6 +493,18 @@ class Runner:
         message = f"The age of the client's own secret {report.secret}: {report.reason}"
         return self._not_stored(key, Taken.COULDNT_CHECK, message)
 
+    def _credential_reported(self, report: CredentialReport) -> str | None:
+        """Change Manager's credential not put back, or not known to work in time, is an alert,
+        keyed by which."""
+        if report.raise_it is None:
+            return None
+        key = credential_key(self._wired.instance, report.raise_it)
+        message = (
+            "Change Manager may not reach the instance. Of its credential for the instance's paths:"
+            f" {report.raise_it}. The instance tries again at the lane's next run."
+        )
+        return self._alert(key, RunnerAlert.CREDENTIAL_NOT_KNOWN_TO_WORK, message)
+
     def _not_stored(self, key: str, taken: Taken, message: str) -> str:
         return self._alert(not_stored_key(key, taken), report_alert(taken), message)
 
@@ -518,6 +536,14 @@ class Runner:
         """Raise the alert, and give its key."""
         send_alert(self._wired.sender, key, alert, message)
         return key
+
+
+def _looked_whole(report: Report) -> bool:
+    """Whether the report says all that's open of its subject. Change Manager's credential's alerts
+    stay open until its check passes."""
+    if isinstance(report, CredentialReport):
+        return report.works
+    return isinstance(report, RotationReport | ClientAgeReport)
 
 
 def _is_the_ending(error: Exception) -> bool:
