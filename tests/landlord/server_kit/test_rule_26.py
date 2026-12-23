@@ -107,8 +107,10 @@ def test_rule_26_a_network_in_place_in_another_shape_is_failed_and_left(world, s
 
 
 def test_rule_26_the_check_alone_changes_nothing_and_gives_each_answer(world, capsys):
-    assert check(world.fresh()) == 3
+    # The put-back timer isn't there yet, which is failed.
+    assert check(world.fresh()) == 1
     world.run()
+    world.put_back()
     world.server.changes.clear()
     capsys.readouterr()
     assert check(world.fresh()) == 0

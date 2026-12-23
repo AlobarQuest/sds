@@ -4,9 +4,11 @@ the run can't go on: failed, couldn't check, or a person's step, which it names.
 before it acts, so a run after a stop goes on from there, and a run with nothing left to do changes
 nothing (rules 15, 21)."""
 
+import json
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -29,6 +31,12 @@ ANSWERS: Final = (
 )
 EXEC_LIMIT: Final = 60.0
 EXEC_CAP: Final = 4096
+EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3}
+
+
+def say(**line: object) -> None:
+    """Prints one JSON line (Code Brain 3), leaving out what's empty. It never holds a secret."""
+    print(json.dumps({key: value for key, value in line.items() if value != ""}), flush=True)
 
 
 class StopRun(Exception):
@@ -60,11 +68,13 @@ class Kit:
     server: Server
     # Builds Coolify's adapter on its token, once the secrets are read.
     coolify_with: Callable[[SecretValue], KitsCoolify]
-    read_secrets: Callable[[KitSettings], Mapping[str, SecretValue]]
+    # Reads the secrets of the names it's given, and no other.
+    read_secrets: Callable[[KitSettings, Collection[str]], Mapping[str, SecretValue]]
     # The server's own files, `/` but in a test.
     root: Path = Path("/")
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], float] = time.monotonic
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     secrets: Mapping[str, SecretValue] = field(default_factory=dict)
     # Coolify's uuids of the client's project and of each network's destination, by its name.
     project: str = ""
@@ -74,6 +84,10 @@ class Kit:
     record: str = ""
     # What a person still has to do once the run is done, if anything.
     left: str = ""
+
+    def also_left(self, what: str) -> None:
+        """Adds one more thing a person still has to do, after the others."""
+        self.left = "; and ".join(each for each in (self.left, what) if each)
 
     @property
     def names(self) -> Names:

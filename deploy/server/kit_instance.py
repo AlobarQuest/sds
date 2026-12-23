@@ -2,10 +2,12 @@
 none of the files placed in the last and on its destination's network alone; so after every deploy
 this step places them again and joins the instance to the client's landlord network.
 
-A new container's Warden's stop holds: the instance acts on nothing until a person clears it (rule
-35). Nor does a new container have the heartbeat's address, which a person places: Healthchecks
-makes it, so the kit never holds it. Change Manager is the landlord's to create, on the instance's
-own ask, as onboarding asks it.
+A new container gets the Warden's stop as the server keeps it (`kit_stop`), which holds until a
+person clears it (rule 35). It gets the heartbeat's address when the settings give its Bitwarden ID;
+without one a person places it. The landlord credential is the landlord's to make, and it keeps only
+a hash: a person stores the value in Bitwarden, so that a new container can get the same one back.
+
+Change Manager is the landlord's to create, on the instance's own ask, as onboarding asks it.
 """
 
 import hashlib
@@ -21,9 +23,9 @@ from kit_derived import (
     change_managers_settings,
     instances_settings,
 )
-from kit_landlord import SECRET_MODE, place
+from kit_landlord import place
 from kit_networks import HERE, join, write_if_other
-from kit_record import SETTINGS_FILE, SETTINGS_FOLDER, new_resource
+from kit_record import SETTINGS_FILE, clients_folder, new_resource
 from kit_run import (
     PYTHON,
     Kit,
@@ -31,37 +33,45 @@ from kit_run import (
     couldnt_check,
     failed,
 )
+from kit_secrets import (
+    INSTANCES_CREDENTIAL,
+    INSTANCES_HEARTBEAT,
+    INSTANCES_TOKEN,
+    is_given,
+)
 from kit_server import Details
 from kit_settings import CHANGE_MANAGER, INSTANCE
+from kit_stop import StopSwitch
+from kit_timer import PAUSED, is_paused
 
 from sds.change_manager.places import CREDENTIAL_FILE
 from sds.change_manager.run import PORT as CHANGE_MANAGERS_PORT
 from sds.checks.json_object import object_from
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import (
-    BITWARDEN_TOKEN_FILE,
     HEARTBEAT_ADDRESS_FILE,
     LANDLORD_CREDENTIAL_FILE,
-    PLACED,
     WARDENS_STOP_FILE,
 )
-from sds.instance.wardens_stop import CLEAR, is_clear
+from sds.instance.wardens_stop import is_clear
 from sds.landlord.client_names import host_entries
 from sds.landlord.place_secret import PREVIEW
 from sds.landlord.vendors import HostEntry, VendorFailed
 
-STOPPED: Final = "stop\n"
 SETTINGS_MODE: Final = 0o444
 ROOT: Final = (0, 0)
 ASK: Final = "ask_change_manager.py"
 ASK_REFUSED: Final = 2
 # How a person clears the stop, as root on the server. `docs/operations/server-run.md` gives it too.
-CLEAR_THE_STOP: Final = (
-    f"printf '{CLEAR}\\n' | docker exec -i -u 0 {{instance}} sh -c 'cat > {WARDENS_STOP_FILE}'"
-)
+CLEAR_THE_STOP: Final = ".venv/bin/python deploy/server/wardens_stop.py clear {client}"
 NO_HEARTBEAT: Final = (
     "the instance sends no heartbeat until a person places its address:"
     " `docs/operations/server-run.md`, under The instance's health and heartbeat, says how"
+)
+CREDENTIAL_NOT_KEPT: Final = (
+    "a replaced instance waits for a run of the kit until a person stores its landlord credential"
+    " in Bitwarden: `docs/operations/server-run.md`, under The instance's landlord credential, says"
+    " how"
 )
 
 
@@ -118,41 +128,61 @@ def _is_on(found: Details | None, hosts: Sequence[HostEntry]) -> bool:
 
 def wardens_stop(kit: Kit) -> bool:
     """Says what a person has to do when the instance's Warden's stop still holds (rule 35), which
-    the kit never clears, and when its heartbeat has no address."""
-    left = []
+    the kit never clears, when its heartbeat has no address, when a replaced container couldn't get
+    its landlord credential back, and when the put-back pass is paused."""
+    if is_paused(kit.root):
+        kit.also_left(PAUSED)
+    if not _credential_is_kept(kit):
+        kit.also_left(CREDENTIAL_NOT_KEPT)
     if kit.server.kind(kit.names.instance, str(HEARTBEAT_ADDRESS_FILE)) is None:
-        left.append(NO_HEARTBEAT)
+        kit.also_left(NO_HEARTBEAT)
     held = kit.server.read_file(kit.names.instance, str(WARDENS_STOP_FILE))
     if held is None or not is_clear(held):
         # Last, so the line ends with the command alone.
-        left.append(
+        kit.also_left(
             "the Warden's stop is set, so the instance acts on nothing until a person clears it: "
-            + CLEAR_THE_STOP.format(instance=kit.names.instance)
+            + CLEAR_THE_STOP.format(client=kit.settings.name)
         )
-    kit.left = "; and ".join(left)
     return False
+
+
+def stop_switch(kit: Kit) -> StopSwitch:
+    return StopSwitch(kit.server, kit.names.instance, clients_folder(kit))
+
+
+def _credential_is_kept(kit: Kit) -> bool:
+    """Whether Bitwarden's landlord credential is the one the instance holds."""
+    if not is_given(kit.settings, INSTANCES_CREDENTIAL):
+        return False
+    held = kit.server.read_file(kit.names.instance, str(LANDLORD_CREDENTIAL_FILE))
+    return held == INSTANCES_CREDENTIAL.text(kit.secrets).encode()
 
 
 def instances_files(kit: Kit) -> bool:
     """What the instance starts on, its landlord network, and its answer that it's ready."""
     container = kit.names.instance
-    due = _restart_due(kit, INSTANCE)
+    due = restart_due(kit, INSTANCE)
     text = instances_settings(kit.settings, kit.landlord, kit.record)
     # The stop first, so the instance never runs a pass without it.
-    placed = place(kit, container, WARDENS_STOP_FILE.name, STOPPED)
-    placed = _place_settings(kit, container, text) or placed
-    placed = _credential(kit) or placed
-    token = kit.secrets["instance_token"].reveal()
-    placed = place(kit, container, BITWARDEN_TOKEN_FILE.name, token) or placed
+    changed = stop_switch(kit).settle()
+    # It reads these two at its start, and each of the others when it uses it.
+    placed = place_settings(kit, container, text)
+    placed = (
+        place(kit, container, INSTANCES_TOKEN.file, INSTANCES_TOKEN.text(kit.secrets)) or placed
+    )
+    changed = _credential(kit) or changed
+    if is_given(kit.settings, INSTANCES_HEARTBEAT):
+        address = INSTANCES_HEARTBEAT.text(kit.secrets)
+        changed = place(kit, container, INSTANCES_HEARTBEAT.file, address) or changed
     placed = _restart(kit, container, INSTANCE, placed or due)
     kit.until(f"{container}, running", lambda: kit.runs(container))
-    changed = join(kit.server, container, kit.names.landlord_network)
+    changed = join(kit.server, container, kit.names.landlord_network) or changed
     for which in ("live", "ready"):
         kit.answers(container, f"http://127.0.0.1:{Private.INSTANCE.port}/health/{which}")
     return changed or placed
 
 
-def _place_settings(kit: Kit, container: str, text: str) -> bool:
+def place_settings(kit: Kit, container: str, text: str) -> bool:
     if kit.server.read_file(container, SETTINGS_FILE) == text.encode():
         return False
     folder, _, name = SETTINGS_FILE.rpartition("/")
@@ -160,14 +190,14 @@ def _place_settings(kit: Kit, container: str, text: str) -> bool:
     return True
 
 
-def _restart_mark(kit: Kit, part: str) -> Path:
-    return kit.root / SETTINGS_FOLDER / kit.settings.name / f"{part}.restart-due"
+def restart_mark(kit: Kit, part: str) -> Path:
+    return clients_folder(kit) / f"{part}.restart-due"
 
 
-def _restart_due(kit: Kit, part: str) -> bool:
+def restart_due(kit: Kit, part: str) -> bool:
     """Whether a run stopped between placing the part's files and restarting it. Marks this one as
     begun, so that the next would know."""
-    return not write_if_other(_restart_mark(kit, part), "")
+    return not write_if_other(restart_mark(kit, part), "")
 
 
 def _restart(kit: Kit, container: str, part: str, due: bool) -> bool:
@@ -176,43 +206,46 @@ def _restart(kit: Kit, container: str, part: str, due: bool) -> bool:
     restarts = due or kit.runs(container) is None
     if restarts:
         kit.server.restart(container)
-    _restart_mark(kit, part).unlink()
+    restart_mark(kit, part).unlink()
     return restarts
 
 
 def _credential(kit: Kit) -> bool:
-    """The instance's landlord credential, made by the landlord's own command unless the one placed
-    is the one the landlord knows (D-126). It passes from file to file, and is kept nowhere else."""
+    """The instance's landlord credential, unless the one placed is the one the landlord knows
+    (D-126): Bitwarden's, when that's the one, or else a new one, made by the landlord's own
+    command. A new one passes from file to file, and only a person stores it."""
     server, client, landlord = kit.server, kit.settings.name, kit.landlord
-    path = f"{PLACED}/{LANDLORD_CREDENTIAL_FILE.name}"
+    path = str(LANDLORD_CREDENTIAL_FILE)
     made = f"{STATE}/{client}-credential"
     remove = ("rm", "-f", "--", made)
     if server.read_file(landlord, made) is not None:
         # One left by a run that stopped here: the command never writes over a file.
         kit.execute(landlord, remove, "removing a credential left over")
     held = server.read_file(kit.names.instance, path)
-    hashes = object_from(server.read_file(landlord, HASHES_FILE) or b"{}")
-    if hashes is None:
-        raise couldnt_check("the landlord's hashes can't be read")
-    if held is not None and hashlib.sha256(held).hexdigest() == hashes.get(client):
+    if held is not None and landlord_knows(kit, held):
         return False
+    if is_given(kit.settings, INSTANCES_CREDENTIAL):
+        stored = INSTANCES_CREDENTIAL.text(kit.secrets).encode()
+        if landlord_knows(kit, stored):
+            server.place_file(kit.names.instance, INSTANCES_CREDENTIAL.file, stored)
+            return True
     issue = (PYTHON, "-m", "sds.landlord.issue_credential")
     given = ("--hashes", HASHES_FILE, "--client", client, "--to", made)
     kit.execute(landlord, (*issue, *given), "making the landlord credential")
     credential = server.read_file(landlord, made)
     if credential is None:
         raise VendorFailed("the landlord credential isn't where it was made")
-    owner = server.owner(kit.names.instance, str(PLACED))
-    server.write_file(
-        kit.names.instance,
-        str(PLACED),
-        LANDLORD_CREDENTIAL_FILE.name,
-        credential,
-        SECRET_MODE,
-        owner,
-    )
+    server.place_file(kit.names.instance, INSTANCES_CREDENTIAL.file, credential)
     kit.execute(landlord, remove, "removing the landlord credential's first copy")
     return True
+
+
+def landlord_knows(kit: Kit, credential: bytes) -> bool:
+    """Whether the landlord keeps this credential's hash for the client."""
+    hashes = object_from(kit.server.read_file(kit.landlord, HASHES_FILE) or b"{}")
+    if hashes is None:
+        raise couldnt_check("the landlord's hashes can't be read")
+    return hashlib.sha256(credential).hexdigest() == hashes.get(kit.settings.name)
 
 
 def change_manager(kit: Kit) -> bool:
@@ -243,8 +276,8 @@ def change_manager(kit: Kit) -> bool:
         [container] = kit.until("Change Manager on its host entries", on_these_hosts)
     found = kit.until("Change Manager's container", lambda: kit.server.details(container))
     check_runs_as_given(found, settings.images[CHANGE_MANAGER], settings.limits[CHANGE_MANAGER])
-    due = _restart_due(kit, CHANGE_MANAGER)
-    placed = _place_settings(kit, container, change_managers_settings(settings))
+    due = restart_due(kit, CHANGE_MANAGER)
+    placed = place_settings(kit, container, change_managers_settings(settings))
     credential = kit.secrets["change_manager_credential"].reveal()
     placed = place(kit, container, CREDENTIAL_FILE.name, credential) or placed
     placed = _restart(kit, container, CHANGE_MANAGER, placed or due)

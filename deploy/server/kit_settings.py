@@ -12,6 +12,9 @@ home (`sds.checks.base_images`). Each part's settings are read here with the par
 reader, so what a part would refuse at its start is refused before anything is made. The two hosts
 that Coolify names when it makes them stand in as `NOT_YET` for that check.
 
+`[backups.client]` and `[backups.landlord]` are optional (`kit_backups`), and so are the settings in
+`OPTIONAL_READERS`.
+
 The limits on SDS's containers for the client, with one of Make's launches, must fit the client's
 share of the server (D-155), or `share` is refused.
 """
@@ -23,6 +26,8 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 from pathlib import Path
 from typing import Any, Final
+
+from kit_backups import BackupPlace, read_backups
 
 from sds.checks.base_images import PYTHON, BaseImagesError, read_base_images
 from sds.identity_and_secrets.landlord_create_reply import checked_domains
@@ -38,6 +43,9 @@ from sds.landlord.launch_network import SUBNET_PREFIX
 # a private host's name starts with a letter.
 CLIENT_NAME: Final = re.compile(r"[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?")
 LARGEST_PORT: Final = 65535
+# The seconds between two put-back passes, when the file doesn't say, and the most and least it may.
+PUT_BACK_EVERY: Final = 60
+PUT_BACK_RANGE: Final = range(30, 901)
 # SDS's containers for one client, each with its own limits.
 LANDLORD: Final = "landlord"
 RECORD: Final = "record"
@@ -79,6 +87,10 @@ def _address(given: object) -> IPv4Address | None:
 
 def _port(given: object) -> int | None:
     return given if type(given) is int and 1 <= given <= LARGEST_PORT else None
+
+
+def _put_back_every(given: object) -> int | None:
+    return given if type(given) is int and given in PUT_BACK_RANGE else None
 
 
 def _image(given: object) -> str | None:
@@ -142,6 +154,16 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
         "record_owner_password": _ID,
     },
 }
+# Each table's settings that may be left out. The secrets' values are a person's to store: the two
+# heartbeats' ping addresses, and the instance's landlord credential, which the landlord made.
+OPTIONAL_READERS: Final[Mapping[str, Mapping[str, Read]]] = {
+    "server": {"put_back_every": _put_back_every},
+    "secrets": {
+        "landlord_heartbeat_address": _ID,
+        "instance_heartbeat_address": _ID,
+        "landlord_credential": _ID,
+    },
+}
 # Where a person reads what the kit can't learn by itself, for a setting that's bad or missing.
 WHERE_ITS_GIVEN: Final = dict.fromkeys(
     (f"images.{part}" for part in (LANDLORD, INSTANCE, CHANGE_MANAGER)),
@@ -149,14 +171,16 @@ WHERE_ITS_GIVEN: Final = dict.fromkeys(
 )
 # The tables whose settings a part's own reader reads.
 PARTS_TABLES: Final = (LANDLORD, INSTANCE, CHANGE_MANAGER)
-TABLES: Final = frozenset({*READERS, *PARTS_TABLES, "limits", "share"})
+TABLES: Final = frozenset({*READERS, *PARTS_TABLES, "limits", "share", "backups"})
 
 
 @dataclass(frozen=True)
 class KitSettings:
     """The file's settings, by table. `images` holds each of `PARTS`' and `PROBE`'s, and `limits`
-    each of `PARTS`' limits."""
+    each of `PARTS`' limits. `backups` holds the place for the client's backups and for the
+    landlord's own copies, each only when it's given. `file` is where all of it was read."""
 
+    file: Path
     client: Mapping[str, Any]
     server: Mapping[str, Any]
     images: Mapping[str, str]
@@ -164,6 +188,7 @@ class KitSettings:
     secrets: Mapping[str, Any]
     limits: Mapping[str, Share]
     share: Share
+    backups: Mapping[str, BackupPlace]
     landlord: Mapping[str, Any]
     instance: Mapping[str, Any]
     change_manager: Mapping[str, Any]
@@ -171,6 +196,10 @@ class KitSettings:
     @property
     def name(self) -> str:
         return self.client["name"]
+
+    @property
+    def put_back_every(self) -> int:
+        return self.server.get("put_back_every", PUT_BACK_EVERY)
 
 
 def read_file(path: Path) -> KitSettings:
@@ -187,12 +216,18 @@ def read_file(path: Path) -> KitSettings:
     tables["images"] |= _probe(problems)
     limits = _limits(given.get("limits"), problems)
     share = _share("share", given.get("share"), problems)
+    backups = read_backups(given.get("backups"), problems)
     own = {name: _table(given.get(name)) for name in PARTS_TABLES}
     problems += [f"{name}: it isn't a table" for name, table in own.items() if table is None]
     if problems or share is None:
         raise SettingsRefusedError(tuple(problems))
     settings = KitSettings(
-        limits=limits, share=share, **tables, **{name: table or {} for name, table in own.items()}
+        file=path.resolve(),
+        limits=limits,
+        share=share,
+        backups=backups,
+        **tables,
+        **{name: table or {} for name, table in own.items()},
     )
     if problems := [
         *_misplaced_subnets(settings.server),
@@ -208,7 +243,8 @@ def _read(name: str, given: object, problems: list[str]) -> dict[str, Any]:
     if table is None:
         problems.append(f"{name}: it isn't a table")
         return {}
-    readers = READERS[name]
+    optional = OPTIONAL_READERS.get(name, {})
+    readers = {**READERS[name], **{key: optional[key] for key in optional if key in table}}
     problems += [f"{name}.{key}: nothing declares it" for key in table if key not in readers]
     read = {key: reader(table.get(key)) for key, reader in readers.items()}
     problems += [

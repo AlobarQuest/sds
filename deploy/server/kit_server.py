@@ -13,6 +13,7 @@ from typing import IO, Final
 from urllib.parse import quote, urlencode
 
 from sds.checks.json_object import list_from, object_from
+from sds.instance.places import PLACED
 from sds.landlord.docker import MIB, NANO_PER_MILLICORE, Docker
 from sds.landlord.vendors import PathKind, VendorFailed
 
@@ -20,6 +21,7 @@ from sds.landlord.vendors import PathKind, VendorFailed
 COMMAND_LIMIT: Final = 600.0
 # The largest file the kit reads back from a container.
 LARGEST_FILE: Final = 1024 * 1024
+SECRET_MODE: Final = 0o400
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,9 @@ class Details:
     least_access: bool
     # Each mount's source, `volume` or the server's own path, and where it is in the container.
     mounts: frozenset[tuple[str, str]]
+    # Whether it stays as it is until something starts it, as after a person's stop or pause. One
+    # that keeps failing at its start isn't: Docker starts it again by itself.
+    stopped: bool = False
 
 
 class Server(Docker):
@@ -123,14 +128,21 @@ class Server(Docker):
 
     def named(self, prefix: str) -> list[str]:
         """The names of the containers, running or not, that start with `prefix`."""
-        query = urlencode({"all": "1", "filters": json.dumps({"name": [prefix]})})
+        return [name for name in self._listed({"name": [prefix]}) if name.startswith(prefix)]
+
+    def attached(self, network: str) -> list[str]:
+        """The names of the containers, running or not, that `network` is given to. `members` lists
+        only those that run now."""
+        return self._listed({"network": [network]})
+
+    def _listed(self, filters: Mapping[str, list[str]]) -> list[str]:
+        query = urlencode({"all": "1", "filters": json.dumps(filters)})
         _, body = self._call("GET", f"/containers/json?{query}", None, (200,))
         listed = list_from(body)
         objects = [each for each in listed or [] if isinstance(each, dict)]
         if listed is None or len(objects) != len(listed):
             raise VendorFailed("Docker's list of containers isn't a list of objects")
-        names = [str((each.get("Names") or [""])[0]).lstrip("/") for each in objects]
-        return sorted(name for name in names if name.startswith(prefix))
+        return sorted(str((each.get("Names") or [""])[0]).lstrip("/") for each in objects)
 
     def details(self, name: str) -> Details | None:
         status, body = self._call("GET", f"/containers/{quote(name)}/json", None, (200, 404))
@@ -173,6 +185,12 @@ class Server(Docker):
             tar.addfile(entry, io.BytesIO(data))
         self.put_archive(name, folder, archived.getvalue(), keep_owners=True)
 
+    def place_file(self, name: str, file: str, data: bytes) -> None:
+        """Puts `data` under `/run/sds` in the container, for that folder's owner alone, who is the
+        container's own user."""
+        folder = str(PLACED)
+        self.write_file(name, folder, file, data, SECRET_MODE, self.owner(name, folder))
+
 
 def _reading(stream: IO[bytes]) -> tarfile.TarFile:
     return tarfile.open(fileobj=stream, mode="r|")
@@ -203,6 +221,7 @@ def _details(given: dict) -> Details:
         raise VendorFailed("Docker doesn't give a container's image and limits")
     pairs = [each.partition("=") for each in config.get("Env") or []]
     state = given.get("State") or {}
+    running, restarting = state.get("Running") is True, state.get("Restarting") is True
     return Details(
         name=str(given.get("Name", "")).lstrip("/"),
         image=image,
@@ -212,9 +231,10 @@ def _details(given: dict) -> Details:
         hosts=frozenset(host.get("ExtraHosts") or []),
         networks=frozenset((given.get("NetworkSettings") or {}).get("Networks") or {}),
         # Docker calls a container that keeps failing at its start running, between its tries.
-        running=state.get("Running") is True and state.get("Restarting") is not True,
+        running=running and not restarting,
         least_access=_has_the_least_access(host),
         mounts=frozenset(_mount(each) for each in given.get("Mounts") or []),
+        stopped=not (running or restarting) or state.get("Paused") is True,
     )
 
 

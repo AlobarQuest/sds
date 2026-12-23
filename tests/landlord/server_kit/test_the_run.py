@@ -32,7 +32,9 @@ def test_only_root_runs_it(capsys):
 def test_two_runs_never_act_at_once_whatever_file_each_is_given(tmp_path, capsys):
     with (tmp_path / "lock").open("a") as other:
         fcntl.flock(other, fcntl.LOCK_EX)
-        assert main([str(EXAMPLE)], kit_for=never, user=lambda: 0, lock=tmp_path / "lock") == 3
+        assert (
+            main([str(EXAMPLE)], kit_for=never, user=lambda: 0, lock=tmp_path / "lock", wait=0) == 3
+        )
     [line] = said(capsys)
     assert line["reason"] == "another run is going"
 
@@ -45,6 +47,7 @@ def test_the_command_runs_the_steps_and_the_check_alone_changes_nothing(
         main([str(path)], kit_for=lambda _: world.fresh(), user=lambda: 0, lock=tmp_path / "lock")
         == 0
     )
+    world.put_back()
     world.server.changes.clear()
     assert (
         main(
@@ -211,7 +214,9 @@ def test_settings_placed_by_a_run_that_stopped_before_its_restart_are_restarted_
     assert (code, lines[-1]["at"]) == (3, "instance's files")
     world.server.failing.clear()
     code, _, changes = world.run()
-    assert (code, changes) == (0, ["restart testclient-instance"])
+    assert (code, changes[0]) == (0, "restart testclient-instance")
+    # The settings are read from another file now, so the put-back timer is changed too.
+    assert all(each.startswith("systemctl") for each in changes[1:])
     assert world.run()[2] == []
 
 

@@ -2,7 +2,8 @@
 a Coolify service made from `landlord.compose.yaml` that holds the hosting credential (rule 18), and
 its list, once the record that the list names is made. The landlord joins the client's landlord
 network after each start, since Coolify makes its container on the service's own network alone. Its
-two secrets come last, once its list says whose it is.
+secrets come last, once its list says whose it is, and then its buckets file, so that no bucket is
+there without its credential.
 
 And a check of the backup of the landlord's own state, which changes nothing: a person makes its
 bucket (`docs/operations/landlord-backups.md`)."""
@@ -10,19 +11,19 @@ bucket (`docs/operations/landlord-backups.md`)."""
 import tomllib
 from typing import Final
 
+from kit_backups import buckets_file
 from kit_derived import (
+    BUCKETS_SETTING,
     CLIENTS_FILE,
-    COOLIFY_TOKEN,
     DOCKER_SOCKET,
     ENVIRONMENT,
-    GITHUB_APP_KEY,
     LANDLORD_NAME,
     LAUNCHES_FOLDER,
     STATE,
     landlords_environment,
     landlords_list,
 )
-from kit_networks import CLIENT_LABEL, HERE, join
+from kit_networks import HERE, check_not_anothers, join
 from kit_run import (
     EXEC_CAP,
     EXEC_LIMIT,
@@ -33,6 +34,7 @@ from kit_run import (
     couldnt_check,
     failed,
 )
+from kit_secrets import landlords, secret_homes
 from kit_server import Details, Server
 from kit_settings import LANDLORD, KitSettings
 
@@ -41,7 +43,7 @@ from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import PLACED
 from sds.landlord.client_list import KEPT
-from sds.landlord.clients import Share
+from sds.landlord.clients import ListError, Share
 from sds.landlord.coolify import DIGEST
 from sds.landlord.readiness import NO_BACKUP, STATE_BACKUP
 from sds.landlord.vendors import VendorFailed
@@ -53,7 +55,7 @@ MOUNTS: Final = frozenset(
 )
 # The network of the destination every Coolify server starts with, where the service's record goes.
 COOLIFYS_NETWORK: Final = "coolify"
-SECRET_MODE: Final = 0o400
+STATE_MODE: Final = 0o600
 CHANGE_LIST: Final = "sds.landlord.change_list"
 STATES_BACKUP: Final = "landlord's state's backup"
 # Prints what the landlord's health gives under one name. It's a 503, with the same body, while any
@@ -72,12 +74,12 @@ def nobody_elses(kit: Kit) -> bool:
     """No landlord on the server serves another client: this one's settings and range would replace
     that client's. Checked before anything is changed."""
     for container in kit.server.named("landlord-"):
-        _check_nobody_elses(kit, container)
+        check_nobody_elses(kit, container)
     return False
 
 
 def read_the_secrets(kit: Kit) -> bool:
-    kit.secrets = kit.read_secrets(kit.settings)
+    kit.secrets = kit.read_secrets(kit.settings, secret_homes(kit.settings))
     return False
 
 
@@ -150,7 +152,7 @@ def landlord(kit: Kit) -> bool:
 
     standing = server.details(kit.landlord)
     if standing is not None:
-        _check_runs_as_given(standing, image, limits)
+        check_the_landlord(standing, image, limits)
     if on_these_settings() is None:
         changed = True
         coolify.set_service_variables(service, variables)
@@ -161,11 +163,11 @@ def landlord(kit: Kit) -> bool:
         kit.until("the landlord on its settings", on_these_settings)
         started = server.details(kit.landlord)
         if started is not None:
-            _check_runs_as_given(started, image, limits)
+            check_the_landlord(started, image, limits)
     return changed
 
 
-def _check_runs_as_given(found: Details, image: str, limits: Share) -> None:
+def check_the_landlord(found: Details, image: str, limits: Share) -> None:
     """Stops, too, when the landlord's container has more access than its compose file gives it, by
     an earlier kit's file or by Coolify: before its secrets are placed there."""
     check_runs_as_given(found, image, limits)
@@ -187,7 +189,7 @@ def landlords_files(kit: Kit) -> bool:
     does, and its launches' folder; then it answers. A landlord with no container until this run may
     have another client's list on its volume, so that's looked at again first."""
     server, container = kit.server, kit.landlord
-    _check_nobody_elses(kit, container)
+    check_nobody_elses(kit, container)
     changed = join(server, container, kit.names.landlord_network)
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
@@ -202,18 +204,37 @@ def the_list(kit: Kit) -> bool:
     listed = landlords_list(kit.settings, kit.project, kit.destinations, kit.record)
     if kit.server.read_file(kit.landlord, CLIENTS_FILE) == listed.encode():
         return False
-    _check_nobody_elses(kit, kit.landlord)
+    check_nobody_elses(kit, kit.landlord)
     _change_list(kit, listed)
     return True
 
 
 def landlords_secrets(kit: Kit) -> bool:
-    """The landlord's two secrets, placed only once its list is in place. It reads each at each ask,
-    so neither needs a restart."""
+    """The landlord's secrets, placed only once its list is in place, and its buckets file. It reads
+    each when it uses it, so none needs a restart."""
     changed = False
-    for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
-        changed = place(kit, kit.landlord, name, kit.secrets[secret].reveal()) or changed
-    return changed
+    for each in landlords(kit.settings):
+        changed = place(kit, kit.landlord, each.file, each.text(kit.secrets)) or changed
+    return _place_the_buckets(kit) or changed
+
+
+def _place_the_buckets(kit: Kit) -> bool:
+    """The landlord's buckets file, with the places the settings give; another client's stays."""
+    if not kit.settings.backups:
+        return False
+    path = kit.settings.landlord[BUCKETS_SETTING]
+    held = kit.server.read_file(kit.landlord, path)
+    try:
+        text = buckets_file(held, kit.settings.backups, kit.settings.name)
+    except (ValueError, ListError) as error:
+        why = str(error) if isinstance(error, ListError) else type(error).__name__
+        raise failed(f"the landlord's buckets file can't be changed: {why}") from None
+    if text is None:
+        return False
+    folder, _, name = path.rpartition("/")
+    owner = kit.server.owner(kit.landlord, folder)
+    kit.server.write_file(kit.landlord, folder, name, text.encode(), STATE_MODE, owner)
+    return True
 
 
 def _change_list(kit: Kit, listed: str) -> None:
@@ -265,16 +286,12 @@ def states_backup_check(server: Server, _: KitSettings, landlord: str) -> Result
     return Result(STATES_BACKUP, Answer.COULDNT_CHECK, reason)
 
 
-def _check_nobody_elses(kit: Kit, container: str) -> None:
+def check_nobody_elses(kit: Kit, container: str) -> None:
     """Stops when a landlord is another client's: it's on that client's network, which it joins
     before it has a list; or its list, the one in place or the last good one it still uses while
     that is bad, holds that client, which writing it would drop."""
     found = kit.server.inspect(container)
-    on = () if found is None else found.networks
-    for network in kit.server.every_network():
-        whose = network.labels.get(CLIENT_LABEL)
-        if network.name in on and whose not in (None, kit.settings.name):
-            raise failed("the landlord is on another client's network; it's left as it is")
+    check_not_anothers(kit, () if found is None else found.networks, "the landlord")
     for path in (CLIENTS_FILE, f"{LAUNCHES_FOLDER}/{KEPT}"):
         held = kit.server.read_file(container, path)
         try:
@@ -290,6 +307,5 @@ def place(kit: Kit, container: str, name: str, value: str) -> bool:
     whether it did. One that's there may be newer than the store's, so it's never replaced."""
     if kit.server.read_file(container, f"{PLACED}/{name}") is not None:
         return False
-    owner = kit.server.owner(container, str(PLACED))
-    kit.server.write_file(container, str(PLACED), name, value.encode(), SECRET_MODE, owner)
+    kit.server.place_file(container, name, value.encode())
     return True

@@ -9,7 +9,7 @@ the client's three networks, and who is on them (D-155, D-161, rules 19 and 26).
   it is, for a person to decide about: an address outside the reserved range escapes the firewall.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from ipaddress import IPv4Network, ip_network
 from pathlib import Path
 from typing import Final
@@ -161,10 +161,10 @@ def firewall(kit: Kit) -> bool:
     changed = write_if_other(script, (HERE / SCRIPT).read_text())
     if write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(ranges)):
         changed = True
-        _systemctl(kit, "daemon-reload")
+        systemctl(kit, "daemon-reload")
     if kit.server.run(["systemctl", "is-enabled", "--quiet", BOOT_SERVICE]).code != 0:
         changed = True
-        _systemctl(kit, "enable", BOOT_SERVICE)
+        systemctl(kit, "enable", BOOT_SERVICE)
     ran = kit.server.run(["bash", str(script), *ranges])
     said = object_from((ran.output.splitlines() or [""])[-1]) or {}
     answer = FIREWALL_ANSWERS.get(ran.code, Answer.COULDNT_CHECK)
@@ -172,11 +172,11 @@ def firewall(kit: Kit) -> bool:
         raise StopRun(answer, str(said.get("reason") or "the firewall's script gave no answer"))
     if changed or kit.server.run(["systemctl", "is-active", "--quiet", BOOT_SERVICE]).code != 0:
         changed = True
-        _systemctl(kit, "restart", BOOT_SERVICE)
+        systemctl(kit, "restart", BOOT_SERVICE)
     return changed or said.get("changed") is not False
 
 
-def _systemctl(kit: Kit, *arguments: str) -> None:
+def systemctl(kit: Kit, *arguments: str) -> None:
     if kit.server.run(["systemctl", *arguments]).code != 0:
         raise failed(f"systemctl {arguments[0]} failed")
 
@@ -223,11 +223,20 @@ def networks(kit: Kit) -> bool:
 
 
 def join(server: Server, container: str, network: str) -> bool:
-    """Puts the container on the network unless it's on it; whether it did."""
-    if container in server.members(network):
+    """Puts the container on the network unless it's on it, running or not; whether it did."""
+    found = server.details(container)
+    if found is not None and network in found.networks:
         return False
     server.connect(container, network)
     return True
+
+
+def check_not_anothers(kit: Kit, on: Collection[str], what: str) -> None:
+    """Stops when `on`, the networks `what` is on, has another client's among them."""
+    for network in kit.server.every_network():
+        whose = network.labels.get(CLIENT_LABEL)
+        if network.name in on and whose not in (None, kit.settings.name):
+            raise failed(f"{what} is on another client's network; it's left as it is")
 
 
 def standing_landlord(server: Server, settings: KitSettings) -> str:

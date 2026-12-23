@@ -21,8 +21,8 @@ project, which it only reads).
 |---|---|---|---|---|
 | `landlord-github-app-key` | `sds-landlord` | The GitHub App's private key, PEM | The landlord, at each GitHub ask | File `/run/sds/github-app-key` in the landlord's container (`SDS_LANDLORD_GITHUB_APP_KEY_FILE`), by the kit |
 | `landlord-coolify-token` | `sds-landlord` | A dev Coolify API token with read, `read:sensitive`, write, and deploy | The landlord, at each Coolify ask | File `/run/sds/coolify-token` in the landlord's container (`SDS_LANDLORD_COOLIFY_TOKEN_FILE`), by the kit |
-| None: Healthchecks makes it | None: a person copies it from Healthchecks | The landlord's heartbeat's ping address, whole | The landlord, at each heartbeat | File `/run/sds/heartbeat-address` in the landlord's container (`SDS_LANDLORD_HEARTBEAT_FILE`), by a person: [how](server-run.md#the-landlords-health-and-heartbeat) |
-| None: Healthchecks makes it | None: a person copies it from Healthchecks | The instance's heartbeat's ping address, whole, another than the landlord's | The instance, at each heartbeat | File `/run/sds/heartbeat-address` in the instance's container, by a person, again after each deploy: [how](server-run.md#the-instances-health-and-heartbeat) |
+| None: Healthchecks makes it | None: a person copies it from Healthchecks | The landlord's heartbeat's ping address, whole | The landlord, at each heartbeat | File `/run/sds/heartbeat-address` in the landlord's container (`SDS_LANDLORD_HEARTBEAT_FILE`), by the kit when the settings file gives its Bitwarden ID, and otherwise by a person: [how](server-run.md#the-landlords-health-and-heartbeat) |
+| None: Healthchecks makes it | None: a person copies it from Healthchecks | The instance's heartbeat's ping address, whole, another than the landlord's | The instance, at each heartbeat | File `/run/sds/heartbeat-address` in the instance's container, by the kit and the put-back pass when the settings file gives its Bitwarden ID, and otherwise by a person, again after each deploy: [how](server-run.md#the-instances-health-and-heartbeat) |
 | `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, placed by the kit |
 | The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container, by the kit |
 | `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
@@ -33,7 +33,8 @@ project, which it only reads).
 
 The Warden's stop isn't a secret: a file `/run/sds/wardens-stop` in the instance's container, holding
 `clear` to let it act, or `stop` (rule 35). A missing file, or any other text, stops it too and is
-raised as an alert. The landlord never places it: its name is one the place ask refuses.
+raised as an alert. The landlord never places it: its name is one the place ask refuses. The server keeps
+the switch, and a new container gets it from there ([The Warden's stop](server-run.md#the-wardens-stop)).
 
 ## The landlord's names for resources
 

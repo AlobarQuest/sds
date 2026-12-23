@@ -245,7 +245,8 @@ orb -m local-dev-ops-vm sudo docker exec devtest-instance /app/.venv/bin/sds-onb
   that name.
 
 **S14. Let the instance act.** Only when the gate says go:
-`printf 'clear\n' | orb -m local-dev-ops-vm sudo docker exec -i -u 0 devtest-instance sh -c 'cat > /run/sds/wardens-stop'`.
+on the server, as root, from the repository's root, `.venv/bin/python deploy/server/wardens_stop.py clear devtest`
+([what it does](server-run.md#the-wardens-stop)).
 Check: the next pass's log lines show the reporters ran.
 
 **S15. One Update work through the seven stages.** The npm reporter reads the member onboarded

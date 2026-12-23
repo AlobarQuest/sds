@@ -22,7 +22,7 @@ def second(world, changed_settings):
     kit = replace(
         world.kit,
         settings=settings,
-        read_secrets=lambda _: {name: SecretValue(value) for name, value in secrets.items()},
+        read_secrets=lambda _, names: {name: SecretValue(secrets[name]) for name in names},
     )
     for name in ("sds-secondclient-apps", "sds-secondclient-instance"):
         world.coolify.destinations[name] = f"destination-{name}"

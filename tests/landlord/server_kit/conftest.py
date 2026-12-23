@@ -15,10 +15,13 @@ import pytest
 from kit import HeldToken, run
 from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
+from kit_instance import stop_switch
 from kit_landlord import HEALTHS_ANSWER
 from kit_record import NO_BUCKET
-from kit_run import Kit
+from kit_run import Kit, couldnt_check
 from kit_server import Details, Network, Ran, Server
+from put_back import main as put_back
+from wardens_stop import main as wardens_stop
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
@@ -39,6 +42,21 @@ BACKUPS = {
     "SDS_LANDLORD_R2_HOST": "made-up.r2.cloudflarestorage.com",
     "SDS_LANDLORD_BACKUP_BUCKETS": BUCKETS_FILE,
 }
+OPTIONAL_IDS = "".join(
+    f'{name} = "00000000-0000-4000-8000-0000000001{number:02}"\n'
+    for number, name in enumerate(
+        ("landlord_heartbeat_address", "instance_heartbeat_address", "landlord_credential")
+    )
+)
+BUCKETS = "".join(
+    f"""
+[backups.{whose}]
+bucket = "made-up-{whose}"
+access_key_id = "00000000-0000-4000-8000-0000000002{number}1"
+secret_access_key = "00000000-0000-4000-8000-0000000002{number}2"
+"""
+    for number, whose in enumerate(("client", "landlord"))
+)
 ROOT_OWNER, SDS_OWNER = (0, 0), (10001, 999)
 # A made-up value for each secret, by the kit's name for it: letters and digits, as a password is.
 SECRETS = {
@@ -51,8 +69,16 @@ SECRETS = {
             "record_owner_password",
             "record_password",
             "change_manager_credential",
+            "client_bucket_access_key_id",
+            "client_bucket_secret_access_key",
+            "landlord_bucket_access_key_id",
+            "landlord_bucket_secret_access_key",
         )
     )
+} | {
+    "landlord_heartbeat_address": "https://beats.example.test/ping/made-up-landlord",
+    "instance_heartbeat_address": "https://beats.example.test/ping/made-up-instance",
+    "landlord_credential": new_credential().reveal(),
 }
 
 
@@ -69,6 +95,8 @@ class Box:
     files: dict[str, tuple[bytes, int, tuple[int, int]]] = field(default_factory=dict)
     folders: set[str] = field(default_factory=set)
     running: bool = True
+    # A person stopped it. One that only isn't running keeps failing at its start.
+    stopped: bool = False
     least_access: bool = True
     mounts: set[tuple[str, str]] = field(default_factory=set)
     # Its address on each network it was given one on.
@@ -92,8 +120,9 @@ class FakeServer(Server):
         self.not_pulled: set[str] = set()
         self.images: set[str] = set()
         self.routes = "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
-        self.enabled = False
-        self.active = False
+        # Each of systemd's services and timers that's on, and that runs.
+        self.enabled: set[str] = set()
+        self.active: set[str] = set()
         self.rule = False
         self.roles = False
         self.migrated = False
@@ -152,6 +181,9 @@ class FakeServer(Server):
         box = self.boxes.get(name)
         return None if box is None else Container(name, {}, tuple(box.networks), box.running)
 
+    def attached(self, network):
+        return sorted(name for name, box in self.boxes.items() if network in box.networks)
+
     def named(self, prefix):
         return sorted(name for name in self.boxes if name.startswith(prefix))
 
@@ -170,6 +202,7 @@ class FakeServer(Server):
             box.running,
             box.least_access,
             frozenset(box.mounts),
+            box.stopped,
         )
 
     def address_on(self, name, network):
@@ -181,6 +214,7 @@ class FakeServer(Server):
 
     def restart(self, name):
         self._fail("restart")
+        self._fail(f"restart {name}")
         self.boxes[name].running = True
         self.changes.append(f"restart {name}")
 
@@ -199,6 +233,7 @@ class FakeServer(Server):
         return SDS_OWNER if folder in {"/run/sds", "/var/lib/sds-landlord"} else ROOT_OWNER
 
     def write_file(self, name, folder, file, data, mode, owner):
+        self._fail(f"write {folder}/{file}")
         self.boxes[name].files[f"{folder}/{file}"] = (data, mode, owner)
         self.changes.append(f"write {name} {folder}/{file}")
 
@@ -256,7 +291,7 @@ class FakeServer(Server):
             return "couldn't check", "the buckets file can't be read: TOMLDecodeError"
         if f"[clients.{client}]".encode() not in held[0]:
             return "failed", "the buckets file gives the client no bucket"
-        credential = box.files.get(BUCKETS_CREDENTIAL)
+        credential = box.files.get(tomllib.loads(held[0].decode())["clients"][client]["credential"])
         if credential is None:
             return "failed", "the client's R2 credential isn't there"
         if credential[1:] != (0o400, SDS_OWNER):
@@ -286,14 +321,14 @@ class FakeServer(Server):
                 self.images.add(image)
                 self.changes.append(f"pull {image}")
                 return Ran(0, "")
-            case ["systemctl", "is-enabled", *_]:
-                return Ran(0 if self.enabled else 1, "")
-            case ["systemctl", "is-active", *_]:
-                return Ran(0 if self.active else 3, "")
-            case ["systemctl", what, *_]:
-                self.active = self.active or what == "restart"
-                self.enabled = self.enabled or what == "enable"
-                self.changes.append(f"systemctl {what}")
+            case ["systemctl", "is-enabled", _, name]:
+                return Ran(0 if name in self.enabled else 1, "")
+            case ["systemctl", "is-active", _, name]:
+                return Ran(0 if name in self.active else 3, "")
+            case ["systemctl", what, *names]:
+                self.active |= set(names) if what == "restart" else set()
+                self.enabled |= set(names) if what == "enable" else set()
+                self.changes.append(" ".join(["systemctl", what, *names]))
                 return Ran(0, "")
             case ["bash", script, *_]:
                 assert Path(script).is_file()
@@ -522,6 +557,22 @@ def _limits(cpus, memory):
 
 
 @dataclass
+class FakeBitwarden:
+    """Holds each secret by the kit's name for it, and keeps the name of each one it was asked for.
+    `reason` is why it gives none, while it can't be reached."""
+
+    held: dict[str, str] = field(default_factory=lambda: dict(SECRETS))
+    asked: list[str] = field(default_factory=list)
+    reason: str = ""
+
+    def read(self, settings, names):
+        self.asked += names
+        if self.reason:
+            raise couldnt_check(self.reason)
+        return {name: SecretValue(self.held[name]) for name in names}
+
+
+@dataclass
 class World:
     """One server and what's on it, across the kit's runs."""
 
@@ -529,6 +580,7 @@ class World:
     coolify: FakeCoolify
     kit: Kit
     capsys: pytest.CaptureFixture
+    bitwarden: FakeBitwarden = field(default_factory=FakeBitwarden)
 
     def run(self):
         """One run of the kit: its exit code, its lines, and what it changed on the server."""
@@ -538,6 +590,42 @@ class World:
         lines = [json.loads(line) for line in self.capsys.readouterr().out.splitlines()]
         return code, lines, list(self.server.changes)
 
+    def person_says(self, word):
+        """What a person's `stop` or `clear` does; its exit code."""
+        self.capsys.readouterr()
+        code = wardens_stop([word, self.kit.settings.name], self.server, self.kit.root, user=0)
+        self.said = json.loads(self.capsys.readouterr().out.splitlines()[-1])
+        return code
+
+    def put_back(self, *arguments, limit=60.0):
+        """One put-back pass, or the command `arguments` give: its exit code, its line, and what it
+        changed on the server."""
+        self.server.changes.clear()
+        self.capsys.readouterr()
+        code = put_back(
+            list(arguments) or [str(self.kit.settings.file)],
+            kit_for=lambda _: self.fresh(),
+            user=lambda: 0,
+            lock=self.kit.root / "sds-kit.lock",
+            root=self.kit.root,
+            limit=limit,
+            wait=0,
+        )
+        [line] = self.capsys.readouterr().out.splitlines()
+        return code, json.loads(line), list(self.server.changes)
+
+    def fresh_switch(self):
+        return stop_switch(self.fresh())
+
+    def redeploy(self, name):
+        """Coolify replaces the container of the resource `name`, which then keeps failing at its
+        start until it has its files."""
+        [app] = [u for u, each in self.coolify.resources.items() if each["name"] == name]
+        self.coolify._deploy(app)
+        [container] = [n for n in self.server.boxes if app in n or n == name]
+        self.server.boxes[container].running = name == "sds-landlord"
+        return self.server.boxes[container]
+
     def fresh(self):
         """The kit as a new process has it: nothing kept from the last run."""
         return replace(
@@ -546,7 +634,7 @@ class World:
 
 
 def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):
-    settings = read_settings(settings_path)
+    settings, bitwarden = read_settings(settings_path), FakeBitwarden()
     settings = replace(settings, landlord={**settings.landlord, **BACKUPS})
     server = server or FakeServer()
     coolify = FakeCoolify(server, settings.name)
@@ -564,12 +652,12 @@ def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):
         settings,
         server,
         coolify_with=lambda token: KitsCoolify(host, HeldToken(token), outbound),
-        read_secrets=lambda _: {name: SecretValue(value) for name, value in SECRETS.items()},
+        read_secrets=bitwarden.read,
         root=root,
         sleep=sleep,
         now=lambda: clock[0],
     )
-    return World(server, coolify, kit, capsys)
+    return World(server, coolify, kit, capsys, bitwarden)
 
 
 @pytest.fixture
@@ -581,12 +669,31 @@ def world(tmp_path, capsys):
 
 
 @pytest.fixture
-def changed_settings(tmp_path):
-    """The example's settings file, with backups on and each text in `changes` replaced."""
+def whole(tmp_path, capsys, changed_settings):
+    """A server the kit has run on with every optional setting given, where a person has stored the
+    landlord credential it made and cleared the Warden's stop."""
+    made = world_for(tmp_path, capsys, changed_settings(optional=True))
+    made.coolify.person_adds_destinations()
+    made.server.persons_files = {}
+    assert made.run()[0] == 0
+    files = made.server.boxes["testclient-instance"].files
+    made.bitwarden.held["landlord_credential"] = files["/run/sds/landlord-credential"][0].decode()
+    assert made.person_says("clear") == 0
+    assert made.run()[2] == []
+    made.bitwarden.asked.clear()
+    return made
 
-    def write(*changes):
+
+@pytest.fixture
+def changed_settings(tmp_path):
+    """The example's settings file, with backups on and each text in `changes` replaced. With
+    `optional`, it gives every optional Bitwarden ID and both buckets too."""
+
+    def write(*changes, optional=False):
         backups = "".join(f'{name} = "{value}"\n' for name, value in BACKUPS.items())
         text = EXAMPLE.read_text().replace("[landlord]\n", f"[landlord]\n{backups}")
+        if optional:
+            text = text.replace("[secrets]\n", f"[secrets]\n{OPTIONAL_IDS}") + BUCKETS
         for old, new in changes:
             assert old in text, old
             text = text.replace(old, new)
