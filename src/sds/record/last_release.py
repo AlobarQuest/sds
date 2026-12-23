@@ -26,7 +26,8 @@ The last release can't read that either, so a person sees that it's read one rel
 written.
 
 A field that's read and not written yet is in no sample, so its body goes in `READ_AHEAD`, by its
-kind's name, and comes off once the code writes it.
+kind's name, and comes off once the code writes it. An onboarding proposed is named by its body's
+fingerprint, so its row is given that name.
 """
 
 import ast
@@ -39,17 +40,27 @@ from typing import Final
 
 from sds.checks.result import Result
 from sds.checks.run_check import CouldntCheckError, Found, run_check
+from sds.members_and_directives.onboarding_proposal import fingerprint_of_content
+from sds.orchestrator.entries import Entry
 from sds.record.bodies import KINDS, MEMBER_KINDS
-from sds.record.member_entries import MemberName
+from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.migrate import last_migration, number_of
+from sds.record.onboarding_entries import OnboardingProposed
 from sds.record.rows import rows_for
-from sds.record.samples import about_member, every_kind, with_every_part
+from sds.record.samples import (
+    about_member,
+    every_kind,
+    onboarding_with_what_isnt_written_yet,
+    with_every_part,
+)
 
 CHECK: Final = "the last release reads what this code writes"
 LIST: Final = Path(__file__).with_name("last_release.toml")
 CODE: Final = Path(__file__).parents[1]
 MEMBER: Final = MemberName("client", "member")
-READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = ()
+READ_AHEAD: Final[tuple[tuple[str, Mapping[str, object]], ...]] = (
+    ("OnboardingProposed", onboarding_with_what_isnt_written_yet(MEMBER).content()),
+)
 
 Fields = Mapping[str, frozenset[str]]
 
@@ -73,14 +84,23 @@ def written() -> Fields:
     )
 
 
+def entry_ahead(kind: str, body: Mapping[str, object]) -> Entry | MemberEntry:
+    """The entry of `kind` that its reader makes of `body`. Raises `UnreadableEntryError` when the
+    reader doesn't take it."""
+    entry = next(entry for entry in samples() if type(entry).__name__ == kind)
+    rows = rows_for(entry)
+    row = rows.row_of(entry) | {"number": 0, "body": dict(body)}
+    if type(entry) is OnboardingProposed:
+        row["name"] = fingerprint_of_content(body).sha256
+    return rows.entry_of(row)
+
+
 def read(ahead: Iterable[tuple[str, Mapping[str, object]]] = READ_AHEAD) -> Fields:
     """The fields of each kind's body that this code reads: what it writes, and each body in
     `ahead`, which its reader has to take, or it raises `UnreadableEntryError`."""
     ahead = tuple(ahead)
     for kind, body in ahead:
-        entry = next(entry for entry in samples() if type(entry).__name__ == kind)
-        rows = rows_for(entry)
-        rows.entry_of(rows.row_of(entry) | {"number": 0, "body": dict(body)})
+        entry_ahead(kind, body)
     held = written()
     more = _by_kind(ahead)
     return {kind: held[kind] | more.get(kind, frozenset()) for kind in held}

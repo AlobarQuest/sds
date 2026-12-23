@@ -24,6 +24,7 @@ from sds.modules.github.repository_token import RepositoryToken
 from sds.record.member_parts import Onboarded
 from tests.members_and_directives.onboarding.conftest import (
     CHANGE_MANAGER,
+    DATABASE,
     FOOTPRINT,
     HOLDS_SECRETS,
     MEMBER,
@@ -48,6 +49,17 @@ def test_once_approved_a_run_puts_onboardings_entry_on_the_record(onboarding, re
     code, line = onboarding()
     assert (code, line["event"]) == (ON_THE_RECORD, "onboarding's entry is on the record")
     assert type(record.entries(MEMBER)[-1]) is Onboarded
+
+
+def test_a_run_names_what_left_the_footprint(onboarding, record):
+    onboarding()
+    answer(record)
+    onboarding()
+    text = FOOTPRINT.replace(f'databases = ["{DATABASE}"]\n', "")
+    text = text.replace(f"databases = {{ {DATABASE}", "# databases = {")
+    code, line = onboarding(text)
+    assert code == AWAITING_THE_CLIENT
+    assert line["left_the_footprint"] == [f"the database {DATABASE}"]
 
 
 def test_change_manager_is_asked_for_by_the_name_the_settings_give(onboarding, landlord):

@@ -14,8 +14,15 @@ from sds.checks.result import Answer as CheckAnswer
 from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate, CandidateRefusedError
 from sds.members_and_directives.footprint import Migrations
-from sds.members_and_directives.onboarding_proposal import FeatureAnswer, FeatureMissing
-from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
+from sds.members_and_directives.onboarding_proposal import (
+    AppToCreate,
+    DatabaseToCreate,
+    FeatureAnswer,
+    FeatureMissing,
+    FeatureUnread,
+    ToCreate,
+)
+from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor, Unread
 from sds.orchestrator.actors import Actor
 from sds.orchestrator.calls import Reply
 from sds.orchestrator.entries import (
@@ -657,6 +664,9 @@ def _onboarding_proposed(common: MemberCommon, name: str, fields: Fields) -> Mem
         **_footprint(footprint, null_migrations=True),
         missing=fields.each("missing", _missing),
         readiness=fields.each("readiness", _readiness),
+        creates=_to_create(fields.take("creates", dict)) if fields.has("creates") else None,
+        unread=fields.each("unread", _unread) if fields.has("unread") else None,
+        replaces=Fingerprint(fields.text("replaces")) if fields.has("replaces") else None,
     )
     footprint.end()
     return proposed
@@ -675,6 +685,47 @@ def _readiness(value: object) -> FeatureAnswer:
     answer = ReadyFor(held.text("feature")), CheckAnswer(held.text("answer"))
     held.end()
     return answer
+
+
+def _to_create(value: object) -> ToCreate:
+    held = Fields(value)
+    app = held.fields_or_none("app")
+    creates = ToCreate(
+        app=None if app is None else _app_to_create(app),
+        databases=held.each("databases", _database_to_create),
+    )
+    held.end()
+    return creates
+
+
+def _app_to_create(held: Fields) -> AppToCreate:
+    app = AppToCreate(
+        branch=held.text("branch"),
+        port=held.number("port"),
+        cpu_millicores=held.number("cpu_millicores"),
+        memory_mib=held.number("memory_mib"),
+    )
+    held.end()
+    return app
+
+
+def _database_to_create(value: object) -> DatabaseToCreate:
+    held = Fields(value)
+    database = DatabaseToCreate(
+        name=held.text("name"),
+        cpu_millicores=held.number("cpu_millicores"),
+        memory_mib=held.number("memory_mib"),
+    )
+    held.end()
+    return database
+
+
+def _unread(value: object) -> FeatureUnread:
+    held = Fields(value)
+    feature, what = ReadyFor(held.text("feature")), held.text("unread")
+    unread = Unread(what, held.text("reason"), held.number_or_none("status"))
+    held.end()
+    return feature, unread
 
 
 def _onboarding_answered_body(entry: OnboardingAnswered) -> dict[str, object]:

@@ -287,3 +287,25 @@ def test_a_features_answer_agrees_with_what_it_lists(answer_, missing, unread):
 def test_a_feature_readiness_cant_be_read_as_true_or_false():
     with pytest.raises(TypeError):
         bool(FeatureReadiness(ReadyFor.UPDATE, Answer.PASSED))
+
+
+# What onboarding created for the member before.
+
+
+def test_a_database_onboarding_created_before_passes_backups(readers):
+    created = frozenset({DATABASE})
+    readiness = readiness_of(NOT_DEPLOYED, frozenset(), False, readers, created)
+    assert feature(readiness, ReadyFor.BACKUPS) == FeatureReadiness(ReadyFor.BACKUPS, Answer.PASSED)
+
+
+def test_an_app_onboarding_created_before_is_read_at_its_addresses(readers, app):
+    created = frozenset({APP, DATABASE})
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, created)
+    assert feature(readiness, ReadyFor.DEPLOY).answer is Answer.PASSED
+    app.health = HealthAnswer(Answer.FAILED, reason="the app answered 500, not 200")
+    readiness = readiness_of(EVERYTHING, frozenset(), False, readers, created)
+    deploy = feature(readiness, ReadyFor.DEPLOY)
+    assert (deploy.answer, deploy.missing) == (
+        Answer.FAILED,
+        (Missing(HEALTH_ITEM, AddedBy.OUTSIDE_SDS),),
+    )
