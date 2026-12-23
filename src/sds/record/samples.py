@@ -13,6 +13,11 @@ from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import Migrations
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
+from sds.members_and_directives.onboarding_proposal import (
+    AppToCreate,
+    DatabaseToCreate,
+    ToCreate,
+)
 from sds.members_and_directives.readiness import (
     AddedBy,
     FeatureReadiness,
@@ -608,6 +613,23 @@ its health address, and Backups couldn't be checked."""
 def onboarding_proposed(member: MemberName) -> OnboardingProposed:
     """The onboarding of `onboarded`'s footprint, proposed."""
     return approval_of(onboarded(member))[0]
+
+
+def onboarding_with_what_isnt_written_yet(member: MemberName) -> OnboardingProposed:
+    """An onboarding proposed with each part that's read and not written yet: what it creates, what
+    couldn't be read, and the onboarding it replaces."""
+    entry = replace(onboarded(member), databases=("database-resource-1",))
+    return replace(
+        approval_of(entry)[0],
+        creates=ToCreate(
+            app=AppToCreate(branch="main", port=3000, cpu_millicores=500, memory_mib=256),
+            databases=(
+                DatabaseToCreate(name="database-resource-1", cpu_millicores=250, memory_mib=512),
+            ),
+        ),
+        unread=((ReadyFor.BACKUPS, Unread("the landlord's list", "the landlord answered 502")),),
+        replaces=onboarding_proposed(member).fingerprint,
+    )
 
 
 def onboarding_approved(member: MemberName) -> tuple[OnboardingProposed, OnboardingAnswered]:

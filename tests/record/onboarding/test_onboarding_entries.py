@@ -8,10 +8,15 @@ import pytest
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.members_and_directives.onboarding_proposal import fingerprint_of_content
-from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor
+from sds.members_and_directives.readiness import AddedBy, Missing, ReadyFor, Unread
 from sds.record.member_entries import MemberName
 from sds.record.rows import MEMBER_ROWS
-from sds.record.samples import onboarded, onboarding_approved, onboarding_proposed
+from sds.record.samples import (
+    onboarded,
+    onboarding_approved,
+    onboarding_proposed,
+    onboarding_with_what_isnt_written_yet,
+)
 
 MEMBER = MemberName(client="client-a", name="app-a")
 
@@ -74,6 +79,32 @@ def test_the_content_holds_the_footprint_the_onboarding_entry_holds():
 def test_a_proposal_that_isnt_whole_is_refused_as_its_made(changed):
     with pytest.raises(ValueError):
         replace(onboarding_proposed(MEMBER), **changed)
+
+
+def test_a_proposal_with_its_next_parts_comes_back_from_its_row():
+    proposed = onboarding_with_what_isnt_written_yet(MEMBER)
+    row = MEMBER_ROWS.row_of(proposed)
+    assert MEMBER_ROWS.entry_of(row | {"number": 1, "body": _body(proposed)}) == proposed
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"databases": ()},
+        {"deploys": None},
+        {"unread": ((ReadyFor.MIGRATIONS, Unread("a file", "GitHub answered 502")),)},
+        {"replaces": "0" * 64},
+    ],
+    ids=[
+        "a database the footprint doesn't name",
+        "an app for one that doesn't deploy",
+        "a feature with no readiness",
+        "a fingerprint that isn't one",
+    ],
+)
+def test_a_proposals_next_parts_that_dont_fit_it_are_refused(changed):
+    with pytest.raises(ValueError):
+        replace(onboarding_with_what_isnt_written_yet(MEMBER), **changed)
 
 
 def _body(entry):
