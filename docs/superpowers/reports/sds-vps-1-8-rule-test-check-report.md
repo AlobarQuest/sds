@@ -13,12 +13,15 @@ Outcome: done
 ## Checks
 
 - **On `main`, before the change:** lint passed over an unused import behind a folder's `ruff.toml`, and over one behind a file-wide comment. With rule 29's test file removed, none of the checks I ran noticed; I left out tests, types, secrets, and secret files, and none of those looks for a missing rule test. One socket test failed under a long temporary folder.
-- **`make check` on this branch:** MAKE_CHECK_RESULT
+- **`make check` here didn't finish:** `all checks: couldn't check: tests`. Pytest ran past its 1500-second limit on a machine shared with other busy workers. Every other check passed. I then trimmed the added proofs (see my calls) and didn't repeat the whole command.
+- **Every test passes, run in parts on the final code:** 20,910 outside `test_make_check.py`, and its 75 proofs. (I changed `test_static_checks.py` while the first part ran, and ran that file again: 18 pass.) One proof runs the real `make check` over a copy of the whole tree without that one file, and all 14 checks passed.
+- **The whole command in CI:** CI_RESULT
 - **`code-standards risk`:** normal. `/code-review` at low effort returned no findings.
 - **Not run on macOS.** The path's length is tested on Linux.
 
 ## Concerns
 
+- The tests are near their time limit: recent CI jobs took 18 to 22 minutes, and pytest's limit is 25.
 - The handoff says rule 8 has no test of its own. On `main` it has five files of them. I kept the call that the house rules' tests hold it, so removing rule 8's own tests wouldn't fail the check while every house rule has a test.
 - `tests/end_to_end/conftest.py` needed no change: its socket path is only a setting, and nothing opens it.
 - What the root `pyproject.toml` itself leaves out isn't examined.
@@ -30,6 +33,7 @@ Outcome: done
 - A listed rule that has a test passes, as HQ said. Nothing forces its entry off, so the README says when to remove it.
 - Any `ruff:`, `pyright:`, `isort:`, `fmt:`, `flake8:`, or `yapf:` comment fails, even one that only tightens: one simple rule.
 - The naming of rule tests moved to `rule_names.py`, shared with the recorded failures list.
+- One proof over a full copy covers the new checks. The rest run on small trees in seconds, with the real Ruff and Pyright, to spare the time limit.
 - Cut-down copies in `test_make_check.py` get one small passing test for each rule, because they leave out the real ones.
 
 ## Rules followed
