@@ -1,12 +1,16 @@
 # Opens the update pull requests for what SDS is built from, weekly. Nothing here merges one: each
-# waits for its checks and a person. `src/sds/checks/base_images.py` says why the base images are in
-# a Dockerfile of their own.
+# waits for its checks and a person (`docs/operations/dependency-updates.md`).
+# `src/sds/checks/base_images.py` says why the base images are in a Dockerfile of their own.
+# Each kind opens on its own day and keeps one pull request open at a time, so their `Check` runs
+# don't crowd each other past the tests' time limit.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
     groups:
       # One pull request for the small updates; a major one gets its own.
       python-dependencies:
@@ -17,6 +21,8 @@ updates:
     directory: /images/base
     schedule:
       interval: weekly
+      day: tuesday
+    open-pull-requests-limit: 1
     ignore:
       # The image's Python stays the one `.python-version` names and the tests run on.
       - dependency-name: "*python"
@@ -26,6 +32,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+    open-pull-requests-limit: 1
     groups:
       actions:
         patterns: ["*"]
