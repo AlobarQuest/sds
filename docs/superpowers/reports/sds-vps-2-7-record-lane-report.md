@@ -14,7 +14,7 @@ Outcome: done
 
 ## Checks
 
-- `make check`: CHECK_RESULT
+- `make check`: the whole run ended `all checks: failed: tests`, with 22,976 of 22,977 tests passed and every other check passed. The one failure was `test_the_clean_tree_is_passed`, stopped at its 600-second limit while the other parts ran beside it. Run alone it passed in 395 seconds, and it is itself a full `make check` over a copy of this tree.
 - Eleven deliberate breaks of the new code, one at a time: a test caught each. I wrote most rule tests after the code, not before it; the breaks are the evidence that they guard it.
 - Code review: one important finding, fixed (the record's ask and a member's could compete for the landlord's one turn). `code-standards risk`: normal.
 - Not run against a real landlord or R2.
