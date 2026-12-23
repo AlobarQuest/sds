@@ -1,11 +1,12 @@
-"""The footprint's Release part: an app deploys, with its name and address, or it doesn't."""
+"""The footprint's Release part: an app deploys, with its name and address, or it doesn't; and its
+databases, those ready to be backed up and those not."""
 
 from collections.abc import Callable
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from sds.members_and_directives.footprint import Deploys, DoesntDeploy
+from sds.members_and_directives.footprint import Databases, Deploys, DoesntDeploy
 
 
 def deploys(
@@ -120,3 +121,15 @@ def test_a_health_path_that_isnt_a_path_is_refused_naming_the_fact(member, wrong
     with pytest.raises(ValueError, match="a footprint's health path isn't a path") as refused:
         deploys(member, health_host=f"{MARKED}.example.com", health_path=wrong)
     assert MARKED not in str(refused.value)
+
+
+@pytest.mark.parametrize("wrong", [{"off": ("Deploy",)}, {"off": None}, {"not_deployed_yet": 1}])
+def test_what_is_off_and_whether_its_deployed_are_of_their_types(member, wrong):
+    with pytest.raises(ValueError, match="footprint"):
+        replace(deploys(member), **wrong)
+
+
+def test_databases_not_ready_are_among_the_members_and_the_rest_are_ready(member):
+    assert Databases(member, ("db-1", "db-2"), ("db-2",)).ready == ("db-1",)
+    with pytest.raises(ValueError, match="among"):
+        Databases(member, ("db-1",), ("db-2",))

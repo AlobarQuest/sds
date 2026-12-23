@@ -8,7 +8,11 @@ read now. When a member was last read is that record's to say, so a restart neit
 reads again early. A read that fails, or that the Warden's stop cuts short, is read again at the
 next one.
 
-For each member whose footprint names npm, it reads each direct dependency in the member's
+While Update is off for a member, by its onboarding in force, nothing of the member's is read or
+reported, a known vulnerability included. Whether it's on that can't be read is couldn't check, and
+nothing is read.
+
+For each other member whose footprint names npm, it reads each direct dependency in the member's
 manifest with the version its lock file locks, and asks the npm registry module for the
 dependency's latest release. A release later than the locked version is reported, by the registry
 module, through the "something happened" door, as a fact of the kind `NPM_NEWER_VERSION`, whose
@@ -41,6 +45,7 @@ from typing import Final, Protocol
 from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
 from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_KNOWN_VULNERABILITY, NPM_NEWER_VERSION
 from sds.intake.something_happened import ReportedFact, something_happened
+from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.github.reader import a_dependency_name
 from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
@@ -65,6 +70,10 @@ READ_AT: Final = "npm dependencies read at "
 class NpmDependencies(Protocol):
     def npm_members(self) -> Sequence[MemberName]:
         """Each member whose footprint names npm. Raises when the footprints can't be read."""
+        ...
+
+    def update(self, member: MemberName) -> FeatureInForce:
+        """Whether Update is on for the member."""
         ...
 
     def locked_versions(self, member: MemberName) -> Mapping[str, Locked]:
@@ -133,6 +142,13 @@ class NpmReporter:
 
     def _member(self, member: MemberName, members: object, now: datetime) -> list[NpmReport]:
         try:
+            update = self.dependencies.update(member)
+            if update.answer is FeatureIs.COULDNT_CHECK:
+                why = f"whether Update is on for the member couldn't be read: {update.reason}"
+                return [NpmReport(member, None, couldnt_check(why))]
+            if update.answer is FeatureIs.OFF:
+                self.looked.add(member)
+                return []
             if not self._due(member, now):
                 return []
             started = self._read_starts(member, members, now)

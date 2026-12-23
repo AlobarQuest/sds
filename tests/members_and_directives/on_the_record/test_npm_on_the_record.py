@@ -6,6 +6,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
+from sds.members_and_directives.feature_in_force import FeatureIs
 from sds.members_and_directives.npm_on_the_record import LockedVersionsUnreadError, NpmOnTheRecord
 from sds.members_and_directives.on_the_record import MemberUnreadError
 from sds.modules.toolchain.npm import Locked, Refusal
@@ -62,6 +63,13 @@ def test_a_dependency_make_cant_update_says_why(npm, onboard, github):
         "left-pad": Locked("1.3.0", Refusal.NOT_A_KEPT_FORM),
         "@types/node": Locked("20.1.0"),
     }
+
+
+def test_whether_update_is_on_is_the_records(npm, onboard):
+    onboard()
+    off = onboard("app-b", features=())
+    assert npm.update(MEMBER).answer is FeatureIs.ON
+    assert npm.update(off).answer is FeatureIs.OFF
 
 
 def test_the_npm_members_are_the_records(npm, onboard):

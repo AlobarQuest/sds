@@ -7,7 +7,8 @@ address or setting. The runner's loop never waits out that read: a connection it
 the loop (`sds.instance.off_the_loop.ConnectionsOffTheLoop`). The client's members, and each one's
 parts, are read from that record by `MembersOnTheRecord`, the one reader of onboarding's entry and
 the client's entries: the members, what's known of each, their version limits, their footprints'
-Release parts, Make parts, and databases, their repositories, and which name npm. A read that can't
+Release parts, Make parts, and databases, their repositories, and which name npm. Whether Release
+ever deployed a member's app is read from the record of work. A read that can't
 reach the record is couldn't check, never none. The npm members' locked versions are read through
 `NpmOnTheRecord`, which the wiring builds on the secret store station. Alerts go to alert-hub at the
 host its setting names, with the token read from the store at each send. The Warden's stop is the
@@ -24,6 +25,7 @@ through the store, the writer, and the temporaries, on the same token.
 """
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +91,7 @@ from sds.record.postgres_record import (
     PostgresRecord,
     PostgresWorkList,
 )
+from sds.release.deployed import deployed_before
 
 
 class PostgresRecordOfWork:
@@ -133,9 +136,10 @@ def outside_parts(
     timeout = settings.value_of(READ_TIMEOUT)
     member_record = PostgresMemberRecord(engine)
     listed = PostgresMemberList(engine)
-    members = MembersOnTheRecord(member_record, listed, client)
+    works = PostgresRecordOfWork(engine)
+    members = MembersOnTheRecord(member_record, listed, client, partial(deployed_before, works))
     return Outside(
-        record=PostgresRecordOfWork(engine),
+        record=works,
         engine=engine,
         member_record=member_record,
         members=members.members,

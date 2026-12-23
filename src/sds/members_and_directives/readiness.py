@@ -2,12 +2,12 @@
 failed, or couldn't check (build quality 2), what's missing and who adds it, and what couldn't be
 read and why.
 
-A feature that isn't passed is off for the member until what's missing is added; `Readiness.on`
-names those that are on. Each missing item is added by onboarding, which creates the member's app
-and database, or outside SDS. A feature's answer agrees with what it lists: passed lists nothing;
-failed lists at least one missing item; couldn't check lists at least one thing it couldn't read,
-and may list missing items too, such as an app onboarding creates, whose addresses can't be read
-until it does. `readiness_checks` runs the checks.
+Which features are on for the member is worked out from the proposal these make
+(`onboarding_proposal.features_on`). Each missing item is added by onboarding, which creates the
+member's app and database, or outside SDS. A feature's answer agrees with what it lists: passed
+lists nothing; failed lists at least one missing item; couldn't check lists at least one thing it
+couldn't read, and may list missing items too, such as an app onboarding creates, whose addresses
+can't be read until it does. `readiness_checks` runs the checks.
 """
 
 from dataclasses import dataclass
@@ -32,11 +32,23 @@ class AddedBy(Enum):
 
 
 APP_ITEM: Final = "the member's app"
+# What Deploy lists for an app onboarding created, or will, that isn't deployed yet, when nothing
+# else keeps Deploy from passing: `onboarding_proposal.features_on` reads it.
+ADDRESSES_ITEM: Final = (
+    "the app's addresses, where its running commit, health, and HTTPS are read once it's deployed"
+)
+TAKING_IT_OVER: Final = "taking it over is the Warden's decision (D-174)"
 
 
 def database_item(name: str) -> str:
     """What's missing for a database onboarding creates, by the landlord's name for it."""
     return f"the database {name}"
+
+
+def existing_item(what: str) -> str:
+    """What's missing for an app or database that exists, which onboarding doesn't create or take
+    over (D-174)."""
+    return f"{what}, which exists: {TAKING_IT_OVER}"
 
 
 @dataclass(frozen=True)
@@ -85,13 +97,9 @@ class FeatureReadiness:
 @dataclass(frozen=True)
 class Readiness:
     """Each feature checked for the member, in `ReadyFor`'s order. A feature not checked, such as
-    Deploy for an app that doesn't deploy, isn't listed, and isn't on."""
+    Deploy for an app that doesn't deploy, isn't listed."""
 
     features: tuple[FeatureReadiness, ...]
-
-    @property
-    def on(self) -> tuple[ReadyFor, ...]:
-        return tuple(each.feature for each in self.features if each.answer is Answer.PASSED)
 
     @property
     def missing(self) -> tuple[Missing, ...]:

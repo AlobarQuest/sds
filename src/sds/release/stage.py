@@ -35,6 +35,14 @@ health module whether the app answers its health check (D-154). Passed and faile
 the write; a failed read isn't a failed round and adds no line or fact. An app that doesn't deploy
 has no read.
 
+The Release part also names the member's features that are off, by the onboarding in force. With
+Deploy off, the change is merged and nothing is deployed: no health read, set, run, or deploy is
+asked, and the done line says so. A statement that needs a feature that's off is refused by name
+before the write, so nothing is half done: a setting needs Deploy, and a database Deploy and
+Migrations. Once a set, a run, or the deploy may have acted in this round (`deploy.began`), Release
+goes on to the end, whatever is turned off meanwhile, since stopping there would leave the app half
+changed. Features that can't be read refuse the step at the conveyor, as the footprint does.
+
 Until this round's reply is in the record, the stage gives back one call to the GitHub module: put
 the candidate's commit on the default branch while it's at the candidate's base, the commit Verify
 saw. It may act on the work's member and delete nothing (rule 25). The module reads the default
@@ -82,7 +90,8 @@ from typing import ClassVar, Final
 from sds.identity_and_secrets.landlord_set import is_a_variable_name
 from sds.identity_and_secrets.rotation_steps import the_rotation
 from sds.make.candidate import Candidate
-from sds.members_and_directives.footprint import DoesntDeploy, MakePart, ReleasePart
+from sds.members_and_directives.footprint import Deploys, DoesntDeploy, MakePart, ReleasePart
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.github import put_call
 from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.files_changed_call import MODULE
@@ -153,6 +162,9 @@ TWO_DATABASES: Final = (
 NO_MEMBER: Final = "the work names no member"
 
 DOESNT_DEPLOY: Final = "is on the default branch, and the member's app doesn't deploy from it"
+DEPLOY_IS_OFF: Final = (
+    "is on the default branch, and SDS deployed nothing, since Deploy is off for the member"
+)
 MOVED_LINE: Final = "the default branch moved after Verify"
 STUCK_LINE: Final = "GitHub refused the write for its own reason, so the work is stuck at Release"
 NO_BEHIND_RULE_LINE: Final = (
@@ -380,7 +392,22 @@ def _check_an_app(given: Given, part: ReleasePart, write: _Write) -> None:
     for a member whose footprint names no migrations, or two databases for its app."""
     if (write.settings or write.databases) and isinstance(part, DoesntDeploy):
         raise NotReleasableError(given.work, NO_APP)
+    if isinstance(part, Deploys) and not deploy.began(given):
+        _check_features(given, part, write)
     _to_migrate(given, write)
+
+
+def _check_features(given: Given, part: Deploys, write: _Write) -> None:
+    """A setting needs Deploy, and a database Deploy and Migrations: with one off, the app would
+    keep running its old code on what was changed for the new."""
+    needs = {
+        ReadyFor.DEPLOY: bool(write.settings or write.databases),
+        ReadyFor.MIGRATIONS: bool(write.databases),
+    }
+    off = [feature.value for feature, needed in needs.items() if needed and feature in part.off]
+    if off:
+        which = f"{' and '.join(off)}, which {'is' if len(off) == 1 else 'are'} off for the member"
+        raise NotReleasableError(given.work, f"the candidate's statement needs {which}")
 
 
 def _to_migrate(given: Given, write: _Write) -> ToMigrate | None:
@@ -458,8 +485,10 @@ def _after_the_merge(given: Given, write: _Write, commit: str) -> Returned:
     a later one on the default branch, so it's never the one named."""
     part = _the_part(given)
     _check_an_app(given, part, write)
+    named = "candidate's commit" if commit == write.commit else "merge commit"
     if isinstance(part, DoesntDeploy):
-        named = "candidate's commit" if commit == write.commit else "merge commit"
         return Returned(Outcome.DONE, f"the {named} {commit} {DOESNT_DEPLOY}")
+    if ReadyFor.DEPLOY in part.off and not deploy.began(given):
+        return Returned(Outcome.DONE, f"the {named} {commit} {DEPLOY_IS_OFF}")
     to_migrate = _to_migrate(given, write)
     return deploy.after_the_merge(given, part, write.member, commit, write.settings, to_migrate)

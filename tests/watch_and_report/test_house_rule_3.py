@@ -7,8 +7,11 @@ asking nothing more until a person lifts the hold. A release that passes its
 health read is neither rolled back nor held. A release that changed a setting, which a revert
 doesn't undo, is held with nothing rolled back."""
 
+from dataclasses import replace
+
 from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.members_and_directives.readiness import ReadyFor
 from sds.modules.github import revert_call
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Held, Moved
@@ -69,3 +72,17 @@ def test_house_rule_3_a_failed_release_that_changed_a_setting_is_held_with_nothi
     assert watching.reverts_asked() == []
     assert watching.asked_of(SECRET_STORE) == []
     assert watching.lines() == []
+
+
+def test_house_rule_3_a_release_is_rolled_back_though_deploy_was_turned_off_since():
+    watching = _released(FAILED)
+    member, part = watching.reader.gives(None)
+    off = replace(part, off=(ReadyFor.DEPLOY, ReadyFor.MIGRATIONS))
+    watching.reader.gives = lambda asked: (member, off)
+
+    assert watching.rolls_back().kind is StepKind.CHANGE_HELD
+
+    [deploy] = watching.asked_of(SECRET_STORE)
+    assert deploy.call.ask == deploy_call.ask(DEPLOYS.app, BASE)
+    [hold] = watching.flow.of(Held)
+    assert (hold.stage, hold.commit) == (Stage.WATCH_AND_REPORT, BASE)

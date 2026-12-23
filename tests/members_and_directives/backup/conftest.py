@@ -98,16 +98,18 @@ class NoLandlord:
 
 @dataclass
 class Footprints:
-    """The member's footprint's databases; `raises` raises in place of a read."""
+    """The member's footprint's databases, and those that aren't ready; `raises` raises in place of
+    a read."""
 
     names: tuple[str, ...] = DATABASES
+    not_ready: tuple[str, ...] = ()
     raises: Exception | None = None
 
     def databases(self, member):
         assert member == NAME
         if self.raises is not None:
             raise self.raises
-        return MEMBER, Databases(MEMBER, self.names)
+        return MEMBER, Databases(MEMBER, self.names, self.not_ready)
 
 
 class Reads:

@@ -1,7 +1,10 @@
 """An onboarding's page in Change Manager (HQ decision D-174; rules 7 and 31): the footprint in
 plain words, what's created once the client approves, what's missing, each feature's readiness with
-why an item couldn't be checked, the onboarding it replaces, and the client's answer, with the form
-to approve or refuse it while it has none.
+whether it's on once they approve and why an item couldn't be checked, each database that isn't
+backed up, the onboarding it replaces, and the client's answer, with the form to approve or refuse
+it while it has none. Which features are on, and which databases aren't backed up, is worked out by
+the functions the member's record uses (`onboarding_proposal`), so the client approves what comes in
+force.
 
 Everything shown is built from the onboarding's stored content alone, as the read gives it, and its
 fingerprint is the one the caller computed from that content. Each value that isn't fixed text is
@@ -15,7 +18,7 @@ no form (`onboarding_shown`).
 
 import json
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypeGuard
 
 from fastapi.responses import HTMLResponse
 
@@ -25,6 +28,7 @@ from sds.change_manager.caller import Choice, Onboarding
 from sds.change_manager.pages import escaped, link_under, page
 from sds.change_manager.sign_in_parts import HOME_PATH, ONBOARDING_PATH
 from sds.instance.web.wire import FINGERPRINT_PREFIX
+from sds.members_and_directives.onboarding_proposal import databases_not_ready, features_on
 
 
 def onboarding_link(member: str) -> str | None:
@@ -75,7 +79,7 @@ def onboarding_shown(onboarding: Onboarding) -> str:
         f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
         f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content['missing'])}"
         f"<h3>{text.ONBOARDING_READINESS}</h3>"
-        f"{_readiness(content['readiness'], content.get('unread', []))}"
+        f"{_readiness(content)}{_not_backed_up(content)}"
     )
 
 
@@ -188,17 +192,37 @@ def _missing(missing: list[Mapping[str, Any]]) -> str:
     return f"<ul>{items}</ul>"
 
 
-def _readiness(readiness: list[Mapping[str, Any]], unread: list[Mapping[str, Any]]) -> str:
-    """Each feature's answer, with each thing that couldn't be read for it, and why."""
+def _readiness(content: Mapping[str, Any]) -> str:
+    """Each feature's answer, whether it's on once the client approves, and each thing that couldn't
+    be read for it, and why."""
+    readiness, unread = content["readiness"], content.get("unread", [])
     if not readiness:
         return f"<p>{text.NO_READINESS}</p>"
+    footprint = {**content["footprint"], "databases": _databases(content)}
+    on = [feature.value for feature in features_on({**content, "footprint": footprint})]
     items = "".join(
         f"<li>{_said(each['feature'])}: "
-        f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}"
+        f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}. "
+        f"{text.ON_ONCE_APPROVED if each['feature'] in on else text.OFF_ONCE_APPROVED}"
         f"{_why([item for item in unread if item['feature'] == each['feature']])}</li>"
         for each in readiness
     )
     return f"<ul>{items}</ul>"
+
+
+def _not_backed_up(content: Mapping[str, Any]) -> str:
+    """Each database SDS won't back up, by the landlord's name; nothing when there's none."""
+    names = databases_not_ready(_databases(content), content["missing"])
+    if not names:
+        return ""
+    return f"<p>{text.NOT_BACKED_UP}: {_names(list(names))}.</p>"
+
+
+def _databases(content: Mapping[str, Any]) -> list[str]:
+    """The footprint's databases; none for a value that isn't names, which the page shows as it is
+    in the footprint."""
+    names = content["footprint"]["databases"]
+    return names if _are_names(names) else []
 
 
 def _why(unread: list[Mapping[str, Any]]) -> str:
@@ -245,9 +269,13 @@ def _yes_or_no(value: object) -> str:
 
 
 def _names(names: object) -> str:
-    if isinstance(names, list) and all(type(name) is str for name in names):
+    if _are_names(names):
         return escaped(", ".join(names)) if names else text.NONE
     return _said(names)
+
+
+def _are_names(given: object) -> TypeGuard[list[str]]:
+    return isinstance(given, list) and all(type(name) is str for name in given)
 
 
 def _said(value: object) -> str:

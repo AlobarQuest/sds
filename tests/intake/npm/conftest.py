@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from sds.intake.npm_updates import NpmReporter
+from sds.members_and_directives.feature_in_force import FeatureInForce, FeatureIs
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.modules.npm_registry.advisories import NO_ADVISORY
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
@@ -24,18 +25,25 @@ NAMED = MemberName.of(MEMBER)
 
 class MadeUpDependencies:
     """The npm members, and each one's locked versions. `refused` holds why Make can't update a
-    dependency. An exception in `raises` is raised in place of the locked versions."""
+    dependency. An exception in `raises` is raised in place of the locked versions. `is_update`
+    says whether Update is on, and `read` keeps each member whose versions were read."""
 
     def __init__(self):
         self.members = [NAMED]
         self.locked = {"left-pad": "1.3.0"}
         self.refused = {}
         self.raises = None
+        self.is_update = FeatureInForce(FeatureIs.ON)
+        self.read = []
+
+    def update(self, member):
+        return self.is_update
 
     def npm_members(self):
         return tuple(self.members)
 
     def locked_versions(self, member):
+        self.read.append(member)
         if self.raises is not None:
             raise self.raises
         return {

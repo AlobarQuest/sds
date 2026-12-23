@@ -69,10 +69,20 @@ def test_an_app_is_created_from_the_repository_through_the_github_app():
             "build_pack": "dockerfile",
             "ports_exposes": "3000",
             "instant_deploy": False,
+            "is_auto_deploy_enabled": False,
         }
         | SERVED
         | RUN_OPTIONS
     )
+
+
+@pytest.mark.parametrize("deploys", [True, False])
+def test_whether_a_push_deploys_an_app_is_read_from_its_settings(deploys):
+    settings = {"is_auto_deploy_enabled": deploys}
+    sender = FakeSender(json_reply(200, {"uuid": "madeapp1", "settings": settings}))
+    assert coolify(sender).deploys_on_a_push("madeapp1") is deploys
+    [sent] = sender.sent
+    assert (sent.method, sent.url) == ("GET", f"https://{HOST}/api/v1/applications/madeapp1")
 
 
 def test_a_database_is_created_as_postgres_from_the_image_and_started():

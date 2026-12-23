@@ -17,7 +17,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
   under the landlord's name for it, with its CPU and memory limits, and gives back the uuid Coolify
   answers with: an application built from a repository through Coolify's GitHub App
   (`POST /api/v1/applications/private-github-app`, answered `201`), not yet deployed, since a
-  deploy pins its commit; a Postgres database (`POST /api/v1/databases/postgresql`, answered
+  deploy pins its commit, and with `is_auto_deploy_enabled` false, so a push to its branch never
+  deploys it; a Postgres database (`POST /api/v1/databases/postgresql`, answered
   `201`), started; and an application from an image, its digest's hex given as the image's tag,
   which Coolify reads as a digest: it refuses a tag that holds a colon
   (`POST /api/v1/applications/dockerimage`, answered `201`), started. An application is served at
@@ -58,6 +59,8 @@ it's placed at each ask (D-168's shape, `placed_file`). Each ask reaches the one
 - An application's source is where it's built from, from the same one read: its branch, its
   `base_directory`, and its `dockerfile_location` in that folder, for an application whose
   `build_pack` is `dockerfile`.
+- Whether a push deploys an application is `is_auto_deploy_enabled` in the `settings` of the same
+  read, as Coolify 4.7.13's source gives it.
 - An application's settings are its variables (`GET /api/v1/applications/{uuid}/envs`, answered
   `200` with a list of each one's `key`, `value`, and `real_value`, the value with Coolify's
   references resolved, used when it's given as text): each one its running container has, so not a
@@ -182,6 +185,7 @@ class Coolify:
             "build_pack": "dockerfile",
             "ports_exposes": str(port),
             "instant_deploy": False,
+            "is_auto_deploy_enabled": False,
         }
         path = f"{APPLICATIONS}/private-github-app"
         body = _placed(new) | built | _served(domains) | run_options(hosts)
@@ -253,6 +257,13 @@ class Coolify:
 
     def app_branch(self, app: str) -> AppBranch:
         return _deployed_from(self._application(app))
+
+    def deploys_on_a_push(self, app: str) -> bool:
+        settings = self._application(app).get("settings")
+        given = settings.get("is_auto_deploy_enabled") if isinstance(settings, dict) else None
+        if type(given) is not bool:
+            raise VendorFailed("Coolify's reply doesn't say whether a push deploys the application")
+        return given
 
     def _application(self, app: str) -> dict:
         return object_from(self._send("GET", f"{APPLICATIONS}/{app}", None, 200)) or {}

@@ -40,6 +40,10 @@ one that belongs to an instance or the landlord, is the one refusal (rule 18). E
 HTTPS alone, plain HTTP redirected (`coolify`). A name the client already holds answers that
 resource and changes none of its domains.
 
+An app is created so that a push to its branch doesn't deploy it: only a deploy ask does, which pins
+the commit Release names. Coolify is asked for that setting back before the create is finished, and
+one that says otherwise, or doesn't say, leaves the create unfinished, couldn't check.
+
 An app gets one host entry for each of its client's apps' names, at the proxy's address on the apps
 network, read from Docker (`client_names`); an address Docker doesn't give is couldn't check, before
 anything is recorded or created. A database and a Change Manager call no name through the proxy, and
@@ -236,6 +240,8 @@ def _record(
             return record
         journal.remove_created(name, resource)
         return None
+    if record[KIND] == APP:
+        _check_no_push_deploys(landlord, uuid)
     finished = {key: value for key, value in record.items() if key != ASKED_AT} | {UUID: uuid}
     landlord.clients.write_created(resource, finished)
     return finished
@@ -270,9 +276,18 @@ def _app(
     hosts: _Hosts,
 ) -> str:
     repository = client.repositories[ask.repository].full_name
-    return landlord.hosting.create_app(
+    uuid = landlord.hosting.create_app(
         new, hosting.github_app, repository, ask.branch, ask.port, ask.domains, hosts
     )
+    _check_no_push_deploys(landlord, uuid)
+    return uuid
+
+
+def _check_no_push_deploys(landlord: Landlord, uuid: str) -> None:
+    """Raises `VendorFailed` unless Coolify says a push doesn't deploy the application, so only a
+    deploy ask does. Its create then stays unfinished, and is checked again when asked again."""
+    if landlord.hosting.deploys_on_a_push(uuid):
+        raise VendorFailed("Coolify deploys the application on a push, so it isn't finished")
 
 
 def _database(

@@ -61,8 +61,10 @@ from sds.modules.github.answers import CouldntCheck, Read
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.running_commit import call as running_commit
 from sds.modules.running_commit.answers import Report
-from sds.orchestrator.entries import Outcome
+from sds.orchestrator.calls import ModuleCall
+from sds.orchestrator.entries import Called, Outcome, Replied, Stuck
 from sds.orchestrator.stage_contract import Given, Returned
+from sds.orchestrator.stages import Stage
 from sds.orchestrator.this_round import TRIES, after_retries
 from sds.propose.setting_value import SettingValue
 from sds.release.asking import Ask, ReadReply, asked
@@ -135,6 +137,31 @@ def after_the_merge(
         if read[1] == commit:
             return Returned(Outcome.DONE, f"the candidate's commit {commit} {RUNNING}")
         number += 1
+
+
+def began(given: Given) -> bool:
+    """Whether a set, a run, or the deploy may have acted on the app in this round, under any of the
+    Warden's retries: one was asked, and isn't known to have been refused. Release's calls to the
+    secret store module are those three. One that was refused acted on nothing, and is what the work
+    was stuck on."""
+    here = [
+        entry
+        for entry in given.entries
+        if (entry.stage, entry.round) == (Stage.RELEASE, given.round)
+    ]
+    stuck_on = {entry.call_name for entry in here if isinstance(entry, Stuck)}
+    refused = {
+        entry.call_name
+        for entry in here
+        if isinstance(entry, Replied) and not entry.reply.acted_on and entry.call_name in stuck_on
+    }
+    return any(
+        isinstance(entry, Called)
+        and isinstance(entry.call, ModuleCall)
+        and entry.call.module == SECRET_STORE
+        and entry.name not in refused
+        for entry in here
+    )
 
 
 def _before_the_deploy(
