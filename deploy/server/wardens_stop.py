@@ -9,7 +9,8 @@ server's switch first, which a new container of the instance gets, and then the 
 there (`kit_stop`). Nothing else clears a stop: not the kit, not a pass, and not a deploy.
 
 It prints one JSON line, and exits 0 for passed, 1 for failed, and 3 for couldn't check. When a stop
-answers couldn't check, `switch` says whether the server's switch holds it."""
+answers couldn't check, `switch` says whether the server's switch holds it. One the server's switch
+can't be given still goes into the container that's there."""
 
 import argparse
 import os

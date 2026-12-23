@@ -95,3 +95,9 @@ def test_a_credential_a_person_placed_keeps_its_path_until_the_ids_are_given():
 def test_rule_20_a_buckets_path_that_isnt_text_is_refused_by_name(changed_settings):
     path = '"/var/lib/sds-landlord/buckets.toml"'
     assert any("BACKUP_BUCKETS" in each for each in refused(changed_settings((path, "5"))))
+
+
+@pytest.mark.parametrize("held", [b"clients = 5\n", b"[clients]\nother = 5\n", b"landlord = 5\n"])
+def test_a_buckets_file_that_isnt_tables_is_refused(held):
+    with pytest.raises(ValueError, match="tables"):
+        buckets_file(held, PLACES, "testclient")

@@ -81,7 +81,13 @@ def buckets_file(held: bytes | None, places: Mapping[str, BackupPlace], client: 
     it's so already. Raises `ValueError` when `held` can't be read, and `ListError` when the
     landlord wouldn't read the new one."""
     listed: dict[str, Any] = tomllib.loads((held or b"").decode())
-    wanted = {**listed, CLIENTS: dict(listed.get(CLIENTS, {}))}
+    of_clients = listed.get(CLIENTS, {})
+    if not isinstance(of_clients, dict) or not all(
+        isinstance(each, dict)
+        for each in (*of_clients.values(), *(v for k, v in listed.items() if k != CLIENTS))
+    ):
+        raise ValueError("it isn't tables alone")
+    wanted = {**listed, CLIENTS: dict(of_clients)}
     for whose, place in places.items():
         there = listed.get(LANDLORD) if whose == LANDLORD else wanted[CLIENTS].get(client)
         path = str(PLACED / credentials_file(whose, client))

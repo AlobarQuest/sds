@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Final
 
 from kit_lock import Busy, held
-from kit_run import couldnt_check
+from kit_run import StopRun, couldnt_check
 from kit_server import Server
 
 from sds.instance.places import WARDENS_STOP_FILE
@@ -72,15 +72,22 @@ class StopSwitch:
             return placed
 
     def stop(self) -> bool:
-        """Stops the client, here first; whether its container was there to be written too."""
-        self._keep(STOP)
+        """Stops the client, here first; whether its container was there to be written too. When it
+        can't be kept here, the container is stopped all the same, and then that raises."""
+        with contextlib.suppress(StopRun):
+            # Tried again below, where it raises.
+            self._keep(STOP)
         with contextlib.ExitStack() as turn:
             try:
                 turn.enter_context(held(self.folder / TURN, STOPS_WAIT))
-            except Busy:
+            except (Busy, OSError):
                 # Not swallowed: a stop goes ahead without its turn (rule 35).
                 pass
-            self._keep(STOP)
+            try:
+                self._keep(STOP)
+            except StopRun:
+                self._write(STOP)
+                raise
             return self._write(STOP)
 
     def clear(self) -> bool:

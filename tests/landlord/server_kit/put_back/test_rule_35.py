@@ -178,3 +178,24 @@ def test_rule_35_a_stop_that_couldnt_wait_its_turn_wins_over_a_clear_that_lands_
     switch = whole.fresh_switch()
     switch.clear() if word == "clear" else switch.settle()
     assert stops and in_the_container(whole) == kept(whole).read_bytes() == b"stop\n"
+
+
+def test_rule_35_a_stop_the_server_cant_keep_still_stops_the_container_and_is_said(
+    whole, monkeypatch, capsys
+):
+    def full(path, data):
+        raise OSError("made up")
+
+    monkeypatch.setattr("kit_stop.replace_file", full)
+    assert main(["stop", "testclient"], whole.server, whole.kit.root, 0) == 3
+    line = json.loads(capsys.readouterr().out)
+    assert in_the_container(whole) == b"stop\n"
+    assert line["switch"] == "clear" and "couldn't be written" in line["reason"]
+
+
+def test_rule_35_a_stop_with_no_lock_file_to_take_still_stops_both(whole):
+    turn = kept(whole).with_name("wardens-stop.lock")
+    turn.unlink(missing_ok=True)
+    turn.mkdir()
+    assert whole.person_says("stop") == 0
+    assert in_the_container(whole) == kept(whole).read_bytes() == b"stop\n"
