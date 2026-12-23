@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import Final
 
 from kit_derived import (
+    BUCKETS_SETTING,
     CLIENTS_FILE,
     ENVIRONMENT,
+    SETTINGS_FOLDER,
     Names,
     instances_settings,
     records_entry,
@@ -35,7 +37,6 @@ from kit_settings import INSTANCE, RECORD, KitSettings
 from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
 from sds.landlord.clients import ListError, clients_from
-from sds.landlord.settings import OPTIONAL
 from sds.landlord.vendors import NewResource, VendorFailed
 
 # Asked over TCP: while the image first sets the database up, it answers on its own socket alone.
@@ -62,13 +63,10 @@ MIGRATED: Final = """
 SELECT count(*) FROM pg_class
   WHERE oid = to_regclass('record.entries') AND has_table_privilege(:'running', oid, 'INSERT');
 """
-SETTINGS_FOLDER: Final = "opt/sds"
 SETTINGS_FILE: Final = "/etc/sds/settings.toml"
 MIGRATE_ANSWERS: Final = {1: failed, 2: failed, 3: couldnt_check}
 LISTED: Final = "record on the landlord's list"
 BACKUPS: Final = "record's backups"
-# The landlord's setting that names its buckets file.
-[BUCKETS_SETTING] = [each["backup_buckets"][0] for each in OPTIONAL if "backup_buckets" in each]
 # Prints, as a JSON object, the answer to whether the landlord has somewhere to put the client's
 # backups, and the reason: on its own settings, as its own user, by its own readers. What isn't
 # there is failed, and what's there and can't be read is couldn't check. The credential never leaves
@@ -111,6 +109,11 @@ A_BUCKET: Final = (
     "give the client a bucket for its backups, as `docs/operations/landlord-backups.md` says, with"
     " the landlord's two settings for it in the settings file, and run this again"
 )
+
+
+def clients_folder(kit: Kit) -> Path:
+    """What the kit keeps on the server for the client."""
+    return kit.root / SETTINGS_FOLDER / kit.settings.name
 
 
 def new_resource(kit: Kit, name: str, part: str) -> NewResource:
@@ -191,7 +194,7 @@ def _ask(kit: Kit, database: str, sql: str) -> str:
 
 def migrations(kit: Kit) -> bool:
     """The record's tables and grants, by the instance's own command, as the record's owner."""
-    path = kit.root / SETTINGS_FOLDER / kit.settings.name / "instance.settings.toml"
+    path = clients_folder(kit) / "instance.settings.toml"
     changed = write_if_other(path, instances_settings(kit.settings, kit.landlord, kit.record))
     if _ask(kit, kit.settings.instance["record_database"], _named(kit) + MIGRATED).strip() == "1":
         return changed

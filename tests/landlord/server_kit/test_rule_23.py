@@ -17,6 +17,15 @@ from tests.fakes.bitwarden.conftest import FakeSdk, a_token, secret
 from tests.landlord.server_kit.conftest import SDS_OWNER, SECRETS
 
 CREDENTIAL = "/run/sds/landlord-credential"
+# The secrets every settings file gives.
+NAMES = (
+    "coolify_token",
+    "github_app_key",
+    "instance_token",
+    "record_owner_password",
+    "record_password",
+    "change_manager_credential",
+)
 
 
 def test_rule_23_no_secret_is_printed_on_a_command_line_or_sent_to_coolify(world):
@@ -95,20 +104,22 @@ def bitwarden(world, tmp_path, changed_settings):
         sdk.replies[secret_id] = secret(secret_id, organization, project or own, value)
 
     sdk = FakeSdk()
-    for name, value in SECRETS.items():
-        hold(name, value)
+    for name in NAMES:
+        hold(name, SECRETS[name])
     return settings, sdk, hold, token
 
 
 def test_rule_23_each_secret_is_read_by_its_id_from_its_project(bitwarden):
     settings, sdk, _, _ = bitwarden
-    held = read_secrets(settings, lambda *_: sdk)
-    assert {name: value.reveal() for name, value in held.items()} == SECRETS
+    held = read_secrets(settings, NAMES, lambda *_: sdk)
+    assert {name: value.reveal() for name, value in held.items()} == {
+        name: SECRETS[name] for name in NAMES
+    }
 
 
 def stop_of(settings, sdk):
     with pytest.raises(StopRun) as stop:
-        read_secrets(settings, lambda *_: sdk)
+        read_secrets(settings, NAMES, lambda *_: sdk)
     return stop.value
 
 

@@ -162,6 +162,7 @@ def test_a_repository_named_as_the_record_is_refused_before_anything_is_made(cha
 
 def test_the_check_says_what_a_run_puts_on_the_list_and_passes_once_its_there(world, capsys):
     world.run()
+    world.put_back()
     code, lines = checked(world, capsys)
     plan = lines["landlord's list"]["record"]
     assert (plan["name"], plan["database"]) == ("testclient-record", "sds_record")
@@ -172,7 +173,8 @@ def test_the_check_says_what_a_run_puts_on_the_list_and_passes_once_its_there(wo
 def test_the_check_before_any_run_says_the_plan_and_couldnt_check_the_rest(world, capsys):
     code, lines = checked(world, capsys)
     assert lines["landlord's list"]["record"]["name"] == "testclient-record"
-    assert code == 3
+    # The put-back timer isn't there, which is failed.
+    assert code == 1
     assert {lines[each]["answer"] for each in (LISTED, BACKUPS)} == {"couldn't check"}
 
 
@@ -366,7 +368,7 @@ def test_the_backups_script_says_by_the_landlords_own_readers_why_theres_no_buck
 def test_the_command_checks_the_records_entry(world, changed_settings, capsys, tmp_path):
     lock = tmp_path / "lock"
     arguments = ["--check", str(changed_settings())]
-    assert main(arguments, kit_for=lambda _: world.fresh(), user=lambda: 0, lock=lock) == 3
+    assert main(arguments, kit_for=lambda _: world.fresh(), user=lambda: 0, lock=lock) == 1
     assert LISTED in {line.get("step") for line in said(capsys)}
 
 

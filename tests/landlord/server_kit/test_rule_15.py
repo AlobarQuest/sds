@@ -66,7 +66,7 @@ def test_rule_15_a_new_container_of_the_instance_is_joined_and_given_its_files_a
     world.run()
     boxes = world.server.boxes
     first = boxes["testclient-instance"]
-    first.files["/run/sds/wardens-stop"] = (b"clear\n", 0o400, (0, 0))
+    assert world.person_says("clear") == 0
     app = next(u for u, e in world.coolify.resources.items() if e["name"] == "testclient-instance")
     world.coolify._deploy(app)
     assert boxes["testclient-instance"].networks == {INSTANCE}
@@ -75,8 +75,8 @@ def test_rule_15_a_new_container_of_the_instance_is_joined_and_given_its_files_a
     again = boxes["testclient-instance"]
     assert again.networks == {INSTANCE, LANDLORD}
     assert set(again.files) == set(first.files)
-    # A new container holds until a person clears it (rule 35), and its credential is a new one.
-    assert again.files["/run/sds/wardens-stop"][0] == b"stop\n"
+    # The server keeps the switch as the person left it (rule 35), and its credential is a new one.
+    assert again.files["/run/sds/wardens-stop"][0] == b"clear\n"
     credential = "/run/sds/landlord-credential"
     assert again.files[credential] != first.files[credential]
     assert world.run()[2] == []

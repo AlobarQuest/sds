@@ -35,6 +35,7 @@ def test_the_check_says_what_the_landlords_health_does(
     world, capsys, health, answer, reason, exits
 ):
     world.run()
+    world.put_back()
     world.server.states_backup = health
     code, line = _checked(world, capsys)
     assert (code, line["answer"]) == (exits, answer)

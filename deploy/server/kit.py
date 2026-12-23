@@ -1,7 +1,8 @@
 """Puts SDS on one server for one named client, from that server's settings file (rule 15): the
 firewall's boot service, the client's networks, the landlord, the record's database, the landlord's
-list, which names the record so that it can be backed up, the landlord's secrets, the instance, and
-Change Manager. Run it on the server, as root, from the root of this repository:
+list, which names the record so that it can be backed up, the landlord's secrets, the instance,
+Change Manager, and the timer of the put-back pass. Run it on the server, as root, from the root of
+this repository:
 
     .venv/bin/python deploy/server/kit.py <settings file>
 
@@ -14,7 +15,8 @@ it stopped, and a run with nothing left to do changes nothing.
 
 changes nothing. It says how a run names the record on the landlord's list, and checks the reserved
 range, who is on the client's networks, whether the list names the record, whether the record can be
-backed up, and whether the landlord's own state is.
+backed up, whether the landlord's own state is, and the put-back pass (`put_back.py`): its timer, a
+pause, and the last pass that finished.
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
@@ -25,8 +27,6 @@ passed, 1 for failed, 3 for couldn't check, and 4 when a person's step is next.
 """
 
 import argparse
-import fcntl
-import json
 import os
 import sys
 import time
@@ -50,6 +50,7 @@ from kit_landlord import (
     states_backup_check,
     the_list,
 )
+from kit_lock import LOCK, Busy, held
 from kit_networks import (
     check_the_members,
     check_the_private_address,
@@ -71,10 +72,11 @@ from kit_record import (
     record,
     records_database,
 )
-from kit_run import Kit, StopRun
+from kit_run import EXIT_CODES, Kit, StopRun, say
 from kit_secrets import read_secrets
 from kit_server import Server
 from kit_settings import KitSettings
+from kit_timer import PASS_LIMIT, put_back_timer, timer_checks
 
 from sds.checks.result import Answer, Result, combine
 from sds.identity_and_secrets.https_sender import https_sender
@@ -85,10 +87,9 @@ from sds.identity_and_secrets.values import SecretValue
 from sds.instance.settings import SettingsRefusedError
 from sds.landlord.vendors import VendorFailed
 
-EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3}
 A_PERSONS_STEP: Final = 4
-# Held for the whole run, so two runs on a server never act at once, whatever file each is given.
-LOCK: Final = Path("/run/lock/sds-kit.lock")
+# How long a run waits for a put-back pass to end: longer than one may take.
+PASS_WAIT: Final = PASS_LIMIT + 60
 CHECK: Final = "--check"
 THE_LIST: Final = "landlord's list"
 
@@ -116,6 +117,8 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("instance", instance),
     ("instance's files", instances_files),
     ("Change Manager", change_manager),
+    # Before the checks, so that a run one of them stops leaves the timer in place.
+    ("put-back timer", put_back_timer),
     ("networks' members", check_the_members),
     ("landlord's readiness", landlords_readiness),
     ("Warden's stop", wardens_stop),
@@ -160,18 +163,18 @@ def run(kit: Kit) -> int:
                 changed.append(name)
         except StopRun as stop:
             person = "; ".join(each for each in (stop.person, kit.left) if each)
-            _say(step=name, answer=stop.answer.value, reason=stop.reason, person=person)
-            _say(run="stopped", at=name, answer=stop.answer.value, changed=changed)
+            say(step=name, answer=stop.answer.value, reason=stop.reason, person=person)
+            say(run="stopped", at=name, answer=stop.answer.value, changed=changed)
             return A_PERSONS_STEP if stop.person else EXIT_CODES[stop.answer]
         except VendorFailed as error:
             # Not swallowed: the run stops, couldn't check, with the vendor's reason, which holds
             # no secret.
             answer = Answer.COULDNT_CHECK
-            _say(step=name, answer=answer.value, reason=str(error))
-            _say(run="stopped", at=name, answer=answer.value, changed=changed)
+            say(step=name, answer=answer.value, reason=str(error))
+            say(run="stopped", at=name, answer=answer.value, changed=changed)
             return EXIT_CODES[answer]
-        _say(step=name, answer=Answer.PASSED.value, changed=name in changed)
-    _say(run="done", answer=Answer.PASSED.value, changed=changed, person=kit.left)
+        say(step=name, answer=Answer.PASSED.value, changed=name in changed)
+    say(run="done", answer=Answer.PASSED.value, changed=changed, person=kit.left)
     return EXIT_CODES[Answer.PASSED]
 
 
@@ -179,7 +182,7 @@ def check(kit: Kit) -> int:
     """How a run names the record on the landlord's list, and the checks, which need no secret and
     change nothing. The uuid is Coolify's to give, so only a run knows it."""
     entry = records_entry(kit.settings, "the uuid Coolify gives its database")
-    _say(plan=THE_LIST, record=entry)
+    say(plan=THE_LIST, record=entry)
     results = [range_check(kit.server, kit.settings.server["reserved_range"])]
     try:
         found = standing_landlord(kit.server, kit.settings)
@@ -188,15 +191,12 @@ def check(kit: Kit) -> int:
         results += [Result(name, Answer.COULDNT_CHECK, str(error)) for name, _ in CHECKS]
     else:
         results += [each(kit.server, kit.settings, found) for _, each in CHECKS]
+    results += timer_checks(kit)
     for each in results:
-        _say(step=each.check, answer=each.answer.value, reason=each.reason)
+        say(step=each.check, answer=each.answer.value, reason=each.reason)
     whole = combine("the check", results)
-    _say(run="done", answer=whole.answer.value, changed=[])
+    say(run="done", answer=whole.answer.value, changed=[])
     return EXIT_CODES[whole.answer]
-
-
-def _say(**line: object) -> None:
-    print(json.dumps({key: value for key, value in line.items() if value != ""}), flush=True)
 
 
 def main(
@@ -204,6 +204,7 @@ def main(
     kit_for: Callable[[KitSettings], Kit] = the_servers_kit,
     user: Callable[[], int] = os.geteuid,
     lock: Path = LOCK,
+    wait: float = PASS_WAIT,
 ) -> int:
     parser = argparse.ArgumentParser(prog="kit.py", description="Put SDS on this server.")
     parser.add_argument(CHECK, action="store_true", help="change nothing, and check")
@@ -211,22 +212,23 @@ def main(
     given = parser.parse_args(argv)
     if user() != 0:
         return _refused(Answer.COULDNT_CHECK, "run it as root")
-    with lock.open("a") as held:
-        try:
-            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            # Not swallowed: the other run goes on, and this one says so.
-            return _refused(Answer.COULDNT_CHECK, "another run is going")
-        try:
-            settings = read_settings(given.settings)
-        except SettingsRefusedError as refusal:
-            return _refused(Answer.FAILED, "the settings are refused", problems=refusal.problems)
-        kit = kit_for(settings)
-        return check(kit) if given.check else run(kit)
+    try:
+        # Held for the whole run, so two never act at once, whatever file each is given.
+        with held(lock, wait):
+            try:
+                settings = read_settings(given.settings)
+            except SettingsRefusedError as refusal:
+                reason = "the settings are refused"
+                return _refused(Answer.FAILED, reason, problems=refusal.problems)
+            kit = kit_for(settings)
+            return check(kit) if given.check else run(kit)
+    except Busy:
+        # Not swallowed: the other run goes on, and this one says so.
+        return _refused(Answer.COULDNT_CHECK, "another run is going")
 
 
 def _refused(answer: Answer, reason: str, problems: Sequence[str] = ()) -> int:
-    _say(run="refused", answer=answer.value, reason=reason, problems=list(problems))
+    say(run="refused", answer=answer.value, reason=reason, problems=list(problems))
     return EXIT_CODES[answer]
 
 

@@ -2,7 +2,7 @@
 
 `deploy/server/` is one kit that puts SDS on one server for one named client, from one settings file:
 the firewall's boot service, the client's three networks, the landlord, the record's database, the
-instance, and Change Manager. A new server is a new settings file, not new steps. The dev server uses
+instance, Change Manager, and [the put-back pass](#the-put-back-pass)'s timer. A new server is a new settings file, not new steps. The dev server uses
 the same kit ([the dev Coolify run](dev-coolify-run.md)).
 
 The kit creates. It doesn't move a standing part to another image or other limits, which is a
@@ -50,6 +50,10 @@ done yet stops, names the step, and goes on from there when it's run again.
    | `secrets.coolify_token` | The landlord's | A Coolify API token with `read`, `read:sensitive`, `write`, and `deploy` |
    | `secrets.github_app_key` | The landlord's | The GitHub App's private key, PEM |
    | `secrets.instance_token` | The landlord's | The access token of the instance's machine account |
+   | `secrets.landlord_heartbeat_address`, optional | The landlord's | [The landlord's heartbeat](#the-landlords-health-and-heartbeat)'s ping address, whole |
+   | `secrets.instance_heartbeat_address`, optional | The landlord's | [The instance's heartbeat](#the-instances-health-and-heartbeat)'s ping address, whole, another one |
+   | `secrets.landlord_credential`, optional | The landlord's | [The instance's landlord credential](#the-instances-landlord-credential) |
+   | `access_key_id` and `secret_access_key` in `backups.client` and in `backups.landlord`, optional | The landlord's | One half each of [a bucket's R2 credential](landlord-backups.md) |
    | `secrets.record_owner_password` | SDS's for the client | 20 to 200 letters and digits, nothing else |
    | `instance.record_password_secret` | SDS's for the client | The same shape, another value |
    | `instance.change_manager_credential_secret` | SDS's for the client | 43 random URL-safe characters |
@@ -84,12 +88,12 @@ of its own, outside the reserved range.
 35). The run's last line says so in `person`, with the command, for as long as the stop holds:
 
 ```sh
-printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/wardens-stop'
+.venv/bin/python deploy/server/wardens_stop.py clear <client>
 ```
 
-Place the landlord's heartbeat address, so its silence raises an alert:
+Give the landlord its heartbeat address, so its silence raises an alert:
 [how](#the-landlords-health-and-heartbeat). Then the instance's, another one:
-[how](#the-instances-health-and-heartbeat). Until it's there, `person` says so.
+[how](#the-instances-health-and-heartbeat). Until the instance's is there, `person` says so.
 
 Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
 whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
@@ -120,13 +124,10 @@ run's. No line holds a secret.
 
 A run with nothing left to do changes nothing, so running it again is always safe. Run it again:
 
-- **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
-  container that isn't on the client's landlord network, and a new instance or Change Manager has none
-  of the files placed in the last one. A new instance's stop holds again until a person clears it, and
-  it sends no heartbeat until a person [places its address](#the-instances-health-and-heartbeat) again.
-  The instance places [Change Manager's credential](#change-managers-credential) again by itself, but a
-  new Change Manager still needs this run for its settings file, and doesn't start without it.
-  The landlord's placed secrets are on a volume of its own, so its new container still has them;
+- after a deploy that [the put-back pass](#the-put-back-pass) couldn't finish, as its line says. It puts
+  back by itself what a container lacks once Coolify has replaced it, so most deploys need no run;
+- after a deploy on another image: change the image in the settings file first. Until then the pass
+  leaves that container alone;
 - after a change to the settings file. A change to `[landlord]` starts the landlord again. A change to
   the client's repositories, apps, hosts, or share changes [the landlord's list](#changing-the-landlords-list),
   with no restart of the landlord.
@@ -136,8 +137,9 @@ Docker keeps its containers' files and networks. Nor does a restart of the proxy
 back on each client's networks, at its fixed address, within a minute.
 
 A secret already placed is never replaced, since a rotation may have placed a newer one. To place a
-new value by hand, delete the file from the container and run the kit again. The landlord's too: a
-deploy of it doesn't take a new value.
+new value, change it in Bitwarden, and then delete the file from the container: the next put-back pass places
+the new one. The landlord's too: a deploy of it doesn't take a new value. A file the settings give no
+Bitwarden ID for is a person's to place again.
 
 **Checking alone.** This changes nothing and needs no secret:
 
@@ -146,7 +148,97 @@ deploy of it doesn't take a new value.
 ```
 
 It checks that nothing else uses the reserved range, and that the client's landlord network holds the
-landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
+landlord and that client's instance and nothing else. Until both have joined, it's couldn't check. It
+gives three answers for [the put-back pass](#the-put-back-pass) too.
+
+## The put-back pass
+
+When Coolify replaces a container, the files the kit placed in it are gone, and it's on its own network
+alone. A timer, `sds-put-back.timer`, runs a pass each minute, as root, that puts them back
+(`deploy/server/put_back.py`). The kit installs it, and its service is `sds-put-back.service`.
+`put_back_every`, in `[server]`, sets the seconds between two passes, from 30 to 900; it's 60 when it's left
+out.
+
+| Container | What goes back when it's missing | Restarted for |
+|---|---|---|
+| The instance | The Warden's stop, its settings, its Bitwarden token, its landlord credential, its heartbeat's address, and its place on the landlord network | Its settings or its token |
+| The landlord | Its place on the client's landlord network, the GitHub App's key, Coolify's token, its heartbeat's address, and each R2 credential | Nothing |
+| Change Manager | Its settings. The instance puts [its credential](#change-managers-credential) back | Its settings |
+
+- **It never creates, deploys, resizes, or issues anything,** and never replaces a file that's there, but for
+  [the Warden's stop](#the-wardens-stop). That's still the kit's, or a person's.
+- **It leaves a container alone, and says so,** when it's missing, stopped, of another image or other limits
+  than the settings file gives, on another client's network, or one of two. It leaves a landlord alone whose
+  list is missing or doesn't hold the client.
+- **Each secret is read from Bitwarden when its file is missing,** with the kit's token, so
+  `secrets.kit_token_file` stays on the server. No other copy is kept. While Bitwarden can't be reached, those
+  files wait, what needs no secret goes back, and the next pass tries again.
+- **It runs from this repository's folder and the settings file the kit was last run with.** Leave both where
+  they are, or run the kit again from the new place.
+
+**To run one now,** as root, from the repository's root:
+
+```sh
+.venv/bin/python deploy/server/put_back.py <settings file>
+```
+
+It prints one JSON line, and so does each of the timer's: `journalctl -u sds-put-back.service`. `said` is `put
+back`, `nothing needed`, or `couldn't check`; `put_back` and `restarted` name what it did; and `reason` names
+each thing it couldn't do, and why. It exits 0 for passed, 1 for failed, and 3 for couldn't check. A pass may
+take two minutes. It gives way while the kit runs, and a run of the kit waits up to three minutes for a pass.
+
+**To hold it,** as [a restore](restore.md) does:
+
+```sh
+.venv/bin/python deploy/server/put_back.py --pause
+.venv/bin/python deploy/server/put_back.py --resume
+```
+
+A pause holds until it's resumed, through a restart of the server and a run of the kit. When `--pause` answers
+couldn't check, a run or a pass was still going: the pause holds from then on, so wait for that one to end.
+
+`kit.py --check` answers for it:
+
+| `step` | Passed | Failed | Couldn't check |
+|---|---|---|---|
+| `put-back timer` | It's installed as the settings file gives it, on, and counting | It isn't: run the kit | systemd or its files couldn't be read |
+| `put-back pause` | There's none | It's paused: resume it | It couldn't be read |
+| `last put-back pass` | The last one that finished passed | It failed, or none has finished for too long | It couldn't check something, or none has finished yet |
+
+## The Warden's stop
+
+While the stop is set, the instance acts on nothing (rule 35). To set it or clear it, on the server, as root,
+from the repository's root:
+
+```sh
+.venv/bin/python deploy/server/wardens_stop.py stop <client>
+.venv/bin/python deploy/server/wardens_stop.py clear <client>
+```
+
+It takes no settings file, so a bad one never holds up a stop. The switch's home is
+`/opt/sds/<client>/wardens-stop`, for root alone. The command writes that first, and then the instance's
+container. When it exits 3, `switch` says what the server holds now: run it again.
+
+- **A new container gets the server's switch,** from the put-back pass or the kit. A stop holds through a
+  deploy, and so does a clear.
+- **The stricter wins.** At each pass, a stop in either place becomes a stop in both. A switch that's missing,
+  that can't be read, or that holds anything but `clear` is a stop.
+- **Only `clear` clears.** Writing `clear` into the container by hand is undone by the next pass. A stop written
+  there by hand holds, but is lost if the container is replaced before the next pass, so use the command.
+
+A server that an earlier kit set up has no switch, so the first run of this kit sets the stop. Look at why it
+was clear, and clear it again.
+
+## The instance's landlord credential
+
+The landlord makes this credential and keeps only its hash. `secrets.landlord_credential` is optional, and
+left out by default. Without it, a pass can't put the credential back in a replaced instance: it says `the
+settings give no Bitwarden ID for it: run the kit`, and a run of the kit has the landlord make a new one.
+
+When it's given, it's the ID of a secret in the landlord's project that holds the credential. A pass and the
+kit place that one while the landlord knows its hash. When the landlord knows another, a pass says
+`Bitwarden's isn't the one the landlord knows` and places nothing, a run of the kit makes a new one, and its
+`person` says that the ID holds another credential than the instance's.
 
 ## What the landlord runs with
 
@@ -239,7 +331,9 @@ landlord that stops, or loses Docker, still raises an alert. It says success whe
 and failure when one failed. When one couldn't check it sends nothing, and Healthchecks alerts on the
 silence. A send that fails is in the log, and the next beat sends again.
 
-**To place its address:**
+**To give it its address,** store it in Bitwarden, in the landlord's project, with its ID in the settings file as
+`landlord_heartbeat_address`, in `[secrets]`, and run the kit. A pass puts it back if it's lost. Step 1 makes the
+address. With no ID there, place it by hand, with all three steps:
 
 1. In Healthchecks, add a check for this landlord, with a period of `SDS_LANDLORD_HEARTBEAT_SECONDS`, a
    grace time of 10 minutes, so a start or one slow answer raises nothing, and its alerts going to
@@ -296,7 +390,9 @@ runner can't hold up. It says:
 The instance's log gives the reason for each failure and each silence, with the lane's name. A send that
 fails is in the log too, and the next beat sends again.
 
-**To place its address:**
+**To give it its address,** store it in Bitwarden, in the landlord's project, with its ID in the settings file as
+`instance_heartbeat_address`, in `[secrets]`, and run the kit. A pass puts it back in each new container. Step 1
+makes the address. With no ID there, place it by hand, with all three steps:
 
 1. In Healthchecks, add a check for this instance, apart from the landlord's, with a period of
    `heartbeat_every`, a grace time of 10 minutes, so a deploy or a slow first pass raises nothing, and its
@@ -312,8 +408,8 @@ fails is in the log too, and the next beat sends again.
 3. Within two beats the check in Healthchecks is up, and `/health/ready` gives `heartbeat` as `set up`.
 
 The same command replaces an address, with no restart. Coolify makes a new container at each deploy of
-the instance, without the file, so place it again after each one, as the stop is cleared again. If
-that's forgotten, Healthchecks alerts on the silence.
+the instance, without the file, so an address placed by hand has to be placed again after each one. If that's
+forgotten, Healthchecks alerts on the silence.
 
 ## Change Manager's credential
 
@@ -338,9 +434,9 @@ check:
 |---|---|
 | The landlord refused to place it, or couldn't check the place | Look at the landlord's log, and that its list has Change Manager |
 | The store didn't give its value | Look at Bitwarden, and the instance's token |
-| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, the store's value isn't the one the instance started with: start the instance again, and if that makes a new container, clear its stop and place its heartbeat address again |
+| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, the store's value isn't the one the instance started with: start the instance again. If that makes a new container, the put-back pass gives it its files |
 | It's placed again, and the check couldn't check | Look at Change Manager's log |
-| Its check hasn't passed within its time limit, `credential_check_time_limit` | Run the kit, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
+| Its check hasn't passed within its time limit, `credential_check_time_limit` | Look at [the put-back pass](#the-put-back-pass)'s last line, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
 
 Each place, and its answer, is a line in the instance's log, with no value in it.
 
@@ -421,7 +517,10 @@ HTTP by their containers' names there, and the landlord checks the credential at
 ## Undoing a run
 
 It deletes the client's record and the landlord's state. Look at what each holds, and take a copy of
-the record, before deleting it. In this order:
+the record, before deleting it. First take out the put-back pass, so that nothing goes back:
+`systemctl disable --now sds-put-back.timer`; delete `sds-put-back.timer` and `sds-put-back.service` from
+`/etc/systemd/system`; `systemctl daemon-reload`; and delete each `put-back.*` file from
+`/opt/sds`. Then, in this order:
 
 1. In Coolify, delete the client's members' apps, `<client>-change-manager`, `<client>-instance`,
    `<client>-record`, and the service `sds-landlord`, each with its volumes. Then delete the two

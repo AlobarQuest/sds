@@ -48,8 +48,12 @@ LAUNCHES_FOLDER: Final = f"{STATE}/launches"
 GITHUB_APP_KEY: Final = "github-app-key"
 COOLIFY_TOKEN: Final = "coolify-token"
 DOCKER_SOCKET: Final = "/var/run/docker.sock"
+# What the kit keeps on the server itself, for root alone.
+SETTINGS_FOLDER: Final = "opt/sds"
 # The image gives this one itself, so the kit never does.
 IMAGES_OWN: Final = "SDS_LANDLORD_COMMIT"
+# The landlord's setting that names its buckets file.
+[BUCKETS_SETTING] = [each["backup_buckets"][0] for each in OPTIONAL if "backup_buckets" in each]
 # Change Manager's settings that are the instance's too, with the same value.
 SHARED: Final = ("login_service", "login_service_published_keys", "change_manager", "wardens_view")
 
@@ -88,6 +92,12 @@ class Names:
     def change_manager(self) -> str:
         return f"{self.client}-change-manager"
 
+    @property
+    def new_credential(self) -> str:
+        """Where the landlord makes the instance's credential, in its own container. The kit removes
+        whatever is there."""
+        return f"{STATE}/{self.client}-credential"
+
 
 def read_settings(path: Path) -> KitSettings:
     """The settings file at `path`, or `SettingsRefusedError` naming every setting that's bad."""
@@ -98,6 +108,7 @@ def read_settings(path: Path) -> KitSettings:
         (INSTANCE, _instances_problems),
         (CHANGE_MANAGER, _change_managers_problems),
         ("client", _lists_problems),
+        ("backups", _backups_problems),
     ):
         problems += [f"{table}: {problem}" for problem in check(settings)]
     if problems:
@@ -246,6 +257,18 @@ def _landlords_problems(settings: KitSettings) -> list[str]:
         except SettingError as error:
             problems += [f"{name}: it's of the wrong shape" for name in error.settings]
     return problems
+
+
+def _backups_problems(settings: KitSettings) -> list[str]:
+    """The kit writes the buckets file beside the landlord's list, where the copy of the landlord's
+    state looks for it, and never over a file of the landlord's own."""
+    given = settings.landlord.get(BUCKETS_SETTING)
+    path = Path(given if isinstance(given, str) else "/")
+    kept = (CLIENTS_FILE, HASHES_FILE, LAUNCHES_FOLDER, Names(settings.name).new_credential)
+    theirs = {Path(each) for each in kept}
+    if not settings.backups or (path.parent == Path(STATE) and path not in theirs):
+        return []
+    return [f"it needs landlord.{BUCKETS_SETTING}, a file of its own directly in {STATE}"]
 
 
 def _instances_problems(settings: KitSettings) -> tuple[str, ...]:

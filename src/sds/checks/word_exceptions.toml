@@ -64,6 +64,11 @@ phrase = "CHANGED_FIELD: Final = \"revision_date\""
 reason = "Bitwarden's SDK names the field that dates a secret's last change so; this is the one place the name is written."
 
 [[exception]]
+file = "deploy/server/kit_timer.py"
+phrase = "SINCE_THE_LAST: Final = \"OnUnitInactiveSec\""
+reason = "systemd names this setting of a timer so; this is the one place the name is written."
+
+[[exception]]
 file = "deploy/server/kit_networks.py"
 phrase = "FIRST_SECTION: Final = \"[Unit]\""
 reason = "systemd names this section of a service's file so; this is the one place the name is written."

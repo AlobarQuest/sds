@@ -1,15 +1,12 @@
-"""Rule 35, the kit's part: a new instance holds until a person clears the Warden's stop, and the
-kit never clears it nor sets it again. A finished run whose instance still holds says so, and how a
-person clears it."""
+"""Rule 35, the kit's part: a new client's instance holds until a person clears the Warden's stop,
+and the kit never clears it. A finished run whose instance still holds says so, and how a person
+clears it. `put_back/test_rule_35.py` holds the switch itself."""
 
 from pathlib import Path
-
-import pytest
 
 from tests.landlord.server_kit.conftest import KIT
 
 STOP = "/run/sds/wardens-stop"
-HEARTBEAT = "/run/sds/heartbeat-address"
 RUNBOOK = Path(KIT).parents[1] / "docs" / "operations" / "server-run.md"
 
 
@@ -22,7 +19,7 @@ def test_rule_35_the_stop_is_placed_before_the_token_the_instance_starts_on(worl
 
 def test_rule_35_a_stop_a_person_cleared_is_left_as_they_left_it(world):
     world.run()
-    world.server.boxes["testclient-instance"].files[STOP] = (b"clear\n", 0o400, (0, 0))
+    assert world.person_says("clear") == 0
     assert world.run()[2] == []
     assert world.server.boxes["testclient-instance"].files[STOP][0] == b"clear\n"
 
@@ -36,13 +33,8 @@ def test_rule_35_a_finished_run_says_the_stop_still_holds_and_how_a_person_clear
         assert command.replace("testclient", "<client>") in RUNBOOK.read_text()
 
 
-@pytest.mark.parametrize("text", [b"clear", b"clear\n"])
-def test_rule_35_a_cleared_stop_leaves_a_person_nothing_to_do(world, text):
-    world.run()
-    files = world.server.boxes["testclient-instance"].files
-    files[STOP] = (text, 0o400, (0, 0))
-    files[HEARTBEAT] = (b"a made-up address", 0o400, (1, 1))
-    assert "person" not in world.run()[1][-1]
+def test_rule_35_a_cleared_stop_leaves_a_person_nothing_to_do(whole):
+    assert "person" not in whole.run()[1][-1]
 
 
 def test_rule_35_a_stop_of_any_other_text_still_holds(world):

@@ -84,8 +84,15 @@ On the server, as root:
 
 Restore beside whatever is there, and swap the names once it passed. Nothing is deleted.
 
-1. **Get the Warden's go-ahead**, and stop the client's instance and Change Manager in Coolify, so that
-   nothing adds to a record that's about to be replaced.
+1. **Get the Warden's go-ahead**, [pause the put-back pass](server-run.md#the-put-back-pass), so that it touches
+   nothing until the last step, and stop the client's instance and Change Manager in Coolify, so that nothing adds
+   to a record that's about to be replaced. On the server, as root, from the repository's root:
+
+   ```sh
+   .venv/bin/python deploy/server/put_back.py --pause
+   ```
+
+   Go on only once it answers `passed`.
 2. **If the database server is gone**, list what still exists
    ([After a loss](landlord-backups.md#after-a-loss-never-repeat-a-create)), and then run the server kit.
    It makes the server, the roles, and a new record with no entries. Stop the instance and Change Manager
@@ -122,8 +129,17 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
 7. **If the instance is a later version than the one that wrote the backup**, apply its migrations
    before it starts, with `sds-migrate-record`, which is safe to run again
    (`src/sds/instance/migrate_record.py`). An instance whose migrations aren't applied isn't ready.
-8. **Start the instance and Change Manager.** The instance acts on nothing until a person clears the
-   Warden's stop.
+8. **Set the Warden's stop, start the instance and Change Manager, and resume the put-back pass,** which gives a new
+   container its files. The server keeps the stop as it was before the restore, so set it first:
+
+   ```sh
+   .venv/bin/python deploy/server/wardens_stop.py stop <client>
+   # Start both in Coolify, then:
+   .venv/bin/python deploy/server/put_back.py --resume
+   ```
+
+   The instance acts on nothing until a person
+   [clears the stop](server-run.md#the-wardens-stop).
 9. **Tell the Warden what's missing:** everything added after the backup's time. What SDS did in that
    time still happened, such as a release, and the record no longer says so.
 
@@ -146,7 +162,9 @@ damaged: the key that ends in `.dump`, with its `.manifest.json` beside it.
 
 On the server, as root:
 
-1. **Stop the landlord:** the service `sds-landlord`, in Coolify. Keep its volumes. Until step 8,
+1. **Pause [the put-back pass](server-run.md#the-put-back-pass),** from the repository's root, and go on only once
+   it answers `passed`: `.venv/bin/python deploy/server/put_back.py --pause`. Then **stop the landlord:** the
+   service `sds-landlord`, in Coolify. Keep its volumes. Until step 8,
    don't run the server kit, `sds-onboard`, or anything else that asks for a create.
 2. **Find its two volumes,** the state's and the placed files':
 
@@ -166,11 +184,11 @@ On the server, as root:
      'cp -a /from/. /to/ && diff -r /from /to && find /from -mindepth 1 -delete'
    ```
 
-4. **If the credential's file is gone,** place it again. The clients' R2 credentials, the GitHub App's
-   key, Coolify's token, and the heartbeat's address were on that volume too, and no copy holds them. Place
-   each client's the same way, at the path the restored buckets file gives; the kit places the key and the
-   token, and [the heartbeat's address](server-run.md#the-landlords-health-and-heartbeat) has steps of its
-   own. Run this, paste `<access key id>:<secret access key>`, and press Enter:
+4. **If the credential's file is gone,** place it again, since the next step needs it before the kit runs. The
+   clients' R2 credentials, the GitHub App's key, Coolify's token, and the heartbeat's address were on that volume
+   too, and no copy holds them. Step 8 places each one that the settings file gives a Bitwarden ID for. Place any
+   other client's credential the same way as this one, at the path the restored buckets file gives, and
+   [the heartbeat's address](server-run.md#the-landlords-health-and-heartbeat) by its own steps. Run this, paste `<access key id>:<secret access key>`, and press Enter:
 
    ```sh
    read -rs credential && printf %s "$credential" | docker run --rm -i --network none \
@@ -207,5 +225,6 @@ On the server, as root:
 8. **Run the server kit,** once the Warden has settled what the comparison found. It puts the landlord
    back on the client's network, and makes a new credential for an instance whose own is newer than the
    copy.
-9. **Check it:** `/health/ready` gives `state_backup` as `passed`, and `kit.py --check` gives
+9. **Resume the put-back pass:** `.venv/bin/python deploy/server/put_back.py --resume`.
+10. **Check it:** `/health/ready` gives `state_backup` as `passed`, and `kit.py --check` gives
    `record's backups` as `passed`. Keep `sds-landlord-state-before` until the Warden says it can go.

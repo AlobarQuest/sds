@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from kit_networks import BOOT_SERVICE
 
 from sds.landlord.launch_network import NOT_PUBLIC
 from tests.landlord.server_kit.conftest import KIT
@@ -214,24 +215,24 @@ def test_the_boot_service_runs_the_script_before_docker_on_the_settings_ranges(w
 
 def test_the_boot_service_is_enabled_and_active_once_installed(world):
     world.run()
-    assert world.server.enabled and world.server.active
+    assert BOOT_SERVICE in world.server.enabled & world.server.active
     assert world.run()[2] == []
 
 
 def test_a_boot_service_that_isnt_active_is_started_again(world):
     world.run()
-    world.server.active = False
+    world.server.active.remove(BOOT_SERVICE)
     code, lines, changes = world.run()
-    assert (code, changes) == (0, ["systemctl restart"])
+    assert (code, changes) == (0, [f"systemctl restart {BOOT_SERVICE}"])
     assert lines[-1]["changed"] == ["firewall"]
-    assert world.server.active
+    assert BOOT_SERVICE in world.server.active
 
 
 def test_a_changed_boot_service_is_started_again_on_its_new_ranges(world):
     world.run()
     path = world.kit.root / "etc/systemd/system/sds-firewall.service"
     path.write_text("an older one")
-    assert world.run()[2] == ["systemctl daemon-reload", "systemctl restart"]
+    assert world.run()[2] == ["systemctl daemon-reload", f"systemctl restart {BOOT_SERVICE}"]
 
 
 def test_a_rule_the_server_refuses_stops_the_run_with_its_reason(world):
