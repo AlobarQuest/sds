@@ -15,7 +15,7 @@ from sds.instance.alarm import SendsAlerts
 from sds.instance.alert_keys import exposure_key, path_key
 from sds.intake.answers import Taken
 from sds.intake.exposure_lane import ExposureReport
-from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.alert import FIRING, RESOLVED, Alert
 from sds.modules.alert_hub.answers import Send
 
 LOG = structlog.get_logger(__name__)
@@ -63,10 +63,13 @@ def report_alert(taken: Taken) -> RunnerAlert:
     return _ABOUT_A_REPORT[taken]
 
 
-def send_alert(sender: SendsAlerts, key: str, alert: RunnerAlert, message: str) -> bool:
-    """Send `alert` as firing, with `message`, log a send that failed, and say if it was sent."""
+def send_alert(
+    sender: SendsAlerts, key: str, alert: RunnerAlert, message: str, status: str = FIRING
+) -> bool:
+    """Send `alert`, firing unless `status` says resolved, with `message`, log a send that failed,
+    and say if it was sent."""
     sending = Alert(
-        key=key, severity=alert.severity, status="firing", title=alert.title, message=message
+        key=key, severity=alert.severity, status=status, title=alert.title, message=message
     )
     try:
         sent = sender.send(sending)
@@ -86,7 +89,7 @@ def path_check(instance: str) -> Alert:
     return Alert(
         key=path_key(instance),
         severity=WARNING,
-        status="resolved",
+        status=RESOLVED,
         title="An instance checks its path to alert-hub",
         message="Nothing is wrong: this only checks that an alert would arrive.",
     )

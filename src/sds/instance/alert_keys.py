@@ -106,11 +106,10 @@ def restart_key(instance: str, member: MemberName | None) -> str:
     return f"sds:{key_part(instance)}:restart:{key_part(about)}"
 
 
-def down_key(instance: str, member: MemberName, came_back: int) -> str:
-    """One key for each time a member's app goes down: raised again each time a restart brought it
-    back before."""
+def down_key(instance: str, member: MemberName) -> str:
+    """One key for each member's app that's down, resolved once the app is back."""
     about = json.dumps([member.client, member.name])
-    return raised_again(f"sds:{key_part(instance)}:app-down:{key_part(about)}", came_back)
+    return f"sds:{key_part(instance)}:app-down:{key_part(about)}"
 
 
 def backup_key(instance: str, member: MemberName | None) -> str:

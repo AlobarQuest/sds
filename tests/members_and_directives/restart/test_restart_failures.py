@@ -10,7 +10,7 @@ import pytest
 
 from sds.identity_and_secrets import restart_call
 from sds.intake.answers import Taken
-from sds.intake.restart_lane import AppDown, Then
+from sds.intake.restart_lane import AppBack, AppDown, Then
 from sds.orchestrator.conveyor import RESTART_READ_WAITS, StageRaisedError, StepKind
 from sds.orchestrator.entries import Moved, Outcome, Replied, Retried, Stuck
 from sds.orchestrator.stages import Stage
@@ -104,7 +104,7 @@ def test_restarts_past_their_limit_start_none_and_are_reported(flow):
     [report] = flow.report()
 
     assert report.past_the_limit and report.member == NAME
-    assert flow.downs == [AppDown(NAME, APP, Then.PAST_THE_LIMIT, 1)]
+    assert flow.downs == [AppDown(NAME, APP, Then.PAST_THE_LIMIT)]
     assert len(flow.works()) == 1
 
 
@@ -205,20 +205,23 @@ def test_zero_attempts_reports_the_app_and_starts_no_restart(flow):
     flow.lane = flow.a_lane(attempts=0)
 
     assert flow.report() == ()
-    assert flow.downs == [AppDown(NAME, APP, Then.NO_ATTEMPTS, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.NO_ATTEMPTS)]
     assert flow.works() == ()
 
 
-def test_each_restart_that_brought_the_app_back_is_counted_when_its_down_again(flow):
-    for times in range(2):
+def test_an_app_down_again_after_a_restart_brought_it_back_is_reported_back_once(flow):
+    for expected in ([], [AppBack(NAME, APP)]):
         flow.app.up = False
         flow.report()
-        assert [down.came_back for down in flow.downs] == [times]
+        assert flow.backs == expected
+        flow.later(minutes=10)
+        flow.report()
+        assert flow.backs == []
         flow.run()
         flow.later(minutes=10)
 
 
-def test_a_record_that_cant_be_read_for_a_while_keeps_the_count(flow):
+def test_a_record_that_cant_be_read_for_a_while_reports_no_app_back(flow):
     flow.report()
     flow.run()
     flow.app.up = False
@@ -232,9 +235,13 @@ def test_a_record_that_cant_be_read_for_a_while_keeps_the_count(flow):
     flow.record.entries = no_answer
     flow.later(minutes=10)
     flow.report()
-    flow.record.entries = read
+    assert [down.then for down in flow.downs] == [Then.COULDNT_CHECK]
+    assert flow.backs == []
 
-    assert [(down.then, down.came_back) for down in flow.downs] == [(Then.COULDNT_CHECK, 1)]
+    flow.record.entries = read
+    flow.later(minutes=10)
+    flow.report()
+    assert flow.backs == []
 
 
 def test_a_record_that_cant_be_read_still_reports_the_app_down_and_restarts_nothing(flow):
@@ -244,7 +251,7 @@ def test_a_record_that_cant_be_read_still_reports_the_app_down_and_restarts_noth
 
     flow.lane = flow.a_lane(works=NoAnswer())
     assert flow.report() == ()
-    assert flow.downs == [AppDown(NAME, APP, Then.COULDNT_CHECK, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.COULDNT_CHECK)]
     flow.later(hours=1, minutes=5)
 
     [report] = flow.report()

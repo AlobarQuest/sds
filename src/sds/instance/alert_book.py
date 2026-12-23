@@ -11,6 +11,11 @@ What it holds is in memory, never the record (rule 28), and an alert is known by
 - **Closed.** `now_open` says which conditions a part of a pass found open. One that's no longer
   open is forgotten, so it's sent at once when it opens again. Its alert is still tried until
   alert-hub takes it.
+- **Over.** A resolved alert is tried in every pass until alert-hub takes it, and is then forgotten.
+  alert-hub ignores one for an alert that isn't open. Firing and resolved alerts on one key reach
+  alert-hub in the order they were raised: each waits until it has taken those before it. So a
+  condition that ended before its alert was taken is still told, and one that opens again is told
+  as new.
 - **Refused.** An alert refused as it's written, such as one too long, would be refused every time.
   So `INSTEAD`, in fixed words, goes in its place on the same key, and the log says why. Until
   alert-hub takes that one, whatever is raised on the key is answered by it.
@@ -41,7 +46,7 @@ from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.instance.alarm import SendsAlerts
 from sds.instance.kinds import WholeNumber
 from sds.instance.off_the_loop import NotAnsweredYet
-from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.alert import RESOLVED, Alert
 from sds.modules.alert_hub.answers import Send, SendAnswer
 
 LOG = structlog.get_logger(__name__)
@@ -72,7 +77,7 @@ class _Kept:
     while it hasn't, and `failed` says that one in any pass was more than an answer not come yet.
     `unanswered` says one was that. `closed` says the condition isn't open any more, or never stays
     open. `instead` says the alert as it was written was refused, so `alert` is the one in fixed
-    words."""
+    words. `before` are the alerts on the same key that alert-hub has to take first."""
 
     alert: Alert
     taken: SendAnswer | None = None
@@ -82,6 +87,7 @@ class _Kept:
     unanswered: bool = False
     closed: bool = False
     instead: bool = False
+    before: tuple["_Kept", ...] = ()
 
 
 class AlertBook:
@@ -113,19 +119,26 @@ class AlertBook:
     def send(self, alert: Alert) -> SendAnswer:
         """alert-hub's answer to `alert`, sent now unless this pass tried it already or alert-hub
         took it less than `every` ago."""
+        over = alert.status == RESOLVED
         with self._lock:
             kept = self._kept.get(alert.key)
+            before = () if kept is None or kept.taken is not None else kept.before
+            if kept is not None and kept.alert.status != alert.status:
+                # The condition ended or opened again, so this is another alert, after that one.
+                if kept.taken is None:
+                    before = (*before, kept)
+                kept = None
             if kept is not None and kept.taken is None and kept.tried is not None:
-                kept.closed = False
+                kept.closed = over
                 if not kept.instead:
                     kept.alert = alert
                 return kept.tried
             if kept is not None and kept.taken is not None and not self._is_due(kept):
                 return kept.taken
             if kept is not None and kept.taken is None and kept.instead:
-                kept.closed = False
+                kept.closed = over
             else:
-                kept = self._kept[alert.key] = _Kept(alert)
+                kept = self._kept[alert.key] = _Kept(alert, closed=over, before=before)
         return self._try(kept)
 
     def now_open(self, group: Hashable, keys: Collection[str], *, whole: bool) -> None:
@@ -200,6 +213,11 @@ class AlertBook:
         return not timedelta(0) <= self._clock() - since < period
 
     def _try(self, kept: _Kept) -> SendAnswer:
+        while kept.before:
+            answer = self._try(kept.before[0])
+            if answer.answer is not Send.SENT:
+                return self._not_taken_yet(kept, answer)
+            kept.before = kept.before[1:]
         alert = kept.alert
         answer = self._ask(alert)
         if answer.answer is Send.REFUSED and not kept.instead:
@@ -207,18 +225,22 @@ class AlertBook:
             kept.alert = replace(alert, title=REFUSED_TITLE, message=INSTEAD)
             kept.instead = True
             answer = self._ask(kept.alert)
+        if answer.answer is not Send.SENT:
+            return self._not_taken_yet(kept, answer)
         with self._lock:
-            if answer.answer is not Send.SENT:
-                kept.tried = answer
-                if isinstance(answer, NotAnsweredYet):
-                    kept.unanswered = True
-                else:
-                    kept.failed = True
-                return answer
             kept.taken, kept.at = answer, self._clock()
             if kept.closed and self._kept.get(alert.key) is kept:
                 del self._kept[alert.key]
         LOG.info("an alert was sent", key=alert.key)
+        return answer
+
+    def _not_taken_yet(self, kept: _Kept, answer: SendAnswer) -> SendAnswer:
+        with self._lock:
+            kept.tried = answer
+            if isinstance(answer, NotAnsweredYet):
+                kept.unanswered = True
+            else:
+                kept.failed = True
         return answer
 
     def _ask(self, alert: Alert) -> SendAnswer:

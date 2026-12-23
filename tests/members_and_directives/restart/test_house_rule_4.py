@@ -67,7 +67,7 @@ def test_house_rule_4_turned_off_for_the_member_reports_the_app_and_restarts_not
     flow.lane = flow.a_lane(off=frozenset({NAME.name}))
 
     assert flow.report() == ()
-    assert flow.downs == [AppDown(NAME, APP, Then.TURNED_OFF, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.TURNED_OFF)]
     assert flow.works() == ()
     assert flow.restarts.asked == []
 
@@ -115,7 +115,7 @@ def test_house_rule_4_a_down_app_is_reported_and_restarted_beside_work_not_actin
 
     [report] = flow.report()
 
-    assert flow.downs == [AppDown(NAME, APP, Then.RESTARTED, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.RESTARTED)]
     assert report.answer.taken is Taken.STORED
     assert flow.run().kind is StepKind.FINISHED
     assert len(flow.restarts.restarted) == 1
@@ -132,14 +132,14 @@ def test_house_rule_4_beside_an_acting_deploy_its_reported_and_restarted_past_th
     flow.stands(flow.asks(name, stage), stage=stage)
 
     assert flow.report() == ()
-    assert flow.downs == [AppDown(NAME, APP, Then.ACTING, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.ACTING)]
     flow.now += flow.limits.of(stage)
     assert flow.report() == ()
 
     flow.later(minutes=5)
     [report] = flow.report()
 
-    assert flow.downs == [AppDown(NAME, APP, Then.RESTARTED, 0)]
+    assert flow.downs == [AppDown(NAME, APP, Then.RESTARTED)]
     assert report.answer.taken is Taken.STORED
     assert flow.run().kind is StepKind.FINISHED
     assert len(flow.restarts.restarted) == 1

@@ -10,9 +10,12 @@ couldn't check for longer than `couldnt_check_after`, Intake's time limit, each 
 couldn't check, which the runner raises as an alert (rule 21).
 
 An app that's down gives an `AppDown`, whatever else is true of its member, and the runner raises it
-as one alert for each time it goes down. It says what SDS does about it (`Then`). The restart starts
-by reporting the fact `APP_DOWN`, by the health module, through Intake's "something happened" door,
-whose rule gives a restart. None starts:
+as an alert. It says what SDS does about it (`Then`). An app that's back gives an `AppBack`, which
+resolves that alert, so each time an app goes down notifies the Warden. It's given at the first run
+that finds the app up, after it was down or after the instance starts, and, with an `AppDown`, when
+the app is down again and a restart brought it back since the last run. Couldn't check gives none.
+The restart starts by reporting the fact `APP_DOWN`, by the health module, through Intake's
+"something happened" door, whose rule gives a restart. None starts:
 
 - while house rule 4 is turned off for the member (`off`, a setting), or with zero `attempts`;
 - while a work of the member's is acting on the app, a deploy or a rollback that SDS asked for and
@@ -101,15 +104,23 @@ class Then(Enum):
 
 @dataclass(frozen=True)
 class AppDown:
-    """A member's app that failed its health check in every try. `came_back` counts the restarts
-    that brought it back before, as the record holds them, so each time it goes down again after
-    one is told apart. It never falls while the lane runs, so a record that can't be read for a
-    while makes no second alert."""
+    """A member's app that failed its health check in every try."""
 
     member: MemberName
     app: str
     then: Then
-    came_back: int
+
+
+@dataclass(frozen=True)
+class AppBack:
+    """A member's app that has answered since it was last down, or that's up at the first run after
+    the instance starts, when no one knows whether it was reported down before."""
+
+    member: MemberName
+    app: str
+
+
+type LaneReport = RestartReport | AppDown | AppBack
 
 
 @dataclass(frozen=True)
@@ -131,8 +142,11 @@ class RestartLane:
     """`members` gives the client's members, a `Portfolio` or `Unread`, as the door reads them.
     `health` reads one host and path once. `off` names the members house rule 4 is turned off
     for. `limits` are the stages' time limits, which bound how long a deploy or a rollback counts as
-    acting. `looked` holds what the last run looked at whole: each member whose app it could check,
-    and None for the members' list."""
+    acting. `_up` holds the members whose app was up when it was last known, and `_came_back` how
+    many restarts brought each one's app back, when it was last down. After the instance starts both
+    are empty, so an app that's down then, and that a restart ever brought back, notifies again:
+    twice is better than never. `looked` holds what the last run looked at whole: each member whose
+    app it could check, and None for the members' list."""
 
     members: Callable[[], object]
     parts: ReadsReleaseParts
@@ -149,12 +163,14 @@ class RestartLane:
     _last: datetime | None = field(default=None, init=False)
     _unsure_since: dict[MemberName | None, datetime] = field(default_factory=dict, init=False)
     _unread_of_anyone: tuple[UnreadWork, ...] = field(default=(), init=False)
+    _up: set[MemberName] = field(default_factory=set, init=False)
     _came_back: dict[MemberName, int] = field(default_factory=dict, init=False)
     looked: set[MemberName | None] = field(default_factory=set, init=False)
 
-    def report(self, now: datetime) -> tuple[RestartReport | AppDown, ...]:
-        """For each app that's down, an `AppDown`, and what came of its restart; for one that
-        couldn't check past Intake's time limit, that; none for an app that's up."""
+    def report(self, now: datetime) -> tuple[LaneReport, ...]:
+        """For each app that's down, an `AppDown`, and what came of its restart; for one that's
+        back, an `AppBack`; for one that couldn't check past Intake's time limit, that; none for an
+        app that's still up."""
         self.looked = set()
         if self._last is not None and now < self._last + self.every:
             return ()
@@ -169,7 +185,7 @@ class RestartLane:
             # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
             return self._unsure(None, f"the client's members: {type(error).__name__}", now)
         self._sure(None)
-        reports: list[RestartReport | AppDown] = []
+        reports: list[LaneReport] = []
         self._unread_of_anyone = ()
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
@@ -180,9 +196,7 @@ class RestartLane:
             reports.append(RestartReport(None, why))
         return tuple(reports)
 
-    def _member(
-        self, member: MemberName, listed: object, now: datetime
-    ) -> tuple[RestartReport | AppDown, ...]:
+    def _member(self, member: MemberName, listed: object, now: datetime) -> tuple[LaneReport, ...]:
         try:
             _, part = self.parts.release_part(member)
         except Exception as error:
@@ -201,35 +215,40 @@ class RestartLane:
         if health is not Answer.FAILED:
             if health is Answer.PASSED:
                 self._sure(member)
-                return ()
+                if member in self._up:
+                    return ()
+                self._up.add(member)
+                return (AppBack(member, part.app),)
             return self._unsure(member, f"the health of the app {part.app}", now)
         return self._down(member, part.app, listed, now)
 
     def _down(
         self, member: MemberName, app: str, listed: object, now: datetime
-    ) -> tuple[RestartReport | AppDown, ...]:
-        """The app's down: that, always, and what came of its restart."""
+    ) -> tuple[LaneReport, ...]:
+        """The app's down: that, always, after an `AppBack` when a restart brought it back since the
+        last run, and what came of its restart."""
+        self._up.discard(member)
         try:
             standing = self._standing(member, now)
         except Exception as error:
             # Not swallowed: the app is reported down, and its work as couldn't check, naming the
             # error's type. Its text can hold a row's.
             unsure = self._unsure(member, f"the record of work: {type(error).__name__}", now)
-            known = self._came_back.get(member, 0)
-            return (AppDown(member, app, Then.COULDNT_CHECK, known), *unsure)
+            return (AppDown(member, app, Then.COULDNT_CHECK), *unsure)
         self._sure(member)
         self._unread_of_anyone = standing.unread_of_anyone
         then = self._then(member, standing, now)
-        came_back = max(standing.came_back, self._came_back.get(member, 0))
-        self._came_back[member] = came_back
-        down = AppDown(member, app, then, came_back)
+        known = self._came_back.get(member, 0)
+        self._came_back[member] = max(standing.came_back, known)
+        back = (AppBack(member, app),) if standing.came_back > known else ()
+        down = (*back, AppDown(member, app, then))
         if standing.unread:
-            return (down, RestartReport(member, couldnt_check(unread_reason(standing.unread))))
+            return (*down, RestartReport(member, couldnt_check(unread_reason(standing.unread))))
         if then is Then.PAST_THE_LIMIT:
-            return (down, RestartReport(member, None))
+            return (*down, RestartReport(member, None))
         if then is not Then.RESTARTED:
-            return (down,)
-        return (down, RestartReport(member, self._start(member, app, listed, now)))
+            return down
+        return (*down, RestartReport(member, self._start(member, app, listed, now)))
 
     def _then(self, member: MemberName, standing: _Standing, now: datetime) -> Then:
         if member.name in self.off:

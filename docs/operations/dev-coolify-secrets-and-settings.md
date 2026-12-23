@@ -154,7 +154,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `model_secret` | `"00000000-0000-4000-8000-000000000004"` | `devtest-model-key`'s ID: step W3 gives it |
 | `read_timeout` | `10` | Seconds one request to an app, npm, or alert-hub may take in all |
 | `npm_read_every` | unset | Seconds between two reads of a member's npm dependencies, from 60 to 86400; 21600, 6 hours, when it's unset |
-| `restarts_off_for` | `[]` | Members house rule 4 is turned off for: none. A down app of theirs still raises an alert |
+| `restarts_off_for` | `[]` | Members house rule 4 is turned off for: none. A down app of theirs still raises an alert, each time it goes down, and the alert is resolved when the app is back |
 | `restart_lane_every` | `300` | Seconds between two runs of house rule 4's lane |
 | `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |
 | `restart_window` | `3600` | Seconds the restarts are counted over |

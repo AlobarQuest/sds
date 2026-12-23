@@ -40,7 +40,9 @@ RAISED_AGAIN: Final = re.compile(r":r[1-9][0-9]*\Z")
 # A whole segment that reads as a raised-again segment, well formed or not, anywhere in a key.
 LIKE_RAISED_AGAIN: Final = re.compile(r"(?:\A|:)r[0-9]*(?=:|\Z)")
 SEVERITIES: Final = frozenset({"critical", "warning", "info"})
-STATUSES: Final = frozenset({"firing", "resolved"})
+FIRING: Final = "firing"
+RESOLVED: Final = "resolved"
+STATUSES: Final = frozenset({FIRING, RESOLVED})
 LONGEST_TITLE: Final = 200
 LONGEST_MESSAGE: Final = 4000
 LARGEST_BODY: Final = 16384
