@@ -354,8 +354,8 @@ class Step:
 
 @runtime_checkable
 class KeepsReplies(Protocol):
-    """A station that may hold the reply to an ask it sent before, such as a backup's ask sent off
-    the runner's loop (`sds.instance.off_the_loop`)."""
+    """A station that may hold the reply to an ask it sent before, such as one sent off the runner's
+    loop (`sds.instance.off_the_loop`)."""
 
     def finished(self, asked: Asked) -> Reply | None:
         """The reply to `asked`, when it's done, or None. Sends nothing."""

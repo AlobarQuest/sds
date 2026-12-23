@@ -9,11 +9,13 @@ the member's footprint picks (D-166), and each command's time limit. Nothing in 
 (rule 13). The tasks change only what the model is told, never the checks Verify runs (rule 34).
 The loop reads the ask strictly before it acts (`attempt_asked`).
 
-The loop replies with how the attempt ended (`Ended`), as `{"ended": "<value>"}` and nothing else.
-A stage never reads a model's reply, so Make asks this module to read it (`READ_ASK`, passing the
+The loop replies with how the attempt ended (`Ended`), as `{"ended": "<value>"}` and nothing else. A
+stage never reads a model's reply, so Make asks this module to read it (`READ_ASK`, passing the
 model call's reply), and the module replies with the same words, read strictly (`read_ended`):
-anything else is couldn't check. Only `Ended.DONE` lets Make ask for the round's commit; whether
-the change is right is Verify's (rule 22).
+anything else is couldn't check. `Ended.STOPPED` is the Warden's stop (rule 35): the attempt and
+what it spent count, as any attempt's do, but its round isn't failed, so once the stop is lifted
+Make goes on to the next attempt the budget allows. Only `Ended.DONE` lets Make ask for the round's
+commit; whether the change is right is Verify's (rule 22).
 """
 
 import json
@@ -47,6 +49,7 @@ class Ended(Enum):
     NO_TURNS_LEFT = "the model took every turn an attempt has"
     LAUNCH_ENDED = "the landlord's launch couldn't go on"
     OVERSPENT = "a send cost more than the most it was allowed"
+    STOPPED = "the Warden's stop ended the attempt"
     CUT_SHORT = "the attempt was cut short after a send, and how it ended isn't known"
 
     def __bool__(self) -> NoReturn:

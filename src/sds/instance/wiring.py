@@ -31,9 +31,13 @@ credential whether a value opens the instance's paths.
 A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
 store station is handed the landlord caller (D-130, rule 26): the GitHub and toolchain stations are
 handed the secret store station, and ask it for a GitHub token, or a launch's files read out, and
-get back only that. They're built for each call's member (`sds.instance.member_stations`). A
-backup's ask reaches the secret store station off the runner's loop
-(`sds.instance.off_the_loop`), so the loop never waits on a dump.
+get back only that. They're built for each call's member (`sds.instance.member_stations`).
+
+`wire` builds the one `Background` that runs work off the runner's loop
+(`sds.instance.off_the_loop`) and puts it in front of everything the loop would otherwise wait on
+outside the instance: the model station, each module's station that reaches outside, each reporter
+that does, and the runner's and the alarm's sends. Only the model loop's read of an attempt and
+house rule 5's lane, which reach nothing but the record, run on the loop.
 """
 
 import time
@@ -62,7 +66,12 @@ from sds.instance.change_manager_check import credential_taken
 from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.instance_secrets import client_of
 from sds.instance.member_stations import EachMembersStation, ReadsRepositories
-from sds.instance.off_the_loop import BackupsOffTheLoop
+from sds.instance.off_the_loop import (
+    Background,
+    ReporterOffTheLoop,
+    SenderOffTheLoop,
+    StationOffTheLoop,
+)
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
 from sds.instance.run_settings import (
     INSTANCE_NAME,
@@ -269,31 +278,38 @@ def wire(
         migrations=outside.migrations,
     )
     model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
+    background = Background()
+    sender = SenderOffTheLoop(outside.sender, background)
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
         record=outside.record,
         stages=stages(settings, outside),
         stations=Stations(
             person=outside.person,
-            model=DraftStation(
-                model,
-                outside.model,
-                outside.record,
-                size_limit=settings.value_of(SIZE_LIMIT),
-                tries=settings.value_of(DRAFT_TRIES),
-                clock=clock,
-                others=ModelLoop(
+            model=StationOffTheLoop(
+                DraftStation(
                     model,
                     outside.model,
-                    secret_store,
                     outside.record,
+                    size_limit=settings.value_of(SIZE_LIMIT),
+                    tries=settings.value_of(DRAFT_TRIES),
                     clock=clock,
-                    sleep=time.sleep,
+                    others=ModelLoop(
+                        model,
+                        outside.model,
+                        secret_store,
+                        outside.record,
+                        stop=outside.stop,
+                        clock=clock,
+                        sleep=time.sleep,
+                    ),
                 ),
+                background,
             ),
             modules=module_stations(
                 outside,
                 secret_store,
+                background,
                 clock=clock,
                 timeout=timeout,
                 read_pause=settings.value_of(READ_PAUSE),
@@ -323,7 +339,7 @@ def wire(
     )
     alarm = Alarm(
         orchestrator,
-        outside.sender,
+        sender,
         WorkAlerts(name),
         settings.value_of(RAISE_HELD_AGAIN_AFTER),
     )
@@ -339,16 +355,16 @@ def wire(
         orchestrator=orchestrator,
         alarm=alarm,
         reporters=(
-            npm,
-            restart_lane(settings, outside, timeout),
+            ReporterOffTheLoop(npm, background),
+            ReporterOffTheLoop(restart_lane(settings, outside, timeout), background),
             backup_lane(settings, outside),
-            rotation_lane(settings, outside),
-            exposure_lane(settings, outside, name),
-            client_ages_lane(settings, outside),
+            ReporterOffTheLoop(rotation_lane(settings, outside), background),
+            ReporterOffTheLoop(exposure_lane(settings, outside, name), background),
+            ReporterOffTheLoop(client_ages_lane(settings, outside), background),
         ),
         works=outside.record,
         stop=outside.stop,
-        sender=outside.sender,
+        sender=sender,
         instance=name,
         every=settings.value_of(PASS_EVERY),
         credential=credential,
@@ -500,6 +516,7 @@ def stages(settings: Settings, outside: Outside) -> dict[Stage, StageContract]:
 def module_stations(
     outside: Outside,
     secret_store: SecretStoreStation,
+    background: Background,
     *,
     clock: Callable[[], datetime],
     timeout: float,
@@ -510,7 +527,8 @@ def module_stations(
     """The one place a module's station is registered, by its module's name. Each running-commit
     read waits `read_pause` seconds before it's read, each try of Verify's member's checks read
     `member_checks_pause`, and each try of Release's deploy ask after the first `deploy_pause`
-    (`PausedReads`)."""
+    (`PausedReads`). `background` runs each call that reaches outside the instance off the loop, its
+    pause's look at the clock included, so a call that's under way never starts its pause again."""
     outbound = outside.outbound
 
     def github(token: RepositoryToken) -> Station:
@@ -525,7 +543,7 @@ def module_stations(
     def each_members(build: Callable[[RepositoryToken], Station]) -> Station:
         return EachMembersStation(build, outside.record, outside.repositories, secret_store, clock)
 
-    return {
+    reaches_outside: dict[str, Station] = {
         HEALTH: HealthStation(Actor(ActorKind.MODULE, HEALTH), outbound, timeout=timeout),
         RUNNING_COMMIT: PausedReads(
             RunningCommitStation(
@@ -541,10 +559,14 @@ def module_stations(
             pausing=is_a_member_checks_read,
         ),
         TOOLCHAIN: each_members(toolchain),
-        SECRET_STORE: BackupsOffTheLoop(
-            PausedReads(
-                secret_store, pause=deploy_pause, clock=clock, pausing=is_a_later_deploy_try
-            )
+        SECRET_STORE: PausedReads(
+            secret_store, pause=deploy_pause, clock=clock, pausing=is_a_later_deploy_try
         ),
+    }
+    return {
+        **{
+            module: StationOffTheLoop(station, background)
+            for module, station in reaches_outside.items()
+        },
         MODEL_LOOP: AttemptReadStation(Actor(ActorKind.MODULE, MODEL_LOOP)),
     }

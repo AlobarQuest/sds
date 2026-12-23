@@ -1,12 +1,12 @@
 """Make for a change's model loop: the station a model call at Make reaches (D-163, D-164, D-166,
 D-169, D-170; rules 13, 21, 22, 30, 34, 37).
 
-The wiring builds it as `ModelLoop(actor, model, launch, record, *, clock, sleep)`: the model's
-actor, which names the model; the model station's adapter
+The wiring builds it as `ModelLoop(actor, model, launch, record, *, stop, clock, sleep)`: the
+model's actor, which names the model; the model station's adapter
 (`sds.modules.model_station.contract.TalksToAModel`); the secret store station, which asks the
 landlord to write files into a launch and to run a command in it, and gives back only the answer;
-the record, where each send's cost is added; the clock its entries are stamped with; and how to wait
-between asks of a step still running.
+the record, where each send's cost is added; the Warden's stop; the clock its entries are stamped
+with; and how to wait between asks of a step still running.
 
 One call is one attempt (`attempt`): the ask names the launch, which Make started at the round's
 base and closed the network of, the approved version's content, and the commands the member picks.
@@ -20,6 +20,9 @@ rule 30), until the model says it's done or the attempt ends:
   in the launch whose network is closed (D-164), and its exit code and the end of its output, at
   most `MOST_OUTPUT_TO_THE_MODEL` characters, go back to the model, or `SECRET_IN_OUTPUT` in its
   place when the whole output holds a secret's shape (rule 13);
+- the Warden's stop is read before each send, each write, and each run, and before each ask again of
+  a step still running (rule 35): anything but clear, a stop that can't be read included, ends it
+  as `Ended.STOPPED`, with nothing further sent, written, run, or spent;
 - a landlord's answer that isn't written, finished with the network closed, or a path refused ends
   it;
 - before each send, the cost the conveyor said is left is compared with what this attempt spent,
@@ -71,6 +74,7 @@ from sds.modules.toolchain.npm_commands import allowed_commands as npm_commands
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.calls import Asked, ModelCall, Reply
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch, WardensStop, read_stop
 
 LOG = structlog.get_logger(__name__)
 
@@ -119,6 +123,10 @@ class LaunchActs(Protocol):
     ) -> RunAnswer: ...
 
 
+class _StoppedError(Exception):
+    """The Warden's stop isn't clear, so the attempt ends."""
+
+
 class ModelLoop:
     def __init__(
         self,
@@ -127,6 +135,7 @@ class ModelLoop:
         launch: LaunchActs,
         record: KeepsSends,
         *,
+        stop: WardensStop,
         clock: Callable[[], datetime],
         sleep: Callable[[float], None],
     ) -> None:
@@ -136,6 +145,7 @@ class ModelLoop:
         self._model = model
         self._launch = launch
         self._record = record
+        self._stop = stop
         self._clock = clock
         self._sleep = sleep
         self._replies: dict[tuple[str, int, str], Reply] = {}
@@ -158,7 +168,8 @@ class ModelLoop:
             ended = Ended.CUT_SHORT
         else:
             asked = attempt_asked(asking.call.ask)
-            ended = _Attempt(self._model, self._launch, self._sleep, asked, sends).run(cost_left)
+            attempt = _Attempt(self._model, self._launch, self._stop, self._sleep, asked, sends)
+            ended = attempt.run(cost_left)
         cost = sends.counted()
         LOG.info(
             "a model's attempt at Make ended",
@@ -175,12 +186,14 @@ class _Attempt:
         self,
         model: TalksToAModel,
         launch: LaunchActs,
+        stop: WardensStop,
         sleep: Callable[[float], None],
         asked: AttemptAsk,
         sends: Sends,
     ) -> None:
         self._model = model
         self._launch = launch
+        self._stop = stop
         self._sleep = sleep
         self._asked = asked
         self._sends = sends
@@ -189,11 +202,23 @@ class _Attempt:
         self.spent = 0
 
     def run(self, cost_left: int) -> Ended:
+        try:
+            return self._run_to_its_end(cost_left)
+        except _StoppedError:
+            # Not swallowed: it's how the attempt ended, which the reply says and the loop logs.
+            return Ended.STOPPED
+
+    def _go_on_unless_stopped(self) -> None:
+        if read_stop(self._stop, Stage.MAKE).switch is not Switch.CLEAR:
+            raise _StoppedError
+
+    def _run_to_its_end(self, cost_left: int) -> Ended:
         conversation = Conversation(SYSTEM, (Turn(Speaker.SDS, self._brief()),))
         for _ in range(MOST_TURNS):
             most = cost_left - self.spent
             if most <= 0:
                 return Ended.NO_COST_LEFT
+            self._go_on_unless_stopped()
             number = self._sends.started(most)
             said = self._model.send(conversation, most_cost=most)
             cost = most if said.cost_unread else said.cost
@@ -274,12 +299,14 @@ class _Attempt:
 
     def _until_done[A](self, ask: Callable[[], A], running: Callable[[A], bool]) -> A:
         """The landlord's answer to a step, asked again while it's running, for at most the
-        command's time limit and one more wait."""
+        command's time limit and one more wait. The Warden's stop is read before each ask."""
         waits = int(self._asked.time_limit_s // POLL_S) + 1
+        self._go_on_unless_stopped()
         answer = ask()
         for _ in range(waits):
             if not running(answer):
                 return answer
             self._sleep(POLL_S)
+            self._go_on_unless_stopped()
             answer = ask()
         return answer

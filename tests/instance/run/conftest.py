@@ -4,6 +4,7 @@ caller over the identity tests' stand-in landlord, and made-up members and repos
 here is real, and nothing reaches the network."""
 
 import logging
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -21,6 +22,7 @@ from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.values import fingerprint_of
 from sds.instance.instance_secrets import store_for, temporaries_for, writer_for
 from sds.instance.member_stations import MemberRepository
+from sds.instance.off_the_loop import THREAD
 from sds.instance.outside_settings import (
     ALERT_HUB_TOKEN_SECRET,
     CHANGE_MANAGER_CREDENTIAL_SECRET,
@@ -166,6 +168,13 @@ class Clock:
 
     def later(self, seconds):
         self.now += timedelta(seconds=seconds)
+
+
+def let_the_work_off_the_loop_finish():
+    """Wait for each piece of work that `off_the_loop.on_a_thread` started to end."""
+    for thread in threading.enumerate():
+        if thread.name == THREAD:
+            thread.join(timeout=5)
 
 
 @pytest.fixture

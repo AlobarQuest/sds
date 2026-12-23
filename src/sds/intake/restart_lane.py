@@ -13,12 +13,14 @@ couldn't check, which the runner raises as an alert (rule 21).
 An app that's down isn't reported when it's down by design (HQ's call, 2026-12-17): house rule 4 is
 turned off for its member (`off`, a setting), or its member has work, of any kind, standing at
 Release or at Watch and report, since a deploy or a rollback is SDS's own plan (D-154 covers a
-failed release). Zero `attempts` starts no restart, and reads nothing. Nor is it reported while a
-restart of it is open, at any stage, so one app has one open restart at a time. When `attempts`
-restarts of it were asked within `window` before the run, each counted from Release's first reply to
-its restart ask, so a restart closed before Release counts for none and each of the Warden's
-retries, which asks anew, counts for one, the lane starts no new one and reports that it's past the
-limit, which the runner raises as an alert.
+failed release). That's read from the record after the app's health, since the runner steps works
+while the lane runs, so a deploy that began before or during the reads is seen. Zero `attempts`
+starts no restart, and reads nothing. Nor is it reported while a restart of it is open, at any
+stage, so one app has one open restart at a time. When `attempts` restarts of it were asked within
+`window` before the run, each counted from Release's first reply to its restart ask, so a restart
+closed before Release counts for none and each of the Warden's retries, which asks anew, counts for
+one, the lane starts no new one and reports that it's past the limit, which the runner raises as an
+alert.
 
 The fact's name holds the app and the time of the run, so a later run that finds the app down again
 after its restart ended starts a new work. What arrives from the footprint and the members' list is
@@ -117,24 +119,23 @@ class RestartLane:
         try:
             listed = self.members()
             members = sorted(members_in(listed), key=lambda name: name.name)
-            standing = self._standing()
         except CantReadMembers as error:
             # Not swallowed: couldn't check, with the reason, once past the time limit.
             return self._unsure(None, str(error), now)
         except Exception as error:
             # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
-            return self._unsure(None, f"the record of work: {type(error).__name__}", now)
+            return self._unsure(None, f"the client's members: {type(error).__name__}", now)
         self._unsure_since.pop(None, None)
         reports: list[RestartReport] = []
         for member in members:
             if read_stop(self.stop, Stage.INTAKE).switch is not Switch.CLEAR:
                 break
             if member.name not in self.off:
-                reports += self._member(member, listed, standing.get(member, _Standing()), now)
+                reports += self._member(member, listed, now)
         return tuple(reports)
 
     def _member(
-        self, member: MemberName, listed: object, standing: _Standing, now: datetime
+        self, member: MemberName, listed: object, now: datetime
     ) -> tuple[RestartReport, ...]:
         try:
             _, part = self.parts.release_part(member)
@@ -156,6 +157,11 @@ class RestartLane:
                 self._unsure_since.pop(member, None)
                 return ()
             return self._unsure(member, f"the health of the app {part.app}", now)
+        try:
+            standing = self._standing().get(member, _Standing())
+        except Exception as error:
+            # Not swallowed: couldn't check, naming the error's type. Its text can hold a row's.
+            return self._unsure(member, f"the record of work: {type(error).__name__}", now)
         self._unsure_since.pop(member, None)
         if standing.by_design or standing.restart_open:
             return ()

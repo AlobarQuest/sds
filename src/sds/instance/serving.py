@@ -62,7 +62,7 @@ def instance_application(
     return web_application(
         commit,
         outside.engine,
-        wired.sender,
+        outside.sender,
         ServerErrorAlerts(wired.instance),
         checker=login_token_checker(settings, outside.outbound),
         wardens_checker=wardens_login_token_checker(settings, outside.outbound),

@@ -1,19 +1,31 @@
-"""A backup's ask, and a migrations' run's ask, go to the secret store station off the runner's
-loop, at most one in flight for the instance: its first call starts it and gives no reply, a later
-call gives its reply or raises what the station raised, and `finished` gives a done reply without
-sending anything. Every other ask goes to the station as it is."""
+"""Work off the runner's loop. A call's first ask starts it, a later one gives its reply or raises
+what the station raised, and `finished` gives a done reply without sending anything. A model's call
+and a backup's never wait; a module's call, a report, and an alert's send wait a short grace. Each
+lane runs a small, fixed number at once, and one work never runs twice at once."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from structlog.testing import capture_logs
 
 from sds.identity_and_secrets import backup_call, migrate_call
 from sds.identity_and_secrets.landlord_migrate import MigrationRun
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
-from sds.instance.off_the_loop import BackupsOffTheLoop
+from sds.instance.off_the_loop import (
+    BACKUPS,
+    MODEL_CALLS,
+    MODULE_CALLS,
+    Background,
+    ReporterOffTheLoop,
+    SenderOffTheLoop,
+    StationOffTheLoop,
+)
+from sds.modules.alert_hub.alert import Alert
+from sds.modules.alert_hub.answers import Send, SendAnswer
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.calls import Asked, ModuleCall, Reply
+from sds.orchestrator.calls import Asked, ModelCall, ModuleCall, Reply
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.work_name import work_name
 
@@ -69,7 +81,7 @@ def held():
 
 @pytest.fixture
 def off(station, held):
-    return BackupsOffTheLoop(station, start=held)
+    return StationOffTheLoop(station, Background(start=held))
 
 
 def test_a_backups_first_call_starts_it_off_the_loop_and_gives_no_reply(off, station, held):
@@ -137,12 +149,167 @@ def test_a_migrations_run_goes_off_the_loop_as_a_backup_does(off, station, held)
     assert len(held.waiting) == 0 and len(station.asked) == 1
 
 
-def test_any_other_ask_goes_to_the_station_as_it_is(off, station, held):
-    other = asked(ask='{"resource": "app-1", "ask_id": "restart-1"}')
+def module_call(work="work-1", name="a restart"):
+    return replace(
+        asked(work=work, ask='{"resource": "app-1", "ask_id": "restart-1"}'),
+        call=ModuleCall(name=name, ask='{"resource": "app-1"}', module=SECRET_STORE),
+    )
 
-    assert off.call(other).data == other.call.ask
-    assert off.finished(other) is None
+
+def model_call(work="work-1", name="an attempt", cost_limit=5):
+    call = ModelCall(name=name, ask="ask")
+    return Asked(work=work, stage=Stage.MAKE, round=1, call=call, cost_limit=cost_limit)
+
+
+def at_once(run):
+    run()
+
+
+def test_a_module_that_answers_within_the_grace_gives_its_reply_in_the_same_call(station):
+    off = StationOffTheLoop(station, Background())
+
+    reply = off.call(module_call())
+    assert reply is not None
+    assert reply.data == module_call().call.ask
+
+
+def test_a_module_that_doesnt_answer_within_the_grace_gives_no_reply_yet(station, held):
+    off = StationOffTheLoop(station, Background(start=held, grace=0))
+
+    assert off.call(module_call()) is None
+    held.finish()
+
+    reply = off.call(module_call())
+    assert reply is not None
+    assert reply.data == module_call().call.ask
+    assert len(station.asked) == 1
+
+
+def test_a_model_that_answers_at_once_still_never_holds_the_call(station):
+    off = StationOffTheLoop(station, Background(start=at_once))
+
+    assert off.call(model_call()) is None
+    assert off.call(model_call()) is not None
+
+
+def test_a_model_call_asked_again_with_less_cost_left_is_the_same_call(station, held):
+    off = StationOffTheLoop(station, Background(start=held))
+    off.call(model_call(cost_limit=5))
+    held.finish()
+
+    assert off.call(model_call(cost_limit=1)) is not None
+    assert len(station.asked) == 1
+
+
+def test_one_work_never_runs_twice_at_once_even_for_another_call(station, held):
+    off = StationOffTheLoop(station, Background(start=held, grace=0))
+    off.call(model_call())
+
+    assert off.call(model_call()) is None
+    assert off.call(module_call()) is None
+    assert len(held.waiting) == 1
+
+
+@pytest.mark.parametrize(
+    ("lane", "call"),
+    [(MODEL_CALLS, model_call), (MODULE_CALLS, module_call), (BACKUPS, asked)],
+)
+def test_each_lane_starts_no_more_than_its_number_at_once(station, held, lane, call):
+    off = StationOffTheLoop(station, Background(start=held, grace=0))
+
+    for number in range(lane.most + 1):
+        assert off.call(call(work=f"work-{number}")) is None
+
+    assert len(held.waiting) == lane.most
+    held.finish()
+    off.call(call(work=f"work-{lane.most}"))
+    assert len(held.waiting) == lane.most
+
+
+def test_a_full_lane_doesnt_hold_another(station, held):
+    background = Background(start=held, grace=0)
+    off = StationOffTheLoop(station, background)
+    for number in range(MODEL_CALLS.most):
+        off.call(model_call(work=f"work-{number}"))
+
+    off.call(module_call(work="work-other"))
+
+    assert len(held.waiting) == MODEL_CALLS.most + 1
+
+
+def test_what_is_raised_off_the_loop_is_logged_by_its_type_as_it_happens(off, station, held):
+    station.raises = ConnectionError("zz-made-up")
+    off.call(asked())
+    with capture_logs() as logs:
+        held.finish()
+
+    [log] = logs
+    assert log["error"] == "ConnectionError"
+    assert "zz-made-up" not in str(logs)
+
+
+class Reporter:
+    def __init__(self):
+        self.runs = []
+
+    def report(self, now):
+        self.runs.append(now)
+        return (f"report {len(self.runs)}",)
+
+
+def test_a_slow_reporter_gives_its_reports_at_the_next_pass_and_runs_one_at_a_time(held):
+    reporter = Reporter()
+    off = ReporterOffTheLoop(reporter, Background(start=held, grace=0))
+
+    assert off.report(STARTED) == ()
+    assert off.report(STARTED) == ()
+    assert len(held.waiting) == 1
+    held.finish()
+
+    assert off.report(STARTED) == ("report 1",)
     assert held.waiting == []
+
+
+def test_a_reporters_finished_run_is_given_once_and_starts_nothing(held):
+    off = ReporterOffTheLoop(Reporter(), Background(start=held, grace=0))
+    assert off.finished() == ()
+    off.report(STARTED)
+    held.finish()
+
+    assert off.finished() == ("report 1",)
+    assert off.finished() == ()
+    assert held.waiting == []
+
+
+class Hub:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, alert):
+        self.sent.append(alert)
+        return SendAnswer(Send.SENT, outcome="created", alert_id="alert-1")
+
+
+ALERT = Alert(key="k", severity="critical", status="firing", title="t", message="m")
+
+
+def test_an_alert_answered_within_the_grace_gives_its_answer():
+    hub = Hub()
+
+    assert SenderOffTheLoop(hub, Background()).send(ALERT).answer is Send.SENT
+    assert hub.sent == [ALERT]
+
+
+def test_a_slow_alert_isnt_known_to_be_sent_and_one_raised_again_is_sent_again(held):
+    hub = Hub()
+    sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
+
+    assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    held.finish()
+    assert sender.send(ALERT).answer is Send.COULDNT_SEND
+    held.finish()
+
+    assert hub.sent == [ALERT, ALERT]
 
 
 def test_by_default_the_ask_runs_on_a_thread_and_the_call_doesnt_wait_for_it(station):
@@ -156,7 +323,7 @@ def test_by_default_the_ask_runs_on_a_thread_and_the_call_doesnt_wait_for_it(sta
             answered.set()
             return reply
 
-    off = BackupsOffTheLoop(Slow())
+    off = StationOffTheLoop(Slow(), Background())
 
     assert off.call(asked()) is None
     assert not answered.is_set()
@@ -173,7 +340,7 @@ def test_a_start_that_raises_leaves_no_ask_in_flight(station):
             super().__call__(run)
 
     start = FailsOnce()
-    off = BackupsOffTheLoop(station, start=start)
+    off = StationOffTheLoop(station, Background(start=start))
 
     with pytest.raises(RuntimeError):
         off.call(asked())

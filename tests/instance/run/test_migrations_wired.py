@@ -5,7 +5,6 @@ the landlord's reply leaves couldn't check is asked again with the same ask id f
 then raises from Release's step, couldn't check, and waits there. Neither deploys."""
 
 import json
-import threading
 from dataclasses import dataclass
 
 import pytest
@@ -20,7 +19,7 @@ from sds.orchestrator.entries import Stuck
 from sds.orchestrator.this_round import TRIES
 from sds.release.calls import CouldntCheckError
 from tests.identity_and_secrets.landlord.conftest import reply
-from tests.instance.run.conftest import CREDENTIAL, changed
+from tests.instance.run.conftest import CREDENTIAL, changed, let_the_work_off_the_loop_finish
 from tests.release.after_the_merge.deploys.conftest import THE_PART
 from tests.release.after_the_merge.migrate.conftest import (
     FIRST,
@@ -34,8 +33,6 @@ from tests.release.conftest import THE_MEMBER, WORK, WORK_NAME
 
 REFUSED = reply(REFUSED_STATUS, {REFUSED_KEY: Refusal.NOT_ON_THE_LIST.value})
 UNNAMED = reply(500, {"error": "made-up"})
-# `off_the_loop.on_a_thread`'s name for the thread an ask runs on.
-OFF_THE_LOOP = "a backup's ask"
 
 
 @dataclass(frozen=True)
@@ -66,9 +63,7 @@ def stepped(settings, outside, clock, landlord, answer):
     landlord.answer(*[answer] * (TRIES + 1))
     for _ in range(4 * TRIES):
         wired.orchestrator.step(WORK, clock())
-        for thread in threading.enumerate():
-            if thread.name == OFF_THE_LOOP:
-                thread.join(timeout=5)
+        let_the_work_off_the_loop_finish()
     return migrate_asks(landlord)
 
 

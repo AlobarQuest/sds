@@ -1,14 +1,18 @@
 """The runner: one process, one loop. Each pass runs the reporters, steps each work through the
 conveyor, and runs the work alarm; then the loop waits the set time (`PASS_EVERY`) and runs the
-next, until the loop's `ending` is set, which ends it after the pass it's in.
+next, until the loop's `ending` is set. A request to end is honored between works: the pass runs no
+further reporter, steps no further work, sends the alarm for only the works it stepped to an alert,
+which a later pass might not raise again, and is the last. Work off the loop that's under way then
+is safe to run again at the next start (rule 21).
 
 The Warden's stop is read on every pass (rule 35). Read at Intake, anything but clear holds the
 reporters, so no fact enters, and a reporter asks it again before each dependency and each fact;
 each step reads it again for its own stage, so no work acts. The alarm only reports, so it runs
-whatever the stop says. A pass never waits on a backup's ask, which can take as long as a dump: the
-ask goes to the landlord off the loop (`sds.instance.off_the_loop`), so the loop goes on reading the
-stop and running the other lanes. Its reply is kept at the work's first step once it's done, even
-under the stop, since an ask already sent can't be taken back.
+whatever the stop says. A pass never waits out a model's attempt, a backup's ask, or any other call
+outside the instance: each runs off the loop (`sds.instance.off_the_loop`), so the loop goes on
+reading the stop, stepping the other works, and running the lanes and the alarm. A call's reply is
+kept at the work's first step once it's done, and a reporter's reports at the first pass, even under
+the stop, since an ask already sent can't be taken back.
 
 Nothing waits silently (rule 21). A pass that raises is logged and sent as an alert, and the loop
 goes on to the next. A reporter that raises is logged and alerted, and the pass goes on to the
@@ -28,7 +32,7 @@ reasons too.
 import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from typing import Final
+from typing import Final, cast
 
 import structlog
 
@@ -46,6 +50,7 @@ from sds.instance.alert_keys import (
     rotation_key,
     step_key,
 )
+from sds.instance.off_the_loop import KeepsReports
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
 from sds.instance.wiring import Report, Reporter, Wired
 from sds.intake.answers import Taken
@@ -83,8 +88,10 @@ class Runner:
         self._wired = wired
         self._clock = clock
         self._wait = wait
+        self._ending = threading.Event()
 
     def run(self, ending: threading.Event) -> None:
+        self._ending = ending
         wait = self._wait or ending.wait
         while not ending.is_set():
             self._guarded_pass()
@@ -108,15 +115,12 @@ class Runner:
     def one_pass(self) -> None:
         now = self._clock()
         wired = self._wired
-        held = read_stop(wired.stop, Stage.INTAKE)
-        if held.switch is Switch.CLEAR:
-            for reporter in wired.reporters:
-                self._report(reporter, now)
-        else:
-            LOG.info("the Warden's stop holds the reporters", reason=held.reason)
+        self._run_the_reporters(now)
         # An exposure's notice never moves through the flow: its lane raises it.
         works = sorted(work for work in wired.works.works() if not is_an_exposure(work))
-        steps = {work: step for work in works if (step := self._step(work, now)) is not None}
+        steps = self._step_each(works, now)
+        if self._ending.is_set():
+            works = [work for work, step in steps.items() if step.alert]
         entered = [work for work in works if self._has_entered(work)]
         steps = {work: step for work, step in steps.items() if work in entered}
         for answer in wired.alarm.run(now, entered, steps):
@@ -130,6 +134,33 @@ class Runner:
                     reason=answer.reason,
                 )
         LOG.info("a pass ran", works=len(works))
+
+    def _run_the_reporters(self, now: datetime) -> None:
+        """Run each reporter, unless the Warden's stop holds them; then, only keep the reports of a
+        run that was under way."""
+        held = read_stop(self._wired.stop, Stage.INTAKE)
+        if held.switch is not Switch.CLEAR:
+            LOG.info("the Warden's stop holds the reporters", reason=held.reason)
+            for reporter in self._wired.reporters:
+                if isinstance(reporter, KeepsReports):
+                    self._reported(cast(Sequence[Report], reporter.finished()))
+            return
+        for reporter in self._wired.reporters:
+            if self._ending.is_set():
+                return
+            self._report(reporter, now)
+
+    def _step_each(self, works: Sequence[str], now: datetime) -> dict[str, Step]:
+        """Each work's last step in this pass, but for one whose step raised, until the process is
+        asked to end."""
+        steps: dict[str, Step] = {}
+        for work in works:
+            if self._ending.is_set():
+                break
+            step = self._step(work, now)
+            if step is not None:
+                steps[work] = step
+        return steps
 
     def _report(self, reporter: Reporter, now: datetime) -> None:
         try:
@@ -167,7 +198,7 @@ class Runner:
         try:
             for _ in range(MOST_STEPS):
                 step = self._wired.orchestrator.step(work, now)
-                if step.kind not in GOING_ON:
+                if step.kind not in GOING_ON or self._ending.is_set():
                     break
         except Exception as error:
             # Not swallowed: logged and raised as an alert for the work, by the error's type and
