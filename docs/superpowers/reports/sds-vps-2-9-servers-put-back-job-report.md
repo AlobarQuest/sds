@@ -13,7 +13,7 @@ Confirmed at `main` first: a test that expects a put-back timer after a run of t
 - **Optional settings:** `put_back_every`, two heartbeat addresses, and `landlord_credential`. The pages and the example say how each works.
 
 ## Checks
-- `make check`: @CHECK@
+- `make check`: ended `all checks: passed`, 23,034 tests collected and passed, on the last commit before this line was filled in. An earlier run failed on one of my tests, which was in the wrong file; I moved it.
 - Tests replace each of the three containers and find it running with everything back, and cover each case under "Done means".
 - `/code-review` (high): 6 findings, all fixed. My own second read: 2 more, fixed.
 - `code-standards risk`: `high-risk` (secrets), so `vendor-review` ran: Claude and Codex finished, agy off by configuration. 3 findings, all reproduced by failing tests, then fixed. It wasn't run again after those fixes, the merge of `main`, or the last edits to the settings example and pages.
