@@ -12,7 +12,7 @@ from structlog.testing import capture_logs
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.alarm import Alarm
 from sds.instance.alert_keys import WorkAlerts
-from sds.instance.off_the_loop import BackupsOffTheLoop
+from sds.instance.off_the_loop import Background, StationOffTheLoop
 from sds.instance.runner import Runner
 from sds.instance.wardens_stop import StopFile
 from sds.instance.wiring import wire
@@ -121,7 +121,9 @@ def test_rule_35_a_stop_during_a_backups_ask_holds_every_lane_by_the_next_pass_a
         threads[-1].start()
 
     flow.backups.back_up = gated
-    flow.modules = {SECRET_STORE: BackupsOffTheLoop(flow.modules[SECRET_STORE], start=on_a_thread)}
+    flow.modules = {
+        SECRET_STORE: StationOffTheLoop(flow.modules[SECRET_STORE], Background(start=on_a_thread))
+    }
     orchestrator = flow.orchestrator
     runner = Runner(
         replace(

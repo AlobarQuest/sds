@@ -40,7 +40,8 @@ From its wiring: the orchestrator, with the seven stages, the stations of the mo
 secret store, where only the secret store station holds the landlord caller), the budget, and the
 time limits; the work
 alarm; and the npm reporter. From its runner, on each pass: the reporters run unless the Warden's
-stop holds Intake, each work stepped until it waits, and the alarm run; one JSON log line for each
+stop holds Intake, each work stepped until it waits, and the alarm run, with every call outside the
+instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON log line for each
 thing that happened, and one firing alert for a pass or a step that raised, and for a report that
 couldn't check or was refused. From its outside parts: the record on PostgreSQL, its role's password
 read from the store at each new connection; alerts sent with alert-hub's token read at each send;

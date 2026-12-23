@@ -225,8 +225,8 @@ def test_a_health_read_that_raises_is_couldnt_check_for_its_member_alone(flow):
     assert "zz-reader-said" not in report.answer.reason
 
 
-def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_leaves(flow):
-    flow.report()
+def a_deploy_is_at_release(flow):
+    """The member's own deploy, standing at Release. Gives its work."""
     standing = "reported fact: a deploy of member-a"
     flow.record.add(
         Happened(
@@ -244,6 +244,26 @@ def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_l
     flow.record.add(
         Moved(work=standing, stage=Stage.RELEASE, round=1, by=flow.instance, at=flow.now)
     )
+    return standing
+
+
+def test_an_app_taken_down_by_a_deploy_that_began_during_its_reads_isnt_reported(flow):
+    read = flow.app.read
+
+    def read_as_a_deploy_begins(host, path):
+        if flow.app.reads == 0:
+            a_deploy_is_at_release(flow)
+        return read(host, path)
+
+    flow.lane = flow.a_lane(health=read_as_a_deploy_begins)
+
+    assert flow.report() == ()
+    assert len(flow.works()) == 1
+
+
+def test_a_restart_waits_at_release_beside_the_members_deploy_and_asks_once_it_leaves(flow):
+    flow.report()
+    standing = a_deploy_is_at_release(flow)
 
     step = flow.run()
 

@@ -190,6 +190,7 @@ class ChangeFlow(MakingFlow):
                 model,
                 secret_store,
                 self.record,
+                stop=self.stop,
                 clock=lambda: self.now,
                 sleep=lambda s: None,
             )

@@ -3,7 +3,8 @@
 A step reads the record, asks the Warden's stop, and does at most one act: a move, one run of a
 stage, or one call to a station. Running a step again is safe at every point. Under the Warden's
 stop, a step acts on nothing, and only keeps the reply to an ask a station sent before the stop and
-holds now (`KeepsReplies`), so the record says what happened. Work the client
+holds now (`KeepsReplies`), so the record says what happened. Work cancelled or closed while such an
+ask is under way keeps its reply too, and waits for it before it goes on. Work the client
 cancelled or the Warden closed before Make, stopped work, and finished work are answered without an
 act. So is work that came to the Warden at Propose, once the Warden's stop is clear: it stays at
 Propose, with no line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it
@@ -354,11 +355,16 @@ class Step:
 
 @runtime_checkable
 class KeepsReplies(Protocol):
-    """A station that may hold the reply to an ask it sent before, such as a backup's ask sent off
-    the runner's loop (`sds.instance.off_the_loop`)."""
+    """A station that may hold the reply to an ask it sent before, such as one sent off the runner's
+    loop (`sds.instance.off_the_loop`)."""
 
     def finished(self, asked: Asked) -> Reply | None:
-        """The reply to `asked`, when it's done, or None. Sends nothing."""
+        """The reply to `asked`, when it's done, or None. Raises what the station raised. Sends
+        nothing."""
+        ...
+
+    def under_way(self, asked: Asked) -> bool:
+        """Whether the station is answering `asked` now."""
         ...
 
 
@@ -447,6 +453,7 @@ class Orchestrator:
         entries = self.record.entries(work)
         place = where_it_stands(work, entries)
         if place is not None and place.ends_at_once:
+            self._keep_a_finished_reply(place, entries, now)
             return Step(_ended_as(place))
         if place is not None and place.stopped is not None:
             return Step(StepKind.STOPPED, place.stopped.reason)
@@ -454,12 +461,18 @@ class Orchestrator:
             return Step(StepKind.FINISHED)
         stop = read_stop(self.stop, FIRST if place is None else place.stage)
         if stop.switch is not Switch.CLEAR:
-            stopped = None if place is None else self._keep_a_finished_reply(place, entries, now)
-            return stopped or Step(StepKind.HELD, stop.reason)
+            kept = None if place is None else self._keep_a_finished_reply(place, entries, now)
+            if kept is not None and kept.kind is StepKind.STOPPED:
+                return kept
+            return Step(StepKind.HELD, stop.reason)
         if place is None:
             return self._move(work, FIRST, 1, now)
-        if place.ended is not None and place.stage is not LAST:
-            return self._after_the_end(place, entries, now)
+        if place.ended is not None:
+            last = self._the_last_call_of_ended_work(place, entries, now)
+            if last is not None:
+                return last
+            if place.stage is not LAST:
+                return self._after_the_end(place, entries, now)
         return self._for_the_warden(place, now) or self._at_its_stage(place, entries, now)
 
     def _at_its_stage(self, place: Place, entries: Sequence[Entry], now: datetime) -> Step:
@@ -920,9 +933,7 @@ class Orchestrator:
         try:
             reply = station.call(asked)
         except Exception as error:
-            raise StationRaisedError(
-                f"{place.work}: the station called {call.name} at {place.stage.value} raised"
-            ) from error
+            raise _station_raised(place, call) from error
         if reply is None:
             return Step(
                 StepKind.WAITING,
@@ -934,18 +945,43 @@ class Orchestrator:
     def _keep_a_finished_reply(
         self, place: Place, entries: Sequence[Entry], now: datetime
     ) -> Step | None:
-        """Under the Warden's stop, keep the reply to the work's ask that a station sent before the
-        stop and holds now, so the record says what happened (rule 6). Nothing is sent. The step
-        when the reply stops the work; None otherwise."""
+        """For work under the Warden's stop, cancelled, or closed, keep the reply to its ask that a
+        station sent before that and holds now, so the record says what happened (rule 6). Nothing
+        is sent. The step that says so; None when there's no such reply."""
+        held = self._held_by_a_station(place, entries)
+        if held is None:
+            return None
+        station, called, asked = held
+        try:
+            reply = station.finished(asked)
+        except Exception as error:
+            raise _station_raised(place, called.call) from error
+        if reply is None:
+            return None
+        return self._add_reply(place, called, asked, reply, now) or Step(StepKind.REPLIED)
+
+    def _the_last_call_of_ended_work(
+        self, place: Place, entries: Sequence[Entry], now: datetime
+    ) -> Step | None:
+        """The wait of work cancelled or closed while a station answers its call, or the step that
+        keeps that call's reply, so what follows, such as deleting the round's branches, knows what
+        the call did. None when no station holds one."""
+        held = self._held_by_a_station(place, entries)
+        if held is not None and held[0].under_way(held[2]):
+            return Step(StepKind.WAITING, f"{held[1].name} is still under way")
+        return self._keep_a_finished_reply(place, entries, now)
+
+    def _held_by_a_station(
+        self, place: Place, entries: Sequence[Entry]
+    ) -> tuple[KeepsReplies, Called, Asked] | None:
+        """The work's call with no reply, and its station, when that's one that keeps replies."""
         called = place.unanswered
         if called is None:
             return None
         station = self.stations.taking(called.call, called.stands_in_for)
         if not isinstance(station, KeepsReplies):
             return None
-        asked = self._what_is_asked(place, called, entries)
-        reply = station.finished(asked)
-        return None if reply is None else self._add_reply(place, called, asked, reply, now)
+        return station, called, self._what_is_asked(place, called, entries)
 
     def _add_reply(
         self, place: Place, called: Called, asked: Asked, reply: Reply, now: datetime
@@ -1268,6 +1304,12 @@ def _as_the_stage[T](place: Place, act: Callable[[], T]) -> T:
         return act()
     except Exception as error:
         raise StageRaisedError(f"{place.work}: {place.stage.value} raised") from error
+
+
+def _station_raised(place: Place, call: Call) -> StationRaisedError:
+    return StationRaisedError(
+        f"{place.work}: the station called {call.name} at {place.stage.value} raised"
+    )
 
 
 def _stops_at(entries: Sequence[Entry], place: Place) -> int:
