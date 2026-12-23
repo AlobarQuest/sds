@@ -10,7 +10,9 @@ ask is done before any switch begins.
 A place that got no answer may still be under way at the landlord. So after a put-back's, no switch
 takes the turn until `SETTLES` seconds have passed, longer than the landlord can take over one. The
 process before this one may have stopped in the middle of a put-back's place, so this process's
-first switch waits as long too, from when it's first asked.
+first switch waits as long too, from when it's first asked. It can't count from its own start:
+a second process is wired while it waits for the first to end (`sds.instance.one_runner`), and the
+first may place until then.
 
 `SwitchInTurn` stands in front of the secret store station and gives a rotation's switch no reply
 yet while it isn't its turn. The conveyor asks again at a later step, where it reads the Warden's

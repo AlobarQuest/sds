@@ -156,6 +156,7 @@ def test_rule_21_a_run_that_raised_stays_raised_until_a_run_finishes(
     change_manager.down = True
     wired = joined()
     [lane] = [unwrapped(each) for each in wired.reporters]
+    assert isinstance(lane, CredentialLane)
     runner = passes(wired)
     check, every = lane.check, settings.value_of(CREDENTIAL_CHECK_EVERY)
     runner.run()

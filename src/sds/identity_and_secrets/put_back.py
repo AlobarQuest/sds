@@ -108,10 +108,24 @@ class PutBack:
     def _placed(self, value: SecretValue) -> PutBackAnswer:
         try:
             placed = self._place(self._container, CREDENTIAL_FILE.name, value)
-        except Exception:
-            # It may have been asked for before it raised, so it's as one with no answer.
-            self._turn.unanswered()
+        except Exception as error:
+            # It may have been asked for before it raised, so it's one with no answer. Its type
+            # alone is logged, since its text can hold the value.
+            self._asked(PlaceAnswer(Place.COULDNT_CHECK, reason=type(error).__name__))
             raise
+        self._asked(placed)
+        if placed.answer is not Place.PLACED:
+            return _NOT_PLACED[placed.answer]
+        checked = self._taken()
+        log = LOG.info if checked is Answer.PASSED else LOG.warning
+        log(
+            "change manager's credential was checked once it was placed again",
+            secret=CHANGE_MANAGER_CREDENTIAL,
+            answer=checked.value,
+        )
+        return _CHECKED[checked]
+
+    def _asked(self, placed: PlaceAnswer) -> None:
         if placed.answer is Place.COULDNT_CHECK:
             self._turn.unanswered()
         log = LOG.info if placed.answer is Place.PLACED else LOG.warning
@@ -124,16 +138,6 @@ class PutBack:
             refusal=None if placed.refusal is None else placed.refusal.value,
             reason=placed.reason,
         )
-        if placed.answer is not Place.PLACED:
-            return _NOT_PLACED[placed.answer]
-        checked = self._taken()
-        log = LOG.info if checked is Answer.PASSED else LOG.warning
-        log(
-            "change manager's credential was checked once it was placed again",
-            secret=CHANGE_MANAGER_CREDENTIAL,
-            answer=checked.value,
-        )
-        return _CHECKED[checked]
 
     def _may_be_rotating(self) -> bool:
         try:
