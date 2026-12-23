@@ -6,10 +6,15 @@ it created together, so one client's name never stands for another's resource:
 - A landlord's name for a resource or a network, and a public name: each is given once in all, for
   one client or two. A public name that SDS's own containers call on this server
   (`SDS_LANDLORD_SERVED_HERE`), such as the login service's, is no client's.
+- A client's record: its name and its uuid are nothing else's, not even its own client's, or an ask
+  that takes another kind of resource would reach it.
 
 A server, and the GitHub App that Coolify reaches repositories through, are shared by design. A
 record counts whether its create is finished or not, and whether or not its client is still listed:
-what it made can still stand.
+what it made can still stand. A client's `databases` come from those records, so they aren't read
+from its list.
+
+Each clash names the clients in it, so that it refuses them and no other (`client_list`).
 """
 
 from collections.abc import Collection, Iterator, Mapping
@@ -29,6 +34,8 @@ DESTINATION: Final = "destination"
 REPOSITORY: Final = "repository"
 # The setting whose names are no client's.
 SERVED_HERE: Final = READERS["served_here"][0]
+# Who holds what SDS's own containers call: no client.
+NOBODY: Final = ""
 ONCE_IN_ALL: Final = frozenset({NAME, PUBLIC_NAME})
 
 
@@ -38,20 +45,34 @@ class _Held:
     what: str
     value: str
     at: str
+    # Whether nothing else may hold it, whoever it's for.
+    alone: bool = False
+
+
+@dataclass(frozen=True)
+class Clash:
+    """One thing held twice: the problem, by the two keys that give it and never by its value, and
+    the clients that hold it, listed or not."""
+
+    problem: str
+    clients: frozenset[str]
 
 
 def held_twice(
     clients: Mapping[str, Client], created: Created, served_here: Collection[str]
-) -> tuple[str, ...]:
-    """Each thing held twice, by the two keys that give it and never by its value."""
+) -> tuple[Clash, ...]:
+    """Each thing held twice."""
     first: dict[tuple[str, str], _Held] = {}
-    problems = []
-    ours = [_Held("", PUBLIC_NAME, host, SERVED_HERE) for host in set(served_here)]
-    for held in (*ours, *_created(created), *_listed(clients)):
+    clashes = []
+    ours = [_Held(NOBODY, PUBLIC_NAME, host, SERVED_HERE) for host in set(served_here)]
+    for held in (*ours, *_created(created), *_listed(clients), *_records(clients)):
         before = first.setdefault((held.what, held.value), held)
-        if before is not held and (held.what in ONCE_IN_ALL or before.client != held.client):
-            problems.append(f"{held.at}: it's the same {held.what} as {before.at}")
-    return tuple(problems)
+        # A record comes after everything else, so it's always the later of the two.
+        once = held.alone or held.what in ONCE_IN_ALL
+        if before is not held and (once or before.client != held.client):
+            problem = f"{held.at}: it's the same {held.what} as {before.at}"
+            clashes.append(Clash(problem, frozenset({held.client, before.client} - {NOBODY})))
+    return tuple(clashes)
 
 
 def _created(created: Created) -> Iterator[_Held]:
@@ -66,6 +87,14 @@ def _listed(clients: Mapping[str, Client]) -> Iterator[_Held]:
     for name, client in clients.items():
         for what, value, key in _of(client):
             yield _Held(name, what, value, f"clients.{name}.{key}")
+
+
+def _records(clients: Mapping[str, Client]) -> Iterator[_Held]:
+    for name, client in clients.items():
+        if (record := client.record) is not None:
+            at = f"clients.{name}.record"
+            yield _Held(name, NAME, record.name, f"{at}.name", alone=True)
+            yield _Held(name, RESOURCE, record.uuid, f"{at}.uuid", alone=True)
 
 
 def _of(client: Client) -> Iterator[tuple[str, str, str]]:

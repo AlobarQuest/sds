@@ -162,11 +162,20 @@ def change_managers_settings(settings: KitSettings) -> str:
     return _toml(shared | dict(settings.change_manager) | address)
 
 
-def landlords_list(settings: KitSettings, project: str, destinations: Mapping[str, str]) -> str:
-    """The landlord's list, with the client on it: its resources, its share, SDS's containers that
-    stand for it (Change Manager is the landlord's to create, so it's counted there), where its new
-    resources go, by Coolify's uuids of its `project` and of each network's destination, and its
-    public names."""
+def records_entry(settings: KitSettings, uuid: str) -> dict[str, str]:
+    """The client's record as the landlord's list names it, `uuid` its database's in Coolify."""
+    # One that's missing is refused as the instance's setting, and as this list's.
+    database = settings.instance.get("record_database", "")
+    return {"name": Names(settings.name).record, "uuid": uuid, "database": database}
+
+
+def landlords_list(
+    settings: KitSettings, project: str, destinations: Mapping[str, str], record: str
+) -> str:
+    """The landlord's list, with the client on it: its resources, its record, by its database's uuid
+    in Coolify, `record`, its share, SDS's containers that stand for it (Change Manager is the
+    landlord's to create, so it's counted there), where its new resources go, by Coolify's uuids of
+    its `project` and of each network's destination, and its public names."""
     names, images = Names(settings.name), settings.images
     standing = {
         LANDLORD_NAME: settings.limits[LANDLORD],
@@ -188,6 +197,7 @@ def landlords_list(settings: KitSettings, project: str, destinations: Mapping[st
     client = {
         "repositories": settings.client["repositories"],
         "apps": settings.client["apps"],
+        "record": records_entry(settings, record),
         "share": asdict(settings.share),
         "standing": {name: asdict(limits) for name, limits in standing.items()},
         "hosting": hosting,
@@ -253,7 +263,7 @@ def _change_managers_problems(settings: KitSettings) -> tuple[str, ...]:
 def _lists_problems(settings: KitSettings) -> tuple[str, ...]:
     names = Names(settings.name)
     destinations = {names.apps_network: NOT_YET, names.instance_network: NOT_YET}
-    listed = landlords_list(settings, NOT_YET, destinations)
+    listed = landlords_list(settings, NOT_YET, destinations, NOT_YET)
     served_here = settings.server["served_here"]
     return _problems_in(listed, lambda path: good_clients(read_list(path), {}, served_here))
 

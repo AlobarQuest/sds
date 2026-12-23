@@ -1,7 +1,7 @@
-"""The kit's steps up to the landlord: the images, the client's place in Coolify, and the landlord
-itself, a Coolify service made from `landlord.compose.yaml` that holds the hosting credential
-(rule 18). It joins the client's landlord network after each start, since Coolify makes its
-container on the service's own network alone."""
+"""The kit's steps for the landlord: the images, the client's place in Coolify, the landlord itself,
+a Coolify service made from `landlord.compose.yaml` that holds the hosting credential (rule 18), and
+its list, once the record that the list names is made. The landlord joins the client's landlord
+network after each start, since Coolify makes its container on the service's own network alone."""
 
 import tomllib
 from typing import Final
@@ -157,23 +157,28 @@ def _sockets_group(kit: Kit) -> int:
 
 
 def landlords_files(kit: Kit) -> bool:
-    """The landlord's launches' folder, its list, its two secrets, and its place on the client's
-    landlord network. It reads each file at each ask, so none needs a restart."""
+    """The landlord's launches' folder, its two secrets, and its place on the client's landlord
+    network. It reads each file at each ask, so none needs a restart."""
     server, container = kit.server, kit.landlord
     changed = join(server, container, kit.names.landlord_network)
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
         changed = True
-    listed = landlords_list(kit.settings, kit.project, kit.destinations)
-    held = server.read_file(container, CLIENTS_FILE)
-    if held != listed.encode():
-        _check_nobody_elses(kit, container)
-        _change_list(kit, listed)
-        changed = True
     for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
         changed = place(kit, container, name, kit.secrets[secret].reveal()) or changed
     kit.answers(container, f"http://127.0.0.1:{Private.LANDLORD.port}/health")
     return changed
+
+
+def the_list(kit: Kit) -> bool:
+    """The landlord's list, which it reads at each ask. It names the record by its database's uuid
+    in Coolify, so it's written after that's made and only then, and never without the record."""
+    listed = landlords_list(kit.settings, kit.project, kit.destinations, kit.record)
+    if kit.server.read_file(kit.landlord, CLIENTS_FILE) == listed.encode():
+        return False
+    _check_nobody_elses(kit, kit.landlord)
+    _change_list(kit, listed)
+    return True
 
 
 def _change_list(kit: Kit, listed: str) -> None:

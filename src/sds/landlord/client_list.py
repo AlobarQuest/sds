@@ -5,10 +5,16 @@ The list in place is the file the settings name. It's good when it's of its shap
 with the landlord's own records of what it created and the public names SDS's own containers call
 (`served_here`), is held twice (`held_twice`). A good one is
 copied whole into the landlord's state folder, `KEPT`, and from then on it's the one in use: the
-last good list, which a restart finds there too. A bad one, however it got there, is never used:
+last good list, which a restart finds there too. A bad one, however it got there, never replaces it:
 the last good one stays in use, the log says once what's wrong with the file in place, and the
-landlord isn't ready (`in_place`) until it's mended. With no good list ever read, every ask is
+landlord isn't ready (`in_place`) until it's mended. With no list of its shape to use, every ask is
 couldn't check (rule 32).
+
+The last good list can clash too, with what it was good beside once: the landlord's records, when
+an older copy of them is put back, or `served_here`. It stays in use, and only the clients in the
+clash are refused, each of their asks couldn't check with the clash as its reason (`Clients`), since
+an ask by a name or a uuid held twice could reach either. The other clients' asks go on. With no
+list kept, the one in place is used the same way when a clash is all that's wrong with it.
 
 Each ask reads one list, whole. A good list that can't be kept isn't used, and neither is the older
 one, which may give what the new one took away: that's couldn't check.
@@ -21,7 +27,7 @@ place, so nothing it took away can come back.
 """
 
 import fcntl
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, ItemsView, Iterator, Mapping, ValuesView
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Final
@@ -29,7 +35,7 @@ from typing import Any, Final
 from sds.checks.result import Answer, Result
 from sds.landlord.clients import Client, ListError, clients_from, read_list
 from sds.landlord.created import Created, read_created, with_created
-from sds.landlord.held_twice import held_twice
+from sds.landlord.held_twice import Clash, held_twice
 from sds.landlord.journal import Journal, JournalError
 from sds.landlord.logs import log
 from sds.landlord.replace_file import replace_file
@@ -39,12 +45,42 @@ LOCK: Final = "clients.lock"
 CHECK: Final = "the list in place"
 
 
+class Clients(Mapping[str, Client]):
+    """Each listed client's resources, by its name. Asked for a client in a clash, it raises
+    `ListError` with the reason. All of them, those too, are in `values` and `items`: what a refused
+    client holds is still held."""
+
+    def __init__(self, listed: Mapping[str, Client], clashes: Collection[Clash] = ()) -> None:
+        self._listed = listed
+        self._clashes = clashes
+
+    def __getitem__(self, name: str) -> Client:
+        if problems := [each.problem for each in self._clashes if name in each.clients]:
+            raise ListError(*problems)
+        return self._listed[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._listed)
+
+    def __len__(self) -> int:
+        return len(self._listed)
+
+    def values(self) -> ValuesView[Client]:
+        return self._listed.values()
+
+    def items(self) -> ItemsView[str, Client]:
+        return self._listed.items()
+
+    def with_created(self, created: Created) -> "Clients":
+        return Clients(with_created(self._listed, created), self._clashes)
+
+
 def good_clients(given: bytes, created: Created, served_here: Collection[str]) -> dict[str, Client]:
     """The clients the list `given` holds, or `ListError` naming every problem with it, `created`
     and `served_here` counted."""
     clients = clients_from(given)
-    if problems := held_twice(clients, created, served_here):
-        raise ListError(*problems)
+    if clashes := held_twice(clients, created, served_here):
+        raise ListError(*(each.problem for each in clashes))
     return clients
 
 
@@ -59,11 +95,12 @@ class ClientList:
         self._lock = state / LOCK
         self._said: tuple[str, ...] = ()
 
-    def read(self) -> dict[str, Client]:
-        """Each client's resources by the list in use, with what the landlord created for it."""
+    def read(self) -> Clients:
+        """Each client's resources by the list in use, with what the landlord created for it, and
+        the clients refused for a clash."""
         with self._held():
             created = read_created(self._journal)
-            return with_created(self._in_use(created), created)
+            return self._in_use(created).with_created(created)
 
     def write_created(self, name: str, record: Mapping[str, Any]) -> None:
         """Records the created resource `name`, unless the record would name what another client
@@ -71,8 +108,11 @@ class ClientList:
         with self._held():
             created = read_created(self._journal)
             # The list is judged without the new record, so a refusal is the record's, not its.
-            recorded = {**created, name: record}
-            if problems := held_twice(self._in_use(created), recorded, self._served_here):
+            clients, recorded = self._in_use(created), {**created, name: record}
+            before = held_twice(clients, created, self._served_here)
+            clashes = held_twice(clients, recorded, self._served_here)
+            # A clash that's there already is between others, and holds up no one else's create.
+            if problems := [each.problem for each in clashes if each not in before]:
                 raise JournalError(f"a create can't be recorded: {'; '.join(problems)}")
             self._journal.write_created(name, dict(record))
 
@@ -113,16 +153,20 @@ class ClientList:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
-    def _in_use(self, created: Created) -> dict[str, Client]:
+    def _in_use(self, created: Created) -> Clients:
         try:
-            return self._take(created)
+            return Clients(self._take(created))
         except ListError as error:
             # Not swallowed: `_take` logged it, and the last good list stays in use.
             in_place = error
-        try:
-            return good_clients(read_list(self._kept), created, self._served_here)
-        except ListError:
-            raise ListError("there's no good list to use", *in_place.problems) from None
+        for path in (self._kept, self._path):
+            try:
+                clients = clients_from(read_list(path))
+            except ListError:
+                # Not swallowed: with neither of its shape, the error below says what's wrong.
+                continue
+            return Clients(clients, held_twice(clients, created, self._served_here))
+        raise ListError("there's no good list to use", *in_place.problems)
 
     def _take(self, created: Created) -> dict[str, Client]:
         """The clients on the list in place, kept as the last good one, or `ListError`, logged when
