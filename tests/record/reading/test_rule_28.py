@@ -36,4 +36,8 @@ def test_rule_28_a_read_that_couldnt_check_adds_and_changes_no_row(read, fresh, 
 
 
 def test_rule_28_the_work_list_offers_nothing_but_reading(work_list):
-    assert {name for name in dir(work_list) if not name.startswith("_")} == {"works", "entries"}
+    assert {name for name in dir(work_list) if not name.startswith("_")} == {
+        "works",
+        "entries",
+        "opening",
+    }
