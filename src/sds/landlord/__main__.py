@@ -22,7 +22,10 @@ from sds.landlord.client_list import ClientList
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_version import READ_EVERY_S, CoolifysVersion
 from sds.landlord.docker import Docker
+from sds.landlord.docker_ping import ping
 from sds.landlord.github_app import GitHubApp
+from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Reaped, free_disk
+from sds.landlord.heartbeat import Heartbeat
 from sds.landlord.journal import Journal
 from sds.landlord.launch_network import PROBE_EVERY_S, probe_on_schedule
 from sds.landlord.launches import Launches, LaunchSettings, Target
@@ -30,6 +33,7 @@ from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
 from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
 from sds.landlord.r2 import R2
+from sds.landlord.readiness import readiness_of
 from sds.landlord.reaper import reap_every
 from sds.landlord.schedule import every
 from sds.landlord.server import landlord_server
@@ -65,17 +69,26 @@ def schedules(
     settings: Settings, landlord: Landlord, stop: threading.Event
 ) -> tuple[Callable[[], None], ...]:
     """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
-    the firewall's probe, the proxy's place on each client's networks, and the read of Coolify's
-    version until it's a tested one."""
-    launches = landlord.launches
+    the firewall's probe, the proxy's place on each client's networks, the read of Coolify's
+    version until it's a tested one, the asks of whether Docker and Coolify reply, and the
+    heartbeat. Each has a thread of its own, so none waits for a vendor another asks."""
+    launches, checks = landlord.launches, landlord.checks
     probes = partial(probe_on_schedule, launches)
     holds = partial(hold_everywhere, launches.docker, settings.proxy, landlord.clients)
     version = landlord.coolifys_version.look_on_schedule
+    asks, beats = settings.check_seconds, settings.heartbeat_seconds
+
+    def beat() -> None:
+        landlord.heartbeat.beat(readiness_of(landlord).whole)
+
     return (
-        partial(reap_every, launches, stop),
+        partial(reap_every, launches, stop, checks.reaper.finished),
         partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
         partial(every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", holds),
         partial(every, READ_EVERY_S, stop, "a read of Coolify's version failed", version),
+        partial(every, asks, stop, "an ask of Docker failed", checks.docker.ask_on_schedule),
+        partial(every, asks, stop, "an ask of Coolify failed", checks.coolify.ask_on_schedule),
+        partial(every, beats, stop, "a heartbeat failed", beat),
     )
 
 
@@ -118,6 +131,13 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         launches=launches,
         logs_caps=settings.logs_caps,
         served_here=settings.served_here,
+        checks=HealthChecks(
+            docker=Asked(DOCKER, partial(ping, settings.docker_socket), settings.stale_seconds),
+            coolify=Asked(COOLIFY, hosting.version, settings.stale_seconds),
+            reaper=Reaped(settings.reaper_seconds),
+            disk=partial(free_disk, settings.state, settings.disk_free_mib),
+        ),
+        heartbeat=Heartbeat(PlacedFile(settings.heartbeat_file), outbound),
         backups=None
         if backups is None or settings.r2_host is None
         else Backups(

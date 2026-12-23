@@ -107,6 +107,16 @@ SDS_LANDLORD_READ_SECONDS = "120"
 SDS_LANDLORD_BACKUP_BYTES = "268435456"
 SDS_LANDLORD_BACKUP_SECONDS = "900"
 SDS_LANDLORD_BACKUP_RETENTION_DAYS = "14"
+# The landlord's health: how often Docker and Coolify are each asked whether they reply, the age past
+# which their last answer is no answer, the time within which its reaper must finish a pass, the free
+# disk Docker's storage must have, and how often it sends a heartbeat. A person places the
+# heartbeat's address after the first run: "The landlord's health and heartbeat" in
+# `docs/operations/server-run.md` gives the command, and what each check means.
+SDS_LANDLORD_CHECK_SECONDS = "60"
+SDS_LANDLORD_STALE_SECONDS = "300"
+SDS_LANDLORD_REAPER_SECONDS = "300"
+SDS_LANDLORD_DISK_FREE_MIB = "5120"
+SDS_LANDLORD_HEARTBEAT_SECONDS = "60"
 
 # The instance's settings that the kit doesn't work out itself.
 [instance]

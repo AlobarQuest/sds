@@ -21,13 +21,15 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from sds.identity_and_secrets.outbound import Outbound, Reply
-from sds.identity_and_secrets.placed_file import CredentialAnswer
+from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedFile
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import Repository
 from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.credentials import hash_of
+from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Reaped, free_disk
+from sds.landlord.heartbeat import Heartbeat
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.server import Landlord, landlord_server
@@ -186,6 +188,7 @@ class Running:
     hosting: FakeHosting
     paths: dict[str, object]
     launches: Launches
+    served: Landlord
 
     def ask(self, path, body, *, client="client-a", credential=None, method="POST", headers=None):
         """The status and the body of one ask, with `client`'s credential unless another is
@@ -237,6 +240,11 @@ def running_landlord(
     clients.write_text(LIST)
     write_hashes(hashes, credentials)
     launches = launches or fake_launches(tmp_path)
+
+    def seconds():
+        return launches.now().timestamp()
+
+    address = tmp_path / "heartbeat-address"
     served = Landlord(
         clients=ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE),
         hashes=hashes,
@@ -246,6 +254,13 @@ def running_landlord(
         logs_caps=logs_caps,
         served_here=SERVED_HERE,
         coolifys_version=CoolifysVersion(hosting.version),
+        checks=HealthChecks(
+            docker=Asked(DOCKER, lambda: launches.docker.subnets(), 300, seconds),
+            coolify=Asked(COOLIFY, hosting.version, 300, seconds),
+            reaper=Reaped(300, seconds),
+            disk=lambda: free_disk(tmp_path, 1),
+        ),
+        heartbeat=Heartbeat(PlacedFile(address), outbound(FakeSender())),
         backups=backups,
         migrations=migrations,
     )
@@ -253,12 +268,21 @@ def running_landlord(
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
     try:
-        paths = {"clients": clients, "hashes": hashes}
-        yield Running(server.server_address[1], credentials, tokens, hosting, paths, launches)
+        paths = {"clients": clients, "hashes": hashes, "heartbeat": address}
+        port = server.server_address[1]
+        yield Running(port, credentials, tokens, hosting, paths, launches, served)
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=10)
+
+
+def check_all_but_the_firewall(served):
+    """What a landlord's schedules find of what they check in one pass, but the firewall's probe."""
+    served.coolifys_version.look()
+    served.checks.docker.ask_on_schedule()
+    served.checks.coolify.ask_on_schedule()
+    served.checks.reaper.finished()
 
 
 @pytest.fixture

@@ -36,6 +36,14 @@ process's user alone (D-168's shape), read at each ask.
   one read-out of a launch's copy (`ReadCaps`): the MiB its files hold together, its entries, and
   the time it takes, each a whole number no more than the code's own most (`MOST_READ_CAPS`); the
   `DEFAULT_READ_CAPS` when unset.
+- `SDS_LANDLORD_CHECK_SECONDS`: how often Docker and Coolify are each asked whether they reply.
+- `SDS_LANDLORD_STALE_SECONDS`: the age past which their last answer couldn't check.
+- `SDS_LANDLORD_REAPER_SECONDS`: the time within which the reaper must have finished a pass.
+- `SDS_LANDLORD_DISK_FREE_MIB`: the free disk Docker's storage must have, in MiB.
+- `SDS_LANDLORD_HEARTBEAT_SECONDS`: how often a heartbeat is sent. Each of these five is a whole
+  number within the code's own range for it; its default when unset (`HEALTH_DEFAULTS`).
+- `SDS_LANDLORD_HEARTBEAT_FILE`: where the heartbeat's address is placed (`heartbeat`), which may
+  hold no file; `DEFAULT_HEARTBEAT_FILE` when unset.
 - `SDS_LANDLORD_R2_HOST` and `SDS_LANDLORD_BACKUP_BUCKETS`: R2's S3 host for the account,
   `<account id>.r2.cloudflarestorage.com`, and the buckets file (`backup_settings`), set together
   or not at all. Unset, no database is backed up: the backup ask is couldn't check.
@@ -86,6 +94,14 @@ DEFAULT_PROXY: Final = "coolify-proxy"
 APP_ID: Final = re.compile(r"[1-9][0-9]*")
 PORT: Final = re.compile(r"[1-9][0-9]{0,4}")
 LARGEST_PORT: Final = 65535
+DEFAULT_HEARTBEAT_FILE: Final = "/run/sds/heartbeat-address"
+HEALTH_DEFAULTS: Final = {
+    "SDS_LANDLORD_CHECK_SECONDS": "60",
+    "SDS_LANDLORD_STALE_SECONDS": "300",
+    "SDS_LANDLORD_REAPER_SECONDS": "300",
+    "SDS_LANDLORD_DISK_FREE_MIB": "5120",
+    "SDS_LANDLORD_HEARTBEAT_SECONDS": "60",
+}
 WHOLE: Final = re.compile(r"[1-9][0-9]{0,8}")
 
 
@@ -150,6 +166,12 @@ class Settings:
     backup_bytes: int
     backup_seconds: int
     backup_retention_days: int
+    check_seconds: int
+    stale_seconds: int
+    reaper_seconds: int
+    disk_free_mib: int
+    heartbeat_seconds: int
+    heartbeat_file: Path
     r2_host: str | None = None
     backup_buckets: Path | None = None
     migration_cpu_millicores: int | None = None
@@ -251,8 +273,15 @@ def _port(given: str) -> int | None:
     return int(given) if PORT.fullmatch(given) and int(given) <= LARGEST_PORT else None
 
 
+def _between(least: int, most: int) -> Callable[[str], int | None]:
+    def read(given: str) -> int | None:
+        return int(given) if WHOLE.fullmatch(given) and least <= int(given) <= most else None
+
+    return read
+
+
 def _at_most(most: int) -> Callable[[str], int | None]:
-    return lambda given: int(given) if WHOLE.fullmatch(given) and int(given) <= most else None
+    return _between(1, most)
 
 
 READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
@@ -284,6 +313,15 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "backup_bytes": ("SDS_LANDLORD_BACKUP_BYTES", _at_most(MOST_DUMP_BYTES)),
     "backup_seconds": ("SDS_LANDLORD_BACKUP_SECONDS", _at_most(MOST_DUMP_SECONDS)),
     "backup_retention_days": ("SDS_LANDLORD_BACKUP_RETENTION_DAYS", _at_most(MOST_RETENTION_DAYS)),
+    "check_seconds": ("SDS_LANDLORD_CHECK_SECONDS", _between(10, 120)),
+    # The least is over the longest wait between two asks and the longest an ask takes, so an
+    # answer is too old only when the asks have stopped.
+    "stale_seconds": ("SDS_LANDLORD_STALE_SECONDS", _between(300, 900)),
+    # The least is twice the time between the reaper's passes.
+    "reaper_seconds": ("SDS_LANDLORD_REAPER_SECONDS", _between(60, 900)),
+    "disk_free_mib": ("SDS_LANDLORD_DISK_FREE_MIB", _between(1024, 1024 * 1024)),
+    "heartbeat_seconds": ("SDS_LANDLORD_HEARTBEAT_SECONDS", _between(30, 300)),
+    "heartbeat_file": ("SDS_LANDLORD_HEARTBEAT_FILE", _absolute),
 }
 # Each group is set together or not at all: unset, no database is backed up, and no migration is
 # run.
@@ -314,6 +352,8 @@ DEFAULTS: Final = {
     "SDS_LANDLORD_BACKUP_BYTES": str(DEFAULT_DUMP_BYTES),
     "SDS_LANDLORD_BACKUP_SECONDS": str(DEFAULT_DUMP_SECONDS),
     "SDS_LANDLORD_BACKUP_RETENTION_DAYS": str(DEFAULT_RETENTION_DAYS),
+    **HEALTH_DEFAULTS,
+    "SDS_LANDLORD_HEARTBEAT_FILE": DEFAULT_HEARTBEAT_FILE,
 }
 
 

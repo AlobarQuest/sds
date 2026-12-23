@@ -119,7 +119,10 @@ def _is_past(container: Container, now: datetime) -> bool:
     return expiry <= now
 
 
-def reap_every(launches: Launches, stop: threading.Event) -> None:
-    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set."""
+def reap_every(
+    launches: Launches, stop: threading.Event, finished: Callable[[], object] = lambda: None
+) -> None:
+    """Reaps, and removes the images migrations left (`left_images`), until `stop` is set.
+    `finished` is called after each time both finish."""
     passes = (partial(reap, launches), partial(reap_left_images, launches))
-    every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes)
+    every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes, finished=finished)
