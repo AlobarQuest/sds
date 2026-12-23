@@ -75,7 +75,8 @@ def test_it_says_how_far_the_rollback_got(due, expected):
 def test_a_merge_of_other_files_isnt_followed():
     due, _, _ = STUCK["merged with other files"]
 
-    assert stands(due().given()).followed is False
+    said = stands(due().given())
+    assert (said.followed, said.other_files) == (False, True)
 
 
 def test_a_persons_reply_and_an_unreadable_one_dont_say():

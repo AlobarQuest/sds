@@ -9,7 +9,7 @@ from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Closed, Lifted, Outcome
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.close_waiting.conftest import past_the_limit
-from tests.orchestrator.watch_and_report.conftest import Watching
+from tests.orchestrator.watch_and_report.conftest import Watching, deletes
 
 OUT = {
     "deploy": ("deploys", "couldn't check whether the rollback's deploy started"),
@@ -41,6 +41,6 @@ def test_a_call_out_when_the_work_is_closed_isnt_asked_again(close, station, sai
         )
     assert watching.run().kind is StepKind.FINISHED
     assert [len(each.placed) for each in stations[1:]] == placed
-    assert all(entry.call.may_delete for entry in watching.calls()[kept:])
+    assert all(deletes(entry) for entry in watching.calls()[kept:])
     [line] = watching.lines()
     assert line.outcome is Outcome.DONE

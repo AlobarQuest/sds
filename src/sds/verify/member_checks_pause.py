@@ -40,15 +40,22 @@ MEMBER_CHECKS_PAUSE: Final = WholeNumber(
     zero_allowed=True,
 )
 
-_VERIFYS: Final = TIME_LIMIT_SETTING_OF[Stage.VERIFY]
+_LIMITS: Final = tuple(
+    TIME_LIMIT_SETTING_OF[stage] for stage in (Stage.VERIFY, Stage.WATCH_AND_REPORT)
+)
 
 
 def check_the_member_checks_pause_fits(settings: Settings) -> None:
-    """`TRIES` pauses are below Verify's limit, or a refusal naming the setting and the limit."""
-    if TRIES * settings.value_of(MEMBER_CHECKS_PAUSE) >= settings.value_of(_VERIFYS):
-        raise SettingsRefusedError(
-            (f"{MEMBER_CHECKS_PAUSE.name}: {TRIES} pauses aren't below {_VERIFYS.name}",)
-        )
+    """`TRIES` pauses are below Verify's limit and Watch and report's, or a refusal naming the
+    setting and each limit they aren't below."""
+    pauses = TRIES * settings.value_of(MEMBER_CHECKS_PAUSE)
+    problems = tuple(
+        f"{MEMBER_CHECKS_PAUSE.name}: {TRIES} pauses aren't below {limit.name}"
+        for limit in _LIMITS
+        if pauses >= settings.value_of(limit)
+    )
+    if problems:
+        raise SettingsRefusedError(problems)
 
 
 def is_a_member_checks_read(asked: Asked, /) -> bool:

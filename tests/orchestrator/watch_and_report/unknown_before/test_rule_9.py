@@ -21,6 +21,7 @@ from sds.watch_and_report.app_back import (
 )
 from sds.watch_and_report.health_after import HEALTH, HealthFailedError
 from sds.watch_and_report.revert import CHECKS, PUT, REVERT
+from tests.orchestrator.watch_and_report.conftest import deletes
 from tests.orchestrator.watch_and_report.stuck.conftest import wardens_retry
 from tests.orchestrator.watch_and_report.unknown_before.conftest import failing, past
 from tests.watch_and_report.conftest import BASE, DEPLOY_REFUSED, MARKER, refused
@@ -55,7 +56,7 @@ def test_rule_9_after_the_wardens_retry_the_app_goes_back_is_held_and_the_branch
 
     assert watching.rolls_back().kind is StepKind.CHANGE_HELD
 
-    names = [entry.call.name for entry in watching.calls() if not entry.call.may_delete]
+    names = [entry.call.name for entry in watching.calls() if not deletes(entry)]
     assert names[-7:] == [
         RUNNING,
         ROLLBACK_DEPLOY,

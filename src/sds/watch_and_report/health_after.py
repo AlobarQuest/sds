@@ -158,7 +158,8 @@ def _failed(given: Given) -> FailedHealth:
 
 
 def is_the_health_read(call: Call) -> bool:
-    """Whether the call is this stage's health read: its only call to the health module."""
+    """Whether the call is one of this stage's health reads: the one after the release, or the one
+    after the app went back. Its only calls to the health module."""
     return isinstance(call, ModuleCall) and call.module == health.MODULE
 
 

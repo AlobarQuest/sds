@@ -17,6 +17,7 @@ from sds.watch_and_report.app_back import (
 )
 from sds.watch_and_report.health_after import HEALTH
 from sds.watch_and_report.revert import CHECKS, PUT, REVERT
+from tests.orchestrator.watch_and_report.conftest import deletes
 from tests.orchestrator.watch_and_report.stuck.conftest import (
     BEFORE_THE_HOLD,
     WAYS,
@@ -47,7 +48,7 @@ def test_rule_9_the_retried_rollback_goes_on_to_its_end(way):
         assert watching.run().kind is StepKind.CHANGE_HELD
     assert watching.run().kind is StepKind.CHANGE_HELD
 
-    names = [entry.call.name for entry in watching.calls()[before:] if not entry.call.may_delete]
+    names = [entry.call.name for entry in watching.calls()[before:] if not deletes(entry)]
     steps = (PUT,) if way == "put" else (*ASKED_AGAIN[way], CHECKS, PUT)
     assert names == [after_retry(name, 1) for name in steps]
     assert after_retry(HEALTH, 1) not in names

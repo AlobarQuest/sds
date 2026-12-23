@@ -10,7 +10,7 @@ from sds.modules.github.branch_deleter import asked_to_delete
 from sds.modules.github.branch_writer import revert_branch, round_branch
 from sds.orchestrator.calls import ModuleCall
 from sds.orchestrator.conveyor import StepKind
-from sds.orchestrator.entries import Replied
+from sds.orchestrator.entries import Called, Replied
 from tests.orchestrator.watch_and_report.conftest import COMMIT
 from tests.orchestrator.watch_and_report.stuck.conftest import (
     AFTER_THE_HOLD,
@@ -36,14 +36,14 @@ def test_rule_25_the_ended_work_deletes_only_the_branches_the_record_names_named
     after = [entry.call.name for entry in watching.calls()[asked:]]
     of_the_revert = asked_to_delete(revert_branch(flow.work_name(), 1), REVERT_COMMIT)
     assert after == ([of_the_revert] if way in ("checks", "put") else [])
-    deletes = [
-        entry
+    asks: list[tuple[Called, ModuleCall]] = [
+        (entry, entry.call)
         for entry in watching.calls()
         if isinstance(entry.call, ModuleCall) and entry.call.may_delete
     ]
     of_the_round = asked_to_delete(round_branch(flow.work_name(), 1), COMMIT)
-    assert [entry.call.name for entry in deletes] == [of_the_round, *after]
-    for delete in deletes:
-        [reply] = [entry for entry in flow.of(Replied) if entry.call_name == delete.call.name]
+    assert [call.name for _, call in asks] == [of_the_round, *after]
+    for delete, call in asks:
+        [reply] = [entry for entry in flow.of(Replied) if entry.call_name == call.name]
         assert flow.record.kept.index(delete) < flow.record.kept.index(reply)
-        assert reply.reply.deleted == delete.call.may_delete
+        assert reply.reply.deleted == call.may_delete

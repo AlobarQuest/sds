@@ -32,6 +32,7 @@ from sds.modules.github.branch_writer import revert_branch, round_branch
 from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.health import call as health
+from sds.modules.health.answers import HealthAnswer
 from sds.modules.running_commit import call as running_commit
 from sds.orchestrator.calls import ModuleCall, Reply
 from sds.orchestrator.conveyor import StepKind
@@ -102,8 +103,8 @@ class Watching:
         self.commits = {1: COMMIT} if commits is None else commits
         self.statement: tuple[tuple[ItemKind, str], ...] = ()
         self.deletes = {}
-        self.reads = []
-        self.healths = []
+        self.reads: list[str | None] = []
+        self.healths: list[HealthAnswer | None] = []
         self.reverts = []
         self.checks = []
         self.puts = []
@@ -277,6 +278,11 @@ class Watching:
             return health_reply(PASSED)
         answer = self.healths.pop(0)
         return None if answer is None else health_reply(answer)
+
+
+def deletes(entry):
+    """Whether the call `entry` holds may delete a branch."""
+    return isinstance(entry.call, ModuleCall) and bool(entry.call.may_delete)
 
 
 def _is_a_rollback(call):

@@ -4,13 +4,13 @@ Warden's retry starts the limit again. The client's cancel stops none of it, and
 taken; Watch and report's checks read is paused as Verify's is."""
 
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
 
 from sds.checks.result import Answer
 from sds.intake.answers import STORED
 from sds.modules.github.member_checks_call import NOT_DONE, MemberChecks
+from sds.orchestrator.calls import Asked, ModuleCall
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import Cancelled, Stuck
 from sds.orchestrator.stages import Stage
@@ -94,5 +94,6 @@ def test_cancelled_work_stuck_with_its_branch_behind_takes_the_wardens_retry(hel
     ],
 )
 def test_the_checks_read_on_the_revert_is_paused_and_no_other_call_is(stage, name, paused):
-    entry = SimpleNamespace(stage=stage, call=SimpleNamespace(name=name))
-    assert is_a_member_checks_read(entry) is paused
+    call = ModuleCall(name=name, ask="{}", module="module-1")
+    asked = Asked(work="work-1", stage=stage, round=1, call=call)
+    assert is_a_member_checks_read(asked) is paused

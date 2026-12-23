@@ -22,9 +22,12 @@ class Asked:
         self.github.tokens.add("made-up")
 
     def ask(self, method, path, body) -> Reply:
+        """The reply, which a known repository always gets."""
         headers = {"Authorization": "Bearer made-up"}
         sent = json.dumps(body).encode()
-        return self.github(method, f"https://{HOST}/{path}", headers, sent, 5)
+        reply = self.github(method, f"https://{HOST}/{path}", headers, sent, 5)
+        assert reply is not None
+        return reply
 
     def patches(self):
         path = "repos/made-up/a-web/git/refs/heads/main"

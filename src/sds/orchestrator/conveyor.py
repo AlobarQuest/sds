@@ -9,7 +9,8 @@ that came to the Warden at Propose, once the Warden's stop is clear: it stays at
 line, until the Warden acts. So is stuck work, once the Warden's stop is clear: it stays at Release,
 and Release doesn't run, until the Warden acts (D-127); or it stays at Watch and report, and that
 stage doesn't run, when the rollback after a failed health check is stuck (D-158, D-162,
-`sds.watch_and_report.revert`), until the Warden's retry or close. Closed, it takes the path of
+`sds.watch_and_report.revert`), until the Warden's retry or close, or, for held work the client
+cancelled, the retry or the lift of the hold. Closed, it takes the path of
 other ended work at Watch and report (D-152, below), and the work ends. Held work whose app was
 rolled back still runs the stage, even after the client's cancel, since the default branch has to
 follow the app (`Place.rolling_back`): the stage writes the revert, waits for its checks, and moves

@@ -52,7 +52,7 @@ from sds.modules.github.revert_answers import Revert, RevertAnswer
 from sds.modules.github.revert_writer import Rollback as RevertAsked
 from sds.modules.github.write_answers import Put, PutAnswer
 from sds.modules.running_commit import call as running_commit
-from sds.orchestrator.entries import Outcome
+from sds.orchestrator.entries import Called, Outcome, Replied
 from sds.orchestrator.place import first_entry
 from sds.orchestrator.says_why import WorkSaysWhyError
 from sds.orchestrator.stage_contract import Given, Returned
@@ -153,14 +153,17 @@ class Stands:
     """How far this round's rollback got, from the kept replies the modules themselves gave.
 
     `runs` is the commit the app reported before the rollback, or None when it isn't known.
-    `deployed` is whether the deploy started, `revert` the revert commit written on its own branch,
-    and `followed` whether the default branch holds it. `deployed` and `followed` are None when the
-    step was asked and no reply says, so SDS can't say it wasn't done (build quality 2)."""
+    `deployed` is whether a deploy started, `revert` the revert commit written on its own branch,
+    `followed` whether the default branch holds its files, and `other_files` whether it merged with
+    files that aren't the revert's (rule 27). `deployed` and `followed` read every try, before and
+    after the Warden's retries, and are None when none did it and one has no reply that says, so
+    SDS never says a step wasn't done that may have been (build quality 2)."""
 
     runs: str | None
     deployed: bool | None
     revert: str | None
     followed: bool | None
+    other_files: bool = False
 
 
 def rollback_asked(given: Given) -> bool:
@@ -170,14 +173,24 @@ def rollback_asked(given: Given) -> bool:
 
 def stands(given: Given) -> Stands:
     """How far this round's rollback got."""
-    running, deploy, _, _, revert, _, put = chain_after_retries(given, CHAIN)
-    commit = _kept(given, revert, _revert_commit)
+    running, _, _, _, revert, _, _ = chain_after_retries(given, CHAIN)
+    puts = _every(given, PUT, _put_reply)
     return Stands(
         runs=_kept(given, running, _reported),
-        deployed=given.asked(deploy) and _kept(given, deploy, _started),
-        revert=commit,
-        followed=given.asked(put) and _kept(given, put, _landed_reply),
+        deployed=_any(_every(given, ROLLBACK_DEPLOY, _started)),
+        revert=_kept(given, revert, _revert_commit),
+        followed=_any([None if put is None else _landed(put) for put in puts]),
+        other_files=any(
+            put is not None and put.answer is Put.MERGED and not _landed(put) for put in puts
+        ),
     )
+
+
+def _any(said: list[bool | None]) -> bool | None:
+    """True when one says so; None when none does and one can't say; False otherwise."""
+    if True in said:
+        return True
+    return None if None in said else False
 
 
 def check_its_place(given: Given, stuck_on: str) -> None:
@@ -191,7 +204,25 @@ def _kept[T](given: Given, name: str, read: Callable[[str, str], T]) -> T | None
     it has no reply, the module itself didn't give it (rule 16), or either can't be read (rule
     30)."""
     replied = tries(given, name).replied
-    if replied is None or not by_the_module(replied):
+    return None if replied is None else _read_back(given, replied, read)
+
+
+def _every[T](given: Given, call: str, read: Callable[[str, str], T | None]) -> list[T | None]:
+    """What `read` gives for each try of `call` asked in this round, under any of the Warden's
+    retries, as `_kept` gives it."""
+    replies = {entry.call_name: entry for entry in given.replies() if entry.round == given.round}
+    asked = [
+        entry.name
+        for entry in given.entries
+        if isinstance(entry, Called)
+        and (entry.stage, entry.round) == (given.stage, given.round)
+        and try_of(entry.name, call) is not None
+    ]
+    return [_read_back(given, replies[name], read) if name in replies else None for name in asked]
+
+
+def _read_back[T](given: Given, replied: Replied, read: Callable[[str, str], T]) -> T | None:
+    if not by_the_module(replied):
         return None
     ask = given.ask_of(replied.call_name)
     if ask is None:
@@ -216,9 +247,9 @@ def _revert_commit(ask: str, data: str) -> str | None:
     return revert_call.read_reply(data, revert_call.asked(ask)).commit
 
 
-def _landed_reply(ask: str, data: str) -> bool | None:
+def _put_reply(ask: str, data: str) -> PutAnswer | None:
     answer = put_call.read_reply(data, *put_call.asked(ask))
-    return None if answer.answer is Put.COULDNT_CHECK else _landed(answer)
+    return None if answer.answer is Put.COULDNT_CHECK else answer
 
 
 def _landed(answer: PutAnswer) -> bool:

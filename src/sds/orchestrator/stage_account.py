@@ -113,6 +113,9 @@ MOVE_UNKNOWN: Final = (
     "the revert {revert} was written, and SDS couldn't check whether the default branch was moved "
     "to it"
 )
+OTHER_FILES: Final = (
+    "the revert {revert} merged, and the default branch's files aren't the ones it holds"
+)
 FOLLOWED: Final = "the default branch holds the revert {revert}"
 
 FAILED_AFTER: Final = "the app failed its health check after the release, and "
@@ -166,7 +169,10 @@ def _how_far(place: Place, given: Given, rollback: Stands) -> str:
             branch = REVERT_NOT_WRITTEN
         else:
             said = {True: FOLLOWED, False: BRANCH_NOT_MOVED, None: MOVE_UNKNOWN}
-            branch = said[rollback.followed].format(revert=rollback.revert)
+            line = said[rollback.followed]
+            if rollback.other_files and rollback.followed is not True:
+                line = OTHER_FILES
+            branch = line.format(revert=rollback.revert)
         return APP_BACK.format(commit=place.held.commit, branch=branch)
     if rollback.deployed is None:
         return DEPLOY_UNKNOWN
