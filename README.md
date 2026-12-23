@@ -169,7 +169,8 @@ A Dockerfile may take an image of `images/base/Dockerfile` as a build argument w
 The uv version check fails when the places that name uv's version don't name one: the `uv` image in
 `images/base/Dockerfile`, `uv_build` in `pyproject.toml`, and each workflow's `setup-uv` step. A
 step that names no version fails too. It gives couldn't check when the image or the build backend
-can't be read.
+can't be read, when there's no workflow, or when a workflow names `setup-uv` in a form the check
+doesn't read.
 
 - `src/sds/checks/uv_version_check.py` says why, and `docs/operations/dependency-updates.md` how to
   move uv.

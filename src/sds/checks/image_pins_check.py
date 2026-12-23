@@ -30,13 +30,13 @@ from sds.checks.dockerfile_fetches import fetches
 from sds.checks.image_names import NAMING_SDS_IMAGES, YAML, image_keys, sds_images
 from sds.checks.run_check import CouldntCheckError, Found
 from sds.checks.tree import files_in
+from sds.checks.workflows import workflow_files
 
 THINGS = "images, actions, and installs"
 IMAGES_DIRECTORY: Final = Path("images")
 DOCKERFILE: Final = "Dockerfile"
 # Docker's name for the empty image, which nothing is pulled for.
 SCRATCH: Final = "scratch"
-WORKFLOWS_DIRECTORY: Final = Path(".github/workflows")
 DIGEST: Final = r"@sha256:[0-9a-f]{64}"
 PINNED_IMAGE: Final = re.compile(rf"[^@\s]+{DIGEST}")
 PINNED_ACTION: Final = re.compile(r"[^@\s]+@[0-9a-f]{40}")
@@ -53,15 +53,9 @@ MENTIONS_USES: Final = re.compile(r"\buses\b['\"]?\s*:")
 
 def check_image_pins(root: Path) -> Found:
     dockerfiles = sorted((root / IMAGES_DIRECTORY).glob(f"*/{DOCKERFILE}"))
-    workflows = sorted(
-        path
-        for pattern in ("*.yml", "*.yaml")
-        for path in (root / WORKFLOWS_DIRECTORY).glob(pattern)
-    )
     if not dockerfiles:
         raise CouldntCheckError(f"{IMAGES_DIRECTORY} holds no {DOCKERFILE}")
-    if not workflows:
-        raise CouldntCheckError(f"{WORKFLOWS_DIRECTORY} holds no workflow")
+    workflows = workflow_files(root)
     count, problems = 0, []
     home = root / BASE_IMAGES
     ours = frozenset(_image_of(path) for path in dockerfiles if path != home)
