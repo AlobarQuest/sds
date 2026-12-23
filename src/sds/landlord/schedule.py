@@ -1,6 +1,7 @@
 """What the landlord does on a schedule, each on a thread of its own: the time limit's reaper
-(`reaper`), the firewall's probe (`launch_network`), and the proxy's place on each client's networks
-(`proxy_networks`). A pass that fails is logged, and the next tries again (rule 21).
+(`reaper`), the firewall's probe (`launch_network`), the proxy's place on each client's networks
+(`proxy_networks`), and the read of Coolify's version (`coolify_version`). A pass that fails is
+logged, and the next tries again (rule 21).
 """
 
 import threading

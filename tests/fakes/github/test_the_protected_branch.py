@@ -6,6 +6,7 @@ import json
 import pytest
 
 from sds.identity_and_secrets.outbound import Reply
+from tests.fakes.github.access.conftest import the_apps_own
 from tests.fakes.github.conftest import HOST, GitHub, Repository
 
 
@@ -19,7 +20,7 @@ class Asked:
         self.later = self.repository.commit(tree, [self.head], "a later commit")
         self.repository.branches |= {"main": self.head, "work": self.later}
         self.github = GitHub(self.repository)
-        self.github.tokens.add("made-up")
+        self.github.tokens["made-up"] = the_apps_own(self.repository)
 
     def ask(self, method, path, body) -> Reply:
         """The reply, which a known repository always gets."""

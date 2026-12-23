@@ -2,8 +2,9 @@
 
 At each ask it reads the App's private key where it's placed (D-168's shape, `placed_file`), signs
 the App's JWT with it (RS256, lasting `JWT_LIFETIME`), and asks GitHub once, through the outbound
-guard, for an installation token limited to the one repository, with `PERMISSIONS`, the least a
-round needs (rule 25). No copy of the key or the JWT is kept between asks.
+guard, for an installation token limited to the one repository: with `PERMISSIONS`, the least a
+round needs, for an instance, or with `READ_PERMISSIONS`, for what the landlord itself reads of a
+member's code (rule 25). No copy of the key or the JWT is kept between asks.
 
 GitHub's reply is checked before use (rule 30): `201`, a token of printable text no longer than
 the caller's contract allows, an expiry with a zone after now and within the contract's longest
@@ -12,7 +13,7 @@ lifetime, exactly the permissions asked, and the one repository asked. Anything 
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -42,6 +43,8 @@ PERMISSIONS: Final = {
     # them (rule 10). Read only: nothing here changes a repository's settings.
     "administration": "read",
 }
+# What the landlord's own reads need (`members_code`): a commit's files, and a compare.
+READ_PERMISSIONS: Final = {"contents": "read", "metadata": "read"}
 # GitHub takes a JWT that lasts at most ten minutes; a minute back allows for clocks that differ.
 JWT_LIFETIME: Final = timedelta(minutes=9)
 CLOCK_ALLOWANCE: Final = timedelta(minutes=1)
@@ -71,9 +74,15 @@ class GitHubApp:
         return f"GitHubApp({self._app_id})"
 
     def token_for(self, repository: Repository) -> IssuedToken:
+        return self._token(repository, PERMISSIONS)
+
+    def read_token_for(self, repository: Repository) -> IssuedToken:
+        return self._token(repository, READ_PERMISSIONS)
+
+    def _token(self, repository: Repository, permissions: Mapping[str, str]) -> IssuedToken:
         now = self._now()
         path = f"/app/installations/{repository.installation}/access_tokens"
-        body = {"repositories": [repository.name], "permissions": PERMISSIONS}
+        body = {"repositories": [repository.name], "permissions": dict(permissions)}
         signed = self._signed(now)
         try:
             reply = self._outbound.send(
@@ -91,7 +100,7 @@ class GitHubApp:
             raise VendorFailed(f"GitHub gave no answer: {type(error).__name__}") from None
         if reply.status != CREATED:
             raise VendorFailed(f"GitHub answered {reply.status}, not {CREATED}")
-        return _issued(object_from(reply.body), repository, now)
+        return _issued(object_from(reply.body), repository, permissions, now)
 
     def _signed(self, now: datetime) -> SecretValue:
         key = read_placed(self._key, "the GitHub App's key")
@@ -125,7 +134,12 @@ def _private_key(placed: SecretValue) -> RSAPrivateKey:
     return key
 
 
-def _issued(reply: dict[str, object] | None, repository: Repository, now: datetime) -> IssuedToken:
+def _issued(
+    reply: dict[str, object] | None,
+    repository: Repository,
+    permissions: Mapping[str, str],
+    now: datetime,
+) -> IssuedToken:
     if reply is None:
         raise VendorFailed("GitHub's reply isn't one JSON object")
     token = reply.get("token")
@@ -136,7 +150,7 @@ def _issued(reply: dict[str, object] | None, repository: Repository, now: dateti
     expiry = zoned_time(reply.get(EXPIRES_AT))
     if expiry is None or not now < expiry <= now + LONGEST_LIFETIME:
         raise VendorFailed("GitHub's expiry isn't a zoned time within the contract's lifetime")
-    if reply.get("permissions") != PERMISSIONS:
+    if reply.get("permissions") != permissions:
         raise VendorFailed("GitHub's token doesn't have exactly the permissions asked")
     if _full_names(reply.get("repositories")) != [repository.full_name.lower()]:
         raise VendorFailed("GitHub's token isn't for the one repository asked")

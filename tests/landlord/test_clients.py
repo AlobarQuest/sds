@@ -63,7 +63,7 @@ def test_a_client_with_nothing_listed_has_nothing():
 )
 def test_a_list_not_of_its_shape_or_naming_a_resource_twice_is_refused_whole(text):
     with pytest.raises(ListError):
-        good_clients(text.encode(), {})
+        good_clients(text.encode(), {}, ())
 
 
 def test_every_problem_is_named_by_its_key_at_once_and_no_value_is_repeated():

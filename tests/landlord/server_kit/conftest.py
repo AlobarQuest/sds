@@ -58,6 +58,8 @@ class Box:
     files: dict[str, tuple[bytes, int, tuple[int, int]]] = field(default_factory=dict)
     folders: set[str] = field(default_factory=set)
     running: bool = True
+    least_access: bool = True
+    mounts: set[tuple[str, str]] = field(default_factory=set)
     # Its address on each network it was given one on.
     addresses: dict[str, IPv4Address] = field(default_factory=dict)
 
@@ -146,6 +148,8 @@ class FakeServer(Server):
             frozenset(box.hosts),
             frozenset(box.networks),
             box.running,
+            box.least_access,
+            frozenset(box.mounts),
         )
 
     def address_on(self, name, network):
@@ -248,7 +252,7 @@ class FakeServer(Server):
     def _change_list(self, name, given):
         """The landlord's own check of a new list, on a landlord with no created record."""
         try:
-            good_clients(given, {})
+            good_clients(given, {}, ())
         except ListError as error:
             return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
         self.boxes[name].files["/var/lib/sds-landlord/clients.toml"] = (given, 0o600, SDS_OWNER)
@@ -302,6 +306,9 @@ class FakeCoolify:
         self.client, self.slow = client, False
         self.sent: list[tuple[str, str, dict]] = []
         self.deploys = 0
+        # Whether it gives a service's container what its compose file says of its access.
+        self.keeps_the_least_access = True
+        self.mounts_besides = set()
 
     def person_adds_destinations(self):
         names = Names(self.client)
@@ -379,14 +386,21 @@ class FakeCoolify:
         if each["kind"] == "services":
             env = each["env"]
             compose = base64.b64decode(each["docker_compose_raw"]).decode()
-            assert "SDS_LANDLORD_IMAGE" in compose
+            image = f"{env['SDS_LANDLORD_IMAGE_NAME']}@sha256:{env['SDS_LANDLORD_IMAGE_SHA256']}"
+            assert "SDS_LANDLORD_IMAGE_SHA256" in compose
             own = {k: v for k, v in env.items() if f"      {k}:" in compose}
             cpus, memory = env["SDS_LANDLORD_CPUS"], env["SDS_LANDLORD_MEMORY"]
-            box = Box(env["SDS_LANDLORD_IMAGE"], *_limits(cpus, memory), {uuid}, own)
-            # The state volume outlives the container.
+            box = Box(image, *_limits(cpus, memory), {uuid}, own)
+            box.least_access = self.keeps_the_least_access and "    read_only: true\n" in compose
+            mounted = re.findall(r"^      - ([\w./-]+):(/\S+)$", compose, re.MULTILINE)
+            box.mounts = {(f if f.startswith("/") else "volume", at) for f, at in mounted}
+            box.mounts |= self.mounts_besides
+            # Its two volumes outlive the container.
             each.setdefault("volume", ({}, set()))
             box.files, box.folders = each["volume"]
-            box.files = {k: v for k, v in box.files.items() if k.startswith("/var/lib")}
+            box.files = {
+                k: v for k, v in box.files.items() if k.startswith(("/var/lib", "/run/sds"))
+            }
             each["volume"] = (box.files, box.folders)
             self.server.boxes[f"landlord-{uuid}"] = box
             return

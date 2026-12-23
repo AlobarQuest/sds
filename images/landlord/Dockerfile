@@ -3,8 +3,9 @@
 # Nothing secret goes in a layer or a build argument: the landlord reads its settings from its
 # environment, and the GitHub App's key and Coolify's token from the files those settings name,
 # placed under /run/sds after its container is created, with Docker's socket mounted in. Its list,
-# hashes, and launches' record are on a volume at /var/lib/sds-landlord: a new named volume starts
-# owned by its user, as this folder is; a host folder mounted there keeps its own owner.
+# hashes, and launches' record are on a volume at /var/lib/sds-landlord. Its root file system is
+# read-only where it runs, so /run/sds is on a volume too. A new named volume starts owned by its
+# user, as each folder is; a host folder mounted there keeps its own owner.
 
 # Their one home is images/base/Dockerfile.
 ARG PYTHON_IMAGE

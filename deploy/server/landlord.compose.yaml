@@ -6,11 +6,20 @@
 # It has no public address: no domain, and Traefik is told to leave it out. It names no network, so
 # Coolify gives it one of its own, its way out; the kit joins it to each client's landlord network,
 # where that client's instance calls it by its container's name, `landlord-<this service's uuid>`.
+# It has the least access it runs with: its image by digest, a read-only root file system, no
+# capability, and no way to gain one. What's written goes to two volumes: its state, and `/run/sds`,
+# where the kit places its secrets, since Docker puts no file in a read-only container but on a
+# volume. The kit checks that Coolify kept this, before it places a secret there.
 # `tests/landlord/server_kit/test_landlord_compose.py` checks it against the landlord's reader.
 services:
   landlord:
-    image: "${SDS_LANDLORD_IMAGE:?}"
+    image: "${SDS_LANDLORD_IMAGE_NAME:?}@sha256:${SDS_LANDLORD_IMAGE_SHA256:?}"
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     cpus: "${SDS_LANDLORD_CPUS:?}"
     mem_limit: "${SDS_LANDLORD_MEMORY:?}"
     group_add:
@@ -19,6 +28,7 @@ services:
       - traefik.enable=false
     volumes:
       - sds-landlord-state:/var/lib/sds-landlord
+      - sds-landlord-placed:/run/sds
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       SDS_LANDLORD_CLIENTS: "${SDS_LANDLORD_CLIENTS:?}"
@@ -38,6 +48,7 @@ services:
       SDS_LANDLORD_LAUNCH_DNS: "${SDS_LANDLORD_LAUNCH_DNS:?}"
       SDS_LANDLORD_SERVED_HERE: "${SDS_LANDLORD_SERVED_HERE:?}"
       SDS_LANDLORD_PROBE_IMAGE: "${SDS_LANDLORD_PROBE_IMAGE:?}"
+      SDS_LANDLORD_LAUNCH_IMAGES: "${SDS_LANDLORD_LAUNCH_IMAGES:?}"
       SDS_LANDLORD_PROXY: "${SDS_LANDLORD_PROXY:?}"
       SDS_LANDLORD_LOGS_LINES: "${SDS_LANDLORD_LOGS_LINES:?}"
       SDS_LANDLORD_LOGS_BYTES: "${SDS_LANDLORD_LOGS_BYTES:?}"
@@ -54,3 +65,4 @@ services:
       SDS_LANDLORD_MIGRATION_SECONDS: "${SDS_LANDLORD_MIGRATION_SECONDS:-}"
 volumes:
   sds-landlord-state:
+  sds-landlord-placed:

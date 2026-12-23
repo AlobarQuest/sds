@@ -95,8 +95,8 @@ Coolify's UI for what it lacks (W6). Check: the list is in the gate's report.
     `600`), through `CF_DNS_API_TOKEN_FILE`. The token is `dev-traefik-cloudflare-dns-token` in
     `sds-landlord`, limited to the `alobar.net` zone's DNS.
   - The resolver's lines are in the proxy's saved configuration in Coolify, so a restart keeps them.
-- The images pull: `vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-instance:<commit>")`,
-  where `<commit>` is `main`'s head that the image workflow pushed (its job summary gives the digest).
+- The images pull: `vps_exec(instance="dev", command="sudo docker pull ghcr.io/alobarquest/sds-instance@sha256:<digest>")`,
+  where the job summary of the `Images` workflow's run for `main`'s head gives the digest.
   A refusal means W4 is needed.
 - Whether an earlier by-hand run still stands: `sudo docker network ls` lists `sds-landlord`, the
   network every client's instance once shared, or a `sds-devtest-*` network the kit didn't make. The

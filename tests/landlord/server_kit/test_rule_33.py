@@ -1,5 +1,6 @@
 """Rule 33, the kit's part: every image it runs is pinned by its digest, and what stands runs it."""
 
+import json
 import tomllib
 
 import kit_settings
@@ -9,6 +10,7 @@ from kit_settings import PARTS, READERS
 
 from sds.checks.base_images import BASE_IMAGES, PYTHON, read_base_images
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
+from sds.modules.toolchain.launch_image import NPM_LAUNCH_IMAGE
 from tests.landlord.server_kit.conftest import EXAMPLE, KIT, PROXY
 from tests.landlord.server_kit.test_rule_20 import refused
 
@@ -22,6 +24,25 @@ def test_rule_33_an_image_not_pinned_by_its_digest_is_refused_by_name(changed_se
     for given in (f"{name}:latest", f"{name}:1.2.3", name):
         [problem] = refused(changed_settings((f'"{IMAGES[which]}"', f'"{given}"')))
         assert problem.startswith(f"images.{which}:")
+        assert ("`Images` workflow" in problem) is (which != "record")
+
+
+def test_rule_33_an_sds_image_left_out_is_refused_saying_where_its_digest_is_given(
+    changed_settings,
+):
+    [problem] = refused(changed_settings((f'landlord = "{IMAGES["landlord"]}"\n', "")))
+    assert problem.startswith("images.landlord: it's missing") and "job summary" in problem
+
+
+def test_rule_33_the_landlord_accepts_the_image_the_instances_launches_start_from_alone(
+    changed_settings,
+):
+    given = landlords_environment(read_settings(EXAMPLE))["SDS_LANDLORD_LAUNCH_IMAGES"]
+    assert json.loads(given) == [NPM_LAUNCH_IMAGE]
+    line = 'SDS_LANDLORD_GITHUB_APP_ID = "1"\n'
+    more = f"{line}SDS_LANDLORD_LAUNCH_IMAGES = '{given}'\n"
+    [problem] = refused(changed_settings((line, more)))
+    assert problem == "landlord.SDS_LANDLORD_LAUNCH_IMAGES: the kit gives it"
 
 
 def test_rule_33_the_probe_runs_the_base_images_python_and_the_file_cant_give_another(

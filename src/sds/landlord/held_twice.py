@@ -4,20 +4,22 @@ it created together, so one client's name never stands for another's resource:
 - An app or a database, by its Coolify uuid, one Coolify project, one network's destination, and one
   repository, by its full name as GitHub compares it. One client may name its own twice.
 - A landlord's name for a resource or a network, and a public name: each is given once in all, for
-  one client or two.
+  one client or two. A public name that SDS's own containers call on this server
+  (`SDS_LANDLORD_SERVED_HERE`), such as the login service's, is no client's.
 
 A server, and the GitHub App that Coolify reaches repositories through, are shared by design. A
 record counts whether its create is finished or not, and whether or not its client is still listed:
 what it made can still stand.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Final
 
 from sds.landlord.clients import Client
 from sds.landlord.created import UUID, Created
 from sds.landlord.journal import CLIENT
+from sds.landlord.settings import READERS
 
 NAME: Final = "name"
 PUBLIC_NAME: Final = "public name"
@@ -25,6 +27,8 @@ RESOURCE: Final = "app or database"
 PROJECT: Final = "project"
 DESTINATION: Final = "destination"
 REPOSITORY: Final = "repository"
+# The setting whose names are no client's.
+SERVED_HERE: Final = READERS["served_here"][0]
 ONCE_IN_ALL: Final = frozenset({NAME, PUBLIC_NAME})
 
 
@@ -36,11 +40,14 @@ class _Held:
     at: str
 
 
-def held_twice(clients: Mapping[str, Client], created: Created) -> tuple[str, ...]:
+def held_twice(
+    clients: Mapping[str, Client], created: Created, served_here: Collection[str]
+) -> tuple[str, ...]:
     """Each thing held twice, by the two keys that give it and never by its value."""
     first: dict[tuple[str, str], _Held] = {}
     problems = []
-    for held in (*_created(created), *_listed(clients)):
+    ours = [_Held("", PUBLIC_NAME, host, SERVED_HERE) for host in set(served_here)]
+    for held in (*ours, *_created(created), *_listed(clients)):
         before = first.setdefault((held.what, held.value), held)
         if before is not held and (held.what in ONCE_IN_ALL or before.client != held.client):
             problems.append(f"{held.at}: it's the same {held.what} as {before.at}")

@@ -12,7 +12,8 @@ COULDNT_CHECK: Final = 503
 @dataclass(frozen=True)
 class Answer:
     """An ask's status and JSON body, if any, and what its log line says: the resource asked for,
-    and the reason for a 503. Only a body can hold a secret, a token's, and a body isn't logged."""
+    and the reason for a 503, or for a refusal that has one. Only a body can hold a secret, a
+    token's, and a body isn't logged."""
 
     status: int
     body: dict[str, object] | None = None

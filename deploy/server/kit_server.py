@@ -45,7 +45,7 @@ class Network:
 @dataclass(frozen=True)
 class Details:
     """What a container runs as: its image as it was named, its limits, its environment, its host
-    entries, and its networks."""
+    entries, its networks, its access, and its mounts."""
 
     name: str
     image: str
@@ -55,6 +55,10 @@ class Details:
     hosts: frozenset[str]
     networks: frozenset[str]
     running: bool
+    # Whether its root file system is read-only, and it has no capability and can gain none.
+    least_access: bool
+    # Each mount's source, `volume` or the server's own path, and where it is in the container.
+    mounts: frozenset[tuple[str, str]]
 
 
 class Server(Docker):
@@ -209,4 +213,22 @@ def _details(given: dict) -> Details:
         networks=frozenset((given.get("NetworkSettings") or {}).get("Networks") or {}),
         # Docker calls a container that keeps failing at its start running, between its tries.
         running=state.get("Running") is True and state.get("Restarting") is not True,
+        least_access=_has_the_least_access(host),
+        mounts=frozenset(_mount(each) for each in given.get("Mounts") or []),
+    )
+
+
+def _mount(given: Mapping[str, object]) -> tuple[str, str]:
+    source = "volume" if given.get("Type") == "volume" else str(given.get("Source"))
+    return source, str(given.get("Destination"))
+
+
+def _has_the_least_access(host: Mapping[str, object]) -> bool:
+    # Docker gives the one security option as it was asked for, with a value or without.
+    return (
+        host.get("ReadonlyRootfs") is True
+        and host.get("CapDrop") == ["ALL"]
+        and not host.get("CapAdd")
+        and host.get("SecurityOpt") in (["no-new-privileges"], ["no-new-privileges:true"])
+        and host.get("Privileged") is not True
     )

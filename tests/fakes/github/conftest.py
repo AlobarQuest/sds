@@ -4,7 +4,8 @@ adapters and for the instance's GitHub and toolchain modules alike, so a commit 
 commit the other reads. Nothing here is real.
 
 It answers the requests SDS sends, in the shapes GitHub's REST and GraphQL references give, and
-asks for a token it issued on every repository request. A request it doesn't know is given back as
+asks for a token it issued on every repository request, which allows only what it was issued for
+(`access`). A request it doesn't know is given back as
 None, for the caller to keep and answer 404.
 """
 
@@ -23,6 +24,13 @@ from urllib.parse import parse_qsl, urlsplit
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.branch_writer import blob_id
+from tests.fakes.github.access.conftest import (
+    NOT_GRANTED,
+    Access,
+    graphql_refusal,
+    is_granted,
+    refusal,
+)
 
 HOST = "api.github.com"
 ARCHIVE_HOST = "codeload.github.com"
@@ -161,12 +169,12 @@ def _object_id(kind, content):
 
 
 class GitHub:
-    """The repositories it holds, the tokens it issued, and every request asked, as a method and
-    a path."""
+    """The repositories it holds, the tokens it issued, each with its `Access`, and every request
+    asked, as a method and a path."""
 
     def __init__(self, *repositories):
         self.repositories = {each.full_name: each for each in repositories}
-        self.tokens = set()
+        self.tokens = {}
         self.archive_tokens = set()
         self.asked = []
         self._lock = threading.Lock()
@@ -180,15 +188,17 @@ class GitHub:
             given = json.loads(body) if body else {}
             if parts.path.startswith("/app/installations/") and method == "POST":
                 return self._installation_token(given)
-            if headers.get("Authorization", "").removeprefix("Bearer ") not in self.tokens:
-                return json_reply(401, {"message": "Bad credentials"})
+            access = self.tokens.get(headers.get("Authorization", "").removeprefix("Bearer "))
             if (method, parts.path) == ("POST", "/graphql"):
-                return self._graphql(given["variables"])
+                return self._graphql(given["variables"], access)
             names = parts.path.strip("/").split("/", 3)
             repository = self.repositories.get("/".join(names[1:3]))
+            asked = names[3] if len(names) > 3 else ""
+            refused = refusal(access, "/".join(names[1:3]), method, asked)
+            if refused is not None:
+                return refused
             if names[0] != "repos" or repository is None:
                 return NOT_FOUND
-            asked = names[3] if len(names) > 3 else ""
             if method == "GET" and asked.startswith("tarball/"):
                 return self._archives_address(repository, asked.removeprefix("tarball/"))
             query = dict(parse_qsl(parts.query))
@@ -210,10 +220,12 @@ class GitHub:
         return Reply(200, archive_of(self.repositories[f"{owner}/{name}"].files_at(commit)))
 
     def _installation_token(self, asked):
+        if not is_granted(asked["permissions"]):
+            return NOT_GRANTED
         token = "ghs_" + secrets.token_urlsafe(27)
-        self.tokens.add(token)
         [name] = asked["repositories"]
         [repository] = [each for each in self.repositories.values() if each.name == name]
+        self.tokens[token] = Access(frozenset({repository.full_name}), asked["permissions"])
         expires = (datetime.now(UTC) + TOKEN_LIFETIME).isoformat().replace("+00:00", "Z")
         return json_reply(
             201,
@@ -225,18 +237,25 @@ class GitHub:
             },
         )
 
-    def _graphql(self, variables):
+    def _graphql(self, variables, access):
         """The repository's node id and default branch, or `updateRefs`, which makes, moves, or
         deletes each branch only while it's at the commit given, zeros for no branch, and only as
         the default branch's rule allows."""
         if "input" not in variables:
-            repository = self.repositories[f"{variables['owner']}/{variables['name']}"]
+            named = f"{variables['owner']}/{variables['name']}"
+            refused = graphql_refusal(access, named, writes=False)
+            if refused is not None:
+                return refused
+            repository = self.repositories[named]
             node = {"id": repository.node_id, "defaultBranchRef": {"name": repository.default}}
             return json_reply(200, {"data": {"repository": node}})
         given = variables["input"]
         [repository] = [
             each for each in self.repositories.values() if each.node_id == given["repositoryId"]
         ]
+        refused = graphql_refusal(access, repository.full_name, writes=True)
+        if refused is not None:
+            return refused
         for update in given["refUpdates"]:
             branch = update["name"].removeprefix("refs/heads/")
             if repository.branches.get(branch, NO_COMMIT) != update["beforeOid"]:

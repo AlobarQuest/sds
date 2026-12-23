@@ -1,5 +1,5 @@
-"""Check that every image an image is built from, and every action a workflow uses, is pinned
-(rule 33).
+"""Check that every image that's built from, run, or deployed, everything an image's build brings
+in, and every action a workflow uses, is pinned (rule 33).
 
 Each `images/<name>/Dockerfile` is read. An image a `FROM` or a `COPY --from=` pulls must name a
 sha256 digest, `@sha256:` and 64 lowercase hex characters; a `FROM` or `--from` that names a stage
@@ -14,6 +14,9 @@ The action or reusable workflow each `uses:` names must be pinned by a full comm
 lowercase hex characters; an image that `docker://` names must be pinned by digest; and a path in
 this repository, `./`, is pinned by the commit it's in.
 
+What a Dockerfile adds from an address or installs is `dockerfile_fetches`' to judge, and the images
+that every other file names, in a compose file, a workflow, or a runbook, `image_names`'.
+
 The files are read as text; nothing is pulled and no tool is run. No Dockerfile, or no workflow, is
 couldn't check, and so is a file that can't be read. A finding names the file and line.
 """
@@ -23,9 +26,12 @@ from pathlib import Path
 from typing import Final
 
 from sds.checks.base_images import BASE_IMAGES, base_images
+from sds.checks.dockerfile_fetches import fetches
+from sds.checks.image_names import NAMING_SDS_IMAGES, YAML, image_keys, sds_images
 from sds.checks.run_check import CouldntCheckError, Found
+from sds.checks.tree import files_in
 
-THINGS = "images and actions"
+THINGS = "images, actions, and installs"
 IMAGES_DIRECTORY: Final = Path("images")
 DOCKERFILE: Final = "Dockerfile"
 # Docker's name for the empty image, which nothing is pulled for.
@@ -58,6 +64,7 @@ def check_image_pins(root: Path) -> Found:
         raise CouldntCheckError(f"{WORKFLOWS_DIRECTORY} holds no workflow")
     count, problems = 0, []
     home = root / BASE_IMAGES
+    ours = frozenset(_image_of(path) for path in dockerfiles if path != home)
     base: frozenset[str] = frozenset()
     if home in dockerfiles:
         dockerfiles.remove(home)
@@ -70,7 +77,26 @@ def check_image_pins(root: Path) -> Found:
     for path in workflows:
         examined, found = _workflow(_lines(root, path), path.relative_to(root))
         count, problems = count + examined, problems + found
+    for path in files_in(root):
+        examined, found = _names(root, path, ours)
+        count, problems = count + examined, problems + found
     return Found(count, THINGS, tuple(problems))
+
+
+def _image_of(dockerfile: Path) -> str:
+    """The image's name, as the `Images` workflow gives it, for its directory under `images/`."""
+    return f"sds-{dockerfile.parent.name.replace('_', '-')}"
+
+
+def _names(root: Path, path: Path, ours: frozenset[str]) -> tuple[int, list[str]]:
+    """The images that the file at `path` names, but by a Dockerfile's instructions."""
+    count, problems = 0, []
+    if path.suffix in YAML:
+        count, problems = image_keys(_lines(root, root / path), path)
+    if any(path.is_relative_to(each) for each in NAMING_SDS_IMAGES):
+        examined, found = sds_images(_lines(root, root / path), path, ours)
+        count, problems = count + examined, problems + found
+    return count, problems
 
 
 def _lines(root: Path, path: Path) -> list[str]:
@@ -119,8 +145,8 @@ def _arguments(instructions: list[tuple[int, str]]) -> frozenset[str]:
 
 def _dockerfile(lines: list[str], name: Path, base: frozenset[str]) -> tuple[int, list[str]]:
     stages = {SCRATCH}
-    count, problems = 0, []
     instructions = _instructions(lines)
+    count, problems = fetches(instructions, name)
     taken = base & _arguments(instructions)
     for number, instruction in instructions:
         pulled = FROM.match(instruction.strip()) or COPY_FROM.match(instruction.strip())

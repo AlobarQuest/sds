@@ -399,6 +399,7 @@ def started_landlord(stack, folder, router, landlord_credential, lists_the_app):
             "SDS_LANDLORD_LAUNCH_DNS": '["1.1.1.1"]',
             "SDS_LANDLORD_SERVED_HERE": "[]",
             "SDS_LANDLORD_PROBE_IMAGE": "registry.example.test/probe@sha256:" + "cd" * 32,
+            "SDS_LANDLORD_LAUNCH_IMAGES": json.dumps([NPM_LAUNCH_IMAGE]),
         }
     )
     docker = FakeDocker(folder / "docker")

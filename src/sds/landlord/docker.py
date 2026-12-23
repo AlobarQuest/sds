@@ -116,6 +116,7 @@ class Docker:
                 "MemorySwap": new.memory_mib * MIB,
                 "NetworkMode": new.network,
                 "SecurityOpt": ["no-new-privileges"],
+                "CapDrop": ["ALL"],
                 "PidsLimit": MOST_PROCESSES,
                 "Dns": list(new.dns),
             },

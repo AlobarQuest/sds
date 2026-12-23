@@ -26,6 +26,7 @@ from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.client_list import ClientList
 from sds.landlord.clients import Repository
+from sds.landlord.coolify_version import CoolifysVersion
 from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
 from sds.landlord.launches import Launches, LaunchSettings, Target
@@ -101,7 +102,13 @@ def made_up_token() -> str:
 class FakeTokens:
     token: str = field(default_factory=made_up_token)
     asked: list[Repository] = field(default_factory=list)
+    # Those among `asked` that were asked for to read alone.
+    reads: list[Repository] = field(default_factory=list)
     failing: bool = False
+
+    def read_token_for(self, repository: Repository) -> IssuedToken:
+        self.reads.append(repository)
+        return self.token_for(repository)
 
     def token_for(self, repository: Repository) -> IssuedToken:
         self.asked.append(repository)
@@ -122,6 +129,15 @@ class FakeHosting:
     branches: dict[str, AppBranch] = field(default_factory=lambda: dict(BRANCHES))
     branch_failing: bool = False
     branches_read: list[str] = field(default_factory=list)
+    # Coolify's version, or None for one it doesn't give.
+    runs: str | None = "4.7.13"
+    versions_read: int = 0
+
+    def version(self) -> str:
+        self.versions_read += 1
+        if self.runs is None:
+            raise VendorFailed("Coolify answered 500, not 200")
+        return self.runs
 
     def app_branch(self, app: str) -> AppBranch:
         self.branches_read.append(app)
@@ -222,13 +238,14 @@ def running_landlord(
     write_hashes(hashes, credentials)
     launches = launches or fake_launches(tmp_path)
     served = Landlord(
-        clients=ClientList(clients, tmp_path / "state", launches.journal),
+        clients=ClientList(clients, tmp_path / "state", launches.journal, SERVED_HERE),
         hashes=hashes,
         tokens=tokens,
         hosting=hosting,
         launches=launches,
         logs_caps=logs_caps,
         served_here=SERVED_HERE,
+        coolifys_version=CoolifysVersion(hosting.version),
         backups=backups,
         migrations=migrations,
     )
@@ -425,6 +442,7 @@ def fake_launches(tmp_path, docker=None, code=None, clock=None):
             private_target=Target(IPv4Address("169.254.169.254"), 80),
             dns=LAUNCH_DNS,
             probe_image=PROBE_IMAGE,
+            launch_images=(PINNED_IMAGE,),
         ),
         now=clock or Clock(),
     )
