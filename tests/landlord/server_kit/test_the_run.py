@@ -4,11 +4,13 @@ Coolify or a container doesn't answer."""
 import fcntl
 import json
 
+import pytest
 from kit import main
 from kit_derived import read_settings
 from kit_run import WAIT
 from kit_server import Ran
 
+from sds.landlord.client_list import KEPT
 from tests.landlord.server_kit.conftest import EXAMPLE, world_for
 
 
@@ -261,9 +263,28 @@ def test_another_app_host_changes_the_landlords_list_and_never_restarts_the_land
     assert world.run()[2] == []
 
 
-def test_a_list_the_landlord_refuses_stops_the_run_with_each_problem(world, monkeypatch):
-    refused = Ran(1, '{"answer": "failed", "problems": ["clients.a: one", "clients.b: two"]}\n')
-    monkeypatch.setattr(world.server, "_change_list", lambda name, given: refused)
+@pytest.mark.parametrize(
+    ("said", "exits", "reason"),
+    [
+        ('{"answer": "failed", "problems": ["clients.a: one", "clients.b: two"]}\n', 1, "one; cl"),
+        # Docker's own exit for a container that isn't running: the list was never checked.
+        ("", 3, "it exited 1"),
+    ],
+)
+def test_a_list_not_changed_stops_the_run_and_says_why(world, monkeypatch, said, exits, reason):
+    monkeypatch.setattr(world.server, "_change_list", lambda name, given: Ran(1, said))
     code, lines, _ = world.run()
-    assert (code, lines[-1]["at"]) == (1, "landlord's files")
-    assert "clients.a: one; clients.b: two" in lines[-2]["reason"]
+    assert (code, lines[-1]["at"]) == (exits, "landlord's files")
+    assert reason in lines[-2]["reason"]
+
+
+def test_another_client_on_the_last_good_list_is_never_dropped_while_the_one_in_place_is_bad(world):
+    world.run()
+    [landlord] = world.server.named("landlord-")
+    files = world.server.boxes[landlord].files
+    del files["/var/lib/sds-landlord/clients.toml"]
+    kept = f"/var/lib/sds-landlord/launches/{KEPT}"
+    files[kept] = (b"[clients.somebody-else]\n", 0o600, (0, 0))
+    code, lines, changes = world.run()
+    assert (code, changes) == (1, [])
+    assert "another client" in lines[-2]["reason"]

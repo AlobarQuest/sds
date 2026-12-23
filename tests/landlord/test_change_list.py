@@ -2,6 +2,7 @@
 records of what it created, and swaps it in only when all of it is good. It names each problem by
 its key and prints no value."""
 
+import fcntl
 import json
 import os
 import stat
@@ -13,6 +14,7 @@ import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
 from sds.landlord.change_list import main
+from sds.landlord.client_list import LOCK
 from sds.landlord.created import APP, created_record
 from sds.landlord.journal import Journal
 from tests.landlord.conftest import LIST, log_lines
@@ -104,6 +106,18 @@ def test_a_reader_sees_the_old_list_or_the_new_one_and_never_a_part(landlord, gi
     stop.set()
     reader.join(timeout=10)
     assert seen and seen <= set(lists)
+
+
+def test_a_change_waits_for_the_landlords_own_look_at_the_list(landlord, given, tmp_path):
+    new = LIST.replace("appuuidb1", "appuuidb2").encode()
+    with (tmp_path / "state" / LOCK).open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        change = threading.Thread(target=main, args=(given, new))
+        change.start()
+        change.join(timeout=0.3)
+        assert change.is_alive() and landlord.paths["clients"].read_text() == LIST
+    change.join(timeout=10)
+    assert landlord.paths["clients"].read_bytes() == new
 
 
 def test_it_runs_as_a_command_with_the_list_on_its_standard_input(landlord, given):

@@ -250,7 +250,7 @@ class FakeServer(Server):
         try:
             good_clients(given, {})
         except ListError as error:
-            return Ran(1, json.dumps({"problems": error.problems}) + "\n")
+            return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
         self.boxes[name].files["/var/lib/sds-landlord/clients.toml"] = (given, 0o600, SDS_OWNER)
         self.changes.append(f"change list {name}")
         return Ran(0, '{"answer": "passed"}\n')

@@ -154,6 +154,8 @@ one step only when all of it is good. It prints one JSON line:
 
 No two clients may have the same app, database, project, repository, or destination, and each of the
 landlord's names and each public name is given once in all. `server` and `github_app` may be shared.
+A record counts while its create is unfinished, and after its client is off the list: the command names
+it, and the name or the app stays that record's.
 
 **Never edit the file in place.** If it's changed without the command and it's bad, the landlord doesn't
 use it: the last good list stays in use, across a restart too. Its log says `the list in place is bad,

@@ -9,12 +9,18 @@ the last good one stays in use, the log says once what's wrong with the file in 
 landlord isn't ready (`in_place`) until it's mended. With no good list ever read, every ask is
 couldn't check (rule 32).
 
-Each ask reads one list, whole. A record of a create is written here too (`write_created`), so one
-that would name what another client holds is refused before it's written (rule 18).
+Each ask reads one list, whole. A good list that can't be kept isn't used, and neither is the older
+one, which may give what the new one took away: that's couldn't check.
+
+A record of a create is written here too (`write_created`), so one that would name what another
+client holds is refused before it's written (rule 18); and so is a new list (`change`), which
+`change_list` gives. Each holds one lock, a file's, across its check and its write, since that
+command is another process.
 """
 
-import threading
-from collections.abc import Mapping
+import fcntl
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Final
 
@@ -27,6 +33,7 @@ from sds.landlord.logs import log
 from sds.landlord.replace_file import replace_file
 
 KEPT: Final = "last-good-clients.toml"
+LOCK: Final = "clients.lock"
 CHECK: Final = "the list in place"
 
 
@@ -44,29 +51,39 @@ class ClientList:
         self._path = path
         self._kept = state / KEPT
         self._journal = journal
-        # One look at a time, so an older list is never kept over a newer one.
-        self._lock = threading.Lock()
+        self._lock = state / LOCK
         self._said: tuple[str, ...] = ()
 
     def read(self) -> dict[str, Client]:
         """Each client's resources by the list in use, with what the landlord created for it."""
-        with self._lock:
+        with self._held():
             created = read_created(self._journal)
             return with_created(self._in_use(created), created)
 
     def write_created(self, name: str, record: Mapping[str, Any]) -> None:
         """Records the created resource `name`, unless the record would name what another client
         holds, or a name already given: `JournalError`, and nothing is written."""
-        with self._lock:
-            created = {**read_created(self._journal), name: record}
-            if problems := held_twice(self._in_use(created), created):
+        with self._held():
+            created = read_created(self._journal)
+            # The list is judged without the new record, so a refusal is the record's, not its.
+            if problems := held_twice(self._in_use(created), {**created, name: record}):
                 raise JournalError(f"a create can't be recorded: {'; '.join(problems)}")
             self._journal.write_created(name, dict(record))
+
+    def change(self, given: bytes) -> bool:
+        """Puts the list `given` in place when all of it is good; whether it's another one than was
+        there. `ListError` names every problem, and an `OSError` is a list not put in place."""
+        with self._held():
+            good_clients(given, read_created(self._journal))
+            if self._path.exists() and self._path.read_bytes() == given:
+                return False
+            replace_file(self._path, given)
+            return True
 
     def in_place(self) -> Result:
         """Whether the file in place is a good list, and so the one in use."""
         try:
-            with self._lock:
+            with self._held():
                 self._take(read_created(self._journal))
         except ListError as error:
             # Not swallowed: the file in place is bad, which the answer says.
@@ -75,6 +92,17 @@ class ClientList:
             # Not swallowed: a list is good only beside the records, so this couldn't check it.
             return Result(CHECK, Answer.COULDNT_CHECK, str(error))
         return Result(CHECK, Answer.PASSED)
+
+    @contextmanager
+    def _held(self) -> Iterator[None]:
+        """Holds the lock, against this landlord's other asks and the command alike."""
+        try:
+            lock = self._lock.open("a")
+        except OSError as error:
+            raise JournalError(f"the list's lock can't be opened: {type(error).__name__}") from None
+        with lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
     def _in_use(self, created: Created) -> dict[str, Client]:
         try:
@@ -93,13 +121,13 @@ class ClientList:
         try:
             given = read_list(self._path)
             clients = good_clients(given, created)
-            self._keep(given)
         except ListError as error:
             if error.problems != self._said:
                 log("the list in place is bad, and isn't used", problems=list(error.problems))
                 self._said = error.problems
             raise
         self._said = ()
+        self._keep(given)
         return clients
 
     def _keep(self, given: bytes) -> None:
@@ -108,4 +136,4 @@ class ClientList:
                 return
             replace_file(self._kept, given)
         except OSError as error:
-            raise ListError(f"the list can't be kept: {type(error).__name__}") from None
+            raise JournalError(f"the list can't be kept: {type(error).__name__}") from None

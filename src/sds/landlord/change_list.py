@@ -4,7 +4,7 @@ container, as its user, with the new list on its standard input:
     python -m sds.landlord.change_list < <the new list>
 
 It checks the new list as the landlord does, beside the landlord's records of what it created
-(`client_list.good_clients`), and puts it in place only when all of it is good. The swap is one
+(`client_list`), and puts it in place only when all of it is good. The swap is one
 rename, so an ask reads the old list or the new one, and the next ask reads the new one with no
 restart. Run again with the same list, it changes nothing.
 
@@ -19,12 +19,10 @@ from collections.abc import Mapping
 from typing import Final
 
 from sds.checks.result import Answer
-from sds.landlord.client_list import good_clients
+from sds.landlord.client_list import ClientList
 from sds.landlord.clients import ListError
-from sds.landlord.created import read_created
 from sds.landlord.journal import Journal, JournalError
 from sds.landlord.logs import log
-from sds.landlord.replace_file import replace_file
 from sds.landlord.settings import SettingError, settings_from
 
 EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3}
@@ -33,10 +31,8 @@ EXIT_CODES: Final = {Answer.PASSED: 0, Answer.FAILED: 1, Answer.COULDNT_CHECK: 3
 def main(environment: Mapping[str, str], given: bytes) -> int:
     try:
         settings = settings_from(environment)
-        good_clients(given, read_created(Journal(settings.state)))
-        changed = not settings.clients.exists() or settings.clients.read_bytes() != given
-        if changed:
-            replace_file(settings.clients, given)
+        clients = ClientList(settings.clients, settings.state, Journal(settings.state))
+        changed = clients.change(given)
     except ListError as error:
         return _said(Answer.FAILED, problems=list(error.problems))
     except (SettingError, JournalError) as error:

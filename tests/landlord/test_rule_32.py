@@ -7,8 +7,8 @@ import json
 import pytest
 
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH
+from sds.landlord import client_list
 from sds.landlord.client_list import ClientList
-from sds.landlord.clients import ListError
 from tests.landlord.conftest import LIST, log_lines
 
 ASK = {"resource": "a-web"}
@@ -43,11 +43,19 @@ def test_rule_32_a_restart_beside_a_bad_list_still_has_the_last_good_one(landlor
     assert ClientList(path, path.parent / "state", journal).read() == good
 
 
-def test_rule_32_a_list_that_cant_be_kept_isnt_used(landlord):
-    path, journal = landlord.paths["clients"], landlord.launches.journal
-    with pytest.raises(ListError) as refused:
-        ClientList(path, path.parent / "no-such-folder", journal).read()
-    assert "can't be kept" in str(refused.value)
+def test_rule_32_a_good_list_that_cant_be_kept_never_brings_the_older_one_back(
+    landlord, monkeypatch
+):
+    assert landlord.ask(GITHUB_TOKEN_PATH, ASK)[0] == 200
+
+    def full(path, data):
+        raise OSError("made up")
+
+    monkeypatch.setattr(client_list, "replace_file", full)
+    landlord.paths["clients"].write_text(LIST.replace("a-web]", "a-renamed]"))
+    # The new list takes `a-web` away, and the older one, still kept, gives it.
+    assert landlord.ask(GITHUB_TOKEN_PATH, ASK) == (503, b"")
+    assert _list_answer(landlord) == "couldn't check"
 
 
 def test_rule_32_the_log_says_once_whats_wrong_and_readiness_says_it_until_its_mended(
