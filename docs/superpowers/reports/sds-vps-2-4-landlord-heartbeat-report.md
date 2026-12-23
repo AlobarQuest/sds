@@ -19,7 +19,7 @@ No ask reads the new checks. What refuses asks is unchanged.
 - On `main`, four tests of the faults failed: the health answer stayed 200 with Coolify gone and with
   Docker gone, each health request asked Coolify, and no log line named the landlord. Nothing there
   sends a heartbeat.
-- `make check`: RESULT
+- `make check`: `all checks: passed`, exit 0, on this change with its report in place.
 - `/code-review`: four points, all dealt with. The risk check says `normal`, so no vendor review.
 - The placement command's shell part was run on a local folder: mode 0400, and a second value replaces
   the first. No real server, Docker, Coolify, or Healthchecks was used.
