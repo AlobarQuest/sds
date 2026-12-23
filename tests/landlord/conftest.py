@@ -28,7 +28,7 @@ from sds.landlord.client_names import ClientHosts, ClientNames
 from sds.landlord.clients import Repository
 from sds.landlord.credentials import hash_of
 from sds.landlord.journal import Journal
-from sds.landlord.launches import Launches, LaunchSettings
+from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.server import Landlord, landlord_server
 from sds.landlord.settings import DEFAULT_LOGS_CAPS
 from sds.landlord.vendors import (
@@ -59,6 +59,9 @@ CLIENT_NAMES = ClientNames(
     },
 )
 PROXY = "made-up-proxy"
+# The public names the server's proxy serves that SDS's own containers call.
+SERVED_HERE = ("id.example.test",)
+LAUNCH_DNS = ("1.1.1.1", "1.0.0.1")
 # The branch the hosting deploys each app from, by its uuid.
 BRANCHES = {
     "appuuida1": AppBranch("made-up-owner/a-web", "main"),
@@ -230,7 +233,7 @@ def running_landlord(
         launches=launches,
         logs_caps=logs_caps,
         client_names=CLIENT_NAMES,
-        proxy=PROXY,
+        served_here=SERVED_HERE,
         backups=backups,
         migrations=migrations,
     )
@@ -420,9 +423,12 @@ def fake_launches(tmp_path, docker=None, code=None, clock=None):
         code=code or FakeCode(),
         journal=Journal(state),
         settings=LaunchSettings(
-            reserved=IPv4Network("10.240.0.0/16"),
+            launch_range=IPv4Network("10.240.0.0/17"),
             server=IPv4Address("10.0.0.1"),
-            probe_port=443,
+            probe_port=22,
+            published_port=443,
+            private_target=Target(IPv4Address("169.254.169.254"), 80),
+            dns=LAUNCH_DNS,
             probe_image=PROBE_IMAGE,
         ),
         now=clock or Clock(),

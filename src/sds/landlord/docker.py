@@ -14,7 +14,7 @@ import struct
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from ipaddress import IPv4Address, ip_address
+from ipaddress import IPv4Address, IPv4Network, ip_address
 from typing import IO, Final
 from urllib.parse import quote, urlencode
 
@@ -78,6 +78,8 @@ class Docker:
         body = {
             "Name": name,
             "Driver": "bridge",
+            # The firewall's rules are IPv4's alone, so a daemon's own default never adds IPv6.
+            "EnableIPv6": False,
             "Labels": dict(labels),
             "IPAM": {"Config": [{"Subnet": subnet}]},
         }
@@ -115,6 +117,7 @@ class Docker:
                 "NetworkMode": new.network,
                 "SecurityOpt": ["no-new-privileges"],
                 "PidsLimit": MOST_PROCESSES,
+                "Dns": list(new.dns),
             },
         }
         self._call("POST", "/containers/create?" + urlencode({"name": name}), body, (201,))
@@ -233,6 +236,23 @@ class Docker:
     def remove_container(self, name: str) -> None:
         path = f"/containers/{quote(name)}?force=1&v=1"
         self._call("DELETE", path, None, (204, 404))
+
+    def subnet_of(self, network: str) -> IPv4Network:
+        _, body = self._call("GET", f"/networks/{quote(network)}", None, (200,))
+        ipam = (object_from(body) or {}).get("IPAM")
+        configs = ipam.get("Config") if isinstance(ipam, dict) else None
+        given = [each.get("Subnet") if isinstance(each, dict) else "" for each in configs or []]
+        try:
+            [subnet] = [IPv4Network(str(each)) for each in given]
+        except ValueError:
+            raise VendorFailed("Docker's network has no one IPv4 subnet") from None
+        return subnet
+
+    def connect(self, name: str, network: str, address: IPv4Address | None = None) -> None:
+        body: dict[str, object] = {"Container": name}
+        if address is not None:
+            body["EndpointConfig"] = {"IPAMConfig": {"IPv4Address": str(address)}}
+        self._call("POST", f"/networks/{quote(network)}/connect", body, (200,))
 
     def disconnect(self, name: str, network: str) -> None:
         body = {"Container": name, "Force": True}

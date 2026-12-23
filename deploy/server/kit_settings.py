@@ -45,7 +45,7 @@ INSTANCE: Final = "instance"
 CHANGE_MANAGER: Final = "change_manager"
 PROBE: Final = "probe"
 PARTS: Final = (LANDLORD, RECORD, INSTANCE, CHANGE_MANAGER)
-SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet")
+SUBNETS: Final = ("apps_subnet", "instance_subnet", "landlord_subnet", "launch_subnet")
 LAUNCH_LIMITS: Final = ("make_launch_cpu_millicores", "make_launch_memory_mib")
 
 REPOSITORY: Final = Path(__file__).parents[2]
@@ -99,6 +99,12 @@ def _hosts(given: object) -> tuple[str, ...] | None:
         return None
 
 
+def _texts(given: object) -> tuple[str, ...] | None:
+    if not isinstance(given, list) or not all(isinstance(each, str) for each in given):
+        return None
+    return tuple(given)
+
+
 def _table(given: object) -> dict[str, Any] | None:
     return given if isinstance(given, dict) else None
 
@@ -118,6 +124,11 @@ READERS: Final[Mapping[str, Mapping[str, Read]]] = {
         **dict.fromkeys(SUBNETS, _network),
         "address": _address,
         "probe_port": _port,
+        "published_port": _port,
+        "private_address": _address,
+        "private_port": _port,
+        "launch_dns": _texts,
+        "served_here": _hosts,
         "proxy": _NAME,
     },
     "images": {part: _image for part in PARTS},
@@ -178,7 +189,11 @@ def read_file(path: Path) -> KitSettings:
     settings = KitSettings(
         limits=limits, share=share, **tables, **{name: table or {} for name, table in own.items()}
     )
-    if problems := [*_misplaced_subnets(settings.server), *_over_the_share(settings)]:
+    if problems := [
+        *_misplaced_subnets(settings.server),
+        *_no_proof(settings.server),
+        *_over_the_share(settings),
+    ]:
         raise SettingsRefusedError(tuple(problems))
     return settings
 
@@ -241,6 +256,17 @@ def _misplaced_subnets(server: Mapping[str, Any]) -> list[str]:
             for before in SUBNETS[:number]
             if server[key].overlaps(server[before])
         ]
+    return problems
+
+
+def _no_proof(server: Mapping[str, Any]) -> list[str]:
+    """Each target of the landlord's probe that shows no more than another one does."""
+    problems = []
+    if server["published_port"] == server["probe_port"]:
+        problems.append("server.published_port: it's server.probe_port too")
+    address = server["private_address"]
+    if address == server["address"] or address in server["reserved_range"]:
+        problems.append("server.private_address: it's the server's own, or in the reserved range")
     return problems
 
 

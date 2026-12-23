@@ -22,10 +22,10 @@ and the next pass tries again (rule 21).
 import threading
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from typing import Final
 
 from sds.identity_and_secrets.landlord_deploy import is_a_commit
-from sds.landlord.journal import JournalError
 from sds.landlord.launches import (
     COMMIT_LABEL,
     KIND_LAUNCH,
@@ -41,7 +41,8 @@ from sds.landlord.launches import (
 from sds.landlord.left_images import reap_left_images
 from sds.landlord.logs import log
 from sds.landlord.migrations import remove_run, run_image
-from sds.landlord.vendors import Container, VendorFailed
+from sds.landlord.schedule import every, why
+from sds.landlord.vendors import Container
 
 REAP_EVERY_S: Final = 30.0
 PAST_ITS_TIME_LIMIT: Final = "past its time limit"
@@ -78,7 +79,7 @@ def _is_removed(name: str, remove: Callable[[], bool]) -> bool:
     except Exception as error:
         # Not swallowed: logged by name, the pass goes on to the next, and the next pass tries
         # this one again.
-        log(NOT_REMOVED, name=name, **_why(error))
+        log(NOT_REMOVED, name=name, **why(error))
         return False
 
 
@@ -108,14 +109,6 @@ def _remove_network(launches: Launches, name: str) -> bool:
     return True
 
 
-def _why(error: Exception) -> dict[str, str]:
-    """What a log line says of `error`: the reason of one of the landlord's own, which holds no
-    secret, and the type alone of any other, since its text can quote Docker's reply."""
-    if isinstance(error, VendorFailed | JournalError):
-        return {"reason": str(error)}
-    return {"error": type(error).__name__}
-
-
 def _is_past(container: Container, now: datetime) -> bool:
     """Whether the container or network is past its expiry; one whose expiry can't be read is
     logged and taken as not past, so it's left."""
@@ -128,13 +121,5 @@ def _is_past(container: Container, now: datetime) -> bool:
 
 def reap_every(launches: Launches, stop: threading.Event) -> None:
     """Reaps, and removes the images migrations left (`left_images`), until `stop` is set."""
-    while True:
-        for each_pass in (reap, reap_left_images):
-            try:
-                each_pass(launches)
-            except Exception as error:
-                # Not swallowed: logged, and the next pass tries again, so no error ends the time
-                # limit.
-                log("a pass of the reaper failed", **_why(error))
-        if stop.wait(REAP_EVERY_S):
-            return
+    passes = (partial(reap, launches), partial(reap_left_images, launches))
+    every(REAP_EVERY_S, stop, "a pass of the reaper failed", *passes)

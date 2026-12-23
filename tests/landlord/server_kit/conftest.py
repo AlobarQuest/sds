@@ -8,7 +8,7 @@ import json
 import re
 import tomllib
 from dataclasses import dataclass, field, replace
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 import pytest
@@ -21,7 +21,7 @@ from kit_server import Details, Network, Ran, Server
 from sds.identity_and_secrets.outbound import Outbound, Reply
 from sds.identity_and_secrets.values import SecretValue
 from sds.landlord.credentials import hash_of, new_credential
-from sds.landlord.vendors import Executed, PathKind, VendorFailed
+from sds.landlord.vendors import Container, Executed, PathKind, VendorFailed
 
 KIT = Path(__file__).parents[3] / "deploy" / "server"
 EXAMPLE = KIT / "server.example.toml"
@@ -56,6 +56,8 @@ class Box:
     files: dict[str, tuple[bytes, int, tuple[int, int]]] = field(default_factory=dict)
     folders: set[str] = field(default_factory=set)
     running: bool = True
+    # Its address on each network it was given one on.
+    addresses: dict[str, IPv4Address] = field(default_factory=dict)
 
 
 class FakeServer(Server):
@@ -74,16 +76,20 @@ class FakeServer(Server):
         self.images: set[str] = set()
         self.routes = "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
         self.enabled = False
+        self.active = False
         self.rule = False
         self.roles = False
         self.migrated = False
         self.commands: list[tuple[list[str], str | None]] = []
         self.coolify: FakeCoolify | None = None
         self.unhealthy: set[str] = set()
+        # Whether the landlord's last probe found a rule missing, or couldn't check.
+        self.launches_are_refused = False
 
-    def add_network(self, name, subnet, labels=None, internal=False):
+    def add_network(self, name, subnet, labels=None, internal=False, others=None):
         identity = f"{len(self.networks_):064x}"[::-1]
-        self.networks_[name] = Network(name, identity, labels or {}, (subnet,), internal)
+        ranges = () if others is None else (others,)
+        self.networks_[name] = Network(name, identity, labels or {}, (subnet,), internal, ranges)
 
     def _fail(self, what):
         if what in self.failing:
@@ -93,20 +99,34 @@ class FakeServer(Server):
         self._fail("every_network")
         return list(self.networks_.values())
 
-    def make_network(self, name, subnet, labels, *, internal):
+    def make_network(self, name, subnet, labels, *, internal, others=None):
         assert name not in self.networks_
-        self.add_network(name, subnet, dict(labels), internal)
+        self.add_network(name, subnet, dict(labels), internal, others)
         self.changes.append(f"network {name}")
 
     def members(self, network):
         self._fail("members")
         return frozenset(name for name, box in self.boxes.items() if network in box.networks)
 
-    def connect(self, name, network):
+    def connect(self, name, network, address=None):
         if name not in self.boxes or network not in self.networks_:
             raise VendorFailed("Docker answered 404 to POST /networks/connect")
         self.boxes[name].networks.add(network)
+        if address is not None:
+            self.boxes[name].addresses[network] = address
         self.changes.append(f"connect {name} {network}")
+
+    def disconnect(self, name, network):
+        self.boxes[name].networks.remove(network)
+        self.boxes[name].addresses.pop(network, None)
+        self.changes.append(f"disconnect {name} {network}")
+
+    def subnet_of(self, network):
+        return IPv4Network(self.networks_[network].subnets[0])
+
+    def inspect(self, name):
+        box = self.boxes.get(name)
+        return None if box is None else Container(name, {}, tuple(box.networks), box.running)
 
     def named(self, prefix):
         return sorted(name for name in self.boxes if name.startswith(prefix))
@@ -130,7 +150,8 @@ class FakeServer(Server):
         found = self.networks_.get(network)
         if name not in self.boxes or network not in self.boxes[name].networks or found is None:
             return None
-        return IPv4Address(found.subnets[0].split("/")[0]) + 2
+        picked = IPv4Address(found.subnets[0].split("/")[0]) + 2
+        return self.boxes[name].addresses.get(network, picked)
 
     def restart(self, name):
         self._fail("restart")
@@ -162,6 +183,8 @@ class FakeServer(Server):
             case [_, "-c", _, address]:
                 code = 1 if name in self.unhealthy else 0
                 assert address.startswith("http://127.0.0.1:")
+                if address.endswith(":8080/health/ready"):
+                    code = 0 if self.launches_are_refused is False else 1
             case ["mkdir", "-m", "0700", made]:
                 box.folders.add(made)
                 self.changes.append(f"mkdir {name} {made}")
@@ -200,11 +223,14 @@ class FakeServer(Server):
                 return Ran(0, "")
             case ["systemctl", "is-enabled", *_]:
                 return Ran(0 if self.enabled else 1, "")
+            case ["systemctl", "is-active", *_]:
+                return Ran(0 if self.active else 3, "")
             case ["systemctl", what, *_]:
+                self.active = self.active or what == "restart"
                 self.enabled = self.enabled or what == "enable"
                 self.changes.append(f"systemctl {what}")
                 return Ran(0, "")
-            case ["bash", script, _]:
+            case ["bash", script, *_]:
                 assert Path(script).is_file()
                 return self._firewall()
             case ["docker", "exec", "-i", _, "sh", "-c", psql]:
@@ -217,7 +243,7 @@ class FakeServer(Server):
 
     def _firewall(self):
         if "firewall" in self.failing:
-            return Ran(1, '{"answer": "failed", "reason": "iptables refused the rule"}\n')
+            return Ran(1, '{"answer": "failed", "reason": "iptables refused a rule"}\n')
         changed, self.rule = not self.rule, True
         if changed:
             self.changes.append("firewall rule")
@@ -384,9 +410,17 @@ class FakeCoolify:
                 "docker_registry_image_tag": digest,
                 "limits_cpus": f"{int(given['--cpu-millicores']) / 1000:g}",
                 "limits_memory": f"{given['--memory-mib']}m",
+                "custom_docker_run_options": self._change_managers_hosts(landlord),
                 "instant_deploy": True,
             },
         )
+
+    def _change_managers_hosts(self, landlord):
+        """The entries the landlord gives a Change Manager, from its own settings."""
+        served = json.loads(self.server.boxes[landlord].environment["SDS_LANDLORD_SERVED_HERE"])
+        network = self.server.networks_[Names(self.client).instance_network]
+        address = IPv4Network(network.subnets[0]).broadcast_address - 1
+        return " ".join(f"--add-host {name}:{address}" for name in served)
 
 
 def _limits(cpus, memory):
@@ -412,7 +446,9 @@ class World:
 
     def fresh(self):
         """The kit as a new process has it: nothing kept from the last run."""
-        return replace(self.kit, secrets={}, project="", destinations={}, landlord="", record="")
+        return replace(
+            self.kit, secrets={}, project="", destinations={}, landlord="", record="", left=""
+        )
 
 
 def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):

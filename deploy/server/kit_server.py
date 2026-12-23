@@ -38,6 +38,8 @@ class Network:
     labels: Mapping[str, str]
     subnets: tuple[str, ...]
     internal: bool
+    # The part of each subnet that Docker gives addresses from, where it isn't the whole.
+    ranges: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -80,14 +82,25 @@ class Server(Docker):
         return [_network(each) for each in listed]
 
     def make_network(
-        self, name: str, subnet: str, labels: Mapping[str, str], *, internal: bool
+        self,
+        name: str,
+        subnet: str,
+        labels: Mapping[str, str],
+        *,
+        internal: bool,
+        others: str | None = None,
     ) -> None:
+        """Makes a network whose containers get an address from `others`, or from the whole subnet
+        when it isn't given."""
+        config = {"Subnet": subnet} | ({} if others is None else {"IPRange": others})
         body = {
             "Name": name,
             "Driver": "bridge",
             "Internal": internal,
+            # The firewall's rules are IPv4's alone, so a daemon's own default never adds IPv6.
+            "EnableIPv6": False,
             "Labels": dict(labels),
-            "IPAM": {"Config": [{"Subnet": subnet}]},
+            "IPAM": {"Config": [config]},
         }
         self._call("POST", "/networks/create", body, (201,))
 
@@ -103,9 +116,6 @@ class Server(Docker):
         if not all(isinstance(name, str) for name in names):
             raise VendorFailed("Docker's network lists a container with no name")
         return frozenset(str(name) for name in names)
-
-    def connect(self, name: str, network: str) -> None:
-        self._call("POST", f"/networks/{quote(network)}/connect", {"Container": name}, (200,))
 
     def named(self, prefix: str) -> list[str]:
         """The names of the containers, running or not, that start with `prefix`."""
@@ -169,10 +179,16 @@ def _network(given: object) -> Network:
     configs = (network.get("IPAM") or {}).get("Config") or []
     name, identity, labels = network.get("Name"), network.get("Id"), network.get("Labels") or {}
     subnets = [each.get("Subnet") if isinstance(each, dict) else None for each in configs]
+    ranges = [str(e["IPRange"]) for e in configs if isinstance(e, dict) and e.get("IPRange")]
     if not all(isinstance(each, str) for each in (name, identity, *subnets)):
         raise VendorFailed("Docker's list holds a network with no name, id, or subnet")
     return Network(
-        str(name), str(identity), labels, tuple(map(str, subnets)), network.get("Internal") is True
+        str(name),
+        str(identity),
+        labels,
+        tuple(map(str, subnets)),
+        network.get("Internal") is True,
+        tuple(ranges),
     )
 
 

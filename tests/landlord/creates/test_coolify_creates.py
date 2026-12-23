@@ -87,9 +87,15 @@ def test_a_database_is_created_as_postgres_from_the_image_and_started():
     }
 
 
+LOGIN = (HostEntry("id.example.test", IPv4Address("10.240.251.254")),)
+
+
 def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
     sender = FakeSender(json_reply(201, {"uuid": "madecm1"}))
-    assert coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS) == "madecm1"
+    assert (
+        coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, 8000, DOMAINS, LOGIN)
+        == "madecm1"
+    )
     [sent] = sender.sent
     assert (sent.method, sent.url) == ("POST", f"https://{HOST}/api/v1/applications/dockerimage")
     name, digest = CHANGE_MANAGER_IMAGE.split("@sha256:")
@@ -104,6 +110,7 @@ def test_an_image_app_is_created_from_the_image_by_its_digest_and_started():
             "docker_registry_image_name": name,
             "docker_registry_image_tag": digest,
             "ports_exposes": "8000",
+            "custom_docker_run_options": "--add-host id.example.test:10.240.251.254",
             "instant_deploy": True,
         }
         | SERVED

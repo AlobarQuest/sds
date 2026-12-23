@@ -1,14 +1,15 @@
 """Runs the landlord: `python -m sds.landlord`. It reads its settings (`settings`) from its
 environment, builds its GitHub, Coolify, and R2 adapters over the outbound guard and its Docker
-adapter over Docker's socket, starts the reaper (`reaper`), and serves until stopped. A start with
-bad settings is refused: one log line names each, and it exits 2."""
+adapter over Docker's socket, starts its schedules (`schedules`), and serves until stopped. A
+start with bad settings is refused: one log line names each, and it exits 2."""
 
 import os
 import sys
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from functools import partial
 
 from sds.identity_and_secrets.https_sender import https_sender
 from sds.identity_and_secrets.outbound import Outbound, Sender
@@ -21,11 +22,14 @@ from sds.landlord.coolify import Coolify
 from sds.landlord.docker import Docker
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.journal import Journal
-from sds.landlord.launches import Launches, LaunchSettings
+from sds.landlord.launch_network import PROBE_EVERY_S, probe_on_schedule
+from sds.landlord.launches import Launches, LaunchSettings, Target
 from sds.landlord.logs import log
 from sds.landlord.members_code import GitHubCode
+from sds.landlord.proxy_networks import HOLD_EVERY_S, hold_everywhere
 from sds.landlord.r2 import R2
 from sds.landlord.reaper import reap_every
+from sds.landlord.schedule import every
 from sds.landlord.server import landlord_server
 from sds.landlord.settings import SettingError, Settings, settings_from
 
@@ -45,13 +49,29 @@ def main(environment: Mapping[str, str]) -> int:
         return 2
     landlord = landlord_from(settings, https_sender(), Docker(str(settings.docker_socket)))
     stop = threading.Event()
-    threading.Thread(target=reap_every, args=(landlord.launches, stop), daemon=True).start()
+    for schedule in schedules(settings, landlord, stop):
+        threading.Thread(target=schedule, daemon=True).start()
     server = landlord_server((ALL_ADDRESSES, PORT), landlord, built_from=settings.commit)
     log("started", port=PORT, commit=settings.commit)
     with server:
         server.serve_forever()
     stop.set()
     return 0
+
+
+def schedules(
+    settings: Settings, landlord: Landlord, stop: threading.Event
+) -> tuple[Callable[[], None], ...]:
+    """What the landlord does beside its asks, each until `stop` is set: the time limit's reaper,
+    the firewall's probe, and the proxy's place on each client's networks."""
+    launches = landlord.launches
+    probes = partial(probe_on_schedule, launches)
+    holds = partial(hold_everywhere, launches.docker, settings.proxy, settings.clients)
+    return (
+        partial(reap_every, launches, stop),
+        partial(every, PROBE_EVERY_S, stop, "a pass of the firewall's probe failed", probes),
+        partial(every, HOLD_EVERY_S, stop, "a pass over the proxy's networks failed", holds),
+    )
 
 
 def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) -> Landlord:
@@ -69,9 +89,12 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         code=GitHubCode(tokens, outbound),
         journal=Journal(settings.state),
         settings=LaunchSettings(
-            reserved=settings.launch_range,
+            launch_range=settings.launch_range,
             server=settings.server_address,
             probe_port=settings.probe_port,
+            published_port=settings.published_port,
+            private_target=Target(settings.private_address, settings.private_port),
+            dns=settings.launch_dns,
             probe_image=settings.probe_image,
             read_caps=settings.read_caps,
         ),
@@ -86,7 +109,7 @@ def landlord_from(settings: Settings, sender: Sender, docker: vendors.Docker) ->
         launches=launches,
         logs_caps=settings.logs_caps,
         client_names=settings.client_names,
-        proxy=settings.proxy,
+        served_here=settings.served_here,
         backups=None
         if backups is None or settings.r2_host is None
         else Backups(

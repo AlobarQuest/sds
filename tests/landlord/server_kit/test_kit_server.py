@@ -71,9 +71,21 @@ def test_a_network_is_made_as_asked(docker_api, server):
         "Name": "made-up",
         "Driver": "bridge",
         "Internal": True,
+        "EnableIPv6": False,
         "Labels": {"a": "b"},
         "IPAM": {"Config": [{"Subnet": "10.240.1.0/24"}]},
     }
+
+
+def test_a_network_that_keeps_addresses_back_is_made_and_read_with_its_range(docker_api, server):
+    config = {"Subnet": "10.240.1.0/24", "IPRange": "10.240.1.0/25"}
+    docker_api.replies = [
+        (201, body({"Id": "ab"})),
+        (200, body([NETWORK | {"IPAM": {"Config": [config]}}])),
+    ]
+    server.make_network("made-up", "10.240.1.0/24", {}, internal=False, others="10.240.1.0/25")
+    assert json.loads(docker_api.asked[0][2])["IPAM"] == {"Config": [config]}
+    assert server.every_network()[0].ranges == ("10.240.1.0/25",)
 
 
 def test_a_networks_members_are_their_containers_names(docker_api, server):

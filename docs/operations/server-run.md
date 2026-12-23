@@ -57,8 +57,9 @@ done yet stops, names the step, and goes on from there when it's run again.
 6. **The settings file.** Copy `deploy/server/server.example.toml` outside the repository and fill it
    in. It holds no secret, only IDs. Every image is pinned by its digest; the `Images` workflow's job
    summary gives each SDS image's. The probe's image isn't a setting: the kit reads it from
-   `images/base/Dockerfile`, and refuses a file that has an `images.probe` line. `probe_port` is one a process on the server itself listens on,
-   never one Docker publishes. The limits of SDS's four containers and one of Make's launches must
+   `images/base/Dockerfile`, and refuses a file that has an `images.probe` line.
+   [The firewall](#the-firewall) says how to choose the probe's three targets, `launch_dns`, and
+   `served_here`. The limits of SDS's four containers and one of Make's launches must
    fit `[share]`, or the file is refused. The example's stay within 2 processors and 3 GB with one
    test client.
 7. **The kit's Bitwarden token.** Place it at `secrets.kit_token_file`, owned by root, mode `0400`,
@@ -72,7 +73,7 @@ there already. It's a person's step because Coolify's API makes a destination on
 of its own, outside the reserved range.
 
 **When the run is done:** the instance acts on nothing until a person clears the Warden's stop (rule
-35):
+35). The run's last line says so in `person`, with the command, for as long as the stop holds:
 
 ```sh
 printf 'clear\n' | docker exec -i -u 0 <client>-instance sh -c 'cat > /run/sds/wardens-stop'
@@ -93,7 +94,7 @@ run's. No line holds a secret.
 
 | Exit | Answer | What to do |
 |---|---|---|
-| 0 | Passed | Nothing |
+| 0 | Passed | What `person` says, if it's there |
 | 1 | Failed: `reason` says why, and `problems` names each bad setting | Fix it, and run again |
 | 3 | Couldn't check | Read `reason`, and run again |
 | 4 | A person's step is next: `person` says what | Do it, and run again |
@@ -103,14 +104,11 @@ A run with nothing left to do changes nothing, so running it again is always saf
 - **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
   container, with none of the files placed in the last one and not on the client's landlord network.
   A new instance's stop holds again until a person clears it;
-- after every restart of the proxy, which can leave the client's networks or change its address there;
 - after a change to the settings file. A change to `[landlord]` starts the landlord again.
 
-A restart of the server needs no run: the boot service, `sds-firewall.service`, puts the firewall rule
-back before Docker starts, and Docker keeps its containers' files and networks. If the
-rule can't be put back, the service tries again every 10 seconds, and Docker starts all the same: until
-it works, a member's app can reach the server's own addresses. `systemctl is-active
-sds-firewall.service` says whether it's in place.
+A restart of the server needs no run: the boot service puts [the firewall](#the-firewall) back, and
+Docker keeps its containers' files and networks. Nor does a restart of the proxy: the landlord puts it
+back on each client's networks, at its fixed address, within a minute.
 
 A secret already placed is never replaced, since a rotation may have placed a newer one. To place a
 new value by hand, delete the file from the container and run the kit again.
@@ -124,6 +122,58 @@ new value by hand, delete the file from the container and run the kit again.
 It checks that nothing else uses the reserved range, and that the client's landlord network holds the
 landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
 
+## The firewall
+
+Two rules, in `PREROUTING` of the `mangle` table, where a port Docker publishes still has the server's
+own address:
+
+- **No client network reaches the server's own addresses,** on any port, its own or a published one
+  (D-161). The rule matches the reserved range. A container still reaches the proxy at the proxy's
+  address on its own network.
+- **A launch reaches public addresses alone** (D-164). The rule matches `launch_subnet`, and refuses new
+  connections to private, shared, and link-local addresses, the metadata service's among them. A
+  member's app isn't held to this.
+
+The boot service, `sds-firewall.service`, puts them in place before Docker starts. If it can't, it tries
+again every 10 seconds, and Docker starts all the same, since other work on the server needs it: until it
+works, a member's app can reach the server's own addresses, and the landlord refuses every launch.
+`systemctl is-active sds-firewall.service` says whether it has worked, and
+`.venv/bin/python deploy/dev/verify.py --firewall`, on the server as root, checks each part.
+
+**The landlord's probe** tries three targets from a client network, before each launch and every four
+minutes: `probe_port`, which a process on the server itself answers on; `published_port`, which Docker
+publishes; and `private_address` at `private_port`, off the server. If any connects, or it couldn't
+check, no launch starts. The landlord's `/health/ready` gives the last result and its age in seconds, and
+is 200 only when that passed in the last 12 minutes. The kit waits for it at the end of a run; the reason
+it isn't ready is in `docker logs <landlord>`.
+
+A refusal proves something only where the target answers others, so each must answer a container on
+Docker's own network. Try one before choosing it, with the settings file's probe image:
+
+```sh
+docker run --rm --network bridge <probe image> python3 -c "import socket; socket.create_connection(('<address>', <port>), 5)"
+```
+
+It prints nothing when the target answers. The provider's metadata service, `169.254.169.254` port 80,
+often does. The kit refuses one of the server's own addresses, which shows nothing of the second rule. A server where no private address answers can't start a launch.
+
+**Names served on this server.** The firewall refuses a client's container that calls a public name
+which resolves to this server. So the instance and Change Manager have a host entry for each such name
+they call, at the proxy's address on their network. The client's own names are known; `served_here` gives
+the others, such as the login service's or alert-hub's. A name the server's proxy doesn't serve doesn't go
+there. The landlord calls out through its service's own network, outside the reserved range, so it needs
+none.
+
+**DNS.** A container's DNS question leaves from its own network, so a launch can't ask a private DNS
+server. `launch_dns` gives the public ones it asks.
+
+## A server an earlier kit set up
+
+This kit's networks keep one address back for the proxy, and an earlier kit's don't. It finds those in
+another shape, and stops with them left as they are. [Undo that run](#undoing-a-run) first, before a
+landlord of this version starts there: it would move the proxy to its fixed address, and an app created
+before would still call it at the old one.
+
 ## The networks
 
 Each client has three, each in the reserved range:
@@ -133,6 +183,10 @@ Each client has three, each in the reserved range:
 | `sds-<client>-apps` | The members' apps, and the proxy | Yes |
 | `sds-<client>-instance` | The instance, the record, Change Manager, and the proxy | Yes |
 | `sds-<client>-landlord` | The landlord and this client's instance alone | No |
+
+The proxy has one fixed address on each of the first two, the last in the subnet. Docker gives every
+other container one from the subnet's lower half, so none takes it. Launches' networks are cut from
+`launch_subnet`, which holds nothing else. No network has IPv6, which the firewall's rules don't cover.
 
 No network holds two clients' instances. The instance and the landlord call each other over plain
 HTTP by their containers' names there, and the landlord checks the credential at every ask.
@@ -150,8 +204,9 @@ the record, before deleting it. In this order:
    `docker network rm sds-<client>-apps sds-<client>-instance sds-<client>-landlord`.
 3. The firewall, last, since a launch's network must never stand without it:
    `systemctl disable sds-firewall.service`; delete `/etc/systemd/system/sds-firewall.service` and
-   `/usr/local/lib/sds/firewall.sh`; `systemctl daemon-reload`; and
-   `iptables -w -D INPUT -s <reserved range> -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m comment --comment sds-d161 -j REJECT`.
+   `/usr/local/lib/sds/firewall.sh`; `systemctl daemon-reload`; and take out each rule that
+   `iptables -w -t mangle -S PREROUTING | grep sds-d161` lists, with
+   `iptables -w -t mangle -D PREROUTING` and the rest of its line.
 4. Delete `/opt/sds/<client>`, and the kit's token file.
 5. A person revokes the Coolify token, the two machine accounts' tokens, and the GitHub App, and
    deletes the secrets.

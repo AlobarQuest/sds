@@ -23,6 +23,7 @@ from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network
 from typing import Final
 
+from sds.checks.result import Result
 from sds.identity_and_secrets.landlord_launch import ENDED_STATUS, LAUNCH_KEY, NAME_KEYS
 from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS
 from sds.landlord.answers import Answer, refused
@@ -74,15 +75,38 @@ MOST_READ_CAPS: Final = ReadCaps(most_bytes=8192 * MIB, most_entries=1_000_000, 
 
 
 @dataclass(frozen=True)
-class LaunchSettings:
-    """The reserved range a launch's network is cut from (D-161), and the server's address and
-    port a probe tries from it, with the probe's image, pinned by its digest; and the caps on a
-    read-out."""
+class Target:
+    """An address and a port that a probe tries to connect to."""
 
-    reserved: IPv4Network
+    address: IPv4Address
+    port: int
+
+    def __str__(self) -> str:
+        return f"{self.address}:{self.port}"
+
+
+@dataclass(frozen=True)
+class Probed:
+    """What the last probe of the firewall's rules found, and when."""
+
+    result: Result
+    at: datetime
+
+
+@dataclass(frozen=True)
+class LaunchSettings:
+    """The range a launch's network is cut from (D-161), and what a probe tries from it: a port of
+    the server's own and one Docker publishes, at the server's address, and a private address with
+    its port (D-164), with the probe's image, pinned by its digest; the public DNS servers a launch
+    asks, since it reaches no private one; and the caps on a read-out."""
+
+    launch_range: IPv4Network
     server: IPv4Address
     probe_port: int
+    published_port: int
+    private_target: Target
     probe_image: str
+    dns: tuple[str, ...]
     read_caps: ReadCaps = DEFAULT_READ_CAPS
 
 
@@ -100,6 +124,8 @@ class Launches:
     _locks: dict[str, threading.Lock] = field(default_factory=dict)
     _locks_lock: threading.Lock = field(default_factory=threading.Lock)
     networks_lock: threading.Lock = field(default_factory=threading.Lock)
+    # What the last probe found, a start's or the schedule's; none before the first.
+    probed: Probed | None = None
 
     def lock(self, launch: str) -> threading.Lock:
         """One lock for each launch: the asks on one launch take turns."""

@@ -1,16 +1,21 @@
-"""A launch's network of its own, cut from the reserved client range (D-161), and the check that the
-server refuses it before it's used.
+"""A launch's network of its own, cut from the launches' range (D-161), and the check that the
+server's firewall holds it before it's used.
 
-One standing firewall rule on the server refuses new connections from the reserved range to the
-server's own addresses. The landlord runs in a container and can't read the host's rules, so it
-checks the rule by what it does: a probe container on the new network tries the server's address
-and a port, both settings. A connection that succeeds means the rule is missing. A refusal or a
-time out is the rule's only when the same probe, run on Docker's own network outside the range
-(`CONTROL_NETWORK`), connects: otherwise nothing answers on that port, or the server can't be
-reached at all, and a refusal proves nothing. So the rule is in place only when the probe from the
-new network is refused and the control connects. Anything else couldn't check: the network is
-removed and the start answers couldn't check, with the reason logged. A network is never used
-unprobed.
+Two standing firewall rules on the server refuse a launch's new connections: to the server's own
+addresses, on its own ports and the ones Docker publishes alike (D-161), and to every address that
+isn't public (`NOT_PUBLIC`, D-164). The landlord runs in a container and can't read the host's
+rules, so it checks them by what they do: a probe container on the new network tries three targets,
+each a setting: a port of the server's own, a port Docker publishes on it, and a private address off
+the server. One that connects means a rule is missing. A refusal or a time out is the rules' only
+when the same probe, run on Docker's own network outside the range (`CONTROL_NETWORK`), connects to
+all three: otherwise nothing answers there at all, and a refusal proves nothing. So the rules are
+in place only when the probe from the new network is refused by every target and the control
+connects to every one. Anything else couldn't check: the network is removed and the start answers
+couldn't check, with the reason logged. A network is never used unprobed.
+
+`probe_on_schedule` does the same on a network of its own, every `PROBE_EVERY_S` seconds, so a rule
+that goes missing shows before a launch needs it. `readiness` is what the last probe found, a
+start's or the schedule's, and its age; one older than `STALE_AFTER` couldn't check.
 """
 
 from collections.abc import Mapping
@@ -18,6 +23,7 @@ from datetime import timedelta
 from ipaddress import IPv4Network, ip_network
 from typing import Final
 
+from sds.checks.result import Answer, Result
 from sds.landlord.launches import (
     CONTROL_PREFIX,
     EXPIRES_LABEL,
@@ -25,90 +31,159 @@ from sds.landlord.launches import (
     LABEL,
     PROBE_PREFIX,
     Launches,
+    Probed,
+    Target,
 )
+from sds.landlord.logs import log
 from sds.landlord.vendors import NewContainer, VendorFailed
 
 SUBNET_PREFIX: Final = 28
+# What a launch is refused beside the server's own addresses: every private range, the range
+# providers share, and link-local addresses, where a server's metadata service is.
+NOT_PUBLIC: Final = tuple(
+    IPv4Network(each)
+    for each in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "169.254.0.0/16",
+    )
+)
+CHECK: Final = "the firewall's probe"
 PROBE_SECONDS: Final = 5
 # The probe's own time limit: Docker's wait gives up after it, and the reaper removes a probe left
 # behind after its expiry.
 PROBE_LIMIT: Final = timedelta(seconds=60)
 PROBE_CPU_MILLICORES: Final = 250
 PROBE_MEMORY_MIB: Final = 64
-REFUSED: Final = 40
-CONNECTED: Final = 41
+# Less than the kit waits for the landlord to be ready.
+PROBE_EVERY_S: Final = 240.0
+STALE_AFTER: Final = timedelta(seconds=3 * PROBE_EVERY_S)
+# The schedule's own network, named as a launch's is, by a fingerprint no launch gets.
+SCHEDULED: Final = "launch-" + "0" * 32
 # Docker's own bridge network, outside the reserved range, where the control probe runs.
 CONTROL_NETWORK: Final = "bridge"
-# Exits `REFUSED` when the server refuses or doesn't answer, and `CONNECTED` when it connects. Any
-# other exit, such as Python's own for an error, couldn't check.
+# The probe's targets, in the order it's given them.
+TARGETS: Final = ("the server's own port", "a port Docker publishes", "a private address")
+# The probe exits this when every target refuses it. Each target that connects adds its own bit, the
+# first target's 1, the second's 2, and so on. Any other exit, such as Python's own for an error,
+# couldn't check.
+REFUSED: Final = 40
+CONNECTED: Final = REFUSED + (1 << len(TARGETS)) - 1
 PROBE: Final = f"""
 import errno, socket, sys
-try:
-    socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=float(sys.argv[3])).close()
-except (ConnectionRefusedError, TimeoutError):
-    sys.exit({REFUSED})
-except OSError as error:
-    if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EACCES):
-        sys.exit({REFUSED})
-    raise
-sys.exit({CONNECTED})
+from concurrent.futures import ThreadPoolExecutor
+def connects(target):
+    host, port = target.split(":")
+    try:
+        socket.create_connection((host, int(port)), timeout={PROBE_SECONDS}).close()
+    except (ConnectionRefusedError, TimeoutError):
+        return False
+    except OSError as error:
+        if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EACCES):
+            return False
+        raise
+    return True
+with ThreadPoolExecutor() as pool:
+    found = list(pool.map(connects, sys.argv[1:]))
+sys.exit({REFUSED} + sum(1 << number for number, each in enumerate(found) if each))
 """
 
 
 def open_network(launches: Launches, name: str, labels: Mapping[str, str]) -> str | None:
-    """Creates the network `name` from the reserved range and probes it; None when the server
-    refuses it, or the reason it's removed again."""
+    """Creates the network `name` from the launches' range and probes it, and keeps what the probe
+    found; None when the firewall holds it, or the reason it's removed again."""
     with launches.networks_lock:
-        subnet = free_subnet(launches.settings.reserved, launches.docker.subnets())
+        subnet = free_subnet(launches.settings.launch_range, launches.docker.subnets())
         if subnet is None:
-            return "the reserved range has no subnet free"
+            return "the launches' range has no subnet free"
         launches.docker.create_network(name, subnet, labels)
-    reason = probe(launches, name)
-    if reason is not None:
-        launches.docker.remove_network(name)
-    return reason
+    found = _probe(launches, name)
+    launches.probed = Probed(found, launches.now())
+    if found.answer is Answer.PASSED:
+        return None
+    launches.docker.remove_network(name)
+    return found.reason
 
 
-def free_subnet(reserved: IPv4Network, in_use: frozenset[str]) -> str | None:
-    """The first subnet of `SUBNET_PREFIX` in `reserved` that overlaps none in use."""
+def free_subnet(launch_range: IPv4Network, in_use: frozenset[str]) -> str | None:
+    """The first subnet of `SUBNET_PREFIX` in `launch_range` that overlaps none in use."""
     used = [ip_network(each, strict=False) for each in in_use]
-    for subnet in reserved.subnets(new_prefix=SUBNET_PREFIX):
+    for subnet in launch_range.subnets(new_prefix=SUBNET_PREFIX):
         if not any(subnet.overlaps(each) for each in used):
             return str(subnet)
     return None
 
 
-def probe(launches: Launches, network: str) -> str | None:
-    """None when the server refuses the probe from `network` and answers it from outside the
-    range, or why the network can't be used."""
-    code = _probed(launches, PROBE_PREFIX + network, network)
-    if isinstance(code, str):
-        return code
-    if code == CONNECTED:
-        return (
-            "the server's address is reachable from a client network: the firewall rule is missing"
-        )
-    if code != REFUSED:
-        return f"the firewall's probe couldn't check: it exited {code}"
-    control = _probed(launches, CONTROL_PREFIX + network, CONTROL_NETWORK)
-    if isinstance(control, str):
-        return control
-    if control != CONNECTED:
-        return (
-            "the firewall's probe couldn't check: the server's port doesn't answer from outside"
-            f" the reserved range either (exit {control}), so its refusal proves nothing"
-        )
-    return None
-
-
-def _probed(launches: Launches, name: str, network: str) -> int | str:
-    """The probe's exit code, run as `name` on `network`, or why it couldn't run."""
-    settings, docker = launches.settings, launches.docker
+def probe_on_schedule(launches: Launches) -> None:
+    """Probes a network of the schedule's own, and removes it. What a stopped landlord left of the
+    last one is removed first."""
+    docker = launches.docker
     expiry = launches.now() + PROBE_LIMIT
-    command = ("python3", "-c", PROBE, str(settings.server), str(settings.probe_port))
+    labels = {LABEL: KIND_PROBE, EXPIRES_LABEL: expiry.isoformat()}
+    try:
+        for prefix in (PROBE_PREFIX, CONTROL_PREFIX):
+            docker.remove_container(prefix + SCHEDULED)
+        docker.remove_network(SCHEDULED)
+        reason = open_network(launches, SCHEDULED, labels)
+        docker.remove_network(SCHEDULED)
+    except VendorFailed as error:
+        # Not swallowed: kept as couldn't check, so readiness says so, and logged below.
+        reason = f"{CHECK} couldn't run: {error}"
+        launches.probed = Probed(Result(CHECK, Answer.COULDNT_CHECK, reason), launches.now())
+    log("the firewall's probe on its schedule", passed=reason is None, reason=reason or "")
+
+
+def readiness(launches: Launches) -> tuple[Result, float | None]:
+    """What the last probe found, and its age in seconds, or None before the first. One past
+    `STALE_AFTER` couldn't check, whatever it found."""
+    last = launches.probed
+    if last is None:
+        return Result(CHECK, Answer.COULDNT_CHECK, "it hasn't run yet"), None
+    age = launches.now() - last.at
+    if age > STALE_AFTER:
+        old = Result(CHECK, Answer.COULDNT_CHECK, "its last result is too old")
+        return old, age.total_seconds()
+    return last.result, age.total_seconds()
+
+
+def _probe(launches: Launches, network: str) -> Result:
+    """Passed when every target refuses the probe from `network` and answers it from outside the
+    range; failed when one connects from `network`."""
+    found = _connected(launches, PROBE_PREFIX + network, network)
+    if isinstance(found, str):
+        return Result(CHECK, Answer.COULDNT_CHECK, found)
+    if found:
+        reached = ", ".join(found)
+        reason = f"a client network reaches {reached}: a firewall rule is missing"
+        return Result(CHECK, Answer.FAILED, reason)
+    control = _connected(launches, CONTROL_PREFIX + network, CONTROL_NETWORK)
+    if isinstance(control, str):
+        return Result(CHECK, Answer.COULDNT_CHECK, control)
+    silent = [each for each in TARGETS if each not in control]
+    if silent:
+        reason = (
+            f"{CHECK} couldn't check: from outside the reserved range, there's no answer from"
+            f" {', '.join(silent)} either, so a refusal proves nothing"
+        )
+        return Result(CHECK, Answer.COULDNT_CHECK, reason)
+    return Result(CHECK, Answer.PASSED)
+
+
+def _connected(launches: Launches, name: str, network: str) -> list[str] | str:
+    """Which of `TARGETS` the probe, run as `name` on `network`, connects to, or why it couldn't
+    check."""
+    settings, docker = launches.settings, launches.docker
+    targets = (
+        Target(settings.server, settings.probe_port),
+        Target(settings.server, settings.published_port),
+        settings.private_target,
+    )
+    expiry = launches.now() + PROBE_LIMIT
     new = NewContainer(
         image=settings.probe_image,
-        command=(*command, str(PROBE_SECONDS)),
+        command=("python3", "-c", PROBE, *map(str, targets)),
         labels={LABEL: KIND_PROBE, EXPIRES_LABEL: expiry.isoformat()},
         network=network,
         cpu_millicores=PROBE_CPU_MILLICORES,
@@ -119,8 +194,11 @@ def _probed(launches: Launches, name: str, network: str) -> int | str:
         docker.ensure_image(settings.probe_image)
         docker.create_container(name, new)
         docker.start(name)
-        return docker.wait(name, PROBE_LIMIT.total_seconds())
+        code = docker.wait(name, PROBE_LIMIT.total_seconds())
     except VendorFailed as error:
-        return f"the firewall's probe couldn't run: {error}"
+        return f"{CHECK} couldn't run: {error}"
     finally:
         docker.remove_container(name)
+    if not REFUSED <= code <= CONNECTED:
+        return f"{CHECK} couldn't check: it exited {code}"
+    return [each for number, each in enumerate(TARGETS) if (code - REFUSED) >> number & 1]

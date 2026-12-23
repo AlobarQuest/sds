@@ -16,7 +16,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from typing import IO, Protocol
 
 from sds.identity_and_secrets.values import SecretValue
@@ -148,9 +148,11 @@ class Hosting(Protocol):
         image: str,
         port: int,
         domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
         """Creates and starts an application from `image`, pinned by its digest, serving on
-        `port`, at `domains` over HTTPS alone; its uuid, or `VendorFailed`."""
+        `port`, at `domains` over HTTPS alone, with `hosts` as its host entries; its uuid, or
+        `VendorFailed`."""
         ...
 
     def restart(self, app: str) -> None:
@@ -214,6 +216,8 @@ class NewContainer:
     cpu_millicores: int
     memory_mib: int
     folder: str
+    # The DNS servers it asks, by address; Docker's own choice when none is given.
+    dns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -319,6 +323,14 @@ class Docker(Protocol):
 
     def remove_container(self, name: str) -> None:
         """Removes the container and its volumes; one that isn't there is already removed."""
+        ...
+
+    def subnet_of(self, network: str) -> IPv4Network:
+        """The one IPv4 subnet of `network`."""
+        ...
+
+    def connect(self, name: str, network: str, address: IPv4Address) -> None:
+        """Puts the container on `network`, at `address`."""
         ...
 
     def disconnect(self, name: str, network: str) -> None: ...

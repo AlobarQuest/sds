@@ -1,0 +1,37 @@
+"""What the landlord does on a schedule, each on a thread of its own: the time limit's reaper
+(`reaper`), the firewall's probe (`launch_network`), and the proxy's place on each client's networks
+(`proxy_networks`). A pass that fails is logged, and the next tries again (rule 21).
+"""
+
+import threading
+from collections.abc import Callable
+
+from sds.landlord.clients import ListError
+from sds.landlord.journal import JournalError
+from sds.landlord.logs import log
+from sds.landlord.vendors import VendorFailed
+
+
+def every(
+    seconds: float, stop: threading.Event, failed: str, *passes: Callable[[], object]
+) -> None:
+    """Runs each of `passes` now, and again every `seconds`, until `stop` is set; `failed` is the
+    log line of one that raises."""
+    while True:
+        for each in passes:
+            try:
+                each()
+            except Exception as error:
+                # Not swallowed: logged, and the next pass tries again, so no error ends the
+                # schedule.
+                log(failed, **why(error))
+        if stop.wait(seconds):
+            return
+
+
+def why(error: Exception) -> dict[str, str]:
+    """What a log line says of `error`: the reason of one of the landlord's own, which holds no
+    secret, and the type alone of any other, since its text can quote Docker's reply."""
+    if isinstance(error, VendorFailed | JournalError | ListError):
+        return {"reason": str(error)}
+    return {"error": type(error).__name__}

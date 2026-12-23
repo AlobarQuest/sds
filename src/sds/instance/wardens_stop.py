@@ -18,6 +18,10 @@ _CLEAR_TEXTS: Final = frozenset({CLEAR.encode(), f"{CLEAR}\n".encode()})
 _READ_AT_MOST: Final = 64
 
 
+def is_clear(text: bytes) -> bool:
+    return text in _CLEAR_TEXTS
+
+
 class StopFile:
     """Meets `sds.orchestrator.stop.WardensStop`."""
 
@@ -27,4 +31,4 @@ class StopFile:
     def ask(self, stage: Stage) -> Switch:
         with self._path.open("rb") as file:
             text = file.read(_READ_AT_MOST)
-        return Switch.CLEAR if text in _CLEAR_TEXTS else Switch.STOPPED
+        return Switch.CLEAR if is_clear(text) else Switch.STOPPED

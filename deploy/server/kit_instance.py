@@ -7,6 +7,7 @@ A new container's Warden's stop holds: the instance acts on nothing until a pers
 """
 
 import hashlib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -28,6 +29,7 @@ from kit_run import (
     couldnt_check,
     failed,
 )
+from kit_server import Details
 from kit_settings import CHANGE_MANAGER, INSTANCE
 
 from sds.change_manager.places import CREDENTIAL_FILE
@@ -40,34 +42,35 @@ from sds.instance.places import (
     PLACED,
     WARDENS_STOP_FILE,
 )
+from sds.instance.wardens_stop import CLEAR, is_clear
 from sds.landlord.client_names import host_entries
 from sds.landlord.place_secret import PREVIEW
-from sds.landlord.vendors import VendorFailed
+from sds.landlord.vendors import HostEntry, VendorFailed
 
 STOPPED: Final = "stop\n"
 SETTINGS_MODE: Final = 0o444
 ROOT: Final = (0, 0)
 ASK: Final = "ask_change_manager.py"
 ASK_REFUSED: Final = 2
+# How a person clears the stop, as root on the server. `docs/operations/server-run.md` gives it too.
+CLEAR_THE_STOP: Final = (
+    f"printf '{CLEAR}\\n' | docker exec -i -u 0 {{instance}} sh -c 'cat > {WARDENS_STOP_FILE}'"
+)
 
 
 def instance(kit: Kit) -> bool:
     """The instance's container, deployed with the host entries it needs now."""
     names, settings, coolify = kit.names, kit.settings, kit.coolify
-    hosts = host_entries(
-        kit.server,
-        settings.server["proxy"],
-        (change_managers_host(settings), *settings.client["app_hosts"]),
-        names.instance_network,
+    called = (
+        change_managers_host(settings),
+        *settings.client["app_hosts"],
+        *settings.server["served_here"],
     )
-    wanted = {f"{each.name}:{each.address}" for each in hosts}
+    hosts = host_entries(kit.server, tuple(dict.fromkeys(called)), names.instance_network)
 
     def on_these_hosts() -> bool | None:
         # Running or not: a new one can't start until its files are placed.
-        found = kit.server.details(names.instance)
-        # Docker gives an entry with a colon or an equals sign, by its version.
-        held = set() if found is None else {each.replace("=", ":", 1) for each in found.hosts}
-        return True if found is not None and held == wanted else None
+        return True if _is_on(kit.server.details(names.instance), hosts) else None
 
     app = coolify.app_named(kit.project, ENVIRONMENT, names.instance)
     standing = kit.server.details(names.instance)
@@ -84,7 +87,7 @@ def instance(kit: Kit) -> bool:
         )
         changed = True
     elif standing is not None and on_these_hosts() is None:
-        # The proxy has a new address on the client's network.
+        # The settings give it other names, or its network another subnet.
         coolify.set_hosts(app, hosts)
         changed = True
     if changed or standing is None:
@@ -97,6 +100,25 @@ def instance(kit: Kit) -> bool:
             raise couldnt_check("the instance's new container is gone")
         check_runs_as_given(deployed, settings.images[INSTANCE], settings.limits[INSTANCE])
     return changed
+
+
+def _is_on(found: Details | None, hosts: Sequence[HostEntry]) -> bool:
+    """Whether the container is there with these host entries and no other."""
+    wanted = {f"{each.name}:{each.address}" for each in hosts}
+    # Docker gives an entry with a colon or an equals sign, by its version.
+    return found is not None and {each.replace("=", ":", 1) for each in found.hosts} == wanted
+
+
+def wardens_stop(kit: Kit) -> bool:
+    """Says what a person has to do when the instance's Warden's stop still holds (rule 35). The
+    kit never clears it."""
+    held = kit.server.read_file(kit.names.instance, str(WARDENS_STOP_FILE))
+    if held is None or not is_clear(held):
+        kit.left = (
+            "the Warden's stop is set, so the instance acts on nothing until a person clears it: "
+            + CLEAR_THE_STOP.format(instance=kit.names.instance)
+        )
+    return False
 
 
 def instances_files(kit: Kit) -> bool:
@@ -183,8 +205,10 @@ def _credential(kit: Kit) -> bool:
 
 def change_manager(kit: Kit) -> bool:
     """The client's Change Manager, asked of the landlord by the instance (rule 18), on its settings
-    and its credential. Asking again answers the one that's there."""
+    and its credential. Asking again answers the one that's there, which is deployed again when the
+    settings give it other public names to call."""
     names, coolify, settings = kit.names, kit.coolify, kit.settings
+    hosts = host_entries(kit.server, settings.server["served_here"], names.instance_network)
     before = coolify.app_named(kit.project, ENVIRONMENT, names.change_manager)
     _ask_for_change_manager(kit)
     app = coolify.app_named(kit.project, ENVIRONMENT, names.change_manager)
@@ -195,6 +219,16 @@ def change_manager(kit: Kit) -> bool:
     [container] = kit.until(
         "Change Manager's one container", lambda: _one(_containers_of(kit, app))
     )
+    moved = not _is_on(kit.server.details(container), hosts)
+    if moved:
+        coolify.set_hosts(app, hosts)
+        coolify.start_app(app)
+
+        def on_these_hosts() -> list[str] | None:
+            standing = _containers_of(kit, app)
+            return _one([each for each in standing if _is_on(kit.server.details(each), hosts)])
+
+        [container] = kit.until("Change Manager on its host entries", on_these_hosts)
     found = kit.until("Change Manager's container", lambda: kit.server.details(container))
     check_runs_as_given(found, settings.images[CHANGE_MANAGER], settings.limits[CHANGE_MANAGER])
     due = _restart_due(kit, CHANGE_MANAGER)
@@ -203,7 +237,7 @@ def change_manager(kit: Kit) -> bool:
     placed = place(kit, container, CREDENTIAL_FILE.name, credential) or placed
     placed = _restart(kit, container, CHANGE_MANAGER, placed or due)
     kit.answers(container, f"http://127.0.0.1:{CHANGE_MANAGERS_PORT}/health/live")
-    return placed or before is None
+    return placed or moved or before is None
 
 
 def _containers_of(kit: Kit, app: str) -> list[str]:

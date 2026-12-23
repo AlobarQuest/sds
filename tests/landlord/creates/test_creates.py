@@ -8,11 +8,12 @@ import pytest
 
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.landlord.create_asks import SETTLE
-from sds.landlord.vendors import NewResource
+from sds.landlord.vendors import HostEntry, NewResource
 from tests.landlord.conftest import COMMIT
 from tests.landlord.creates.conftest import (
     ASKS,
     CHANGE_MANAGER_IMAGE,
+    INSTANCE_PROXY,
     POSTGRES_IMAGE,
     app_body,
     change_manager_body,
@@ -54,6 +55,9 @@ def test_a_database_is_created_from_the_listed_image_on_the_apps_network(creatin
     )
 
 
+LOGIN = (HostEntry("id.example.test", INSTANCE_PROXY),)
+
+
 def test_change_manager_is_created_from_the_listed_image_on_the_instance_network(creating):
     status, body = creating.ask(ASKS["change manager"][0], change_manager_body())
     assert (status, json.loads(body)) == (200, {"resource": "a-change-manager"})
@@ -61,7 +65,7 @@ def test_change_manager_is_created_from_the_listed_image_on_the_instance_network
     assert (created.kind, created.new.destination, created.given) == (
         "image-app",
         "destinationa2",
-        (CHANGE_MANAGER_IMAGE, 8000, ("change-manager-a.example.test",)),
+        (CHANGE_MANAGER_IMAGE, 8000, ("change-manager-a.example.test",), LOGIN),
     )
 
 

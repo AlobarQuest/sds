@@ -15,8 +15,9 @@ changes nothing: it checks the reserved range and who is on the client's network
 
 Each line it prints is one JSON object (Code Brain 3): one for each step, with its answer and
 whether it changed anything, then the run's answer. No line holds a secret. A step that needs a
-person says what to do in `person`, and the run stops there. It exits 0 for passed, 1 for failed, 3
-for couldn't check, and 4 when a person's step is next.
+person says what to do in `person`, and the run stops there. A run that's done gives in
+`person` what a person still has to do: clear the Warden's stop. It exits 0 for passed, 1 for
+failed, 3 for couldn't check, and 4 when a person's step is next.
 """
 
 import argparse
@@ -31,17 +32,19 @@ from typing import Final
 
 from kit_coolify import KitsCoolify
 from kit_derived import DOCKER_SOCKET, read_settings
-from kit_instance import change_manager, instance, instances_files
+from kit_instance import change_manager, instance, instances_files, wardens_stop
 from kit_landlord import (
     images,
     landlord,
     landlords_files,
+    landlords_readiness,
     nobody_elses,
     place_in_coolify,
     read_the_secrets,
 )
 from kit_networks import (
     check_the_members,
+    check_the_private_address,
     check_the_range,
     check_the_standing_networks,
     firewall,
@@ -74,6 +77,7 @@ CHECK: Final = "--check"
 # In order: each rests on the ones before it, and none before the range's check makes anything.
 STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("reserved range", check_the_range),
+    ("probe's private address", check_the_private_address),
     ("landlord's one client", nobody_elses),
     ("standing networks", check_the_standing_networks),
     ("secrets", read_the_secrets),
@@ -89,6 +93,8 @@ STEPS: Final[tuple[tuple[str, Callable[[Kit], bool]], ...]] = (
     ("instance's files", instances_files),
     ("Change Manager", change_manager),
     ("networks' members", check_the_members),
+    ("landlord's readiness", landlords_readiness),
+    ("Warden's stop", wardens_stop),
 )
 
 
@@ -132,7 +138,7 @@ def run(kit: Kit) -> int:
             _say(run="stopped", at=name, answer=answer.value, changed=changed)
             return EXIT_CODES[answer]
         _say(step=name, answer=Answer.PASSED.value, changed=name in changed)
-    _say(run="done", answer=Answer.PASSED.value, changed=changed)
+    _say(run="done", answer=Answer.PASSED.value, changed=changed, person=kit.left)
     return EXIT_CODES[Answer.PASSED]
 
 
