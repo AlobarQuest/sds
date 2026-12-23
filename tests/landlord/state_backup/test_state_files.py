@@ -41,13 +41,20 @@ def test_each_journal_the_list_the_hashes_and_the_buckets_file_go_in(copying):
         "buckets.toml",
         "state/last-good-clients.toml",
         f"state/{LAUNCH}.json",
-        "state/created/a-database.json",
-        "state/created/b-database.json",
+        "state/created/client-a.a-database.json",
+        "state/created/client-b.b-database.json",
         "state/restarts/client-a.made-up-ask.json",
         f"state/backups/client-a.{backup_body()['ask_id']}.json",
         "state/migrations/client-a.made-up-ask.json",
     }
     assert all(body == (copying.folder / path).read_bytes() for path, body in held.items())
+
+
+def test_a_created_record_named_as_an_earlier_version_did_goes_in(copying):
+    created = copying.folder / "state" / "created"
+    (created / "client-a.a-database.json").rename(created / "a-database.json")
+    held = copying.held()
+    assert {"state/created/a-database.json", "state/created/client-b.b-database.json"} <= set(held)
 
 
 def test_the_manifest_gives_the_copys_size_and_hash_and_each_files(copying):
@@ -119,7 +126,7 @@ def test_a_folder_that_cant_be_listed_makes_no_good_copy(copying):
 
 
 def test_a_file_replaced_while_the_copy_is_made_is_a_whole_old_or_new_one(copying):
-    path = copying.folder / "state" / "created" / "a-database.json"
+    path = copying.folder / "state" / "created" / "client-a.a-database.json"
     whole = [json.dumps({"made-up": letter * 300_000}).encode() for letter in "ab"]
     replace_file(path, whole[0])
     stop = threading.Event()
@@ -133,14 +140,14 @@ def test_a_file_replaced_while_the_copy_is_made_is_a_whole_old_or_new_one(copyin
     replacing.start()
     try:
         for _ in range(10):
-            assert copying.held()["state/created/a-database.json"] in whole
+            assert copying.held()["state/created/client-a.a-database.json"] in whole
     finally:
         stop.set()
         replacing.join()
 
 
 def test_a_record_removed_while_the_copy_is_made_is_left_out(copying, monkeypatch):
-    gone = copying.folder / "state" / "created" / "a-database.json"
+    gone = copying.folder / "state" / "created" / "client-a.a-database.json"
     opens = os.open
 
     def removed_first(path, *given, **named):
@@ -150,5 +157,5 @@ def test_a_record_removed_while_the_copy_is_made_is_left_out(copying, monkeypatc
 
     monkeypatch.setattr("sds.landlord.state_files.os.open", removed_first)
     held = copying.held()
-    assert "state/created/a-database.json" not in held
-    assert "state/created/b-database.json" in held
+    assert "state/created/client-a.a-database.json" not in held
+    assert "state/created/client-b.b-database.json" in held

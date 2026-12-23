@@ -9,6 +9,7 @@ import pytest
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
 from sds.landlord import restore_state as command
+from sds.landlord.created import read_records
 from sds.landlord.credentials import read_hashes
 from tests.fakes.docker.conftest import FakeDocker
 from tests.landlord.backups.conftest import place
@@ -38,7 +39,7 @@ def test_a_landlord_started_on_a_restored_state_is_equal_and_creates_nothing_twi
     first = copying.running.ask(CREATE_DATABASE_PATH, database_body())
     assert first[0] == 200 and len(hosting.created) == 1
     before = dict(served.clients.read().items())
-    created = copying.running.launches.journal.read_created()
+    created = read_records(copying.running.launches.journal).whole
     assert "a-new-database" in created
 
     assert passed(copying.restore(copying.copied(), into))
@@ -53,7 +54,7 @@ def test_a_landlord_started_on_a_restored_state_is_equal_and_creates_nothing_twi
         _networked(again)
         assert dict(again.served.clients.read().items()) == before
         assert read_hashes(into / "hashes.json") == read_hashes(copying.folder / "hashes.json")
-        assert again.launches.journal.read_created() == created
+        assert read_records(again.launches.journal).whole == created
         assert again.ask(CREATE_DATABASE_PATH, database_body()) == first
         assert len(hosting.created) == 1
 

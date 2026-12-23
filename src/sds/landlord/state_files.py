@@ -124,10 +124,11 @@ class StateFiles:
             return False
         if path.parent == self.state:
             return is_a_launch_name(path.stem)
+        client, _, rest = path.stem.partition(".")
+        named = is_a_name(client) and is_a_name(rest)
         if path.parent == self.state / CREATED:
-            return is_a_name(path.stem)
-        client, _, ask_id = path.stem.partition(".")
-        named = is_a_name(client) and is_a_name(ask_id)
+            # An older record is named by its resource alone (`journal`).
+            return named or is_a_name(path.stem)
         return named and path.parent in {self.state / each for each in BY_ASK}
 
 

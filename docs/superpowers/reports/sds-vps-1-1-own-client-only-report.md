@@ -23,7 +23,8 @@ Outcome: done
 
 ## Files outside my list
 - `src/sds/landlord/created.py` and `client_list.py`, where the records are read and a client is refused. The handoff names neither as mine or another's.
-- `docs/operations/landlord-backups.md`, for the file names. None of the files named as not mine changed.
+- `docs/operations/landlord-backups.md`, for the file names. 
+- `src/sds/landlord/state_files.py`, named as not mine: `main` gained the nightly copy of the landlord's state, which picks files by name and would have left out records under the new names. It's a change to one check, with that folder's tests.
 
 ## My calls
 - The client goes in the file's name, as restarts and backups do, since damage to the content leaves the name.
