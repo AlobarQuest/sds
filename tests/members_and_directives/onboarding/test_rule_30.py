@@ -4,7 +4,7 @@ is refused before the command asks the landlord anything or adds anything."""
 import pytest
 
 from sds.members_and_directives.onboarding_file import OnboardingFileError
-from tests.members_and_directives.onboarding.conftest import FOOTPRINT
+from tests.members_and_directives.onboarding.conftest import FOOTPRINT, MEMBER
 
 WRONG = {
     "an owner that isn't GitHub's": FOOTPRINT.replace('"example-owner"', '"not an owner"'),
@@ -27,3 +27,13 @@ def test_rule_30_a_footprint_file_that_fails_its_checks_is_refused_and_nothing_i
         run(footprint)
     assert "made-up-text" not in str(refused.value)
     assert (record.kept, landlord.asked) == ([], [])
+
+
+@pytest.mark.parametrize("footprint", WRONG.values(), ids=WRONG.keys())
+def test_rule_30_a_correction_whose_file_fails_its_checks_is_refused_and_nothing_is_done(
+    run, onboarded, record, landlord, footprint
+):
+    kept = record.entries(MEMBER)
+    with pytest.raises(OnboardingFileError):
+        run(footprint)
+    assert (record.entries(MEMBER), landlord.asked) == (kept, [])

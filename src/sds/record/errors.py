@@ -41,8 +41,8 @@ class RefusedCancelledError(RecordError):
 
 
 class RefusedOnboardingError(RecordError):
-    """An answer to an onboarding that isn't the one proposed last, or onboarding's entry before the
-    client approved its footprint (D-174)."""
+    """An answer to an onboarding that isn't the one proposed last, or onboarding's entry, or a
+    correction of it, before the client approved it (D-174)."""
 
 
 class NotAddedError(RecordError):

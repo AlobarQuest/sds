@@ -18,7 +18,7 @@ class MemberRecord(Protocol):
         A repeat adds nothing, and a conflicting entry raises: `member_entries.is_repeat` says
         which. No entry is ever changed or removed. A kind that `bodies.MEMBER_KINDS` doesn't list
         raises. After the repeat check, an onboarding's answer to any but the onboarding proposed
-        last, and onboarding's entry before the client approved its footprint, raise
+        last, and onboarding's entry or a correction before the client approved it, raise
         `RefusedOnboardingError`: `onboarding_approval.refusal_of_onboarding` says which.
 
         An entry that holds a secret's shape (`sds.checks.secret_shapes`) raises, without repeating

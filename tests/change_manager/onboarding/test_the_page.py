@@ -17,7 +17,7 @@ from sds.instance.web import wire
 from sds.orchestrator.entries import Answer
 from sds.record.member_entries import MemberName
 from sds.record.onboarding_entries import OnboardingAnswered
-from sds.record.samples import onboarding_proposed
+from sds.record.samples import onboarding_proposed, onboarding_with_what_isnt_written_yet
 from tests.change_manager.conftest import BUILD, CHANGE_MANAGER_BASE, client_of
 from tests.change_manager.test_pages import Page
 from tests.decide.conftest import WHO_ANSWERED
@@ -99,6 +99,31 @@ def test_the_page_shows_the_footprint_in_plain_words_from_its_content(
         str(proposed.fingerprint),
     ):
         assert said in text
+
+
+def test_the_page_shows_what_is_created_why_an_item_couldnt_be_checked_and_what_it_replaces(
+    client, cookie, member_record, at_decide_once
+):
+    member_record.add(onboarding_with_what_isnt_written_yet(MEMBER))
+    text = Page(client.get(PAGE, headers=cookie).text).text
+    for said in (
+        "What's created once you approve",
+        "App app-resource-1, from the branch main, on port 3000, "
+        "with at most 500 thousandths of a CPU and 256 MiB of memory.",
+        "Database database-resource-1, "
+        "with at most 250 thousandths of a CPU and 512 MiB of memory.",
+        "SDS couldn't read the landlord's list: the landlord answered 502",
+        str(onboarding_proposed(MEMBER).fingerprint.sha256),
+    ):
+        assert said in text
+
+
+def test_an_onboarding_that_doesnt_say_what_it_creates_shows_no_such_part(
+    client, cookie, proposed, at_decide_once
+):
+    text = Page(client.get(PAGE, headers=cookie).text).text
+    assert "What's created once you approve" not in text
+    assert "It replaces" not in text
 
 
 def test_the_form_posts_the_clients_approval_which_is_recorded_as_theirs(
