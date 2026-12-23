@@ -1,7 +1,7 @@
 """The list of rule tests that can't pass yet, each with the finding or the step that fixes it.
 
 An entry names one test by its full pytest id. Only a rule's test can be listed, named as
-`rule_names` says, and not a house rule's. How a listed test's run is judged is in `pytest_check`.
+`rule_names` says, and not a house rule's. How a listed test's run is judged is in `pytest_answer`.
 """
 
 import re
