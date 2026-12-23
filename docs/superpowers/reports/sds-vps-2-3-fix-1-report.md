@@ -19,14 +19,14 @@ A station off the loop now keeps a reply only until the record has dealt with it
 ## Checks
 
 - Before the fix: the four ended-work tests and the retry test failed. The three tests of a failed add passed, since #312 already did that.
-- `make check` here: RESULT
-- `code-standards risk`: RISK
-- `/code-review`: REVIEW
+- `make check` here: `all checks: passed` (21,810 tests collected, 21,810 passed). Only this report changed after it, and the words and secrets checks were run again on it.
+- `code-standards risk`: `normal`.
+- `/code-review` (medium): no new bug. It raised the lost answer under concerns, and that this report's results weren't filled in yet.
 - CI: its result is in the PR's description only.
 
 ## Concerns
 
-- If the database keeps a stop but its answer is lost, the reply is still kept. For ended work, the next pass then adds a second `Stopped`, and it ends there. It can't go on without end.
+- If the database keeps a stop but its answer is lost, the refused reply is still kept. It's then refused once more: on the next pass for ended work, or after the Warden's retry, which has to be sent a second time. It ends there. The review raised this, and I left it, since it's rare and has an end.
 - A retry after a refused reply makes the call again, so a model's call can be paid for again. A refused reply's own cost was never counted from its reply, as before.
 
 ## My calls
