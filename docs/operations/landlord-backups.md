@@ -40,15 +40,40 @@ database = "sds_record"
   ask for one is refused like any name not on its list.
 - Being a record opens the backup ask alone. Every other ask that takes a name refuses it.
 
-[Changing the landlord's list](server-run.md#changing-the-landlords-list) says how to change it. The
-server kit doesn't write this table yet, and where it writes the list, each run of it takes the table
-off: put it back after every run. Until it's back, the record isn't backed up, and the restore command
-doesn't know its container is live. Nothing asks for a record's backup on a schedule yet.
+**How a record gets on the list.** [The server kit](server-run.md) puts it there, in its step
+`landlord's list`, once it has made the record's database or found it: `<client>-record`, the uuid
+Coolify gives that database, and `record_database` from the settings file. The kit writes the list in that
+step alone, so it never writes one without the record. A list from an earlier kit gets it at the next
+run, and a record changed by hand is put back to these values. For a client the kit doesn't serve, a
+person adds the table with
+[the command that changes the list](server-run.md#changing-the-landlords-list). Nothing asks for a
+record's backup on a schedule yet.
 
-When the list names a record that's also something the landlord created, every client's ask is couldn't
-check until it's mended, and the log line's `reason` names both. The command that changes the list
-doesn't catch this one, and the landlord still says it's ready, so after adding a record ask for a
-backup of it, and read the log if it's refused or couldn't check.
+`kit.py --check` prints the entry a run puts on the list, as `plan`, then answers for two things:
+
+| `step` | Passed | Failed | Couldn't check |
+|---|---|---|---|
+| `record on the landlord's list` | The landlord calls its list good, and the list names the record by the kit's name, its database, and the uuid of a database on the client's instance network | There's no list, it's bad, or it doesn't name the record so | The landlord or Docker didn't answer, or no container has that uuid |
+| `record's backups` | The client has a bucket, and its credential is placed | The record can't be backed up, and `reason` says why | The buckets file couldn't be read |
+
+A run ends with `record's backups` too. With no bucket for the client, it does everything else, says
+`<client>-record can't be backed up`, and exits 4, a person's step, at every run until
+[the client has one](#steps-for-one-client).
+
+**What a clash answers.** A clash is a record whose name or uuid is also something else's.
+
+- The command that changes the list refuses a new list with one: `failed`, nothing changed, and
+  `problems` names the key, such as `clients.<client>.record.uuid`, and what else holds it. The kit puts the
+  list in place by that command, so its run stops there with the same words.
+- One that's there anyway, such as after an older copy of the landlord's own records is put back, makes
+  `/health/ready` 503 with `list` `failed`. Each ask of a client in the clash is 503, couldn't check, and
+  the log line's `reason` names both keys. The other clients' asks go on. So it is for anything else on
+  the list that's held twice.
+- When the list in place is bad and the last good one has no clash, the last good one is in use, for every
+  client.
+
+To mend one, find which of the two is wrong, and correct the list with the command. Don't delete the
+landlord's record of something that still stands.
 
 A record's backup has a manifest beside it, `<name>/<UTC time>.<ask id>.manifest.json`: the dump's size
 and SHA-256, and each table's row count and newest row's key and time, all from the dump's own moment.
@@ -64,7 +89,8 @@ how to restore one.
 3. Place the credential in the landlord's container as one file, for the landlord's user alone and
    read-only (mode `0400`, D-168's shape), holding exactly `<access key id>:<secret access key>`
    with no newline. Fetch the two values from the secret store at placing time.
-4. Add the client to the buckets file, on the landlord's state volume:
+4. Add the client to the buckets file, on the landlord's state volume, such as
+   `/var/lib/sds-landlord/buckets.toml`:
 
    ```toml
    [clients.<client>]
@@ -85,7 +111,8 @@ how to restore one.
 | `SDS_LANDLORD_BACKUP_SECONDS` | The time limit on one dump; 900 when unset, at most 3600 |
 | `SDS_LANDLORD_BACKUP_RETENTION_DAYS` | How many days a member's backup is kept; 14 when unset. A record's is kept 30 days |
 
-The first two are set together or not at all; one without the other refuses the start. Set a
+The first two are set together or not at all; one without the other refuses the start. On a server the kit
+set up, they go in the settings file's `[landlord]`, and a run of the kit starts the landlord on them. Set a
 retention that keeps the account inside R2's free tier: the sum of each database's dump size times
 its days kept.
 

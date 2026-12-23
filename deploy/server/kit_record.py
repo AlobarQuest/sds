@@ -1,16 +1,43 @@
 """The client's record: its database, the two roles, and the migrations (rules 28, 29). The
 migrations run only where the record isn't whole yet: a standing record is a release's to change.
-Both passwords go on standard input, and the database is told to log no statement (rule 23)."""
+Both passwords go on standard input, and the database is told to log no statement (rule 23).
 
+And two checks of the record's backups, which change nothing: whether the landlord's list names the
+record, so that the landlord can back it up, and whether the client has a bucket for them, which a
+person makes (`docs/operations/landlord-backups.md`)."""
+
+import tempfile
+from dataclasses import asdict
 from pathlib import Path
 from typing import Final
 
-from kit_derived import ENVIRONMENT, instances_settings
+from kit_derived import (
+    CLIENTS_FILE,
+    ENVIRONMENT,
+    Names,
+    instances_settings,
+    records_entry,
+)
 from kit_networks import write_if_other
-from kit_run import EXEC_CAP, EXEC_LIMIT, Kit, check_runs_as_given, couldnt_check, failed
-from kit_settings import INSTANCE, RECORD
+from kit_run import (
+    EXEC_CAP,
+    EXEC_LIMIT,
+    PYTHON,
+    Kit,
+    a_persons_step,
+    check_runs_as_given,
+    couldnt_check,
+    failed,
+)
+from kit_server import Server
+from kit_settings import INSTANCE, RECORD, KitSettings
 
-from sds.landlord.vendors import NewResource
+from sds.checks.result import Answer, Result
+from sds.identity_and_secrets.private_hosts import Private
+from sds.landlord.backup_settings import read_buckets
+from sds.landlord.clients import ListError, clients_from
+from sds.landlord.settings import OPTIONAL
+from sds.landlord.vendors import NewResource, VendorFailed
 
 # Asked over TCP: while the image first sets the database up, it answers on its own socket alone.
 READY: Final = ("sh", "-c", 'pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER"')
@@ -39,6 +66,24 @@ SELECT count(*) FROM pg_class
 SETTINGS_FOLDER: Final = "opt/sds"
 SETTINGS_FILE: Final = "/etc/sds/settings.toml"
 MIGRATE_ANSWERS: Final = {1: failed, 2: failed, 3: couldnt_check}
+LISTED: Final = "record on the landlord's list"
+BACKUPS: Final = "record's backups"
+# Prints the answer that the landlord's health gives of the list in place. It's a 503, with the same
+# body, while any check hasn't passed.
+LISTS_ANSWER: Final = """
+import json, sys, urllib.error, urllib.request
+try:
+    reply = urllib.request.urlopen(sys.argv[1], timeout=10)
+except urllib.error.HTTPError as error:
+    reply = error
+print(json.load(reply)["list"])
+"""
+# The landlord's setting that names its buckets file, in its container.
+[BUCKETS] = [group["backup_buckets"][0] for group in OPTIONAL if "backup_buckets" in group]
+A_BUCKET: Final = (
+    "give the client a bucket for its backups, as `docs/operations/landlord-backups.md` says, and"
+    " run this again"
+)
 
 
 def new_resource(kit: Kit, name: str, part: str) -> NewResource:
@@ -133,3 +178,93 @@ def _migrate(kit: Kit, settings: Path) -> list[str]:
         *("--entrypoint", "/app/.venv/bin/sds-migrate-record", kit.settings.images[INSTANCE]),
         *("--settings", SETTINGS_FILE),
     ]
+
+
+def listed_check(server: Server, settings: KitSettings, landlord: str) -> Result:
+    """Whether the landlord's list names the record as a run of the kit would, by the uuid of a
+    database of the record's image on the client's instance network, and the landlord calls that
+    list good."""
+    try:
+        held = server.read_file(landlord, CLIENTS_FILE)
+        if held is None:
+            return Result(LISTED, Answer.FAILED, "the landlord has no list yet")
+        address = f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready"
+        asked = (PYTHON, "-c", LISTS_ANSWER, address)
+        ran = server.execute(landlord, asked, "/", EXEC_LIMIT, EXEC_CAP)
+        said = ran.output.decode(errors="replace").strip() if ran.exit_code == 0 else ""
+        if said == Answer.FAILED.value:
+            reason = f"the landlord's list is bad: `docker logs {landlord}` names each problem"
+            return Result(LISTED, Answer.FAILED, reason)
+        if said != Answer.PASSED.value:
+            return Result(LISTED, Answer.COULDNT_CHECK, "the landlord doesn't say its list is good")
+        client = clients_from(held).get(settings.name)
+        if client is None or client.record is None:
+            return Result(LISTED, Answer.FAILED, "the landlord's list doesn't name the record")
+        given = asdict(client.record)
+        wanted = records_entry(settings, client.record.uuid)
+        if others := [key for key in wanted if given[key] != wanted[key]]:
+            reason = f"the landlord's list gives the record another {' and '.join(others)}"
+            return Result(LISTED, Answer.FAILED, reason)
+        database = server.details(client.record.uuid)
+    except ListError as error:
+        # Not swallowed: the reason names each problem by its key.
+        return Result(LISTED, Answer.FAILED, str(error))
+    except VendorFailed as error:
+        # Not swallowed: what can't be read is couldn't check, with the reason.
+        return Result(LISTED, Answer.COULDNT_CHECK, str(error))
+    if database is None:
+        reason = "no container has the uuid the landlord's list gives the record"
+        return Result(LISTED, Answer.COULDNT_CHECK, reason)
+    network = Names(settings.name).instance_network
+    if database.image != settings.images[RECORD] or network not in database.networks:
+        reason = "the uuid the landlord's list gives the record isn't its database's"
+        return Result(LISTED, Answer.FAILED, reason)
+    return Result(LISTED, Answer.PASSED)
+
+
+def backups_check(server: Server, settings: KitSettings, landlord: str) -> Result:
+    """Whether the landlord has a bucket for the client's backups, and its credential."""
+    try:
+        missing = _no_bucket(server, settings, landlord)
+    except VendorFailed as error:
+        # Not swallowed: what can't be read is couldn't check, with the reason.
+        return Result(BACKUPS, Answer.COULDNT_CHECK, str(error))
+    if missing:
+        reason = f"{Names(settings.name).record} can't be backed up: {missing}"
+        return Result(BACKUPS, Answer.FAILED, reason)
+    return Result(BACKUPS, Answer.PASSED)
+
+
+def _no_bucket(server: Server, settings: KitSettings, landlord: str) -> str:
+    """Why the landlord has nowhere to put the client's backups, or `` when it has."""
+    path = settings.landlord.get(BUCKETS)
+    if not path:
+        return "the landlord has no backups set"
+    held = server.read_file(landlord, path)
+    if held is None:
+        return "the landlord has no buckets file"
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "buckets.toml"
+        copy.write_bytes(held)
+        try:
+            bucket = read_buckets(copy).get(settings.name)
+        except ListError as error:
+            # Not swallowed: it's the reason, which holds no value of the file's.
+            return str(error)
+    if bucket is None:
+        return "the buckets file gives the client no bucket"
+    # Looked for and never read: it's a secret.
+    if server.kind(landlord, str(bucket.credential)) is None:
+        return "its bucket's credential isn't placed"
+    return ""
+
+
+def backups(kit: Kit) -> bool:
+    """A record that can't be backed up is never fine, and a bucket is a person's to make, so the
+    run ends there, with everything else done."""
+    found = backups_check(kit.server, kit.settings, kit.landlord)
+    if found.answer is Answer.COULDNT_CHECK:
+        raise couldnt_check(found.reason)
+    if found.answer is Answer.FAILED:
+        raise a_persons_step(found.reason, A_BUCKET)
+    return False

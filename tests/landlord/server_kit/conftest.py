@@ -15,6 +15,7 @@ import pytest
 from kit import HeldToken, run
 from kit_coolify import KitsCoolify
 from kit_derived import Names, read_settings
+from kit_record import LISTS_ANSWER
 from kit_run import Kit
 from kit_server import Details, Network, Ran, Server
 
@@ -28,6 +29,15 @@ from sds.landlord.vendors import Container, Executed, PathKind, VendorFailed
 KIT = Path(__file__).parents[3] / "deploy" / "server"
 EXAMPLE = KIT / "server.example.toml"
 PROXY = "coolify-proxy"
+STATE = "/var/lib/sds-landlord"
+CLIENTS_FILE = f"{STATE}/clients.toml"
+BUCKETS_FILE = f"{STATE}/buckets.toml"
+BUCKETS_CREDENTIAL = "/run/sds/made-up-bucket"
+# The landlord's two settings that turn its backups on, which the example leaves out.
+BACKUPS = {
+    "SDS_LANDLORD_R2_HOST": "made-up.r2.cloudflarestorage.com",
+    "SDS_LANDLORD_BACKUP_BUCKETS": BUCKETS_FILE,
+}
 ROOT_OWNER, SDS_OWNER = (0, 0), (10001, 999)
 # A made-up value for each secret, by the kit's name for it: letters and digits, as a password is.
 SECRETS = {
@@ -89,6 +99,13 @@ class FakeServer(Server):
         self.unhealthy: set[str] = set()
         # Whether the landlord's last probe found a rule missing, or couldn't check.
         self.launches_are_refused = False
+        # The landlord's own records of what it created.
+        self.created: dict[str, dict] = {}
+        # What a person puts on the landlord's volumes: the client's bucket, and its credential.
+        self.persons_files = {
+            BUCKETS_FILE: buckets_table("testclient"),
+            BUCKETS_CREDENTIAL: b"made up",
+        }
 
     def add_network(self, name, subnet, labels=None, internal=False, others=None):
         identity = f"{len(self.networks_):064x}"[::-1]
@@ -171,6 +188,7 @@ class FakeServer(Server):
         return PathKind.FILE if path in box.files else None
 
     def read_file(self, name, path):
+        self._fail(f"read {path}")
         found = self.boxes[name].files.get(path)
         return None if found is None else found[0]
 
@@ -186,6 +204,9 @@ class FakeServer(Server):
         match list(command):
             case ["sh", "-c", ready] if "pg_isready" in ready:
                 code = 0
+            case [_, "-c", script, _] if script == LISTS_ANSWER:
+                self._fail("health")
+                return Executed(0, self._lists_answer(box).encode(), False)
             case [_, "-c", _, address]:
                 code = 1 if name in self.unhealthy else 0
                 assert address.startswith("http://127.0.0.1:")
@@ -203,6 +224,14 @@ class FakeServer(Server):
             case other:
                 raise AssertionError(f"a command the fake doesn't know: {other}")
         return Executed(code, b"", False)
+
+    def _lists_answer(self, box):
+        """What the landlord's health says of the list in place."""
+        try:
+            good_clients(box.files.get(CLIENTS_FILE, (b"",))[0], self.created, ())
+        except ListError:
+            return "failed\n"
+        return "passed\n"
 
     def _issue(self, box, given):
         assert given["--to"] not in box.files
@@ -250,12 +279,12 @@ class FakeServer(Server):
         raise AssertionError(f"a command the fake doesn't know: {command}")
 
     def _change_list(self, name, given):
-        """The landlord's own check of a new list, on a landlord with no created record."""
+        """The landlord's own check of a new list, beside its records of what it created."""
         try:
-            good_clients(given, {}, ())
+            good_clients(given, self.created, ())
         except ListError as error:
             return Ran(1, json.dumps({"answer": "failed", "problems": error.problems}) + "\n")
-        self.boxes[name].files["/var/lib/sds-landlord/clients.toml"] = (given, 0o600, SDS_OWNER)
+        self.boxes[name].files[CLIENTS_FILE] = (given, 0o600, SDS_OWNER)
         self.changes.append(f"change list {name}")
         return Ran(0, '{"answer": "passed"}\n')
 
@@ -396,7 +425,8 @@ class FakeCoolify:
             box.mounts = {(f if f.startswith("/") else "volume", at) for f, at in mounted}
             box.mounts |= self.mounts_besides
             # Its two volumes outlive the container.
-            each.setdefault("volume", ({}, set()))
+            placed = {at: (d, 0o400, SDS_OWNER) for at, d in self.server.persons_files.items()}
+            each.setdefault("volume", (placed, set()))
             box.files, box.folders = each["volume"]
             box.files = {
                 k: v for k, v in box.files.items() if k.startswith(("/var/lib", "/run/sds"))
@@ -451,6 +481,12 @@ class FakeCoolify:
         return " ".join(f"--add-host {name}:{address}" for name in served)
 
 
+def buckets_table(client):
+    """The landlord's buckets file, giving `client` one."""
+    lines = (f"[clients.{client}]", 'bucket = "made-up"', f'credential = "{BUCKETS_CREDENTIAL}"')
+    return "\n".join((*lines, "")).encode()
+
+
 def _limits(cpus, memory):
     return round(float(cpus) * 1000), int(memory.removesuffix("m"))
 
@@ -481,6 +517,7 @@ class World:
 
 def world_for(tmp_path, capsys, settings_path=EXAMPLE, server=None):
     settings = read_settings(settings_path)
+    settings = replace(settings, landlord={**settings.landlord, **BACKUPS})
     server = server or FakeServer()
     coolify = FakeCoolify(server, settings.name)
     clock = [0.0]
@@ -515,10 +552,11 @@ def world(tmp_path, capsys):
 
 @pytest.fixture
 def changed_settings(tmp_path):
-    """The example's settings file with each text in `changes` replaced."""
+    """The example's settings file, with backups on and each text in `changes` replaced."""
 
     def write(*changes):
-        text = EXAMPLE.read_text()
+        backups = "".join(f'{name} = "{value}"\n' for name, value in BACKUPS.items())
+        text = EXAMPLE.read_text().replace("[landlord]\n", f"[landlord]\n{backups}")
         for old, new in changes:
             assert old in text, old
             text = text.replace(old, new)

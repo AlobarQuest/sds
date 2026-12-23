@@ -17,7 +17,7 @@ from sds.landlord.change_list import main
 from sds.landlord.client_list import LOCK
 from sds.landlord.created import APP, created_record
 from sds.landlord.journal import Journal
-from tests.landlord.conftest import LIST, log_lines
+from tests.landlord.conftest import LIST, log_lines, record_table
 from tests.landlord.test_settings import GOOD
 
 TWO_PROBLEMS = LIST.replace("installation = 202", 'installation = "Zz-Marker"').replace(
@@ -70,6 +70,21 @@ def test_the_landlords_records_are_counted(landlord, given, capfd):
     assert main(given, LIST.replace("appuuidb1", "madeearlier1").encode()) == 1
     [problem] = said(capfd)["problems"]
     assert "the landlord's record of made-earlier, for client-a" in problem
+    assert landlord.paths["clients"].read_text() == LIST
+
+
+@pytest.mark.parametrize(
+    ("name", "uuid", "key"),
+    [("client-a-record", "madeearlier1", "name"), ("made-earlier", "recorduuida1", "uuid")],
+)
+def test_a_list_whose_record_is_what_the_landlord_created_is_refused_by_its_key(
+    landlord, given, capfd, name, uuid, key
+):
+    landlord.launches.journal.write_created(name, created_record("client-b", APP, uuid, 1, 1))
+    assert main(given, (LIST + record_table()).encode()) == 1
+    [problem] = said(capfd)["problems"]
+    assert problem.startswith(f"clients.client-a.record.{key}: ")
+    assert f"the landlord's record of {name}, for client-b" in problem
     assert landlord.paths["clients"].read_text() == LIST
 
 

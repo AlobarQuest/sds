@@ -32,9 +32,8 @@ The shape, under `[clients.<client>]`, where every name is a lowercase DNS label
   neither has a public name.
 
 The resources the landlord created for a client are in its journal, not here (`created`), and what
-no two clients may both hold is in `held_twice`, but for a record's, which is here
-(`shared_with_a_record`). A list not of this shape raises `ListError`, which
-names every problem by its key and gives no value.
+no two clients may both hold, and what a record shares with nothing, is in `held_twice`. A list not
+of this shape raises `ListError`, which names every problem by its key and gives no value.
 """
 
 import re
@@ -210,38 +209,9 @@ def clients_from(given: bytes) -> dict[str, Client]:
         problems.append("clients: it's missing")
     named = _named(listed.get("clients", {}), "clients", problems)
     clients = {name: _client(each, f"clients.{name}", problems) for name, each in named.items()}
-    # Only once all of it is of its shape, so that each value compared is one.
-    problems = problems or shared_with_a_record(clients, {}, {})
     if problems:
         raise ListError(*problems)
     return clients
-
-
-def shared_with_a_record(
-    clients: Mapping[str, Client], names: Mapping[str, str], uuids: Mapping[str, str]
-) -> list[str]:
-    """Each name or uuid of a client's record that's anything else's too, by the two keys that give
-    it and never by its value. `names` and `uuids` are what's held outside the list, each with what
-    a problem calls it. What a client's `databases` holds comes from there, so it isn't read."""
-    held_names, held_uuids = dict(names), dict(uuids)
-    for client, each in clients.items():
-        at = f"clients.{client}"
-        held_names |= {name: f"{at}.repositories.{name}" for name in each.repositories}
-        held_names |= {name: f"{at}.apps.{name}" for name in each.apps}
-        held_uuids |= {uuid: f"{at}.apps.{name}" for name, uuid in each.apps.items()}
-        if each.hosting is not None:
-            held_names[each.hosting.apps_network] = f"{at}.hosting.apps_network"
-            held_names[each.hosting.instance_network] = f"{at}.hosting.instance_network"
-    problems = []
-    for client, each in clients.items():
-        if (record := each.record) is None:
-            continue
-        given = (("name", record.name, held_names), ("uuid", record.uuid, held_uuids))
-        for key, value, held in given:
-            at = f"clients.{client}.record.{key}"
-            if (before := held.setdefault(value, at)) != at:
-                problems.append(f"{at}: it's the same {key} as {before}")
-    return problems
 
 
 def _table(given: object, at: str, problems: list[str]) -> dict[str, Any]:
