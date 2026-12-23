@@ -26,7 +26,10 @@ Once a release with this is out and `last_release.toml` is written again:
 
 ## Checks
 
-CHECKS
+- `make check`, its tests run in six parts as CI splits them: **two tests failed, both on time limits**; 23,216 of 23,218 passed, and so did every other check (lint, format, types, rule tests, words, secrets, and the rest). The machine was running other full suites.
+- The two are in `tests/checks/test_make_check.py`, and each runs a `make check` of its own in a copy: `test_a_check_that_raises_an_error_is_couldnt_check` (pyright's 120 seconds) and `test_the_clean_tree_is_passed` (600 seconds). Run again alone, with the split CI uses, both passed. The second runs `make check` on a copy of this tree, and holds that it ends `all checks: passed`.
+- An earlier run, in three parts, was couldn't check: every part reached its time limit.
+- The code-standards risk check says `normal`, so no vendor review.
 
 The code review found two faults in how a failed read was judged, and one in the page. All are mended, with tests for the first two.
 
@@ -37,7 +40,6 @@ The code review found two faults in how a failed read was judged, and one in the
 - An approval takes effect at the Warden's next run, not at the client's click.
 - The hosts of an app that onboarding created aren't changed by a correction. The page says a person does that first.
 - If a file changes after its approved creates were made but before they came in force, what was created isn't named as left.
-- No standard was missing for this work, and `CLAUDE.md` disagrees with no rule.
 
 ## My calls
 
