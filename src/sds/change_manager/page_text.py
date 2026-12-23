@@ -265,6 +265,11 @@ EXPOSED: Final = (
     "is exposed. SDS can't rotate it: rotate it at its vendor, then mark it rotated here. Until"
     " you do, SDS raises it again at an interval, and stops nothing."
 )
+EXPOSED_THE_WARDENS: Final = (
+    "is exposed. It's one of SDS's own for you, and only App Wardens can rotate it: App Wardens is"
+    " told each time this is raised. Mark it rotated here once App Wardens says it is. Until then,"
+    " SDS raises it again at an interval, and stops nothing."
+)
 EXPOSED_FOR: Final = "for the member"
 TIMES_RAISED: Final = "Times raised"
 MARK_ROTATED: Final = "Mark it rotated"

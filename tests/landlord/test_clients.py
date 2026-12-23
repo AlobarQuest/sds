@@ -36,7 +36,9 @@ def test_a_client_with_nothing_listed_has_nothing():
 
 def test_the_list_gives_a_clients_record_apart_from_its_databases():
     clients = clients_from((LIST + record_table()).encode())
-    assert clients["client-a"].record == Record("client-a-record", "recorduuida1", "sds_record")
+    assert clients["client-a"].record == Record(
+        "client-a-record", "recorduuida1", "sds_record", "sds_running"
+    )
     assert clients["client-a"].databases == {}
     assert clients["client-b"].record is None
 

@@ -13,10 +13,10 @@ a time with a zone, its secret one SDS rotates (`ROTATED`), and its client and f
 record can keep. A secret that already has a rotation open, one that isn't finished, closed, or
 cancelled, finds that work and starts no second one, so two rotations never switch one secret at
 once: stopped or stuck work is open, and the Warden is raised to it already. An exposure that finds
-another work's rotation open is couldn't check instead: that work may have switched to the value
-that's exposed, and its client isn't told of this exposure (rule 24), so the exposure is reported
-again once it ends. No answer repeats what the fact held.
-"""
+another exposure's rotation open, whose switch wasn't asked for yet, finds that work too: it
+replaces the value that's exposed. One that finds any other rotation open is couldn't check instead:
+that work may have switched to the value that's exposed, and its client isn't told of this exposure
+(rule 24), so the exposure is reported again once it ends. No answer repeats what the fact held."""
 
 import json
 from collections.abc import Sequence
@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sds.identity_and_secrets.rotation import ROTATED
+from sds.identity_and_secrets.inventory import ROTATED
+from sds.identity_and_secrets.rotation_record import switch_asked_at
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
@@ -100,11 +101,12 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         return first
     try:
         open_work = _open_rotation(works, first)
+        answers_it = open_work is None or _replaces(works, open_work, first)
     except Exception as error:
         # Not swallowed: the answer is couldn't check, naming the error's type. Not its text,
         # which can repeat an entry.
         return couldnt_check(f"the record's works couldn't be read: {type(error).__name__}")
-    if open_work is not None and first.why is WhyRotate.EXPOSED and open_work.work != first.work:
+    if not answers_it:
         return couldnt_check(
             "another rotation of the secret is open, and may have switched to the value that is"
             " exposed: the exposure is reported again once that work ends"
@@ -117,6 +119,16 @@ def a_secret_to_rotate(works: RotationWorks, reported: object) -> IntakeAnswer:
         # Not swallowed: each error gives its answer by name, and none repeats what it holds.
         return refusal_of_adding(error, Refusal.ANOTHER_WORK)
     return started(first.work)
+
+
+def _replaces(works: RotationWorks, open_work: SecretToRotate, first: SecretToRotate) -> bool:
+    """Whether the open rotation answers this fact too. An exposure's does while its switch wasn't
+    asked for: the value that's exposed is the one it replaces, and its client is told of it."""
+    if first.why is not WhyRotate.EXPOSED or open_work.work == first.work:
+        return True
+    if open_work.why is not WhyRotate.EXPOSED:
+        return False
+    return switch_asked_at(tuple(works.entries(open_work.work))) is None
 
 
 def _not_whole(reported: RotationFact) -> str:

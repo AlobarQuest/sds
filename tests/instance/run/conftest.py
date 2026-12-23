@@ -12,6 +12,7 @@ from functools import partial
 import pytest
 import structlog
 
+from sds.checks.result import Answer
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord import LandlordCaller
 from sds.identity_and_secrets.landlord_migrate import MigrateCaller
@@ -238,6 +239,13 @@ def backups():
     return MadeUpBackups(now=START)
 
 
+class NoRolePasswords:
+    """A landlord's role password caller that no test here asks."""
+
+    def change(self, resource, verifier):
+        raise AssertionError("a role's password was asked to change")
+
+
 @pytest.fixture
 def outside(
     record,
@@ -284,6 +292,9 @@ def outside(
         store=bitwarden.store(settings),
         writer=writer_for(settings, bitwarden.token, sdk=bitwarden.factory),
         temporaries=temporaries_for(settings, bitwarden.token, sdk=bitwarden.factory),
+        role_passwords=NoRolePasswords(),
+        signs_in=lambda value: Answer.PASSED,
+        set_aside=tuple,
         model=NeverSent(),
     )
 

@@ -57,7 +57,7 @@ import structlog
 
 from sds.checks.result import Answer as CheckAnswer
 from sds.decide.expiry import expired_and_not_ended
-from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL, WARDENS_SECRETS
 from sds.instance.acting import EndingError
 from sds.instance.alarm import Answer, Condition, WorkAnswer
 from sds.instance.alert_keys import (
@@ -471,12 +471,22 @@ class Runner:
 
     def _rotation_reported(self, report: RotationReport) -> str | None:
         """House rule 2's report: none for a secret within its age, a stored fact is logged, and
-        couldn't check and a refusal are each an alert, keyed by the secret."""
+        couldn't check and a refusal are each an alert, keyed by the secret. A secret past its age
+        is one alert, whatever became of its rotation, which the message says."""
         answer = report.answer
         if answer is None:
             return None
-        if answer.taken is Taken.STORED:
+        stored = answer.taken is Taken.STORED
+        if stored:
             LOG.info("a secret to rotate was reported", work=answer.work)
+        if report.past and report.secret is not None:
+            came = "SDS is rotating it" if stored else f"SDS isn't rotating it: {answer.reason}"
+            return self._alert(
+                client_age_key(self._wired.instance, report.secret),
+                RunnerAlert.SECRET_PAST_ITS_AGE,
+                f"SDS's own secret {report.secret} is past its rotation age. {came}",
+            )
+        if stored:
             return None
         about = report.secret or "the client's secrets"
         message = f"House rule 2's report for {about}: {answer.reason}"
@@ -517,19 +527,27 @@ class Runner:
         return None
 
     def _client_age_reported(self, report: ClientAgeReport) -> str | None:
-        """A client's own secret past its age is an alert, and so is one whose age couldn't check;
-        each keyed by the secret."""
+        """A secret SDS doesn't rotate that's past its age is an alert, and so is one whose age
+        couldn't check; each keyed by the secret."""
         if report.answer is CheckAnswer.PASSED:
             return None
         key = client_age_key(self._wired.instance, report.secret)
+        theirs = report.secret not in WARDENS_SECRETS
+        whose = "the client's" if theirs else "SDS's"
         if report.answer is CheckAnswer.FAILED and report.changed is not None:
+            alert, who = RunnerAlert.SECRET_PAST_ITS_AGE, "Only the Warden"
+            if theirs:
+                alert, who = (
+                    RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE,
+                    "Only the Warden or the client",
+                )
             message = (
-                f"The client's own secret {report.secret} last changed at"
-                f" {report.changed.isoformat()}, its rotation age or more ago. Only the Warden or"
-                " the client can rotate it."
+                f"{report.secret}, {whose} own secret, last changed at"
+                f" {report.changed.isoformat()}, its rotation age or more ago. Only {who} can"
+                " rotate it."
             )
-            return self._alert(key, RunnerAlert.CLIENTS_SECRET_PAST_ITS_AGE, message)
-        message = f"The age of the client's own secret {report.secret}: {report.reason}"
+            return self._alert(key, alert, message)
+        message = f"The age of {whose} own secret {report.secret}: {report.reason}"
         return self._not_stored(key, Taken.COULDNT_CHECK, message)
 
     def _credential_reported(self, report: CredentialReport) -> str | None:

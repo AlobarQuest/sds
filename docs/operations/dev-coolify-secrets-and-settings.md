@@ -26,7 +26,7 @@ project, which it only reads).
 | None: Healthchecks makes it | None: a person copies it from Healthchecks | The instance's heartbeat's ping address, whole, another than the landlord's | The instance, at each heartbeat | File `/run/sds/heartbeat-address` in the instance's container, by the kit and the put-back pass when the settings file gives its Bitwarden ID, and otherwise by a person, again after each deploy: [how](server-run.md#the-instances-health-and-heartbeat) |
 | `devtest-bitwarden-token` | `sds-landlord` | The access token of the test client's machine account, `sds-devtest` | The instance's secret store module, at each login | File `/run/sds/bitwarden-token` in the instance's container, placed by the kit |
 | The test client's landlord credential | None: the landlord makes it (D-126) and keeps only its SHA-256 in `SDS_LANDLORD_CREDENTIAL_HASHES` | `sdsl_` and 43 characters | The instance's landlord caller, at each ask | File `/run/sds/landlord-credential` in the instance's container, by the kit |
-| `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection | Not placed: read from Bitwarden by `record_password_secret` |
+| `devtest-record-password` | `sds-devtest-sds` | The password of the record's role, `record_role` | The instance's store, at each new connection; its rotation, which writes a new value into it, has the landlord give the role that value's verifier, and keeps the new value and a copy of the old in two temporary secrets in `sds-devtest-sds` while it runs | Not placed: read from Bitwarden by `record_password_secret` |
 | `devtest-record-owner-password` | `sds-devtest-sds` | The password of the record's owner, `record_owner_role`, which applies the migrations | `sds-migrate-record`, once, when the kit runs it | Not placed: given on the command's standard input |
 | `devtest-alert-hub-token` | `sds-devtest-sds` | The instance's alert-hub token | The instance's alert sender, at each send | Not placed: read from Bitwarden by `alert_hub_token_secret` |
 | `devtest-model-key` | `sds-devtest-client` | The client's model key. The dev run's Update work calls no model, and `model_cost = 0` allows no spend | The model station, at each send | Not placed: read from Bitwarden by `model_secret` |
@@ -166,10 +166,10 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `backup_at` | `120` | Minutes after midnight, UTC, when each member's backup and the record's own start |
 | `backup_grace` | `7200` | Seconds past a day a last good backup, a member's or the record's, may be old before it's raised |
 | `rotation_age` | `7776000` | Seconds after a secret SDS makes for itself last changed that house rule 2 rotates it: 90 days, the most |
-| `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane, which also reads the age of each of the client's own secrets |
+| `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane, which also reads the age of `alert_hub_token` and each of the client's own secrets |
 | `exposure_raised_again_every` | `86400` | Seconds between two raisings of an exposed credential SDS can't rotate: daily, the most |
 | `exposure_raised_again_every_for` | `{}` | Members with their own interval in place of the one above: none |
-| `exposure_tells_the_warden` | `true` | Whether the Warden is told of an exposed credential as well as the client |
+| `exposure_tells_the_warden` | `true` | Whether the Warden is told of the client's own exposed credential as well as the client. They're always told of [one only they can rotate](exposed-secret.md) |
 | `exposure_warden_not_told_for` | `[]` | Members whose exposed credentials go to the client alone: none |
 | `client_name` | `"testclient"` | The client, as its secret store knows it |
 | `record_host` | `"placeholderdatabaseuuid1"` | The record's container on the instance network, by the name Coolify gives it |

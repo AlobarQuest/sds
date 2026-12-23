@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from sds.identity_and_secrets.inventory import WARDENS_SECRETS
 from sds.intake.answers import Refusal, Taken
 from sds.intake.rotation import RotationFact, a_secret_to_rotate
 from sds.orchestrator.entries import SecretToRotate, WhyRotate
@@ -83,6 +84,19 @@ def test_rule_24_the_warden_isnt_told_when_the_setting_says_no(report, lane, war
     first, second = lane(tells_the_warden=False).report(NOW)
     assert (first.warden, second.warden) == (False, False)
     assert warden.raised == []
+
+
+@pytest.mark.parametrize("secret", WARDENS_SECRETS)
+def test_rule_24_the_warden_is_told_of_a_secret_only_they_can_rotate_each_day_whatever_the_setting(
+    report, lane, warden, secret
+):
+    report(secret=secret)
+    raising = lane(tells_the_warden=False)
+
+    for number in (1, 2, 3):
+        [told] = raising.report(NOW + (number - 1) * A_DAY)
+        assert (told.secret, told.number, told.warden) == (secret, number, True)
+    assert len(warden.raised) == 3
 
 
 def test_rule_24_a_member_named_in_the_setting_is_raised_to_the_client_alone(record, report, lane):

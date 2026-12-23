@@ -1,7 +1,9 @@
 """How the runner holds a lane: its name, which its failure's alert says, whether it only alerts
 under the Warden's stop, so the stop doesn't hold it (rule 35), and what each of its runs looked at
 whole. Adding an entry to the record is acting. So a lane is `only_alerts` when it never does, or
-when it asks the stop itself right before it does, as house rule 4's does before each restart.
+when it asks the stop itself right before it does, as house rule 4's does before each restart. The
+exposed credentials' lane adds only that it told someone, which acts on nothing, so an exposure is
+told whatever the stop.
 
 A lane gives no report both when all is well and when it wasn't due, so its reports alone can't say
 that a condition closed. A lane whose reports don't name everything it looked at keeps `looked`, the

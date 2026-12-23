@@ -213,6 +213,9 @@ migrated,** since the last release runs on it, and so does the landlord, since i
 Never take a migration back.
 
 1. Set the stop, and pause the put-back pass, as [before](#before). If the record's step was begun, do its step 5.
+   If Change Manager's list shows an open rotation of `record_password`, don't go back until it has finished: clear
+   the stop, let it end, and set the stop again. The last release can't finish it, and may not open the record while
+   it's open.
 2. Remove both containers:
 
    ```sh
@@ -279,6 +282,10 @@ Until then, the list and the asks are the release's before.
 in `asks.json` until the release is out.
 
 ## A server set up at an earlier release
+
+The landlord's list may have no `role` for the client's record. The kit writes it, from `record_role`, when it runs
+at [the landlord's step](#1-the-landlord). Until then a rotation of the record's password couldn't check its switch,
+and changes nothing.
 
 Two things its settings and its files may lack:
 

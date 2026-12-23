@@ -59,12 +59,16 @@ from sds.checks.result import Answer
 from sds.decide.stage import DecideStage
 from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
+from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL, RECORD_PASSWORD
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.landlord_role_password import RolePasswordAnswer
 from sds.identity_and_secrets.outbound import Outbound
 from sds.identity_and_secrets.placing_turn import PlacingTurn, SwitchInTurn
 from sds.identity_and_secrets.put_back import PutBack
+from sds.identity_and_secrets.record_rotation import RecordRotation
 from sds.identity_and_secrets.rotation import Rotation
 from sds.identity_and_secrets.rotation_listing import ListingInTurn
+from sds.identity_and_secrets.rotations import Rotations
 from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.identity_and_secrets.store import SecretStore, SecretWriter, TemporarySecrets
 from sds.identity_and_secrets.values import SecretValue
@@ -100,6 +104,7 @@ from sds.instance.record_backup_lane import (
     TIME_LIMIT,
     RecordBackupLane,
     RecordBackupReport,
+    record_resource,
 )
 from sds.instance.reporting import Looked, NamedLane, SaysWhereItLooked
 from sds.instance.run_settings import (
@@ -226,6 +231,12 @@ type Report = (
 )
 
 
+class ChangesRolePasswords(Protocol):
+    """What the record's password's rotation needs of the landlord's role password caller."""
+
+    def change(self, resource: str, verifier: SecretValue) -> RolePasswordAnswer: ...
+
+
 @dataclass(frozen=True, kw_only=True)
 class Outside:
     """What the instance reaches outside itself. `engine` opens the record's database as the
@@ -241,12 +252,15 @@ class Outside:
     that has the record backed up asks too. `databases` gives each member's footprint's
     databases. `npm` builds the npm members' reader from where it asks for a GitHub token and the
     clock that token's expiry is checked against: `wire` gives it the secret store station, never
-    the landlord caller. `ages` reads when each secret SDS rotates last changed, for house rule
-    2's lane, and `client_ages` when each of the client's own secrets did, in the client's other
-    project. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
-    secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only
-    the secret store station is handed them, but for `store` and `temporaries`, which the lane that
-    puts Change Manager's credential back reads that credential from."""
+    the landlord caller. `ages` reads when each secret SDS rotates, or keeps for the Warden, last
+    changed, for house rule 2's lane and the ages lane, and `client_ages` when each of the client's
+    own secrets did, in the client's other project. `store`, `writer`, and `temporaries` read,
+    write, and keep the temporaries of the secrets SDS rotates, in SDS's own project for the client,
+    for house rule 2's rotation; only the secret store station is handed them, but for `store` and
+    `temporaries`, which the lane that puts Change Manager's credential back reads that credential
+    from. `role_passwords` asks the landlord to change the record's role's password, `signs_in` asks
+    the record whether a value signs that role in, and `set_aside` gives what a rotation of it set
+    aside, or None: each only for that rotation."""
 
     record: RecordOfWork
     engine: Engine
@@ -274,6 +288,9 @@ class Outside:
     store: SecretStore
     writer: SecretWriter
     temporaries: TemporarySecrets
+    role_passwords: ChangesRolePasswords
+    signs_in: Callable[[SecretValue], Answer]
+    set_aside: Callable[[], tuple[SecretValue, ...] | None]
     model: TalksToAModel
 
 
@@ -314,7 +331,7 @@ def wire(
         Actor(ActorKind.MODULE, SECRET_STORE),
         outside.landlord,
         clock=clock,
-        rotation=rotation(settings, outside, credential, timeout),
+        rotation=rotations(settings, outside, credential, timeout),
         restarts=outside.restarts,
         backups=outside.backups,
         migrations=outside.migrations,
@@ -439,10 +456,16 @@ def wire(
             on_the_loop(
                 "house rule 5's backup lane", SaysWhereItLooked(backup_lane(settings, outside))
             ),
-            off_the_loop("house rule 2's rotation lane", rotation_lane(settings, outside)),
-            off_the_loop("the exposed credentials' lane", SaysWhereItLooked(exposures)),
+            # It asks the stop itself before it starts a rotation. A secret's age is raised, and an
+            # exposure told, while it isn't clear: neither acts on anything.
             off_the_loop(
-                "the client's secrets' ages lane",
+                "house rule 2's rotation lane", rotation_lane(settings, outside), only_alerts=True
+            ),
+            off_the_loop(
+                "the exposed credentials' lane", SaysWhereItLooked(exposures), only_alerts=True
+            ),
+            off_the_loop(
+                "the ages lane of the secrets SDS doesn't rotate",
                 client_ages_lane(settings, outside),
                 only_alerts=True,
             ),
@@ -554,7 +577,6 @@ def exposure_lane(settings: Settings, outside: Outside, instance: str) -> Exposu
         works=outside.record,
         by=Actor(ActorKind.INSTANCE, instance),
         raise_to_warden=partial(raise_exposure, outside.sender, instance),
-        stop=outside.stop,
         every=timedelta(seconds=settings.value_of(EXPOSURE_RAISED_AGAIN_EVERY)),
         every_for={member: timedelta(seconds=every) for member, every in every_for.items()},
         tells_the_warden=settings.value_of(EXPOSURE_TELLS_THE_WARDEN),
@@ -563,11 +585,12 @@ def exposure_lane(settings: Settings, outside: Outside, instance: str) -> Exposu
 
 
 def client_ages_lane(settings: Settings, outside: Outside) -> ClientAgesLane:
-    """The lane that tracks the age of the client's own secrets, at house rule 2's rotation age,
-    as often as house rule 2's lane runs."""
+    """The lane that tracks the age of the secrets SDS doesn't rotate, at house rule 2's rotation
+    age, as often as house rule 2's lane runs."""
     return ClientAgesLane(
         client=outside.client_ages.client,
         ages=outside.client_ages,
+        own=outside.ages,
         age=timedelta(seconds=settings.value_of(ROTATION_AGE)),
         every=timedelta(seconds=settings.value_of(ROTATION_LANE_EVERY)),
     )
@@ -644,6 +667,33 @@ def rotation(
         opens=opens,
         taken=credential_check(settings, outside, timeout),
         health=health,
+    )
+
+
+def record_rotation(settings: Settings, outside: Outside) -> RecordRotation:
+    """House rule 2's rotation of the record's password, for the client the settings name: the
+    landlord changes the role's password in the record it names for the client."""
+    client = client_of(settings)
+    return RecordRotation(
+        client=client,
+        store=outside.store,
+        writer=outside.writer,
+        temporaries=outside.temporaries,
+        change=partial(outside.role_passwords.change, record_resource(client.name)),
+        signs_in=outside.signs_in,
+        set_aside=outside.set_aside,
+    )
+
+
+def rotations(
+    settings: Settings, outside: Outside, credential: ChangeManagerCredential, timeout: float
+) -> Rotations:
+    """The rotation of each secret SDS rotates."""
+    return Rotations(
+        {
+            CHANGE_MANAGER_CREDENTIAL: rotation(settings, outside, credential, timeout),
+            RECORD_PASSWORD: record_rotation(settings, outside),
+        }
     )
 
 

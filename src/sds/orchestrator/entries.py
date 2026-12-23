@@ -162,7 +162,8 @@ class SecretToRotate(Entry):
     work's, and it approves nothing.
     """
 
-    by_whom = frozenset({ActorKind.MODULE})
+    # The Warden's is read one release before it's written.
+    by_whom = frozenset({ActorKind.MODULE, ActorKind.WARDEN})
 
     client: str
     secret: str

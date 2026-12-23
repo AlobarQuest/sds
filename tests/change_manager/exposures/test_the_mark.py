@@ -10,8 +10,10 @@ import pytest
 
 from sds.change_manager.application import change_manager_application
 from sds.change_manager.exposure_pages import EXPOSURE, MARK_PATH
+from sds.change_manager.page_text import EXPOSED_THE_WARDENS
 from sds.change_manager.sign_in_parts import HOME_PATH
 from sds.change_manager.sign_in_routes import SESSION_COOKIE
+from sds.identity_and_secrets.inventory import LANDLORD_CREDENTIAL
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.exposures import Exposed, MarkedRotated, ToldOfExposure, exposure_work
 from sds.orchestrator.stages import Stage
@@ -80,6 +82,24 @@ def test_the_home_page_shows_the_exposed_credential_and_its_form(client, cookie,
     assert "Times raised: 1." in page.text
     [form] = [form for form in page.answer_forms() if form["action"] == MARK_PATH]
     assert [(given["name"], given["value"]) for given in form["inputs"]] == [(EXPOSURE, WORK)]
+
+
+def test_the_home_page_says_that_only_app_wardens_can_rotate_a_secret_of_theirs(
+    client, cookie, record
+):
+    record.add(
+        Exposed(
+            **STAGE,
+            by=Actor(ActorKind.MODULE, "the made-up command"),
+            client="client-1",
+            secret=LANDLORD_CREDENTIAL,
+            fact="found in a made-up log",
+        )
+    )
+
+    page = Page(client.get(HOME_PATH, headers=cookie).text)
+    assert f"{LANDLORD_CREDENTIAL} {EXPOSED_THE_WARDENS}" in page.text
+    assert [form for form in page.answer_forms() if form["action"] == MARK_PATH]
 
 
 def test_the_form_posts_the_clients_mark_which_is_recorded_as_theirs(

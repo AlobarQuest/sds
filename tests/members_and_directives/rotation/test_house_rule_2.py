@@ -23,11 +23,20 @@ from tests.members_and_directives.rotation.conftest import NOW, STORE_MODULE
 
 @dataclass
 class Ages:
+    """`SECRET`'s age is the answer given, and each other secret's is fresh."""
+
     client: Client
-    answer: ChangedAnswer
+    answer: object
 
     def changed_at(self, name):
-        return self.answer
+        return self.answer if name == SECRET else ChangedAnswer(name, Changed.AT, at=NOW)
+
+
+class SecretsLane(RotationLane):
+    """The lane, with what it reports of `SECRET`, and of the works it can't read."""
+
+    def report(self, now):
+        return tuple(each for each in super().report(now) if each.secret in (SECRET, None))
 
 
 class Stop:
@@ -40,7 +49,7 @@ class Stop:
 
 def lane(flow, changed, stop=Switch.CLEAR, age=ROTATION_AGE, every=timedelta(seconds=1)):
     client = flow.world.vault.client
-    return RotationLane(
+    return SecretsLane(
         client=client,
         works=flow.record,
         ages=Ages(client, changed),
@@ -163,3 +172,27 @@ def test_house_rule_2_the_lane_runs_at_most_once_in_its_schedule(flow):
     on_time = each_hour.report(NOW + timedelta(hours=1))
 
     assert (len(first), early, len(on_time)) == (1, (), 1)
+
+
+@pytest.mark.parametrize(("days_ago", "past"), [(91, True), (90, True), (89, False)])
+def test_house_rule_2_a_report_says_whether_the_secret_is_past_its_age(flow, days_ago, past):
+    [report] = lane(flow, changed(days_ago)).report(NOW)
+    assert report.past is past
+
+
+def test_house_rule_2_a_secret_past_its_age_is_said_to_be_until_it_switches(flow):
+    [started] = lane(flow, changed(91)).report(NOW)
+    [held] = lane(flow, changed(0), stop=Switch.STOPPED).report(NOW + timedelta(hours=1))
+    flow.work = answered(started).work
+    assert flow.run().kind is StepKind.FINISHED
+    [after] = lane(flow, changed(0)).report(NOW + timedelta(days=1))
+
+    assert (started.past, held.past, after.past) == (True, True, False)
+
+
+def test_house_rule_2_a_secret_whose_age_cant_be_read_is_never_said_to_be_young(flow):
+    unread = ChangedAnswer(SECRET, Changed.COULDNT_CHECK, reason="the made-up store failed")
+    [report] = lane(flow, unread).report(NOW)
+
+    assert answered(report).taken is Taken.COULDNT_CHECK
+    assert "the made-up store failed" in answered(report).reason

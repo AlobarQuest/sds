@@ -22,7 +22,7 @@ from sds.landlord.backup_settings import Backups
 from sds.landlord.client_list import ClientList
 from sds.landlord.coolify import Coolify
 from sds.landlord.coolify_version import READ_EVERY_S, CoolifysVersion
-from sds.landlord.docker import Docker
+from sds.landlord.docker_input import DockerWithInput
 from sds.landlord.docker_ping import ping
 from sds.landlord.github_app import GitHubApp
 from sds.landlord.health_checks import COOLIFY, DOCKER, Asked, HealthChecks, Reaped, free_disk
@@ -59,7 +59,7 @@ def main(environment: Mapping[str, str]) -> int:
     except SettingError as error:
         log("start refused", settings=list(error.settings))
         return 2
-    landlord = landlord_from(settings, https_sender(), Docker(str(settings.docker_socket)))
+    landlord = landlord_from(settings, https_sender(), DockerWithInput(str(settings.docker_socket)))
     stop = threading.Event()
     for schedule in schedules(settings, landlord, stop):
         threading.Thread(target=schedule, daemon=True).start()

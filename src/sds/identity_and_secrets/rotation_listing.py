@@ -34,7 +34,6 @@ from sds.identity_and_secrets.change_manager_credential import ChangeManagerCred
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL
 from sds.identity_and_secrets.machine_callers import MOST_FOR_ONE_ACTOR
 from sds.identity_and_secrets.placing_turn import PlacingTurn
-from sds.identity_and_secrets.rotation import check_kept, check_rotated, kept_of
 from sds.identity_and_secrets.rotation_record import (
     is_under_way,
     keep_done,
@@ -44,6 +43,7 @@ from sds.identity_and_secrets.rotation_record import (
     switch_may_be_running,
     temporary_made,
 )
+from sds.identity_and_secrets.rotation_values import check_kept, check_rotated, kept_of
 from sds.identity_and_secrets.store import (
     Read,
     SecretStore,

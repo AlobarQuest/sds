@@ -9,15 +9,14 @@ a value kept nowhere, gives the work out as stuck on that reply. A round that ho
 isn't asked for another, whatever the Warden's retries: the switch goes on from the copy the record
 names. Then it asks the module to switch (`rotation_steps`), naming the copy and the old value's
 fingerprint, so a switch asked again after the instance stopped mid-swap finishes it: the module
-places the new value in Change Manager through the landlord, checks at once that Change Manager is
-healthy, that the new value opens the instance's paths, and that the old one is refused, and only
-then swaps the store's two values, so the secret holds the new value and the temporary secret the
-old. Done gives the done line. A check that didn't pass, a place the landlord refused, or a
-temporary secret that's gone, gives a failed line with the fact that the
-old value is back, which the module checked, and the work goes round again under rule 37's budget
-(house rule 6). An old value that isn't known to be back, or a store that no longer holds both
-values, gives the work out as stuck on that reply, so it comes to the Warden. Couldn't check is
-asked again, and never passed."""
+makes the new value live through the landlord, checks at once that it works and that the old one is
+refused, and only then swaps the store's two values, so the secret holds the new value and the
+temporary secret the old. Done gives the done line. A check that didn't pass, a place the landlord
+refused, or a temporary secret that's gone, gives a failed line with the fact that the old value is
+back, which the module checked, and the work goes round again under rule 37's budget (house rule 6).
+An old value that isn't known to be back, or a store that no longer holds both values, gives the
+work out as stuck on that reply, so it comes to the Warden. Couldn't check is asked again, and never
+passed."""
 
 from sds.identity_and_secrets.rotation_call import Outcome as StepOutcome
 from sds.identity_and_secrets.rotation_call import Step, Why
@@ -27,6 +26,7 @@ from sds.identity_and_secrets.rotation_record import (
     temporary_made,
 )
 from sds.identity_and_secrets.rotation_steps import asked
+from sds.identity_and_secrets.rotation_words import words_of
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator import this_round
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, SecretToRotate, StageLine
@@ -45,7 +45,7 @@ class NotReadyError(WorkSaysWhyError):
 
 def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     temporary, new = _ready(given)
-    secret = rotation.secret
+    secret, said = rotation.secret, words_of(rotation.secret)
     kept = keep_done(given.work, given.entries, given.round)
     if kept is None:
         reply = asked(given, Step.KEEP, secret, temporary, new)
@@ -54,7 +54,7 @@ def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
         kept = reply.answer
         if kept.outcome is not StepOutcome.DONE:
             assert kept.why is not None
-            line = f"the old value couldn't be kept aside before the swap: {kept.why.value}"
+            line = f"the old value couldn't be kept aside before the swap: {said.why(kept.why)}"
             return Returned(Outcome.STUCK, line, stuck_on=reply.call_name)
     reply = asked(given, Step.SWITCH, secret, temporary, new, kept.kept, kept.old)
     if isinstance(reply, Returned):
@@ -63,23 +63,21 @@ def release_a_rotation(given: Given, rotation: SecretToRotate) -> Returned:
     if answer.outcome is StepOutcome.DONE:
         return Returned(
             Outcome.DONE,
-            f"Change Manager takes the new value of {secret}, which opens the instance's paths,"
-            " and the old one is refused; the secret holds the new value, and the temporary"
-            " secret holds the old one",
+            f"{said.switched.format(secret=secret)}; the secret holds the new value, and the"
+            " temporary secret holds the old one",
         )
     if answer.outcome is StepOutcome.NOT_PUT_BACK:
         assert answer.why is not None
-        line = answer.why.value
+        line = said.why(answer.why)
         if answer.why is not Why.A_VALUE_KEPT_NOWHERE:
             line = f"{line}, and the old value isn't known to be back"
         return Returned(Outcome.STUCK, line, stuck_on=reply.call_name)
     back = WhyReleaseFailed.THE_OLD_VALUE_IS_BACK
-    # The switch is failed only once Change Manager's own check passed with the old value listed
-    # alone.
+    # The switch is failed only once the old value was shown to work again.
     assert answer.why is not None
     return Returned(
         Outcome.FAILED,
-        f"{answer.why.value}; {back.value}",
+        f"{said.why(answer.why)}; {back.value}",
         facts=(WHY_RELEASE_FAILED.said(back),),
     )
 

@@ -6,6 +6,7 @@ failed check puts the old value back and the work goes round again (house rule 6
 
 from sds.checks.result import Answer
 from sds.identity_and_secrets.inventory import CHANGE_MANAGER_CREDENTIAL_KEPT as KEPT
+from sds.identity_and_secrets.rotation_call import Step
 from sds.intake.answers import Taken
 from sds.orchestrator.conveyor import StepKind
 from sds.orchestrator.entries import AcceptedByCheck, Outcome, Proposed, Stuck, WhyRotate
@@ -124,13 +125,22 @@ def test_house_rule_1_the_same_fact_again_starts_no_second_work(flow):
     assert first.work == again.work
 
 
-def test_house_rule_1_a_second_exposure_during_an_open_rotation_is_reported_again(flow):
+def test_house_rule_1_a_second_exposure_before_the_switch_finds_the_open_rotation(flow):
     first = flow.report(WhyRotate.EXPOSED, fact="found in a made-up log")
     second = flow.report(WhyRotate.EXPOSED, fact="found in another made-up log")
 
+    assert (second.taken, second.work) == (Taken.STORED, first.work)
+    assert flow.record.works() == (first.work,)
+
+
+def test_house_rule_1_a_second_exposure_from_the_switch_on_is_reported_again(exposed):
+    exposed.step_until(lambda: exposed.asked_for(Step.SWITCH))
+    work = exposed.work
+    second = exposed.report(WhyRotate.EXPOSED, fact="found in another made-up log")
+
     assert second.taken is Taken.COULDNT_CHECK
     assert "reported again" in second.reason
-    assert flow.record.works() == (first.work,)
+    assert exposed.record.works() == (work,)
 
 
 def test_house_rule_1_the_old_value_is_kept_aside_before_the_swap_and_deleted_after(exposed):

@@ -46,7 +46,8 @@ class Exposed(Entry):
     """A credential SDS can't rotate, reported exposed: the first entry of its notice. Its name is
     its work's, and it approves nothing."""
 
-    by_whom = frozenset({ActorKind.MODULE})
+    # The Warden's is read one release before it's written.
+    by_whom = frozenset({ActorKind.MODULE, ActorKind.WARDEN})
 
     client: str
     secret: str

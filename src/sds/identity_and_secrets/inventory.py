@@ -55,6 +55,7 @@ class Secret:
 
 
 RECORD_PASSWORD: Final = "record_password"
+RECORD_PASSWORD_KEPT: Final = "record_password_kept"
 ALERT_HUB_TOKEN: Final = "alert_hub_token"
 CHANGE_MANAGER_CREDENTIAL: Final = "change_manager_credential"
 CHANGE_MANAGER_CREDENTIAL_KEPT: Final = "change_manager_credential_kept"
@@ -66,7 +67,18 @@ INSTANCE_SECRETS: Final = "sds.instance.instance_secrets"
 INSTANCES_CONTAINER: Final = "the instance's container"
 
 INVENTORY: Final = (
-    Secret(RECORD_PASSWORD, Kind.SDS_MAKES, Reached.BY_NAME, (INSTANCE_SECRETS,)),
+    Secret(
+        RECORD_PASSWORD,
+        Kind.SDS_MAKES,
+        Reached.BY_NAME,
+        (INSTANCE_SECRETS, "sds.identity_and_secrets.record_rotation"),
+    ),
+    Secret(
+        RECORD_PASSWORD_KEPT,
+        Kind.SDS_MAKES,
+        Reached.TEMPORARY,
+        ("sds.identity_and_secrets.rotation_values",),
+    ),
     Secret(ALERT_HUB_TOKEN, Kind.APP_WARDENS, Reached.BY_NAME, (INSTANCE_SECRETS,)),
     Secret(
         CHANGE_MANAGER_CREDENTIAL,
@@ -84,7 +96,7 @@ INVENTORY: Final = (
         CHANGE_MANAGER_CREDENTIAL_KEPT,
         Kind.SDS_MAKES,
         Reached.TEMPORARY,
-        ("sds.identity_and_secrets.rotation",),
+        ("sds.identity_and_secrets.rotation_values",),
     ),
     Secret(
         MODEL_SECRET,
@@ -108,7 +120,26 @@ INVENTORY: Final = (
     ),
 )
 
+# What SDS does about each secret, so every entry has an answer. Each is written out, so that the
+# secret names check can follow it, and a test ties them to the inventory: an entry has to be in
+# exactly one of `ROTATED`, `KEPT`, `CLIENTS_SECRETS`, and `WARDENS_SECRETS`.
+#
+# Each secret SDS makes and rotates in place, when it's exposed or past its age.
+ROTATED: Final = (CHANGE_MANAGER_CREDENTIAL, RECORD_PASSWORD)
+# Each copy of an old value a rotation keeps until it ends, with the secret it copies.
+KEPT: Final = {
+    CHANGE_MANAGER_CREDENTIAL_KEPT: CHANGE_MANAGER_CREDENTIAL,
+    RECORD_PASSWORD_KEPT: RECORD_PASSWORD,
+}
 # Each client's secret at the client's own vendors, in the client's other project: every entry of
-# `Kind.CLIENTS`, written out so that the secret names check can follow it. SDS doesn't rotate one;
-# it tracks each one's age, and raises it to the Warden at SDS's own rotation age.
+# `Kind.CLIENTS`. Only the client or the Warden can rotate one.
 CLIENTS_SECRETS: Final = (MODEL_SECRET,)
+# Each secret only the Warden can rotate: SDS tells the Warden, and again until it's marked rotated.
+WARDENS_SECRETS: Final = (ALERT_HUB_TOKEN, BITWARDEN_TOKEN, LANDLORD_CREDENTIAL)
+# Those that SDS doesn't rotate and can read the age of, which it raises at its own rotation age.
+AGES_RAISED: Final = (MODEL_SECRET, ALERT_HUB_TOKEN)
+# Those whose age the instance can't read, and why: the server's kit, which placed each, knows.
+NO_AGE_HERE: Final = {
+    BITWARDEN_TOKEN: "it's the token every read of the store is made with, and is in no store",
+    LANDLORD_CREDENTIAL: "the instance has only its placed file, whose time is its container's",
+}

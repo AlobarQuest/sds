@@ -1,26 +1,25 @@
 """Intake's "something happened" door for an exposed credential SDS can't rotate (rules 4, 21, 24,
 and 30; the model's "Secrets": "An exposed credential SDS can't rotate").
 
-A module reports an `ExposureFact`: a secret of the client's own at the client's vendors
-(`CLIENTS_SECRETS`), which only the client or the Warden can rotate, found exposed, and the member
-it's for, if any. The door checks it whole, checks it's a module's, and checks its client is the
-client and its member one of the client's (rule 30): a fact about anyone else is refused, and the
-client's members that can't be read are couldn't check, so nothing is kept for them. It then starts
-the exposure's notice (`sds.orchestrator.exposures`), whose first entry is the fact, an `Exposed`:
-named from the client and the fact's own name, so the same fact sent again finds the notice it
-started and adds nothing (rule 21). A notice of the same secret, for the same member, that the
-client hasn't marked rotated yet is found instead, so one exposure is raised once, not once for
-each report of it. The exposure lane tells the client and the Warden (`sds.intake.exposure_lane`).
-A secret SDS rotates for itself goes to `sds.intake.rotation`'s door instead. No answer repeats
-what the fact held.
-"""
+A module reports an `ExposureFact`: a secret SDS can't rotate, found exposed. It's one of the
+client's own at the client's vendors (`CLIENTS_SECRETS`), with the member it's for, if any, or one
+only the Warden can rotate (`WARDENS_SECRETS`), which is no member's. The door checks it whole,
+checks it's a module's, and checks its client is the client and its member one of the client's (rule
+30): a fact about anyone else is refused, and the client's members that can't be read are couldn't
+check, so nothing is kept for them. It then starts the exposure's notice
+(`sds.orchestrator.exposures`), whose first entry is the fact, an `Exposed`: named from the client
+and the fact's own name, so the same fact sent again finds the notice it started and adds nothing
+(rule 21). A notice of the same secret, for the same member, that the client hasn't marked rotated
+yet is found instead, so one exposure is raised once, not once for each report of it. The exposure
+lane tells the client and the Warden (`sds.intake.exposure_lane`). A secret SDS rotates for itself
+goes to `sds.intake.rotation`'s door instead. No answer repeats what the fact held."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, cast
 
-from sds.identity_and_secrets.inventory import CLIENTS_SECRETS
+from sds.identity_and_secrets.inventory import CLIENTS_SECRETS, WARDENS_SECRETS
 from sds.intake.answers import IntakeAnswer, Refusal, couldnt_check, refused, started
 from sds.intake.keeping import (
     KEY_TEXT_BYTES,
@@ -87,11 +86,12 @@ def an_exposure(works: ExposureWorks, members: object, reported: object) -> Inta
 
 def _not_whole(reported: ExposureFact) -> str:
     """Names the first field that's wrong, and never its value. Empty: none is."""
-    by, member = reported.by, reported.member
+    by, member, secret = reported.by, reported.member, reported.secret
+    can_be_a_members = member is None or (is_text(member) and secret in CLIENTS_SECRETS)
     return wrong_or_blank(
         ("its client", is_text(reported.client)),
-        ("its secret", reported.secret in CLIENTS_SECRETS),
-        ("its member", member is None or is_text(member)),
+        ("its secret", secret in (*CLIENTS_SECRETS, *WARDENS_SECRETS)),
+        ("its member", can_be_a_members),
         ("its name", is_text(reported.fact)),
         ("its actor", type(by) is Actor and type(by.kind) is ActorKind and is_text(by.name)),
         ("its time", type(reported.at) is datetime and has_a_zone(reported.at)),

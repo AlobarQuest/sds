@@ -1,8 +1,8 @@
 """Rule 18, for a client's record on the landlord's list: no name or uuid of a record stands for
 anything else there, or for what the landlord created, so an ask never reaches a record by another
 client's name or another kind's. A clash that's there anyway refuses the clients in it and no other.
-And being a record opens the backup ask alone: every other ask that names a resource refuses it,
-even from the record's own client, and no vendor is asked."""
+And being a record opens the backup ask and the change of its role's password alone: every other
+ask that names a resource refuses it, even from the record's own client, and no vendor is asked."""
 
 import json
 import re
@@ -18,6 +18,7 @@ from sds.identity_and_secrets.landlord_migrate import MIGRATE_PATH
 from sds.identity_and_secrets.landlord_place import PLACE_PATH
 from sds.identity_and_secrets.landlord_replies import is_the_refusal
 from sds.identity_and_secrets.landlord_restart import RESTART_PATH
+from sds.identity_and_secrets.landlord_role_password import ROLE_PASSWORD_PATH
 from sds.identity_and_secrets.landlord_set import SET_PATH
 from sds.landlord.client_list import KEPT, good_clients
 from sds.landlord.clients import ListError
@@ -42,7 +43,9 @@ from tests.landlord.migrate.conftest import migrate_body
 
 RECORD = "client-a-record"
 A_VARIABLE = {"resource": RECORD, "name": "MADE_UP", "value": "made-up"}
-# Each ask that takes a resource's name but the backup's, naming client-a's record.
+# The asks that being a record opens.
+OPENED = {BACKUP_PATH, ROLE_PASSWORD_PATH}
+# Each other ask that takes a resource's name, naming client-a's record.
 NAMING_THE_RECORD = {
     GITHUB_TOKEN_PATH: {"resource": RECORD},
     DEPLOY_PATH: {"resource": RECORD, "commit": COMMIT},
@@ -82,11 +85,11 @@ def recorded(landlord):
 def test_rule_18_every_ask_that_names_a_resource_is_tried_here():
     # The other launch asks name a launch.
     others = set(LAUNCH_ASKS) - {START_PATH}
-    assert set(NAMING_THE_RECORD) == ASK_PATHS - others - {BACKUP_PATH}
+    assert set(NAMING_THE_RECORD) == ASK_PATHS - others - OPENED
 
 
 @pytest.mark.parametrize("path", sorted(NAMING_THE_RECORD))
-def test_rule_18_being_a_record_opens_no_ask_but_the_backup(recorded, path):
+def test_rule_18_being_a_record_opens_no_ask_but_those_two(recorded, path):
     status, reply = recorded.ask(path, NAMING_THE_RECORD[path])
     assert (status, is_the_refusal(reply)) == (403, True)
     hosting, docker = recorded.hosting, recorded.launches.docker

@@ -1,6 +1,6 @@
-"""Docker's exec with a standard input, which a restore needs and no ask does: the dump goes to
-`pg_restore` in the database's container from its file, a piece at a time, with nothing copied into
-the container (`vendors.RestoringDocker`).
+"""Docker's exec with a standard input, which a restore and a role's new password need: a dump goes
+to `pg_restore` in the database's container from its file, a piece at a time, with nothing copied
+into the container (`vendors.RestoringDocker`).
 
 Docker's `exec start` takes the command's input on the request's own connection, after its body. The
 end of the input is the end of what this side sends, so the connection is closed one way and the

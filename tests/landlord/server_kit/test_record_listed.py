@@ -64,7 +64,8 @@ def checked(world, capsys):
 
 def test_a_first_run_lists_the_record_and_a_second_changes_nothing(world):
     assert world.run()[0] == 0
-    wanted = {"name": "testclient-record", "uuid": uuid_of(world), "database": "sds_record"}
+    wanted = {"name": "testclient-record", "uuid": uuid_of(world)}
+    wanted |= {"database": "sds_record", "role": "sds_running"}
     assert record_of(files_of(world)) == wanted
     assert world.run()[2] == []
 

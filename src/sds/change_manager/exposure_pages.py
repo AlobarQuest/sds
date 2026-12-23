@@ -16,6 +16,7 @@ from sds.change_manager.answer_form import fields_of
 from sds.change_manager.caller import Exposure
 from sds.change_manager.pages import escaped
 from sds.change_manager.sign_in_parts import EXPOSURES_PATH
+from sds.identity_and_secrets.inventory import WARDENS_SECRETS
 
 EXPOSURE: Final = "exposure"
 MARK_PATH: Final = f"{EXPOSURES_PATH}/rotated"
@@ -39,8 +40,10 @@ def posted_exposure(body: bytes) -> str | None:
 
 def _item(exposure: Exposure) -> str:
     member = "" if exposure.member is None else f" ({text.EXPOSED_FOR} {escaped(exposure.member)})"
+    theirs = exposure.secret not in WARDENS_SECRETS
+    exposed = text.EXPOSED if theirs else text.EXPOSED_THE_WARDENS
     said = (
-        f"<code>{escaped(exposure.secret)}</code>{member} {text.EXPOSED}"
+        f"<code>{escaped(exposure.secret)}</code>{member} {exposed}"
         f" {text.TIMES_RAISED}: {exposure.told}."
     )
     if exposure.marked_by is not None:

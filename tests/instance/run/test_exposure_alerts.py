@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from sds.checks.result import Answer
+from sds.identity_and_secrets.inventory import ALERT_HUB_TOKEN, LANDLORD_CREDENTIAL
 from sds.instance.reporting import Looked
 from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert, raise_exposure
@@ -115,6 +116,17 @@ def test_a_clients_secret_past_its_age_and_its_couldnt_check_are_alerts(wired, c
     assert unsure["title"] == RunnerAlert.REPORT_COULDNT_CHECK.title
     assert old["key"] != unsure["key"]
     assert SECRET in old["message"] and "made-up reason" in unsure["message"]
+
+
+def test_a_secret_only_the_warden_rotates_says_so_in_each_alert(wired, clock, hub, sender):
+    old = ClientAgeReport(secret=ALERT_HUB_TOKEN, answer=Answer.FAILED, changed=clock())
+    [aged] = sent_for(wired, clock, hub, old)
+    report = replace(told(1, True), secret=LANDLORD_CREDENTIAL)
+    assert raise_exposure(sender, "instance-made-up", report) is True
+
+    assert aged["title"] == RunnerAlert.SECRET_PAST_ITS_AGE.title
+    assert "Only the Warden can rotate it" in aged["message"]
+    assert "only the Warden can rotate it" in hub.sent[-1]["message"]
 
 
 def test_a_notice_is_never_stepped_through_the_flow(wired, record, clock):

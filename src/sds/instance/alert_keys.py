@@ -139,7 +139,7 @@ def exposure_key(instance: str, work: str) -> str:
 
 
 def client_age_key(instance: str, secret: str) -> str:
-    """One key for each of the client's own secrets past its age."""
+    """One key for each secret past its age, whoever rotates it."""
     return f"sds:{key_part(instance)}:client-age:{key_part(secret)}"
 
 

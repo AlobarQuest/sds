@@ -1,0 +1,102 @@
+# An exposed secret
+
+What the Warden does when a secret an instance uses may have been seen by someone who shouldn't have it,
+and what SDS does next for each secret.
+
+## Report it
+
+One command, in the instance's container, on its server. Give the secret's **name** from
+[the table below](#what-happens-next), and never its value:
+
+```sh
+docker exec <client>-instance /app/.venv/bin/sds-report-exposure \
+  --settings /etc/sds/settings.toml --secret <name> --by "<the Warden's name>"
+```
+
+For a secret of the client's own that one member uses, add `--member <the member's name>`.
+
+It ends in one JSON line. `response` says what started, and `work` is the name it has in the record:
+
+| Exit | What it means | What to do |
+|---|---|---|
+| 0 | The exposure is on the record. `response` is `SDS rotates it`, or `SDS can't rotate it, so the Warden and the client are told until it's marked rotated in Change Manager` | [What happens next](#what-happens-next) |
+| 2 | Refused, and nothing was recorded: `reason` says why. A name that isn't in the table isn't repeated, in case it was a value | Give the name as the table does |
+| 3 | Couldn't check, and nothing is known to be recorded: `reason` says why | Run it again. It adds nothing that's there already |
+
+- **Reported again** while its rotation or notice is open, a secret finds that one, and nothing more starts.
+- **`another rotation of the secret is open`** (exit 3): a rotation that was already under way may have switched
+  to the very value that's exposed. Run it again once that work has ended.
+- **With the Warden's stop set,** the report is recorded, and the Warden and the client are told. No rotation
+  starts until the stop is cleared, and the line's `waits` says so. Clear it as
+  [The Warden's stop](server-run.md#the-wardens-stop) says.
+
+If the instance doesn't run, or can't open its record, rotate the secret by hand first, and report it once the
+instance is back.
+
+## What happens next
+
+| Name | What it is | What SDS does |
+|---|---|---|
+| `change_manager_credential` | What Change Manager calls the instance with | Rotates it at once |
+| `record_password` | The password of the instance's own role in its record | Rotates it at once, through the landlord |
+| `change_manager_credential_kept`, `record_password_kept` | The old value a rotation keeps until it ends | Rotates the secret it's a copy of |
+| `model_secret` | The client's model key | Tells the client and the Warden |
+| `alert_hub_token` | The instance's alert-hub token | Tells the Warden and the client |
+| `bitwarden_token` | The instance's Bitwarden access token | Tells the Warden and the client |
+| `landlord_credential` | What the instance asks the landlord with | Tells the Warden and the client |
+
+**A rotation** is a work of its own, on Change Manager's list. It makes a new value, checks it, switches to it,
+and checks that the new value works and the old one is refused. If a check fails it puts the old value back, and
+tries again. One that's interrupted goes on by itself after a restart. One that's stuck is raised as an alert: the
+exposed value may still work, so look at it at once, and retry it from Change Manager.
+
+A password that's changed closes no connection that's already open. If someone may be connected to the record with
+the old one, restart the record's database once the rotation has finished.
+
+**A notice** is raised to the Warden as an alert, and shown to the client in Change Manager, at once and then at
+each `exposure_raised_again_every`, a day at most, until the client marks it rotated there. SDS can't see that it
+was. For the client's own secret, the settings can leave the Warden out; for the other three they can't. For those,
+the Warden rotates it as below, and then tells the client to mark it.
+
+## Rotating the ones only the Warden can
+
+Each value is made and typed by a person, and never goes on a command line, into a file in a repository, or into a
+message. The old one is revoked last, but at once.
+
+- **`alert_hub_token`.** Make a new token in alert-hub, put it in the same Bitwarden secret, so that its ID stays,
+  and revoke the old one. The instance reads it at its next alert.
+- **`bitwarden_token`.** Make a new access token for the client's machine account in Bitwarden, and put it in the
+  secret the server's settings file names. Remove the file from the instance's container, and run
+  [the kit](server-run.md), which places the new one. Then revoke the old token:
+
+  ```sh
+  docker exec --user 0 <client>-instance rm /run/sds/bitwarden-token
+  .venv/bin/python deploy/server/kit.py <settings file>
+  ```
+
+- **`landlord_credential`.** Have the landlord make a new one. The old one is refused from then on. The kit then
+  makes the one the instance uses, places it, and removes the first:
+
+  ```sh
+  docker exec <landlord> /app/.venv/bin/python -m sds.landlord.issue_credential \
+    --hashes /var/lib/sds-landlord/hashes.json --client <client> \
+    --to /var/lib/sds-landlord/<client>-credential
+  .venv/bin/python deploy/server/kit.py <settings file>
+  ```
+
+  If the settings give it a Bitwarden ID, [store the new one there](server-run.md#the-instances-landlord-credential).
+- **`model_secret`** is the client's: they make a new key at their model's vendor, put it in the same Bitwarden
+  secret, and revoke the old one.
+
+## A secret that's only old
+
+The instance reads when each secret last changed every `rotation_lane_every`, and its limit is `rotation_age`:
+
+| Name | Past its age | Its age can't be read |
+|---|---|---|
+| `change_manager_credential`, `record_password` | Rotated, and an alert to the Warden | An alert to the Warden |
+| `alert_hub_token` | An alert to the Warden | An alert to the Warden |
+| `model_secret` | An alert to the Warden | An alert to the Warden |
+| `bitwarden_token`, `landlord_credential` | **Not watched.** The instance can't read when either was made. Write the date down when you make one, and rotate it by hand in that time | |
+
+An age that couldn't be read is never taken as a young one, and holds back no other secret's.
