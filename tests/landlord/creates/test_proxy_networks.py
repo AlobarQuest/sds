@@ -1,5 +1,5 @@
-"""The shared proxy's fixed address on each client's two networks: the landlord puts a replaced proxy
-back there by itself, and no other container is ever given that address."""
+"""The shared proxy's fixed address on each client's two networks: the landlord puts a replaced
+proxy back there by itself, and no other container is ever given that address."""
 
 import json
 from ipaddress import IPv4Address, IPv4Network
