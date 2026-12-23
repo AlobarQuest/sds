@@ -24,6 +24,9 @@ the code here. Pending work is in `PROJECT.md`.
 - `pyproject.toml` names `sds` and `tests` as first-party for Ruff's import order. Without that, Ruff
   files a module that doesn't exist yet as third-party, so a test written before its code gets an
   order that `make check` fails once the code exists (I001).
+- CI runs the tests in parts, each in its own job, and the last job, `make check`, gives the answer.
+  `src/sds/checks/parts.py` cuts the parts by measured time; a new test needs no entry. `README.md`
+  says how to balance them again.
 - A check returns a `Found` to `sds.checks.run_check.run_check`, which works out the answer. A check
   doesn't build its own result.
 - The words check fails on a word the model lists as one not to use. Reword first. Add an exception

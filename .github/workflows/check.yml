@@ -50,6 +50,8 @@ jobs:
           --health-retries 30
     env:
       SDS_TEST_DATABASE: postgresql://postgres@127.0.0.1:5432/sds_test
+      # Only the proof that runs the whole suite in a copy reads it here: a part is one process.
+      SDS_TESTS_SIDE_BY_SIDE: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

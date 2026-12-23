@@ -37,6 +37,9 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
 - The server lets the roles that the tests make sign in without a password, as `trust` does. Use one
   that's only for tests, and that only this machine can reach.
 - When the variable is missing, the tests check answers couldn't check, and runs no test.
+- `SDS_TESTS_SIDE_BY_SIDE` is optional: the number of parts, 1 to 16, that `make check` runs the
+  tests in at the same time. Unset, it's 1. Each part is a pytest process of its own, so more parts
+  take less time and more memory.
 
 | Command | What it does |
 |---|---|
@@ -67,7 +70,8 @@ copy. A proof whose `types`
 answer doesn't depend on real pyright may put a stand-in that passes every file at the copy's
 `.venv/bin/pyright`; every other proof, and the clean tree's, runs real pyright.
 
-The tests line says how many tests were collected and how many passed. After it, `make check`
+The tests line says how many tests were collected and how many passed. A test that was collected and
+didn't run gives couldn't check, and one that ran in two parts gives failed. After it, `make check`
 prints `recorded failures: n failed` on its own line, and then one indented line for each recorded
 failure, naming the test and what fixes it. The line is left out when the list can't be read.
 
@@ -193,7 +197,30 @@ placed.
 The `Images` workflow builds all three for a pull request, and for a push to `main` also pushes them
 to GHCR, tagged by the commit id, with each digest in the job's summary.
 
-For a pull request, and for each push to `main`, the `make check` job runs the same command.
+## In CI
+
+For a pull request, and for each push to `main`, the `Check` workflow runs what `make check` runs,
+split between jobs that run at the same time:
+
+- `tests, part <n>` runs one part of the tests, with a PostgreSQL server of its own.
+- `other checks` runs every other check.
+- `make check`, the check that `main` requires, runs last, however the others ended. It reads the
+  results they left and prints the lines and the combined answer that the command would.
+
+A part that failed makes the answer failed. A job that was cancelled, was skipped, or stopped, or a
+result that isn't there, makes it couldn't check. Each part's report names every test it collected
+and each one it ran, and the last job compares the two: every collected test ran in one part, or the
+answer isn't passed.
+
+`src/sds/checks/parts.py` is the one home of which part runs a test, and the workflow's `matrix` of
+how many parts there are. The tests are cut by their measured time, which
+`src/sds/checks/part_seconds.json` holds. A new test lands in a part with no entry there. The last
+job prints each part's seconds; when they drift apart, write the file again from a run's results:
+
+```sh
+gh run download <the run's id> --pattern 'tests-part-*' --dir <a new directory>
+.venv/bin/python -m sds.checks.ci_checks seconds <the same directory>
+```
 
 ## Updates and known vulnerabilities
 

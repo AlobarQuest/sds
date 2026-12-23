@@ -70,7 +70,7 @@ def _judge_parts(root: Path, directory: Path) -> Found:
 def _read_reports(directory: Path) -> tuple[list[Report], list[str]]:
     """The parts' reports, and why each file that isn't one can't be read."""
     reports, unread = [], []
-    for path in sorted(directory.glob(PART_FILES)):
+    for path in sorted(directory.rglob(PART_FILES)):
         try:
             reports.append(read_report(path.read_bytes()))
         except (OSError, CouldntCheckError) as error:
