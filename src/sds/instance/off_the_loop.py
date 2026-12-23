@@ -23,9 +23,15 @@ What each does with a call:
 - Once it's done, the next call for the same thing gives its answer, or raises what it raised, which
   the runner logs and raises as an alert. What was raised is also logged as it happens, by its type
   alone, in case no call comes.
-- `finished` gives a done answer and never starts anything, so a step or a pass under the Warden's
-  stop can keep it: an ask already sent can't be taken back, so it finishes, and the record says
-  what happened (rule 6). Nothing new starts under the stop, since the stop is read before any call.
+- `finished` gives a done answer, or raises what was raised, and never starts anything, so a step or
+  a pass under the Warden's stop can keep it: an ask already sent can't be taken back, so it
+  finishes, and the record says what happened (rule 6). Nothing new starts under the stop, since the
+  stop is read before any call, and a call that finds its lane full isn't kept to start later.
+- `under_way` says whether a call is running now, so work that was cancelled or closed meanwhile
+  waits for its reply before it goes on.
+
+Only a lane that `queues`, the alerts', keeps what finds it full, and starts it once a slot is free:
+an alert reports and doesn't act, so the stop doesn't hold it, and some are raised once.
 
 The instance can end while work is under way. Its answer is then lost, and the next start asks
 again, which each station answers without acting twice (rule 21): the landlord by the ask's id, and
@@ -60,11 +66,13 @@ type Starts = Callable[[Callable[[], None]], None]
 
 @dataclass(frozen=True)
 class Lane:
-    """One kind of work: how many run at once, and whether a call waits `GRACE` for its answer."""
+    """One kind of work: how many run at once, whether a call waits `GRACE` for its answer, and
+    whether what finds the lane full is kept, to start once a slot is free."""
 
     name: str
     most: int
     waits: bool
+    queues: bool = False
 
 
 MODEL_CALLS: Final = Lane("a model's call", most=2, waits=False)
@@ -72,7 +80,7 @@ MODEL_CALLS: Final = Lane("a model's call", most=2, waits=False)
 BACKUPS: Final = Lane("a backup's or a migrations' run's ask", most=1, waits=False)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
 REPORTS: Final = Lane("a report", most=5, waits=True)
-ALERTS: Final = Lane("an alert's send", most=2, waits=True)
+ALERTS: Final = Lane("an alert's send", most=2, waits=True, queues=True)
 
 
 def on_a_thread(run: Callable[[], None]) -> None:
@@ -84,6 +92,17 @@ class _Raised:
     error: Exception
 
 
+@dataclass(frozen=True)
+class _Piece:
+    """One piece of work, and the event set once it has ended."""
+
+    lane: Lane
+    owner: Hashable
+    key: Hashable
+    act: Callable[[], object | None]
+    ended: threading.Event
+
+
 class Background:
     """`start` runs what it's given off the loop. `grace` is the seconds a call in a lane that
     waits holds the loop. Only a test gives either."""
@@ -92,7 +111,8 @@ class Background:
         self._start = start
         self._grace = grace
         self._lock = threading.Lock()
-        self._running: dict[Hashable, Lane] = {}
+        self._running: dict[Hashable, _Piece] = {}
+        self._queued: list[_Piece] = []
         self._done: dict[Hashable, object] = {}
 
     def ask[T](
@@ -100,35 +120,43 @@ class Background:
     ) -> T | None:
         """`act`'s answer for `key`, once it's done, or None. It raises what `act` raised. An `act`
         that gives None has no answer yet, so a later call runs it again."""
+        piece = _Piece(lane, owner, key, act, threading.Event())
         with self._lock:
             if key in self._done:
                 return cast("T | None", self._given(key))
-            if owner in self._running or self._full(lane):
+            if not self._may_start(piece):
+                if lane.queues and all(queued.key != key for queued in self._queued):
+                    self._queued.append(piece)
                 return None
-            self._running[owner] = lane
-        ended = threading.Event()
-        try:
-            self._start(lambda: self._run(lane, owner, key, act, ended))
-        except BaseException:
-            # Not swallowed: raised, once the slot is free, so the next call starts it again.
-            with self._lock:
-                self._running.pop(owner, None)
-            raise
-        if not (lane.waits and ended.wait(self._grace)):
+            self._running[owner] = piece
+        self._start_piece(piece)
+        if not (lane.waits and piece.ended.wait(self._grace)):
             return None
         with self._lock:
             return cast("T | None", self._given(key)) if key in self._done else None
 
     def finished(self, key: Hashable) -> object | None:
-        """The answer for `key` that's done, or None. Starts nothing, and leaves what was raised
-        for the next `ask`."""
+        """The answer for `key` that's done, or None. It raises what was raised. Starts nothing."""
         with self._lock:
-            if isinstance(self._done.get(key), _Raised):
-                return None
-            return self._done.pop(key, None)
+            return self._given(key) if key in self._done else None
 
-    def _full(self, lane: Lane) -> bool:
-        return sum(1 for running in self._running.values() if running == lane) >= lane.most
+    def under_way(self, key: Hashable) -> bool:
+        """Whether the work for `key` is running now."""
+        with self._lock:
+            return any(running.key == key for running in self._running.values())
+
+    def _may_start(self, piece: _Piece) -> bool:
+        in_the_lane = sum(1 for running in self._running.values() if running.lane == piece.lane)
+        return piece.owner not in self._running and in_the_lane < piece.lane.most
+
+    def _start_piece(self, piece: _Piece) -> None:
+        try:
+            self._start(lambda: self._run(piece))
+        except BaseException:
+            # Not swallowed: raised, once the slot is free, so the next call starts it again.
+            with self._lock:
+                self._running.pop(piece.owner, None)
+            raise
 
     def _given(self, key: Hashable) -> object:
         done = self._done.pop(key)
@@ -136,29 +164,37 @@ class Background:
             raise done.error
         return done
 
-    def _run(
-        self,
-        lane: Lane,
-        owner: Hashable,
-        key: Hashable,
-        act: Callable[[], object | None],
-        ended: threading.Event,
-    ) -> None:
-        """The slot is freed whatever happens, so work that ends badly never holds back the next."""
+    def _run(self, piece: _Piece) -> None:
+        """The slot is freed whatever happens, so work that ends badly never holds back the next.
+        The first queued piece that may start then does."""
         done: object | None = None
+        following: _Piece | None = None
         try:
-            done = act()
+            done = piece.act()
         except Exception as error:
             # Not swallowed: logged by its type, since its text can hold a secret, and kept, to be
             # raised at the next call.
-            LOG.warning("work off the loop raised", lane=lane.name, error=type(error).__name__)
+            LOG.warning(
+                "work off the loop raised", lane=piece.lane.name, error=type(error).__name__
+            )
             done = _Raised(error)
         finally:
             with self._lock:
                 if done is not None:
-                    self._done[key] = done
-                del self._running[owner]
-            ended.set()
+                    self._done[piece.key] = done
+                del self._running[piece.owner]
+                following = next(filter(self._may_start, self._queued), None)
+                if following is not None:
+                    self._queued.remove(following)
+                    self._running[following.owner] = following
+            piece.ended.set()
+        if following is not None:
+            try:
+                self._start_piece(following)
+            except Exception as error:
+                # Not swallowed: logged, since this thread has no caller to raise it to.
+                kind = type(error).__name__
+                LOG.error("queued work couldn't start", lane=following.lane.name, error=kind)
 
 
 class StationOffTheLoop:
@@ -175,8 +211,12 @@ class StationOffTheLoop:
         )
 
     def finished(self, asked: Asked) -> Reply | None:
-        """The reply to a call that's done, or None. Sends nothing."""
+        """The reply to a call that's done, or None. It raises what the call raised. Sends
+        nothing."""
         return cast("Reply | None", self._background.finished(_key(asked)))
+
+    def under_way(self, asked: Asked) -> bool:
+        return self._background.under_way(_key(asked))
 
 
 def lane_of(asked: Asked) -> Lane:
@@ -203,7 +243,8 @@ class KeepsReports(Protocol):
     """A reporter that may hold the reports of a run it started before."""
 
     def finished(self) -> Sequence[object]:
-        """The reports of a run that's done, or none. Starts nothing."""
+        """The reports of a run that's done, or none. Raises what the run raised. Starts
+        nothing."""
         ...
 
 
@@ -227,9 +268,10 @@ class ReporterOffTheLoop[R]:
 
 
 class SenderOffTheLoop:
-    """`sender`, each send run by `background`. A send not answered within the grace goes on, and is
-    couldn't send, since its answer isn't known. That answer is never given to a later send, so an
-    alert raised again is always sent again, as a repeat by its key."""
+    """`sender`, each send run by `background`. A send not answered within the grace goes on, and
+    one that finds the lane full is sent once a slot is free. Either is couldn't send, since its
+    answer isn't known. That answer is never given to a later send, so an alert raised again is
+    always sent again, as a repeat by its key."""
 
     def __init__(self, sender: SendsAlerts, background: Background) -> None:
         self._sender = sender
@@ -239,9 +281,16 @@ class SenderOffTheLoop:
         answers: list[SendAnswer] = []
 
         def send() -> None:
-            answers.append(self._sender.send(alert))
+            try:
+                answers.append(self._sender.send(alert))
+            except Exception as error:
+                # Not swallowed: couldn't send, naming the error's type, and logged here, since no
+                # one may be waiting for the answer.
+                reason = f"the sender raised: {type(error).__name__}"
+                LOG.error("an alert couldn't be sent", key=alert.key, reason=reason)
+                answers.append(SendAnswer(Send.COULDNT_SEND, reason=reason))
 
-        self._background.ask(ALERTS, ("alert", alert.key), object(), send)
+        self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
             return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
         return answers[0]

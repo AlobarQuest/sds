@@ -14,6 +14,7 @@ from sds.identity_and_secrets import backup_call, migrate_call
 from sds.identity_and_secrets.landlord_migrate import MigrationRun
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.instance.off_the_loop import (
+    ALERTS,
     BACKUPS,
     MODEL_CALLS,
     MODULE_CALLS,
@@ -310,6 +311,53 @@ def test_a_slow_alert_isnt_known_to_be_sent_and_one_raised_again_is_sent_again(h
     held.finish()
 
     assert hub.sent == [ALERT, ALERT]
+
+
+def alert(key):
+    return replace(ALERT, key=key)
+
+
+def test_an_alert_that_finds_the_lane_full_is_sent_once_a_slot_is_free(held):
+    hub = Hub()
+    sender = SenderOffTheLoop(hub, Background(start=held, grace=0))
+    for number in range(ALERTS.most):
+        sender.send(alert(f"slow-{number}"))
+
+    assert sender.send(alert("once")).answer is Send.COULDNT_SEND
+    assert sender.send(alert("once")).answer is Send.COULDNT_SEND
+    assert len(held.waiting) == ALERTS.most
+    while held.waiting:
+        held.finish()
+
+    assert [each.key for each in hub.sent].count("once") == 1
+
+
+def test_a_sender_that_raises_is_couldnt_send_by_the_errors_type():
+    class Raising:
+        def send(self, alert):
+            raise OSError("zz-made-up")
+
+    answer = SenderOffTheLoop(Raising(), Background()).send(ALERT)
+
+    assert (answer.answer, answer.reason) == (Send.COULDNT_SEND, "the sender raised: OSError")
+
+
+def test_finished_raises_what_the_station_raised_and_sends_nothing(off, station, held):
+    station.raises = ConnectionError("made-up")
+    off.call(asked())
+    held.finish()
+
+    with pytest.raises(ConnectionError):
+        off.finished(asked())
+    assert held.waiting == []
+
+
+def test_a_call_is_under_way_until_its_done(off, held):
+    assert off.under_way(asked()) is False
+    off.call(asked())
+    assert off.under_way(asked()) is True
+    held.finish()
+    assert off.under_way(asked()) is False
 
 
 def test_by_default_the_ask_runs_on_a_thread_and_the_call_doesnt_wait_for_it(station):

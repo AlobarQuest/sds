@@ -7,11 +7,13 @@ from dataclasses import replace
 
 import pytest
 
+from sds.instance.off_the_loop import Background, ReporterOffTheLoop
 from sds.instance.runner import Runner
 from sds.make.attempt import Ended
 from sds.orchestrator.conveyor import Step, StepKind
 from sds.orchestrator.entries import Moved
 from sds.orchestrator.stages import Stage
+from sds.orchestrator.stop import Switch
 from tests.instance.conftest import INSTANCE
 from tests.instance.run.long_work.conftest import ANOTHER
 from tests.make.change.conftest import DONE, TEST, WRITE, Model
@@ -115,3 +117,33 @@ def test_rule_21_a_request_to_end_is_honored_between_works_and_no_alert_is_lost(
 
     assert orchestrator.stepped == ["work-a"]
     assert alarm.works == alarmed
+
+
+def test_rule_21_each_pass_starts_at_the_next_work_so_none_is_always_last(wired, record, clock):
+    for work in ("work-a", "work-b", "work-c"):
+        record.add(Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=clock()))
+    orchestrator = EndsAfterTheFirst(record, threading.Event(), StepKind.WAITING)
+    runner = Runner(replace(wired, orchestrator=orchestrator, alarm=Alarmed(), reporters=()), clock)
+
+    for _ in range(3):
+        runner.one_pass()
+
+    assert orchestrator.stepped[::3] == ["work-a", "work-b", "work-c"]
+    assert sorted(orchestrator.stepped[:3]) == ["work-a", "work-b", "work-c"]
+
+
+def test_rule_21_what_a_reporter_raised_is_alerted_under_the_stop(wired, clock, stop, hub):
+    class Raising:
+        def report(self, now):
+            raise OSError("made-up")
+
+    waiting = []
+    off = ReporterOffTheLoop(Raising(), Background(start=waiting.append, grace=0))
+    runner = Runner(replace(wired, reporters=(off,)), clock)
+    runner.one_pass()
+    waiting.pop()()
+    stop.switch = Switch.STOPPED
+
+    runner.one_pass()
+
+    assert [alert["title"] for alert in hub.sent] == ["An instance's reporter raised"]

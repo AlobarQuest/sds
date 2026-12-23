@@ -32,6 +32,7 @@ reasons too.
 import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime
+from functools import partial
 from typing import Final, cast
 
 import structlog
@@ -52,7 +53,7 @@ from sds.instance.alert_keys import (
 )
 from sds.instance.off_the_loop import KeepsReports
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
-from sds.instance.wiring import Report, Reporter, Wired
+from sds.instance.wiring import Report, Wired
 from sds.intake.answers import Taken
 from sds.intake.backup_lane import BackupMissed, BackupReport
 from sds.intake.client_ages_lane import ClientAgeReport
@@ -89,6 +90,7 @@ class Runner:
         self._clock = clock
         self._wait = wait
         self._ending = threading.Event()
+        self._passes = 0
 
     def run(self, ending: threading.Event) -> None:
         self._ending = ending
@@ -118,6 +120,11 @@ class Runner:
         self._run_the_reporters(now)
         # An exposure's notice never moves through the flow: its lane raises it.
         works = sorted(work for work in wired.works.works() if not is_an_exposure(work))
+        # Each pass starts at the next work, so the same work isn't always the last to ask for a
+        # place off the loop, and none waits for one without end (rule 21).
+        first = self._passes % len(works) if works else 0
+        works = works[first:] + works[:first]
+        self._passes += 1
         steps = self._step_each(works, now)
         if self._ending.is_set():
             works = [work for work, step in steps.items() if step.alert]
@@ -143,12 +150,12 @@ class Runner:
             LOG.info("the Warden's stop holds the reporters", reason=held.reason)
             for reporter in self._wired.reporters:
                 if isinstance(reporter, KeepsReports):
-                    self._reported(cast(Sequence[Report], reporter.finished()))
+                    self._report(cast(Callable[[], Sequence[Report]], reporter.finished))
             return
         for reporter in self._wired.reporters:
             if self._ending.is_set():
                 return
-            self._report(reporter, now)
+            self._report(partial(reporter.report, now))
 
     def _step_each(self, works: Sequence[str], now: datetime) -> dict[str, Step]:
         """Each work's last step in this pass, but for one whose step raised, until the process is
@@ -162,9 +169,9 @@ class Runner:
                 steps[work] = step
         return steps
 
-    def _report(self, reporter: Reporter, now: datetime) -> None:
+    def _report(self, report: Callable[[], Sequence[Report]]) -> None:
         try:
-            reports = reporter.report(now)
+            reports = report()
         except Exception as error:
             # Not swallowed: logged and raised as an alert, by the error's type and the reasons
             # it says in SDS's own words, and the pass goes on to step the works and run the alarm.
