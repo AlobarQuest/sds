@@ -87,6 +87,12 @@ reply, and `rotation_record` where the temporary secret's ID is read from the wo
 `secret_ages` takes a client's name for one of its secrets and gives when its value last changed,
 not there, or couldn't check.
 
+A put-back (`put_back`) of Change Manager's credential, when the instance refuses what Change
+Manager holds, takes the client's store, the record's works, the landlord's place ask, Change
+Manager's own check, and the Warden's stop. It places the store's value again and gives what the
+fresh check then came to, or why it didn't, in fixed words and never a value. `placing_turn` keeps
+it and a rotation's switch apart: a switch gets no reply yet while a put-back is under way.
+
 The secret inventory (`inventory`) is the one list of the instance's secrets: each one's name, its
 kind, whether the store reads it by name or the landlord places it, the modules that use it, and
 where its value is placed, never a value. Code that asks the store for a secret takes its name from

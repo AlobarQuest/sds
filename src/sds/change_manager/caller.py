@@ -37,11 +37,13 @@ An answer, an onboarding's answer, or an acceptance is sent once. With no reply 
 and the caller never sends it again: the person is told it wasn't recorded. A read is a `GET`, which
 the guard may try again.
 
-`check_credential` is rule 16's check, for a rotation, that the instance takes Change Manager's
-credential as it's placed now: one read of `RECORD` with the credential and no login token. The
-instance checks the credential before the login, so a 400 that's exactly the login refused is
-passed; a 401 or 403 is failed; anything else, or no reply, or a credential that couldn't be read,
-is couldn't check. It opens nothing else, and its answer is one of the three, holding no value.
+`check_credential` is the check, for a rotation (rule 16) and for the instance's lane that puts a
+credential back, that the instance takes Change Manager's credential as it's placed now: one read of
+`RECORD` with the credential and no login token. The instance checks the credential before the
+login, so a 400 that's exactly the login refused is passed; a 401 or 403 is failed, and so is a
+credential that isn't there, as in a new container, with nothing sent; anything else, or no reply,
+or a credential that's there but couldn't be read, is couldn't check. It opens nothing else, and its
+answer is one of the three, holding no value.
 """
 
 import json
@@ -72,7 +74,8 @@ from sds.identity_and_secrets.outbound import (
     Reply,
     seconds,
 )
-from sds.identity_and_secrets.placed_file import PlacedCredential, read_placed
+from sds.identity_and_secrets.placed_file import PlacedCredential, placed_answer, read_placed
+from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue, scrub
 from sds.instance.web.wire import (
     ACCEPT,
@@ -238,11 +241,13 @@ class Caller:
 
     def check_credential(self) -> Answer:
         """Whether the instance takes Change Manager's credential as it's placed now: passed,
-        failed, or couldn't check."""
-        credential = read_placed(self._credential, CREDENTIAL)
-        if isinstance(credential, str):
+        failed, or couldn't check. One that isn't placed is failed."""
+        placed = placed_answer(self._credential, CREDENTIAL)
+        if placed.answer is Read.NOT_THERE:
+            return _checked(None, Answer.FAILED)
+        if placed.value is None:
             return _checked(None, Answer.COULDNT_CHECK)
-        given = self._send("GET", RECORD, None, credential, None)
+        given = self._send("GET", RECORD, None, placed.value, None)
         if isinstance(given, IntakeAnswer):
             return _checked(None, Answer.COULDNT_CHECK)
         if given.status in REFUSES_THE_CREDENTIAL:

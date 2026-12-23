@@ -4,12 +4,12 @@
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
 reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), house rule 2's
 (`rotation_lane`), the lane that raises an exposed credential SDS can't rotate (`exposure_lane`),
-and the lane that tracks the age of the client's own secrets (`client_ages_lane`). What the
-instance reaches outside itself, and what needs a secret to reach, comes in as `Outside`: the
-record, and its database opened as the running part, the client's members and what's known of
-them, the Warden's stop, the person who stands in for a module that isn't joined, the alert sender,
-the outbound guard, the landlord caller and its restart and backup callers, and the members'
-repositories.
+the lane that tracks the age of the client's own secrets (`client_ages_lane`), and the lane that
+puts Change Manager's credential back (`credential_lane`). What the instance reaches outside itself,
+and what needs a secret to reach, comes in as `Outside`: the record, and its database opened as the
+running part, the client's members and what's known of them, the Warden's stop, the person who
+stands in for a module that isn't joined, the alert sender, the outbound guard, the landlord caller
+and its restart and backup callers, and the members' repositories.
 
 The model station is Propose's draft station (`sds.propose.draft_station`), which takes Propose's
 draft call and gives every other model call to Make's model loop (`sds.make.model_loop`). Both are
@@ -25,11 +25,13 @@ temporaries in SDS's own project for the client through `Outside`'s store, write
 temporaries, places the new value in Change Manager's container through the landlord caller's place
 ask, reads Change Manager's health at the host its setting names, asks Change Manager there whether
 the instance takes the value it holds (`sds.instance.change_manager_check`), and asks that same
-credential whether a value opens the instance's paths.
+credential whether a value opens the instance's paths. The lane that puts the credential back shares
+one `PlacingTurn` with the rotation's switch, so the two never place at once.
 
-`module_stations` is the one place a module's station is registered, keyed by its module's name.
-A call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
-store station is handed the landlord caller (D-130, rule 26): the GitHub and toolchain stations are
+`module_stations` is the one place a module's station is registered, keyed by its module's name. A
+call to a module that isn't there goes to the person (`Stations.stands_in_for`). Only the secret
+store station is handed the landlord caller (D-130, rule 26), and the lane that puts Change
+Manager's credential back is handed its place ask alone: the GitHub and toolchain stations are
 handed the secret store station, and ask it for a GitHub token, or a launch's files read out, and
 get back only that. They're built for each call's member (`sds.instance.member_stations`).
 
@@ -58,6 +60,8 @@ from sds.decide.whats_known import ReadsWhatsKnown
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placing_turn import PlacingTurn, SwitchInTurn
+from sds.identity_and_secrets.put_back import PutBack
 from sds.identity_and_secrets.rotation import Rotation
 from sds.identity_and_secrets.secret_ages import ReadsAges
 from sds.identity_and_secrets.store import SecretStore, SecretWriter, TemporarySecrets
@@ -66,6 +70,11 @@ from sds.instance.alarm import Alarm, SendsAlerts
 from sds.instance.alert_book import ALERT_AGAIN_AFTER, AlertBook
 from sds.instance.alert_keys import WorkAlerts
 from sds.instance.change_manager_check import credential_taken
+from sds.instance.credential_lane import CredentialLane, CredentialReport
+from sds.instance.credential_settings import (
+    CREDENTIAL_CHECK_EVERY,
+    CREDENTIAL_CHECK_TIME_LIMIT,
+)
 from sds.instance.heartbeat_settings import (
     ALERT_PATH_TIME_LIMIT,
     LANE_TIME_LIMIT,
@@ -197,6 +206,7 @@ type Report = (
     | RotationReport
     | ExposureReport
     | ClientAgeReport
+    | CredentialReport
     | Looked
 )
 
@@ -219,7 +229,8 @@ class Outside:
     2's lane, and `client_ages` when each of the client's own secrets did, in the client's other
     project. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
     secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only the
-    secret store station is handed them."""
+    secret store station is handed them, but for `store`, which the lane that puts Change Manager's
+    credential back reads that credential from."""
 
     record: RecordOfWork
     engine: Engine
@@ -294,6 +305,7 @@ def wire(
     )
     model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
     background = Background()
+    turn = PlacingTurn()
     limits = TimeLimits(
         {
             stage: timedelta(seconds=settings.value_of(setting))
@@ -344,6 +356,7 @@ def wire(
                 limits=limits,
                 member_checks_pause=settings.value_of(MEMBER_CHECKS_PAUSE),
                 deploy_pause=settings.value_of(DEPLOY_PAUSE),
+                turn=turn,
             ),
         ),
         stop=outside.stop,
@@ -411,6 +424,10 @@ def wire(
                 "the client's secrets' ages lane",
                 client_ages_lane(settings, outside),
                 only_alerts=True,
+            ),
+            off_the_loop(
+                "Change Manager's credential's lane",
+                credential_lane(settings, outside, name, timeout, turn),
             ),
         ),
         works=outside.record,
@@ -503,6 +520,41 @@ def client_ages_lane(settings: Settings, outside: Outside) -> ClientAgesLane:
     )
 
 
+def credential_lane(
+    settings: Settings, outside: Outside, instance: str, timeout: float, turn: PlacingTurn
+) -> CredentialLane:
+    """The lane that puts Change Manager's credential back when the instance refuses what it holds,
+    as the instance, from its settings."""
+    taken = credential_check(settings, outside, timeout)
+    put_back = PutBack(
+        by=Actor(ActorKind.INSTANCE, instance),
+        store=outside.store,
+        works=outside.record,
+        place=outside.landlord.place_secret,
+        container=settings.value_of(CHANGE_MANAGER_CONTAINER),
+        taken=taken,
+        stop=outside.stop,
+        turn=turn,
+    )
+    return CredentialLane(
+        check=taken,
+        put_back=put_back.run,
+        every=timedelta(seconds=settings.value_of(CREDENTIAL_CHECK_EVERY)),
+        time_limit=timedelta(seconds=settings.value_of(CREDENTIAL_CHECK_TIME_LIMIT)),
+    )
+
+
+def credential_check(settings: Settings, outside: Outside, timeout: float) -> Callable[[], Answer]:
+    """Change Manager's own check, asked at its host, of whether the instance takes the credential
+    it holds."""
+    return partial(
+        credential_taken,
+        settings.value_of(CHANGE_MANAGER_HOST),
+        outside.outbound,
+        timeout=timeout,
+    )
+
+
 def rotation(
     settings: Settings, outside: Outside, credential: ChangeManagerCredential, timeout: float
 ) -> Rotation:
@@ -521,9 +573,6 @@ def rotation(
     def opens(value: SecretValue) -> Answer:
         return Answer.PASSED if credential.opens(value) else Answer.FAILED
 
-    def taken() -> Answer:
-        return credential_taken(host, outside.outbound, timeout=timeout)
-
     return Rotation(
         client=client_of(settings),
         store=outside.store,
@@ -533,7 +582,7 @@ def rotation(
         container=settings.value_of(CHANGE_MANAGER_CONTAINER),
         accepted=credential,
         opens=opens,
-        taken=taken,
+        taken=credential_check(settings, outside, timeout),
         health=health,
     )
 
@@ -579,12 +628,14 @@ def module_stations(
     limits: TimeLimits,
     member_checks_pause: int,
     deploy_pause: int,
+    turn: PlacingTurn,
 ) -> Mapping[str, Station]:
     """The one place a module's station is registered, by its module's name. Each running-commit
     read waits `read_pause` seconds before it's read, and one that waits at Watch and report past
     its limit in `limits` is read once every `slower_reads` (`SlowerReads`); each try of Verify's
     member's checks read waits `member_checks_pause`, and each try of Release's deploy ask after the
-    first `deploy_pause` (`PausedReads`). `background` runs each call that reaches outside the
+    first `deploy_pause` (`PausedReads`). A rotation's switch waits its `turn` (`SwitchInTurn`).
+    `background` runs each call that reaches outside the
     instance off the loop, its pause's look at the clock included, so a call that's under way never
     starts its pause again."""
     outbound = outside.outbound
@@ -622,7 +673,10 @@ def module_stations(
         ),
         TOOLCHAIN: each_members(toolchain),
         SECRET_STORE: PausedReads(
-            secret_store, pause=deploy_pause, clock=clock, pausing=is_a_later_deploy_try
+            SwitchInTurn(secret_store, turn),
+            pause=deploy_pause,
+            clock=clock,
+            pausing=is_a_later_deploy_try,
         ),
     }
     return {

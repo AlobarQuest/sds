@@ -192,7 +192,9 @@ changes nothing. Check:
   as written gives `exit 1`. `exit 0` means the apps network reached it: stop;
 - `verify.py` with Change Manager's entry and its commit gives `passed`.
 
-Run the kit again after each deploy of the instance, Change Manager, or the landlord.
+Run the kit again after each deploy of the instance, Change Manager, or the landlord. The instance
+places Change Manager's credential again by itself, but a new Change Manager needs the kit's run for
+its settings file.
 
 **S9. The member's app.** A person makes it, since it isn't onboarding's to create here.
 `coolify_create_application_public(project="sds-devtest", git_repository="https://github.com/AlobarQuest/sds-devtest-member", git_branch="main", build_pack="dockerfile", ports_exposes="3000", domains="https://member.<dev domain>", destination_uuid="<sds-devtest-apps destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-apps>", instance="dev")`,

@@ -37,6 +37,7 @@ class RunnerAlert(Enum):
     RESTARTS_PAST_THE_LIMIT = "An app's restarts are past their limit"
     BACKUP_MISSED = "A member's last good backup is older than a night"
     EXPOSED_CREDENTIAL = "A credential SDS can't rotate is exposed"
+    CREDENTIAL_NOT_KNOWN_TO_WORK = "Change Manager's credential isn't known to work"
     CLIENTS_SECRET_PAST_ITS_AGE = "A client's own secret is past its rotation age"
 
     @property

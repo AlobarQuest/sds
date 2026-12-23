@@ -1,7 +1,7 @@
 """Change Manager's check of its own credential (rule 16's probe for a rotation): one read of the
 instance's record with the credential as it's placed now and no login. Passed when the instance
-refuses only the missing login, failed when it refuses the credential, and couldn't check for
-anything else. Its path gives the answer alone."""
+refuses only the missing login, failed when it refuses the credential or none is placed, and
+couldn't check for anything else. Its path gives the answer alone."""
 
 import json
 import secrets
@@ -15,7 +15,7 @@ from sds.change_manager.credential_check import ANSWER_FIELD, credential_check_r
 from sds.change_manager.sign_in_parts import CREDENTIAL_CHECK_PATH
 from sds.checks.result import Answer
 from sds.identity_and_secrets.outbound import Outbound
-from sds.identity_and_secrets.placed_file import CredentialAnswer
+from sds.identity_and_secrets.placed_file import CredentialAnswer, PlacedFile
 from sds.identity_and_secrets.store import Read
 from sds.identity_and_secrets.values import SecretValue
 from sds.instance.web import wire
@@ -25,6 +25,7 @@ from tests.change_manager.conftest import (
     INSTANCE_URL,
     MadeUpInstance,
     inert_change_manager,
+    to_the_instance,
 )
 
 LOGIN_REFUSED = {wire.TAKEN: Taken.REFUSED.value, wire.REFUSAL: Refusal.LOGIN_REFUSED.name}
@@ -77,6 +78,23 @@ def test_a_credential_that_couldnt_be_read_couldnt_check_and_sends_nothing(
     caller, instance, placed
 ):
     placed.answer = CredentialAnswer(Read.COULDNT_CHECK, reason="made-up")
+
+    assert caller.check_credential() is Answer.COULDNT_CHECK
+    assert instance.sent == []
+
+
+def test_a_credential_file_that_isnt_there_is_failed_and_sends_nothing(instance, tmp_path):
+    caller = Caller(INSTANCE, to_the_instance(instance), PlacedFile(tmp_path / "not-placed"))
+
+    assert caller.check_credential() is Answer.FAILED
+    assert instance.sent == []
+
+
+def test_a_credential_file_thats_there_and_cant_be_read_couldnt_check(instance, tmp_path):
+    path = tmp_path / "placed"
+    path.write_text("made-up")
+    path.chmod(0o444)
+    caller = Caller(INSTANCE, to_the_instance(instance), PlacedFile(path))
 
     assert caller.check_credential() is Answer.COULDNT_CHECK
     assert instance.sent == []

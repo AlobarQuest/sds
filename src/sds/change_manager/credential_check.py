@@ -1,10 +1,11 @@
-"""Change Manager's credential check path: `GET` `CREDENTIAL_CHECK_PATH` (rule 16, for a rotation).
+"""Change Manager's credential check path: `GET` `CREDENTIAL_CHECK_PATH`, for a rotation (rule 16)
+and for the instance's lane that puts a credential back (`sds.instance.credential_lane`).
 
 A check is the caller's one check (`Caller.check_credential`): a read of the instance's record with
 Change Manager's credential as it's placed at that moment and no login. The reply is 200 with one
 field, `answer`, holding passed, failed, or couldn't check as `Answer` spells them, and no cache may
-keep it. No secret goes in or out (rule 23): it gives no credential, token, or fingerprint. It needs
-no sign-in, and opens nothing else.
+keep it. A credential that isn't placed is failed. No secret goes in or out (rule 23): it gives no
+credential, token, or fingerprint. It needs no sign-in, and opens nothing else.
 
 One check runs at a time, on one worker thread, and its answer is kept for `KEPT_SECONDS` from when
 the check began. Every other ask waits its turn on the event loop, holding no thread, so a burst of
@@ -12,8 +13,8 @@ asks takes no thread from Change Manager's pages, however slow the instance is.
 
 An ask with `Cache-Control: no-cache` (RFC 9111 section 5.2.1.4) gets only a check begun after it. A
 rotation asks this way once it has placed a new value, and judges the reply itself, so an answer
-from before the switch never passes it. Those asks wait their turn too, and share the next check, so
-they never run two at once.
+from before the switch never passes it; the lane asks this way every time. Those asks wait their
+turn too, and share the next check, so they never run two at once.
 """
 
 import asyncio
