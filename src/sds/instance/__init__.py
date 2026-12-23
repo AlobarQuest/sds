@@ -62,6 +62,10 @@ From its lane for Change Manager's credential (`credential_lane`): the credentia
 the instance refuses what Change Manager holds, as after the hosting replaced its container, and one
 alert for each way it isn't known to work, open until Change Manager's check passes.
 
+From its lane for the record's own backup (`record_backup_lane`): one ask of the landlord each night,
+made again the same night until it's stored; an entry in the record for each good night; and one
+alert for a missed night, open until a backup is stored.
+
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one
 firing alert. The alarm never resolves an alert: how alerts are set up isn't settled. The Warden's

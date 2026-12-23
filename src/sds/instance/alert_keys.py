@@ -112,6 +112,11 @@ def backup_key(instance: str, member: MemberName | None) -> str:
     return f"sds:{key_part(instance)}:backup:{key_part(about)}"
 
 
+def record_backup_key(instance: str) -> str:
+    """The one key for the instance's own record missing a night's backup."""
+    return f"sds:{key_part(instance)}:record-backup"
+
+
 def rotation_key(instance: str, secret: str) -> str:
     """One key for each secret house rule 2's lane reports."""
     return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"

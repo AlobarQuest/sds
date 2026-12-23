@@ -12,6 +12,7 @@ from sds.orchestrator.conveyor import StageRaisedError
 from sds.orchestrator.entries import Moved, Proposed
 from sds.orchestrator.says_why import SaysWhyError
 from sds.orchestrator.stages import Stage
+from sds.record.record_backups import RecordBackedUp
 from sds.release.stage import NOTHING_MADE, NotReleasableError
 from sds.verify.stage import CouldntCheckError
 from tests.instance.conftest import INSTANCE
@@ -54,7 +55,7 @@ def test_rule_21_a_reporters_couldnt_check_is_alerted_and_starts_nothing(
     dependencies.raises = OSError("zz-github-said")
     with capture_logs() as logs:
         Runner(wired, clock).one_pass()
-    assert record.kept == []
+    assert [type(entry) for entry in record.kept] == [RecordBackedUp]
     [alert] = hub.sent
     assert alert["title"] == "A report couldn't check"
     assert "member-a" in alert["message"]

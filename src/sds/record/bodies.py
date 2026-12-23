@@ -70,6 +70,7 @@ from sds.record.fields import FieldError, Fields, as_texts
 from sds.record.member_entries import MemberEntry, MemberName, Reported
 from sds.record.member_parts import AppAt, DirectiveSet, HowOnboarded, Onboarded, VersionLimitSet
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
+from sds.record.record_backups import RecordBackedUp
 
 
 class Common(TypedDict):
@@ -270,6 +271,21 @@ def _told_of_exposure(common: Common, name: str, fields: Fields) -> Entry:
 
 def _marked_rotated(common: Common, name: str, fields: Fields) -> Entry:
     return MarkedRotated(**common)
+
+
+def _record_backed_up_body(entry: RecordBackedUp) -> dict[str, object]:
+    """Its night is the entry's name."""
+    return {"time": entry.time.isoformat(), "size": entry.size, "sha256": entry.sha256.sha256}
+
+
+def _record_backed_up(common: Common, name: str, fields: Fields) -> Entry:
+    return RecordBackedUp(
+        **common,
+        night=datetime.fromisoformat(name),
+        time=datetime.fromisoformat(fields.text("time")),
+        size=fields.number("size"),
+        sha256=Fingerprint(fields.text("sha256")),
+    )
 
 
 def _proposed_body(entry: Proposed) -> dict[str, object]:
@@ -519,6 +535,7 @@ KINDS: dict[type[Entry], Kind[Common, Entry]] = {
     Exposed: Kind(_exposed_body, _exposed),
     ToldOfExposure: Kind(_told_of_exposure_body, _told_of_exposure),
     MarkedRotated: Kind(_no_body, _marked_rotated),
+    RecordBackedUp: Kind(_record_backed_up_body, _record_backed_up),
     Moved: Kind(_no_body, _moved),
     StageLine: Kind(_line_body, _line),
     Called: Kind(_called_body, _called),

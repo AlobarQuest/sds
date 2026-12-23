@@ -37,7 +37,8 @@ alert, and so are an app whose restarts are past their limit (house rule 4) and 
 good backup is older than a night (house rule 5). Each telling of an exposed credential SDS can't
 rotate is an alert when the Warden is told too, and so is a client's own secret past its rotation
 age. Change Manager's credential that isn't put back, or whose check doesn't pass in time, is an
-alert that stays open until the check passes. Each alert is one of `runner_alerts.RunnerAlert`'s,
+alert that stays open until the check passes. So is a night the instance's own record wasn't backed
+up, until a backup is stored. Each alert is one of `runner_alerts.RunnerAlert`'s,
 and its message names the work or the member; its key is the same for the same condition, so
 alert-hub counts it again as a repeat. Every log line is one JSON object on stdout (Code Brain 3),
 and names an error by its type, never its text, which can hold a secret (Code Brain 5, 8). An error
@@ -67,6 +68,7 @@ from sds.instance.alert_keys import (
     not_stored_key,
     pass_key,
     read_key,
+    record_backup_key,
     report_key,
     reporter_key,
     restart_key,
@@ -76,6 +78,7 @@ from sds.instance.alert_keys import (
 )
 from sds.instance.credential_lane import CredentialReport
 from sds.instance.off_the_loop import KeepsReports, NotConnectedYetError, the_loop
+from sds.instance.record_backup_lane import Night, RecordBackupReport
 from sds.instance.reporting import Looked, NamedLane
 from sds.instance.runner_alerts import RunnerAlert, report_alert, send_alert
 from sds.instance.wiring import Report, Wired
@@ -92,6 +95,7 @@ from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.says_why import named, why_raised
 from sds.orchestrator.stages import Stage
 from sds.orchestrator.stop import StopReading, Switch, read_stop
+from sds.record.record_backups import is_the_records_backups
 
 LOG = structlog.get_logger(__name__)
 
@@ -105,6 +109,8 @@ FROM_THE_RECORD: Final = frozenset({Condition.PAST_LIMIT, Condition.LAUNCH_LEFT}
 # The parts of a pass whose alerts the book is told of, beside each lane, work, step, and read.
 A_PASS: Final = "pass"
 THE_STOP: Final = "stop"
+# What the reports of the record's own backup are about.
+THE_RECORD: Final = "the instance's own record"
 ATTEMPT_ENDED: Final = "a model's attempt ended between sends, since the runner is asked to end"
 
 
@@ -181,8 +187,12 @@ class Runner:
     def one_pass(self) -> None:
         wired = self._wired
         self._run_the_reporters()
-        # An exposure's notice never moves through the flow: its lane raises it.
-        works = sorted(work for work in wired.works.works() if not is_an_exposure(work))
+        # Neither an exposure's notice nor the record's own backups move through the flow.
+        works = sorted(
+            work
+            for work in wired.works.works()
+            if not (is_an_exposure(work) or is_the_records_backups(work))
+        )
         # Each pass starts at the next work, so the same work isn't always the last to ask for a
         # place off the loop, and none waits for one without end (rule 21).
         first = self._passes % len(works) if works else 0
@@ -398,6 +408,8 @@ class Runner:
             return report.secret, self._client_age_reported(report)
         if isinstance(report, CredentialReport):
             return CHANGE_MANAGER_CREDENTIAL, self._credential_reported(report)
+        if isinstance(report, RecordBackupReport):
+            return THE_RECORD, self._record_backup_reported(report)
         assert isinstance(report, NpmReport)
         return report.member, self._npm_reported(report)
 
@@ -505,6 +517,26 @@ class Runner:
         )
         return self._alert(key, RunnerAlert.CREDENTIAL_NOT_KNOWN_TO_WORK, message)
 
+    def _record_backup_reported(self, report: RecordBackupReport) -> str | None:
+        """A good night is no alert; a missed one is, and so is a refusal, and either couldn't
+        check."""
+        if report.night is Night.GOOD:
+            return None
+        key = record_backup_key(self._wired.instance)
+        if report.night is Night.MISSED:
+            last = report.last_good
+            since = (
+                "has never had a good backup"
+                if last is None
+                else f"was last backed up for the night of {last.isoformat()}, more than a night"
+                " and the grace ago"
+            )
+            message = f"The instance's own record {since}. The instance asks again within the hour."
+            return self._alert(key, RunnerAlert.RECORD_BACKUP_MISSED, message)
+        taken = Taken.REFUSED if report.night is Night.REFUSED else Taken.COULDNT_CHECK
+        message = f"The backup of the instance's own record: {report.reason}"
+        return self._not_stored(key, taken, message)
+
     def _not_stored(self, key: str, taken: Taken, message: str) -> str:
         return self._alert(not_stored_key(key, taken), report_alert(taken), message)
 
@@ -540,9 +572,11 @@ class Runner:
 
 def _looked_whole(report: Report) -> bool:
     """Whether the report says all that's open of its subject. Change Manager's credential's alerts
-    stay open until its check passes."""
+    stay open until its check passes, and a missed night when the record can't be read."""
     if isinstance(report, CredentialReport):
         return report.works
+    if isinstance(report, RecordBackupReport):
+        return report.night is not Night.UNREAD
     return isinstance(report, RotationReport | ClientAgeReport)
 
 

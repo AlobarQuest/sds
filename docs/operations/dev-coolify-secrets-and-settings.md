@@ -157,8 +157,8 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `restart_attempts` | `3` | Restarts house rule 4 may start for one app within the window |
 | `restart_window` | `3600` | Seconds the restarts are counted over |
 | `backups_off_for` | `[]` | Members house rule 5 is turned off for: none |
-| `backup_at` | `120` | Minutes after midnight, UTC, when house rule 5's lane starts each member's backup |
-| `backup_grace` | `7200` | Seconds past a day a last good backup may be old before it's raised |
+| `backup_at` | `120` | Minutes after midnight, UTC, when each member's backup and the record's own start |
+| `backup_grace` | `7200` | Seconds past a day a last good backup, a member's or the record's, may be old before it's raised |
 | `rotation_age` | `7776000` | Seconds after a secret SDS makes for itself last changed that house rule 2 rotates it: 90 days, the most |
 | `rotation_lane_every` | `3600` | Seconds between two runs of house rule 2's lane, which also reads the age of each of the client's own secrets |
 | `exposure_raised_again_every` | `86400` | Seconds between two raisings of an exposed credential SDS can't rotate: daily, the most |

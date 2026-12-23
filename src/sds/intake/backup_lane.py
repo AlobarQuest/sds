@@ -90,6 +90,11 @@ class _Standing:
     last_good: datetime | None = None
 
 
+def is_missed(last_good: datetime, now: datetime, grace: timedelta) -> bool:
+    """Whether a night's been missed since the last good backup, started or due at `last_good`."""
+    return now - last_good > A_DAY + grace
+
+
 def due_at(now: datetime, at: int) -> datetime:
     """The latest backup time at or before `now`: `at` minutes after a midnight, UTC."""
     today = datetime.combine(now.astimezone(UTC).date(), time(), tzinfo=UTC)
@@ -158,7 +163,7 @@ class BackupLane:
         self.looked.add(member)
         reports: list[BackupReport | BackupMissed] = []
         since = standing.last_good or standing.first
-        if databases.names and since is not None and now - since > A_DAY + self.grace:
+        if databases.names and since is not None and is_missed(since, now, self.grace):
             reports.append(BackupMissed(member, since))
         if told or standing.open or (standing.latest is not None and standing.latest >= due):
             return reports

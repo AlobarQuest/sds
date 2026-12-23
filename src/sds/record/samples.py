@@ -9,6 +9,7 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 from sds.checks.result import Answer as CheckAnswer
+from sds.identity_and_secrets.values import Fingerprint
 from sds.make.candidate import Candidate
 from sds.members_and_directives.kinds_of_change import WITHIN_ITS_MAJOR_VERSION
 from sds.members_and_directives.readiness import (
@@ -74,6 +75,7 @@ from sds.record.member_parts import (
     VersionLimitSet,
 )
 from sds.record.onboarding_entries import OnboardingAnswered, OnboardingProposed
+from sds.record.record_backups import RecordBackedUp
 
 INSTANCE = Actor(ActorKind.INSTANCE, "instance-1")
 CLIENT = Actor(ActorKind.PERSON_AT_THE_CLIENT, "the client")
@@ -144,7 +146,8 @@ def every_kind(work: str) -> tuple[Entry, ...]:
     The rest are in the order that the work could add them. In the flow, the request comes before
     the move, since it starts the work. A work starts with a request or with a reported fact
     (`Happened`) or with a secret to rotate (`SecretToRotate`), never two, and an exposure's notice
-    with `Exposed`, which never moves; each is here so the record keeps one of each kind."""
+    with `Exposed`, which never moves, as the record's own backups never do; each is here so the
+    record keeps one of each kind."""
     return (
         Moved(work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON),
         Requested(
@@ -195,6 +198,17 @@ def every_kind(work: str) -> tuple[Entry, ...]:
             work=work, stage=Stage.INTAKE, round=1, by=INSTANCE, at=NOON, number=2, warden=True
         ),
         MarkedRotated(work=work, stage=Stage.INTAKE, round=1, by=CLIENT, at=WEST),
+        RecordBackedUp(
+            work=work,
+            stage=Stage.INTAKE,
+            round=1,
+            by=INSTANCE,
+            at=NOON,
+            night=datetime(2026, 12, 15, 2, tzinfo=UTC),
+            time=datetime(2026, 12, 15, 2, 0, 1, tzinfo=UTC),
+            size=4096,
+            sha256=Fingerprint("0123456789abcdef" * 4),
+        ),
         _line(work, Stage.INTAKE, Outcome.NOTHING_NEEDED),
         DraftTried(
             work=work,

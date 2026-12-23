@@ -105,6 +105,12 @@ def hexes_of(value):
                 yield part.sha256
 
 
+def times_of(entry):
+    """Each time an entry holds, as a body writes it. A time can't hold a shape."""
+    held = (getattr(entry, field.name) for field in fields(entry))
+    return {part.isoformat() for part in held if isinstance(part, datetime)}
+
+
 def keys_of(value):
     if isinstance(value, dict):
         for key, part in value.items():
@@ -148,7 +154,8 @@ def test_rule_23_every_string_a_row_holds_is_one_these_tests_put_a_secret_in():
         row = row_of(entry)
         # An entry's name is one of its fields, or always empty for its kind. A row's keys are
         # named by the record's code.
-        given = {*texts_of(entry), *hexes_of(entry), entry.name, row["zone"], *keys_of(row)}
+        checked = {*hexes_of(entry), *times_of(entry)}
+        given = {*texts_of(entry), *checked, entry.name, row["zone"], *keys_of(row)}
         free = set(texts_in(row)) - given - FIXED
         assert free == set(), type(entry).__name__
 

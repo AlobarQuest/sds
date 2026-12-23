@@ -47,8 +47,38 @@ Coolify gives that database, and `record_database` from the settings file. The k
 step alone, so it never writes one without the record. A list from an earlier kit gets it at the next
 run, and a record changed by hand is put back to these values. For a client the kit doesn't serve, a
 person adds the table with
-[the command that changes the list](server-run.md#changing-the-landlords-list). Nothing asks for a
-record's backup on a schedule yet.
+[the command that changes the list](server-run.md#changing-the-landlords-list).
+
+**When a record is backed up.** The instance asks for it each night
+(`src/sds/instance/record_backup_lane.py`), by the name `<client>-record`, made from its
+`client_name`, at the time `backup_at` gives, as for its members' backups.
+
+- Every ask of one night has the same ask id, so asking again after a restart or a lost reply gives the
+  first backup's reply and dumps nothing more.
+- An ask that was refused or couldn't be checked is made again an hour later, and at once after a
+  restart. It raises the alert `A report was refused` or `A report couldn't check`, whose message says
+  why.
+- A good night is one entry in the record, `RecordBackedUp`, with the night, when the dump began, its
+  size, its SHA-256, and the instance that asked. No client sees it as work.
+- While the Warden's stop is set, nothing is asked and no missed night is raised. A night missed
+  meanwhile is asked for once the stop clears.
+- An instance asked to end doesn't wait for this ask. The next start asks again.
+
+**When a night is missed.** The alert `The last good backup of an instance's own record is older than a
+night` means that an ask has just failed, and that the last good night in the record is over a day and
+`backup_grace` old, or there has never been one. A lost disk would lose every approval, directive, and
+hold since that night. The other alert beside it says why the ask failed:
+
+| What it says | What to do |
+|---|---|
+| `not_on_the_list` | Put the record on the landlord's list, as above |
+| `not_postgres` | Correct the record's `uuid` on the landlord's list |
+| `too_large` | Raise `SDS_LANDLORD_BACKUP_BYTES`, within its limit |
+| `not_a_name` | `client_name` isn't a lowercase DNS label, so the record has no name to ask by |
+| Anything else | Read the landlord's log for the ask, and check the client's bucket and credential with `kit.py --check` |
+
+The instance asks again each hour, and the alert closes once a backup is stored. When the instance can't
+read its record, the alert `A report couldn't check` says so, and a missed night stays open.
 
 `kit.py --check` prints the entry a run puts on the list, as `plan`, then answers for these:
 

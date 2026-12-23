@@ -13,11 +13,19 @@ from sds.orchestrator.entries import Cancelled, Moved, Proposed, Stopped
 from sds.orchestrator.stages import Stage
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
-from sds.record.read_the_record import ShownWork, Unreadable, UnreadWork
-from sds.record.samples import VERSION, VERSION_2
+from sds.record.read_the_record import (
+    ShownWork,
+    Unreadable,
+    UnreadWork,
+    the_exposures,
+    the_instances_own_works,
+)
+from sds.record.record_backups import RecordBackedUp, record_backups_work
+from sds.record.samples import VERSION, VERSION_2, every_kind
 from tests.decide.conftest import proposed, requested
 from tests.orchestrator.conftest import START
 from tests.record.reading.conftest import (
+    PORTFOLIO,
     asked_for,
     requested_by_another,
     something_happened,
@@ -236,3 +244,23 @@ def test_a_version_of_a_round_with_no_version_of_its_number_at_decide_cant_be_an
     flow = asked_for(make_flow("work-a"))
     flow.record.add(replace(proposed(flow, number=2, version=VERSION_2), round=2))
     assert refusals(only(read())) == [None, CantAnswer.NOT_AT_DECIDE]
+
+
+def test_the_records_own_backups_are_given_out_by_no_read(read, record, work_list, make_flow):
+    asked_for(make_flow("work-a"))
+    [backup] = [entry for entry in every_kind("any") if type(entry) is RecordBackedUp]
+    work = record_backups_work("client-1")
+    record.add(replace(backup, work=work))
+    assert work in work_list.works()
+
+    assert only(read()).work == "work-a"
+    assert the_instances_own_works(work_list, "client-1") == ()
+    assert the_exposures(work_list, PORTFOLIO) == ()
+
+
+def test_the_records_own_backups_that_cant_be_read_are_given_by_name(read, fresh, insert):
+    work = record_backups_work("client-1")
+    with fresh.engine("owner").begin() as connection:
+        insert(connection, work, kind="RecordBackedUp")
+    unread = only(read())
+    assert (type(unread), unread.work) == (UnreadWork, work)
