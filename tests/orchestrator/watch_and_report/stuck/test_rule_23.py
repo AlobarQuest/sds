@@ -2,15 +2,19 @@
 work stuck after its failed health check, its account, and Watch and report's line after it hold
 none of GitHub's words, which stand in here for a secret a reply could hold."""
 
+import pytest
+
 from sds.intake.answers import STORED
 from sds.orchestrator.entries import Closed
-from tests.orchestrator.watch_and_report.stuck.conftest import MARKER, close, stuck_on_the
+from tests.orchestrator.watch_and_report.stuck.conftest import MARKER, close, lift, stuck_on_the
 
 
-def test_rule_23_the_close_of_a_refused_rollback_holds_none_of_githubs_words():
-    watching, _ = stuck_on_the("revert")
+@pytest.mark.parametrize("way", ["revert", "put"])
+def test_rule_23_the_close_of_a_refused_rollback_holds_none_of_githubs_words(way):
+    watching, _ = stuck_on_the(way)
 
     answer = close(watching)
+    lift(watching)
     watching.run()
 
     assert answer == STORED

@@ -161,12 +161,13 @@ def test_held_work_the_client_cancelled_is_refused_only_for_another_round_or_a_s
     place = place_of(flow)
     cancel = Cancelled(work=flow.work, stage=Stage.VERIFY, round=1, by=flow.client, at=flow.now)
     cancelled = replace(place, cancelled=cancel)
-    assert refusal_to_lift(cancelled, 1) is None
-    assert refusal_to_lift(cancelled, 2) is CantLift.ANOTHER_ROUND
+    kept = flow.record.kept
+    assert refusal_to_lift(cancelled, 1, kept) is None
+    assert refusal_to_lift(cancelled, 2, kept) is CantLift.ANOTHER_ROUND
     lifted = Lifted(
         work=flow.work, stage=Stage.WATCH_AND_REPORT, round=1, by=WHO_CLOSED, at=flow.now
     )
-    assert refusal_to_lift(replace(cancelled, lifted=lifted), 1) is CantLift.LIFTED
+    assert refusal_to_lift(replace(cancelled, lifted=lifted), 1, kept) is CantLift.LIFTED
 
 
 def test_a_lift_that_came_after_a_close_is_stored(held, flow, lift, checker, token):

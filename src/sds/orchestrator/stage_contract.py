@@ -18,10 +18,12 @@ from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
 from sds.identity_and_secrets.rotation_record import kept_made, temporary_made
 from sds.make.candidate import Candidate
 from sds.members_and_directives.footprint import MakePart, ReleasePart
+from sds.modules.github import revert_call
+from sds.modules.github.answers import CouldntCheck
 from sds.modules.github.branch_writer import round_branch
-from sds.modules.github.repository import COMMIT
+from sds.modules.github.files_changed_call import MODULE as GITHUB
 from sds.modules.health import call as health
-from sds.modules.running_commit.call import MODULE as RUNNING_COMMIT
+from sds.modules.running_commit import call as running_commit
 from sds.orchestrator.actors import PEOPLE, ActorKind
 from sds.orchestrator.calls import Call, EntryKey, ModelCall, ModuleCall, PersonCall, Reply
 from sds.orchestrator.entries import (
@@ -53,11 +55,11 @@ STUCK_WITH_MORE = "it gave back stuck with a call, names, or facts"
 STUCK_ON_A_STOPS_NAME = "it gave back stuck on a call whose name is a stop's name at its stage"
 NOT_WATCH_AND_REPORT = "only Watch and report gives work out as held"
 HELD_ON_NO_READ = (
-    "it gave back held without naming a reply to the revert's running-commit read in this round"
+    "it gave back held without naming a running-commit read in this round that reports the commit"
 )
 HELD_ON_NOT_HELD = "it named a read it's held on with an outcome that isn't held"
 HELD_WITH_MORE = "it gave back held with a call, names, facts, or a reply it's stuck on"
-HELD_NO_COMMIT = "it gave back held without the revert commit as 40 lowercase hex characters"
+HELD_NO_COMMIT = "it gave back held on a commit that isn't the one before the round's merge"
 HELD_ON_NO_FAILED_HEALTH_READ = (
     "it gave back held with nothing rolled back without naming a failed health read in this round"
 )
@@ -80,13 +82,15 @@ LEFT_NOT_A_WHY = "it said a launch was left without why: refused, or couldn't ch
 
 @dataclass(frozen=True)
 class RoundBranch:
-    """A round branch this work's record names (D-141): `branch`, which `round_branch` names for
-    the work's name outside (`Given.work_name`) and `round`, and `commit`, the candidate's commit
-    in that round's `Made`, which is the commit SDS wrote on it."""
+    """A branch SDS wrote that this work's record names, for its `round`: `branch`, named for the
+    work's name outside (`Given.work_name`) and the round, and `commit`, the commit SDS wrote on it.
+    A round branch (D-141) is `round_branch`'s, with the candidate's commit in that round's `Made`;
+    a rollback's is `revert_branch`'s, with the revert commit. `what` says which, in a line."""
 
     round: int
     branch: str
     commit: str
+    what: str = "round branch"
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,12 @@ class Given:
     member's migration command, which a run's ask names (D-172).
 
     `ended` is whether the client's cancel or the Warden's close counts for the work
-    (`Place.ended`). Watch and report reads it: for ended work, it reads nothing again (D-152).
+    (`Place.ended`), and no rollback goes on there (`Place.rolling_back`). Watch and report reads
+    it: for ended work, it reads nothing again (D-152).
+
+    `past_limit` is whether the work is past its time limit where it stands. The conveyor passes it
+    in only at Watch and report, so the stage itself never reads the time: a rollback whose app
+    isn't back, or whose required checks haven't finished, by then is stuck.
     """
 
     work: str
@@ -117,6 +126,7 @@ class Given:
     release_part: ReleasePart | None = None
     make_part: MakePart | None = None
     ended: bool = False
+    past_limit: bool = False
 
     def work_name(self) -> WorkName:
         """The work as SDS names it outside the record: from its id and its first entry's time."""
@@ -130,13 +140,30 @@ class Given:
             if isinstance(entry, Replied) and entry.stage is self.stage
         )
 
+    def ask_of(self, name: str) -> str | None:
+        """The ask of this stage's own module call named `name`, in this round, or None."""
+        return next(
+            (
+                entry.call.ask
+                for entry in self.entries
+                if isinstance(entry, Called)
+                and isinstance(entry.call, ModuleCall)
+                and (entry.stage, entry.round, entry.name) == (self.stage, self.round, name)
+            ),
+            None,
+        )
+
+    def asked(self, name: str) -> bool:
+        """Whether this stage asked a module the call named `name`, in this round."""
+        return self.ask_of(name) is not None
+
     def named(self) -> frozenset[str]:
-        """What this work names, and so what a module may act on: the member its first entry
-        names, and the names on Intake's and Propose's lines. At Watch and report, it's also the
-        round branches this work's record names, which that stage deletes (D-148), and a rotation's
-        temporary secret and the old value's copy, which that stage deletes (`rotation_record`). At
-        Make, it's also each launch this round's starts gave (`launches`), which Make removes
-        (D-165).
+        """What this work names, and so what a module may act on: the member its first entry names,
+        and the names on Intake's and Propose's lines. At Watch and report, it's also the round
+        branches and the rollbacks' branches this work's record names, which that stage deletes
+        (D-148), and a rotation's temporary secret and the old value's copy, which that stage
+        deletes (`rotation_record`). At Make, it's also each launch this round's starts gave
+        (`launches`), which Make removes (D-165).
 
         Only the work's own first entry gives a member, and only its member's name is read, never
         its text (rule 23). A work with no first entry of its own, more than one, or one whose
@@ -151,7 +178,8 @@ class Given:
             for name in entry.names
         )
         watched = self.stage is Stage.WATCH_AND_REPORT
-        branches = tuple(each.branch for each in self.round_branches()) if watched else ()
+        wrote = (*self.round_branches(), *self.revert_branches()) if watched else ()
+        branches = tuple(each.branch for each in wrote)
         made = (
             (temporary_made(self.work, self.entries), kept_made(self.work, self.entries))
             if watched
@@ -208,13 +236,36 @@ class Given:
             if entry.candidate.commit is not None
         )
 
+    def revert_branches(self) -> tuple[RoundBranch, ...]:
+        """The rollbacks' branches this work's record names, in the record's order: one for each
+        rollback at Watch and report whose kept reply, by the module itself (rule 16) and read
+        strictly against its own ask (rule 30), names the revert commit it wrote."""
+        asks = {
+            (entry.round, entry.name): entry.call.ask
+            for entry in self.entries
+            if isinstance(entry, Called)
+            and entry.stage is Stage.WATCH_AND_REPORT
+            and isinstance(entry.call, ModuleCall)
+            and entry.call.module == GITHUB
+        }
+        found = (
+            _reverts_branch(asks[(entry.round, entry.name)], entry)
+            for entry in self.entries
+            if isinstance(entry, Replied)
+            and entry.stage is Stage.WATCH_AND_REPORT
+            and (entry.round, entry.name) in asks
+            and entry.stood_in_for is None
+            and entry.by.kind is ActorKind.MODULE
+        )
+        return tuple(dict.fromkeys(each for each in found if each is not None))
+
 
 @dataclass(frozen=True)
 class Hold:
-    """What work is held on. Rolled back (D-154): `read`, the call name of the revert's
-    running-commit read whose reply reports `commit`, the revert commit the app runs. Nothing rolled
-    back (D-154 addition 3): `commit` is None, and `read` is the call name of the try of the health
-    read after the release that failed."""
+    """What work is held on. Rolled back (D-154): `read`, the call name of the rollback's
+    running-commit read whose reply reports `commit`, the commit before the merge, which the app
+    runs. Nothing rolled back (D-154 addition 3): `commit` is None, and `read` is the call name of
+    the try of the health read after the release that failed."""
 
     read: str
     commit: str | None
@@ -238,16 +289,15 @@ class Returned:
     that failed or timed out, the launch gone before the round's commit, the symlink in the launch's
     files, or the toolchain module's refusal of the member's manifest (D-165). At Release: GitHub's
     refusal of the merge (D-127), the landlord's refusal of the deploy (D-143), or the head read
-    that found the default branch moved past the merge (D-147). At Watch and report: the refusal of
-    the revert, or the head read that found the default branch's head no longer the merged commit
-    (D-154 addition 2, D-158). For stuck work, the conveyor records the stuck entry and not `line`,
-    so the stage's line for the round stays unwritten.
+    that found the default branch moved past the merge (D-147). At Watch and report: the reply that
+    stopped the rollback (`sds.watch_and_report.revert`, D-158, D-162). For stuck work, the conveyor
+    records the stuck entry and not `line`, so the stage's line for the round stays unwritten.
 
     `held` is the hold, given only with `Outcome.HELD`, by Watch and report once the app reports the
-    revert commit (rule 36), or, for a candidate whose statement changed a setting, which a revert
-    doesn't undo, once the health read after the release fails (D-154 addition 3). For held work,
-    the conveyor records the `Held` entry and not `line`, so the stage's line for the round stays
-    unwritten (rule 9).
+    commit before the merge (rule 36), or, for a candidate whose statement changed a setting, which
+    a revert doesn't undo, once the health read after the release fails (D-154 addition 3). For held
+    work, the conveyor records the `Held` entry and not `line`, so the stage's line for the round
+    stays unwritten (rule 9).
 
     `made` is what Make made, given only with `Outcome.MADE`. The conveyor records the `Made` entry,
     by the module whose reply it rests on, and not `line`. Recording it doesn't end Make: the stage
@@ -268,6 +318,21 @@ class Returned:
     held: Hold | None = None
     made: Making | None = None
     left: WhyLeft | None = None
+
+
+def _reverts_branch(ask: str, replied: Replied) -> RoundBranch | None:
+    """The branch a rollback's reply says it wrote, or None when `ask` isn't a rollback's, or its
+    reply names no revert commit."""
+    try:
+        rollback = revert_call.asked(ask)
+        commit = revert_call.read_reply(replied.reply.data, rollback).commit
+    except (ValueError, CouldntCheck):
+        # Not swallowed: the stage's other asks to the GitHub module aren't a rollback's, and a
+        # reply the reader can't take names no commit SDS wrote.
+        return None
+    if commit is None:
+        return None
+    return RoundBranch(replied.round, rollback.branch, commit, "rollback's branch")
 
 
 def _launch(ask: str, replied: Replied) -> str | None:
@@ -293,7 +358,8 @@ class StageContract(Protocol):
 
 def given_to_a_stage(place: Place, entries: Sequence[Entry]) -> Given:
     seen = tuple(_without_a_models_words(entry) for entry in entries)
-    return Given(place.work, place.stage, place.round, seen, ended=place.ended is not None)
+    ended = place.ended is not None and not place.rolling_back
+    return Given(place.work, place.stage, place.round, seen, ended=ended)
 
 
 def _without_a_models_words(entry: Entry) -> Entry:
@@ -370,11 +436,11 @@ def _stuck_problems(given: Given, returned: Returned) -> tuple[str, ...]:
 
 def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
     """Only Watch and report gives work out as held, adding nothing but the hold. A hold with a
-    commit names the revert commit, and the read it's held on, a reply in this round to a
-    running-commit read placed after the revert's deploy, the stage's only call to the secret store
-    module. A hold with nothing rolled back names a failed health read in this round, for a round
-    whose candidate holds a statement; whether the app was already failing before the merge, when
-    it's alerted and never held (D-154 addition 1), is the stage's to read
+    commit names the commit before the merge, the round's candidate's base, and the read it's held
+    on, a running-commit read here whose reply in this round reports that commit. A hold with
+    nothing rolled back names a failed health read in this round, for a round whose candidate holds
+    a statement; whether the app was already failing before the merge, when it's alerted and never
+    held (D-154 addition 1), is the stage's to read
     (`sds.watch_and_report.health_after.FailedHealth`)."""
     problems = []
     if given.stage is not Stage.WATCH_AND_REPORT:
@@ -388,9 +454,9 @@ def _held_problems(given: Given, returned: Returned) -> tuple[str, ...]:
         if not _holds_a_statement(given):
             problems.append(HELD_NO_STATEMENT)
         return tuple(problems)
-    if type(held) is not Hold or not _is_the_reverts_read(given, held.read):
+    if type(held) is not Hold or not _reports(given, held.read, held.commit):
         problems.append(HELD_ON_NO_READ)
-    if type(held) is not Hold or type(held.commit) is not str or not COMMIT.fullmatch(held.commit):
+    if type(held) is not Hold or not _is_before_the_merge(given, held.commit):
         problems.append(HELD_NO_COMMIT)
     return tuple(problems)
 
@@ -464,20 +530,32 @@ def _holds_a_statement(given: Given) -> bool:
     return candidate is not None and bool(candidate.statement)
 
 
-def _is_the_reverts_read(given: Given, name: object) -> bool:
-    """Whether `name` is a running-commit read here, placed after a deploy here, that has its
-    reply in this round."""
-    deployed = False
-    for entry in given.entries:
-        if not _is_here(given, entry):
-            continue
-        assert isinstance(entry, Called)
-        module = entry.call.module if isinstance(entry.call, ModuleCall) else None
-        if module == SECRET_STORE:
-            deployed = True
-        elif deployed and module == RUNNING_COMMIT and entry.name == name:
-            return _named_reply(given, name) is not None
-    return False
+def _reports(given: Given, name: object, commit: object) -> bool:
+    """Whether `name` is a running-commit read here whose reply in this round reports `commit`,
+    against the address its own call asked (rule 30)."""
+    call = next(
+        (
+            entry.call
+            for entry in given.entries
+            if _is_here(given, entry) and isinstance(entry, Called) and entry.name == name
+        ),
+        None,
+    )
+    replied = _named_reply(given, name)
+    if not isinstance(call, ModuleCall) or call.module != running_commit.MODULE or replied is None:
+        return False
+    try:
+        host, path = running_commit.asked(call.ask)
+    except ValueError:
+        # Not swallowed: an ask the record can't read names no read that reports the commit.
+        return False
+    reported = running_commit.read_reply(replied.reply.data, host, path).commit
+    return reported is not None and reported == commit
+
+
+def _is_before_the_merge(given: Given, commit: object) -> bool:
+    candidate = round_candidate(given.entries, given.round)
+    return candidate is not None and commit is not None and commit == candidate.base
 
 
 def _adds_more(returned: Returned) -> bool:

@@ -3,11 +3,12 @@ errors a reply to one of them raises. `answered` also gives the name of the repl
 stuck work names.
 
 A call is given back while its latest try has no reply. A reply is read only when the module itself
-gave it (rule 16), and strictly (rule 30). It must have acted on and deleted exactly what its
-answer did (rule 25). The module's own couldn't check is asked again with the same ask, up to
-`this_round.TRIES` tries (rule 21), and after the last try, `CouldntCheckError` is raised with the
-call's own reason. Each error names the work and whose reply it is, never the reply's text (rule
-23).
+gave it (rule 16), and strictly (rule 30). It must have acted on and deleted exactly what its answer
+did (rule 25). The module's own couldn't check is asked again with the same ask, up to
+`this_round.TRIES` tries (rule 21). After the last try, `CouldntCheckError` is raised with the
+call's own reason, or, for an ask that holds a `stuck_line`, the work is given out as stuck on that
+try's reply, so the Warden may retry it. Each error names the work and whose reply it is, never the
+reply's text (rule 23).
 """
 
 from collections.abc import Callable
@@ -23,7 +24,8 @@ from sds.orchestrator.stage_contract import Given, Returned
 @dataclass(frozen=True)
 class Ask:
     """One call: its name, whose reply it is for an error, its module, its ask, what it may act on
-    and delete, its line, and its reason when every try couldn't check."""
+    and delete, its line, its reason when every try couldn't check, and,
+    where the work is then stuck, the line that says so."""
 
     name: str
     what: str
@@ -33,6 +35,7 @@ class Ask:
     may_delete: tuple[str, ...]
     line: str
     tries_used: str
+    stuck_line: str | None = None
 
     def called(self, name: str) -> Returned:
         call = ModuleCall(
@@ -90,6 +93,8 @@ def answered[T](
     again = tried.asked_again(its_own_couldnt_check=True)
     if again is not None:
         return ask.called(again)
+    if ask.stuck_line is not None:
+        return Returned(Outcome.STUCK, ask.stuck_line, stuck_on=replied.call_name)
     raise CouldntCheckError(given.work, ask.tries_used, ask.what)
 
 

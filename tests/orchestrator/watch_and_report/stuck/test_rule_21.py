@@ -1,8 +1,8 @@
 """Rule 21 on the conveyor, for work stuck at Watch and report after its failed health check: the
-Warden's close leaves it stuck no longer, so one pass runs the stage as ended work, the work ends,
-and a pass run again asks nothing and adds nothing. Stuck work that isn't closed is still past its
-limit there. The Warden's retry of each way to stuck is taken and restarts the limit from its time
-(D-135, D-146); a retry after a close or a stop is refused, and restarts nothing."""
+Warden's close leaves it stuck no longer, so once any hold is lifted the stage runs as ended work,
+the work ends, and a pass run again asks nothing and adds nothing. Stuck work that isn't closed is
+still past its limit there. The Warden's retry of each way to stuck is taken and restarts the limit
+from its time (D-135, D-146); a retry after a close or a stop is refused, and restarts nothing."""
 
 from datetime import timedelta
 
@@ -14,8 +14,11 @@ from sds.orchestrator.entries import Retried, Stopped
 from sds.orchestrator.place import where_it_stands
 from sds.orchestrator.stages import Stage
 from tests.orchestrator.watch_and_report.stuck.conftest import (
+    AFTER_THE_HOLD,
+    BEFORE_THE_HOLD,
     WAYS,
     close,
+    lift,
     stuck_on_the,
     wardens_retry,
 )
@@ -38,11 +41,19 @@ def past_the_limit(watching):
     return watching.arrival() + watching.flow.limits.of(Stage.WATCH_AND_REPORT) + LATER
 
 
-@pytest.mark.parametrize("way", WAYS)
-def test_rule_21_one_pass_ends_closed_stuck_work(way):
+def ended(way):
+    """Work stuck the `way` named, closed, and, when it's held, its hold lifted."""
     watching, _ = stuck_on_the(way)
-    flow = watching.flow
     assert close(watching) == STORED
+    if way in AFTER_THE_HOLD:
+        assert watching.flow.step().kind is StepKind.CHANGE_HELD
+        lift(watching)
+    return watching
+
+
+@pytest.mark.parametrize("way", BEFORE_THE_HOLD)
+def test_rule_21_one_pass_ends_closed_stuck_work(way):
+    flow = ended(way).flow
 
     assert flow.step().kind is StepKind.RAN
     assert flow.step().kind is StepKind.FINISHED
@@ -51,9 +62,8 @@ def test_rule_21_one_pass_ends_closed_stuck_work(way):
 
 @pytest.mark.parametrize("way", WAYS)
 def test_rule_21_a_pass_run_again_after_the_end_asks_nothing_and_adds_nothing(way):
-    watching, _ = stuck_on_the(way)
+    watching = ended(way)
     flow = watching.flow
-    assert close(watching) == STORED
     assert watching.run().kind is StepKind.FINISHED
     kept, asked = list(flow.record.kept), placed(watching)
 
@@ -65,8 +75,7 @@ def test_rule_21_a_pass_run_again_after_the_end_asks_nothing_and_adds_nothing(wa
 
 @pytest.mark.parametrize("way", WAYS)
 def test_rule_21_closed_stuck_work_that_ended_is_never_past_its_limit(way):
-    watching, _ = stuck_on_the(way)
-    assert close(watching) == STORED
+    watching = ended(way)
     assert watching.run().kind is StepKind.FINISHED
 
     assert (

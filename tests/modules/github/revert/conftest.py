@@ -1,7 +1,8 @@
 """A revert writer over the read half's fake GitHub, and the replies a rollback meets.
 
 Nothing here is real. GitHub's GraphQL endpoint takes the repository's read and `updateRefs` at one
-path, so `ready` answers them in turn. The fake answers by path, so the commit create, a POST to
+path, so `ready` answers them in turn, and the default branch and the rollback's own branch are read
+at paths of their own. The fake answers by path, so the commit create, a POST to
 `git/commits`, and a commit's read, a GET of `git/commits/<sha>`, are told apart by their paths.
 """
 
@@ -25,6 +26,9 @@ MERGED_TREE = "f" * 40
 # The merged commit's second parent: the work's own commit.
 WORKS_COMMIT = "8" * 40
 REPOSITORY_ID = "R_made-up-node-id"
+# The branch the revert is written on, as `branch_writer.revert_branch` shapes it.
+BRANCH = f"sds/{'c' * 20}/revert-1"
+NOT_THERE = Reply(404, b'{"message": "Not Found"}')
 
 
 class Revert:
@@ -41,10 +45,11 @@ class Revert:
     MERGED_TREE = MERGED_TREE
     WORKS_COMMIT = WORKS_COMMIT
     REPOSITORY_ID = REPOSITORY_ID
-    ROLLBACK = Rollback(WORK, MERGED, BEFORE)
+    BRANCH = BRANCH
+    ROLLBACK = Rollback(WORK, MERGED, BEFORE, BRANCH)
     READ_REF = f"{REPO}/git/ref/heads/main"
+    READ_BRANCH = f"{REPO}/git/ref/heads/{BRANCH}"
     COMMITS = f"{REPO}/git/commits"
-    PATCH_REF = f"{REPO}/git/refs/heads/main"
 
     @staticmethod
     def repository(node_id=REPOSITORY_ID, default_branch="main"):
@@ -68,6 +73,13 @@ class Revert:
             "object": {"type": "commit", "sha": commit, "url": "https://api.github.com/made-up"},
         }
 
+    @classmethod
+    def head(cls, holds, branch):
+        """The read of `branch`, which holds a commit, or None when it isn't there, or a reply."""
+        if holds is None:
+            return NOT_THERE
+        return holds if isinstance(holds, Reply) else cls.ref(holds, branch)
+
     @staticmethod
     def commit(sha, tree, *parents):
         """A commit, as GitHub's Git database gives it."""
@@ -86,17 +98,24 @@ class Revert:
         return Reply(201, json.dumps(cls.commit(sha, tree, *parents)).encode())
 
     @classmethod
-    def ready(cls, github, *heads, update=None, created=None, merged=None, repository=None):
+    def ready(
+        cls,
+        github,
+        *written,
+        default=MERGED,
+        update=None,
+        created=None,
+        merged=None,
+        repository=None,
+    ):
         """GitHub before a rollback: its repository's read, then `updateRefs` answered by `update`;
-        the default branch's `heads`, in turn, the merged commit at first, each a commit or a
-        reply; both commits; and the
-        commit create answered by `created`."""
+        what the rollback's branch holds, `written` in turn, each a commit, a reply, or None for no
+        such branch, as at first; the `default` branch's head, the merged commit, or a reply; both
+        commits; and the commit create answered by `created`."""
         first = cls.repository() if repository is None else repository
         github.on(cls.GRAPHQL, first, cls.UPDATED if update is None else update)
-        github.on(
-            cls.READ_REF,
-            *[head if isinstance(head, Reply) else cls.ref(head) for head in heads or (MERGED,)],
-        )
+        github.on(cls.READ_BRANCH, *[cls.head(each, cls.BRANCH) for each in written or (None,)])
+        github.on(cls.READ_REF, cls.head(default, "main"))
         merged_commit = cls.commit(MERGED, MERGED_TREE, BEFORE, WORKS_COMMIT)
         github.on(f"{cls.COMMITS}/{MERGED}", merged_commit if merged is None else merged)
         github.on(f"{cls.COMMITS}/{BEFORE}", cls.commit(BEFORE, TREE, "9" * 40))
@@ -173,6 +192,6 @@ def roll_back(writer, a_revert):
     """Rolls back the work's merge, as the work names it."""
 
     def run():
-        return writer.roll_back(a_revert.WORK, a_revert.MERGED, a_revert.BEFORE)
+        return writer.roll_back(a_revert.ROLLBACK)
 
     return run

@@ -1,18 +1,28 @@
-"""Rule 36: a rolled-back change is held, and only then. Work stuck after the failed health check
-gives out no hold: nothing was rolled back. A refused deploy of the revert says plainly that the
-app is still running the failed release (D-162)."""
+"""Rule 36: a rolled-back change is held, and only then. Work stuck before the app is back gives out
+no hold. A refused deploy says plainly that the app is still running the failed release (D-162),
+and every way the default branch doesn't follow says the app runs the commit before the merge."""
 
 import pytest
 
-from tests.watch_and_report.stuck.conftest import STUCK, refused_deploy
+from sds.watch_and_report.revert import APP_IS_BACK
+from tests.watch_and_report.stuck.conftest import AFTER_THE_HOLD, BEFORE_THE_HOLD, refused_deploy
 
 
-@pytest.mark.parametrize(("due", "name"), STUCK.values(), ids=STUCK.keys())
-def test_rule_36_stuck_work_gives_out_no_hold(due, name):
-    assert due().run().held is None
+@pytest.mark.parametrize("way", BEFORE_THE_HOLD)
+def test_rule_36_work_stuck_before_the_app_is_back_was_never_held(way):
+    due, _, _ = BEFORE_THE_HOLD[way]
+    at = due()
+
+    assert (at.hold, at.run().held) == (None, None)
 
 
-def test_rule_36_a_refused_deploy_of_the_revert_says_the_app_still_runs_the_failed_release():
-    returned = refused_deploy().run()
+def test_rule_36_a_refused_deploy_says_the_app_still_runs_the_failed_release():
+    assert "the app is still running the failed release" in refused_deploy().run().line
 
-    assert "the app is still running the failed release" in returned.line
+
+@pytest.mark.parametrize("way", AFTER_THE_HOLD)
+def test_rule_36_work_stuck_once_held_says_the_app_runs_the_commit_before_the_merge(way):
+    due, _, _ = AFTER_THE_HOLD[way]
+
+    assert "the app runs the commit before the merge" in due().run().line
+    assert "the app runs the commit before the merge" in APP_IS_BACK

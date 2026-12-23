@@ -57,6 +57,7 @@ from sds.instance.web.wire import (
     REASON,
     REFUSAL,
     ROUND,
+    RUNS_WHILE_THE_BRANCH_CATCHES_UP,
     SECRET,
     SETTING_CHANGED_BUT_NOT_DEPLOYED,
     STAGE,
@@ -97,6 +98,7 @@ PLACE_FORM: Final[Form] = {
     CLOSED: (bool,),
     MERGED_BUT_NOT_DEPLOYED: (bool, NoneType),
     SETTING_CHANGED_BUT_NOT_DEPLOYED: (bool, NoneType),
+    RUNS_WHILE_THE_BRANCH_CATCHES_UP: (str, NoneType),
     MAY_ACCEPT: (bool,),
     REFUSAL: (str, NoneType),
 }
@@ -154,7 +156,9 @@ class Version:
 @dataclass(frozen=True, kw_only=True)
 class Place:
     """Where a work stands, and whether the person may accept or not accept its round now. When
-    they can't, `refusal` names why, as the instance gives it."""
+    they can't, `refusal` names why, as the instance gives it.
+    `runs_while_the_branch_catches_up` is the commit the app runs after a rollback its default
+    branch doesn't hold yet, or None."""
 
     stage: str
     round: int
@@ -164,6 +168,7 @@ class Place:
     closed: bool
     merged_but_not_deployed: bool | None
     setting_changed_but_not_deployed: bool | None
+    runs_while_the_branch_catches_up: str | None
     may_accept: bool
     refusal: str | None
 

@@ -42,6 +42,6 @@ def test_rule_23_the_stuck_entry_after_the_retry_holds_none_of_githubs_words():
     watching.flow.now = past(watching)
     assert wardens_retry(watching) == STORED
     watching.reverts = [refused(Why.GITHUB, githubs_reason=MARKER)]
-    assert watching.run().kind is StepKind.STUCK
+    assert watching.rolls_back().kind is StepKind.STUCK
     [stuck] = watching.flow.of(Stuck)
     holds_none(repr(stuck))

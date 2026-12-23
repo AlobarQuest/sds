@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sds.modules.github.branch_deleter import a_round_branch
+from sds.modules.github.branch_deleter import an_sds_branch
 from sds.modules.github.branch_writer import round_branch
 from sds.modules.github.repository import a_branch
 from sds.orchestrator.work_name import work_name
@@ -38,9 +38,9 @@ def test_a_work_recreated_under_the_same_id_gives_another_name():
 
 
 def test_the_branch_delete_takes_the_name_and_still_refuses_any_other():
-    assert a_round_branch(round_branch(WORK, 1)) == round_branch(WORK, 1)
+    assert an_sds_branch(round_branch(WORK, 1)) == round_branch(WORK, 1)
     with pytest.raises(ValueError):
-        a_round_branch(f"sds/{WORK}/round-1")
+        an_sds_branch(f"sds/{WORK}/round-1")
 
 
 @pytest.mark.parametrize(

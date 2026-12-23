@@ -2,10 +2,11 @@
 will write before it does.
 
 Its permit names each exact request, by method, path, and body: the repository's read, both
-commits' reads, the default branch's read, the read of a head that isn't the merged commit, one
-commit create of the tree before the merge on the merged commit, and one `updateRefs` of the
-default branch from the merged commit to the revert, never forced. It never allows a PATCH, a
-blob, a tree, another branch, another `beforeOid`, or another repository.
+commits' reads, the reads of the default branch and of the rollback's own, the read of the commit
+that branch holds, one commit create of the tree before the merge on the merged commit, and one
+`updateRefs` that makes the rollback's branch at the revert, only while there's no such branch,
+never forced. It never allows a PATCH, a blob, a tree, a write to the default branch or any other,
+another `beforeOid`, or another repository.
 """
 
 import json
@@ -19,7 +20,7 @@ from sds.modules.github.revert_writer import (
     GitHubRevertWriter,
     Rollback,
     asked_to_revert,
-    move,
+    new_branch,
     new_commit,
     permit_for_revert,
 )
@@ -67,7 +68,7 @@ def test_rule_25_the_answer_names_the_repository_branch_and_commits_before_it_wr
     a_revert.ready(github)
     answer = roll_back()
     assert answer.answer is Revert.DONE
-    for named in ("example-owner/example-app", "main", a_revert.MERGED, a_revert.BEFORE):
+    for named in ("example-owner/example-app", a_revert.BRANCH, a_revert.MERGED, a_revert.BEFORE):
         assert named in answer.asked
     assert "one commit" in answer.asked
 
@@ -90,9 +91,10 @@ def test_rule_25_the_permit_names_each_exact_request(repository, a_revert, found
         ("GET", f"{commits}/{a_revert.MERGED}", None),
         ("GET", f"{commits}/{a_revert.BEFORE}", None),
         ("GET", a_revert.READ_REF, None),
+        ("GET", a_revert.READ_BRANCH, None),
         ("GET", f"{commits}/{a_revert.THEIRS}", None),
         ("POST", commits, new_commit(rollback, a_revert.TREE)),
-        ("POST", "/graphql", move(found, rollback, a_revert.REVERT)),
+        ("POST", "/graphql", new_branch(found, rollback, a_revert.REVERT)),
     ]
     assert all(whole_permit.allows(*request) is True for request in allowed)
     assert len(whole_permit.requests) == len(allowed)
@@ -101,7 +103,7 @@ def test_rule_25_the_permit_names_each_exact_request(repository, a_revert, found
 def test_rule_25_each_write_is_allowed_only_once_what_it_needs_is_read(repository, a_revert, found):
     rollback = a_revert.ROLLBACK
     create = ("POST", a_revert.COMMITS, new_commit(rollback, a_revert.TREE))
-    update = ("POST", "/graphql", move(found, rollback, a_revert.REVERT))
+    update = ("POST", "/graphql", new_branch(found, rollback, a_revert.REVERT))
     before_any_read = permit_for_revert(repository, rollback)
     before_the_commit = permit_for_revert(repository, rollback, found=found, tree=a_revert.TREE)
     assert before_any_read.allows(*create) is False
@@ -114,22 +116,31 @@ def test_rule_25_each_write_is_allowed_only_once_what_it_needs_is_read(repositor
     "changed",
     [
         {"force": True},
+        {"name": "refs/heads/main"},
         {"name": "refs/heads/release"},
         {"name": "refs/tags/main"},
         {"beforeOid": "6" * 40},
         {"afterOid": "6" * 40},
         {"afterOid": "0" * 40},
     ],
-    ids=["force", "another branch", "a tag", "another beforeOid", "another commit", "a delete"],
+    ids=[
+        "force",
+        "the default branch",
+        "another branch",
+        "a tag",
+        "another beforeOid",
+        "another commit",
+        "a delete",
+    ],
 )
 def test_rule_25_the_permit_refuses_any_other_update(a_revert, found, whole_permit, changed):
-    update = move(found, a_revert.ROLLBACK, a_revert.REVERT)
+    update = new_branch(found, a_revert.ROLLBACK, a_revert.REVERT)
     assert whole_permit.allows("POST", "/graphql", with_update(update, **changed)) is False
 
 
 def test_rule_25_the_permit_refuses_another_repositorys_id(a_revert, whole_permit):
     other = FoundRepository("R_another-node-id", "main")
-    update = move(other, a_revert.ROLLBACK, a_revert.REVERT)
+    update = new_branch(other, a_revert.ROLLBACK, a_revert.REVERT)
     assert whole_permit.allows("POST", "/graphql", update) is False
 
 
@@ -184,9 +195,9 @@ def test_rule_25_the_permit_is_for_its_repository_only(a_revert, found):
 
 
 @pytest.mark.parametrize("revert", ["0" * 40, "4" * 40, "5" * 40])
-def test_rule_25_the_move_is_never_to_no_commit_or_the_named_commits(a_revert, found, revert):
+def test_rule_25_the_branch_is_never_made_at_no_or_a_named_commit(a_revert, found, revert):
     with pytest.raises(ValueError):
-        move(found, a_revert.ROLLBACK, revert)
+        new_branch(found, a_revert.ROLLBACK, revert)
 
 
 @pytest.mark.parametrize(
@@ -206,16 +217,24 @@ def test_rule_25_anything_but_two_full_commits_is_refused_before_any_call(
 ):
     a_revert.ready(github)
     with pytest.raises(ValueError):
-        writer.roll_back(a_revert.WORK, merged, before)
+        writer.roll_back(Rollback(a_revert.WORK, merged, before, a_revert.BRANCH))
     assert github.sent == []
 
 
 @pytest.mark.parametrize("work", ["", "   ", None, 7], ids=["empty", "blank", "none", "a number"])
 def test_rule_25_a_rollback_names_its_work(writer, github, a_revert, work):
     with pytest.raises(ValueError):
-        writer.roll_back(work, a_revert.MERGED, a_revert.BEFORE)
+        writer.roll_back(Rollback(work, a_revert.MERGED, a_revert.BEFORE, a_revert.BRANCH))
     assert github.sent == []
 
 
-def test_rule_25_a_rollback_is_its_named_values(a_revert):
-    assert Rollback(a_revert.WORK, a_revert.MERGED, a_revert.BEFORE) == a_revert.ROLLBACK
+@pytest.mark.parametrize("branch", ["main", "", None, "sds/c/revert-1", "sds/revert-1"])
+def test_rule_25_a_rollback_names_a_branch_of_sdss_own(a_revert, branch):
+    with pytest.raises(ValueError):
+        Rollback(a_revert.WORK, a_revert.MERGED, a_revert.BEFORE, branch)
+
+
+def test_rule_25_the_default_branch_is_never_the_one_written(a_revert):
+    found = FoundRepository(a_revert.REPOSITORY_ID, a_revert.BRANCH)
+    with pytest.raises(ValueError):
+        new_branch(found, a_revert.ROLLBACK, a_revert.REVERT)

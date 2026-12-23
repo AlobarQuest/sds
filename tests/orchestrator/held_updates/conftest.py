@@ -25,11 +25,11 @@ from sds.propose.dependency import Dependency
 from sds.record.member_entries import MemberName
 from sds.record.postgres_record import PostgresWorkList
 from sds.record.samples import (
+    BEFORE,
     CLIENT,
     INSTANCE,
     MODULE,
     NOON,
-    REVERT,
     VERSION_WITH_A_DEPENDENCY,
     VERSION_WITH_A_KIND,
     WARDEN,
@@ -89,7 +89,7 @@ def proposed(work, number=1, dependency: Dependency | None = DEPENDENCY):
 
 def held(work, round=1):
     return Held(
-        work=work, stage=Stage.WATCH_AND_REPORT, round=round, by=INSTANCE, at=NOON, commit=REVERT
+        work=work, stage=Stage.WATCH_AND_REPORT, round=round, by=INSTANCE, at=NOON, commit=BEFORE
     )
 
 

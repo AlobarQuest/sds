@@ -10,7 +10,7 @@ from sds.orchestrator.entries import Held, Lifted
 from sds.orchestrator.held_updates import HeldUpdatesOnTheRecord
 from sds.orchestrator.stages import Stage
 from sds.record.errors import UnreadableEntryError
-from sds.record.samples import NOON, REVERT
+from sds.record.samples import BEFORE, NOON
 from tests.orchestrator.held_updates.conftest import (
     MEMBER,
     a_work,
@@ -26,7 +26,7 @@ AT_WATCH = {"stage": Stage.WATCH_AND_REPORT, "round": 1, "at": NOON}
 @pytest.mark.parametrize("kind", [kind for kind in ActorKind if kind is not ActorKind.INSTANCE])
 def test_rule_11_a_hold_by_anyone_but_the_instance_isnt_an_entry(kind):
     with pytest.raises(ValueError):
-        Held(work="work-a", **AT_WATCH, by=Actor(kind, "someone"), commit=REVERT)
+        Held(work="work-a", **AT_WATCH, by=Actor(kind, "someone"), commit=BEFORE)
 
 
 @pytest.mark.parametrize("kind", [kind for kind in ActorKind if kind is not ActorKind.WARDEN])
@@ -45,7 +45,7 @@ def _put(postgres, insert, work, kind, by_kind, body="{}"):
 def test_rule_11_a_stored_hold_by_another_makes_the_read_raise(postgres, insert):
     work = a_work()
     add_all(postgres, requested(work), proposed(work))
-    body = json.dumps({"commit": REVERT})
+    body = json.dumps({"commit": BEFORE})
     _put(postgres, insert, work, "Held", ActorKind.WARDEN.value, body)
     with pytest.raises(UnreadableEntryError):
         HeldUpdatesOnTheRecord(postgres).held_updates(MEMBER)

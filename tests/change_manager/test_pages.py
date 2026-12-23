@@ -291,6 +291,7 @@ def test_a_works_page_shows_where_it_stands_and_its_entries_in_the_records_order
         wire.CLOSED: False,
         wire.MERGED_BUT_NOT_DEPLOYED: False,
         wire.SETTING_CHANGED_BUT_NOT_DEPLOYED: False,
+        wire.RUNS_WHILE_THE_BRANCH_CATCHES_UP: None,
         wire.MAY_ACCEPT: False,
         wire.REFUSAL: "STOPPED",
     }

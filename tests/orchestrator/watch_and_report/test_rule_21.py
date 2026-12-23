@@ -17,7 +17,6 @@ from sds.orchestrator.this_round import TRIES
 from sds.watch_and_report.calls import CouldntCheckError
 from sds.watch_and_report.health_after import HEALTHY
 from tests.orchestrator.watch_and_report.conftest import COMMIT, OTHER, WAIT, Watching
-from tests.watch_and_report.conftest import FAILED, PASSED, REVERT_COMMIT
 
 
 def to_the_read(reads=(), wait=WAIT):
@@ -122,10 +121,9 @@ def test_rule_21_couldnt_check_after_the_tries_raises_by_name_and_past_its_limit
 
 
 def test_rule_21_a_step_run_twice_on_held_work_gives_the_same_held_step_and_asks_nothing():
-    watching = Watching(deployed=True).merges_after_a_health_read()
-    watching.reads, watching.healths = [COMMIT, REVERT_COMMIT], [PASSED, FAILED]
-    flow = watching.run_to_watch_and_report()
-    assert watching.run().kind is StepKind.CHANGE_HELD
+    watching = Watching(deployed=True).fails_and_goes_back()
+    flow = watching.flow
+    assert watching.rolls_back().kind is StepKind.CHANGE_HELD
     kept = list(flow.record.kept)
     stations = (watching.github, watching.running, watching.healthy, watching.landlord)
     placed = [len(each.placed) for each in stations]

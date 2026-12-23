@@ -5,9 +5,9 @@ of the stage where it stood (rule 6), and that stage gets no second line. The ac
 the act is taken, from the record alone and by no model: one of the fixed texts here, filled with
 values the record holds that are checked where they're kept. Those are a candidate's commit and
 base, the outcome of Verify's line, the commit the app reported to Watch and report's read, the
-revert commit the rollback's reply names, and the round branches' names: never an address, a
-reply's own words, or anything a client typed (rule 23). A cancel at a stage says what a close there
-says.
+revert commit the rollback's reply names, and the names of the branches SDS wrote: never an address,
+a reply's own words, or anything a client typed (rule 23). A cancel at a stage says what a close
+there says.
 
 - Make: the candidate the round's `Made` holds, or that nothing was made yet; and for work stuck
   there, then what the stuck line said, read again from the reply the stuck entry names
@@ -18,12 +18,13 @@ says.
   `sds.release.settings_not_deployed` reads them (D-160). A read that couldn't check says so, never
   that it wasn't merged or set (build quality 2). Release's line, when it's in the record before
   the work moves on, is named by its outcome in its place.
-- Watch and report: for work stuck after a failed health check, where the rollback stood, told by
-  the step of the rollback's chain the stuck call names (`revert_written`): stuck on the rollback,
-  the revert wasn't written (D-158); stuck on the head read before the revert's deploy, or on that
-  deploy, the revert was written, named by its commit, and wasn't deployed (D-162). Either way the
-  app is still running the failed release, and each round branch is named, deleted or left
-  (`branches_left`). A stuck call it can't place raises by name. For work waiting on this round's
+- Watch and report: for work whose rollback was asked, stuck, held, or neither, how far it got
+  (`sds.watch_and_report.revert.stands`): the rollback wasn't deployed and the revert wasn't
+  written, with what SDS knows the app runs (D-162); the deploy started and the app hasn't reported
+  the commit before the merge; or, once held, that the app runs that commit, and whether the revert
+  wasn't written, was written and the default branch wasn't moved to it, or is on the default branch
+  (D-158). Then each branch is named, deleted or left (`branches_left`). A stuck call that isn't the
+  rollback's raises by name. For work waiting on this round's
   failed health read with no rollback asked (D-157 A), read from the record by
   `sds.watch_and_report.health_after.health_failed`: that the app failed its health check after the
   release, that it was already failing before the merge, or that SDS couldn't say whether it was,
@@ -31,8 +32,7 @@ says.
   left. For work held with nothing rolled back (D-154 addition 3, D-156 change 4): that the app
   failed its health check after the release, that the release changed a setting, which a revert
   doesn't undo, so nothing was rolled back, and that the app is still running the failed release;
-  then each round branch. A failed health read whose rollback was asked isn't either case, so its
-  account is the running commit's, below. For other work, what its latest
+  then each round branch. For other work, what its latest
   read of the running commit had found, read strictly, and only when the module itself replied
   (rule 30); or that it had no reply yet; or that Release deployed no app to read. Watch and
   report's own line, naming each round branch, stays its own (D-152).
@@ -59,10 +59,10 @@ from sds.orchestrator.this_round import by_the_module
 from sds.release.deployed import deployed_in_round
 from sds.release.not_deployed import merged_but_not_deployed_at
 from sds.release.settings_not_deployed import settings_set_but_not_deployed_at
-from sds.watch_and_report.branches import branches_left
+from sds.watch_and_report.branches import all_branches, branches_left
 from sds.watch_and_report.health_after import FailedHealth, health_failed
-from sds.watch_and_report.read_again import is_a_read
-from sds.watch_and_report.revert import revert_written
+from sds.watch_and_report.read_again import is_a_read, merged_commit_of
+from sds.watch_and_report.revert import Stands, check_its_place, rollback_asked, stands
 
 CANDIDATE: Final = "the candidate {commit}, on the base {base}"
 NO_COMMIT: Final = "a candidate with no commit"
@@ -87,13 +87,33 @@ NO_READ_YET: Final = "Watch and report had no reply yet to its read of the runni
 READ: Final = "Watch and report read that the app runs the commit {commit}"
 READ_COULDNT_CHECK: Final = "Watch and report couldn't check the running commit"
 
-BRANCH_LEFT: Final = "Watch and report left the round branch {branch}"
+BRANCH_LEFT: Final = "Watch and report left the {what} {branch}"
 NO_BRANCH_LEFT: Final = "Watch and report left no round branch"
-BRANCH_GONE: Final = "Watch and report deleted the round branch {branch}, or found it gone"
+BRANCH_GONE: Final = "Watch and report deleted the {what} {branch}, or found it gone"
 
 STILL_RUNNING: Final = "the app is still running the failed release"
-NOT_WRITTEN: Final = f"the revert wasn't written; {STILL_RUNNING}"
-NOT_DEPLOYED: Final = f"the revert {{commit}} was written but not deployed; {STILL_RUNNING}"
+NOT_DEPLOYED: Final = "the rollback wasn't deployed and the revert wasn't written; {running}"
+RUNS_ANOTHER: Final = "the app reported it runs the commit {commit}, not the merged one"
+RUNS_UNKNOWN: Final = "SDS couldn't check which commit the app runs"
+NOT_BACK: Final = (
+    "the rollback's deploy started, and the app hadn't reported the commit before the merge; the "
+    "revert wasn't written"
+)
+APP_BACK: Final = "the app runs the commit before the merge, {commit}; {branch}"
+DEPLOY_UNKNOWN: Final = (
+    "SDS couldn't check whether the rollback's deploy started, and the revert wasn't written"
+)
+REVERT_NOT_WRITTEN: Final = (
+    "no written revert is in the record, and the default branch still holds the merge"
+)
+BRANCH_NOT_MOVED: Final = (
+    "the revert {revert} was written, and the default branch wasn't moved to it"
+)
+MOVE_UNKNOWN: Final = (
+    "the revert {revert} was written, and SDS couldn't check whether the default branch was moved "
+    "to it"
+)
+FOLLOWED: Final = "the default branch holds the revert {revert}"
 
 FAILED_AFTER: Final = "the app failed its health check after the release, and "
 STAYS_LIVE: Final = "; no revert was written, and the release stays live"
@@ -131,17 +151,34 @@ def account_of_the_second_close(place: Place, entries: Sequence[Entry]) -> str:
     """Watch and report's account for the Warden's second close, from `entries`, its record: each
     round branch left, or that none was (D-153)."""
     given = _given(place, entries)
-    left = [BRANCH_LEFT.format(branch=each.branch) for each in branches_left(given)]
+    left = [BRANCH_LEFT.format(what=each.what, branch=each.branch) for each in branches_left(given)]
     return "; ".join(left) if left else NO_BRANCH_LEFT
 
 
-def _stuck(place: Place, stuck_on: str, entries: Sequence[Entry]) -> str:
-    """Where the rollback stood when the work was given out as stuck on the call `stuck_on` (D-158,
-    D-162), and each round branch, deleted or left."""
-    given = _given(place, entries)
-    commit = revert_written(given, stuck_on)
-    rollback = NOT_WRITTEN if commit is None else NOT_DEPLOYED.format(commit=commit)
-    return "; ".join((rollback, *_branches(given)))
+def _rollback(place: Place, given: Given) -> str:
+    """How far the rollback got (D-158, D-162), and each branch, deleted or left."""
+    return "; ".join((_how_far(place, given, stands(given)), *_branches(given)))
+
+
+def _how_far(place: Place, given: Given, rollback: Stands) -> str:
+    if place.held is not None and place.held.commit is not None:
+        if rollback.revert is None:
+            branch = REVERT_NOT_WRITTEN
+        else:
+            said = {True: FOLLOWED, False: BRANCH_NOT_MOVED, None: MOVE_UNKNOWN}
+            branch = said[rollback.followed].format(revert=rollback.revert)
+        return APP_BACK.format(commit=place.held.commit, branch=branch)
+    if rollback.deployed is None:
+        return DEPLOY_UNKNOWN
+    if rollback.deployed:
+        return NOT_BACK
+    if rollback.runs is None:
+        running = RUNS_UNKNOWN
+    elif rollback.runs == merged_commit_of(given):
+        running = STILL_RUNNING
+    else:
+        running = RUNS_ANOTHER.format(commit=rollback.runs)
+    return NOT_DEPLOYED.format(running=running)
 
 
 def _left_live(failed: FailedHealth) -> str | None:
@@ -162,8 +199,8 @@ def _branches(given: Given) -> list[str]:
     """Each round branch, deleted or left, or that none was left."""
     left = branches_left(given)
     branches = [
-        (BRANCH_LEFT if each in left else BRANCH_GONE).format(branch=each.branch)
-        for each in given.round_branches()
+        (BRANCH_LEFT if each in left else BRANCH_GONE).format(what=each.what, branch=each.branch)
+        for each in all_branches(given)
     ]
     return branches or [NO_BRANCH_LEFT]
 
@@ -206,11 +243,13 @@ def _release(place: Place, entries: Sequence[Entry], candidate: str) -> str:
 
 
 def _watch_and_report(place: Place, entries: Sequence[Entry]) -> str:
+    given = _given(place, entries)
     if place.stuck is not None:
-        return _stuck(place, place.stuck.call_name, entries)
+        check_its_place(given, place.stuck.call_name)
+    if rollback_asked(given):
+        return _rollback(place, given)
     if not deployed_in_round(entries, place.work, place.round):
         return NOTHING_TO_READ
-    given = _given(place, entries)
     failed = health_failed(given)
     said = None if failed is None else _left_live(failed)
     if said is not None:
