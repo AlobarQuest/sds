@@ -18,7 +18,7 @@ Seven new test cases failed before the code changed: the lane told under a set s
 ## Checks
 
 - `make check`, run whole once, before the last merge of `main`: failed, 22,115 of 22,116 tests passed, every other check passed. The one failure was mine: a test that compares the tree with a copy of it met this report, added during the run.
-- After that merge, the suite was run in two halves side by side: 22,173 and 75 passed, none failed. One of those tests runs `make check` on a clean copy of the tree, without its own file, and it passed. I didn't run the whole command again by itself.
+- After each later merge of `main`, the suite was run in two halves side by side, and every test passed. One of those tests runs `make check` on a clean copy of the tree, without its own file, and it passed. I didn't run the whole command again by itself.
 - `code-standards risk`: normal. `/code-review` (low) of this change: no findings.
 - CI: its result is in the PR's description only.
 
