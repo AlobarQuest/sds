@@ -9,6 +9,7 @@ from sds.intake.npm_updates import NpmReporter
 from sds.members_and_directives.people import Client, Member, Portfolio
 from sds.modules.npm_registry.advisories import NO_ADVISORY
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.modules.toolchain.npm import Locked
 from sds.orchestrator.stop import Switch
 from sds.record.member_entries import MemberName
 from tests.orchestrator.conftest import InMemoryRecord
@@ -22,12 +23,13 @@ NAMED = MemberName.of(MEMBER)
 
 
 class MadeUpDependencies:
-    """The npm members, and each one's locked versions. An exception in `raises` is raised in place
-    of the locked versions."""
+    """The npm members, and each one's locked versions. `refused` holds why Make can't update a
+    dependency. An exception in `raises` is raised in place of the locked versions."""
 
     def __init__(self):
         self.members = [NAMED]
         self.locked = {"left-pad": "1.3.0"}
+        self.refused = {}
         self.raises = None
 
     def npm_members(self):
@@ -36,7 +38,10 @@ class MadeUpDependencies:
     def locked_versions(self, member):
         if self.raises is not None:
             raise self.raises
-        return dict(self.locked)
+        return {
+            name: Locked(version, self.refused.get(name))
+            for name, version in dict(self.locked).items()
+        }
 
 
 class MadeUpRegistry:

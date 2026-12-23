@@ -19,6 +19,11 @@ they make vulnerable, and the fix, or `NO_NEW_VERSION` when none is published; i
 security patch. The same values make the same fact, so a report run again finds the work it started
 and starts no other (rule 21).
 
+A move to a new version that Make can't handle is refused here, before the client is asked to
+approve it: the toolchain module's own reading of the manifest says so, as it would at Make. It
+starts no work, and the runner raises it as an alert, a known vulnerability's in place of a newer
+release's. A vulnerability with no fix published proposes no version, so it's reported as before.
+
 What comes from the member's files is checked before it's used (rule 30): a name that isn't npm's,
 or a locked version that isn't SemVer's, is couldn't check for that dependency, and the registry
 isn't asked about it. A read that fails is couldn't check, naming the error's type and never its
@@ -33,13 +38,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
-from sds.intake.answers import IntakeAnswer, Taken, couldnt_check
+from sds.intake.answers import IntakeAnswer, Refusal, Taken, couldnt_check, refused
 from sds.intake.kinds_of_fact import KINDS_OF_FACT, NPM_KNOWN_VULNERABILITY, NPM_NEWER_VERSION
 from sds.intake.something_happened import ReportedFact, something_happened
 from sds.members_and_directives.kinds_of_change import KINDS_OF_CHANGE
 from sds.modules.github.reader import a_dependency_name
 from sds.modules.npm_registry.advisories import Vulnerability, Vulnerable
 from sds.modules.npm_registry.reader import Latest, LatestAnswer
+from sds.modules.toolchain import npm
+from sds.modules.toolchain.npm import Locked
 from sds.orchestrator.actors import Actor, ActorKind
 from sds.orchestrator.record import Record
 from sds.orchestrator.stages import Stage
@@ -60,9 +67,10 @@ class NpmDependencies(Protocol):
         """Each member whose footprint names npm. Raises when the footprints can't be read."""
         ...
 
-    def locked_versions(self, member: MemberName) -> Mapping[str, str]:
+    def locked_versions(self, member: MemberName) -> Mapping[str, Locked]:
         """Each direct dependency in the member's manifest, by name, with the version its
-        lock file locks. Raises when they can't be read."""
+        lock file locks, and why Make can't update it, if it can't. Raises when they can't be
+        read."""
         ...
 
 
@@ -135,10 +143,10 @@ class NpmReporter:
             # Not swallowed: couldn't check for the member, naming the error's type.
             return [_couldnt(member, None, "the member's locked versions couldn't be read", error)]
         reports = []
-        for name, version in sorted(locked.items(), key=lambda pair: str(pair[0])):
+        for name, found in sorted(locked.items(), key=lambda pair: str(pair[0])):
             if not self._may_act():
                 break
-            reports += self._dependency(member, name, version, members, now)
+            reports += self._dependency(member, name, found, members, now)
         return reports
 
     def _due(self, member: MemberName, now: datetime) -> bool:
@@ -170,22 +178,28 @@ class NpmReporter:
         except ValueError:
             # Not swallowed: couldn't check, in fixed words that don't repeat the name.
             return [NpmReport(member, None, couldnt_check("a dependency's name isn't npm's"))]
-        if type(locked) is not str or not is_a_full_version(locked):
+        if type(locked) is not Locked or not is_a_full_version(locked.version):
             reason = "the locked version isn't a full SemVer version"
             return [NpmReport(member, name, couldnt_check(reason))]
-        reports = [self._newer(member, name, locked, members, now)]
-        if self._may_act():
-            reports.append(self._vulnerable(member, name, locked, members, now))
-        return [report for report in reports if report is not None]
+        newer = self._newer(member, name, locked, members, now)
+        patch = self._vulnerable(member, name, locked, members, now) if self._may_act() else None
+        if _refused(newer) and _refused(patch):
+            # Both would raise the one alert the runner keeps for a dependency: the patch's says
+            # more, and what the client changes is the same.
+            newer = None
+        return [report for report in (newer, patch) if report is not None]
 
     def _newer(
-        self, member: MemberName, name: str, locked: str, members: object, now: datetime
+        self, member: MemberName, name: str, found: Locked, members: object, now: datetime
     ) -> NpmReport | None:
+        locked = found.version
         latest = self.registry.latest(name)
         if latest.answer is Latest.COULDNT_CHECK or latest.version is None:
             return NpmReport(member, name, couldnt_check(latest.reason))
         if not is_later(locked, latest.version) or not self._may_act():
             return None
+        if found.refusal is not None:
+            return _cant_update(member, name, "a newer release", found.refusal)
         fact = ReportedFact(
             member=member,
             fact=f"npm {name} {locked} to {latest.version}",
@@ -198,13 +212,16 @@ class NpmReporter:
         return self._reported(fact, name, members)
 
     def _vulnerable(
-        self, member: MemberName, name: str, installed: str, members: object, now: datetime
+        self, member: MemberName, name: str, locked: Locked, members: object, now: datetime
     ) -> NpmReport | None:
+        installed = locked.version
         found = self.registry.vulnerability(name, installed)
         if found.answer is Vulnerable.COULDNT_CHECK:
             return NpmReport(member, name, couldnt_check(found.reason))
         if found.answer is not Vulnerable.VULNERABLE or not self._may_act():
             return None
+        if found.fixed is not None and locked.refusal is not None:
+            return _cant_update(member, name, "a known vulnerability's fix", locked.refusal)
         advisories = IDS_SPLIT.join(found.advisories)
         fixed = found.fixed or NO_NEW_VERSION
         fix = f"fixed in {fixed}" if found.fixed else "no fix published"
@@ -235,6 +252,15 @@ class NpmReporter:
         return something_happened(
             self.record, self.works, members, KINDS_OF_FACT, KINDS_OF_CHANGE, fact
         )
+
+
+def _cant_update(member: MemberName, name: str, what: str, why: npm.Refusal) -> NpmReport:
+    detail = f"{what} isn't proposed, since {why.value}"
+    return NpmReport(member, name, refused(Refusal.CANT_UPDATE, detail))
+
+
+def _refused(report: NpmReport | None) -> bool:
+    return report is not None and report.answer.refusal is Refusal.CANT_UPDATE
 
 
 def _couldnt(member: MemberName | None, name: str | None, what: str, error: Exception) -> NpmReport:

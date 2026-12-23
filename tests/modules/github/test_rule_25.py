@@ -13,6 +13,7 @@ from sds.modules.github.repository import API_HOST, Repository, permit_for
 READS = {
     "check_run",
     "is_ancestor",
+    "runs_on_branch",
     "files_changed",
     "lines_changed",
     "file_modes",
@@ -55,6 +56,7 @@ def test_rule_25_every_request_is_a_get_with_no_body_on_the_one_repository(reade
     reader.file_at(made.COMMIT, "Dockerfile")
     reader.pull_requests("sds/round", "main")
     reader.tree(made.COMMIT)
+    reader.runs_on_branch(made.COMMIT, "sds/round", page_limit=2)
     assert len(github.sent) >= 5
     for sent in github.sent:
         assert sent.method == "GET"

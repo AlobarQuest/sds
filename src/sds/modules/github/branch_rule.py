@@ -4,18 +4,17 @@ reply.
 
 The rule says whether the branch requires a pull request, and whether it refuses one that's behind
 it: GitHub's strict required status checks. It's read from the branch's classic protection, which
-GitHub gives only for a branch it says is protected. An unprotected branch requires nothing. A
-repository's rulesets aren't read: a ruleset that requires a pull request on an unprotected branch
-makes GitHub refuse the branch's move for its own reason, so the work is stuck, never merged.
+GitHub gives only for a branch it says is protected. An unprotected branch requires nothing. The
+rule doesn't hold what a repository's rulesets add: a ruleset that requires a pull request on an
+unprotected branch makes GitHub refuse the branch's move for its own reason, so the work is stuck,
+never merged.
 
 A branch's protection, read whole for onboarding's readiness checks, is its rule and the status
 checks it requires: none for an unprotected branch, or for a protection with no section for status
-checks.
+checks. It also says whether a person has to approve a change, by the protection or by a ruleset,
+and the checks a ruleset requires (`branch_ruleset`).
 
-A required status check is its name and the app that has to run it: GitHub's `app_id`, which is
-any app when it's null or -1 (GitHub's REST reference for branch protection). A name not of a
-check's shape, an `app_id` of another shape, and one check named with two apps are couldn't check
-(rule 30).
+One check named with two apps is couldn't check (rule 30).
 
 A pull request listed for the round's branch is its number, its state, whether it merged, its head
 commit, and, once merged, its merge commit.
@@ -26,11 +25,14 @@ from typing import Final
 
 from sds.modules.github import replies
 from sds.modules.github.answers import CouldntCheck
-from sds.modules.github.repository import a_check_name
+from sds.modules.github.branch_ruleset import (
+    RequiredCheck,
+    Ruleset,
+    required_check,
+    requires_a_review,
+)
 
 STATES: Final = frozenset({"open", "closed"})
-# The `app_id` GitHub gives, besides null, for a required check any app may run.
-ANY_APP: Final = -1
 
 
 @dataclass(frozen=True)
@@ -46,20 +48,17 @@ NO_RULE: Final = BranchRule(pull_request=False, behind_refused=False)
 
 
 @dataclass(frozen=True)
-class RequiredCheck:
-    """A status check the branch requires: its name, and the app that has to run it, or None
-    when any app may."""
-
-    name: str
-    app_id: int | None
-
-
-@dataclass(frozen=True)
 class Protection:
-    """A branch's rule, and the status checks it requires, sorted by name."""
+    """A branch's rule; the status checks its protection requires, sorted by name; whether a person
+    has to approve a change; the checks a ruleset requires, sorted by name; and whether a ruleset
+    refuses the way SDS merges, which follows the protection alone: it requires a merge queue, or a
+    pull request the protection doesn't. Verify reads the protection's checks alone."""
 
     rule: BranchRule
     required: tuple[RequiredCheck, ...]
+    review: bool = False
+    by_ruleset: tuple[RequiredCheck, ...] = ()
+    merge_refused: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,39 +84,27 @@ def rule_of(protection: dict[str, object]) -> BranchRule:
     return BranchRule(pull_request=reviews is not None, behind_refused=behind_refused)
 
 
-def protection_of(protection: dict[str, object]) -> Protection:
-    """The rule and the required checks a protected branch's protection gives."""
+def protection_of(protection: dict[str, object], added: Ruleset) -> Protection:
+    """What a protected branch's protection gives, with what the rulesets on it `added`."""
     checks = protection.get("required_status_checks")
     required = () if checks is None else required_checks_of(checks)
-    return Protection(rule_of(protection), required)
+    reviews = protection.get("required_pull_request_reviews")
+    review = added.review or (reviews is not None and requires_a_review(reviews))
+    refused = added.merge_queue or (added.pull_request and reviews is None)
+    return Protection(rule_of(protection), required, review, added.required, refused)
 
 
 def required_checks_of(body: object) -> tuple[RequiredCheck, ...]:
     """The checks GitHub's required status checks name, sorted by name. Its `contexts` and
     `checks` have to name the same checks."""
     contexts = replies.items(body, "contexts")
-    checks = {_required_check(check) for check in replies.items(body, "checks")}
+    checks = {required_check(check, "app_id") for check in replies.items(body, "checks")}
     names = {check.name for check in checks}
     if not all(isinstance(context, str) for context in contexts) or set(contexts) != names:
         raise CouldntCheck("GitHub's contexts and checks name different checks")
     if len(names) != len(checks):
         raise CouldntCheck("GitHub names one required check with two apps")
     return tuple(sorted(checks, key=lambda check: check.name))
-
-
-def _required_check(check: object) -> RequiredCheck:
-    name = replies.text(check, "context")
-    try:
-        a_check_name(name)
-    except ValueError:
-        # Not swallowed: a name of another shape is couldn't check, with this fixed reason.
-        raise CouldntCheck("GitHub's required check isn't a check's name") from None
-    app_id = replies.field(check, "app_id")
-    if app_id is None or (type(app_id) is int and app_id == ANY_APP):
-        return RequiredCheck(name, None)
-    if type(app_id) is not int or app_id < 1:
-        raise CouldntCheck("GitHub's app_id isn't an app's id")
-    return RequiredCheck(name, app_id)
 
 
 def listed(item: object, head: str, base: str) -> Listed:

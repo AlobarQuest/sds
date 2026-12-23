@@ -4,7 +4,7 @@ import pytest
 
 from sds.identity_and_secrets.outbound import Reply
 from sds.modules.github.answers import GitHubAnswer, Read
-from sds.modules.github.branch_rule import RequiredCheck
+from sds.modules.github.branch_ruleset import RequiredCheck
 from sds.modules.github.reader import CheckRun, GitHubReader, PullRequest, WorkflowRun
 
 CHECKS = "/branches/main/protection/required_status_checks"

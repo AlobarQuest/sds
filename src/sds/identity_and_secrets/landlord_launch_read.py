@@ -52,6 +52,7 @@ from sds.identity_and_secrets.landlord_launch_run import RUNNING_STATUS, launch_
 from sds.identity_and_secrets.landlord_replies import REFUSED_STATUS, Refusal, is_the_refusal
 from sds.identity_and_secrets.outbound import Permit
 from sds.modules.github.branch_writer import FILE_MODES, OTHER_MODES, Change, Removed, Written
+from sds.modules.github.whole_file import LARGEST_FILE
 
 READ_PATH: Final = "/v1/launch/read"
 READ_STATUS: Final = 200
@@ -64,7 +65,8 @@ READ_KEYS: Final = frozenset({LAUNCH_KEY, FILES_KEY})
 HELD_KEYS: Final = frozenset({PATH_KEY, MODE_KEY, CONTENT_KEY})
 REMOVED_KEYS: Final = frozenset({PATH_KEY, REMOVED_KEY})
 MOST_FILES: Final = 1_000
-MOST_FILE_BYTES: Final = 1_048_576
+# As large as a file the GitHub module reads whole, so a lock file SDS can read can be read out too.
+MOST_FILE_BYTES: Final = LARGEST_FILE
 MOST_READ_BYTES: Final = 8_388_608
 # A submodule's mode and a folder's: a launch's tree never holds either.
 NEVER_IN_A_LAUNCH: Final = frozenset({"160000", "040000"})
