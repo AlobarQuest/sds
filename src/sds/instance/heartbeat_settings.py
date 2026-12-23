@@ -36,8 +36,8 @@ LANE_TIME_LIMIT: Final = WholeNumber(
 ALERT_PATH_TIME_LIMIT: Final = WholeNumber(
     name="alert_path_time_limit",
     meaning=(
-        "The seconds the runner may go without checking the path to alert-hub until no heartbeat"
-        " is sent."
+        "The seconds the path to alert-hub may go with nothing taken before a pass checks it again,"
+        " and may go unknown until no heartbeat is sent."
     ),
     lowest=60,
     highest=3600,

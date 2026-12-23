@@ -268,7 +268,7 @@ except e.HTTPError as error: print(error.read().decode())"
 | `runner` | Whether its passes finish in time: within `pass_every` and `pass_time_limit` together. `it waits for the record's lock` is fine while another process of this instance still acts, as in a deploy | `no pass has finished in time`: the runner hangs, or every pass raises. Look at the log, and start the instance again |
 | `lanes` | Whether each lane's last run finished within `lane_time_limit`. One the Warden's stop holds is fine | `late` or `failed`: look at the log for that lane. Start the instance again when it stays late |
 | `stop` | What the runner last read of the Warden's stop. `stopped` is fine | `can't be read`: write the file again, `clear` or `stop` |
-| `alerts` | Whether alert-hub took what was last sent to it | Look at the log, then at alert-hub or its token |
+| `alerts` | Whether alert-hub took what was last sent to it. With nothing taken for `alert_path_time_limit`, a pass checks the path again | Look at the log, then at alert-hub or its token |
 | `heartbeat` | `set up`; `not set up`, with no address placed; or `couldn't check`, when what's placed can't be read or isn't an address | Place the address, as below |
 
 Only the record and `runner` change the status.
@@ -281,7 +281,7 @@ runner can't hold up. It says:
 - **failure** when the runner or a lane is late, a lane's last run raised, or alert-hub didn't take
   the last alert;
 - **nothing** when something couldn't check: before the first pass, with a stop that can't be read,
-  when nothing has checked the path to alert-hub for `alert_path_time_limit`, or while the process
+  when nothing is known of the path to alert-hub for `alert_path_time_limit`, or while the process
   waits for the record's lock. Healthchecks alerts on the silence.
 
 The instance's log gives the reason for each failure and each silence, with the lane's name. A send that
@@ -343,7 +343,7 @@ often does. The kit refuses one of the server's own addresses, which shows nothi
 **Names served on this server.** The firewall refuses a client's container that calls a public name
 which resolves to this server. So the instance and Change Manager have a host entry for each such name
 they call, at the proxy's address on their network. The client's own names are known; `served_here` gives
-the others, such as the login service's or alert-hub's. A name the server's proxy doesn't serve doesn't go
+the others, such as the login service's, alert-hub's, or Healthchecks'. A name the server's proxy doesn't serve doesn't go
 there. The landlord calls out through its service's own network, outside the reserved range, so it needs
 none.
 

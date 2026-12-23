@@ -16,7 +16,8 @@ so a hung pass is seen from outside it. Times are the process's own clock's, nev
   that can't be read couldn't check.
 - **The alerts.** The book of the runner's alerts says whether they arrive
   (`sds.instance.alert_book`). While the runner waits for the lock it has a book of its own, so a
-  failure in either counts. A path nothing has checked yet is fine until its own time limit.
+  failure in either counts. While nothing is known of the path, as before its first check or while
+  a send waits for its answer, that's fine for the heartbeat until its own time limit.
 
 `Look.ready` is the runner's part alone, for `/health/ready`. `Look.whole` is all of it, for the
 heartbeat: a process that waits for the lock couldn't check there, so it never says that all is well
@@ -71,12 +72,14 @@ _LANES: Final = {
 
 @dataclass(frozen=True)
 class Look:
-    """What's known of the runner now. `stop` is None before the runner's first read of it."""
+    """What's known of the runner now. `stop` is None before the runner's first read of it.
+    `alerts_in_time` says that `alerts` hasn't been couldn't check for longer than it may be."""
 
     runner: RunnerState
     lanes: Mapping[str, LaneState]
     stop: Switch | None
     alerts: Result
+    alerts_in_time: bool = True
 
     @property
     def ready(self) -> Result:
@@ -87,7 +90,9 @@ class Look:
         waits = self.runner is RunnerState.WAITS
         runner = Result(RUNNER, Answer.COULDNT_CHECK, self.runner.value) if waits else self.ready
         lanes = (_result(name, _LANES[state], state.value) for name, state in self.lanes.items())
-        each = (runner, self._stop(), *lanes, self.alerts)
+        unknown = self.alerts.answer is Answer.COULDNT_CHECK and self.alerts_in_time
+        alerts = () if unknown else (self.alerts,)
+        each = (runner, self._stop(), *lanes, *alerts)
         reason = "; ".join(f"{one.check}: {one.reason}" for one in each if one.reason)
         return Result(WHOLE, combine(WHOLE, each).answer, reason)
 
@@ -105,7 +110,7 @@ def _result(check: str, answer: Answer, reason: str) -> Result:
 @dataclass(frozen=True)
 class Limits:
     """In seconds: `a_pass` from the end of one pass to the end of the next, the wait between them
-    included; `a_lane` for one run of a lane; and `alerts` for a path nothing has checked."""
+    included; `a_lane` for one run of a lane; and `alerts` for a path nothing is known of."""
 
     a_pass: float
     a_lane: float
@@ -161,7 +166,8 @@ class RunnerHealth:
         self._now = now
         # The runner's last state and when it began, written together so a read never sees half.
         self._runner = (RunnerState.FIRST, now())
-        self._alerts_since = now()
+        # When the alerts' path was last known to work or to fail, or could first be checked.
+        self._alerts_known = now()
         self._waiting_alerts: Callable[[], Result] | None = None
         self._stop: Switch | None = None
         self._lanes: dict[str, TimedLane] = {}
@@ -184,7 +190,7 @@ class RunnerHealth:
 
     def holds_the_lock(self) -> None:
         self._waiting_alerts = None
-        self._alerts_since = self._now()
+        self._alerts_known = self._now()
         self._runner = (RunnerState.FIRST, self._now())
 
     def pass_finished(self) -> None:
@@ -208,12 +214,8 @@ class RunnerHealth:
         if self._now() - at > self._limits.a_pass:
             state = RunnerState.LATE
         lanes = {name: lane.state(held=name in self._held) for name, lane in self._lanes.items()}
-        return Look(state, lanes, self._stop, self._alerts_in_time())
-
-    def _alerts_in_time(self) -> Result:
-        """The alerts' result, but passed for a path nothing has checked yet and still may."""
-        found = self.alerts()
-        unchecked = found.answer is Answer.COULDNT_CHECK
-        if unchecked and self._now() - self._alerts_since <= self._limits.alerts:
-            return Result(found.check, Answer.PASSED)
-        return found
+        alerts = self.alerts()
+        if alerts.answer is not Answer.COULDNT_CHECK:
+            self._alerts_known = self._now()
+        in_time = self._now() - self._alerts_known <= self._limits.alerts
+        return Look(state, lanes, self._stop, alerts, in_time)

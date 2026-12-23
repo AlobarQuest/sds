@@ -153,6 +153,8 @@ def test_rule_21_an_alert_path_nothing_checks_ends_the_beats_once_its_time_is_up
     a_pass(wired, clock)
     ticks.later(LIMITS.alerts)
     assert beat(wired) == "success"
+    # The health answer says what's so all the same.
+    assert wired.health.look().alerts.answer is Answer.COULDNT_CHECK
     ticks.later(1)
     assert beat(wired) is None
 

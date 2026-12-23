@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from sds.checks.result import Answer
+from sds.instance.reporting import Looked
 from sds.instance.runner import Runner
 from sds.instance.runner_alerts import RunnerAlert, raise_exposure
 from sds.intake.client_ages_lane import ClientAgeReport
@@ -121,3 +122,20 @@ def test_a_notice_is_never_stepped_through_the_flow(wired, record, clock):
     Runner(replace(wired, reporters=()), clock).one_pass()
 
     assert [entry for entry in record.entries(WORK) if type(entry) is Moved] == []
+
+
+def test_a_run_the_stop_cut_short_closes_no_alert_of_a_notice_it_never_reached(wired, clock, hub):
+    def unread(work):
+        return ExposureReport(
+            work=work, secret=None, member=None, number=None, warden=True, reason="made-up"
+        )
+
+    first, second = unread(WORK), unread(f"{WORK}-2")
+    whole, cut = (first, second, Looked(None)), (first,)
+    lane = Fixed(*whole)
+    runner = Runner(replace(wired, reporters=named(lane)), clock)
+    for lane.reports in (whole, cut, whole):
+        runner.one_pass()
+
+    sent = [alert["key"] for alert in hub.sent]
+    assert (len(sent), len(set(sent))) == (2, 2)

@@ -362,9 +362,11 @@ class Runner:
     def _reported(self, lane: NamedLane[Report], reports: Sequence[Report]) -> None:
         """Raise what a run of the lane reported, and tell the book what's open of each subject the
         run looked at whole. A run that reported anything had its lists read, so nothing it raises
-        before them, such as an error of its own, is open."""
+        before them, such as an error of its own, is open. An exposure's alerts are about no other
+        subject, so only its lane's own `Looked` says it looked at every notice."""
         raised: dict[Hashable, list[str]] = {}
-        looked: set[Hashable] = {None} if reports else set()
+        exposures = any(isinstance(report, ExposureReport) for report in reports)
+        looked: set[Hashable] = {None} if reports and not exposures else set()
         for report in reports:
             if isinstance(report, Looked):
                 looked.add(report.subject)

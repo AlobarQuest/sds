@@ -111,7 +111,7 @@ Rows marked "both" are Change Manager's too, with the same value.
 | `heartbeat_every` | unset | Seconds between two of the instance's heartbeats, from 30 to 300; 60 when it's unset |
 | `pass_time_limit` | unset | Seconds a pass of the runner may take, after the wait of `pass_every`, until the instance isn't ready and its heartbeat says failure, from 60 to 3600; 900 when it's unset |
 | `lane_time_limit` | unset | Seconds one run of a lane may take until the heartbeat says failure, from 60 to 21600; 1800 when it's unset |
-| `alert_path_time_limit` | unset | Seconds the runner may go without checking the path to alert-hub until no heartbeat is sent, from 60 to 3600; 900 when it's unset |
+| `alert_path_time_limit` | unset | Seconds the path to alert-hub may go with nothing taken before a pass checks it again, and may go unknown until no heartbeat is sent, from 60 to 3600; 900 when it's unset |
 | `alert_again_after` | unset | Seconds before the alert for a condition that's still open is sent again, from 60 to 86400; 21600, 6 hours, when it's unset |
 | `login_service` | `"https://id.example.test"` | Both. Alobar ID's issuer: step W5 gives it |
 | `login_service_published_keys` | `"https://id.example.test/.well-known/jwks.json"` | Both. Alobar ID's published keys: step W5 gives them |

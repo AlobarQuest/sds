@@ -338,9 +338,18 @@ class ReporterOffTheLoop[R]:
         return cast("Sequence[R]", self._background.finished(self._key) or ())
 
 
+@dataclass(frozen=True)
+class NotAnsweredYet(SendAnswer):
+    """Couldn't send, for now: the send is under way or queued, so alert-hub may still take it."""
+
+
+def _not_answered_yet() -> NotAnsweredYet:
+    return NotAnsweredYet(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+
+
 class SenderOffTheLoop:
     """`sender`, each send run by `background`. A send not answered within the grace goes on, and
-    one that finds the lane full is sent once a slot is free. Either is couldn't send, since its
+    one that finds the lane full is sent once a slot is free. Either is `NotAnsweredYet`, since its
     answer isn't known. The same alert asked for while it's still being sent isn't sent again; asked
     for once alert-hub took it, or refused it as it's written, it's given that answer, once, and
     isn't sent again either. That answer is dropped when another alert is asked for on the same key,
@@ -369,14 +378,14 @@ class SenderOffTheLoop:
 
         # Asked in this order, since a send that ends has kept its answer first.
         if self._background.under_way(alert):
-            return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+            return _not_answered_yet()
         answered, before, at = self._answered.pop(alert.key, (None, None, 0.0))
         in_time = time.monotonic() - at <= KEPT_ANSWER_FOR
         if answered == alert and before is not None and in_time:
             return before
         self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
-            return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+            return _not_answered_yet()
         self._answered.pop(alert.key, None)
         return answers[0]
 

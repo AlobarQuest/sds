@@ -305,6 +305,7 @@ def wire(
         clock,
         timedelta(seconds=settings.value_of(ALERT_AGAIN_AFTER)),
         path_check(name),
+        timedelta(seconds=settings.value_of(ALERT_PATH_TIME_LIMIT)),
     )
     orchestrator = Orchestrator(
         instance=Actor(ActorKind.INSTANCE, name),
