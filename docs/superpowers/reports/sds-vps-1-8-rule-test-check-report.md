@@ -15,7 +15,7 @@ Outcome: done
 - **On `main`, before the change:** lint passed over an unused import behind a folder's `ruff.toml`, and over one behind a file-wide comment. With rule 29's test file removed, none of the checks I ran noticed; I left out tests, types, secrets, and secret files, and none of those looks for a missing rule test. One socket test failed under a long temporary folder.
 - **`make check` here didn't finish:** `all checks: couldn't check: tests`. Pytest ran past its 1500-second limit on a machine shared with other busy workers. Every other check passed. I then trimmed the added proofs (see my calls) and didn't repeat the whole command.
 - **Every test passes, run in parts on the final code:** 20,910 outside `test_make_check.py`, and its 75 proofs. (I changed `test_static_checks.py` while the first part ran, and ran that file again: 18 pass.) One proof runs the real `make check` over a copy of the whole tree without that one file, and all 14 checks passed.
-- **The whole command in CI:** CI_RESULT
+- **The whole command in CI:** the result is in the pull request's description, because adding it here would start another run.
 - **`code-standards risk`:** normal. `/code-review` at low effort returned no findings.
 - **Not run on macOS.** The path's length is tested on Linux.
 
