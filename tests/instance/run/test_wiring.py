@@ -12,8 +12,11 @@ from sds.identity_and_secrets import deploy_call
 from sds.identity_and_secrets.landlord import GITHUB_TOKEN_PATH, LandlordCaller
 from sds.identity_and_secrets.landlord_deploy import DEPLOY_PATH
 from sds.identity_and_secrets.landlord_replies import MODULE as SECRET_STORE
+from sds.identity_and_secrets.placing_turn import SwitchInTurn
 from sds.instance.alert_book import AlertBook
+from sds.instance.credential_lane import CredentialLane
 from sds.instance.off_the_loop import (
+    REPORTS,
     ReporterOffTheLoop,
     SenderOffTheLoop,
     StationOffTheLoop,
@@ -164,7 +167,8 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
 
 
 def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
-    npm, restarts, backups, rotations, exposures, client_ages = map(unwrapped, wired.reporters)
+    lanes = map(unwrapped, wired.reporters)
+    npm, restarts, backups, rotations, exposures, client_ages, credentials = lanes
     assert type(npm) is NpmReporter
     assert npm.every == timedelta(hours=6)
     assert type(restarts) is RestartLane
@@ -182,6 +186,14 @@ def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
     assert (exposures.tells_the_warden, exposures.warden_not_told_for) == (True, frozenset())
     assert type(client_ages) is ClientAgesLane
     assert (client_ages.age, client_ages.every) == (timedelta(days=90), timedelta(hours=1))
+    assert type(credentials) is CredentialLane
+    limits = (credentials.every, credentials.time_limit)
+    assert limits == (timedelta(minutes=5), timedelta(minutes=15))
+
+
+def test_each_reporter_off_the_loop_has_a_slot_of_its_own(wired):
+    off = [each for each in wired.reporters if isinstance(each.reporter, ReporterOffTheLoop)]
+    assert REPORTS.most == len(off)
 
 
 def _requested(record):
@@ -405,8 +417,9 @@ def test_no_station_but_the_secret_stores_is_handed_the_landlord_caller(wired, r
     off = modules[SECRET_STORE]
     assert isinstance(off, StationOffTheLoop)
     [paused] = [held for held in vars(off).values() if isinstance(held, PausedReads)]
+    [in_turn] = [held for held in vars(paused).values() if isinstance(held, SwitchInTurn)]
     [secret_store] = [
-        held for held in vars(paused).values() if isinstance(held, SecretStoreStation)
+        held for held in vars(in_turn).values() if isinstance(held, SecretStoreStation)
     ]
     assert _reaches(vars(secret_store), LandlordCaller)
     for module, station in modules.items():

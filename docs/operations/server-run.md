@@ -124,6 +124,8 @@ A run with nothing left to do changes nothing, so running it again is always saf
   container that isn't on the client's landlord network, and a new instance or Change Manager has none
   of the files placed in the last one. A new instance's stop holds again until a person clears it, and
   it sends no heartbeat until a person [places its address](#the-instances-health-and-heartbeat) again.
+  The instance places [Change Manager's credential](#change-managers-credential) again by itself, but a
+  new Change Manager still needs this run for its settings file, and doesn't start without it.
   The landlord's placed secrets are on a volume of its own, so its new container still has them;
 - after a change to the settings file. A change to `[landlord]` starts the landlord again. A change to
   the client's repositories, apps, hosts, or share changes [the landlord's list](#changing-the-landlords-list),
@@ -311,6 +313,35 @@ fails is in the log too, and the next beat sends again.
 The same command replaces an address, with no restart. Coolify makes a new container at each deploy of
 the instance, without the file, so place it again after each one, as the stop is cleared again. If
 that's forgotten, Healthchecks alerts on the silence.
+
+## Change Manager's credential
+
+Change Manager calls the instance with a credential, a file the landlord placed in its container. A new
+container has none. So every `credential_check_every` seconds the instance asks Change Manager whether
+the instance takes the credential it holds:
+
+- **Failed,** since the file isn't there or holds another value: the instance places the store's value
+  again through the landlord, and asks for a fresh check. No person is needed.
+- **Couldn't check,** such as a Change Manager that doesn't answer, or a file it can't read: nothing is
+  placed.
+
+It places nothing while the Warden's stop holds, or from a rotation's switch of this credential until
+that rotation ends. It makes no new value: only a rotation does. A place the landlord didn't answer may
+still land, so a switch waits three minutes after one, and so does the first after the instance starts.
+
+An alert, `Change Manager's credential isn't known to work`, says which of these it is. There's one for
+each, and all stay open until the check passes, so act on the latest. The instance tries again at each
+check:
+
+| The alert says | What to do |
+|---|---|
+| The landlord refused to place it, or couldn't check the place | Look at the landlord's log, and that its list has Change Manager |
+| The store didn't give its value | Look at Bitwarden, and the instance's token |
+| It's placed again, and the instance still refuses it | Wait for the next check, since Change Manager's container may have been replaced again just after the place. If the instance's log says that one failed too, the store's value isn't the one the instance started with: start the instance again, and if that makes a new container, clear its stop and place its heartbeat address again |
+| It's placed again, and the check couldn't check | Look at Change Manager's log |
+| Its check hasn't passed within its time limit, `credential_check_time_limit` | Run the kit, when Change Manager is new and has no settings file. Otherwise look at Change Manager, and for a rotation that hasn't ended: once it's closed, the next check puts the credential back |
+
+Each place, and its answer, is a line in the instance's log, with no value in it.
 
 ## The firewall
 

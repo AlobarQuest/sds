@@ -1,12 +1,13 @@
-"""The instance's ask of Change Manager's credential check, for a rotation (rule 16).
+"""The instance's ask of Change Manager's credential check, for a rotation (rule 16) and for
+the lane that puts a credential back (`sds.instance.credential_lane`).
 
-Once a rotation has placed the new value, the instance asks Change Manager, at the host its setting
-names, whether the instance takes the credential Change Manager holds now
-(`sds.change_manager.credential_check`). It's one GET of that path alone, through the outbound
-guard, with no credential, under the instance's read time limit. It asks for a check begun after the
-ask (`FRESH`), so an answer Change Manager kept from before the switch is never this one. Change
-Manager makes its own call to the instance's paths to answer, so a value placed but not taken is
-failed, never passed.
+Once a rotation has placed the new value, and at each run of the lane, the instance asks Change
+Manager, at the host its setting names, whether the instance takes the credential Change Manager
+holds now (`sds.change_manager.credential_check`). It's one GET of that path alone, through the
+outbound guard, with no credential, under the instance's read time limit. It asks for a check begun
+after the ask (`FRESH`), so an answer Change Manager kept from before a place is never this one.
+Change Manager makes its own call to the instance's paths to answer, so a value placed but not taken
+is failed, never passed.
 
 The reply is checked before it's used (rule 30): only a 200 that's exactly the one field, holding
 passed or failed, gives that answer. Couldn't check, any other reply, a redirect, the guard's

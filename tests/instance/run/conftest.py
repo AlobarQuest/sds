@@ -7,6 +7,7 @@ import logging
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 import structlog
@@ -18,8 +19,10 @@ from sds.identity_and_secrets.landlord_migrate import MigrateCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
 from sds.identity_and_secrets.outbound import Outbound
+from sds.identity_and_secrets.placing_turn import PlacingTurn
 from sds.identity_and_secrets.secret_ages import Changed, ChangedAnswer
 from sds.identity_and_secrets.values import fingerprint_of
+from sds.instance import wiring
 from sds.instance.instance_secrets import store_for, temporaries_for, writer_for
 from sds.instance.member_stations import MemberRepository
 from sds.instance.off_the_loop import THREAD, ReporterOffTheLoop
@@ -283,6 +286,13 @@ def outside(
 @pytest.fixture
 def clock():
     return Clock()
+
+
+@pytest.fixture(autouse=True)
+def the_turn_on_the_tests_clock(monkeypatch, clock):
+    """A rotation's first switch waits three minutes, by the tests' clock."""
+    turn = partial(PlacingTurn, lambda: clock().timestamp())
+    monkeypatch.setattr(wiring, "PlacingTurn", turn)
 
 
 @pytest.fixture

@@ -61,6 +61,7 @@ from sds.instance.outside import outside_parts
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     ALERT_HUB_TOKEN_SECRET,
+    CHANGE_MANAGER_HOST,
     CLIENT_NAME,
     LANDLORD_HOST,
     RECORD_DATABASE,
@@ -455,11 +456,10 @@ def made_up_bitwarden(settings, password):
     return sdk
 
 
-def started_instance(stack, folder, router, settings, sdk, credential):
-    """The instance wired with Change Manager's `credential` and its runner's loop running, as its
-    start does, with the member onboarded on its record, and its paths, built by its start's
-    `instance_application` from that wiring. The landlord's credential is placed in `folder`
-    beforehand."""
+def wired_instance(folder, router, settings, sdk, credential):
+    """The instance wired with Change Manager's `credential`, as its start does, with the member
+    onboarded on its record, and its paths, built by its start's `instance_application` from that
+    wiring. The landlord's credential is placed in `folder` beforehand."""
     token_file, stop_file = folder / "bitwarden-token", folder / "wardens-stop"
     write_placed(token_file, a_token().reveal())
     stop_file.write_text("clear\n")
@@ -480,14 +480,18 @@ def started_instance(stack, folder, router, settings, sdk, credential):
     assert outside.launch_image == NPM_LAUNCH_IMAGE
     listed = ChangeManagerCredential([fingerprint_of(credential)])
     wired = wire(settings, outside, clock=now, credential=listed)
+    heartbeat = instances_heartbeat(PlacedFile(folder / "heartbeat-address"), outside.outbound)
+    return wired, instance_application(settings, wired, outside, heartbeat, "1" * 40, clock=now)
+
+
+def start_the_runner(stack, wired):
+    """The instance's runner, with its loop running, as its start does."""
     ending = threading.Event()
     runner = Runner(wired, now, wait=lambda seconds: ending.wait(PASS_WAIT))
     looping = threading.Thread(target=runner.run, args=(ending,), daemon=True)
     looping.start()
     stack.callback(looping.join, 10)
     stack.callback(ending.set)
-    heartbeat = instances_heartbeat(PlacedFile(folder / "heartbeat-address"), outside.outbound)
-    return wired, instance_application(settings, wired, outside, heartbeat, "1" * 40, clock=now)
 
 
 def started_change_manager(folder, router, credential):
@@ -556,7 +560,7 @@ def start(tmp_path, values, login_service):
             settings = instance_settings(tmp_path / "instance.toml", values, record)
             sdk = made_up_bitwarden(settings, password)
             credential = f"made-up-change-manager-{secrets.token_hex(16)}"
-            wired, paths = started_instance(stack, tmp_path, router, settings, sdk, credential)
+            wired, paths = wired_instance(tmp_path, router, settings, sdk, credential)
             instance = Uvicorn(uvicorn.Config(paths, log_config=None, access_log=False))
             stack.callback(instance.stop)
             router.hosts[INSTANCE] = Served(instance.port)
@@ -564,6 +568,8 @@ def start(tmp_path, values, login_service):
             stack.callback(change_manager.stop)
             for served in (instance, change_manager):
                 until(lambda served=served: served.server.started, "uvicorn to start")
+            router.hosts[settings.value_of(CHANGE_MANAGER_HOST)] = Served(change_manager.port)
+            start_the_runner(stack, wired)
             browser = Browser(change_manager.port, login)
             return Running(wired, browser, router, repository, coolify, app)
 

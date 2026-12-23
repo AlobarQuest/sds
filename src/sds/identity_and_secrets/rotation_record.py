@@ -1,7 +1,7 @@
 """The temporary secret a rotation's work holds, and the new value's fingerprint, read from its
 record: the one home of where they're kept (the Warden, 2026-12-03: in the work's record, not in
-settings). Whether the work's last switch left it unknown which value Change Manager holds, and when
-its switch was done.
+settings). Whether the work's last switch left it unknown which value Change Manager holds, when
+its switch was done, and whether a switch was asked for in a rotation that hasn't ended.
 
 It reads only entries, so the stage contract can name the temporary secret as what Watch and report
 may delete (rule 25) without importing a stage's code.
@@ -21,9 +21,9 @@ from sds.identity_and_secrets.rotation_call import (
 )
 from sds.identity_and_secrets.values import Fingerprint
 from sds.orchestrator.actors import ActorKind
-from sds.orchestrator.calls import ModuleCall
+from sds.orchestrator.calls import Call, ModuleCall
 from sds.orchestrator.entries import Called, Entry, Replied
-from sds.orchestrator.place import rotation_of
+from sds.orchestrator.place import rotation_of, where_it_stands
 from sds.orchestrator.stages import Stage
 
 
@@ -127,6 +127,26 @@ def switch_left_unsure(work: str, entries: Sequence[Entry]) -> bool:
         and entry.by.kind is ActorKind.MODULE
     ]
     return not replies or replies[-1] not in (Outcome.DONE, Outcome.FAILED)
+
+
+def is_a_switch(call: Call) -> bool:
+    """Whether the call asks the secret store module to switch to a rotation's new value."""
+    return (
+        isinstance(call, ModuleCall) and call.module == MODULE and _step_of(call.ask) is Step.SWITCH
+    )
+
+
+def may_be_switching(work: str, entries: Sequence[Entry], secret: str) -> bool:
+    """Whether the work is a rotation of `secret` that has asked for its switch and hasn't ended.
+    From that ask on, a new value may be placed while the secret still holds the old one. The ask
+    is in the record before the module is asked, so none is missed."""
+    rotation = rotation_of(work, entries)
+    if rotation is None or rotation.secret != secret:
+        return False
+    if not any(isinstance(entry, Called) and is_a_switch(entry.call) for entry in entries):
+        return False
+    place = where_it_stands(work, entries)
+    return place is None or not (place.finished or place.ends_at_once)
 
 
 def switched_at(work: str, entries: Sequence[Entry]) -> datetime | None:

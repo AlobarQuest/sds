@@ -90,7 +90,8 @@ BACKUPS: Final = Lane("a backup's or a migrations' run's ask", most=1, waits=Fal
 # `landlord_launch.START_TIMEOUT`, so starts never fill the lane every other call shares.
 STARTS: Final = Lane("a launch's start", most=1, waits=False)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
-REPORTS: Final = Lane("a report", most=5, waits=True)
+# One slot for each reporter the wiring runs off the loop, so one that hangs holds back no other.
+REPORTS: Final = Lane("a report", most=6, waits=True)
 ALERTS: Final = Lane("an alert's send", most=2, waits=True, queues=True)
 CONNECTIONS: Final = Lane("a connection to the record", most=1, waits=True)
 

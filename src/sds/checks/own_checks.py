@@ -22,6 +22,7 @@ from sds.checks.secrets_check import check_secrets
 from sds.checks.static_checks import check_format, check_lint, check_types
 from sds.checks.suppressions_check import check_suppressions
 from sds.checks.tested_rules_check import check_rule_tests
+from sds.checks.uv_version_check import check_uv_version
 from sds.checks.words_check import check_words
 
 TESTS = "tests"
@@ -38,6 +39,7 @@ CHECKS: tuple[tuple[str, Callable[[Path], Found]], ...] = (
     ("secret files", check_secret_files_ignored),
     ("pins", check_pins),
     ("image pins", check_image_pins),
+    ("uv version", check_uv_version),
     ("exception text", check_exception_text),
     ("secret names", check_secret_names),
 )

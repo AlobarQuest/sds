@@ -4,9 +4,11 @@ alarm, and the loop runs a pass on its schedule until it's told to end."""
 import os
 import signal
 import threading
+from urllib.parse import urlsplit
 
 from structlog.testing import capture_logs
 
+from sds.change_manager.sign_in_parts import CREDENTIAL_CHECK_PATH
 from sds.instance.run import until_sigterm
 from sds.instance.runner import Runner
 from sds.orchestrator.entries import Called, Happened, Moved, Proposed, StageLine
@@ -48,8 +50,10 @@ def test_the_loop_runs_a_pass_each_period_until_it_is_told_to_end(wired, clock, 
     runner = Runner(wired, clock, wait=lambda seconds: passes.append(seconds) or len(passes) > 2)
     runner.run(ending)
     assert passes == [wired.every] * 3
-    # The first pass reads left-pad's latest release and its advisories, and the others aren't due.
-    assert len(registry.sent) == 2
+    # The first pass reads left-pad's latest release and its advisories, and asks Change Manager
+    # whether its credential works. The others aren't due.
+    asked = [urlsplit(sent.url).path == CREDENTIAL_CHECK_PATH for sent in registry.sent]
+    assert (asked.count(False), asked.count(True)) == (2, 1)
 
 
 def test_sigterm_ends_the_loop_after_the_pass_it_is_in(wired, clock, dependencies):

@@ -72,7 +72,12 @@ INVENTORY: Final = (
         CHANGE_MANAGER_CREDENTIAL,
         Kind.SDS_MAKES,
         Reached.BY_NAME,
-        (INSTANCE_SECRETS, "sds.identity_and_secrets.rotation", "sds.change_manager.run"),
+        (
+            INSTANCE_SECRETS,
+            "sds.identity_and_secrets.rotation",
+            "sds.identity_and_secrets.put_back",
+            "sds.change_manager.run",
+        ),
         (Placed("Change Manager's container", CREDENTIAL_FILE),),
     ),
     Secret(

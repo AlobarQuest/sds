@@ -82,4 +82,4 @@ def test_ready_gives_each_lane_the_stop_the_alerts_and_the_heartbeat(
         "alerts": "passed",
         "heartbeat": "set up",
     }
-    assert len(wired.reporters) == 6
+    assert len(wired.reporters) == 7

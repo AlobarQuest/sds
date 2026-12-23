@@ -44,7 +44,7 @@ export SDS_TEST_DATABASE=postgresql://postgres@127.0.0.1:5432/sds_test
 | Command | What it does |
 |---|---|
 | `uv sync --frozen` | Creates `.venv` with the tools that `uv.lock` pins |
-| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, exception text, and secret names, prints one answer for each, and counts the recorded failures |
+| `make check` | Runs lint, format, types, suppressions, tests, rule tests, areas, words, secrets, secret files, pins, image pins, uv version, exception text, and secret names, prints one answer for each, and counts the recorded failures |
 | `make fix` | Applies Ruff's fixes and formatting |
 
 ## What `make check` answers
@@ -165,6 +165,14 @@ A Dockerfile may take an image of `images/base/Dockerfile` as a build argument w
 
 - `src/sds/checks/image_pins_check.py`, `image_names.py`, and `dockerfile_fetches.py` beside it say
   what it reads.
+
+The uv version check fails when the places that name uv's version don't name one: the `uv` image in
+`images/base/Dockerfile`, `uv_build` in `pyproject.toml`, and each workflow's `setup-uv` step. A
+step that names no version fails too. It gives couldn't check when the image or the build backend
+can't be read.
+
+- `src/sds/checks/uv_version_check.py` says why, and `docs/operations/dependency-updates.md` how to
+  move uv.
 
 The exception text check fails on code that reads meaning out of an exception's text, by comparing
 it, matching its start or end, or running a pattern over it. A line that has to is excused only by a
