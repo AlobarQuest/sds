@@ -116,6 +116,13 @@ def test_a_version_given_before_uses_is_the_steps(tmp_path: Path) -> None:
     assert "other.yml line 6 names 0.10.9" in result.reason
 
 
+def test_a_version_under_another_key_isnt_the_steps(tmp_path: Path) -> None:
+    steps = f'      - {USES}\n        env:\n          version: "0.14.0"\n'
+    result = _answer(_with_workflow(tmp_path, steps))
+    assert result.answer is Answer.FAILED
+    assert "other.yml line 4's setup-uv step names no version" in result.reason
+
+
 @pytest.mark.parametrize(
     "steps",
     [

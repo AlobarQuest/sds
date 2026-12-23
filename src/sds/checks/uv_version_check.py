@@ -31,6 +31,7 @@ SETUP_UV: Final = re.compile(
     re.I,
 )
 STEP_START: Final = re.compile(r" *-(?: |$)")
+WITH: Final = re.compile(r" *(?:- +)?with:")
 STEP_VERSION: Final = re.compile(r'^ +version: "(?P<version>[^"]+)"$')
 
 
@@ -94,8 +95,7 @@ def _step(lines: list[str], index: int) -> list[str] | None:
     start = index
     if "-" not in used["before"]:
         # The step's other keys are as deep as `uses:`, so the first line less deep is its dash's.
-        key = _indent(lines[index])
-        start = next((at for at in range(index, -1, -1) if _indent(lines[at]) < key), index)
+        start = _above(lines, index)
     if STEP_START.match(lines[start]) is None:
         return None
     dash = _indent(lines[start])
@@ -106,7 +106,18 @@ def _step(lines: list[str], index: int) -> list[str] | None:
 
 
 def _step_version(step: list[str]) -> str | None:
-    return next((found["version"] for line in step if (found := STEP_VERSION.match(line))), None)
+    """The `version` its `with:` gives. One under another key, such as `env:`, isn't uv's."""
+    for index, line in enumerate(step):
+        found = STEP_VERSION.match(line)
+        if found is not None and WITH.match(step[_above(step, index)]) is not None:
+            return found["version"]
+    return None
+
+
+def _above(lines: list[str], index: int) -> int:
+    """Where the line that holds the one at `index` is: the nearest before it that's less deep."""
+    depth = _indent(lines[index])
+    return next((at for at in range(index, -1, -1) if _indent(lines[at]) < depth), index)
 
 
 def _indent(line: str) -> int:
