@@ -146,6 +146,11 @@ def is_the_rollbacks(name: str) -> bool:
     return any(try_of(name, call) is not None for call in CALLS)
 
 
+def is_the_rollbacks_deploy(name: str) -> bool:
+    """Whether `name` is the rollback's deploy of the app, under any retry or try."""
+    return try_of(name, ROLLBACK_DEPLOY) is not None
+
+
 def writes_the_revert(name: str) -> bool:
     """Whether `name` is the revert's own call: it writes SDS's branch alone, which the work's end
     deletes once a reply names its commit."""

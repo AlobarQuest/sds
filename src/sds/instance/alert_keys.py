@@ -106,6 +106,12 @@ def restart_key(instance: str, member: MemberName | None) -> str:
     return f"sds:{key_part(instance)}:restart:{key_part(about)}"
 
 
+def down_key(instance: str, member: MemberName) -> str:
+    """One key for each member's app that's down, resolved once the app is back."""
+    about = json.dumps([member.client, member.name])
+    return f"sds:{key_part(instance)}:app-down:{key_part(about)}"
+
+
 def backup_key(instance: str, member: MemberName | None) -> str:
     """One key for each member whose backups missed a night, and one for the client's members."""
     about = json.dumps(None if member is None else [member.client, member.name])
@@ -117,9 +123,9 @@ def record_backup_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:record-backup"
 
 
-def rotation_key(instance: str, secret: str) -> str:
-    """One key for each secret house rule 2's lane reports."""
-    return f"sds:{key_part(instance)}:rotation:{key_part(secret)}"
+def rotation_key(instance: str, secret: str | None) -> str:
+    """One key for each secret house rule 2's lane reports, and one for the works it can't read."""
+    return f"sds:{key_part(instance)}:rotation:{key_part(secret or '')}"
 
 
 def credential_key(instance: str, state: str) -> str:

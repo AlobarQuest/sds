@@ -1,63 +1,93 @@
 """Release beside a restart (house rule 4; rule 21).
 
-A restart of a member's app and the member's other work don't act at Release at once. A deploy in
-flight means the app is down by plan, and a restart then would act against that plan. So, before a
-work's first ask at Release in its round, the conveyor reads the record:
+A restart of a member's app and a deploy or a rollback of it never act at once. "Acting" is
+`sds.orchestrator.under_way`'s, the same as house rule 4's lane reads: asked for, not settled, and
+only within the time limit of the stage that asked. So the conveyor reads the record before each act
+at Release:
 
-- A restart waits while any other unfinished work of its member stands at Release, apart from a
-  restart that hasn't asked there.
-- Any work waits while a restart of its member stands at Release and has asked there in its round.
+- A restart waits while any other work of its member is acting: a deploy, a rollback, or another
+  restart.
+- Any other work waits while a restart of its member is acting.
+- Work that's acting goes on.
 
-A restart that hasn't asked yields to the other work, and to no restart that hasn't asked either,
-so two works never wait on each other. Work at
-Make or Verify hasn't touched the app, so it holds nothing back. A backup doesn't touch the app
-either, so a backup neither waits nor holds anything back. Work that's finished or ended holds
-nothing back. Each wait is under Release's time limit, past which the alarm raises the work.
+And before a rollback asks for its deploy at Watch and report, it waits while a restart of its
+member is acting and hasn't read the app's health yet (`why_a_rollback_waits`). After that the
+restart only reads, and the rollback is what brings the app back.
+
+Work waits only for work that's acting, which never waits here in turn, so two works never wait on
+each other. Work that has asked nothing, stuck or held work, and a backup hold nothing back. Work
+past its bound, or that the Warden retries, isn't acting, so it waits for what is before it asks
+again. Each wait is under the stage's time limit, past which the alarm raises the work.
+
+Work that can't be read holds back its own member's work, and no other member's. When it can't be
+said whose it is, it holds nothing back here: the runner raises it by name on every pass.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from datetime import datetime
 
-from sds.orchestrator.entries import Called, Entry
-from sds.orchestrator.place import backup_of, first_entry, restart_of, where_it_stands
-from sds.orchestrator.stages import Stage
-from sds.record.work_list import WorkList
+from sds.orchestrator.entries import Entry
+from sds.orchestrator.limits import TimeLimits
+from sds.orchestrator.place import first_entry, restart_of, where_it_stands
+from sds.orchestrator.under_way import asks_on_the_app, is_acting
+from sds.record.member_entries import MemberName
+from sds.record.work_list import UnreadWork, WorkList, read_work
+from sds.release.restart import is_the_restarts_read
 
 
-def why_it_waits(work: str, entries: Sequence[Entry], round: int, works: WorkList) -> str | None:
-    """Why the work, at Release in `round`, waits before its first ask there, or None when it
-    doesn't. The caller gives work that names its member and isn't a backup. Raises when the
-    record can't be read."""
-    first = first_entry(work, entries)
-    assert first is not None
-    if _asked(entries, round):
+def why_it_waits(
+    work: str, entries: Sequence[Entry], works: WorkList, limits: TimeLimits, now: datetime
+) -> str | None:
+    """Why the work, at Release, waits before its next act there, or None when it doesn't. The
+    caller gives work that names its member and isn't a backup. Raises when the record can't be
+    read."""
+    if is_acting(work, entries, limits, now):
         return None
     is_a_restart = restart_of(work, entries) is not None
-    for other in sorted(works.works()):
-        if other == work:
-            continue
-        theirs = tuple(works.entries(other))
-        their_first = first_entry(other, theirs)
-        if their_first is None or (their_first.client, their_first.member) != (
-            first.client,
-            first.member,
-        ):
-            continue
-        place = where_it_stands(other, theirs)
-        if place is None or place.stage is not Stage.RELEASE:
-            continue
-        if place.finished or place.ended is not None or backup_of(other, theirs) is not None:
-            continue
+    for other, theirs in _the_members_others(work, entries, works):
+        if isinstance(theirs, UnreadWork):
+            return f"the work waits at Release while {other}, of its member, can't be read"
         their_restart = restart_of(other, theirs) is not None
-        if their_restart and _asked(theirs, place.round):
-            return f"the work waits at Release while the restart {other}, of its member, is there"
-        if is_a_restart and not their_restart:
-            return f"the restart waits at Release while {other}, of its member, is at Release"
+        if (is_a_restart or their_restart) and is_acting(other, theirs, limits, now):
+            what = "the restart " if their_restart else ""
+            return f"the work waits at Release while {what}{other}, of its member, is under way"
     return None
 
 
-def _asked(entries: Sequence[Entry], round: int) -> bool:
-    """Whether the work has asked a station at Release in `round`."""
-    return any(
-        isinstance(entry, Called) and (entry.stage, entry.round) == (Stage.RELEASE, round)
-        for entry in entries
-    )
+def why_a_rollback_waits(
+    work: str, entries: Sequence[Entry], works: WorkList, limits: TimeLimits, now: datetime
+) -> str | None:
+    """Why the work, at Watch and report, waits before its rollback's deploy, or None when it
+    doesn't. Raises when the record can't be read."""
+    for other, theirs in _the_members_others(work, entries, works):
+        if isinstance(theirs, UnreadWork):
+            # The app is on the failed release, so a work that can't be read doesn't keep it there.
+            # The runner raises that work by name on every pass.
+            continue
+        if restart_of(other, theirs) is None or not is_acting(other, theirs, limits, now):
+            continue
+        place = where_it_stands(other, theirs)
+        assert place is not None
+        if not any(is_the_restarts_read(ask.name) for ask in asks_on_the_app(place, theirs)):
+            return f"the rollback waits while the restart {other}, of its member, is under way"
+    return None
+
+
+def _the_members_others(
+    work: str, entries: Sequence[Entry], works: WorkList
+) -> Iterator[tuple[str, tuple[Entry, ...] | UnreadWork]]:
+    """Each other work of the work's member, by name, with its entries or as unread."""
+    first = first_entry(work, entries)
+    assert first is not None
+    member = MemberName(client=first.client, name=first.member)
+    for other in sorted(works.works()):
+        if other == work:
+            continue
+        theirs = read_work(works, other)
+        if isinstance(theirs, UnreadWork):
+            its_member = theirs.member
+        else:
+            opening = first_entry(other, theirs)
+            its_member = opening and MemberName(client=opening.client, name=opening.member)
+        if its_member == member:
+            yield other, theirs

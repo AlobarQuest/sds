@@ -14,10 +14,13 @@ from sds.orchestrator.conveyor import Orchestrator, StepKind
 from sds.orchestrator.entries import (
     Accepted,
     Cancelled,
+    Happened,
     Moved,
     Outcome,
     Replied,
+    Requested,
     Retried,
+    SecretToRotate,
     StageLine,
     Stuck,
     is_repeat,
@@ -68,6 +71,12 @@ class InMemoryRecord:
     def works(self):
         """Every work it holds, as `PostgresWorkList` lists them."""
         return tuple(dict.fromkeys(entry.work for entry in self.kept))
+
+    def opening(self, work):
+        """The entry that says whose the work is, as `PostgresWorkList` gives it."""
+        kinds = (Requested, Happened, SecretToRotate)
+        found = [each for each in self.kept if each.work == work and isinstance(each, kinds)]
+        return found[0] if len(found) == 1 else None
 
     def add(self, entry):
         self.check_kind(entry)

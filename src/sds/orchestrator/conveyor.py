@@ -105,14 +105,15 @@ report, as the running-commit read does. At Release, each of a restart's health 
 first waits the set time after the reply to the read before it (`sds.release.restart`), so a
 restarting app isn't read without a pause; the work waits under Release's limit, with no alert.
 
-At Release, before the first ask of work that names its member, a step reads the record through
-`works`: a restart waits while the member's other unfinished work is at Release, and other work
-waits while a restart of the member has asked there (`sds.orchestrator.beside_a_restart`). The work
-waits under Release's limit, with no alert, and past the limit the alarm raises it (rule 21). With
-no `works` joined, the step is refused by name and adds nothing. Every step at Release also waits
-while a member's default branch catches up with a rollback of other work of that member's
-(`sds.orchestrator.beside_a_rollback`), a call already out included, so nothing of theirs is
-released meanwhile.
+At Release, before each act of work that names its member, a step reads the record through `works`:
+a restart waits while a deploy, a rollback, or another restart of the member's app is acting, and
+other work waits while a restart of it is (`sds.orchestrator.under_way`,
+`sds.orchestrator.beside_a_restart`). A rollback's deploy, at Watch and report, waits so too. The
+work waits under its stage's limit, with no alert, and past the limit the alarm raises it (rule 21).
+With no `works` joined, the step is refused by name and adds nothing. Every step at Release, but a
+restart's, also waits while a member's default branch catches up with a rollback of other work of
+that member's (`sds.orchestrator.beside_a_rollback`), a call already out included, so nothing of
+theirs is released meanwhile.
 
 Work the Warden closed, or the client cancelled, reads nothing again at Watch and report (D-152):
 the stage is given that the work ended (`Given.ended`), and a running-commit read or health read
@@ -187,7 +188,7 @@ from sds.members_and_directives.kinds_of_change import SECURITY_PATCH
 from sds.members_and_directives.people import Member
 from sds.members_and_directives.version_limits import ReadsVersionLimits
 from sds.orchestrator.actors import Actor, ActorKind
-from sds.orchestrator.beside_a_restart import why_it_waits
+from sds.orchestrator.beside_a_restart import why_a_rollback_waits, why_it_waits
 from sds.orchestrator.beside_a_rollback import why_it_waits_for_a_rollback
 from sds.orchestrator.budget import Budget
 from sds.orchestrator.calls import Asked, Call, ModelCall, Reply, reply_problem
@@ -285,7 +286,11 @@ from sds.watch_and_report.branches import deletes_answered
 from sds.watch_and_report.health_after import is_the_health_read
 from sds.watch_and_report.read_again import is_a_read, reads_again
 from sds.watch_and_report.restart import is_the_restart_read
-from sds.watch_and_report.revert import is_the_rollbacks, writes_the_revert
+from sds.watch_and_report.revert import (
+    is_the_rollbacks,
+    is_the_rollbacks_deploy,
+    writes_the_revert,
+)
 from sds.watch_and_report.wait import check_wait
 
 KINDS_OF_SHAPE = tuple(dict.fromkeys(kind for kind, _ in SECRET_SHAPES))
@@ -303,7 +308,7 @@ NO_MAKE_PARTS = "Make needs the member's footprint Make part"
 ANOTHER_MEMBERS_MAKE_PART = "the footprint Make part read is for another member, or isn't one"
 NO_HELD_UPDATES = "checking the holds needs the member's held updates"
 NOT_THE_MEMBERS_HOLDS = "the held updates read aren't all the member's"
-NO_WORKS = "Release needs the record's list of works, to see the member's other work there"
+NO_WORKS = "the record's list of works isn't joined, to see the member's other work"
 
 
 # The facts on the line that refuses a change request, at each stage that does.
@@ -404,9 +409,10 @@ class Orchestrator:
     every step, and at Watch and report, for work Release deployed. `make_parts` reads the member's
     footprint Make part; it's needed only at Make, on every step, and at Release, on every step of
     work whose round's candidate names a database to migrate, for the member's migration command
-    (D-172). `works` lists every work the
-    record holds; it's needed at Release, before the first ask of work that names its member, to
-    see whether it waits beside a restart (`sds.orchestrator.beside_a_restart`).
+    (D-172). `works` lists every work the record holds; it's needed at Release, for work that names
+    its member, to see whether it waits beside a restart or a rollback
+    (`sds.orchestrator.beside_a_restart`, `beside_a_rollback`), and before a rollback's deploy at
+    Watch and report.
 
     `wait` is the value of Watch and report's wait, in seconds, the caller's to read. It must be
     below Watch and report's time limit.
@@ -502,7 +508,9 @@ class Orchestrator:
         if self._refuses_the_request(place, entries):
             return self._refuse_the_request(place, now)
         if place.stage is Stage.RELEASE:
-            waits = self._beside_a_rollback(place, entries)
+            waits = self._beside_a_rollback(place, entries) or self._beside_a_restart(
+                place, entries, now
+            )
             if waits is not None:
                 return waits
         out = _still_asked(place, entries)
@@ -745,10 +753,6 @@ class Orchestrator:
         overspent = None if place.ended is not None else self.budget.is_overspent(place)
         if overspent is not None:
             return self._stop(place, overspent, now)
-        if place.stage is Stage.RELEASE:
-            beside = self._beside_a_restart(place, entries)
-            if beside is not None:
-                return beside
         stage = self.stages.get(place.stage)
         if stage is None:
             return Step(StepKind.REFUSED, f"{place.stage.value} isn't joined")
@@ -796,7 +800,8 @@ class Orchestrator:
             waits = RESTART_READ_WAITS if place.stage is Stage.RELEASE else READ_WAITS
             return Step(StepKind.WAITING, waits)
         if returned.call is not None:
-            return self._place_call(place, returned.call, now)
+            beside = self._before_a_rollbacks_deploy(place, given.entries, returned.call, now)
+            return beside or self._place_call(place, returned.call, now)
         if returned.outcome is Outcome.STUCK:
             return self._stuck(place, returned, now)
         if returned.outcome is Outcome.HELD:
@@ -812,23 +817,40 @@ class Orchestrator:
         stops = self._keep(place, line, f"the line from {place.stage.value}", now)
         return stops or Step(StepKind.RAN)
 
-    def _beside_a_restart(self, place: Place, entries: Sequence[Entry]) -> Step | None:
-        """The wait at Release of a restart beside the member's other work there, or of other work
-        beside a restart that has asked there; None when the work doesn't wait, and for a backup,
-        which doesn't touch the app. With no list of works joined, other work that names its member
-        is refused, so a later step asks again."""
+    def _beside_a_restart(
+        self, place: Place, entries: Sequence[Entry], now: datetime
+    ) -> Step | None:
+        """The wait at Release of a restart beside the member's other work that's acting on the app,
+        or of other work beside a restart that is; None when the work doesn't wait, and for a
+        backup, which doesn't touch the app. With no list of works joined, other work that names its
+        member is refused, so a later step asks again."""
         if first_entry(place.work, entries) is None or backup_of(place.work, entries) is not None:
             return None
         if self.works is None:
             return Step(StepKind.REFUSED, NO_WORKS)
-        why = why_it_waits(place.work, entries, place.round, self.works)
+        why = why_it_waits(place.work, entries, self.works, self.limits, now)
+        return None if why is None else Step(StepKind.WAITING, why)
+
+    def _before_a_rollbacks_deploy(
+        self, place: Place, entries: Sequence[Entry], call: Call, now: datetime
+    ) -> Step | None:
+        """The wait of a rollback's deploy, at Watch and report, beside a restart of the member's
+        app that's acting; None when the call isn't that deploy, or doesn't wait."""
+        if place.stage is not Stage.WATCH_AND_REPORT or not is_the_rollbacks_deploy(call.name):
+            return None
+        if self.works is None:
+            return Step(StepKind.REFUSED, NO_WORKS)
+        why = why_a_rollback_waits(place.work, entries, self.works, self.limits, now)
         return None if why is None else Step(StepKind.WAITING, why)
 
     def _beside_a_rollback(self, place: Place, entries: Sequence[Entry]) -> Step | None:
         """The wait at Release of work whose member's default branch catches up with a rollback of
-        other work; None when it doesn't wait, and for a backup, which releases nothing. Work that
-        names its member is refused with no list of works joined, as beside a restart."""
-        if first_entry(place.work, entries) is None or backup_of(place.work, entries) is not None:
+        other work; None when it doesn't wait, and for a backup or a restart, which release nothing.
+        Work that names its member is refused with no list of works joined, as beside a restart."""
+        releases_nothing = any(
+            of(place.work, entries) is not None for of in (backup_of, restart_of)
+        )
+        if first_entry(place.work, entries) is None or releases_nothing:
             return None
         if self.works is None:
             return Step(StepKind.REFUSED, NO_WORKS)

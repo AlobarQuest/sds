@@ -13,8 +13,8 @@ dependency than its lock file locks: its rule compares the two versions' major n
 advisory data: the installed version, the advisories' ids, the range they make vulnerable, and the
 lowest published version outside it, or `NO_NEW_VERSION` when none is. Its rule gives a security
 patch, which house rule 7 covers, when the range holds the installed version and the fix is outside
-it, and none when the range doesn't hold it (house rule 7). `APP_DOWN` is a member's app that's
-down by accident, whose rule gives a restart (house rule 4). `BACKUP_DUE` is a member's backup
+it, and none when the range doesn't hold it (house rule 7). `APP_DOWN` is a member's app that's down
+and to be restarted, whose rule gives a restart (house rule 4). `BACKUP_DUE` is a member's backup
 that's due, whose one value names its databases, each by the landlord's name, joined by
 `DATABASES_SPLIT` (`databases_value`, read back by `databases_in`); its rule gives a backup (house
 rule 5).

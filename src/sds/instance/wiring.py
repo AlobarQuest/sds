@@ -127,7 +127,7 @@ from sds.intake.fact_texts import FACT_TEXTS
 from sds.intake.kinds_of_fact import KINDS_OF_FACT
 from sds.intake.npm_settings import NPM_READ_EVERY
 from sds.intake.npm_updates import NpmDependencies, NpmReport, NpmReporter
-from sds.intake.restart_lane import RestartLane, RestartReport
+from sds.intake.restart_lane import AppBack, AppDown, RestartLane, RestartReport
 from sds.intake.restart_settings import (
     HOUSE_RULE_4_OFF,
     RESTART_ATTEMPTS,
@@ -213,6 +213,8 @@ class RecordOfWork(Record, WorkList, Protocol):
 type Report = (
     NpmReport
     | RestartReport
+    | AppDown
+    | AppBack
     | BackupReport
     | BackupMissed
     | RotationReport
@@ -320,12 +322,7 @@ def wire(
     model = Actor(ActorKind.MODEL, settings.value_of(MODEL_NAME))
     background = Background()
     turn = PlacingTurn()
-    limits = TimeLimits(
-        {
-            stage: timedelta(seconds=settings.value_of(setting))
-            for stage, setting in TIME_LIMIT_SETTING_OF.items()
-        }
-    )
+    limits = the_time_limits(settings)
     sender = AlertBook(
         SenderOffTheLoop(outside.sender, background),
         clock,
@@ -468,9 +465,19 @@ def wire(
     )
 
 
+def the_time_limits(settings: Settings) -> TimeLimits:
+    return TimeLimits(
+        {
+            stage: timedelta(seconds=settings.value_of(setting))
+            for stage, setting in TIME_LIMIT_SETTING_OF.items()
+        }
+    )
+
+
 def restart_lane(settings: Settings, outside: Outside, timeout: float) -> RestartLane:
     """House rule 4's lane, from its settings. Its reads of an app's health are the health
     module's, and an app that's couldn't check is raised past Intake's time limit."""
+    limits = the_time_limits(settings)
 
     def health(host: str, path: str) -> HealthAnswer:
         return HealthReader(host, path, outside.outbound, timeout=timeout).read()
@@ -486,9 +493,8 @@ def restart_lane(settings: Settings, outside: Outside, timeout: float) -> Restar
         every=timedelta(seconds=settings.value_of(RESTART_LANE_EVERY)),
         attempts=settings.value_of(RESTART_ATTEMPTS),
         window=timedelta(seconds=settings.value_of(RESTART_WINDOW)),
-        couldnt_check_after=timedelta(
-            seconds=settings.value_of(TIME_LIMIT_SETTING_OF[Stage.INTAKE])
-        ),
+        couldnt_check_after=limits.of(Stage.INTAKE),
+        limits=limits,
     )
 
 
