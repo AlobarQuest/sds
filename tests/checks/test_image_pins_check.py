@@ -284,6 +284,8 @@ def test_a_workflows_container_is_an_image_or_a_mapping_that_holds_one(check):
     assert check({path: f"{job}: node@{DIGEST}\n"}).answer is Answer.PASSED
     assert check({path: f"{job}:\n      image: node:22\n"}).answer is Answer.FAILED
     assert check({path: f"{job}:\n      image: node@{DIGEST}\n"}).answer is Answer.PASSED
+    assert check({path: f"{job}:\n\n      # one\n      node:22\n"}).answer is Answer.FAILED
+    assert check({path: f"{job}:\n"}).answer is Answer.FAILED
 
 
 # `images/one/Dockerfile` makes SDS's image `sds-one`.

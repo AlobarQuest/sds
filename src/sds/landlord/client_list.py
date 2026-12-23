@@ -16,7 +16,7 @@ one, which may give what the new one took away: that's couldn't check.
 A record of a create is written here too (`write_created`), so one that would name what another
 client holds is refused before it's written (rule 18); and so is a new list (`change`), which
 `change_list` gives. Each holds one lock, a file's, across its check and its write, since that
-command is another process. A change keeps the new list as the last good one too, before it's put in
+command is another process. A change keeps the new list as the last good one too, once it's in
 place, so nothing it took away can come back.
 """
 
@@ -78,15 +78,16 @@ class ClientList:
 
     def change(self, given: bytes) -> bool:
         """Puts the list `given` in place when all of it is good; whether it's another one than was
-        there. `ListError` names every problem, and an `OSError`, or a `JournalError` for one that
-        can't be kept, is a list not put in place."""
+        there. `ListError` names every problem, and an `OSError` is a list not put in place. A
+        `JournalError` may be one in place that isn't kept as the last good one yet: the same change
+        made again keeps it, and so does the next ask."""
         with self._held():
             good_clients(given, read_created(self._journal), self._served_here)
+            another = not self._path.exists() or self._path.read_bytes() != given
+            if another:
+                replace_file(self._path, given)
             self._keep(given)
-            if self._path.exists() and self._path.read_bytes() == given:
-                return False
-            replace_file(self._path, given)
-            return True
+            return another
 
     def in_place(self) -> Result:
         """Whether the file in place is a good list, and so the one in use."""

@@ -131,3 +131,14 @@ def test_rule_26_a_landlord_whose_container_has_more_access_is_failed_before_a_s
         assert "access" in lines[-2]["reason"]
     [landlord] = world.server.named("landlord-")
     assert world.server.boxes[landlord].files == {}
+
+
+def test_rule_26_a_landlord_with_a_mount_its_file_doesnt_give_is_failed_before_a_secret_is_placed(
+    world,
+):
+    world.coolify.mounts_besides = {("/etc", "/host")}
+    code, lines, _ = world.run()
+    assert (code, lines[-1]["at"]) == (1, "landlord")
+    assert "access" in lines[-2]["reason"]
+    [landlord] = world.server.named("landlord-")
+    assert world.server.boxes[landlord].files == {}

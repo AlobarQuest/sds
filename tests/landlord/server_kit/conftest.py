@@ -59,6 +59,7 @@ class Box:
     folders: set[str] = field(default_factory=set)
     running: bool = True
     least_access: bool = True
+    mounts: set[tuple[str, str]] = field(default_factory=set)
     # Its address on each network it was given one on.
     addresses: dict[str, IPv4Address] = field(default_factory=dict)
 
@@ -148,6 +149,7 @@ class FakeServer(Server):
             frozenset(box.networks),
             box.running,
             box.least_access,
+            frozenset(box.mounts),
         )
 
     def address_on(self, name, network):
@@ -306,6 +308,7 @@ class FakeCoolify:
         self.deploys = 0
         # Whether it gives a service's container what its compose file says of its access.
         self.keeps_the_least_access = True
+        self.mounts_besides = set()
 
     def person_adds_destinations(self):
         names = Names(self.client)
@@ -389,6 +392,9 @@ class FakeCoolify:
             cpus, memory = env["SDS_LANDLORD_CPUS"], env["SDS_LANDLORD_MEMORY"]
             box = Box(image, *_limits(cpus, memory), {uuid}, own)
             box.least_access = self.keeps_the_least_access and "    read_only: true\n" in compose
+            mounted = re.findall(r"^      - ([\w./-]+):(/\S+)$", compose, re.MULTILINE)
+            box.mounts = {(f if f.startswith("/") else "volume", at) for f, at in mounted}
+            box.mounts |= self.mounts_besides
             # Its two volumes outlive the container.
             each.setdefault("volume", ({}, set()))
             box.files, box.folders = each["volume"]

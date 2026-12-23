@@ -100,6 +100,18 @@ def test_rule_32_a_client_a_change_removed_never_comes_back_by_a_bad_edit_after_
     assert landlord.ask(GITHUB_TOKEN_PATH, ASK)[0] == 200
 
 
+def test_rule_32_a_change_that_wasnt_put_in_place_is_never_the_list_in_use(landlord):
+    path, journal = landlord.paths["clients"], landlord.launches.journal
+    without_b = LIST[: LIST.index("[clients.client-b.repositories")].encode()
+    assert landlord.ask(GITHUB_TOKEN_PATH, ASK)[0] == 200
+    elsewhere = path.parent / "no-such-folder" / path.name
+    with pytest.raises(OSError):
+        ClientList(elsewhere, path.parent / "state", journal, SERVED_HERE).change(without_b)
+    path.write_text("not toml [")
+    ask = {"resource": "b-web"}
+    assert landlord.ask(GITHUB_TOKEN_PATH, ask, client="client-b")[0] == 200
+
+
 @pytest.mark.parametrize(
     "given",
     [

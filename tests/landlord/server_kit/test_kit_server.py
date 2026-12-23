@@ -43,6 +43,10 @@ CONTAINER = {
     "HostConfig": {"NanoCpus": 250_000_000, "Memory": 384 * MIB, "ExtraHosts": None},
     "NetworkSettings": {"Networks": {"one": {}, "two": {}}},
     "State": {"Running": True},
+    "Mounts": [
+        {"Type": "volume", "Name": "x", "Source": "/var/lib/docker/x", "Destination": "/kept"},
+        {"Type": "bind", "Source": "/etc", "Destination": "/host"},
+    ],
 }
 
 
@@ -131,6 +135,7 @@ def test_a_containers_details_are_what_it_runs_as(docker_api, server):
         frozenset({"one", "two"}),
         True,
         False,
+        frozenset({("volume", "/kept"), ("/etc", "/host")}),
     )
     assert server.details("gone") is None
 

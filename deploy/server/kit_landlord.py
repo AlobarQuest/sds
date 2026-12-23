@@ -14,6 +14,7 @@ from kit_derived import (
     GITHUB_APP_KEY,
     LANDLORD_NAME,
     LAUNCHES_FOLDER,
+    STATE,
     landlords_environment,
     landlords_list,
 )
@@ -31,6 +32,10 @@ from sds.landlord.clients import Share
 from sds.landlord.coolify import DIGEST
 
 COMPOSE: Final = "landlord.compose.yaml"
+# What its compose file mounts: a volume for each folder it writes to, and Docker's socket.
+MOUNTS: Final = frozenset(
+    {("volume", STATE), ("volume", str(PLACED)), (DOCKER_SOCKET, DOCKER_SOCKET)}
+)
 # The network of the destination every Coolify server starts with, where the service's record goes.
 COOLIFYS_NETWORK: Final = "coolify"
 SECRET_MODE: Final = 0o400
@@ -138,7 +143,7 @@ def _check_runs_as_given(found: Details, image: str, limits: Share) -> None:
     """Stops, too, when the landlord's container has more access than its compose file gives it, by
     an earlier kit's file or by Coolify: before its secrets are placed there."""
     check_runs_as_given(found, image, limits)
-    if not found.least_access:
+    if not found.least_access or found.mounts != MOUNTS:
         raise failed(f"{found.name} has more access than {COMPOSE} gives; it's left as it is")
 
 

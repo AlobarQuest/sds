@@ -28,6 +28,7 @@ KEY: Final = re.compile(
 MENTIONS_KEY: Final = re.compile(
     r"(?<![\w.-])(?:(?:image|container)\s*:(?:\s|$)|(['\"])(?:image|container)\1\s*:)"
 )
+A_KEY: Final = re.compile(r"\s*[\w-]+:(?:\s|$)")
 DIGEST_GIVEN: Final = r"(?::[\w.-]+)?@sha256:(?:[0-9a-f]{64}(?![0-9a-f])|<digest>)"
 
 
@@ -39,15 +40,22 @@ def image_keys(lines: list[str], name: Path) -> tuple[int, list[str]]:
         if line.lstrip().startswith("#") or MENTIONS_KEY.search(line) is None:
             continue
         found = KEY.fullmatch(line)
-        if found is not None and found["key"] == "container" and found["value"] is None:
+        key, value = (found["key"], found["value"]) if found is not None else (None, None)
+        if key == "container" and value is None and _holds_keys(lines[number:]):
             # A mapping, whose own `image:` is on a line of its own.
             continue
         count += 1
-        if found is None or found["value"] is None:
+        if value is None:
             problems.append(f"{name} line {number} has an image: the check can't read")
-        elif PINNED.fullmatch(found["value"]) is None:
+        elif PINNED.fullmatch(value) is None:
             problems.append(f"{name} line {number} names an image not pinned by digest")
     return count, problems
+
+
+def _holds_keys(after: list[str]) -> bool:
+    """Whether the first line of content of those `after` a key is another key's."""
+    content = (line for line in after if line.strip() and not line.lstrip().startswith("#"))
+    return A_KEY.match(next(content, "")) is not None
 
 
 def sds_images(lines: list[str], name: Path, images: frozenset[str]) -> tuple[int, list[str]]:

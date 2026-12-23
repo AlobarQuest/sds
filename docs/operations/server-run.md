@@ -133,8 +133,9 @@ landlord and that client's instance and nothing else. Until both have joined, it
 (rule 26): its image by digest, limits on its processors and memory, a read-only root file system, no
 capability, and no way to gain one. It writes to two volumes and nowhere else: `sds-landlord-state`, at
 `/var/lib/sds-landlord`, and `sds-landlord-placed`, at `/run/sds`, where the kit places its secrets.
-The kit reads this back from Docker before it places a secret, and stops at a landlord with more access,
-which it leaves as it is. A launch and the probe have no capability either.
+The kit reads this and its mounts back from Docker before it places a secret, and stops at a landlord
+with more access, which it leaves as it is. A deploy of the landlord starts it with the secrets already
+on that volume, so run the kit right after one. A launch and the probe have no capability either.
 
 **A launch's image.** A launch starts only from an image that `SDS_LANDLORD_LAUNCH_IMAGES` lists, by
 digest, and the landlord doesn't start without that list. The kit fills it in from
