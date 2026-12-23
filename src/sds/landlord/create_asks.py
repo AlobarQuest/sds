@@ -151,9 +151,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     if client.share is None or hosting is None:
         return couldnt_check(resource, "the client's list gives it no share or no hosting")
     network, destination = _network(hosting, create.kind)
-    if ask.network != network:
-        return refused(resource)
-    if not _names_its_own(client, create.kind, ask):
+    if ask.network != network or not _names_its_own(client, create.kind, ask):
         return refused(resource)
     if is_over_share(landlord.launches, name, client, ask.cpu_millicores, ask.memory_mib):
         return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.OVER_SHARE.value}, resource)
