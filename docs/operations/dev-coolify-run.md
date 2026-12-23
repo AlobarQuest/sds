@@ -43,14 +43,14 @@ entry for each of its client's `apps` names, `member.<dev domain>` alone, at the
 `sds-devtest-apps`. Never Change Manager's name (rule 19).
 - Read the address:
   `vps_exec(instance="dev", command="sudo docker inspect coolify-proxy --format '{{range $n, $e := .NetworkSettings.Networks}}{{$n}} {{$e.IPAddress}} {{end}}'")`
-  gives each network with its address. Never guess one: no address for the network means the kit
-  hasn't run since the proxy's last restart.
+  gives each network with its address, the last one in the network's subnet. No address for the network
+  means the landlord hasn't put the proxy back yet: it does within a minute.
 - On the create, set `custom_docker_run_options` to `--add-host member.<dev domain>:<address>`. When
   infraops' create tool doesn't take it (S0), the Warden enters the same text in the application's
   "Custom Docker Options" in Coolify's UI before its first deploy (W6), and the by-hand log says so.
 - Check, once S9 has run: the member's app holds that entry alone:
   `vps_exec(instance="dev", command="sudo docker inspect <member app container> --format '{{.HostConfig.ExtraHosts}}'")`.
-- When the proxy's address changes, set the options again and redeploy the app.
+- The address is fixed, so a restart of the proxy needs nothing here.
 
 ## The session's part, before the Warden
 
@@ -62,10 +62,15 @@ Coolify's UI for what it lacks (W6). Check: the list is in the gate's report.
 **S1. Read the dev server's facts.**
 - The server's own IPv4 address: `vps_exec(instance="dev", command="ip -4 -o addr show scope global")`.
   It's `SDS_LANDLORD_SERVER_ADDRESS`.
-- A probe port: `vps_exec(instance="dev", command="sudo ss -H -ltnp '( sport = :22 )'")` shows a
-  listener whose process is `sshd`. Why: a port Docker publishes is rewritten before INPUT and goes
-  through FORWARD, which the firewall rule doesn't touch, so the probe would connect and the
-  landlord would refuse every launch. If 22 has no host process, pick another port that has one.
+- The three targets of the landlord's firewall probe. The first is a port of the server's own: `vps_exec(instance="dev", command="sudo ss -H -ltnp '( sport = :22 )'")` shows a
+  listener whose process is `sshd`; if 22 has no host process, pick another port that has one. The
+  second is a port Docker publishes, the proxy's 443. The third is a private address off the server,
+  and a port that answers there. Why all three: a published port takes another path through the
+  firewall than the server's own, and a private address has a rule of its own. Each must answer from
+  Docker's own network, or the probe couldn't check and the landlord refuses every launch
+  ([how to try one](server-run.md#the-firewall)).
+- Whether the login service's name, or alert-hub's, resolves to this server from a container. One that
+  does goes in the settings file's `served_here`.
 - Coolify's API is at an https host with no port, as the landlord's outbound guard sends:
   `vps_exec(instance="dev", command="curl -sS -o /dev/null -w '%{http_code}' https://<coolify host>/api/health")`
   gives `200`. That host is `SDS_LANDLORD_COOLIFY_HOST`. On the dev server it's the Mac mini's
@@ -172,7 +177,8 @@ service, the networks, the landlord, the record, the instance, and Change Manage
 changes nothing. Check:
 - its last line is `"answer": "passed"`, and running it again gives `"changed": []`;
 - `--check` gives `passed`;
-- the firewall rule refuses a client network, as the landlord's probe will:
+- `.venv/bin/python deploy/dev/verify.py --firewall`, on the server as root, gives `passed`;
+- the firewall refuses a client network, as the landlord's probe does. Run it for port 22 and for 443:
   `vps_exec(instance="dev", command="sudo docker run --rm --network sds-devtest-apps docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); sys.exit(0 if s.connect_ex(('<server address>', 22)) else 1)\"; echo exit $?")`
   gives `exit 0` (refused). `exit 1` means the server answered: stop, the rule isn't working;
 - the landlord has a way out, by its service's own network:
@@ -184,8 +190,7 @@ changes nothing. Check:
   as written gives `exit 1`. `exit 0` means the apps network reached it: stop;
 - `verify.py` with Change Manager's entry and its commit gives `passed`.
 
-Run the kit again after each deploy of the instance, Change Manager, or the landlord, and after a
-restart of the proxy.
+Run the kit again after each deploy of the instance, Change Manager, or the landlord.
 
 **S9. The member's app.** A person makes it, since it isn't onboarding's to create here.
 `coolify_create_application_public(project="sds-devtest", git_repository="https://github.com/AlobarQuest/sds-devtest-member", git_branch="main", build_pack="dockerfile", ports_exposes="3000", domains="https://member.<dev domain>", destination_uuid="<sds-devtest-apps destination>", limits_cpus="0.5", limits_memory="256m", custom_docker_run_options="<H1's entries for sds-devtest-apps>", instance="dev")`,

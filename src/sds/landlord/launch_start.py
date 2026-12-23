@@ -164,6 +164,7 @@ def _new(
             cpu_millicores=ask.cpu_millicores,
             memory_mib=ask.memory_mib,
             folder=MEMBERS_COPY,
+            dns=launches.settings.dns,
         )
         docker.create_container(launch, new)
         docker.put_archive(launch, "/", copy)

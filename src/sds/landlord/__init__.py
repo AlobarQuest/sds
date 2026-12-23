@@ -26,9 +26,12 @@ name not on the asking client's own list or a launch it didn't create for that c
 refusal for limits past the client's share, and a backup's for a database not of Postgres or a dump
 past its cap; 401 with no detail for a credential it doesn't know; 400 for a body not of its
 contract; 413 past its cap on a body; and 503 with no detail when a vendor, its list, its record,
-its hashes, the client's share, or the firewall's probe couldn't check. `/health` gives 200, and
-`/version` the commit it was built from. Each request writes one JSON log line to stdout that holds
-no secret. Its reaper (`reaper`) removes each launch past its time limit. Its tool writes a new
+its hashes, the client's share, or the firewall's probe couldn't check. `/health` gives 200,
+`/health/ready` what the firewall's last probe found and its age, and `/version` the commit it was
+built from. Each request writes one JSON log line to stdout that holds
+no secret. On its schedules (`schedule`), it removes each launch past
+its time limit (`reaper`), probes the firewall (`launch_network`), and holds the proxy at its
+address on each client's networks (`proxy_networks`). Its tool writes a new
 credential to the file given, for the owner alone, and stores only its SHA-256, which rotates one
 client's credential alone.
 

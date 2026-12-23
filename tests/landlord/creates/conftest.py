@@ -12,7 +12,7 @@ from sds.identity_and_secrets.landlord_create_change_manager import CREATE_CHANG
 from sds.identity_and_secrets.landlord_create_database import CREATE_DATABASE_PATH
 from sds.landlord.vendors import AppBranch, HostEntry, NewResource, NothingMade, VendorFailed
 from tests.fakes.docker.conftest import FakeDocker
-from tests.landlord.conftest import LIST, PROXY, FakeHosting, FakeTokens, running_landlord
+from tests.landlord.conftest import LIST, FakeHosting, FakeTokens, running_landlord
 
 CHANGE_MANAGER_IMAGE = "registry.example.test/made-up/change-manager@sha256:" + "ef" * 32
 POSTGRES_IMAGE = "registry.example.test/made-up/postgres@sha256:" + "12" * 32
@@ -34,9 +34,16 @@ database_image = "{POSTGRES_IMAGE}"
 """
 
 
-# The proxy's address on each client's apps network, as the fake Docker gives it.
-APPS_PROXY = IPv4Address("10.240.250.2")
-B_APPS_PROXY = IPv4Address("10.240.252.2")
+# Each client's networks' subnets, and the proxy's fixed address on three of them.
+SUBNETS = {
+    "client-a-apps": "10.240.250.0/24",
+    "client-a-instance": "10.240.251.0/24",
+    "client-b-apps": "10.240.252.0/24",
+    "client-b-instance": "10.240.253.0/24",
+}
+APPS_PROXY = IPv4Address("10.240.250.254")
+INSTANCE_PROXY = IPv4Address("10.240.251.254")
+B_APPS_PROXY = IPv4Address("10.240.252.254")
 HOSTED_LIST = LIST + hosting_table("client-a", "a") + hosting_table("client-b", "b")
 
 
@@ -117,8 +124,9 @@ class CreatingHosting(FakeHosting):
         image: str,
         port: int,
         domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
-        return self._create("image-app", new, image, port, tuple(domains))
+        return self._create("image-app", new, image, port, tuple(domains), tuple(hosts))
 
 
 @pytest.fixture
@@ -127,9 +135,7 @@ def creating(tmp_path):
         (tmp_path / "clients.toml").write_text(HOSTED_LIST)
         docker = running.launches.docker
         assert isinstance(docker, FakeDocker)
-        addresses = docker.addresses_
-        addresses[("client-a-apps", PROXY)] = APPS_PROXY
-        addresses[("client-b-apps", PROXY)] = B_APPS_PROXY
+        docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}
         yield running
 
 

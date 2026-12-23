@@ -7,7 +7,7 @@ import shutil
 import tarfile
 from contextlib import contextmanager
 from dataclasses import dataclass
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 from sds.landlord.docker import ERRORS_CAP
@@ -29,6 +29,14 @@ class FakeContainer:
     root: Path
     networks: list[str]
     started: bool = False
+
+
+@dataclass
+class FakeProxy:
+    """A container outside the launches, by its address on each network it's on."""
+
+    addresses: dict[str, IPv4Address]
+    running: bool = True
 
 
 def _timeout(docker, root, arguments):
@@ -62,8 +70,9 @@ class FakeDocker:
         self.root = root
         self.containers_: dict[str, FakeContainer] = {}
         self.networks_: dict[str, tuple[str, dict]] = {}
-        # Each address a container outside the launches has, by its network and its name.
-        self.addresses_: dict[tuple[str, str], IPv4Address] = {}
+        # Each container outside the launches, by its name; and each connect and disconnect of one.
+        self.others: dict[str, FakeProxy] = {}
+        self.moved: list[tuple[str, ...]] = []
         self.failing: set[str] = set()
         self.probe_exit = REFUSED
         self.control_exit = CONNECTED
@@ -174,11 +183,27 @@ class FakeDocker:
 
     def inspect(self, name):
         self._fail("inspect")
+        if name in self.others:
+            other = self.others[name]
+            return Container(name, {}, tuple(sorted(other.addresses)), other.running)
         return self._as_listed(name) if name in self.containers_ else None
 
     def address_on(self, name, network):
         self._fail("address_on")
-        return self.addresses_.get((network, name))
+        return self.others[name].addresses.get(network) if name in self.others else None
+
+    def subnet_of(self, network):
+        self._fail("subnet_of")
+        if network not in self.networks_:
+            raise VendorFailed("Docker answered 404 to GET /networks")
+        return IPv4Network(self.networks_[network][0])
+
+    def connect(self, name, network, address):
+        self._fail("connect")
+        if network in self.others[name].addresses:
+            raise VendorFailed("Docker answered 403 to POST /networks/connect")
+        self.others[name].addresses[network] = address
+        self.moved.append(("connect", name, network))
 
     def containers(self, label):
         return [self._as_listed(n) for n, c in self.containers_.items() if label in c.new.labels]
@@ -194,6 +219,10 @@ class FakeDocker:
             self.removed.append(name)
 
     def disconnect(self, name, network):
+        if name in self.others:
+            del self.others[name].addresses[network]
+            self.moved.append(("disconnect", name, network))
+            return
         self.containers_[name].networks.remove(network)
 
     def put_archive(self, name, folder, archive, *, keep_owners=False):

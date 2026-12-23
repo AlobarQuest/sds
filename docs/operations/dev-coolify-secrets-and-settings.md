@@ -61,12 +61,17 @@ are set; `landlord-backups.md` says how. A member's migrations are off until the
 | `SDS_LANDLORD_COOLIFY_TOKEN_FILE` | `"/run/sds/coolify-token"` | Where Coolify's token is placed |
 | `SDS_LANDLORD_DOCKER_SOCKET` | `"/var/run/docker.sock"` | Docker's socket, mounted into its container |
 | `SDS_LANDLORD_STATE` | `"/var/lib/sds-landlord/launches"` | Its record of each launch, on its state volume |
-| `SDS_LANDLORD_LAUNCH_RANGE` | `"10.240.0.0/16"` | The reserved client range (D-161); the kit checks it's free, and cuts each client's networks from it |
+| `SDS_LANDLORD_LAUNCH_RANGE` | `"10.240.0.0/17"` | The launches' part of the reserved client range (D-161): each launch's network is cut from it, and the firewall refuses it every address that isn't public (D-164) |
 | `SDS_LANDLORD_SERVER_ADDRESS` | `"192.0.2.10"` | The server's own IPv4 address: step S1 gives it |
 | `SDS_LANDLORD_PROBE_PORT` | `"22"` | A port a process on the server itself listens on, never a port Docker publishes: step S1 checks it |
+| `SDS_LANDLORD_PUBLISHED_PORT` | `"443"` | A port Docker publishes on the server, such as the proxy's, which the firewall's probe tries too |
+| `SDS_LANDLORD_PRIVATE_ADDRESS` | `"169.254.169.254"` | An address off the server that a launch is refused, which the probe tries too: step S1 finds one |
+| `SDS_LANDLORD_PRIVATE_PORT` | `"80"` | A port that answers at that address |
+| `SDS_LANDLORD_LAUNCH_DNS` | `'["1.1.1.1", "1.0.0.1"]'` | The public DNS servers a launch asks, since it can't reach a private one |
+| `SDS_LANDLORD_SERVED_HERE` | `'["id.example.test"]'` | The public names this server's proxy serves that SDS's own containers call, such as the login service's: a new Change Manager reaches each through the proxy |
 | `SDS_LANDLORD_PROBE_IMAGE` | `"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"` | The probe's image, the Python base the SDS images pin (rule 33) |
 | `SDS_LANDLORD_CLIENT_NAMES` | `'{"testclient": {"change_manager": ["change-manager.example.test"], "apps": ["member.example.test"]}}'` | Each client's public names, its Change Manager's and its members' apps', each given once: the only domains the landlord creates either at (rule 18). A member's app reaches its client's apps' names alone through the proxy (rule 19). The instance and the landlord have no public name, so neither is here |
-| `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, whose address on a client's network those names resolve to; the default when unset |
+| `SDS_LANDLORD_PROXY` | `"coolify-proxy"` | The shared proxy's container, which the landlord holds at one fixed address on each client's networks, where those names resolve to; the default when unset |
 | `SDS_LANDLORD_LOGS_LINES` | `"1000"` | The most lines of a container's logs it reads at once; the default when unset |
 | `SDS_LANDLORD_LOGS_BYTES` | `"262144"` | The most bytes of logs it sends in one reply; the default when unset |
 | `SDS_LANDLORD_READ_MIB` | `"2048"` | The most MiB a launch's copy may hold when its changed files are read out, ignored files among them; the default when unset |

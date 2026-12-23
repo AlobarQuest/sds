@@ -72,6 +72,8 @@ class Kit:
     # The landlord's and the record's containers, by the names Coolify gives them.
     landlord: str = ""
     record: str = ""
+    # What a person still has to do once the run is done, if anything.
+    left: str = ""
 
     @property
     def names(self) -> Names:

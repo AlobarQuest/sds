@@ -95,17 +95,41 @@ def test_the_landlord_is_started_again_on_changed_settings_and_keeps_its_state(
     assert world.run()[2] == []
 
 
-def test_a_proxy_at_a_new_address_gives_the_instance_new_host_entries(world):
+def test_other_names_served_here_give_the_instance_and_change_manager_new_host_entries(
+    world, changed_settings
+):
     world.run()
-    before = set(world.server.boxes["testclient-instance"].hosts)
-    world.server.address_on = lambda name, network: "10.240.251.9"
+    names = '["id.example.test", "alerts.example.test"]'
+    path = changed_settings(('served_here = ["id.example.test"]', f"served_here = {names}"))
+    world.kit.settings = read_settings(path)
     assert world.run()[0] == 0
-    after = world.server.boxes["testclient-instance"].hosts
-    assert {each.rpartition(":")[0] for each in after} == {
-        each.rpartition(":")[0] for each in before
-    }
-    assert {each.rpartition(":")[2] for each in after} == {"10.240.251.9"}
+    [change_manager] = [name for name in world.server.boxes if "-20261222T" in name]
+    served = {f"{name}:10.240.251.254" for name in ("id.example.test", "alerts.example.test")}
+    assert world.server.boxes[change_manager].hosts == served
+    assert served < world.server.boxes["testclient-instance"].hosts
+    assert "/run/sds/change-manager-credential" in world.server.boxes[change_manager].files
     assert world.run()[2] == []
+
+
+def test_a_replaced_proxy_is_put_back_at_its_fixed_address_and_changes_nothing_else(world):
+    world.run()
+    proxy = world.server.boxes["coolify-proxy"]
+    before = dict(proxy.addresses)
+    assert {str(each) for each in before.values()} == {"10.240.250.254", "10.240.251.254"}
+    proxy.networks, proxy.addresses = {"coolify", "sds-testclient-apps"}, {}
+    code, _, changes = world.run()
+    assert (code, proxy.addresses) == (0, before)
+    assert changes == [
+        "disconnect coolify-proxy sds-testclient-apps",
+        "connect coolify-proxy sds-testclient-apps",
+        "connect coolify-proxy sds-testclient-instance",
+    ]
+
+
+def test_a_landlord_whose_probe_doesnt_pass_is_couldnt_check(world):
+    world.server.launches_are_refused = True
+    code, lines, _ = world.run()
+    assert (code, lines[-1]["at"]) == (3, "landlord's readiness")
 
 
 def test_another_client_on_the_landlords_list_is_never_dropped(world):
@@ -173,15 +197,6 @@ def test_settings_placed_by_a_run_that_stopped_before_its_restart_are_restarted_
     assert world.run()[2] == []
 
 
-def test_a_stopped_instance_is_deployed_again_when_the_proxy_has_a_new_address(world):
-    world.run()
-    world.server.boxes["testclient-instance"].running = False
-    world.server.address_on = lambda name, network: "10.240.251.9"
-    assert world.run()[0] == 0
-    hosts = world.server.boxes["testclient-instance"].hosts
-    assert {each.rpartition(":")[2] for each in hosts} == {"10.240.251.9"}
-
-
 def test_a_stopped_instance_is_started_with_its_files(world):
     world.run()
     world.server.boxes["testclient-instance"].running = False
@@ -211,5 +226,11 @@ def test_a_credential_a_stopped_run_left_in_the_landlord_is_removed(world):
 def test_a_range_that_leaves_a_standing_network_out_changes_nothing(world, changed_settings):
     world.run()
     world.kit.settings = read_settings(changed_settings(("10.240.", "10.250.")))
+    code, lines, changes = world.run()
+    assert (code, changes, lines[-1]["at"]) == (1, [], "standing networks")
+
+
+def test_a_launch_standing_outside_the_launches_range_changes_nothing(world):
+    world.server.add_network("launch-made-up", "10.240.200.0/28", {"sds.landlord": "launch"})
     code, lines, changes = world.run()
     assert (code, changes, lines[-1]["at"]) == (1, [], "standing networks")

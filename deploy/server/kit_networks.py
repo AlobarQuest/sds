@@ -1,13 +1,15 @@
 """The server's side of the kit: the reserved range, the firewall rule that a boot service keeps,
 the client's three networks, and who is on them (D-155, D-161, rules 19 and 26).
 
-- The apps' network and the instance's have the shared proxy on them. The third is the client's
-  own landlord network, with no way out: the landlord joins every client's, and an instance joins
-  its own client's alone, so no network holds two clients' instances.
+- The apps' network and the instance's have the shared proxy on them, at its fixed address on
+  each (`sds.landlord.proxy_networks`), which the landlord holds from then on. The third is the
+  client's own landlord network, with no way out: the landlord joins every client's, and an
+  instance joins its own client's alone, so no network holds two clients' instances.
 - A network in place in another subnet, or with a way out it shouldn't have, is failed and left as
   it is, for a person to decide about: an address outside the reserved range escapes the firewall.
 """
 
+from collections.abc import Sequence
 from ipaddress import IPv4Network, ip_network
 from pathlib import Path
 from typing import Final
@@ -19,7 +21,9 @@ from kit_settings import INSTANCE, LANDLORD, KitSettings
 
 from sds.checks.json_object import object_from
 from sds.checks.result import Answer, Result
+from sds.landlord.launch_network import NOT_PUBLIC
 from sds.landlord.launches import LABEL as LAUNCH
+from sds.landlord.proxy_networks import hold, others_range
 from sds.landlord.vendors import VendorFailed
 
 HERE: Final = Path(__file__).parent
@@ -98,12 +102,12 @@ def _go_on(result: Result) -> None:
         raise StopRun(result.answer, result.reason)
 
 
-def boot_service(reserved: str) -> str:
-    """The firewall's boot service, which puts the rule in place at every boot (D-161). Tried again
-    until it works. Docker starts all the same: other work on the server runs on it, and the
-    landlord's probe refuses every launch while the rule isn't in place."""
+def boot_service(ranges: Sequence[str]) -> str:
+    """The firewall's boot service, which puts the rules in place at every boot (D-161, D-164).
+    Tried again until it works. Docker starts all the same: other work on the server runs on it, and
+    the landlord's probe refuses every launch while a rule isn't in place."""
     return f"""{FIRST_SECTION}
-Description=Refuse the reserved client range at this server's own addresses
+Description=Refuse client networks this server's addresses, and launches private ones
 Wants=network-pre.target
 After=network-pre.target ufw.service netfilter-persistent.service
 Before=docker.service
@@ -114,7 +118,7 @@ Type=oneshot
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10
-ExecStart=/bin/bash /{SCRIPTS_FOLDER}/{SCRIPT} {reserved}
+ExecStart=/bin/bash /{SCRIPTS_FOLDER}/{SCRIPT} {" ".join(ranges)}
 
 [Install]
 WantedBy=multi-user.target
@@ -122,32 +126,41 @@ WantedBy=multi-user.target
 
 
 def check_the_standing_networks(kit: Kit) -> bool:
-    """Every network of SDS's on the server is inside the reserved range, checked before the
-    firewall's boot service is given the range: one outside it would lose its rule."""
-    reserved = kit.settings.server["reserved_range"]
+    """Every network of SDS's on the server is inside its own range, a launch's inside the
+    launches' and any other inside the reserved one, checked before the firewall's boot service is
+    given the two: one outside would lose its rules."""
+    server = kit.settings.server
     for each in kit.server.every_network():
         ours = {PURPOSE_LABEL, LAUNCH} & set(each.labels)
-        if ours and not all(ip_network(s).subnet_of(reserved) for s in _ipv4(each)):
-            raise failed(f"{each.name} is outside the reserved range; it's left as it is")
+        inside = server["launch_subnet" if LAUNCH in each.labels else "reserved_range"]
+        if ours and not all(ip_network(s).subnet_of(inside) for s in _ipv4(each)):
+            raise failed(f"{each.name} is outside {inside}, its range; it's left as it is")
     return False
 
 
 def firewall(kit: Kit) -> bool:
-    """The rule, and the boot service that puts it back after a restart of the server."""
-    reserved = str(kit.settings.server["reserved_range"])
+    """The rules, and the boot service that puts them back after a restart of the server. The script
+    runs here first, for its reason when it can't; the boot service then runs it again, which
+    changes nothing, and is active from then on."""
+    server = kit.settings.server
+    ours = (server["reserved_range"], server["launch_subnet"], *NOT_PUBLIC)
+    ranges = [str(each) for each in ours]
     script = kit.root / SCRIPTS_FOLDER / SCRIPT
     changed = write_if_other(script, (HERE / SCRIPT).read_text())
-    if write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(reserved)):
+    if write_if_other(kit.root / SERVICES_FOLDER / BOOT_SERVICE, boot_service(ranges)):
         changed = True
         _systemctl(kit, "daemon-reload")
     if kit.server.run(["systemctl", "is-enabled", "--quiet", BOOT_SERVICE]).code != 0:
         changed = True
         _systemctl(kit, "enable", BOOT_SERVICE)
-    ran = kit.server.run(["bash", str(script), reserved])
+    ran = kit.server.run(["bash", str(script), *ranges])
     said = object_from((ran.output.splitlines() or [""])[-1]) or {}
     answer = FIREWALL_ANSWERS.get(ran.code, Answer.COULDNT_CHECK)
     if answer is not Answer.PASSED:
-        raise StopRun(answer, str(said.get("reason") or "the firewall rule gave no answer"))
+        raise StopRun(answer, str(said.get("reason") or "the firewall's script gave no answer"))
+    if changed or kit.server.run(["systemctl", "is-active", "--quiet", BOOT_SERVICE]).code != 0:
+        changed = True
+        _systemctl(kit, "restart", BOOT_SERVICE)
     return changed or said.get("changed") is not False
 
 
@@ -180,14 +193,19 @@ def networks(kit: Kit) -> bool:
     changed = False
     for name, purpose, subnet in wanted:
         internal = purpose == "landlord"
+        others = None if internal else str(others_range(subnet))
         found = standing.get(name)
         if found is None:
             labels = {CLIENT_LABEL: names.client, PURPOSE_LABEL: purpose}
-            kit.server.make_network(name, str(subnet), labels, internal=internal)
+            kit.server.make_network(name, str(subnet), labels, internal=internal, others=others)
             changed = True
-        elif found.subnets != (str(subnet),) or found.internal is not internal:
+        elif (found.subnets, found.ranges, found.internal) != (
+            (str(subnet),),
+            () if others is None else (others,),
+            internal,
+        ):
             raise failed(f"{name} is in place in another shape; it's left as it is")
-        if not internal and join(kit.server, server["proxy"], name):
+        if not internal and hold(kit.server, server["proxy"], name):
             changed = True
     return changed
 

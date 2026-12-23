@@ -20,7 +20,7 @@ PORT = 8000
 def created(domains=DOMAINS):
     """The body a Change Manager at `domains` is created with."""
     sender = FakeSender(json_reply(201, {"uuid": "madecm1"}))
-    coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, PORT, domains)
+    coolify(sender).create_image_app(NEW, CHANGE_MANAGER_IMAGE, PORT, domains, ())
     [sent] = sender.sent
     return json.loads(sent.body)
 

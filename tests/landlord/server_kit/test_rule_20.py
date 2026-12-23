@@ -73,6 +73,24 @@ def test_rule_20_every_bad_setting_is_named_at_once_and_no_value_is_repeated(cha
     assert "Zz-Marker" not in str(problems) and "77777" not in str(problems)
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "named"),
+    [
+        ("published_port = 443", "published_port = 22", "server.published_port"),
+        ('"169.254.169.254"', '"192.0.2.10"', "server.private_address"),
+        ('"169.254.169.254"', '"10.240.9.1"', "server.private_address"),
+        ('"169.254.169.254"', '"8.8.8.8"', "SDS_LANDLORD_PRIVATE_ADDRESS"),
+        ('"1.0.0.1"]', '"192.168.0.1"]', "SDS_LANDLORD_LAUNCH_DNS"),
+        ('launch_subnet = "10.240.0.0/17"', 'launch_subnet = "10.240.0.0/16"', "overlaps"),
+        ('served_here = ["id.example.test"]', 'served_here = ["Not.Lower"]', "server.served_here"),
+    ],
+)
+def test_rule_20_what_the_firewall_and_its_probe_need_is_checked(changed_settings, old, new, named):
+    problems = refused(changed_settings((old, new)))
+    assert problems and all("server." in each or named in each for each in problems)
+    assert any(named in each for each in problems)
+
+
 def test_rule_20_the_example_is_read_whole():
     assert read_settings(EXAMPLE).name == "testclient"
 

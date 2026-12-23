@@ -24,7 +24,7 @@ def test_rule_15_one_run_creates_every_part_and_a_second_changes_nothing(world):
 
     code, lines, changes = world.run()
     assert (code, changes) == (0, [])
-    assert lines[-1] == {"run": "done", "answer": "passed", "changed": []}
+    assert (lines[-1]["run"], lines[-1]["answer"], lines[-1]["changed"]) == ("done", "passed", [])
 
 
 def test_rule_15_a_persons_step_is_named_and_the_next_run_goes_on_from_it(tmp_path, capsys):

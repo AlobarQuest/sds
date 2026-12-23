@@ -181,8 +181,9 @@ class Coolify:
         image: str,
         port: int,
         domains: Sequence[str],
+        hosts: Sequence[HostEntry],
     ) -> str:
-        served = _served(domains) | _limited(domains, port)
+        served = _served(domains) | _limited(domains, port) | run_options(hosts)
         return self._create_from_image(new, image, port, served | {"instant_deploy": True})
 
     def _create_from_image(

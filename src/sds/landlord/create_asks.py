@@ -165,8 +165,8 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         memory_mib=ask.memory_mib,
     )
     # Read before the record, so an address Docker doesn't give creates nothing.
-    called = landlord.client_names.of(name).apps if create.kind == APP else ()
-    hosts = host_entries(landlord.launches.docker, landlord.proxy, called, network)
+    called = _called(landlord, name, create.kind)
+    hosts = host_entries(landlord.launches.docker, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     asked = landlord.launches.now()
     journal.write_created(resource, created_record(name, create.kind, None, *limits, asked))
@@ -177,6 +177,13 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         raise
     journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
+
+
+def _called(landlord: Landlord, name: str, kind: str) -> tuple[str, ...]:
+    """The public names a new resource of `kind` for the client `name` calls through the proxy."""
+    if kind == APP:
+        return landlord.client_names.of(name).apps
+    return landlord.served_here if kind == CHANGE_MANAGER else ()
 
 
 def _held(record: Mapping[str, Any], kind: str, created: Answer) -> Answer:
@@ -268,7 +275,7 @@ def _change_manager(
     hosts: _Hosts,
 ) -> str:
     image = hosting.change_manager_image
-    return landlord.hosting.create_image_app(new, image, ask.port, ask.domains)
+    return landlord.hosting.create_image_app(new, image, ask.port, ask.domains, hosts)
 
 
 CREATE_ASKS: Final = {

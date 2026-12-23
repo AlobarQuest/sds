@@ -3,6 +3,9 @@ private network it shares with the instances (`private_hosts`). It has no public
 request on each connection; nothing is ever redirected.
 
 - `GET /health`: `200` `{"status": "live"}`.
+- `GET /health/ready`: `200` when the firewall's last probe passed, or `503`: `{"status",
+  "firewall", "age_s"}`, `ready` or `not ready`, the probe's answer, and its age in seconds, null
+  before the first (`launch_network.readiness`). A `503`'s reason is in the log line alone.
 - `GET /version`: `200` with the commit it was built from, in the field the running-commit module
   reads (`COMMIT_FIELD`).
 - `POST` to one of the asks' paths (`asks`, `launch_asks`, `create_asks`, `hosting_asks`,
@@ -13,8 +16,8 @@ request on each connection; nothing is ever redirected.
   is `400`, and a length past `LARGEST_BODY` is `413`, unread; for the write ask, whose body holds
   files, past `LARGEST_WRITE_BODY`.
 - Any other path is `404`, and another method on a known path `405`; a method it has no handler
-  for is `501`, and a request it can't read `400`. Only the ask's own answers have a body: every
-  other answer has none, so it tells a caller nothing.
+  for is `501`, and a request it can't read `400`. Only these and an ask's own answers have a body:
+  every other answer has none, so it tells a caller nothing.
 
 Each request writes one JSON log line (`logs`): the method, the path when it's one served, the
 status, the asking client and the resource by name, and a 503's reason. An error nothing else
@@ -28,6 +31,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
 
+from sds.checks.result import Answer as Found
 from sds.identity_and_secrets.landlord_backup import BACKUP_PATH
 from sds.identity_and_secrets.landlord_launch_read import MOST_FILES, MOST_READ_BYTES
 from sds.identity_and_secrets.landlord_launch_write import WRITE_PATH
@@ -39,6 +43,7 @@ from sds.landlord.create_asks import CREATE_ASKS, answer_create_ask
 from sds.landlord.credentials import HashesError, read_hashes, who_is_asking
 from sds.landlord.hosting_asks import HOSTING_ASKS, answer_hosting_ask
 from sds.landlord.launch_asks import LAUNCH_ASKS, answer_launch_ask
+from sds.landlord.launch_network import readiness
 from sds.landlord.logs import log
 from sds.landlord.migrations import answer_migrate_ask
 from sds.modules.running_commit.replies import COMMIT_FIELD
@@ -52,7 +57,9 @@ LARGEST_WRITE_BODY: Final = -(-MOST_READ_BYTES // 3) * 4 + MOST_FILES * LARGEST_
 # How long a connection may take to send its request, in seconds.
 READ_TIMEOUT: Final = 30
 HEALTH: Final = "/health"
+READY: Final = "/health/ready"
 VERSION: Final = "/version"
+READS: Final = frozenset({HEALTH, READY, VERSION})
 DIGITS: Final = frozenset("0123456789")
 ASK_PATHS: Final = frozenset(
     {*ASKS, *LAUNCH_ASKS, *CREATE_ASKS, *HOSTING_ASKS, BACKUP_PATH, MIGRATE_PATH}
@@ -85,7 +92,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         fields: dict[str, object] = {"method": self.command}
-        if self.path in ASK_PATHS or self.path in (HEALTH, VERSION):
+        if self.path in ASK_PATHS or self.path in READS:
             fields["path"] = self.path
         try:
             answer = self._answer(fields)
@@ -106,11 +113,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _answer(self, fields: dict[str, object]) -> Answer:
         served = self.server.served
-        if self.path in (HEALTH, VERSION):
+        if self.path in READS:
             if self.command != "GET":
                 return Answer(405)
             if self.path == HEALTH:
                 return Answer(200, {"status": "live"})
+            if self.path == READY:
+                return _ready(served.landlord)
             return Answer(200, {COMMIT_FIELD: served.built_from})
         if self.path not in ASK_PATHS:
             return Answer(404)
@@ -167,6 +176,17 @@ class _Handler(BaseHTTPRequestHandler):
     def log_error(self, format: str, *args: object) -> None:
         # Its text can quote the request line, which can hold anything, so only the event goes.
         log("request refused before it was read")
+
+
+def _ready(landlord: Landlord) -> Answer:
+    result, age = readiness(landlord.launches)
+    ready = result.answer is Found.PASSED
+    body: dict[str, object] = {
+        "status": "ready" if ready else "not ready",
+        "firewall": result.answer.value,
+        "age_s": None if age is None else round(age),
+    }
+    return Answer(200 if ready else COULDNT_CHECK, body, reason=result.reason)
 
 
 def _answerer(path: str) -> Callable[[Landlord, str, str, bytes], Answer]:

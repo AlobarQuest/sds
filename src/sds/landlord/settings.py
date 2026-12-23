@@ -11,15 +11,24 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_COOLIFY_TOKEN_FILE`: where Coolify's API token is placed.
 - `SDS_LANDLORD_DOCKER_SOCKET`: the Unix socket of Docker's Engine API, mounted into its container.
 - `SDS_LANDLORD_STATE`: the folder of its record of each launch (`journal`), which outlives it.
-- `SDS_LANDLORD_LAUNCH_RANGE`: the reserved client range, a private IPv4 network of at least
-  `SUBNET_PREFIX` bits' hosts, that each launch's network is cut from (D-161).
+- `SDS_LANDLORD_LAUNCH_RANGE`: the launches' part of the reserved client range, a private IPv4
+  network of at least `SUBNET_PREFIX` bits' hosts, that each launch's network is cut from (D-161).
 - `SDS_LANDLORD_SERVER_ADDRESS`: the server's own IPv4 address, which the firewall's probe tries.
-- `SDS_LANDLORD_PROBE_PORT`: a port at that address that answers when the firewall lets it.
+- `SDS_LANDLORD_PROBE_PORT` and `SDS_LANDLORD_PUBLISHED_PORT`: a port there that a process on the
+  server itself answers on, and one Docker publishes. Each answers when the firewall lets it.
+- `SDS_LANDLORD_PRIVATE_ADDRESS` and `SDS_LANDLORD_PRIVATE_PORT`: an address off the server in one
+  of the ranges a launch is refused (`NOT_PUBLIC`, D-164), and a port that answers there.
+- `SDS_LANDLORD_LAUNCH_DNS`: the DNS servers a launch asks, a JSON list of public IPv4 addresses:
+  the server's own may be private, which a launch can't reach.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
 - `SDS_LANDLORD_CLIENT_NAMES`: each client's public names, its Change Manager's and its members'
   apps', one JSON object, each name given once (`client_names`).
-- `SDS_LANDLORD_PROXY`: the shared proxy's container, whose address on a client's network the
-  names resolve to; `DEFAULT_PROXY`, Coolify's own name for it, when unset.
+- `SDS_LANDLORD_SERVED_HERE`: the public names this server's proxy serves that SDS's own
+  containers call, such as the login service's, a JSON list, empty when there's none
+  (`client_names`).
+- `SDS_LANDLORD_PROXY`: the shared proxy's container, which the landlord holds at its fixed address
+  on each client's networks (`proxy_networks`); `DEFAULT_PROXY`, Coolify's own name for it, when
+  unset.
 - `SDS_LANDLORD_LOGS_LINES` and `SDS_LANDLORD_LOGS_BYTES`: its caps on one read of a container's
   logs (`LogsCaps`), each a whole number no more than the logs contract's own most; the
   `DEFAULT_LOGS_CAPS` when unset.
@@ -54,6 +63,7 @@ from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 from pathlib import Path
 from typing import Final
 
+from sds.checks.json_object import list_from
 from sds.checks.word_list import COMMIT
 from sds.identity_and_secrets.landlord_launch import is_a_pinned_image
 from sds.identity_and_secrets.landlord_logs import MOST_LINES, MOST_LOG_BYTES
@@ -70,7 +80,7 @@ from sds.landlord.backup_settings import (
 )
 from sds.landlord.client_names import ClientNames, read_client_names
 from sds.landlord.docker import MIB
-from sds.landlord.launch_network import SUBNET_PREFIX
+from sds.landlord.launch_network import NOT_PUBLIC, SUBNET_PREFIX
 from sds.landlord.launches import DEFAULT_READ_CAPS, MOST_READ_CAPS, ReadCaps
 
 DEFAULT_PROXY: Final = "coolify-proxy"
@@ -125,8 +135,13 @@ class Settings:
     launch_range: IPv4Network
     server_address: IPv4Address
     probe_port: int
+    published_port: int
+    private_address: IPv4Address
+    private_port: int
     probe_image: str
+    launch_dns: tuple[str, ...]
     client_names: ClientNames
+    served_here: tuple[str, ...]
     proxy: str
     logs_lines: int
     logs_bytes: int
@@ -203,6 +218,24 @@ def _address(given: str) -> IPv4Address | None:
     return address if isinstance(address, IPv4Address) else None
 
 
+def _private_address(given: str) -> IPv4Address | None:
+    address = _address(given)
+    return address if address and any(address in each for each in NOT_PUBLIC) else None
+
+
+def _public_addresses(given: str) -> tuple[str, ...] | None:
+    listed = list_from(given)
+    read = [_address(each) if isinstance(each, str) else None for each in listed or []]
+    public = tuple(str(each) for each in read if each is not None and each.is_global)
+    return public if public and len(public) == len(read) else None
+
+
+def _hosts(given: str) -> tuple[str, ...] | None:
+    listed = list_from(given)
+    hosts = tuple(e for e in listed or [] if isinstance(e, str) and HOST.fullmatch(e))
+    return hosts if listed is not None and len(hosts) == len(listed) else None
+
+
 def _pinned(given: str) -> str | None:
     return given if is_a_pinned_image(given) else None
 
@@ -228,6 +261,11 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "launch_range": ("SDS_LANDLORD_LAUNCH_RANGE", _range),
     "server_address": ("SDS_LANDLORD_SERVER_ADDRESS", _address),
     "probe_port": ("SDS_LANDLORD_PROBE_PORT", _port),
+    "published_port": ("SDS_LANDLORD_PUBLISHED_PORT", _port),
+    "private_address": ("SDS_LANDLORD_PRIVATE_ADDRESS", _private_address),
+    "private_port": ("SDS_LANDLORD_PRIVATE_PORT", _port),
+    "launch_dns": ("SDS_LANDLORD_LAUNCH_DNS", _public_addresses),
+    "served_here": ("SDS_LANDLORD_SERVED_HERE", _hosts),
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
     "client_names": ("SDS_LANDLORD_CLIENT_NAMES", read_client_names),
     "proxy": ("SDS_LANDLORD_PROXY", _matching(RESOURCE_NAME)),

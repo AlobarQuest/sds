@@ -21,14 +21,29 @@ installation = 1
 
 [server]
 # A private range that nothing else on the server uses, and a subnet of it for each of the client's
-# networks. The landlord cuts each launch's network from the rest.
+# networks. The landlord cuts each launch's network from `launch_subnet`, which nothing else is in:
+# a launch reaches public addresses alone, and the rest of the range isn't held to that.
 reserved_range = "10.240.0.0/16"
+launch_subnet = "10.240.0.0/17"
 apps_subnet = "10.240.250.0/24"
 instance_subnet = "10.240.251.0/24"
 landlord_subnet = "10.240.249.0/24"
-# The server's own address, and a port there that a process on the server itself answers on.
+# The server's own address, and two ports there: one a process on the server itself answers on, and
+# one Docker publishes, such as the proxy's. The landlord's probe tries each from a client network.
 address = "192.0.2.10"
 probe_port = 22
+published_port = 443
+# An address off the server in a private, shared, or link-local range, and a port that answers there
+# when a container outside the reserved range asks: often the provider's metadata service. The
+# probe tries it too.
+private_address = "169.254.169.254"
+private_port = 80
+# The public DNS servers a launch asks: it can't reach a private one, which the server's own may be.
+launch_dns = ["1.1.1.1", "1.0.0.1"]
+# The public names this server's own proxy serves that the instance or Change Manager calls, beside
+# the client's: the login service's and alert-hub's, when they're here. Each is reached through the
+# proxy's address on the client's network, since the firewall refuses the server's. Empty when none.
+served_here = ["id.example.test"]
 # The shared proxy's container.
 proxy = "coolify-proxy"
 

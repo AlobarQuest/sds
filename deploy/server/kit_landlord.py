@@ -158,6 +158,13 @@ def landlords_files(kit: Kit) -> bool:
     return changed
 
 
+def landlords_readiness(kit: Kit) -> bool:
+    """Waits until the landlord's own probe has shown the firewall's rules in place: until then it
+    refuses every launch."""
+    kit.answers(kit.landlord, f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready")
+    return False
+
+
 def _check_nobody_elses(client: str, held: bytes | None) -> None:
     """Stops when a landlord's list already holds another client, which writing it would drop."""
     try:
