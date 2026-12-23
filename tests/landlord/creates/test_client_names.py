@@ -63,3 +63,15 @@ def test_a_subnet_it_cant_read_is_couldnt_check_and_creates_nothing(creating, ki
     assert creating.ask(path, body())[0] == 503
     assert creating.hosting.created == []
     assert creating.launches.journal.read_created() == {}
+
+
+def test_a_name_added_to_the_list_is_served_at_the_next_ask_with_no_restart(creating):
+    path, body = ASKS["app"]
+    asked = body(domains=["new-a.example.test"])
+    assert creating.ask(path, asked)[0] == 403
+    listed = creating.paths["clients"].read_text()
+    added = '"web-a.example.test", "new-a.example.test"'
+    creating.paths["clients"].write_text(listed.replace('"web-a.example.test"', added))
+    assert creating.ask(path, asked)[0] == 200
+    [created] = creating.hosting.created
+    assert {each.name for each in entries(created)} == {"web-a.example.test", "new-a.example.test"}

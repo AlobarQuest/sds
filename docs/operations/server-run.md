@@ -111,7 +111,9 @@ A run with nothing left to do changes nothing, so running it again is always saf
 - **after every deploy of the instance, of Change Manager, or of the landlord.** Coolify makes a new
   container, with none of the files placed in the last one and not on the client's landlord network.
   A new instance's stop holds again until a person clears it;
-- after a change to the settings file. A change to `[landlord]` starts the landlord again.
+- after a change to the settings file. A change to `[landlord]` starts the landlord again. A change to
+  the client's repositories, apps, hosts, or share changes [the landlord's list](#changing-the-landlords-list),
+  with no restart of the landlord.
 
 A restart of the server needs no run: the boot service puts [the firewall](#the-firewall) back, and
 Docker keeps its containers' files and networks. Nor does a restart of the proxy: the landlord puts it
@@ -128,6 +130,44 @@ new value by hand, delete the file from the container and run the kit again.
 
 It checks that nothing else uses the reserved range, and that the client's landlord network holds the
 landlord and that client's instance and nothing else. Until both have joined, it's couldn't check.
+
+## Changing the landlord's list
+
+The landlord's list, `/var/lib/sds-landlord/clients.toml` on its state volume, says what each client
+has: its repositories, apps, share, hosting, and public names, the only domains the landlord serves its
+apps and Change Manager at. `src/sds/landlord/clients.py` gives its shape. Adding a client, or changing
+one, is the Warden's act. The landlord reads the list at each ask, so a change needs no restart.
+
+**The kit's client** is in the server's settings file. Change it there and run the kit, which changes the
+list with the command below. A change made in the list alone is undone by the next run of the kit.
+Once another client is on the list, the kit stops and leaves it alone, so change it with the command.
+
+**The command** takes the whole new list on its standard input. On the server, as root:
+
+```sh
+docker exec <landlord> cat /var/lib/sds-landlord/clients.toml > clients.toml
+# Edit clients.toml, then:
+docker exec -i <landlord> /app/.venv/bin/python -m sds.landlord.change_list < clients.toml
+```
+
+It checks all of the new list, beside the landlord's records of what it created, and puts it in place in
+one step only when all of it is good. It prints one JSON line:
+
+| Exit | `answer` | What to do |
+|---|---|---|
+| 0 | `passed`: the list is in place, and `changed` says whether it was another one | Nothing |
+| 1 | `failed`: nothing changed, and `problems` names each one by its key, never with a value | Mend them, and run it again |
+| 3 | `couldn't check`: `problems` says what couldn't be read or written | Look at the landlord, and run it again |
+
+No two clients may have the same app, database, project, repository, or destination, and each of the
+landlord's names and each public name is given once in all. `server` and `github_app` may be shared.
+A record counts while its create is unfinished, and after its client is off the list: the command names
+it, and the name or the app stays that record's.
+
+**Never edit the file in place.** If it's changed without the command and it's bad, the landlord doesn't
+use it: the last good list stays in use, across a restart too. Its log says `the list in place is bad,
+and isn't used`, with each problem, and `/health/ready` is 503 with `list` `failed` until a good list is
+in place. With no good list ever read, it refuses every ask.
 
 ## The firewall
 
@@ -151,8 +191,8 @@ works, a member's app can reach the server's own addresses, and the landlord ref
 minutes: `probe_port`, which a process on the server itself answers on; `published_port`, which Docker
 publishes; and `private_address` at `private_port`, off the server. If any connects, or it couldn't
 check, no launch starts. The landlord's `/health/ready` gives the last result and its age in seconds, and
-is 200 only when that passed in the last 12 minutes. The kit waits for it at the end of a run; the reason
-it isn't ready is in `docker logs <landlord>`.
+is 200 only when that passed in the last 12 minutes and [its list](#changing-the-landlords-list) is
+good. The kit waits for it at the end of a run; the reason it isn't ready is in `docker logs <landlord>`.
 
 A refusal proves something only where the target answers others, so each must answer a container on
 Docker's own network. Try one before choosing it, with the settings file's probe image:

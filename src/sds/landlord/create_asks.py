@@ -70,7 +70,7 @@ from sds.identity_and_secrets.landlord_replies import (
 )
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
-from sds.landlord.client_names import ClientNames, host_entries
+from sds.landlord.client_names import host_entries
 from sds.landlord.clients import Client, Hosting, ListError
 from sds.landlord.created import (
     APP,
@@ -83,7 +83,6 @@ from sds.landlord.created import (
     asked_at,
     created_record,
     is_over_share,
-    listed_clients,
     read_created,
 )
 from sds.landlord.journal import JournalError
@@ -133,7 +132,7 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
 def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     journal, resource = landlord.launches.journal, ask.resource
     created = Answer(CREATED_STATUS, {RESOURCE: resource}, resource)
-    clients = listed_clients(landlord.clients, journal)
+    clients = landlord.clients.read()
     if name not in clients:
         return refused(resource)
     client = clients[name]
@@ -151,7 +150,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     network, destination = _network(hosting, create.kind)
     if ask.network != network:
         return refused(resource)
-    if not _names_its_own(landlord.client_names, name, client, create.kind, ask):
+    if not _names_its_own(client, create.kind, ask):
         return refused(resource)
     if is_over_share(landlord.launches, name, client, ask.cpu_millicores, ask.memory_mib):
         return Answer(REFUSED_STATUS, {REFUSED_KEY: Refusal.OVER_SHARE.value}, resource)
@@ -165,24 +164,26 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         memory_mib=ask.memory_mib,
     )
     # Read before the record, so an address Docker doesn't give creates nothing.
-    called = _called(landlord, name, create.kind)
+    called = _called(landlord, client, create.kind)
     hosts = host_entries(landlord.launches.docker, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     asked = landlord.launches.now()
-    journal.write_created(resource, created_record(name, create.kind, None, *limits, asked))
+    landlord.clients.write_created(
+        resource, created_record(name, create.kind, None, *limits, asked)
+    )
     try:
         uuid = create.make(landlord, client, hosting, new, ask, hosts)
     except NothingMade:
         journal.remove_created(resource)
         raise
-    journal.write_created(resource, created_record(name, create.kind, uuid, *limits))
+    landlord.clients.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
 
 
-def _called(landlord: Landlord, name: str, kind: str) -> tuple[str, ...]:
-    """The public names a new resource of `kind` for the client `name` calls through the proxy."""
+def _called(landlord: Landlord, client: Client, kind: str) -> tuple[str, ...]:
+    """The public names a new resource of `kind` for `client` calls through the proxy."""
     if kind == APP:
-        return landlord.client_names.of(name).apps
+        return client.public_names.apps
     return landlord.served_here if kind == CHANGE_MANAGER else ()
 
 
@@ -217,7 +218,7 @@ def _record(
         journal.remove_created(resource)
         return None
     finished = {key: value for key, value in record.items() if key != ASKED_AT} | {UUID: uuid}
-    journal.write_created(resource, finished)
+    landlord.clients.write_created(resource, finished)
     return finished
 
 
@@ -228,7 +229,7 @@ def _network(hosting: Hosting, kind: str) -> tuple[str, str]:
     return hosting.apps_network, hosting.apps_destination
 
 
-def _names_its_own(names: ClientNames, name: str, client: Client, kind: str, ask: Any) -> bool:
+def _names_its_own(client: Client, kind: str, ask: Any) -> bool:
     """Whether the ask's repository, for an app, and its domains, for an app or a Change Manager,
     are the client's own: a Change Manager's among its Change Manager's names, and an app's among
     its apps'."""
@@ -236,8 +237,8 @@ def _names_its_own(names: ClientNames, name: str, client: Client, kind: str, ask
         return False
     if kind == DATABASE:
         return True
-    hosts = names.of(name)
-    owned = hosts.change_manager if kind == CHANGE_MANAGER else hosts.apps
+    names = client.public_names
+    owned = names.change_manager if kind == CHANGE_MANAGER else names.apps
     return set(ask.domains) <= set(owned)
 
 

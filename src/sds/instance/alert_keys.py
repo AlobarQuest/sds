@@ -63,6 +63,10 @@ def pass_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:pass-raised"
 
 
+def lock_key(instance: str) -> str:
+    return f"sds:{key_part(instance)}:lock-not-taken"
+
+
 def reporter_key(instance: str) -> str:
     return f"sds:{key_part(instance)}:reporter-raised"
 

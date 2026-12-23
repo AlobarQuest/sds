@@ -65,7 +65,6 @@ from sds.landlord.backup_settings import (
     read_storage_credential,
 )
 from sds.landlord.clients import NOBODYS, ListError
-from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.logs import log
 from sds.landlord.vendors import Docker, PastCap, Storage, StorageCredential, VendorFailed
@@ -110,7 +109,7 @@ def answer_backup_ask(landlord: Landlord, path: str, client: str, body: bytes) -
     if not is_a_name(ask_id):
         return Answer(MALFORMED, resource=resource)
     try:
-        listed = listed_clients(landlord.clients, landlord.launches.journal).get(client, NOBODYS)
+        listed = landlord.clients.read().get(client, NOBODYS)
         database = listed.databases.get(resource)
         if database is None:
             return refused(resource)

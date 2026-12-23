@@ -377,6 +377,11 @@ class KeepsReplies(Protocol):
         """Whether the station is answering `asked` now."""
         ...
 
+    def dealt_with(self, asked: Asked) -> None:
+        """The record holds the reply to `asked`, or a stop that refuses it, so the station keeps
+        it no longer. Until this is called, the station gives the same reply again."""
+        ...
+
 
 class StageRaisedError(Exception):
     """A stage raised in place of giving back an outcome. The message names the stage."""
@@ -412,6 +417,10 @@ class Orchestrator:
 
     `change_requests` is whether SDS takes a client's request for a change. It's a release's own
     fact (rule 32): only a test gives it.
+
+    `now`, which each step is given, is when the step began, for working out what's due. The
+    runner's record gives each entry the time it's added (`sds.instance.acting`), so a reply isn't
+    timed before its call.
     """
 
     instance: Actor
@@ -976,7 +985,18 @@ class Orchestrator:
                 f"{call.name} has no reply yet",
                 waits_for_the_client=asks_the_client_at_decide(called),
             )
-        return self._add_reply(place, called, asked, reply, now) or Step(StepKind.REPLIED)
+        stops = self._add_reply(place, called, asked, reply, now)
+        if isinstance(station, KeepsReplies):
+            station.dealt_with(asked)
+        return stops or Step(StepKind.REPLIED)
+
+    def keep_a_finished_reply(self, work: str, now: datetime) -> Step | None:
+        """The step that keeps the reply a station holds now to the work's ask, or None when none
+        does. Nothing is sent, so a runner that's ending keeps what its last calls did."""
+        check_time(now)
+        entries = self.record.entries(work)
+        place = where_it_stands(work, entries)
+        return None if place is None else self._keep_a_finished_reply(place, entries, now)
 
     def _keep_a_finished_reply(
         self, place: Place, entries: Sequence[Entry], now: datetime
@@ -990,8 +1010,9 @@ class Orchestrator:
             except Exception as error:
                 raise _station_raised(place, called.call) from error
             if reply is not None:
-                kept = self._add_reply(place, called, asked, reply, now)
-                return kept or Step(StepKind.REPLIED)
+                stops = self._add_reply(place, called, asked, reply, now)
+                station.dealt_with(asked)
+                return stops or Step(StepKind.REPLIED)
         return None
 
     def _the_last_call_of_ended_work(
@@ -1019,7 +1040,9 @@ class Orchestrator:
     def _add_reply(
         self, place: Place, called: Called, asked: Asked, reply: Reply, now: datetime
     ) -> Step | None:
-        """Add the station's reply. The step when it stops the work; None once it's added."""
+        """Add the station's reply. The step when it stops the work; None once it's added. Either
+        way the record has dealt with the reply, and the caller tells a station that keeps it. When
+        adding the entry or the stop raises, it hasn't, so the station gives the reply again."""
         call = called.call
         problem = reply_problem(asked, reply)
         if problem is not None:

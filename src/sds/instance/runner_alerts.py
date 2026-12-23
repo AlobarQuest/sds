@@ -25,6 +25,7 @@ WARNING: Final = "warning"
 
 
 class RunnerAlert(Enum):
+    LOCK_NOT_TAKEN = "An instance's runner can't take the record's lock"
     PASS_RAISED = "An instance's pass raised"
     REPORTER_RAISED = "An instance's reporter raised"
     READ_FAILED = "An instance couldn't read a work"

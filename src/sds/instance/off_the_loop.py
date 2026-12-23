@@ -5,12 +5,15 @@ its commit's copy and its image's pull, and any other call outside the instance 
 since it waits out its own time limit, and some send several requests or try one again. The runner's
 loop never waits on one to the end. `Background` is the one place such work runs: each piece on a
 daemon thread of its own, at most `Lane.most` at once in each lane, and at most one at once for each
-owner, so one work never runs twice at once. Three things stand in front of it:
+owner, so one work never runs twice at once. Four things stand in front of it:
 
 - `StationOffTheLoop`, in front of a station: the model's, and each module's that reaches outside
   the instance. The owner is the work.
 - `ReporterOffTheLoop`, in front of a reporter that reaches outside. The owner is the reporter.
 - `SenderOffTheLoop`, in front of the alert sender. The owner is the alert's key.
+- `ConnectionsOffTheLoop`, in front of what opens a connection to the record, since its password is
+  read from Bitwarden. Only the loop's own connections go through it (`the_loop`): any other thread
+  opens its own where it stands.
 
 What each does with a call:
 
@@ -33,13 +36,17 @@ What each does with a call:
 Only a lane that `queues`, the alerts', keeps what finds it full, and starts it once a slot is free:
 an alert reports and doesn't act, so the stop doesn't hold it, and some are raised once.
 
-The instance can end while work is under way. Its answer is then lost, and the next start asks
-again, which each station answers without acting twice (rule 21): the landlord by the ask's id, or
-with the launch that stands, and the model loop from its sends in the record.
+A runner asked to end waits for the work under way, and every alert queued, to end
+(`wait_until_idle`), and then keeps the replies that are done. When the process is ended before
+that, an answer is lost, and the next start asks again, which each station answers without acting
+twice (rule 21): the landlord by the ask's id, or with the launch that stands, and the model loop
+from its sends in the record.
 """
 
 import threading
-from collections.abc import Callable, Hashable, Sequence
+import time
+from collections.abc import Callable, Hashable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol, cast, runtime_checkable
@@ -85,6 +92,28 @@ STARTS: Final = Lane("a launch's start", most=1, waits=False)
 MODULE_CALLS: Final = Lane("a module's call", most=4, waits=True)
 REPORTS: Final = Lane("a report", most=5, waits=True)
 ALERTS: Final = Lane("an alert's send", most=2, waits=True, queues=True)
+CONNECTIONS: Final = Lane("a connection to the record", most=1, waits=True)
+
+# The seconds a connection opened for the loop is kept for it, from when it began to open. Opening
+# one can take as long as Bitwarden's longest read, 360 seconds.
+KEPT_FOR: Final = 600.0
+
+_HERE = threading.local()
+
+
+@contextmanager
+def the_loop() -> Iterator[None]:
+    """Marks what this thread does inside it as the runner's loop's."""
+    _HERE.is_the_loop = True
+    try:
+        yield
+    finally:
+        _HERE.is_the_loop = False
+
+
+class NotConnectedYetError(Exception):
+    """The loop needs a new connection to the record, and it's still being opened off the loop. A
+    later pass finds it open."""
 
 
 def on_a_thread(run: Callable[[], None]) -> None:
@@ -115,6 +144,7 @@ class Background:
         self._start = start
         self._grace = grace
         self._lock = threading.Lock()
+        self._freed = threading.Condition(self._lock)
         self._running: dict[Hashable, _Piece] = {}
         self._queued: list[_Piece] = []
         self._done: dict[Hashable, object] = {}
@@ -149,6 +179,11 @@ class Background:
         with self._lock:
             return any(running.key == key for running in self._running.values())
 
+    def wait_until_idle(self) -> None:
+        """Wait until nothing runs. Whatever is queued starts as slots free, so it has run too."""
+        with self._freed:
+            self._freed.wait_for(lambda: not self._running)
+
     def _may_start(self, piece: _Piece) -> bool:
         in_the_lane = sum(1 for running in self._running.values() if running.lane == piece.lane)
         return piece.owner not in self._running and in_the_lane < piece.lane.most
@@ -160,6 +195,7 @@ class Background:
             # Not swallowed: raised, once the slot is free, so the next call starts it again.
             with self._lock:
                 self._running.pop(piece.owner, None)
+                self._freed.notify_all()
             raise
 
     def _given(self, key: Hashable) -> object:
@@ -191,6 +227,7 @@ class Background:
                 if following is not None:
                     self._queued.remove(following)
                     self._running[following.owner] = following
+                self._freed.notify_all()
             piece.ended.set()
         if following is not None:
             try:
@@ -203,21 +240,47 @@ class Background:
 
 class StationOffTheLoop:
     """`station`, each call to it run by `background`. The same call is the same work, stage, round,
-    name, and ask; what else a station is told, such as the cost left, isn't what makes it one."""
+    name, and ask; what else a station is told, such as the cost left, isn't what makes it one.
+
+    A reply it gives is kept until `dealt_with` says the record holds it, or a stop that refuses it.
+    The same call asked again before that means the entry couldn't be added, such as when the record
+    didn't answer: the reply is given again, so nothing is asked or paid for twice. After it, the
+    same call is a retry, and the station is asked again. Each work has one reply kept at most, the
+    last given."""
 
     def __init__(self, station: Station, background: Background) -> None:
         self._station = station
         self._background = background
+        self._given: dict[str, tuple[Hashable, Reply]] = {}
 
     def call(self, asked: Asked, /) -> Reply | None:
-        return self._background.ask(
-            lane_of(asked), ("work", asked.work), _key(asked), lambda: self._station.call(asked)
+        return self._given_before(asked) or self._give(
+            asked,
+            self._background.ask(
+                lane_of(asked), ("work", asked.work), _key(asked), lambda: self._station.call(asked)
+            ),
         )
 
     def finished(self, asked: Asked) -> Reply | None:
         """The reply to a call that's done, or None. It raises what the call raised. Sends
         nothing."""
-        return cast("Reply | None", self._background.finished(_key(asked)))
+        return self._given_before(asked) or self._give(
+            asked, cast("Reply | None", self._background.finished(_key(asked)))
+        )
+
+    def _given_before(self, asked: Asked) -> Reply | None:
+        key, reply = self._given.get(asked.work, (None, None))
+        return reply if key == _key(asked) else None
+
+    def _give(self, asked: Asked, reply: Reply | None) -> Reply | None:
+        if reply is not None:
+            self._given[asked.work] = (_key(asked), reply)
+        return reply
+
+    def dealt_with(self, asked: Asked) -> None:
+        """The record has dealt with the reply to `asked`, so it's kept no longer."""
+        if self._given_before(asked) is not None:
+            del self._given[asked.work]
 
     def under_way(self, asked: Asked) -> bool:
         return self._background.under_way(_key(asked))
@@ -276,19 +339,24 @@ class ReporterOffTheLoop[R]:
 class SenderOffTheLoop:
     """`sender`, each send run by `background`. A send not answered within the grace goes on, and
     one that finds the lane full is sent once a slot is free. Either is couldn't send, since its
-    answer isn't known. That answer is never given to a later send, so an alert raised again is
-    always sent again, as a repeat by its key."""
+    answer isn't known. An alert raised again is always sent again, as a repeat by its key; when
+    that answer isn't known either, and alert-hub took the same alert since it was last raised, the
+    answer is that one, so a slow alert-hub is still known to have it."""
 
     def __init__(self, sender: SendsAlerts, background: Background) -> None:
         self._sender = sender
         self._background = background
+        self._took: dict[Alert, SendAnswer] = {}
 
     def send(self, alert: Alert) -> SendAnswer:
         answers: list[SendAnswer] = []
 
         def send() -> None:
             try:
-                answers.append(self._sender.send(alert))
+                answer = self._sender.send(alert)
+                if answer.answer is Send.SENT:
+                    self._took[alert] = answer
+                answers.append(answer)
             except Exception as error:
                 # Not swallowed: couldn't send, naming the error's type, and logged here, since no
                 # one may be waiting for the answer.
@@ -296,7 +364,64 @@ class SenderOffTheLoop:
                 LOG.error("an alert couldn't be sent", key=alert.key, reason=reason)
                 answers.append(SendAnswer(Send.COULDNT_SEND, reason=reason))
 
+        before = self._took.pop(alert, None)
         self._background.ask(ALERTS, ("alert", alert.key), alert, send)
         if not answers:
+            if before is not None:
+                return before
             return SendAnswer(Send.COULDNT_SEND, reason=NOT_KNOWN_TO_BE_SENT)
+        self._took.pop(alert, None)
         return answers[0]
+
+
+class Closes(Protocol):
+    def close(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class _Tried[C]:
+    """What opening a connection came to, and when it began: a connection, or what was raised."""
+
+    began: float
+    connection: C | None = None
+    error: Exception | None = None
+
+
+class ConnectionsOffTheLoop:
+    """Opens each connection the runner's loop needs by `background`, one at a time, so the loop
+    never waits longer than the grace for one. One that opens later is given to the loop's next
+    need, unless that comes so late that the connection may have ended: it's closed then, and
+    another is opened."""
+
+    def __init__(self, background: Background) -> None:
+        self._background = background
+        self._key = ("connection", id(self))
+
+    def opened[C: Closes](self, open_one: Callable[[], C]) -> C:
+        """The connection `open_one` opens, or what it raised. On the loop, `NotConnectedYetError`
+        while it's still opening."""
+        if not getattr(_HERE, "is_the_loop", False):
+            return open_one()
+
+        def tried() -> _Tried[C]:
+            try:
+                return _Tried(time.monotonic(), connection=open_one())
+            except Exception as error:
+                # Not swallowed: logged by its type, and raised at the loop's next need.
+                LOG.warning("a connection didn't open", error=type(error).__name__)
+                return _Tried(time.monotonic(), error=error)
+
+        def ask() -> _Tried[C] | None:
+            return self._background.ask(CONNECTIONS, self._key, self._key, tried)
+
+        found = ask()
+        if found is not None and time.monotonic() - found.began > KEPT_FOR:
+            if found.connection is not None:
+                found.connection.close()
+            found = ask()
+        if found is None:
+            raise NotConnectedYetError
+        if found.error is not None:
+            raise found.error
+        assert found.connection is not None
+        return found.connection

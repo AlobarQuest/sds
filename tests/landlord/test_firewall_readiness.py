@@ -32,14 +32,15 @@ def ready(landlord):
 
 
 def test_before_the_first_probe_it_isnt_ready(landlord):
-    given = {"status": "not ready", "firewall": "couldn't check", "age_s": None}
+    given = {"status": "not ready", "firewall": "couldn't check", "list": "passed", "age_s": None}
     assert ready(landlord) == (503, given)
 
 
 def test_a_probe_that_passes_is_ready_with_its_age_and_leaves_nothing(landlord, docker):
     probe_on_schedule(landlord.launches)
     landlord.launches.now.move(42)
-    assert ready(landlord) == (200, {"status": "ready", "firewall": "passed", "age_s": 42})
+    given = {"status": "ready", "firewall": "passed", "list": "passed", "age_s": 42}
+    assert ready(landlord) == (200, given)
     assert (docker.containers_, docker.networks_) == ({}, {})
 
 
@@ -101,7 +102,10 @@ def test_a_starts_own_probe_is_the_last_result_too(landlord, docker):
 
 
 def test_a_landlord_schedules_the_reaper_the_probe_and_the_proxy(landlord, docker, tmp_path):
-    given = GOOD | {"SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"])}
+    given = GOOD | {
+        "SDS_LANDLORD_CLIENTS": str(landlord.paths["clients"]),
+        "SDS_LANDLORD_STATE": str(tmp_path / "state"),
+    }
     settings = settings_from(given)
     landlord.paths["clients"].write_text(HOSTED_LIST)
     docker.networks_ |= {name: (subnet, {}) for name, subnet in SUBNETS.items()}

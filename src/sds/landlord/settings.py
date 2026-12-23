@@ -3,7 +3,7 @@ one is; none holds a secret. The GitHub App's key and Coolify's token are files 
 process's user alone (D-168's shape), read at each ask.
 
 - `SDS_LANDLORD_COMMIT`: the commit it was built from, 40 lowercase hex, a build argument.
-- `SDS_LANDLORD_CLIENTS`: its list of each client's resources (`clients`).
+- `SDS_LANDLORD_CLIENTS`: its list of each client's resources and public names (`clients`).
 - `SDS_LANDLORD_CREDENTIAL_HASHES`: each client's credential hash (`credentials`).
 - `SDS_LANDLORD_GITHUB_APP_ID`: the GitHub App's id.
 - `SDS_LANDLORD_GITHUB_APP_KEY_FILE`: where the App's private key is placed.
@@ -21,8 +21,6 @@ process's user alone (D-168's shape), read at each ask.
 - `SDS_LANDLORD_LAUNCH_DNS`: the DNS servers a launch asks, a JSON list of public IPv4 addresses:
   the server's own may be private, which a launch can't reach.
 - `SDS_LANDLORD_PROBE_IMAGE`: the probe's image, with `python3`, pinned by its digest (rule 33).
-- `SDS_LANDLORD_CLIENT_NAMES`: each client's public names, its Change Manager's and its members'
-  apps', one JSON object, each name given once (`client_names`).
 - `SDS_LANDLORD_SERVED_HERE`: the public names this server's proxy serves that SDS's own
   containers call, such as the login service's, a JSON list, empty when there's none
   (`client_names`).
@@ -78,7 +76,6 @@ from sds.landlord.backup_settings import (
     MOST_RETENTION_DAYS,
     BackupSettings,
 )
-from sds.landlord.client_names import ClientNames, read_client_names
 from sds.landlord.docker import MIB
 from sds.landlord.launch_network import NOT_PUBLIC, SUBNET_PREFIX
 from sds.landlord.launches import DEFAULT_READ_CAPS, MOST_READ_CAPS, ReadCaps
@@ -140,7 +137,6 @@ class Settings:
     private_port: int
     probe_image: str
     launch_dns: tuple[str, ...]
-    client_names: ClientNames
     served_here: tuple[str, ...]
     proxy: str
     logs_lines: int
@@ -267,7 +263,6 @@ READERS: Final[dict[str, tuple[str, Callable[[str], object]]]] = {
     "launch_dns": ("SDS_LANDLORD_LAUNCH_DNS", _public_addresses),
     "served_here": ("SDS_LANDLORD_SERVED_HERE", _hosts),
     "probe_image": ("SDS_LANDLORD_PROBE_IMAGE", _pinned),
-    "client_names": ("SDS_LANDLORD_CLIENT_NAMES", read_client_names),
     "proxy": ("SDS_LANDLORD_PROXY", _matching(RESOURCE_NAME)),
     "logs_lines": ("SDS_LANDLORD_LOGS_LINES", _at_most(MOST_LINES)),
     "logs_bytes": ("SDS_LANDLORD_LOGS_BYTES", _at_most(MOST_LOG_BYTES)),

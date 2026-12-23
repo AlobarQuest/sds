@@ -3,23 +3,24 @@ D-168).
 
 The record is the instance's PostgreSQL database, at the host, port, database, and role its settings
 name; the role's password is read from the store as each connection is opened, and kept in no
-address or setting. The client's members, and each one's parts, are read from that record by
-`MembersOnTheRecord`, the one reader of onboarding's entry and the client's entries: the members,
-what's known of each, their version limits, their footprints' Release parts, Make parts, and
-databases, their repositories, and which name npm. A read that can't reach the record is couldn't
-check, never none. The npm members' locked versions are read through `NpmOnTheRecord`, which the
-wiring builds on the secret store station. Alerts go to alert-hub at the host its setting names,
-with the token read from the store at each send. The Warden's stop is the file at the path given,
-read at every ask. The landlord caller asks the landlord at the host its setting names, with the
-credential placed at the path given, read at each ask; its restart, backup, and migrate callers ask
-the same landlord with the same credential, the backup caller waiting as long as the landlord's
-backup may take, and the migrate caller as long as its build and run of a member's migrations may.
-The person's station is `not_yet`'s. Building them reaches nothing: the first connection, the first
-read, and the first send are each made when they're needed. The model station's adapter is
-the one the settings pick, reading the model's credential from the client's other project at each
-send. When each secret SDS rotates last changed is read from SDS's own project, for house rule 2's
-lane, and a rotation reads, writes, and keeps its temporaries there through the store, the writer,
-and the temporaries, on the same token.
+address or setting. The runner's loop never waits out that read: a connection it needs is opened off
+the loop (`sds.instance.off_the_loop.ConnectionsOffTheLoop`). The client's members, and each one's
+parts, are read from that record by `MembersOnTheRecord`, the one reader of onboarding's entry and
+the client's entries: the members, what's known of each, their version limits, their footprints'
+Release parts, Make parts, and databases, their repositories, and which name npm. A read that can't
+reach the record is couldn't check, never none. The npm members' locked versions are read through
+`NpmOnTheRecord`, which the wiring builds on the secret store station. Alerts go to alert-hub at the
+host its setting names, with the token read from the store at each send. The Warden's stop is the
+file at the path given, read at every ask. The landlord caller asks the landlord at the host its
+setting names, with the credential placed at the path given, read at each ask; its restart, backup,
+and migrate callers ask the same landlord with the same credential, the backup caller waiting as
+long as the landlord's backup may take, and the migrate caller as long as its build and run of a
+member's migrations may. The person's station is `not_yet`'s. Building them reaches nothing: the
+first connection, the first read, and the first send are each made when they're needed. The model
+station's adapter is the one the settings pick, reading the model's credential from the client's
+other project at each send. When each secret SDS rotates last changed is read from SDS's own
+project, for house rule 2's lane, and a rotation reads, writes, and keeps its temporaries there
+through the store, the writer, and the temporaries, on the same token.
 """
 
 from collections.abc import Callable
@@ -49,6 +50,7 @@ from sds.instance.instance_secrets import (
     writer_for,
 )
 from sds.instance.not_yet import NoReplyYet
+from sds.instance.off_the_loop import Background, ConnectionsOffTheLoop
 from sds.instance.outside_settings import (
     ALERT_HUB_HOST,
     LANDLORD_HOST,
@@ -114,15 +116,17 @@ def outside_parts(
     outbound: Outbound,
     stop_file: Path,
     landlord_credential_file: Path,
+    engine: Engine | None = None,
 ) -> Outside:
+    """`engine` is the record's, when another call here opened it already."""
     store = store_for(settings, token_file, sdk)
     client = client_of(settings)
-    engine = record_engine(
-        settings,
-        settings.value_of(RECORD_ROLE),
-        lambda parameters: password_into(store, client, parameters),
-    )
-
+    if engine is None:
+        engine = record_engine(
+            settings,
+            settings.value_of(RECORD_ROLE),
+            lambda parameters: password_into(store, client, parameters),
+        )
     timeout = settings.value_of(READ_TIMEOUT)
     member_record = PostgresMemberRecord(engine)
     listed = PostgresMemberList(engine)
@@ -200,7 +204,7 @@ def record_engine(
     """The record's database at the host, port, and database `settings` name, opened as `role`,
     with each statement stopped at `statement_limit` seconds, or at the settings' when it's none.
     `put_password` puts the role's password into a connection's parameters as it's opened, so the
-    password is in no address. Building it reaches nothing."""
+    password is in no address, and that connection's alone hold it. Building it reaches nothing."""
     address = URL.create(
         "postgresql",
         username=role,
@@ -214,9 +218,16 @@ def record_engine(
         statement_limit=statement_limit or settings.value_of(RECORD_STATEMENT_TIME_LIMIT),
     )
 
+    connections = ConnectionsOffTheLoop(Background())
+
     @event.listens_for(engine, "do_connect")
-    def _with_the_password(dialect, connection_record, arguments, parameters) -> None:
-        put_password(parameters)
+    def _with_the_password(dialect, connection_record, arguments, parameters) -> Any:
+        def open_one() -> Any:
+            with_it = dict(parameters)
+            put_password(with_it)
+            return dialect.connect(*arguments, **with_it)
+
+        return connections.opened(open_one)
 
     return engine
 

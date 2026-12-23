@@ -45,7 +45,6 @@ from sds.identity_and_secrets.landlord_restart import (
 from sds.landlord.answers import MALFORMED, Answer, couldnt_check, refused
 from sds.landlord.asks import Landlord
 from sds.landlord.clients import NOBODYS, Client, ListError
-from sds.landlord.created import listed_clients
 from sds.landlord.journal import JournalError
 from sds.landlord.vendors import VendorFailed
 
@@ -62,7 +61,7 @@ def answer_hosting_ask(landlord: Landlord, path: str, client: str, body: bytes) 
     if set(given) != keys or not is_a_name(resource):
         return Answer(MALFORMED)
     try:
-        listed = listed_clients(landlord.clients, landlord.launches.journal).get(client, NOBODYS)
+        listed = landlord.clients.read().get(client, NOBODYS)
         return act(landlord, client, listed, given)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret

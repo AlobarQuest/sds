@@ -18,11 +18,11 @@ For its wiring: the instance's checked settings, and its outside parts: the reco
 lists every work, the member's record, the client's members, what's known of each, their version
 limits and footprint parts, the Warden's stop, the person's station, the alert sender, the outbound
 guard, the npm members and their locked versions, Make's pinned launch image (the npm toolchain
-module's), the landlord caller, and each member's GitHub repository with the landlord's name for
-it; and a clock. For its outside parts at a start: the settings, the placed Bitwarden token, the
+module's), the landlord caller, and each member's GitHub repository with the landlord's name for it;
+and a clock. For its outside parts at a start: the settings, the placed Bitwarden token, the
 Bitwarden SDK, the outbound guard, the Warden's stop file, and the placed landlord credential. For
-its runner: the wired instance, a clock, and SIGTERM. For
-`sds-instance`: the path of the configuration file.
+its runner: the wired instance, a clock, the record's runner lock, and SIGTERM. For `sds-instance`:
+the path of the configuration file.
 
 Gives out:
 The kinds a setting can be: a whole number, one that can be none, choices, a switch, a secret's
@@ -38,17 +38,19 @@ check.
 From its wiring: the orchestrator, with the seven stages, the stations of the modules that exist
 (registered in one place, `wiring.module_stations`: health, running commit, GitHub, toolchain, and
 secret store, where only the secret store station holds the landlord caller), the budget, and the
-time limits; the work
-alarm; and the npm reporter. From its runner, on each pass: the reporters run unless the Warden's
-stop holds Intake, each work stepped until it waits, and the alarm run, with every call outside the
-instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON log line for each
-thing that happened, and one firing alert for a pass or a step that raised, and for a report that
-couldn't check or was refused. From its outside parts: the record on PostgreSQL, its role's password
-read from the store at each new connection; alerts sent with alert-hub's token read at each send;
-the Warden's stop, clear only for the file's exact text `clear`; and the readers of the client's
-members and each one's parts on the record, which answer couldn't check when it can't be read.
-From `sds-instance` with a bad setting: one log line naming each bad setting, and exit code 2;
-otherwise the loop, until SIGTERM, and exit code 0.
+time limits; the work alarm; and the npm reporter. From its runner, on each pass: the reporters run
+unless the Warden's stop holds Intake, each work stepped until it waits, and the alarm run, with
+every call outside the instance run off the loop, so none holds up a pass (`off_the_loop`); one JSON
+log line for each thing that happened, and one firing alert for a pass or a step that raised, and
+for a report that couldn't check or was refused. Only one runner acts on a record: a second waits
+for the record's lock, one that loses it acts no further and its process ends, and one asked to end
+lets it go once its work under way has stopped (`one_runner`, `acting`). The web application answers
+either way. From its outside parts: the record on PostgreSQL, its role's password read from the
+store at each new connection; alerts sent with alert-hub's token read at each send; the Warden's
+stop, clear only for the file's exact text `clear`; and the readers of the client's members and each
+one's parts on the record, which answer couldn't check when it can't be read. From `sds-instance`
+with a bad setting: one log line naming each bad setting, and exit code 2; otherwise the loop, until
+SIGTERM, and exit code 0.
 
 From its work alarm, for each work and condition: alerted, nothing to raise, couldn't check, or
 couldn't send. Work past its limit, refused, stopped, or that came to the Warden, is sent as one

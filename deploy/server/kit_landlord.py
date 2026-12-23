@@ -14,29 +14,31 @@ from kit_derived import (
     GITHUB_APP_KEY,
     LANDLORD_NAME,
     LAUNCHES_FOLDER,
-    STATE,
     landlords_environment,
     landlords_list,
 )
 from kit_networks import HERE, join
-from kit_run import Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
+from kit_run import PYTHON, Kit, a_persons_step, check_runs_as_given, couldnt_check, failed
 from kit_settings import LANDLORD
 
+from sds.checks.json_object import object_from
+from sds.checks.result import Answer
 from sds.identity_and_secrets.private_hosts import Private
 from sds.instance.places import PLACED
+from sds.landlord.client_list import KEPT
 
 COMPOSE: Final = "landlord.compose.yaml"
 # The network of the destination every Coolify server starts with, where the service's record goes.
 COOLIFYS_NETWORK: Final = "coolify"
 SECRET_MODE: Final = 0o400
-STATE_MODE: Final = 0o600
+CHANGE_LIST: Final = "sds.landlord.change_list"
 
 
 def nobody_elses(kit: Kit) -> bool:
     """No landlord on the server serves another client: this one's settings and range would replace
     that client's. Checked before anything is changed."""
     for container in kit.server.named("landlord-"):
-        _check_nobody_elses(kit.settings.name, kit.server.read_file(container, CLIENTS_FILE))
+        _check_nobody_elses(kit, container)
     return False
 
 
@@ -144,13 +146,11 @@ def landlords_files(kit: Kit) -> bool:
     if server.kind(container, LAUNCHES_FOLDER) is None:
         kit.execute(container, ("mkdir", "-m", "0700", LAUNCHES_FOLDER), "the launches' folder")
         changed = True
-    listed = landlords_list(kit.settings, kit.project, kit.destinations).encode()
+    listed = landlords_list(kit.settings, kit.project, kit.destinations)
     held = server.read_file(container, CLIENTS_FILE)
-    if held != listed:
-        _check_nobody_elses(kit.settings.name, held)
-        folder, _, name = CLIENTS_FILE.rpartition("/")
-        owner = server.owner(container, STATE)
-        server.write_file(container, folder, name, listed, STATE_MODE, owner)
+    if held != listed.encode():
+        _check_nobody_elses(kit, container)
+        _change_list(kit, listed)
         changed = True
     for name, secret in ((GITHUB_APP_KEY, "github_app_key"), (COOLIFY_TOKEN, "coolify_token")):
         changed = place(kit, container, name, kit.secrets[secret].reveal()) or changed
@@ -158,21 +158,36 @@ def landlords_files(kit: Kit) -> bool:
     return changed
 
 
+def _change_list(kit: Kit, listed: str) -> None:
+    """Puts `listed` in place by the landlord's own command, which checks it whole first."""
+    ran = kit.server.run(["docker", "exec", "-i", kit.landlord, PYTHON, "-m", CHANGE_LIST], listed)
+    if ran.code != 0:
+        said = object_from((ran.output.splitlines() or [""])[-1]) or {}
+        problems = said.get("problems")
+        named = isinstance(problems, list) and "; ".join(map(str, problems))
+        why = named or f"it exited {ran.code}"
+        answer = failed if said.get("answer") == Answer.FAILED.value else couldnt_check
+        raise answer(f"the landlord's list wasn't changed: {why}")
+
+
 def landlords_readiness(kit: Kit) -> bool:
-    """Waits until the landlord's own probe has shown the firewall's rules in place: until then it
-    refuses every launch."""
+    """Waits until the landlord's own probe has shown the firewall's rules in place, until when it
+    refuses every launch, and its list in place is good."""
     kit.answers(kit.landlord, f"http://127.0.0.1:{Private.LANDLORD.port}/health/ready")
     return False
 
 
-def _check_nobody_elses(client: str, held: bytes | None) -> None:
-    """Stops when a landlord's list already holds another client, which writing it would drop."""
-    try:
-        clients = tomllib.loads((held or b"").decode()).get("clients", {})
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        raise failed(f"the landlord's list can't be read: {type(error).__name__}") from None
-    if set(clients) - {client}:
-        raise failed("the landlord's list holds another client; it's left as it is")
+def _check_nobody_elses(kit: Kit, container: str) -> None:
+    """Stops when a landlord's list, the one in place or the last good one it still uses while that
+    is bad, holds another client, which writing it would drop."""
+    for path in (CLIENTS_FILE, f"{LAUNCHES_FOLDER}/{KEPT}"):
+        held = kit.server.read_file(container, path)
+        try:
+            clients = tomllib.loads((held or b"").decode()).get("clients", {})
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            raise failed(f"the landlord's list can't be read: {type(error).__name__}") from None
+        if set(clients) - {kit.settings.name}:
+            raise failed("the landlord's list holds another client; it's left as it is")
 
 
 def place(kit: Kit, container: str, name: str, value: str) -> bool:
