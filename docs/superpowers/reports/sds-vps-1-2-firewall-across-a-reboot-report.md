@@ -13,7 +13,7 @@ Outcome: done
 - **`verify.py --firewall`** checks the installed script, the boot service, and the rules on the server.
 
 ## Checks
-- `make check`: `all checks: passed`, 21,321 tests among them, before the commit that adds this line.
+- `make check`, with `main` merged in: `all checks: passed`, 21,663 tests among them, before the commit that changes this line. Two runs before it were ended from outside partway, by what isn't known, and gave no answer.
 - `firewall.sh` ran for real against a fake iptables; the probe's own code ran against local ports.
 - `shellcheck` and `systemd-analyze verify` are clean.
 - `/code-review`: 6 findings. 5 fixed; the sixth, a server an earlier kit set up, is in the runbook.
@@ -24,6 +24,7 @@ Outcome: done
 - **Docker 29's documentation** lists its chains in `filter`, `nat`, and `raw`. It doesn't mention `mangle`, so it doesn't say Docker leaves it alone. Its nftables backend is off by default, and its page says a packet iptables drops stays dropped.
 - **A server needs a private address, off the server, that answers.** Without one the probe couldn't check, and no launch starts.
 - **A server an earlier kit set up must be undone first:** its networks keep no address back for the proxy.
+- **CI's first run gave no answer:** pytest passed its limit of 1500 seconds. Passing runs that day took about 1,085 to 1,370, so a slow runner can pass it again. This change's tests add about 3 seconds; I left the limit alone.
 - **Most tests came after the code they cover.** The firewall script's came first.
 
 ## My calls
