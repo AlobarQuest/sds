@@ -70,7 +70,8 @@ NOT_TAKEN: Final = "alert-hub hasn't taken what was last sent to it; the instanc
 class _Kept:
     """`taken` is alert-hub's answer once it took the alert, at `at`. `tried` is this pass's answer
     while it hasn't, and `failed` says that one in any pass was more than an answer not come yet.
-    `closed` says the condition isn't open any more, or never stays open. `instead` says the alert
+    `unanswered` says one was that. `closed` says the condition isn't open any more, or never stays
+    open. `instead` says the alert
     as it was written was refused, so `alert` is the one in fixed words."""
 
     alert: Alert
@@ -78,6 +79,7 @@ class _Kept:
     at: datetime | None = None
     tried: SendAnswer | None = None
     failed: bool = False
+    unanswered: bool = False
     closed: bool = False
     instead: bool = False
 
@@ -177,7 +179,7 @@ class AlertBook:
             return Found(1, "path to alert-hub", problems=(NOT_TAKEN,))
         if last is None:
             raise CouldntCheckError(NOT_CHECKED)
-        if not_yet or waited_for:
+        if not_yet or any(kept.unanswered for kept in waited_for):
             raise CouldntCheckError(NOT_ANSWERED)
         return Found(1, "path to alert-hub")
 
@@ -208,7 +210,10 @@ class AlertBook:
         with self._lock:
             if answer.answer is not Send.SENT:
                 kept.tried = answer
-                kept.failed = kept.failed or not isinstance(answer, NotAnsweredYet)
+                if isinstance(answer, NotAnsweredYet):
+                    kept.unanswered = True
+                else:
+                    kept.failed = True
                 return answer
             kept.taken, kept.at = answer, self._clock()
             if kept.closed and self._kept.get(alert.key) is kept:
