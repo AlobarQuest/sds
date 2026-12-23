@@ -11,9 +11,9 @@ Outcome: done
 
 ## Checks
 - The fault was confirmed on `main` first, with a failing test.
-- `make check` on the committed code: @@CHECK@@
+- `make check` on the committed code: `all checks: passed`, 21,111 tests. The run before it failed one test, a timing comparison in `tests/checks` that this change doesn't touch, on a busy host; it passed alone and in the full run after. Only this report changed since.
 - Three end-to-end tests run the instance, the landlord, and Change Manager against the protected fake: the branch follows, a check fails on the revert, and the default branch moved.
-- `code-standards risk`: normal. `/code-review` (high): 6 findings; 5 fixed, 1 under concerns.
+- `code-standards risk`: normal. `/code-review` (high): 6 findings. 3 are fixed; for 2 I fixed part (the pause on later deploy tries, and what the docstring says of cancelled work) and kept the rest, under concerns and calls; 1 is under concerns. The fixes weren't reviewed again; their tests pass.
 
 ## Concerns
 - **Work already held by an earlier version** names a revert commit. After this change its next step runs the new rollback steps, finds another commit running, and is stuck with nothing deployed. Its hold can't be lifted until the Warden closes the work.
