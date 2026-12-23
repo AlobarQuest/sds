@@ -127,8 +127,8 @@ Restore beside whatever is there, and swap the names once it passed. Nothing is 
    it's on now. Until then its backups are refused. A run of the server kit puts it back too
    ([The landlord's backups](landlord-backups.md#what-the-landlord-does)).
 7. **If the instance is a later version than the one that wrote the backup**, apply its migrations
-   before it starts, with `sds-migrate-record`, which is safe to run again
-   (`src/sds/instance/migrate_record.py`). An instance whose migrations aren't applied isn't ready.
+   before it starts, as [a release does](release-of-sds.md#2-the-record), from its step 2. An instance
+   doesn't start on a record that lacks its migrations.
 8. **Set the Warden's stop, start the instance and Change Manager, and resume the put-back pass,** which gives a new
    container its files. The server keeps the stop as it was before the restore, so set it first:
 

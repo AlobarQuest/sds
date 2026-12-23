@@ -55,6 +55,15 @@ def test_not_ready_when_no_migration_is_applied(ready_client, new_database):
     assert "migrations" in response.json()["reason"]
 
 
+def test_ready_on_a_record_one_release_ahead(ready_client, new_database):
+    """The way back: a release's record, and the last release's code."""
+    ahead = new_database().in_service()
+    with ahead.engine("owner").begin() as connection:
+        connection.execute(text("UPDATE public.alembic_version SET version_num = '0003_next'"))
+    response = ready_client(ahead.engine("running")).get("/health/ready")
+    assert (response.status_code, response.json()["status"]) == (200, "ready")
+
+
 def test_not_ready_when_a_migration_the_build_doesnt_hold_is_applied(ready_client, new_database):
     extra = new_database().in_service()
     with extra.engine("owner").begin() as connection:

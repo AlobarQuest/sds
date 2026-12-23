@@ -9,13 +9,13 @@ deployment shape aren't decided yet.
   and the dev run's check read the instance's commit here. It's built in `every_application`, which
   Change Manager shares.
 - `/health/ready` gives one of three answers (build quality 2): ready (200), not ready (503: no
-  pass of the runner has finished in time, or the database answers and the migrations applied
-  aren't this build's), or couldn't check (503: the runner's first pass hasn't finished yet, or the
-  database or the migrations couldn't be read, named by the error's type alone, because its
-  message can hold the database's address). A runner that only waits for the record's lock is
-  ready, and `runner` says it waits. A health answer isn't an error, so it has its own shape: a
-  status, a reason when it isn't ready, and what's known of the runner, each of its lanes, the
-  Warden's stop, the alerts, and the heartbeat's address. Those last four don't change the status.
+  pass of the runner has finished in time, or the record isn't one this build can run on, which
+  one a release ahead is (`sds.instance.record_ready`)), or couldn't check (503: the runner's first
+  pass hasn't finished yet, or the record couldn't be read). A runner that only waits for the
+  record's lock is ready, and `runner` says it waits. A health answer isn't an error, so it has
+  its own shape: a status, a reason when it isn't ready, and what's known of the runner, each of
+  its lanes, the Warden's stop, the alerts, and the heartbeat's address. Those last four don't
+  change the status.
   The runner's part is what it last wrote (`sds.instance.runner_health`), so the answer never waits
   for it, and a runner that's late is the answer with the database not asked.
 - `/health/alerts` gives one of three answers: working (200), failing (503: alert-hub hasn't taken
@@ -33,13 +33,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 
 from sds.checks.result import Answer, Result, combine
-from sds.checks.run_check import CouldntCheckError, Found, run_check
 from sds.identity_and_secrets.heartbeat import SetUp
+from sds.instance.record_ready import record_is_ready
 from sds.instance.runner_health import Look
 from sds.instance.web.every_application import live_routes
-from sds.record.migrate import VERSIONS, are_applied
 
-READY_CHECK: Final = "the record is ready"
 READY: Final = "the instance is ready"
 NOT_READ: Final = "not read yet"
 STATUSES: Final = {
@@ -52,7 +50,6 @@ ALERTS_SAID: Final = {
     Answer.FAILED: "failing",
     Answer.COULDNT_CHECK: "couldn't check",
 }
-NOT_APPLIED: Final = "the migrations applied to the record's database aren't this build's"
 
 LOG = structlog.get_logger(__name__)
 
@@ -101,23 +98,6 @@ def readiness(engine: Engine, look: Look) -> Result:
     runner is the answer alone."""
     if look.ready.answer is Answer.FAILED:
         return look.ready
-    each = (run_check(READY_CHECK, lambda: _ready(engine)), look.ready)
+    each = (record_is_ready(engine), look.ready)
     reason = "; ".join(one.reason for one in each if one.reason)
     return Result(READY, combine(READY, each).answer, reason)
-
-
-def _ready(engine: Engine) -> Found:
-    try:
-        with engine.connect() as connection:
-            applied = are_applied(connection, (VERSIONS,))
-    except Exception as error:
-        # Not swallowed: couldn't check, named by the error's type. Its message can hold the
-        # database's address.
-        raise CouldntCheckError(
-            f"the record's database or its migrations couldn't be read: {type(error).__name__}"
-        ) from None
-    if applied is True:
-        return Found(1, "record database")
-    if applied is False:
-        return Found(1, "record database", problems=(NOT_APPLIED,))
-    raise CouldntCheckError("whether the migrations are applied gave neither yes nor no")

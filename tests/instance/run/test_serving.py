@@ -81,9 +81,13 @@ def never_sent(method, url, headers, body, timeout, largest_body=None):
 
 @pytest.fixture
 def started(tmp_path, values, database, capsys):
-    """Runs `main` on settings naming this run's record, and gives its exit code, what it handed to
+    """`starting` on this run's record, migrated and in service."""
+    return starting(tmp_path, values, database.in_service(), capsys)
+
+
+def starting(tmp_path, values, database, capsys):
+    """Runs `main` on settings naming `database`, and gives its exit code, what it handed to
     `serve`, and its log lines."""
-    database.in_service()
     url = make_url(database.address("running"))
     record = {
         RECORD_HOST.name: f'"{url.host}"',

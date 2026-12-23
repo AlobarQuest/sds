@@ -11,7 +11,16 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import text
 
 from sds.record.member_entries import MemberName
-from sds.record.migrate import VERSIONS, are_applied, downgrade, migrate
+from sds.record.migrate import (
+    VERSIONS,
+    Standing,
+    are_applied,
+    downgrade,
+    last_migration,
+    migrate,
+    number_of,
+    standing,
+)
 from sds.record.samples import about_member, every_kind
 from sds.record.table import METADATA
 
@@ -95,6 +104,37 @@ def test_migrating_sets_up_no_logging(new_database):
     before = logging.getLogger("alembic").handlers, logging.getLogger("alembic").level
     new_database().in_service()
     assert (logging.getLogger("alembic").handlers, logging.getLogger("alembic").level) == before
+
+
+def test_each_migration_is_named_as_its_file_and_numbered_in_order():
+    names = sorted(path.stem for path in VERSIONS.glob("*.py"))
+    assert [number_of(name) for name in names] == list(range(1, len(names) + 1))
+    assert last_migration() == names[-1]
+    for name in names:
+        assert f'"{name}"\n' in (VERSIONS / f"{name}.py").read_text().partition("down_")[0]
+
+
+@pytest.mark.parametrize(
+    ("applied", "stands"),
+    [
+        (last_migration(), Standing.CURRENT),
+        ("0001_baseline", Standing.BEHIND),
+        ("0003_next", Standing.ONE_AHEAD),
+        ("0004_two_ahead", Standing.UNKNOWN),
+        ("0002_another", Standing.UNKNOWN),
+        ("next", Standing.UNKNOWN),
+    ],
+)
+def test_a_record_stands_by_the_last_migration_applied(new_database, applied, stands):
+    database = new_database().migrated()
+    with database.engine("owner").begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = :n"), {"n": applied})
+        assert standing(connection) is stands
+
+
+def test_a_record_with_no_migration_is_behind(new_database):
+    with new_database().engine("owner").connect() as connection:
+        assert standing(connection) is Standing.BEHIND
 
 
 def test_no_migration_imports_the_record():

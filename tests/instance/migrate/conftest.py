@@ -1,4 +1,5 @@
-"""The command that applies the record's migrations and grants, run on this run's own PostgreSQL
+"""The two commands that act on the record as its owner, `sds-migrate-record` and
+`sds-check-record-copy`, run on this run's own PostgreSQL
 test server: a settings file naming a database of its own, and the owner's password on standard
 input. The test server takes any password, so a test proves where the password goes, not that the
 server checks it."""
@@ -8,8 +9,9 @@ import json
 
 import pytest
 import structlog
+from sqlalchemy import text
 
-from sds.instance.migrate_record import main
+from sds.instance import check_record_copy, migrate_record
 from sds.instance.outside_settings import (
     RECORD_DATABASE,
     RECORD_HOST,
@@ -17,10 +19,12 @@ from sds.instance.outside_settings import (
     RECORD_PORT,
     RECORD_ROLE,
 )
+from sds.record.copies import COPY
+from sds.record.migrate import VERSIONS
 from tests.instance.start.conftest import values
-from tests.record.conftest import new_database, server
+from tests.record.conftest import filled, new_database, next_migration, server
 
-__all__ = ["new_database", "server", "values"]
+__all__ = ["filled", "new_database", "next_migration", "server", "values"]
 
 OWNER_PASSWORD = "made-up-owner-password"
 # Port 1 on this machine: nothing answers there.
@@ -60,10 +64,63 @@ def settings_for(tmp_path, values, server):
 def migrating(capsys):
     """Runs the command on a settings file with `given` on its standard input, and gives its exit
     code and its log lines."""
+    return _running(migrate_record.main, capsys)
 
-    def run(path, given=OWNER_PASSWORD):
-        code = main(["--settings", str(path)], given=io.StringIO(given))
+
+@pytest.fixture
+def checking(capsys):
+    """Runs the check on a copy, as `migrating` runs the migrations."""
+    return _running(check_record_copy.main, capsys)
+
+
+def _running(main, capsys):
+    def run(path, given=OWNER_PASSWORD, versions=(VERSIONS,)):
+        code = main(["--settings", str(path)], given=io.StringIO(given), versions=versions)
         lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         return code, lines
 
     return run
+
+
+@pytest.fixture
+def owner_may_copy(server):
+    """The owner's role may create a database, as the release's page lets it for the step."""
+    server.run(f"ALTER ROLE {server.owner} CREATEDB")
+    yield
+    server.run(f"ALTER ROLE {server.owner} NOCREATEDB")
+
+
+@pytest.fixture
+def in_service(filled, new_database, owner_may_copy):
+    """A record that holds every kind of entry, with its running part let in and nothing connected
+    to it."""
+    database = new_database(filled).in_service()
+    database.close()
+    return database
+
+
+def everything_in(database):
+    """Each row of the record's tables, as text, and the migration applied last. Nothing stays
+    connected."""
+    tables = ("record.entries", "record.member_entries", "public.alembic_version")
+    with database.engine("owner").connect() as connection:
+        held = {
+            table: connection.execute(
+                text(f'SELECT t::text FROM {table} t ORDER BY t::text COLLATE "C"')
+            )
+            .scalars()
+            .all()
+            for table in tables
+        }
+    database.close()
+    return held
+
+
+def copies_on(server):
+    """The names of the copies this run's owner has: another run's are another owner's."""
+    names = text(
+        "SELECT datname FROM pg_database "
+        "WHERE starts_with(datname, :copy) AND pg_get_userbyid(datdba) = :owner"
+    )
+    with server.engine.connect() as connection:
+        return connection.execute(names, {"copy": COPY, "owner": server.owner}).scalars().all()

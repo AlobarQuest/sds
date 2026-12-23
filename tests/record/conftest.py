@@ -20,7 +20,7 @@ from sds.record.access import let_read_and_add
 from sds.record.engine import open_engine
 from sds.record.errors import RefusedOnboardingError
 from sds.record.member_entries import MemberName, is_repeat
-from sds.record.migrate import migrate
+from sds.record.migrate import VERSIONS, migrate
 from sds.record.onboarding_approval import refusal_of_onboarding
 from sds.record.postgres_record import PostgresMemberRecord, PostgresRecord
 from sds.record.rows import MEMBER_ROWS
@@ -299,6 +299,26 @@ def filled(server):
             database.member_record("owner").add(entry)
     database.close()
     return database
+
+
+# The start of the baseline, which says the two names that Alembic reads and reaches its operations.
+START = (VERSIONS / "0001_baseline.py").read_text().partition("ACTOR_KINDS")[0]
+UPGRADE = """
+def upgrade():
+    for statement in {statements!r}:
+        op.execute(statement)
+"""
+
+
+@pytest.fixture
+def next_migration(tmp_path):
+    def write(*statements):
+        start = START.replace('"0001_baseline"', '"0003_next"')
+        start = start.replace("None", '"0002_member_entries"')
+        (tmp_path / "0003_next.py").write_text(start + UPGRADE.format(statements=statements))
+        return (VERSIONS, tmp_path)
+
+    return write
 
 
 class Threads:

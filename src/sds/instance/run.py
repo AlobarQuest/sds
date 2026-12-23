@@ -5,7 +5,10 @@ refuses to start without one. It reads the settings file `--settings` names and 
 a bad one, naming it, with exit code 2 (rule 20); a part that refuses a value as it's built is
 refused the same way, named by its setting or by the error's type. It reads Change Manager's
 credential through the secret store once, keeping only its fingerprint, and refuses to start,
-naming the secret, when it can't be read. Each refusal is one log line and exit code 2.
+naming the secret, when it can't be read. It refuses to start on a record that isn't migrated to
+what its code needs, and starts on one a release ahead (`sds.instance.record_ready`). Each refusal
+is one log line and exit code 2, but for a record it can't read, which is couldn't check, exit
+code 3: Docker starts it again, so it goes on once the record answers.
 
 Otherwise it builds the outside parts (`sds.instance.outside`) on the placed Bitwarden token, the
 placed landlord credential, and the Warden's stop file (`sds.instance.places`), wires the instance
@@ -34,6 +37,7 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.https_sender import HttpsSender, no_redirect_opener
 from sds.identity_and_secrets.outbound import Outbound, Sender
 from sds.identity_and_secrets.placed_file import PlacedFile
@@ -65,6 +69,7 @@ from sds.instance.places import (
     LANDLORD_CREDENTIAL_FILE,
     WARDENS_STOP_FILE,
 )
+from sds.instance.record_ready import record_is_ready
 from sds.instance.run_settings import INSTANCE_NAME
 from sds.instance.serving import instance_application, server_config, together
 from sds.instance.settings import Settings, SettingsRefusedError
@@ -76,6 +81,15 @@ from sds.record.runner_lock import RunnerLock
 LOG = structlog.get_logger(__name__)
 
 REFUSES_TO_START: Final = 2
+COULDNT_CHECK: Final = 3
+
+
+class RecordNotReadyError(Exception):
+    """The record isn't one the instance can start on, or that couldn't be checked."""
+
+    def __init__(self, found: Result) -> None:
+        super().__init__(found.reason)
+        self.found = found
 
 
 def _now() -> datetime:
@@ -141,6 +155,8 @@ def main(
             "the instance refuses to start without a secret", secret=unread.secret, why=unread.why
         )
         return REFUSES_TO_START
+    except RecordNotReadyError as refusal:
+        return _refused_on_its_record(refusal.found)
     except Exception as error:
         # Not swallowed: the start is refused, logged by the error's type alone, since its text
         # can hold what a part was given.
@@ -148,6 +164,14 @@ def main(
         return REFUSES_TO_START
     LOG.info("the instance started", commit=commit)
     return (serve or _serve)(parts)
+
+
+def _refused_on_its_record(found: Result) -> int:
+    if found.answer is Answer.FAILED:
+        LOG.error("the instance refuses to start on its record", why=found.reason)
+        return REFUSES_TO_START
+    LOG.error("the instance couldn't check its record, so it doesn't start", why=found.reason)
+    return COULDNT_CHECK
 
 
 def _parts(settings: Settings, commit: str, start: Start) -> Parts:
@@ -174,6 +198,9 @@ def _parts(settings: Settings, commit: str, start: Start) -> Parts:
     )
     store = store_for(settings, start.token_file, sdk)
     credential = change_managers_credential(store, client_of(settings))
+    ready = record_is_ready(outside.engine)
+    if ready.answer is not Answer.PASSED:
+        raise RecordNotReadyError(ready)
     wired = wire(settings, runners, clock=_now, credential=credential)
     runner = OneRunner(
         wired, _now, lock=lock, acting=acting, engine=outside.engine, sender=outside.sender

@@ -8,7 +8,7 @@ onboarding proposed, with the member's footprint, what's missing, and each featu
 the Warden; the client's answer to it, from a person at the client; onboarding's entry, with the
 member's footprint and repository, from the Warden by hand until B7; and a directive or a version
 limit, from a person at the client. A client's members, as a portfolio. The database's address. From
-a release of SDS, a copy of a record's database.
+a release of SDS, a copy of a record's database, or the record's own to copy.
 
 Gives out:
 Every entry about one piece of work, whole, in the order they were added, and every entry about one
@@ -24,8 +24,9 @@ so are an answer to any but the onboarding proposed last and onboarding's entry 
 approved its footprint. Whether a member's onboarding is approved, in one of three answers, and each
 member's onboarding proposed last, with the client's answer to it. A row that can't be read whole
 raises by name. Whether the migrations keep every entry of a copy, whether a record meets the
-orchestrator's contract, and whether a record meets the contract for entries about a member, each in
-one of three answers. Whether one runner alone holds the record, by a lock on a connection of its
-own (`runner_lock`). The Warden's separate way to delete one work's rows, a command no operational
-part calls (`delete_work`).
+orchestrator's contract, whether a record meets the contract for entries about a member, and whether
+the last release reads what this code writes, each in one of three answers. Where a record stands
+beside the code's migrations. Whether one runner alone holds the record, by a lock on a connection
+of its own (`runner_lock`). The Warden's separate way to delete one work's rows, a command no
+operational part calls (`delete_work`).
 """

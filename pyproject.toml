@@ -23,6 +23,7 @@ dependencies = [
 
 [project.scripts]
 sds-change-manager = "sds.change_manager.run:main"
+sds-check-record-copy = "sds.instance.check_record_copy:main"
 sds-instance = "sds.instance.run:main"
 sds-migrate-record = "sds.instance.migrate_record:main"
 sds-onboard = "sds.instance.onboard_member:main"

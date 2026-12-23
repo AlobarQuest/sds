@@ -15,15 +15,9 @@ from sds.record.migrate import VERSIONS, downgrade, migrate
 from sds.record.migration_check import check_migrations, every_entry, every_work_entry
 from sds.record.postgres_record import PostgresRecord
 from sds.record.samples import about_member, every_kind
+from sds.record.table import METADATA
 from tests.record.conftest import FILLED_MEMBERS
 
-# The start of the baseline, which says the two names that Alembic reads and reaches its operations.
-START = (VERSIONS / "0001_baseline.py").read_text().partition("ACTOR_KINDS")[0]
-UPGRADE = """
-def upgrade():
-    for statement in {statements!r}:
-        op.execute(statement)
-"""
 OPEN = "ALTER TABLE record.entries DISABLE TRIGGER refuse_change"
 CLOSE = "ALTER TABLE record.entries ENABLE ALWAYS TRIGGER refuse_change"
 LAST = "work = 'work-b' AND number = (SELECT max(number) FROM record.entries WHERE work = 'work-b')"
@@ -42,17 +36,6 @@ def copy(filled, new_database):
     mark_as_copy(database.engine("owner"))
     database.close()
     return database
-
-
-@pytest.fixture
-def next_migration(tmp_path):
-    def write(*statements):
-        start = START.replace('"0001_baseline"', '"0003_next"')
-        start = start.replace("None", '"0002_member_entries"')
-        (tmp_path / "0003_next.py").write_text(start + UPGRADE.format(statements=statements))
-        return (VERSIONS, tmp_path)
-
-    return write
 
 
 @pytest.mark.parametrize(
@@ -256,6 +239,11 @@ def test_rule_29_the_check_reads_every_work(copy):
     about = tuple(entry for member in FILLED_MEMBERS for entry in about_member(member))
     assert read == every_kind("work-a") + every_kind("work-b") + about
     assert migration_check.__doc__
+
+
+def test_rule_29_the_check_reads_every_table_of_the_record():
+    """A table added later goes into `every_entry` with it."""
+    assert {table.name for table in METADATA.sorted_tables} == {"entries", "member_entries"}
 
 
 MEMBERS_BROKEN = {
