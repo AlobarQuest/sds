@@ -134,8 +134,8 @@ class Journal:
     def remove_created(self, client: str, name: str) -> None:
         """Removes `client`'s created resource's record, for a create that made nothing; a record
         not there is already removed."""
+        stem = self._created_stem(client, name)
         try:
-            stem = self._created_stem(client, name)
             (self._folder / CREATED / f"{stem}.json").unlink(missing_ok=True)
         except OSError as error:
             raise JournalError(
@@ -145,7 +145,13 @@ class Journal:
     def _created_stem(self, client: str, name: str) -> str:
         """What the record's file is named: the name alone for one that's there under it already,
         so a resource never has two."""
-        return name if (self._folder / CREATED / f"{name}.json").exists() else f"{client}.{name}"
+        try:
+            older = (self._folder / CREATED / f"{name}.json").exists()
+        except OSError as error:
+            raise JournalError(
+                f"a created resource's record can't be looked for: {type(error).__name__}"
+            ) from None
+        return name if older else f"{client}.{name}"
 
     def read_restart(self, client: str, ask_id: str) -> tuple[str, bool] | None:
         """The app `client`'s ask `ask_id` was for, and whether the hosting started its restart,

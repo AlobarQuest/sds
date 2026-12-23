@@ -16,9 +16,11 @@ holds as another kind, a network other than the one the kind goes on, or a repos
 client's list, is the one refusal; limits that would take the client past its share (`created`) are
 refused as over its share. A client with no share or no hosting listed creates nothing, couldn't
 check. One client's creates and launch starts take turns, so two can't each fit the share alone;
-and every client's creates take turns, so a free name is taken once. A create waits for its own
-client's turn first, holding nothing, so one client's slow start never holds up another's creates.
-A path that takes both locks takes them in that order, so none waits on another for good.
+and every client's creates take turns to claim a name, so a free name is taken once. A create waits
+for its own client's turn first, holding nothing, and then for its turn to claim, which it holds
+only while it looks again and records the create, never while Coolify is asked: so neither one
+client's slow start nor its slow create holds up another client. A path that takes both locks takes
+them in that order, so none waits on another for good.
 
 The journal records each create just before Coolify is asked, and again with the uuid Coolify gave
 (`created`). A create Coolify refused outright made nothing (`NothingMade`): its record is removed,
@@ -120,9 +122,9 @@ def answer_create_ask(landlord: Landlord, path: str, client: str, body: bytes) -
     if not all(is_a_name(name) for name in ask.names()):
         return Answer(MALFORMED)
     try:
-        # The client's own lock first, which its starts take too, for its share; and only then the
-        # one all creates share, so two clients can't each take one free name.
-        with landlord.launches.lock(f"client {client}"), landlord.launches.lock(CREATES_LOCK):
+        # The client's own lock first, which its starts take too, for its share; `_create` takes the
+        # one all creates share after it.
+        with landlord.launches.lock(f"client {client}"):
             return _create(landlord, client, create, ask)
     except (ListError, JournalError, VendorFailed) as error:
         # Not swallowed: couldn't check is answered 503, and its reason, which holds no secret,
@@ -143,9 +145,7 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     if create.kind != DATABASE and resource in client.apps:
         # An app listed by hand, which the list doesn't give a kind: an app or a Change Manager.
         return created
-    damaged = read_records(journal).damaged
-    listed = any(resource in each.names() for each in clients.values())
-    if record is not None or resource in damaged or listed:
+    if _is_taken(landlord, resource):
         return refused(resource)
     hosting = client.hosting
     if client.share is None or hosting is None:
@@ -171,9 +171,9 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
     hosts = host_entries(landlord.launches.docker, called, network)
     limits = (ask.cpu_millicores, ask.memory_mib)
     asked = landlord.launches.now()
-    landlord.clients.write_created(
-        resource, created_record(name, create.kind, None, *limits, asked)
-    )
+    pending = created_record(name, create.kind, None, *limits, asked)
+    if not _claim(landlord, resource, pending):
+        return refused(resource)
     try:
         uuid = create.make(landlord, client, hosting, new, ask, hosts)
     except NothingMade:
@@ -181,6 +181,24 @@ def _create(landlord: Landlord, name: str, create: _Create, ask: Any) -> Answer:
         raise
     landlord.clients.write_created(resource, created_record(name, create.kind, uuid, *limits))
     return created
+
+
+def _claim(landlord: Landlord, resource: str, pending: Mapping[str, Any]) -> bool:
+    """Records the create, which holds its name from then on; False when the name was taken since it
+    was looked at. All creates take turns here alone, so two clients can't each take one name."""
+    with landlord.launches.lock(CREATES_LOCK):
+        if _is_taken(landlord, resource):
+            return False
+        landlord.clients.write_created(resource, pending)
+        return True
+
+
+def _is_taken(landlord: Landlord, resource: str) -> bool:
+    """Whether anything on the list, or any record, a damaged one among them, holds the name."""
+    records = read_records(landlord.launches.journal)
+    listed = landlord.clients.read().values()
+    held = resource in records.whole or resource in records.damaged
+    return held or any(resource in each.names() for each in listed)
 
 
 def _called(landlord: Landlord, client: Client, kind: str) -> tuple[str, ...]:

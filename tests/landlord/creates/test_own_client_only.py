@@ -1,6 +1,7 @@
-"""One client's creates and damaged records hold up that client alone: a create waits for its own
-client's lock before the one all creates share, and a damaged record in `created/` is couldn't check
-for the client its file's name gives, and for everyone when it gives none."""
+"""One client's creates and damaged records hold up that client alone. A create waits for its own
+client's lock before the one all creates share, and asks Coolify with that one given up. A damaged
+record in `created/` is couldn't check for the client its file's name gives, and for everyone when
+it gives none."""
 
 import json
 import threading
@@ -60,6 +61,34 @@ def test_one_clients_create_waiting_for_its_own_lock_never_holds_up_anothers(cre
         assert own.waiting.wait(5)
         assert answered_soon(lambda: bs_create(creating)) == 200
         assert given == []
+    waiting.join(5)
+    assert given == [200]
+
+
+def test_one_clients_create_slow_in_coolify_never_holds_up_anothers_work(creating):
+    make, asking, release = creating.hosting._create, threading.Event(), threading.Event()
+
+    def slow(kind, new, *given):
+        if new.name == "a-new-app":
+            asking.set()
+            release.wait(30)
+        return make(kind, new, *given)
+
+    creating.hosting._create = slow
+    given = []
+    waiting = threading.Thread(
+        target=lambda: given.append(creating.ask(ASKS["app"][0], app_body())[0]), daemon=True
+    )
+    waiting.start()
+    try:
+        assert asking.wait(5)
+        assert answered_soon(lambda: bs_create(creating)) == 200
+        assert answered_soon(lambda: start_for_b(creating)) == 200
+        # The name it's creating is held meanwhile.
+        assert answered_soon(lambda: bs_create(creating, resource="a-new-app")) == 403
+        assert given == []
+    finally:
+        release.set()
     waiting.join(5)
     assert given == [200]
 

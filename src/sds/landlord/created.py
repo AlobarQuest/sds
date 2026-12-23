@@ -8,8 +8,7 @@ among its databases. A created resource's record is `{"client", "kind", "uuid", 
 null: when Coolify was asked. Its uuid is null from just before the landlord asks Coolify until
 Coolify answers: a record left so is a create left unfinished, which Coolify may hold, so it's on no
 list and never asked for again; so is a record for a client the list file no longer gives. A record
-is written through `client_list`, which refuses one
-that names what's held already.
+is written through `client_list`, which refuses one that names what's held already.
 
 A damaged record, one that can't be read or isn't of its shape, is never taken as absent. Its file's
 name, which the landlord wrote, gives its client and the resource's name: that client alone is
