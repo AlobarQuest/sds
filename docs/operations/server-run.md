@@ -9,8 +9,14 @@ The kit creates. It doesn't move a standing part to another image or other limit
 release's work: it stops and leaves that part as it is. It serves one client on a server: when the
 landlord's list already holds another client, it stops and leaves the list alone.
 
-It's written for Coolify 4.7.13, from that version's source. No run against a real Coolify has been
-made yet, so read each line of a first run, and check each part at the source.
+It's written for Coolify 4.7.13. Its first run against a real one, on 2026-12-23 from commit
+`52cafa5d`, passed at every step with no change to the kit, and the next run changed nothing. Read each
+line of a first run on another server all the same, and check each part at the source.
+
+**What runs where.** This repository is public, so it names no server. Infra Brain's lesson on what SDS
+runs where lists, for each server, the landlord, and each client's record, instance, and Change
+Manager: its container, its commit, its address if it has one, and where the settings file is. Change
+that lesson with each release or move.
 
 ## What the server needs
 
