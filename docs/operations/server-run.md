@@ -97,7 +97,8 @@ Give the landlord its heartbeat address, so its silence raises an alert:
 release raises one: [how](releases.md#the-alert). Then the instance's, another one:
 [how](#the-instances-health-and-heartbeat). Until the instance's is there, `person` says so.
 
-Then onboard each member with `sds-onboard`. Its file has to answer `checks_hold_production_secrets`:
+Then onboard each member with `sds-onboard`: [how, and how an onboarding is
+corrected](onboarding.md). Its file has to answer `checks_hold_production_secrets`:
 whether any workflow that runs on a pushed branch holds a production secret. Answer it from the
 member's workflows and from its repository's and organization's secrets. A test-only secret, and one
 that only a deploy from the default branch uses, are a no. On a no, the first run pushes one branch

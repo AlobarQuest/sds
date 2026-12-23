@@ -45,6 +45,12 @@ class Fields:
     def number(self, name: str) -> int:
         return self.take(name, int)
 
+    def number_or_none(self, name: str) -> int | None:
+        if name in self._left and self._left[name] is None:
+            del self._left[name]
+            return None
+        return self.number(name)
+
     def time(self, name: str) -> datetime:
         return self.take(name, datetime)
 

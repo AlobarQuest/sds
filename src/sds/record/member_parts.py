@@ -9,7 +9,8 @@ and reports itself, and its migrations, if it has any to run: their databases ar
 command, which also names the features that are on for the member (D-174), or, for an entry kept
 from before the command, by hand, which names none on. Its name is `ONBOARDING`, so a member has
 one, and a second that differs is a conflict. The record adds it only once the client has approved
-its footprint (D-174; `sds.record.onboarding_approval`).
+its footprint (D-174; `sds.record.onboarding_approval`). An onboarding the client approves after it
+is in force in its place (`sds.record.onboarding_in_force`).
 
 `DirectiveSet` is a directive for one declared kind of change, and `VersionLimitSet` a version limit
 for one dependency; only a person at the client sets either. Each is named by its kind or its

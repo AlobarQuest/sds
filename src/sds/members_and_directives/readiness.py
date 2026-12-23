@@ -12,7 +12,7 @@ until it does. `readiness_checks` runs the checks.
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import NoReturn
+from typing import Final, NoReturn
 
 from sds.checks.result import Answer
 
@@ -29,6 +29,14 @@ class ReadyFor(Enum):
 class AddedBy(Enum):
     ONBOARDING = "onboarding creates it"
     OUTSIDE_SDS = "added outside SDS"
+
+
+APP_ITEM: Final = "the member's app"
+
+
+def database_item(name: str) -> str:
+    """What's missing for a database onboarding creates, by the landlord's name for it."""
+    return f"the database {name}"
 
 
 @dataclass(frozen=True)

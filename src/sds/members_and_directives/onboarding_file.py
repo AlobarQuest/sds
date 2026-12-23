@@ -34,9 +34,11 @@ The file names the member, its footprint, and what onboarding creates, and nothi
 
 In `[creates]`, `app` is only for an app onboarding creates, by the name `[deploys]` gives it, from
 the repository `resource` names; `databases` names, among the footprint's, those it creates. Each is
-optional: an app or database the footprint names that onboarding doesn't create already exists.
-The client's Change Manager is always asked for, by the name the instance's settings give it, served
-at the host they give it. The app is served at each host `[deploys]` reads it at, each once.
+optional: an app or database the footprint names that onboarding doesn't create already exists. One
+that onboarding created for the member before is left as it is, whatever the file says of it. The
+client's Change Manager is asked for at the member's first onboarding, by the name the instance's
+settings give it, served at the host they give it. The app is served at each host `[deploys]` reads
+it at, each once.
 
 `checks_hold_production_secrets` is the Warden's answer, and has no default: SDS's branches run the
 member's checks before a person has seen the change, and SDS can't tell a production secret from a
@@ -47,7 +49,7 @@ that fails its checks. `OnboardingFileError` names what's wrong and never repeat
 """
 
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from typing import Final, cast
 
@@ -94,6 +96,12 @@ class Creates:
         """The landlord's names of the member's app and databases onboarding creates."""
         app = () if self.app is None else (self.app.resource,)
         return frozenset({*app, *(each.resource for each in self.databases)})
+
+    def without(self, created: frozenset[str]) -> "Creates":
+        """These asks, less the app and databases `created` names, which are there already."""
+        app = None if self.app is None or self.app.resource in created else self.app
+        databases = tuple(each for each in self.databases if each.resource not in created)
+        return replace(self, app=app, databases=databases)
 
 
 def onboarding_from(text: str, client: str, by: Actor, at: datetime) -> Onboarded:

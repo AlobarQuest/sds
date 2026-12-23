@@ -17,12 +17,13 @@ caller gives; this module reads nothing on its own and asks nothing of the landl
 `creates` names, by the landlord's names, the app and databases onboarding will create. An app it
 creates has nothing at its addresses yet, so their checks are couldn't check, never passed, and the
 app is missing, onboarding creating it; a database it creates is missing the same way, until the
-landlord's reply to its create names it. An app or database the footprint names that onboarding
-doesn't create already exists, and onboarding doesn't take it over: taking it over onto the
-landlord's list is the Warden's decision (D-174), so it's missing, added outside SDS, and its check
-is couldn't check, never passed. So Backups passes only for a member with no database, and Deploy
-never passes at onboarding. Nothing here asks the landlord. Every other missing item is added
-outside SDS.
+landlord's reply to its create names it. `created` names those onboarding created for the member
+before, so they're on the landlord's list: such a database passes, and such an app is read at its
+addresses. Any other app or database the footprint names that onboarding doesn't create exists, and
+onboarding doesn't take it over: taking it over onto the landlord's list is the Warden's decision
+(D-174), so it's missing, added outside SDS, and its check is couldn't check, never passed. So at a
+member's first onboarding Backups passes only with no database, and Deploy never does. Nothing here
+asks the landlord. Every other missing item is added outside SDS.
 
 What GitHub and the app return is checked by their modules before it gets here (rule 30); the
 redirect's read gives a check's `Result`. GitHub's
@@ -35,12 +36,14 @@ from typing import Final, Protocol
 
 from sds.checks.result import Answer, Result
 from sds.members_and_directives.readiness import (
+    APP_ITEM,
     AddedBy,
     FeatureReadiness,
     Missing,
     Readiness,
     ReadyFor,
     Unread,
+    database_item,
 )
 from sds.members_and_directives.readiness_found import PASSED, Found, couldnt_read, lacks
 from sds.members_and_directives.update_readiness import (
@@ -57,7 +60,6 @@ from sds.record.member_parts import AppAt, Onboarded
 
 DOCKERFILE: Final = "Dockerfile"
 DOCKERFILE_ITEM: Final = f"a {DOCKERFILE} at the default branch"
-APP_ITEM: Final = "the member's app"
 HEALTH_ITEM: Final = "a health address that answers 200"
 BEHIND_ITEM: Final = "the default branch's rule refusing a pull request that's behind it"
 MIGRATIONS_ITEM: Final = "a migration command the npm toolchain module declares, in the footprint"
@@ -92,7 +94,11 @@ class Readers:
 
 
 def readiness_of(
-    footprint: Onboarded, creates: frozenset[str], checks_hold_secrets: bool, readers: Readers
+    footprint: Onboarded,
+    creates: frozenset[str],
+    checks_hold_secrets: bool,
+    readers: Readers,
+    created: frozenset[str] = frozenset(),
 ) -> Readiness:
     """Each feature's readiness for the member `footprint` is onboarding's entry for.
     `checks_hold_secrets` is the Warden's answer in the onboarding file."""
@@ -105,9 +111,9 @@ def readiness_of(
     )
     features = [_feature(ReadyFor.UPDATE, update)]
     if footprint.deploys is not None:
-        deploy = _deploy(footprint.deploys, creates, readers, head, protection)
+        deploy = _deploy(footprint.deploys, creates, created, readers, head, protection)
         features.append(_feature(ReadyFor.DEPLOY, deploy))
-    backups = [_backup(name, creates) for name in footprint.databases]
+    backups = [_backup(name, creates, created) for name in footprint.databases]
     features.append(_feature(ReadyFor.BACKUPS, backups))
     if footprint.deploys is not None:
         features.append(_feature(ReadyFor.MIGRATIONS, [_migrations(footprint)]))
@@ -127,6 +133,7 @@ def _check_creates(footprint: Onboarded, creates: frozenset[str]) -> None:
 def _deploy(
     at: AppAt,
     creates: frozenset[str],
+    created: frozenset[str],
     readers: Readers,
     head: GitHubAnswer[str],
     protection: Protection | Found,
@@ -145,7 +152,7 @@ def _deploy(
             _running_commit(readers.running_commit(at.running_commit_host, at.running_commit_path)),
             _health(readers.health(at.health_host, at.health_path)),
             *(_https(host, readers.https(host)) for host in hosts),
-            _already_there(f"the app {at.app}"),
+            PASSED if at.app in created else _already_there(f"the app {at.app}"),
         ]
     if isinstance(protection, Found):
         return [dockerfile, *addresses, protection]
@@ -153,16 +160,11 @@ def _deploy(
     return [dockerfile, *addresses, lacks(BEHIND_ITEM) if loose else PASSED]
 
 
-def _backup(name: str, creates: frozenset[str]) -> Found:
+def _backup(name: str, creates: frozenset[str], created: frozenset[str]) -> Found:
     if name in creates:
         asked = f"whether the database {name} is on the landlord's list"
         return Found(Missing(database_item(name), AddedBy.ONBOARDING), Unread(asked, NOT_YET))
-    return _already_there(f"the database {name}")
-
-
-def database_item(name: str) -> str:
-    """What's missing for a database onboarding creates, by the landlord's name for it."""
-    return f"the database {name}"
+    return PASSED if name in created else _already_there(f"the database {name}")
 
 
 def _already_there(what: str) -> Found:

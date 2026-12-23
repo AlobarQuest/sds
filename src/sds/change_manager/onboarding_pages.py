@@ -1,6 +1,7 @@
 """An onboarding's page in Change Manager (HQ decision D-174; rules 7 and 31): the footprint in
-plain words, what's missing, each feature's readiness, and the client's answer, with the form to
-approve or refuse it while it has none.
+plain words, what's created once the client approves, what's missing, each feature's readiness with
+why an item couldn't be checked, the onboarding it replaces, and the client's answer, with the form
+to approve or refuse it while it has none.
 
 Everything shown is built from the onboarding's stored content alone, as the read gives it, and its
 fingerprint is the one the caller computed from that content. Each value that isn't fixed text is
@@ -60,14 +61,21 @@ def onboarding_page(onboarding: Onboarding) -> HTMLResponse:
 
 def onboarding_shown(onboarding: Onboarding) -> str:
     """The onboarding's fingerprint, footprint, what's missing, and each feature's readiness, from
-    its content alone."""
+    its content alone. A part the content doesn't say is left out."""
     content = onboarding.content
+    creates = replaces = ""
+    if "creates" in content:
+        said = _creates(content["creates"], content["footprint"])
+        creates = f"<h3>{text.ONBOARDING_CREATES}</h3>{said}"
+    if "replaces" in content:
+        replaces = f"<p>{text.ONBOARDING_REPLACES}: {_said(content['replaces'])}</p>"
     fingerprint = escaped(shown_onboarding_fingerprint(onboarding))
     return (
-        f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>"
-        f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}"
+        f"<p>{text.FINGERPRINT}: <code>{fingerprint}</code></p>{replaces}"
+        f"<h3>{text.ONBOARDING_FOOTPRINT}</h3>{_footprint(content['footprint'])}{creates}"
         f"<h3>{text.ONBOARDING_MISSING}</h3>{_missing(content['missing'])}"
-        f"<h3>{text.ONBOARDING_READINESS}</h3>{_readiness(content['readiness'])}"
+        f"<h3>{text.ONBOARDING_READINESS}</h3>"
+        f"{_readiness(content['readiness'], content.get('unread', []))}"
     )
 
 
@@ -180,15 +188,52 @@ def _missing(missing: list[Mapping[str, Any]]) -> str:
     return f"<ul>{items}</ul>"
 
 
-def _readiness(readiness: list[Mapping[str, Any]]) -> str:
+def _readiness(readiness: list[Mapping[str, Any]], unread: list[Mapping[str, Any]]) -> str:
+    """Each feature's answer, with each thing that couldn't be read for it, and why."""
     if not readiness:
         return f"<p>{text.NO_READINESS}</p>"
     items = "".join(
         f"<li>{_said(each['feature'])}: "
-        f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}</li>"
+        f"{_said(text.READINESS_TEXT.get(each['answer'], each['answer']))}"
+        f"{_why([item for item in unread if item['feature'] == each['feature']])}</li>"
         for each in readiness
     )
     return f"<ul>{items}</ul>"
+
+
+def _why(unread: list[Mapping[str, Any]]) -> str:
+    if not unread:
+        return ""
+    items = "".join(
+        f"<li>{text.COULDNT_BE_READ} {_said(each['unread'])}: {_said(each['reason'])}"
+        f"{'' if each['status'] is None else f' ({text.HTTP_STATUS} {_said(each["status"])})'}</li>"
+        for each in unread
+    )
+    return f"<ul>{items}</ul>"
+
+
+def _creates(creates: Mapping[str, Any], footprint: Mapping[str, Any]) -> str:
+    """What's created once the client approves: the app, by the footprint's name for it, with its
+    branch, port, and limits, and each database with its limits."""
+    app, deploys = creates["app"], footprint["deploys"]
+    items = []
+    if app is not None:
+        name = _said(deploys["app"] if isinstance(deploys, Mapping) else deploys)
+        items.append(
+            f"{text.APP} {name}, {text.FROM_THE_BRANCH} {_said(app['branch'])}, "
+            f"{text.ON_PORT} {_said(app['port'])}, {_limits(app)}"
+        )
+    items += [f"{text.DATABASE} {_said(e['name'])}, {_limits(e)}" for e in creates["databases"]]
+    if not items:
+        return f"<p>{text.NOTHING_CREATED}</p>"
+    return f"<ul>{''.join(f'<li>{item}</li>' for item in items)}</ul>"
+
+
+def _limits(given: Mapping[str, Any]) -> str:
+    return (
+        f"{text.WITH_AT_MOST} {_said(given['cpu_millicores'])} {text.CPU_MILLICORES} "
+        f"{_said(given['memory_mib'])} {text.MEMORY_MIB}"
+    )
 
 
 def _yes_or_no(value: object) -> str:
@@ -206,7 +251,9 @@ def _names(names: object) -> str:
 
 
 def _said(value: object) -> str:
-    """Text, escaped; any other value as JSON, escaped."""
+    """Text, escaped; a whole number; any other value as JSON, escaped."""
     if type(value) is str:
         return escaped(value)
+    if type(value) is int:
+        return str(value)
     return f"<code>{escaped(json.dumps(value, ensure_ascii=False))}</code>"

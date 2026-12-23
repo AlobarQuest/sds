@@ -215,15 +215,6 @@ def test_a_proposal_made_before_isnt_made_last_again(run, record):
     assert "proposed before" in outcome.reason
 
 
-def test_another_onboarding_on_the_record_is_refused(run, record):
-    run()
-    answer(record)
-    run()
-    kept = record.entries(MEMBER)
-    assert run(FOOTPRINT.replace('"build"]', '"lint"]')).step is Step.REFUSED
-    assert record.entries(MEMBER) == kept
-
-
 def test_no_github_token_is_couldnt_check_and_proposes_nothing(run, record):
     outcome = run(readers_given=None)
     assert outcome.step is Step.COULDNT_CHECK

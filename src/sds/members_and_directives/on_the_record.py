@@ -1,10 +1,12 @@
 """The client's members and each member's parts, read from the member's record (D-102).
 
-`MembersOnTheRecord` is the one reader of what onboarding's entry and the client's entries hold.
-A member is one whose record holds onboarding's entry; its footprint, its databases among it, its
-repository, and whether it names npm are that entry's. Its directives and version limits are the
-entries the client set; none set is a read that passed and found none. A house rule covers what
-`HOUSE_RULE_KINDS` says it does, and none is turned off: nothing in the record turns one off yet.
+`MembersOnTheRecord` is the one reader of what onboarding's entry and the client's entries hold. A
+member is one whose record holds onboarding's entry. Its footprint, its databases among it, its
+repository, and whether it names npm are those of the onboarding in force: the last one the client
+approved and the Warden put in force (`sds.record.onboarding_in_force`), never one only proposed.
+Its directives and version limits are the entries the client set; none set is a read that passed and
+found none. A house rule covers what `HOUSE_RULE_KINDS` says it does, and none is turned off:
+nothing in the record turns one off yet.
 
 A record that can't be read, a member with no onboarding entry, and another client's member are
 each couldn't check: `Unread` where the contract gives one, or `MemberUnreadError`, and never an
@@ -24,6 +26,7 @@ from sds.members_and_directives.version_limits import VersionLimit
 from sds.record.member_entries import MemberEntry, MemberName
 from sds.record.member_parts import DirectiveSet, Onboarded, VersionLimitSet
 from sds.record.member_record import MemberList, MemberRecord
+from sds.record.onboarding_in_force import in_force
 
 
 class MemberUnreadError(LookupError):
@@ -84,37 +87,35 @@ class MembersOnTheRecord:
         return tuple(name for name, onboarded in self._listed() if onboarded.npm)
 
     def _listed(self) -> tuple[tuple[MemberName, Onboarded], ...]:
-        """Each of the client's members, by name, with onboarding's entry for it. A member the
-        record lists with no onboarding entry isn't one."""
+        """Each of the client's members, by name, with its onboarding in force. A member the record
+        lists with no onboarding entry isn't one."""
         try:
             listed = self._listed_by.members(self._client.name)
         except Exception as error:
             # Not swallowed: raised as unread, by its type; its text can hold a row's.
             why = _why(error)
             raise MemberUnreadError(f"the client's members couldn't be listed: {why}") from None
-        found = ((name, _onboarding_in(self._entries(name))) for name in listed)
+        found = ((name, self._read(name)[0]) for name in listed)
         return tuple((name, onboarded) for name, onboarded in found if onboarded is not None)
 
     def _onboarded(self, member: MemberName) -> tuple[Member, Onboarded, Sequence[MemberEntry]]:
         if member.client != self._client.name:
             raise MemberUnreadError("the member is another client's")
-        entries = self._entries(member)
-        onboarded = _onboarding_in(entries)
+        onboarded, entries = self._read(member)
         if onboarded is None:
             raise MemberUnreadError("the member's record holds no onboarding entry")
         return Member(member.name, self._client), onboarded, entries
 
-    def _entries(self, member: MemberName) -> Sequence[MemberEntry]:
+    def _read(self, member: MemberName) -> tuple[Onboarded | None, Sequence[MemberEntry]]:
+        """The member's onboarding in force, or None, and its entries."""
         try:
-            return self._record.entries(member)
+            entries = self._record.entries(member)
+            force = in_force(entries)
+            return None if force is None else force.onboarded, entries
         except Exception as error:
             # Not swallowed: raised as unread, by its type; its text can hold a row's.
             why = _why(error)
             raise MemberUnreadError(f"the member's record couldn't be read: {why}") from None
-
-
-def _onboarding_in(entries: Sequence[MemberEntry]) -> Onboarded | None:
-    return next((entry for entry in entries if type(entry) is Onboarded), None)
 
 
 def _why(error: Exception) -> str:
