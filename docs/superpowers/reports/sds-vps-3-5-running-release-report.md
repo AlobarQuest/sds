@@ -13,7 +13,7 @@ Outcome: done
 
 ## Checks
 
-- `make check`: PENDING
+- `make check`: `all checks: passed`, 23,185 of 23,185 tests, with the tests in two parts at once. An earlier run, in four parts on a busy machine, failed: the type check ran past its 120 seconds, and one timing test of the secret files check came out over its ratio. Each passed when run alone, and neither's code is changed here.
 - `/code-review` (high): five findings. Four fixed; the fifth is the first concern below.
 - `code-standards risk`: high-risk, since it touches secret placement. Vendor review: the Claude and Codex seats ran, agy is off by configuration. Three findings, each reproduced by a failing test, then fixed; the tests stay.
 - Nothing ran against a real server, Docker, Healthchecks, or GitHub.
@@ -40,21 +40,21 @@ Outcome: done
 
 ## Rules followed
 
-- 3: the check acts on nothing. It reads, logs, and sends a heartbeat.
-- 5: each part is compared with the approved digest itself, read from Docker, never from a settings file.
-- 6: passed, failed, or couldn't check; what can't be read is never passed.
-- 11: the list's shape, the instance's container name, and the app's container lookup each have one home.
-- 12: the new areas of code say what they take, give out, and refuse.
-- 17: no client's data leaves; the body names a part, digests, and a commit.
-- 18: GitHub is reached only from its own adapter, Healthchecks from the one there is.
-- 20: each client's parts are judged from that client's own records.
-- 21: a mismatch past its limit alerts, over a restart too, and a send that fails is sent again (tests).
-- 23: the address is in no log line, body, note, or error (tests).
-- 28: the new code sits in the areas that own it, with no new area.
-- 29: the first version is the simplest one that meets the handoff; no new dependency.
-- 30: the list and GitHub's replies are checked for size, shape, digests, and commits, and a circle of commits ends (tests).
-- 32: each new setting is held to the code's range, and a bad one stops the start (tests).
-- 35: the Warden's stop is untouched, and the check starts no work.
+- 5 (one-way flow): doesn't apply. The check changes no stage, and nothing returns to one.
+- 6 (every stage accounted for): doesn't apply to a stage. In its spirit, a part that can't be read is said as couldn't check.
+- 21 (never waits silently): a mismatch past its limit alerts, over a restart too, and a beat that isn't taken is sent again (tests).
+- 30 (what arrives is checked): the list and GitHub's replies are checked for size, shape, digests, and commits (tests).
+- 11 (the record names who acted): doesn't apply. The check adds nothing to the record.
+- 28 (only adds to the record): the record is untouched. The list is held to the same idea by `make check`.
+- 29 (a release never loses the record): doesn't apply. No change to how the data is stored.
+- 12 (a client's own secrets): the new address is the landlord's own. No instance holds it, and it's replaced alone.
+- 18 (no instance holds the hosting credential): no instance gets a new ask or credential. The check reads over the landlord's own Docker socket.
+- 23 (a secret goes from the store to its user): the address is in no command line, log line, body, note, or error (tests).
+- 3 (an instance never changes its own code): the check deploys nothing. It only says what doesn't run the approved release.
+- 17 (every instance ends on the same version): this check is what says when one hasn't. It doesn't set which client goes first.
+- 20 (settings checked at the start): the landlord refuses to start on a bad new setting, and names it (tests).
+- 32 (a setting only narrows): the time limit is held to the code's range and the address to one host; one that can't be read refuses (tests).
+- 35 (the Warden's stop): untouched. The check starts no work for the stop to hold.
 
 ## Standards followed
 
