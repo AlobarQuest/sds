@@ -37,10 +37,11 @@ Only a lane that `queues`, the alerts', keeps what finds it full, and starts it 
 an alert reports and doesn't act, so the stop doesn't hold it, and some are raised once.
 
 A runner asked to end waits for the work under way, and every alert queued, to end
-(`wait_until_idle`), and then keeps the replies that are done. When the process is ended before
-that, an answer is lost, and the next start asks again, which each station answers without acting
-twice (rule 21): the landlord by the ask's id, or with the launch that stands, and the model loop
-from its sends in the record.
+(`wait_until_idle`), and then keeps the replies that are done. It doesn't wait for the one lane that
+isn't `held_for`, the record's own backup. When the process is ended before an answer comes, the
+answer is lost, and the next start asks again, which each station answers without acting twice
+(rule 21): the landlord by the ask's id, or with the launch that stands, and the model loop from its
+sends in the record.
 """
 
 import threading
@@ -75,17 +76,31 @@ type Starts = Callable[[Callable[[], None]], None]
 @dataclass(frozen=True)
 class Lane:
     """One kind of work: how many run at once, whether a call waits `GRACE` for its answer, and
-    whether what finds the lane full is kept, to start once a slot is free."""
+    whether what finds the lane full is kept, to start once a slot is free. `held_for` says whether
+    a runner asked to end waits for it. `turn` names the turns it takes: lanes that name
+    the same one take them together, and each has the same `most`."""
 
     name: str
     most: int
     waits: bool
     queues: bool = False
+    held_for: bool = True
+    turn: str | None = None
+
+    @property
+    def turns(self) -> str:
+        return self.turn or self.name
 
 
 MODEL_CALLS: Final = Lane("a model's call", most=2, waits=False)
 # A backup's ask, or a migrations' run's: the landlord answers one only once it's all done.
 BACKUPS: Final = Lane("a backup's or a migrations' run's ask", most=1, waits=False)
+# The ask for the record's own backup, which can take `landlord_backup.BACKUP_TIMEOUT`. It takes
+# turns with the members', since the landlord runs one backup at a time. The next start asks again
+# with the same ask id, so a runner asked to end doesn't wait for it.
+RECORD_BACKUP: Final = Lane(
+    "the record's backup", most=1, waits=True, held_for=False, turn=BACKUPS.turns
+)
 # The landlord answers a start only once the commit is copied and the image pulled, up to
 # `landlord_launch.START_TIMEOUT`, so starts never fill the lane every other call shares.
 STARTS: Final = Lane("a launch's start", most=1, waits=False)
@@ -183,12 +198,16 @@ class Background:
             return any(running.key == key for running in self._running.values())
 
     def wait_until_idle(self) -> None:
-        """Wait until nothing runs. Whatever is queued starts as slots free, so it has run too."""
+        """Wait until nothing runs but what no one waits for. Whatever is queued starts as slots
+        free, so it has run too."""
         with self._freed:
-            self._freed.wait_for(lambda: not self._running)
+            self._freed.wait_for(
+                lambda: not any(running.lane.held_for for running in self._running.values())
+            )
 
     def _may_start(self, piece: _Piece) -> bool:
-        in_the_lane = sum(1 for running in self._running.values() if running.lane == piece.lane)
+        turns = piece.lane.turns
+        in_the_lane = sum(running.lane.turns == turns for running in self._running.values())
         return piece.owner not in self._running and in_the_lane < piece.lane.most
 
     def _start_piece(self, piece: _Piece) -> None:
@@ -322,16 +341,18 @@ class KeepsReports(Protocol):
 
 class ReporterOffTheLoop[R]:
     """`reporter`, each run of it run by `background`, one at a time. A run that's done gives its
-    reports at the next pass, and the pass after starts the next run."""
+    reports at the next pass, and the pass after starts the next run. `lane` is the one it runs
+    in."""
 
-    def __init__(self, reporter: Reports[R], background: Background) -> None:
+    def __init__(self, reporter: Reports[R], background: Background, lane: Lane = REPORTS) -> None:
         self.reporter = reporter
+        self.lane = lane
         self._background = background
         self._key = ("reporter", id(self))
 
     def report(self, now: datetime) -> Sequence[R]:
         reports = self._background.ask(
-            REPORTS, self._key, self._key, lambda: self.reporter.report(now)
+            self.lane, self._key, self._key, lambda: self.reporter.report(now)
         )
         return () if reports is None else reports
 

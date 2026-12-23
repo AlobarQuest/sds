@@ -14,7 +14,6 @@ import structlog
 
 from sds.identity_and_secrets.change_manager_credential import ChangeManagerCredential
 from sds.identity_and_secrets.landlord import LandlordCaller
-from sds.identity_and_secrets.landlord_backup import BackupCaller
 from sds.identity_and_secrets.landlord_migrate import MigrateCaller
 from sds.identity_and_secrets.landlord_replies import Asker
 from sds.identity_and_secrets.landlord_restart import RestartCaller
@@ -58,6 +57,7 @@ from tests.identity_and_secrets.landlord.conftest import HOST as LANDLORD_HOST
 from tests.instance.conftest import MADE_UP_TOKEN
 from tests.instance.start.conftest import values
 from tests.intake.npm.conftest import CLIENT, MEMBER, MadeUpDependencies
+from tests.members_and_directives.backup.conftest import MadeUpBackups
 from tests.modules.npm_registry.conftest import latest
 from tests.modules.running_commit.conftest import FakeApp
 from tests.orchestrator.conftest import InMemoryRecord
@@ -233,6 +233,12 @@ def landlord_caller(landlord):
 
 
 @pytest.fixture
+def backups():
+    """The landlord's backup caller, which stores every backup asked for."""
+    return MadeUpBackups(now=START)
+
+
+@pytest.fixture
 def outside(
     record,
     member_record,
@@ -244,6 +250,7 @@ def outside(
     landlord_caller,
     settings,
     bitwarden,
+    backups,
 ):
     known = NotRead()
     return Outside(
@@ -267,9 +274,7 @@ def outside(
         restarts=RestartCaller(
             Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
         ),
-        backups=BackupCaller(
-            Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
-        ),
+        backups=backups,
         migrations=MigrateCaller(
             Asker(LANDLORD_HOST, Placed(), to_the_landlord(landlord), timeout=5.0)
         ),

@@ -20,6 +20,7 @@ from sds.instance.outside_settings import (
 )
 from sds.instance.run import until_sigterm
 from sds.instance.runner import Runner
+from sds.instance.runner_alerts import RunnerAlert
 from sds.instance.the_instances_settings import read_the_instances_settings
 from sds.instance.wardens_stop import CLEAR
 from sds.instance.wiring import wire
@@ -73,6 +74,9 @@ def test_the_instance_starts_runs_a_pass_on_its_record_and_ends_on_sigterm(
     assert events.count("a pass ran") == 1
     assert events[-1] == "the runner ended"
     # The record holds no member, so the npm reporter and house rule 5's lane each find nothing to
-    # report: no alert fires, and only the path to alert-hub is checked.
-    assert [alert["status"] for alert in hub.sent] == ["resolved"]
+    # report. No landlord credential is placed, so the record itself has no backup.
+    assert {alert["title"] for alert in hub.sent if alert["status"] == "firing"} == {
+        RunnerAlert.REPORT_COULDNT_CHECK.title,
+        RunnerAlert.RECORD_BACKUP_MISSED.title,
+    }
     assert settings.value_of(RECORD_PASSWORD_SECRET) in bitwarden.reads()

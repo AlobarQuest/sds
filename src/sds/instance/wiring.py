@@ -4,12 +4,13 @@
 the settings `read_the_instances_settings` gave (rule 20), and joins the work alarm, the npm
 reporter, house rule 4's lane (`restart_lane`), house rule 5's (`backup_lane`), house rule 2's
 (`rotation_lane`), the lane that raises an exposed credential SDS can't rotate (`exposure_lane`),
-the lane that tracks the age of the client's own secrets (`client_ages_lane`), and the lane that
-puts Change Manager's credential back (`credential_lane`). What the instance reaches outside itself,
-and what needs a secret to reach, comes in as `Outside`: the record, and its database opened as the
-running part, the client's members and what's known of them, the Warden's stop, the person who
-stands in for a module that isn't joined, the alert sender, the outbound guard, the landlord caller
-and its restart and backup callers, and the members' repositories.
+the lane that tracks the age of the client's own secrets (`client_ages_lane`), the lane that puts
+Change Manager's credential back (`credential_lane`), and the lane that has the instance's own
+record backed up (`record_backup_lane`). What the instance reaches outside itself, and what needs a
+secret to reach, comes in as `Outside`: the record, and its database opened as the running part, the
+client's members and what's known of them, the Warden's stop, the person who stands in for a module
+that isn't joined, the alert sender, the outbound guard, the landlord caller and its restart and
+backup callers, and the members' repositories.
 
 The model station is Propose's draft station (`sds.propose.draft_station`), which takes Propose's
 draft call and gives every other model call to Make's model loop (`sds.make.model_loop`). Both are
@@ -84,13 +85,21 @@ from sds.instance.held_reraise import RAISE_HELD_AGAIN_AFTER
 from sds.instance.instance_secrets import client_of
 from sds.instance.member_stations import EachMembersStation, ReadsRepositories
 from sds.instance.off_the_loop import (
+    RECORD_BACKUP,
+    REPORTS,
     Background,
+    Lane,
     ReporterOffTheLoop,
     Reports,
     SenderOffTheLoop,
     StationOffTheLoop,
 )
 from sds.instance.outside_settings import CHANGE_MANAGER_CONTAINER, CHANGE_MANAGER_HOST
+from sds.instance.record_backup_lane import (
+    TIME_LIMIT,
+    RecordBackupLane,
+    RecordBackupReport,
+)
 from sds.instance.reporting import Looked, NamedLane, SaysWhereItLooked
 from sds.instance.run_settings import (
     INSTANCE_NAME,
@@ -208,6 +217,7 @@ type Report = (
     | ExposureReport
     | ClientAgeReport
     | CredentialReport
+    | RecordBackupReport
     | Looked
 )
 
@@ -222,16 +232,17 @@ class Outside:
     digest (rule 33). `landlord` is the landlord caller, which only the secret store station is
     handed; `repositories` gives each member's GitHub repository and the landlord's name for it;
     `model` is the model station's adapter the settings pick, which alone holds its credential.
-    `restarts`, `backups`, and `migrations` are the landlord's restart, backup, and migrate callers,
-    which only the secret store station is handed. `databases` gives each member's footprint's
+    `restarts`, `backups`, and `migrations` are the landlord's restart, backup, and migrate
+    callers, which only the secret store station is handed, but for `backups`, which the lane
+    that has the record backed up asks too. `databases` gives each member's footprint's
     databases. `npm` builds the npm members' reader from where it asks for a GitHub token and the
     clock that token's expiry is checked against: `wire` gives it the secret store station, never
     the landlord caller. `ages` reads when each secret SDS rotates last changed, for house rule
     2's lane, and `client_ages` when each of the client's own secrets did, in the client's other
     project. `store`, `writer`, and `temporaries` read, write, and keep the temporaries of the
-    secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only the
-    secret store station is handed them, but for `store`, which the lane that puts Change Manager's
-    credential back reads that credential from."""
+    secrets SDS rotates, in SDS's own project for the client, for house rule 2's rotation; only
+    the secret store station is handed them, but for `store`, which the lane that puts Change
+    Manager's credential back reads that credential from."""
 
     record: RecordOfWork
     engine: Engine
@@ -404,10 +415,15 @@ def wire(
         return NamedLane(lane, health.timed(lane, reporter))
 
     def off_the_loop[R](
-        lane: str, reporter: Reports[R], *, only_alerts: bool = False
+        lane: str,
+        reporter: Reports[R],
+        *,
+        only_alerts: bool = False,
+        runs_in: Lane = REPORTS,
+        limit: float | None = None,
     ) -> NamedLane[R]:
-        timed = health.timed(lane, reporter)
-        return NamedLane(lane, ReporterOffTheLoop(timed, background), only_alerts)
+        timed = health.timed(lane, reporter, limit)
+        return NamedLane(lane, ReporterOffTheLoop(timed, background, runs_in), only_alerts)
 
     restarts = restart_lane(settings, outside, timeout)
     exposures = exposure_lane(settings, outside, name)
@@ -430,6 +446,12 @@ def wire(
             off_the_loop(
                 "Change Manager's credential's lane",
                 credential_lane(settings, outside, name, timeout, turn),
+            ),
+            off_the_loop(
+                "the record's backup lane",
+                record_backup_lane(settings, outside, name, clock),
+                runs_in=RECORD_BACKUP,
+                limit=TIME_LIMIT,
             ),
         ),
         works=outside.record,
@@ -476,6 +498,23 @@ def backup_lane(settings: Settings, outside: Outside) -> BackupLane:
         works=outside.record,
         stop=outside.stop,
         off=settings.value_of(HOUSE_RULE_5_OFF),
+        at=settings.value_of(BACKUP_AT),
+        grace=timedelta(seconds=settings.value_of(BACKUP_GRACE)),
+    )
+
+
+def record_backup_lane(
+    settings: Settings, outside: Outside, instance: str, clock: Callable[[], datetime]
+) -> RecordBackupLane:
+    """The lane that has the landlord back up the instance's own record, as the instance, at the
+    members' backups' time and grace."""
+    return RecordBackupLane(
+        client=client_of(settings).name,
+        by=Actor(ActorKind.INSTANCE, instance),
+        record=outside.record,
+        back_up=outside.backups.back_up,
+        clock=clock,
+        stop=outside.stop,
         at=settings.value_of(BACKUP_AT),
         grace=timedelta(seconds=settings.value_of(BACKUP_GRACE)),
     )

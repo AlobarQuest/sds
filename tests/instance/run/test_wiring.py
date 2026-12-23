@@ -3,6 +3,7 @@
 import functools
 import inspect
 import types
+from collections import Counter
 from dataclasses import replace
 from datetime import timedelta
 
@@ -18,11 +19,13 @@ from sds.identity_and_secrets.placing_turn import SwitchInTurn
 from sds.instance.alert_book import AlertBook
 from sds.instance.credential_lane import CredentialLane
 from sds.instance.off_the_loop import (
+    RECORD_BACKUP,
     REPORTS,
     ReporterOffTheLoop,
     SenderOffTheLoop,
     StationOffTheLoop,
 )
+from sds.instance.record_backup_lane import RecordBackupLane
 from sds.instance.run_settings import (
     MODEL_ATTEMPTS,
     MODEL_COST,
@@ -183,7 +186,7 @@ def test_on_the_wardens_subscription_the_budgets_cost_is_the_token_limit(
 
 def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
     lanes = map(unwrapped, wired.reporters)
-    npm, restarts, backups, rotations, exposures, client_ages, credentials = lanes
+    npm, restarts, backups, rotations, exposures, client_ages, credentials, own_backup = lanes
     assert type(npm) is NpmReporter
     assert npm.every == timedelta(hours=6)
     assert type(restarts) is RestartLane
@@ -204,11 +207,14 @@ def test_the_npm_reporter_and_house_rules_4_5_and_2s_lanes_are_joined(wired):
     assert type(credentials) is CredentialLane
     limits = (credentials.every, credentials.time_limit)
     assert limits == (timedelta(minutes=5), timedelta(minutes=15))
+    assert type(own_backup) is RecordBackupLane
+    assert (own_backup.at, own_backup.grace) == (backups.at, backups.grace)
 
 
 def test_each_reporter_off_the_loop_has_a_slot_of_its_own(wired):
     off = [each for each in wired.reporters if isinstance(each.reporter, ReporterOffTheLoop)]
-    assert REPORTS.most == len(off)
+    lanes = Counter(each.reporter.lane for each in off)
+    assert lanes == {REPORTS: REPORTS.most, RECORD_BACKUP: RECORD_BACKUP.most}
 
 
 def _requested(record):

@@ -10,8 +10,10 @@ so a hung pass is seen from outside it. Times are the process's own clock's, nev
   it couldn't check. A pass that raised didn't finish. A runner that waits for the record's lock
   runs no pass, and says so: it's late only when it stops asking for the lock.
 - **Each lane.** `TimedLane` stands around it, off the loop, so a run that hangs there is seen too.
-  A lane is late when a run takes longer than the lanes' time limit, and failed when its last run
-  raised. One the Warden's stop holds is neither, unless a run that began before the stop is late.
+  A lane is late when a run takes longer than its time limit, the lanes' or one of its own, and
+  failed when its last run raised. It's late too once its runs have waited that long for a
+  connection to the record, with none finishing. One the Warden's stop holds stays late or failed
+  when it was, since the stop mends neither, and is held otherwise.
 - **The Warden's stop.** Clear and stopped are both fine: a stop set on purpose isn't a failure. One
   that can't be read couldn't check.
 - **The alerts.** The book of the runner's alerts says whether they arrive
@@ -118,7 +120,8 @@ class Limits:
 
 
 class TimedLane[R]:
-    """`lane`, each run of it timed. It stands inside whatever runs the lane off the loop."""
+    """`lane`, each run of it timed. It stands inside whatever runs the lane off the loop. `limit`
+    is in seconds."""
 
     def __init__(self, lane: Reports[R], limit: float, now: Callable[[], float]) -> None:
         self.lane = lane
@@ -126,6 +129,8 @@ class TimedLane[R]:
         self._now = now
         self._began: float | None = None
         self._last = LaneState.FIRST
+        # When the first of the runs that found no connection began, since one last ran.
+        self._unconnected: float | None = None
 
     def report(self, now: datetime) -> Sequence[R]:
         self._began = began = self._now()
@@ -133,22 +138,33 @@ class TimedLane[R]:
             reports = self.lane.report(now)
             in_time = self._now() - began <= self._limit
             self._last = LaneState.IN_TIME if in_time else LaneState.LATE
+            self._unconnected = None
         except NotConnectedYetError:
-            # Not swallowed: raised on. The lane never ran, so its last run stands.
+            # Not swallowed: raised on. The lane never ran, so its last run stands until its limit.
+            if self._unconnected is None:
+                self._unconnected = began
+            elif self._now() - self._unconnected > self._limit:
+                self._last = LaneState.LATE
             raise
         except Exception:
             # Not swallowed: raised on, once it's known.
             self._last = LaneState.RAISED
+            self._unconnected = None
             raise
         finally:
             self._began = None
         return reports
 
+    def hold(self) -> None:
+        """The Warden's stop holds the lane, so it isn't waiting for a connection."""
+        self._unconnected = None
+
     def state(self, *, held: bool) -> LaneState:
         began = self._began
         if began is not None and self._now() - began > self._limit:
             return LaneState.LATE
-        return LaneState.HELD if held else self._last
+        mended = self._last not in (LaneState.LATE, LaneState.RAISED)
+        return LaneState.HELD if held and mended else self._last
 
 
 class RunnerHealth:
@@ -173,9 +189,10 @@ class RunnerHealth:
         self._lanes: dict[str, TimedLane] = {}
         self._held: set[str] = set()
 
-    def timed[R](self, name: str, lane: Reports[R]) -> TimedLane[R]:
-        """`lane`, timed under `name`. Every lane is given before the first `look`."""
-        timed = TimedLane(lane, self._limits.a_lane, self._now)
+    def timed[R](self, name: str, lane: Reports[R], limit: float | None = None) -> TimedLane[R]:
+        """`lane`, timed under `name`, by `limit` when it has one of its own. Every lane is given
+        before the first `look`."""
+        timed = TimedLane(lane, self._limits.a_lane if limit is None else limit, self._now)
         self._lanes[name] = timed
         return timed
 
@@ -202,6 +219,8 @@ class RunnerHealth:
     def lane_held(self, name: str, held: bool) -> None:
         """Whether the Warden's stop holds the lane in this pass."""
         (self._held.add if held else self._held.discard)(name)
+        if held and name in self._lanes:
+            self._lanes[name].hold()
 
     def alerts(self) -> Result:
         """Whether the alerts of the runner arrive, in its own book and, while it waits for the

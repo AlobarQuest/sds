@@ -1,5 +1,6 @@
 """House rule 5's settings: the members it's turned off for, the backup's time of day, and the grace
-past a day before a member's last good backup is raised to the Warden (rules 20, 21, and 32).
+past a day before a member's last good backup is raised to the Warden (rules 20, 21, and 32). The
+backup of the instance's own record (`sds.instance.record_backup_lane`) has the same time and grace.
 
 None has a default: an instance doesn't start without each (rule 20). Each range is the code's, and
 a value can only narrow it (rule 32): a member named in `HOUSE_RULE_5_OFF` isn't backed up, and the
@@ -25,8 +26,8 @@ HOUSE_RULE_5_OFF: Final = Names(
 BACKUP_AT: Final = WholeNumber(
     name="backup_at",
     meaning=(
-        "The time of day house rule 5's lane starts each member's backup, in minutes after"
-        " midnight, UTC."
+        "The time of day each member's backup starts, by house rule 5's lane, and the backup of the"
+        " instance's own record, in minutes after midnight, UTC."
     ),
     lowest=0,
     highest=MINUTES_IN_A_DAY - 1,
@@ -35,8 +36,9 @@ BACKUP_AT: Final = WholeNumber(
 BACKUP_GRACE: Final = WholeNumber(
     name="backup_grace",
     meaning=(
-        "The seconds past a day that a member's last good backup may be old before the lane"
-        " raises it to the Warden as a missed night. It covers the time a night's backup takes."
+        "The seconds past a day that the last good backup of a member, or of the instance's own"
+        " record, may be old before it's raised to the Warden as a missed night. It covers the time"
+        " a night's backup takes."
     ),
     lowest=0,
     highest=HALF_A_DAY,

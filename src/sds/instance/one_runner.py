@@ -19,8 +19,9 @@ not the lock is held, so in a rolling deploy the new container answers while the
   so it never takes the lock a second time.
 - **Being asked to end.** The loop ends between works. The work under way and the alerts still
   queued run to their end, their replies are kept, and only then is the lock let go, so the next
-  runner never asks what this one is still asking. A model's attempt ends at its next send. When the
-  hosting ends the process before that, the lock's connection ends with it.
+  runner never asks what this one is still asking. The one ask not waited for is the record's own
+  backup, which the next runner asks again with the same ask id. A model's attempt ends at its next
+  send. When the hosting ends the process before that, the lock's connection ends with it.
 """
 
 import threading

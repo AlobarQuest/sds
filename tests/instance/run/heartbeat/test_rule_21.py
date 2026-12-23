@@ -10,8 +10,11 @@ from structlog.testing import capture_logs
 
 from sds.checks.result import Answer, Result
 from sds.identity_and_secrets.outbound import ATTEMPTS
+from sds.instance.off_the_loop import NotConnectedYetError
 from sds.instance.runner import Runner
-from sds.instance.runner_health import LaneState, RunnerState
+from sds.instance.runner_health import LaneState, RunnerHealth, RunnerState
+from sds.orchestrator.stop import Switch
+from tests.instance.run.conftest import START
 from tests.instance.run.heartbeat.conftest import LANE, LIMITS
 
 LONGEST = 10
@@ -132,6 +135,59 @@ def test_rule_21_a_lane_whose_last_run_raised_is_a_failure_until_one_finishes(
     lane.raises = None
     a_pass(wired, clock)
     assert beat(wired) == "success"
+
+
+def test_rule_21_a_lane_that_never_gets_its_connection_is_late_after_its_limit(
+    on_ticks, clock, ticks, beat
+):
+    lane = Gated()
+    wired = on_ticks(lane)
+    a_pass(wired, clock)
+    lane.raises = NotConnectedYetError()
+    a_pass(wired, clock)
+    ticks.later(LIMITS.a_lane)
+    a_pass(wired, clock)
+    assert beat(wired) == "success"
+
+    ticks.later(1)
+    a_pass(wired, clock)
+    assert wired.health.look().lanes == {LANE: LaneState.LATE}
+    assert beat(wired) == "failure"
+
+    lane.raises = None
+    a_pass(wired, clock)
+    assert beat(wired) == "success"
+
+
+def test_rule_21_the_time_the_stop_held_a_lane_isnt_time_it_waited_for_a_connection(
+    on_ticks, clock, ticks, stop
+):
+    lane = Gated()
+    wired = on_ticks(lane)
+    a_pass(wired, clock)
+    lane.raises = NotConnectedYetError()
+    a_pass(wired, clock)
+    stop.switch = Switch.STOPPED
+    a_pass(wired, clock)
+    ticks.later(LIMITS.a_lane + 1)
+    stop.switch = Switch.CLEAR
+    a_pass(wired, clock)
+    assert wired.health.look().lanes == {LANE: LaneState.IN_TIME}
+
+
+def test_rule_21_a_lane_with_a_limit_of_its_own_is_late_by_that_one(ticks):
+    health = RunnerHealth(LIMITS, lambda: Result("made up", Answer.PASSED), ticks)
+
+    class Slow:
+        def report(self, now):
+            ticks.later(LIMITS.a_lane + 1)
+            return ()
+
+    own = health.timed("its own", Slow(), LIMITS.a_lane * 2)
+    lanes = health.timed("the lanes'", Slow())
+    for lane in (own, lanes):
+        lane.report(START)
+    assert health.look().lanes == {"its own": LaneState.IN_TIME, "the lanes'": LaneState.LATE}
 
 
 def test_rule_21_an_alert_that_didnt_arrive_is_a_failure_until_one_does(on_ticks, clock, hub, beat):

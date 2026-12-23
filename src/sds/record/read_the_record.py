@@ -20,6 +20,9 @@ An exposure's notice (`sds.orchestrator.exposures`), which names the client and 
 moves through the flow, is the client's too: `the_exposures` gives each out, and `read_the_record`
 leaves it out. One that can't be read is given out by `read_the_record` as unread, as a work is.
 
+The record's own backups (`sds.record.record_backups`) are no client's work, so no read here gives
+them out, unless they can't be read: then they're unread by name, as a work is.
+
 Works come in the order their first entry was added, by its time, then by name; unread works come
 after them, by name. The read adds nothing to the record (rule 28).
 """
@@ -41,6 +44,7 @@ from sds.orchestrator.exposures import Exposure, exposure_of
 from sds.orchestrator.place import Place, first_entry, rotation_of, where_it_stands
 from sds.propose.proposal_version import fingerprint
 from sds.record.member_entries import MemberName
+from sds.record.record_backups import RecordBackedUp
 from sds.record.secret_screen import screen
 from sds.record.work_list import WorkList
 
@@ -196,7 +200,8 @@ type _Read = tuple[datetime, _Shown] | UnreadWork
 
 
 def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
-    """How many works' names hold a secret's shape, and every other work, read."""
+    """How many works' names hold a secret's shape, and every other work, read, but for the record's
+    own backups."""
     try:
         names = tuple(record.works())
     except Exception as error:
@@ -204,15 +209,16 @@ def _every_work(record: WorkList) -> tuple[int, list[_Read]] | Unread:
         # repeat a row.
         return Unread(f"the record's works can't be listed: {type(error).__name__}")
     secret_names = sum(1 for name in names if kinds_in(name))
-    return secret_names, [_read(record, name) for name in names if not kinds_in(name)]
+    read = (_read(record, name) for name in names if not kinds_in(name))
+    return secret_names, [work for work in read if work is not None]
 
 
 def _shown_works(read: list[_Read]) -> list[tuple[datetime, _Shown]]:
     return [work for work in read if isinstance(work, tuple)]
 
 
-def _read(record: WorkList, work: str) -> _Read:
-    """The work, with when its first entry was added."""
+def _read(record: WorkList, work: str) -> _Read | None:
+    """The work, with when its first entry was added, or None for the record's own backups."""
     try:
         entries = tuple(record.entries(work))
         for entry in entries:
@@ -222,6 +228,8 @@ def _read(record: WorkList, work: str) -> _Read:
         # Not swallowed: the work is given out as unread, naming the error. Not its text, which can
         # repeat an entry.
         return UnreadWork(work=work, why=Unreadable.ENTRIES, error=type(error).__name__)
+    if entries and all(type(entry) is RecordBackedUp for entry in entries):
+        return None
     versions = tuple(_shown(place, entries, entry) for entry in entries if type(entry) is Proposed)
     first = first_entry(work, entries)
     if first is not None:
